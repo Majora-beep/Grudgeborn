@@ -390,6 +390,23 @@ constexpr int kPoorOutfit = 200;
 constexpr float kHavenStanding = 60, kDiscountStanding = 30, kLookAwayStanding = 50;
 constexpr float kDiscountPerStanding = 0.002f, kDiscountMax = 0.25f;
 constexpr int kMinorCrimeGold = 100;
+
+// ---- patrol aid: allied patrols nearby join the player's fight, by how much the outfit likes him -------------------
+// Standing here = what the outfit owes the player (ledger) - heat/2 + renown in its own holds.
+constexpr float kAidFriendly = 15;              // friendly: only against their own enemies, outlaws (lawful), creatures
+constexpr float kAidAllied = 40;                // allied: against anyone who attacks the player
+constexpr float kAidSworn = 75;                 // sworn: from farther away; an officer brings the rest
+constexpr std::array<float, 4> kAidRange{ 0, 40, 60, 100 };  // metres, by level (INI AidRange scales the allied 60)
+constexpr float kAidCallRange = 150;            // a sworn officer's call
+constexpr float kAidAllyRelation = 40;          // relation at/above which the attacker's outfit is their ally
+constexpr float kAidEnemyRelation = -30;        // ...at/below which it's their enemy (or a running war)
+constexpr std::array<std::string_view, 1> kUnarmedOutfits{ "college" };  // never patrol (Families never either)
+constexpr float kAidBondHeat = 3;               // a patrol that helped: heat down (standing up 1.5)
+constexpr float kAidBondGrudge = 5;             // ...and the named men who were there hold a little less against him
+constexpr float kAidLossHeat = 6;               // each man lost in a reckless fight (the player started it, or half fell)
+constexpr float kPatrolChance = 0.04f;          // per check (the plugin asks every 20 s fighting on a road)
+constexpr float kPatrolCooldownHours = 12;      // game hours between sim patrols
+constexpr int kPatrolMin = 2, kPatrolMax = 4;   // men; sworn +1
 constexpr float kAmbushHelp = 0.5f, kAmbushCancel = 0.5f;  // a debtor in the hold acts; a warning calls it off this often
 
 // The player's debts: ignored past the creditor's patience, they turn into a grudge (an ingrate).

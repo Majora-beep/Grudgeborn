@@ -124,6 +124,61 @@ public:
 
     StandingPerks holdPerks(const std::string& hold) const override { return world_ ? world_->holdPerks(hold) : StandingPerks{}; }
 
+    OutfitId outfitOf(const ActorInfo& a) const {
+        if (!world_ || (!a.gameRef && a.factions.empty())) return kNoOutfit;
+        const Person* p = world_->personByGameRefConst(a.gameRef);
+        return p && p->alive ? p->outfit : outfitFor(a);
+    }
+
+    AidVerdict aidFor(const ActorInfo& helper, const ActorInfo& attacker, const AidFacts& f) const override {
+        const OutfitId o = outfitOf(helper);
+        return o != kNoOutfit ? world_->aid(o, outfitOf(attacker), f) : AidVerdict{};
+    }
+
+    bool isOfficer(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && p->alive && (p->tier == Tier::Leader || p->tier == Tier::Captain || p->tier == Tier::Lieutenant);
+    }
+
+    void patrolHelped(const PatrolReport& r) override {
+        if (!world_) return;
+        if (const Outfit* o = world_->outfitByKey(r.outfitKey)) world_->patrolHelped(o->id, r);
+    }
+
+    bool patrolCall(const ActorInfo& attacker, const AidFacts& f, bool onRoad) override {
+        if (!world_) return false;
+        auto a = world_->patrolArrives(f.hold, onRoad, outfitOf(attacker), f);
+        if (!a) return false;
+        const Outfit* o = world_->outfit(a->outfit);
+        std::uint32_t base = 0;
+        for (PersonId m : a->members) {
+            const Person* p = world_->person(m);
+            if (!p) continue;
+            base = base ? base : p->gameBase;
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.person = m;
+            s.gameBase = p->gameBase;
+            s.outfitKey = o ? o->key : std::string{};
+            s.displayName = p->displayName();
+            s.race = p->race;
+            s.female = p->female;
+            s.aid = true;
+            s.existingRef = p->gameRef;
+            pending_[s.requestId] = m;
+            api_.spawnNear(s, 25.0f, 40.0f);
+        }
+        for (int i = 0; i < a->extra && base; ++i) {  // unnamed men from the same actor base, the game's own name
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.gameBase = base;
+            s.outfitKey = o ? o->key : std::string{};
+            s.aid = true;
+            api_.spawnNear(s, 25.0f, 40.0f);
+        }
+        return true;
+    }
+
     int borrow(std::uint32_t lenderRef, int gold) override {
         if (!world_) return 0;
         Person* p = world_->personByGameRef(lenderRef);

@@ -205,6 +205,24 @@ minute). 30+: a discount at its merchants (0.2% per point, up to 25%, given as a
 bartering). 50+ for a hold's own outfit or a family with ground there: its guards look the other way on minor crimes
 (a non-violent bounty of up to 100 is put back).
 
+**Patrol aid** (`World::aid`, `patrolHelped`, `patrolArrives`; plugin `favors.cpp` AidTick; INI [Aid]). Armed men of an
+outfit (not Families, not the College), loaded, not civilians, not fighting someone else and not hostile to the player,
+join his fight against his attacker: `StartCombat` on the attacker, never a teammate; the game runs the fight. Aid
+standing = ledger - heat/2 + renown in the outfit's own holds:
+- under 15: they ignore it. 15+ friendly: only against their enemies (relation -30 or below, or a running war),
+  creatures and undead, and outlaws (gangs, cults, hordes) if they are lawful. 40+ allied: against anyone who attacks
+  him, from 60 m. 75+ sworn: from 100 m, and an officer among them calls the rest of his outfit from 150 m.
+- Never against their own, their allies (relation 40+), or the law of their own hold when he's wanted. Lawful men (hold
+  guards, armies, orders) never help when he struck first; others only if sworn.
+- Afterwards they stop and go back to their packages. The outfit's heat drops 3 and the named men there hold 5 less
+  grudge. Men lost in a reckless fight (he started it, or half of them fell) cost 6 heat each, and unnamed losses come
+  off the outfit's men.
+- Sim patrols: fighting on a road (outdoors, no town, dungeon or house: Skyrim has no road flag), every 20 s there is a
+  4% chance (PatrolChance) that an outfit holding that hold, which would join, sends 2-4 men (sworn +1), at most once
+  per 12 game hours. Named lieutenants and soldiers whose actor is known come themselves; the rest are placed from the
+  same actor base and removed once 80 m from the player.
+- Measured (sim_test): standing 50, a good fight 51.5, then a reckless fight with 2 lost 47.
+
 **The mercy ideas, folded in.**
 - A sworn debtor repays: aid, a warning, a gift (above).
 - A resented debtor won't buy you a drink, but he clears his debt by saving the player once: "Now we're even. Next time

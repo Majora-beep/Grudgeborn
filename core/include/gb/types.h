@@ -161,6 +161,40 @@ private:
     double last_ = -1;
 };
 
+// ---- patrols coming to the player's aid (World::aid): how much the outfit likes him decides it ----
+enum class AidLevel : std::uint8_t { None, Friendly, Allied, Sworn };
+// What the game knows about the fight, beyond who the patrolman and the attacker are.
+struct AidFacts {
+    std::string hold;
+    bool attackerCreature = false;  // animals, creatures, undead, dragons
+    bool attackerIsLaw = false;     // a guard
+    bool playerWanted = false;      // the player has a bounty with the attacker's crime faction
+    bool playerStarted = false;     // the player struck first
+};
+struct AidVerdict {
+    bool join = false;
+    AidLevel level = AidLevel::None;
+    float rangeMetres = 0;          // how far away they still come running
+    float callRangeMetres = 0;      // how far a sworn officer's call carries
+    bool callsOthers = false;       // sworn: an officer among them brings the rest
+    std::string outfitKey, outfitName;
+};
+// A fight a patrol joined, reported when it's over.
+struct PatrolReport {
+    std::string outfitKey, hold;
+    std::vector<std::uint32_t> helperRefs;
+    int helpers = 0, deaths = 0, unnamedDeaths = 0;
+    bool playerStarted = false;
+};
+// The sim sends a patrol up the road where the player is fighting (World::patrolArrives).
+struct PatrolArrival {
+    OutfitId outfit = kNoOutfit;
+    AidLevel level = AidLevel::None;
+    std::vector<PersonId> members;  // named men who come (met before: their game actor is known)
+    int extra = 0;                  // unnamed men from the same actor base as the first member
+    std::string text;
+};
+
 enum class Resolve : std::uint8_t { Hunts, GaveUp, Devoted, Schemer };
 
 enum class Debt : std::uint8_t { None, Sworn, Resented };

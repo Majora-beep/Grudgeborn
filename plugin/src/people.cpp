@@ -104,6 +104,7 @@ public:
                 pos.y += std::cos(angle) * minDist * 70.0f;
                 existing->SetPosition(pos, true);
                 if (req.ally) favors::MakeAlly(existing);
+                else if (req.aid) favors::JoinAid(existing, true);
                 spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
                 if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
                 return;
@@ -127,7 +128,7 @@ public:
         pos.x += std::sin(angle) * dist;
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
-        actor->SetDisplayName(req.displayName.c_str(), true);
+        if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
         // His fights with the player left their mark: strength up or down, and the injuries he carries.
         if (auto* av = actor->AsActorValueOwner()) {
             auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
@@ -140,6 +141,7 @@ public:
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
         if (req.ally) favors::MakeAlly(actor);
+        else if (req.aid) favors::JoinAid(actor, true);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }

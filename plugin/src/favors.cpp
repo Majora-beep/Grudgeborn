@@ -17,11 +17,18 @@
 //   * Standing: an outfit's men don't turn on the player unprovoked (safe haven), its merchants give a discount (a
 //     temporary Speech bonus while bartering), and a hold's guards forget minor crimes (the bounty is put back).
 //   * Muscle and bring-ins: made a teammate for the fight, released when it's over.
+//   * Patrol aid: armed men of an outfit that likes the player, near his fight and not busy with their own, join it
+//     against his attacker (StartCombat; never teammates). World::aid decides: friendly = only against their enemies,
+//     outlaws (lawful) and creatures; allied = anyone who attacks him; sworn = from farther, an officer calls the rest.
+//     Never against their own or allies, nor the law when he's wanted; lawful men never when he struck first. Fighting
+//     on a road, the sim may send a patrol (SpawnRequest::aid). When the fight is over they stop, the sim's unnamed men
+//     are removed once out of sight, and the outfit hears how it went (patrolHelped: bond, or reckless losses).
 //
 // Main thread only: the ticker is an SKSE task, the sinks are called by the game on its main thread.
 #include "state.h"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace grudge::favors {
 namespace {
@@ -239,10 +246,218 @@ void StandingTick(Clock::time_point now) {
     }
 }
 
+// ---- patrol aid ----
+
+constexpr auto kAidLook = 2s;
+constexpr auto kAidRecheck = 6s;              // a patrolman who declined isn't asked again this soon
+constexpr auto kPatrolLook = 20s;             // the sim's patrols: how often to ask, fighting on a road
+constexpr auto kAidOver = 10s;                // out of combat this long: the patrol's fight is over
+constexpr float kAidSearchMetres = 200.0f;    // no level reaches farther (rules.h: kAidRange, kAidCallRange)
+constexpr float kSentAwayMetres = 80.0f;      // the sim's unnamed patrolmen vanish this far from the player
+
+struct Aider {
+    RE::ActorHandle actor, target;
+    std::string outfitKey;
+    bool sent = false;   // placed by the sim
+    bool named = false;  // a person the world knows
+};
+std::unordered_map<RE::FormID, Aider> g_aid;
+std::unordered_map<RE::FormID, bool> g_struck;                 // attacker -> did the player strike first?
+std::unordered_map<RE::FormID, Clock::time_point> g_declined;  // patrolman -> when he last declined
+std::unordered_set<std::string> g_announced;
+std::vector<RE::ActorHandle> g_sentAway;
+Clock::time_point g_aidLook{}, g_patrolLook{}, g_aidPeace{};
+
+bool Creature(RE::Actor* a) { return !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead"); }
+
+std::vector<RE::Actor*> Attackers() {
+    std::vector<RE::Actor*> out;
+    auto* player = Player();
+    auto* lists = RE::ProcessLists::GetSingleton();
+    if (!lists) return out;
+    for (auto& h : lists->highActorHandles) {
+        auto ptr = h.get();
+        RE::Actor* a = ptr.get();
+        if (a && !a->IsDead() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) {
+            out.push_back(a);
+            g_struck.try_emplace(a->GetFormID(), false);  // he came at the player
+        }
+    }
+    return out;
+}
+
+RE::Actor* Nearest(RE::Actor* from, const std::vector<RE::Actor*>& list) {
+    RE::Actor* best = nullptr;
+    float bestD = 0;
+    for (auto* a : list) {
+        const float d = a->GetPosition().GetDistance(from->GetPosition());
+        if (!best || d < bestD) best = a, bestD = d;
+    }
+    return best;
+}
+
+gb::AidFacts FactsAgainst(RE::Actor* attacker, const std::string& hold) {
+    gb::AidFacts f;
+    f.hold = hold;
+    f.attackerCreature = Creature(attacker);
+    f.attackerIsLaw = attacker->IsGuard();
+    if (auto* crime = attacker->GetCrimeFaction()) f.playerWanted = Player()->GetCrimeGoldValue(crime) > 0;
+    auto it = g_struck.find(attacker->GetFormID());
+    f.playerStarted = it != g_struck.end() && it->second;
+    return f;
+}
+
+// Outdoors in the wild: no town, no dungeon, no house. (Skyrim has no road flag; this is the nearest the game knows.)
+bool OnRoad() {
+    auto* player = Player();
+    auto* cell = player->GetParentCell();
+    if (!cell || !cell->IsExteriorCell() || people::InTown(player)) return false;
+    for (auto* loc = player->GetCurrentLocation(); loc; loc = loc->parentLoc) {
+        if (loc->HasKeywordString("LocTypeHold")) break;
+        if (loc->HasKeywordString("LocTypeDungeon") || loc->HasKeywordString("LocTypeClearable") || loc->HasKeywordString("LocTypeDwelling") ||
+            loc->HasKeywordString("LocTypeHabitation"))
+            return false;
+    }
+    return true;
+}
+
+void Fight(RE::Actor* a, RE::Actor* target, const gb::AidVerdict& v, bool sent) {
+    if (target) a->StartCombat(target);
+    auto& rec = g_aid[a->GetFormID()];
+    rec.actor = a->GetHandle();
+    if (target) rec.target = target->GetHandle();
+    if (!v.outfitKey.empty()) rec.outfitKey = v.outfitKey;
+    rec.sent |= sent;
+    rec.named = S().sim->nameFor(a->GetFormID()).has_value();
+    if (!v.outfitName.empty() && g_announced.insert(v.outfitKey).second) {
+        std::string who = v.outfitName;
+        who[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(who[0])));
+        RE::SendHUDMessage::ShowHUDMessage(std::format("{} join the fight on your side.", who).c_str());
+    }
+    spdlog::info("favours: {:08X} ({}) joins the fight against {:08X}", a->GetFormID(), v.outfitKey, target ? target->GetFormID() : 0);
+}
+
+void AidTick(Clock::time_point now) {
+    auto& s = S();
+    auto* player = Player();
+    auto* lists = RE::ProcessLists::GetSingleton();
+    const auto attackers = Attackers();
+    if (!lists || attackers.empty()) return;
+    const std::string hold = people::HoldOf(player);
+    std::erase_if(g_declined, [&](const auto& kv) { return now - kv.second > kAidRecheck; });
+
+    // His man is down: on to the next one.
+    for (auto& [id, rec] : g_aid) {
+        auto ap = rec.actor.get();
+        auto tp = rec.target.get();
+        RE::Actor* a = ap.get();
+        RE::Actor* t = tp.get();
+        if (!a || a->IsDead() || (t && !t->IsDead())) continue;
+        if (auto* next = Nearest(a, attackers)) {
+            if (s.sim->aidFor(people::Describe(a), people::Describe(next), FactsAgainst(next, hold)).join || rec.sent) {
+                a->StartCombat(next);
+                rec.target = next->GetHandle();
+            }
+        }
+    }
+
+    // Patrolmen nearby who'd join; a sworn officer among them calls the rest of his outfit from farther away.
+    std::unordered_set<std::string> called;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (auto& h : lists->highActorHandles) {
+            auto ptr = h.get();
+            RE::Actor* a = ptr.get();
+            if (!a || a->IsDead() || a == player || a->IsPlayerTeammate() || a->IsCommandedActor() || g_aid.contains(a->GetFormID())) continue;
+            if (Creature(a) || a->IsChild() || a->IsInCombat() || a->IsHostileToActor(player) || std::ranges::find(attackers, a) != attackers.end()) continue;
+            const float dist = a->GetPosition().GetDistance(player->GetPosition()) / kUnitsPerMetre;
+            if (dist > kAidSearchMetres || (pass == 0 && g_declined.contains(a->GetFormID()))) continue;
+            RE::Actor* target = Nearest(a, attackers);
+            const auto v = s.sim->aidFor(people::Describe(a), people::Describe(target), FactsAgainst(target, hold));
+            const float range = called.contains(v.outfitKey) ? v.callRangeMetres : v.rangeMetres;
+            if (!v.join || dist > range) {
+                if (pass == 0) g_declined[a->GetFormID()] = now;
+                continue;
+            }
+            Fight(a, target, v, false);
+            if (v.callsOthers && s.sim->isOfficer(a->GetFormID()) && called.insert(v.outfitKey).second)
+                spdlog::info("favours: officer {:08X} calls the rest of {}", a->GetFormID(), v.outfitKey);
+        }
+        if (called.empty()) break;
+    }
+
+    // Fighting on a road: the sim may send a patrol.
+    if (now - g_patrolLook > kPatrolLook) {
+        g_patrolLook = now;
+        if (OnRoad()) {
+            RE::Actor* t = Nearest(player, attackers);
+            if (s.sim->patrolCall(people::Describe(t), FactsAgainst(t, hold), true)) spdlog::info("favours: the sim sends a patrol up the road in {}", hold);
+        }
+    }
+}
+
+// The fight is over: they stop, the sim hears how it went, the sim's unnamed men go once out of sight.
+void AidEnd() {
+    auto& s = S();
+    bool started = false;
+    for (const auto& [id, first] : g_struck) started |= first;
+    std::unordered_map<std::string, gb::PatrolReport> reports;
+    const std::string hold = people::HoldOf(Player());
+    for (auto& [id, rec] : g_aid) {
+        auto ptr = rec.actor.get();
+        RE::Actor* a = ptr.get();
+        auto& r = reports[rec.outfitKey];
+        r.outfitKey = rec.outfitKey;
+        r.hold = hold;
+        r.playerStarted = started;
+        ++r.helpers;
+        r.helperRefs.push_back(id);
+        if (!a || a->IsDead()) {
+            ++r.deaths;
+            if (!rec.named) ++r.unnamedDeaths;
+            continue;
+        }
+        if (a->IsInCombat()) a->StopCombat();
+        a->EvaluatePackage(true, false);
+        if (rec.sent && !rec.named) g_sentAway.push_back(rec.actor);
+    }
+    for (const auto& [key, r] : reports) {
+        if (key.empty()) continue;
+        s.sim->patrolHelped(r);
+        spdlog::info("favours: {} helped ({} men, {} lost{})", key, r.helpers, r.deaths, r.playerStarted ? ", the player started it" : "");
+    }
+    g_aid.clear();
+    g_struck.clear();
+    g_announced.clear();
+}
+
+void SendAway() {
+    auto* player = Player();
+    std::erase_if(g_sentAway, [&](RE::ActorHandle& h) {
+        auto ptr = h.get();
+        RE::Actor* a = ptr.get();
+        if (!a) return true;
+        if (a->GetPosition().GetDistance(player->GetPosition()) / kUnitsPerMetre < kSentAwayMetres) return false;
+        a->Disable();
+        a->SetDelete(true);
+        return true;
+    });
+}
+
 }  // namespace
 
 void NoteHit(RE::Actor* target) {
-    if (target) g_playerHits[target->GetFormID()] = Clock::now();
+    if (!target) return;
+    g_playerHits[target->GetFormID()] = Clock::now();
+    g_struck.try_emplace(target->GetFormID(), !target->IsInCombat());  // he wasn't fighting anyone: the player started it
+}
+
+void JoinAid(RE::Actor* a, bool sentBySim) {
+    auto& s = S();
+    if (!a || !s.sim || !s.settings.aidEnabled) return;
+    const auto attackers = Attackers();
+    RE::Actor* t = attackers.empty() ? nullptr : Nearest(a, attackers);
+    gb::AidVerdict v = t ? s.sim->aidFor(people::Describe(a), people::Describe(t), FactsAgainst(t, people::HoldOf(Player()))) : gb::AidVerdict{};
+    Fight(a, t, v, sentBySim);
 }
 
 void MakeAlly(RE::Actor* a) {
@@ -352,6 +567,18 @@ void Tick() {
             av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth) * 0.5f);
             if (auto* d = RE::TESForm::LookupByID<RE::Actor>(a->debtorRef); d && !d->IsDead()) MakeAlly(d);
         }
+    }
+
+    // Patrols that like the player join his fights.
+    SendAway();
+    if (player->IsInCombat()) {
+        g_aidPeace = now;
+        if (s.settings.aidEnabled && now - g_aidLook > kAidLook) {
+            g_aidLook = now;
+            AidTick(now);
+        }
+    } else if (now - g_aidPeace > kAidOver && (!g_aid.empty() || !g_struck.empty())) {
+        AidEnd();
     }
 
     // Allies go their way once the fight is over.

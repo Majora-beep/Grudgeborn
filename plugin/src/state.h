@@ -51,6 +51,7 @@ void Install();
 void Tick();
 void OnDeath(RE::Actor* dying, RE::Actor* killer);
 void MakeAlly(RE::Actor* a);
+void JoinAid(RE::Actor* a, bool sentBySim);  // a patrolman fights the player's attackers (never a follower)
 void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a while
 }
 

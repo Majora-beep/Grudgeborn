@@ -42,6 +42,10 @@ struct WorldSettings {
     float yieldChanceScale = 1.0f;
     int downedMaxHostiles = 0;
     float downedCooldownMinutes = -1;
+    // Patrol aid (INI [Aid]): on/off, the allied range in metres (others scale with it), sim patrol chance per check.
+    bool aidEnabled = true;
+    float aidRangeMetres = 0;           // 0: rules.h
+    float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
 };
 
 class World {
@@ -109,6 +113,16 @@ public:
     std::optional<EncounterRequest> pollCollectors(const std::string& hold);  // an overdue loan: collectors come
     StandingPerks perks(OutfitId o) const;
     StandingPerks holdPerks(std::string_view hold) const;
+    // ---- patrol aid ----
+    float aidStanding(OutfitId id, std::string_view hold) const;  // ledger + heat + renown in his own holds
+    AidLevel aidLevel(OutfitId id, std::string_view hold) const;
+    // Does a patrolman of `patrol` join the player's fight against a man of `attacker` (kNoOutfit: none known)?
+    AidVerdict aid(OutfitId patrol, OutfitId attacker, const AidFacts& f) const;
+    void patrolHelped(OutfitId id, const PatrolReport& r);  // bond up; reckless losses cost standing
+    // Fighting on a road: rarely, a patrol of an outfit holding that hold comes up it and joins in.
+    std::optional<PatrolArrival> patrolArrives(std::string_view hold, bool onRoad, OutfitId attacker, const AidFacts& f);
+    static bool lawful(const Outfit& o);
+    static bool armed(const Outfit& o);
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -199,6 +213,7 @@ private:
     std::uint32_t nextEntry_ = 1;
     std::vector<RepayAction> favourActions_;
     std::vector<std::string> titles_;           // what the world calls the player ("Oathbreaker")
+    std::int64_t lastPatrol_ = -1000000;       // game hour of the last sim patrol (not saved: a cooldown only)
     std::map<OutfitId, float> heatSeen_;        // outfit heat at the last daily round (provocation check)
     std::map<std::string, float> renown_;       // word of the player's deeds, by hold
     std::map<std::uint32_t, std::int64_t> crossWeighed_;  // ledger entry -> hour its debtor last weighed repaying in passing (not saved)

@@ -545,6 +545,121 @@ StandingPerks World::holdPerks(std::string_view hold) const {
     return best;
 }
 
+// ---- patrol aid ----------------------------------------------------------------------------------------------------
+
+bool World::lawful(const Outfit& o) { return o.key.starts_with("hold_") || o.kind == OutfitKind::Army || o.kind == OutfitKind::Order; }
+
+bool World::armed(const Outfit& o) {
+    return o.kind != OutfitKind::Family && std::ranges::find(rules::kUnarmedOutfits, std::string_view(o.key)) == rules::kUnarmedOutfits.end();
+}
+
+float World::aidStanding(OutfitId id, std::string_view hold) const {
+    const Outfit* o = outfit(id);
+    if (!o) return 0;
+    return standing(id, Party::player()) - o->playerHeat * 0.5f + (holds(*o, hold) ? renown(hold) : 0.0f);
+}
+
+AidLevel World::aidLevel(OutfitId id, std::string_view hold) const {
+    using namespace rules;
+    const float s = aidStanding(id, hold);
+    return s >= kAidSworn ? AidLevel::Sworn : s >= kAidAllied ? AidLevel::Allied : s >= kAidFriendly ? AidLevel::Friendly : AidLevel::None;
+}
+
+AidVerdict World::aid(OutfitId patrol, OutfitId attacker, const AidFacts& f) const {
+    using namespace rules;
+    AidVerdict v;
+    const Outfit* o = outfit(patrol);
+    if (!settings_.aidEnabled || !o || !o->alive || !armed(*o)) return v;
+    v.outfitKey = o->key;
+    v.outfitName = o->name;
+    v.level = aidLevel(patrol, f.hold);
+    if (v.level == AidLevel::None) return v;
+    const float scale = settings_.aidRangeMetres > 0 ? settings_.aidRangeMetres / kAidRange[2] : 1.0f;
+    v.rangeMetres = kAidRange[static_cast<std::size_t>(v.level)] * scale;
+    v.callsOthers = v.level == AidLevel::Sworn;
+    v.callRangeMetres = v.callsOthers ? kAidCallRange * scale : 0.0f;
+    const Outfit* a = attacker != kNoOutfit ? outfit(attacker) : nullptr;
+    // Never against their own, their allies, or the law of their own hold when the player is the criminal.
+    if (a && (a->id == o->id || relationValue(o->id, a->id) >= kAidAllyRelation)) return v;
+    if (f.attackerIsLaw && f.playerWanted && (lawful(*o) || holds(*o, f.hold))) return v;
+    // Lawful men don't help the player commit a crime: only when he's the one attacked. Others need to be sworn to
+    // follow him into a fight he started.
+    if (f.playerStarted && (lawful(*o) || v.level != AidLevel::Sworn)) return v;
+    if (v.level == AidLevel::Friendly) {
+        bool enemy = f.attackerCreature;
+        if (a) {
+            enemy |= relationValue(o->id, a->id) <= kAidEnemyRelation;
+            for (const auto& w : wars_)
+                enemy |= w.running() && ((w.attacker == o->id && w.defender == a->id) || (w.attacker == a->id && w.defender == o->id));
+            const bool outlaw = a->kind == OutfitKind::Gang || a->kind == OutfitKind::Cult || a->kind == OutfitKind::Horde || a->kind == OutfitKind::Brood;
+            enemy |= outlaw && lawful(*o);
+        }
+        if (!enemy) return v;
+    }
+    v.join = true;
+    return v;
+}
+
+void World::patrolHelped(OutfitId id, const PatrolReport& r) {
+    using namespace rules;
+    Outfit* o = outfit(id);
+    if (!o || r.helpers <= 0) return;
+    // They stood with him: a bond, with the outfit and with the named men who were there.
+    o->playerHeat = std::max(0.0f, o->playerHeat - kAidBondHeat);
+    std::vector<PersonId> there;
+    for (std::uint32_t ref : r.helperRefs)
+        if (Person* p = personByGameRef(ref); p && p->alive) {
+            p->grudge = std::max(0.0f, p->grudge - kAidBondGrudge);
+            there.push_back(p->id);
+        }
+    o->men = std::max(0, o->men - r.unnamedDeaths);
+    const bool reckless = r.deaths > 0 && (r.playerStarted || r.deaths * 2 >= r.helpers);
+    if (reckless) {
+        o->playerHeat = std::min(100.0f, o->playerHeat + kAidLossHeat * static_cast<float>(r.deaths));
+        log(EventKind::Favour, std::format("{} lost {} {} in a fight that wasn't theirs. They'll remember who led them into it.", o->name, r.deaths,
+                                           r.deaths == 1 ? "man" : "men"), there, o->id, kNoOutfit, r.hold, true);
+    } else {
+        log(EventKind::Favour, std::format("{} stood with you{}.", o->name, r.hold.empty() ? std::string{} : " in " + r.hold), there, o->id, kNoOutfit, r.hold,
+            true);
+    }
+}
+
+std::optional<PatrolArrival> World::patrolArrives(std::string_view hold, bool onRoad, OutfitId attacker, const AidFacts& f) {
+    using namespace rules;
+    const float chance = settings_.patrolChance >= 0 ? settings_.patrolChance : kPatrolChance;
+    if (!onRoad || hold.empty() || chance <= 0 || now_ - lastPatrol_ < static_cast<std::int64_t>(kPatrolCooldownHours)) return std::nullopt;
+    // Who patrols this road: outfits holding the hold, armed, with men to spare, who would join this fight.
+    std::vector<std::pair<const Outfit*, AidVerdict>> who;
+    std::vector<float> w;
+    for (const auto& o : outfits_) {
+        if (!o.alive || !armed(o) || !holds(o, hold) || o.men < kPatrolMin) continue;
+        AidVerdict v = aid(o.id, attacker, f);
+        if (!v.join) continue;
+        // Someone must be known by sight to spawn from (the plugin has no actor table per outfit yet).
+        bool known = false;
+        for (PersonId m : roster(o.id))
+            if (const Person* p = person(m); p && p->gameBase && (p->tier == Tier::Lieutenant || p->tier == Tier::Soldier)) known = true;
+        if (!known) continue;
+        who.push_back({ &o, v });
+        w.push_back(static_cast<float>(v.level) * std::sqrt(static_cast<float>(o.men)));
+    }
+    if (who.empty() || !rng_.chance(chance)) return std::nullopt;
+    const auto& [o, v] = who[rng_.weighted(w)];
+    lastPatrol_ = now_;
+    PatrolArrival a;
+    a.outfit = o->id;
+    a.level = v.level;
+    const int size = std::min(o->men, rng_.range(kPatrolMin, kPatrolMax) + (v.level == AidLevel::Sworn ? 1 : 0));
+    for (PersonId m : roster(o->id)) {
+        const Person* p = person(m);
+        if (p && p->gameBase && (p->tier == Tier::Lieutenant || p->tier == Tier::Soldier) && static_cast<int>(a.members.size()) < size) a.members.push_back(m);
+    }
+    a.extra = size - static_cast<int>(a.members.size());
+    a.text = std::format("A patrol of {} comes up the road{}.", o->name, v.level == AidLevel::Sworn ? " at a run" : "");
+    log(EventKind::Favour, a.text, a.members, o->id, kNoOutfit, std::string(hold), true);
+    return a;
+}
+
 // ---- the player's deeds toward someone in the ledger ---------------------------------------------------------------
 
 void World::onPlayerDeed(Person& p, Offense what) {

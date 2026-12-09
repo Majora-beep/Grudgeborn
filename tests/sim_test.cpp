@@ -903,6 +903,121 @@ int main(int argc, char** argv) {
         check(iw.downRules().maxHostiles == 2 && iw.downRules().cooldownSeconds == 60 && iw.downRules().yieldScale == 0, "the INI overrides the limits");
     }
 
+    // ---- 8. patrols come to the player's aid, by how much their outfit likes him -------------------------
+    {
+        WorldSettings ws;
+        ws.patrolChance = 1.0f;  // the roll always passes: the rules alone decide
+        World a(55, data, ws);
+        a.genesis(start);
+        Outfit* guard = a.outfitByKey("hold_whiterun");
+        Outfit* gang = a.outfitByKey("silverhand");
+        Outfit* comp = a.outfitByKey("companions");
+        Outfit* college = a.outfitByKey("college");
+        Outfit* family = a.outfitByKey("battleborn");
+        check(guard && gang && comp && college && family, "the outfits for the aid tests exist");
+        if (guard && gang && comp && college && family) {
+            for (Outfit* o : { guard, gang, comp, college, family }) o->alive = true;
+            auto setStanding = [&](Outfit* o, float target) {
+                o->playerHeat = 0;
+                const float diff = target - a.aidStanding(o->id, "Whiterun");
+                if (diff > 0) a.owe(Party::outfit(o->id), Party::player(), FavourKind::Service, diff, "test");
+                else o->playerHeat = std::min(100.0f, -2.0f * diff);
+            };
+            auto neutral = [&](Outfit* x, Outfit* y) {
+                a.relation(x->id, y->id).value = 0;
+                if (War* w = a.warBetween(x->id, y->id)) w->ended = 1;
+            };
+            AidFacts f;
+            f.hold = "Whiterun";
+            AidFacts beast = f;
+            beast.attackerCreature = true;
+            neutral(guard, comp);
+            neutral(comp, gang);
+
+            // Levels by standing.
+            setStanding(guard, 5);
+            check(a.aidLevel(guard->id, "Whiterun") == AidLevel::None && !a.aid(guard->id, gang->id, f).join && !a.aid(guard->id, kNoOutfit, beast).join,
+                  "low standing: a patrol ignores the player's fight");
+            setStanding(guard, 20);
+            check(a.aidLevel(guard->id, "Whiterun") == AidLevel::Friendly, "standing 20: friendly");
+            check(a.aid(guard->id, kNoOutfit, beast).join, "friendly: they help against creatures");
+            check(a.aid(guard->id, gang->id, f).join, "friendly lawful men: they help against outlaws");
+            check(!a.aid(guard->id, comp->id, f).join, "friendly: not against a man they've no quarrel with");
+            a.relation(guard->id, comp->id).value = -50;
+            check(a.aid(guard->id, comp->id, f).join, "friendly: they help against their enemies");
+            neutral(guard, comp);
+            setStanding(guard, 50);
+            const AidVerdict allied = a.aid(guard->id, comp->id, f);
+            check(allied.join && allied.level == AidLevel::Allied && allied.rangeMetres == 60, "allied: against anyone who attacks the player, from 60 m");
+            check(!a.aid(guard->id, guard->id, f).join, "never against their own");
+            a.relation(guard->id, comp->id).value = 60;
+            check(!a.aid(guard->id, comp->id, f).join, "never against their allies");
+            neutral(guard, comp);
+            setStanding(guard, 90);
+            const AidVerdict sworn = a.aid(guard->id, comp->id, f);
+            check(sworn.join && sworn.level == AidLevel::Sworn && sworn.rangeMetres == 100 && sworn.callsOthers && sworn.callRangeMetres == 150,
+                  "sworn: from 100 m, and an officer calls the rest from 150 m");
+
+            // The law, and who started it.
+            AidFacts wanted = f;
+            wanted.attackerIsLaw = true;
+            wanted.playerWanted = true;
+            check(!a.aid(guard->id, comp->id, wanted).join, "never against the law of their own hold when the player is wanted");
+            AidFacts started = f;
+            started.playerStarted = true;
+            check(!a.aid(guard->id, comp->id, started).join, "lawful men never help the player in a fight he started, sworn or not");
+            setStanding(comp, 90);
+            check(a.aid(comp->id, gang->id, started).join, "sworn men of a lawless sort follow him even into a fight he started");
+            check(!a.aid(comp->id, guard->id, wanted).join, "...but not against the law of their own hold when he's wanted");
+            setStanding(comp, 50);
+            check(!a.aid(comp->id, gang->id, started).join, "allied but not sworn: not in a fight he started");
+            setStanding(college, 90);
+            setStanding(family, 90);
+            check(!a.aid(college->id, gang->id, f).join && !a.aid(family->id, gang->id, f).join, "mages and great families don't patrol");
+
+            // A bond, and reckless losses.
+            setStanding(guard, 50);
+            const float before = a.aidStanding(guard->id, "Whiterun");
+            PatrolReport good;
+            good.outfitKey = guard->key;
+            good.hold = "Whiterun";
+            good.helpers = 3;
+            a.patrolHelped(guard->id, good);
+            const float bonded = a.aidStanding(guard->id, "Whiterun");
+            PatrolReport bad = good;
+            bad.deaths = 2;
+            bad.unnamedDeaths = 2;
+            bad.playerStarted = true;
+            const int menBefore = guard->men;
+            a.patrolHelped(guard->id, bad);
+            const float after = a.aidStanding(guard->id, "Whiterun");
+            std::cout << std::format("  patrol aid: standing {:.1f}, after a good fight {:.1f}, after a reckless one with 2 lost {:.1f}\n", before, bonded, after);
+            check(bonded > before, "a patrol that helps raises the player's bond with it");
+            check(after < bonded && guard->men == std::max(0, menBefore - 2), "a reckless fight that costs men costs standing");
+
+            // The sim's patrols: only on roads, only in their own holds.
+            setStanding(guard, 50);
+            comp->alive = false;  // the Companions like him too: leave the road to the guards
+            for (PersonId m : a.roster(guard->id))
+                if (Person* pm = a.person(m); pm && (pm->tier == Tier::Lieutenant || pm->tier == Tier::Soldier)) pm->gameBase = 0x00012345;
+            guard->men = std::max(guard->men, 10);
+            check(!a.patrolArrives("Whiterun", false, kNoOutfit, beast), "no sim patrol off the road");
+            check(!a.patrolArrives("the Reach", true, kNoOutfit, beast), "no sim patrol on a road outside the liked outfit's holds");
+            const auto arrival = a.patrolArrives("Whiterun", true, kNoOutfit, beast);
+            check(arrival && arrival->outfit == guard->id && !arrival->members.empty() &&
+                      static_cast<int>(arrival->members.size()) + arrival->extra >= rules::kPatrolMin,
+                  "on a road in its hold, a patrol of the outfit that likes the player comes");
+            check(!a.patrolArrives("Whiterun", true, kNoOutfit, beast), "...and not again right away");
+            WorldSettings off;
+            off.aidEnabled = false;
+            World o(56, data, off);
+            o.genesis(start);
+            Outfit* og = o.outfitByKey("hold_whiterun");
+            if (og) o.owe(Party::outfit(og->id), Party::player(), FavourKind::Service, 150, "test");
+            check(og && !o.aid(og->id, kNoOutfit, beast).join, "Aid Enabled = 0: no patrol joins");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

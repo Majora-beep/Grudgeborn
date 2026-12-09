@@ -82,6 +82,7 @@ struct SpawnRequest {
     bool hostile = false;
     bool ally = false;                // on the player's side (a debtor coming to his aid)
     std::uint32_t existingRef = 0;    // ally already in the world: bring that actor, don't make another
+    bool aid = false;                 // a patrol joining the player's fight: fights his attackers, never a follower
     std::uint32_t injuries = 0;       // Injury flags (limp: slower; maimed hand: worse with weapons; one eye: worse with a bow)
     int might = 0;                    // strength steps: health and skills up or down
 };
@@ -134,6 +135,12 @@ public:
     virtual StandingPerks holdPerks(const std::string& hold) const = 0;
     // Loans (hooks; no game UI yet): borrow from an actor (gold given via GameApi::giveGold), pay coin toward what the
     // player owes him or his outfit. Return the septims lent / used.
+    // Patrol aid: does this patrolman join the player's fight against this attacker? (World::aid)
+    virtual AidVerdict aidFor(const ActorInfo& helper, const ActorInfo& attacker, const AidFacts& f) const = 0;
+    virtual bool isOfficer(std::uint32_t gameRef) const = 0;           // leader, captain or lieutenant
+    virtual void patrolHelped(const PatrolReport& r) = 0;              // the fight is over
+    // Fighting on a road: rarely the sim sends a patrol (spawned with SpawnRequest::aid). True if one comes.
+    virtual bool patrolCall(const ActorInfo& attacker, const AidFacts& f, bool onRoad) = 0;
     virtual int borrow(std::uint32_t lenderRef, int gold) = 0;
     virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
