@@ -338,6 +338,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     historyMode_ = false;
     now_ = nowHour;
+    checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
 }

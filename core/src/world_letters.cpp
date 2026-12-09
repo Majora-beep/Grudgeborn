@@ -91,6 +91,7 @@ std::int64_t World::courierHours(const std::string& from, const std::string& to)
     }
     auto island = [&](const std::string& h) { return std::ranges::find(data_.islandHolds, h) != data_.islandHolds.end(); };
     if (island(from) != island(to)) hours += L::kSeaCrossingHours;
+    hours += checkpointDelay(kNoOutfit, from) + (to != from ? checkpointDelay(kNoOutfit, to) : 0.0f);  // roadblocks on the way
     return static_cast<std::int64_t>(std::ceil(hours));
 }
 

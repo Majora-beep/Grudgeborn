@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    checkpointsHourly();  // caravans and travellers at the roadblocks, raids on them (world_checkpoints.cpp)
 }
 
 void World::daily() {
@@ -63,6 +64,7 @@ void World::daily() {
     flashpoints();
     for (auto& w : wars_)
         if (w.running()) warStep(w);
+    checkpointsDaily();  // roadblocks go up as wars worsen and come down as they cool (world_checkpoints.cpp)
     titleDaily();  // world_title.cpp
     hiveDaily();
 }

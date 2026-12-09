@@ -1259,6 +1259,175 @@ free; put it low so nothing it names is changed under it). As an ESPFE it uses o
 slot. Adding it to an existing save is fine: GB_ActionsQuest is Start Game Enabled and the DLL also starts it if it is
 not running. Removing it from a save leaves actors who were mid-action in their own AI again (the alias is gone).
 
+## Checkpoints: roadblocks in a war (branch war-checkpoints, 2026-12-09)
+
+Outfits at war put men on the roads around their ground, more as the war worsens and none in peace. Inspired by the
+idea of RDR2-style roadblocks, with nothing taken from any other mod.
+
+**Who.** Only outfits `data/checkpoints.json` names, and only while they are in a running war:
+- the nine hold guards (`hold_*`, the law: they arrest the wanted);
+- the Legion and the Stormcloaks;
+- the Thalmor, in Haafingar only;
+- the Forsworn, in the Reach only;
+- the Dawnguard and the four orc strongholds, only on the approaches to their own camps.
+
+Gangs, cults and everyone else never set up checkpoints. The civil-war sides share `storyWar` and never fight each
+other in the sim, so the hold guards and the armies only post against their other enemies (the Forsworn, families,
+orcs and so on). Each rule gives:
+- strictness;
+- a toll;
+- what they look for (`wanted`, `skooma`, `stolen`, `enemy`, `talos`);
+- the colours their men wear;
+- actor bases for their soldiers (a hold guard by whoever holds the hold: the Sons' guard where only the Stormcloaks
+  hold it, else the Empire's);
+- a tent;
+- the guard's first words.
+
+The crime faction per hold (for a law post's bounty) and the contraband forms are in the same file. Every form was
+checked against the masters.
+
+**Where.** Real places, from the masters: `tools/resolve_checkpoints.py` → `data/checkpoint_sites.json`, 99 sites.
+- **City gates:** the civil war's `CWMainGateExterior` refs, read from the LCSR/ACSR of every plugin's LCTN, because
+  Dawnguard.esm overrides the Windhelm location.
+- **Towns:** the map markers of the unwalled seats and towns.
+- **Junctions:** `RoadSignPost` refs, with the towns their arrows name.
+- **Bridges:** road bridges near a post.
+- **Approaches:** the markers outside Fort Dawnguard and the strongholds.
+
+Each site carries:
+- its hold (from its cell's location chain);
+- how near the hold's border it is (a low `border` means a road into the hold);
+- the camps within reach;
+- the quests that own the place (CWSiege and friends at a gate).
+
+Sites within 4000 units of military camps and Helgen are left out.
+
+**How many (world_checkpoints.cpp, rules_checkpoints.h).** Each day, for each ruled outfit and each hold of its turf,
+severity is 0..100 and is the best over its running wars:
+- heat × weight: 1 for the war's own hold, 0.7 where the enemy also has ground, 0.35 for the rest of its ground;
+- plus recent battles (they decay by a quarter a day);
+- plus its own dead;
+- plus 10 if the enemy holds a camp in the hold;
+- plus 8 if a nemesis of the enemy's is about.
+
+None of it counts in a war's first two days, and it ramps up to full over the next three.
+
+Posts called for, by severity:
+
+| Severity | Posts |
+|---|---|
+| under 25 | 0 |
+| 25 | 1 |
+| 45 | 3 |
+| 65 | 5 |
+| 80 | 7 |
+
+They go up in this order:
+1. the gate (or, for the strongholds and the Dawnguard, their approach);
+2. the roads into the hold;
+3. towns;
+4. junctions;
+5. bridges.
+
+A post stays until severity falls 8 below the level that raised it. Each outfit puts up at most two posts a day and
+lifts at most two a day. Posts take men: 6 at a gate, 4 elsewhere, and 40% of an outfit's men are never tied up at
+posts. With too few men, the least important posts are abandoned. Up to two named soldiers or a lieutenant stand
+each post.
+
+**What happens to posts:**
+- **Lifted** as the war cools or ends.
+- **Abandoned** when the outfit is gone, in its last stand, short of men, or off ground it no longer holds.
+- **Overrun** in three ways:
+  - when the hold falls to the enemy;
+  - each of the loser's posts in the contested hold, 30% after a lost battle;
+  - by a planned raid. The enemy plans a raid 10 to 40 hours ahead, with a 6-hour window. Off-screen it is resolved
+    by strength, the defenders behind the barricade counting ×1.3. If the player is near when the window opens, the
+    game plays it instead.
+
+**Off-screen effects:**
+- **Caravans:** an enemy caravan (or an outlaw's at a law post) is seized at 0.2 + strictness × 0.6, or else goes the
+  long way round (3 to 6 hours late). Anyone else's loses an hour at most, and pays the toll only at a strict post.
+- **Couriers and travellers:** a quarter-hour per post, an hour at most. An enemy traveller loses 6 hours a post and
+  counts as stopped.
+- **Enemy men caught:** a named man of the enemy's who was last seen in the hold is taken to jail, at 6% × strictness
+  per post per day.
+- **Smugglers:** covert outfits and gangs with ground in the hold lose 8 septims a day per post.
+- **Rumours:** the chronicle's `Checkpoint` entries feed rumours, with lines in `news.cpp`.
+
+**The player at a post.** What a post does with the player depends on who they are to it, as the user asked:
+- **Fought:**
+  - its enemy: a member of the outfit it is at war with, or anyone wearing that outfit's colours;
+  - anyone the outfit hates: notoriety 60 or more, or regard −50 or less.
+- **Arrested:** the wanted, by the hold's own guard. They can pay the bounty, go to jail, bribe (at most 500) or resist.
+- **Waved through:**
+  - friends: members, allies of theirs (relation 40 or more), regard 30 or more, the outfit's "guards look away" perk,
+    or a thane at a law post;
+  - anyone in the outfit's own colours, while their notoriety is under 40.
+- **Everyone else** is mostly waved through ("Move along."). A stop happens at 0.15 × strictness, plus 0.6 × (dislike
+  + notoriety) / 100, plus more when carrying something the post looks for. A stopped player is searched or asked for
+  the toll.
+
+Answers to a stop:
+- pay;
+- bribe (refused at strictness 0.85 or more: the Thalmor);
+- talk (Speech against the post's strictness);
+- open your pack (contraband taken, plus a fine);
+- turn back;
+- refuse: turned back at an easy-going post, a fight at a strict one.
+
+Breaking a post raises notoriety by 20, and its enemies think better of the player.
+
+**In the game (plugin/src/checkpoints.cpp, data/plugin/checkpoints.json).** When the player comes within
+`fPlaceDistance` of a manned post in the same worldspace, outside combat and quest scenes, the plugin puts up:
+- an XMarkerHeading anchor at the site;
+- the StockadeBarricade01Activator, the barrier and the camp fire;
+- an Imperial or Nord tent away from the gates.
+
+It also places the post's named men (`checkpointGuards`) and plain soldiers of the rule's base, up to `iMaxSoldiers`.
+They carry Grudgeborn.esp's `GB_CheckpointPost`, a conditionless Sandbox around their linked ref (`GB_LinkTarget` set
+to the anchor), applied with `PutCreatedPackage`.
+
+Nothing is placed while one of the site's quests runs (the civil war's own siege soldiers keep the gate). Placed things
+are removed when the post ends or the player moves 9000 units or more away.
+
+Within 700 units the guard stops the player: a wave or a fight shows as a line, anything else as a message box. The
+outcome is applied in the game:
+- gold taken;
+- contraband removed (quest items never);
+- `PlayerPayCrimeGold` to pay the bounty or go to jail;
+- `StartCombat`;
+- turned back: pushing on through the barricade is a fight.
+
+The game reports back to the world:
+- a garrison killed is the post overrun (by the player unless a raid did it);
+- a raid's window opening near the player spawns the raiders (named leaders, then plain men of their kind) against the
+  post, and its end is reported (held or not);
+- sneaking past unseen is a `Sneaked` event.
+
+**INI [Checkpoints]:** `bEnabled`, `fStrictness` (both feed the world), `bStopPlayer`, `bPlacePosts`, `iMaxSoldiers`,
+`fPlaceDistance`. **Saves:** the `checkpoints` block holds:
+- the manned posts and the last 40 ended (outfits remapped on load; a post whose site or outfit is gone is dropped);
+- the battle watch;
+- the caravans already checked;
+- the checkpoints' own RNG, kept apart so the other systems' draws are unchanged.
+
+**Raids and the planned-event model.** A raid is a minimal `PostRaid` on each post: who, the window, the men, the
+named leaders, whether it is live. The shared model is night-crimes' `gb/planned.h` and `world_planned.cpp` (branch faction-night-crimes). It was still an unbuilt work-in-progress commit when this was written. Once it builds, port the raid to a `PlannedEvent` (kind `checkpoint_raid`, spot `Road` in the post's hold, the leaders as actors, the men as unnamed), with any extra fields added at the end of its structs and marked `// war-checkpoints`.
+
+**What only the game can verify** (sim_test covers the world side):
+- whether the barricade, barrier, fire and tent sit square and on the ground at every site (they are placed from the
+  site ref's position and angle, with no navmesh or road direction);
+- whether the soldiers hold the post with `GB_CheckpointPost` over their own AI, including hold guards with their own
+  packages;
+- whether `LookupByEditorID<TESQuest>` finds the gate quests;
+- whether the message box, removing gold and contraband, `PlayerPayCrimeGold(true, true)` jailing, and `StartCombat`
+  on freshly placed actors work;
+- whether `IsOwnedBy` counts stolen goods right;
+- whether a raid's spawn points (1400 to 1900 units out) are reachable;
+- whether the sneak check (no guard detects the sneaking player within 500 units) feels right;
+- how often a neutral traveller is stopped in play;
+- thane status is not read (the game has no single flag), so a thane is not waved through on that account.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

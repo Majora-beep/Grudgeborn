@@ -12,6 +12,7 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/reputation.h"
+#include "gb/checkpoint.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/renown.h"
@@ -341,6 +342,14 @@ public:
     virtual void campEvent(const CampEvent& ev) { (void)ev; }
     virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
+    // Checkpoints (gb/checkpoint.h): the manned posts, a guard stopping the player and his answer, what happened there,
+    // and who stands it / who raids it (role "checkpoint" / "raider"; answer each via onSpawned).
+    virtual std::vector<CheckpointView> checkpoints() const { return {}; }
+    virtual CheckpointOffer checkpointStop(std::uint32_t post, const CheckpointFacts& f) { (void)f; CheckpointOffer o; o.post = post; o.options = { CheckpointOption::Pass }; return o; }
+    virtual CheckpointOutcome checkpointChoice(std::uint32_t post, CheckpointOption choice, const CheckpointFacts& f) { (void)post, (void)choice, (void)f; CheckpointOutcome o; o.pass = true; return o; }
+    virtual void checkpointEvent(const CheckpointEvent& ev) { (void)ev; }
+    virtual std::vector<SpawnRequest> checkpointGuards(std::uint32_t post, int count) { (void)post; (void)count; return {}; }
+    virtual std::vector<SpawnRequest> checkpointRaiders(std::uint32_t post) { (void)post; return {}; }
 
     // the player's defeat (gb/defeat.h). The default backend answers with the real death.
     virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }

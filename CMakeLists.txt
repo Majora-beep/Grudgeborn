@@ -41,6 +41,8 @@ add_library(gb_core STATIC
     core/src/gear_data.cpp
     core/src/world_gear.cpp
     core/src/jobs_load.cpp
+    core/src/checkpoint_load.cpp
+    core/src/world_checkpoints.cpp
     core/src/world_jobs.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
@@ -106,6 +108,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
+            plugin/src/checkpoints.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

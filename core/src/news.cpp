@@ -144,6 +144,7 @@ float notability(EventKind k) {
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
     case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); none from nowhere (rumourScore)
+    case EventKind::Checkpoint: return 0.6f;  // roadblocks go up, come down, catch folk, get burned
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -375,6 +376,25 @@ struct Teller {
                 return std::format("{}{} wears {} taken off a dead man, and doesn't care who knows", name(p), of(p), p->gear.spoils.back().look);
             if (e.text.find(" is down to ") != std::string::npos) return std::format("{}{} has come down in the world; robbed bare, they say", name(p), of(p));
             return std::format("{}{} has been seen in new armour {}; someone's been paid well", name(p), of(p), wn);
+        }
+        case EventKind::Checkpoint: {
+            if (e.a == kNoOutfit) return std::nullopt;
+            const std::string& x = e.text;
+            if (x.find("caught") != std::string::npos && p)
+                return std::format("{}'s men took {}{} at their roadblock near {} {}, in chains", cap(A), name(p), of(p), t, wn);
+            if (x.find("seized") != std::string::npos)
+                return rng.chance(0.5f) ? std::format("{} seized a whole caravan of {}'s on the road near {}", cap(A), B, t)
+                                        : std::format("{} lost a caravan to {}'s roadblock near {}; not a crate came through", cap(B), A, t);
+            if (x.find("overran") != std::string::npos)
+                return std::format("{} burned {}'s barricade near {} {}; the road's open again, for now", cap(A), B, t, wn);
+            if (x.find("driven off") != std::string::npos) return std::format("{} tried {}'s roadblock near {} and got a bloody nose for it", cap(A), B, t);
+            if (x.find("lifted") != std::string::npos || x.find("left their post") != std::string::npos)
+                return std::format("{} have taken their men off the road near {}; you can travel easy again", cap(A), t);
+            if (x.find("hard on") != std::string::npos) return std::format("{} are feeling the roadblocks near {}; their trade's dried up", cap(A), t);
+            if (x.find("guard post") != std::string::npos)
+                return std::format("{} have put men on the gate at {}; everyone coming in gets a look", cap(A), t);
+            return rng.chance(0.5f) ? std::format("{} have put a barricade across the road near {}; they're stopping folk", cap(A), t)
+                                    : std::format("mind the roads near {}: {} are stopping travellers there", t, A);
         }
         case EventKind::PlayerDeed: {
             if (!p) return std::nullopt;

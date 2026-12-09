@@ -48,9 +48,14 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Checkpoints")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
+            if (section == "Checkpoints") {  // the rest of [Checkpoints] is read by checkpoints.cpp
+                if (key == "bEnabled") st.checkpointsEnabled = value == "1" || value == "true";
+                else if (key == "fStrictness") st.checkpointStrictness = std::clamp(std::stof(value), 0.0f, 2.0f);
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -132,6 +137,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            checkpoints::Install();
             ticker::Start();
         }
         break;
