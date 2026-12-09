@@ -211,6 +211,9 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
     if (ctx.health > kHealthyAgain || !ctx.inCombat) lowLatch_ = false;
     const bool combatStarted = ctx.inCombat && !wasInCombat_;
     wasInCombat_ = ctx.inCombat;
+    const bool undeadNow = ctx.inCombat && ctx.undeadNear;
+    const bool undeadJoined = undeadNow && !undeadLatch_;
+    undeadLatch_ = undeadNow;
 
     if (ctx.inDialogue || dtHours <= 0 || now_ - lastIntervention_ < std::int64_t{ kAnyCooldownDays } * kHoursPerDay) return std::nullopt;
     const bool road = ctx.outdoors && !ctx.inCombat && !ctx.inTown;
@@ -223,6 +226,7 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
             case W::CombatStart: return combatStarted;
             case W::Road: return road && !ctx.night;
             case W::Night: return road && ctx.night;
+            case W::Undead: return undeadJoined;
             default: return false;  // event triggers come through interventionOn
             }
         },

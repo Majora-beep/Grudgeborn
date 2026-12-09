@@ -81,6 +81,17 @@ void Tick() {
     st.inDialogue = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME);
     st.inCombat = player->IsInCombat();
     st.outdoors = !(cell && cell->IsInteriorCell());
+    st.undeadNear = false;
+    if (st.inCombat)
+        if (auto* lists = RE::ProcessLists::GetSingleton())
+            for (auto& handle : lists->highActorHandles) {
+                auto a = handle.get();
+                if (a && !a->IsDead() && a->HasKeywordString("ActorTypeUndead") && a->IsHostileToActor(player) &&
+                    a->GetPosition().GetDistance(player->GetPosition()) < 2500.0f) {
+                    st.undeadNear = true;
+                    break;
+                }
+            }
     auto* av = player->AsActorValueOwner();
     const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
     st.health = maxHealth > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / maxHealth, 0.0f, 1.0f) : 1.0f;

@@ -1,6 +1,7 @@
 // Skyrim actors <-> the simulation's people, and the GameApi the simulation calls.
 #include "state.h"
 
+#include <functional>
 #include <random>
 
 namespace grudge::people {
@@ -83,6 +84,51 @@ gb::ActorInfo Describe(RE::Actor* a) {
 
 namespace {
 
+// ---- helpers for the Powers' effects ----
+
+// Undo something after a while (a size change, a speed change, summoned allies vanishing). Main thread only.
+struct Timed {
+    std::chrono::steady_clock::time_point at;
+    std::function<void()> run;
+};
+std::vector<Timed> g_timed;
+void Later(float seconds, std::function<void()> run) {
+    g_timed.push_back({ std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int>(seconds * 1000)), std::move(run) });
+}
+
+// A Papyrus native on a reference (SetRelationshipRank, SetCriticalStage, AttachAshPile): queued on the VM.
+template <class... Args>
+void CallPapyrus(RE::TESObjectREFR* ref, const char* scriptClass, const char* fn, Args&&... args) {
+    auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+    if (!vm || !ref) return;
+    const auto handle = vm->GetObjectHandlePolicy()->GetHandleForObject(ref->GetFormType(), ref);
+    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+    vm->DispatchMethodCall(handle, scriptClass, fn, RE::MakeFunctionArguments(static_cast<std::decay_t<Args>>(args)...), none);
+}
+
+std::vector<std::string> SplitArgs(const std::string& s) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    for (auto at = s.find(':'); ; at = s.find(':', start)) {
+        out.push_back(s.substr(start, at == std::string::npos ? std::string::npos : at - start));
+        if (at == std::string::npos) break;
+        start = at + 1;
+    }
+    return out;
+}
+
+// Grow or shrink someone for a while ("size:<scale>:<seconds>").
+void Resize(RE::Actor* a, const std::string& arg) {
+    const auto p = SplitArgs(arg);
+    const float scale = p.empty() ? 1.0f : std::clamp(static_cast<float>(std::atof(p[0].c_str())), 0.2f, 4.0f);
+    const float secs = p.size() > 1 ? static_cast<float>(std::atof(p[1].c_str())) : 60.0f;
+    const float before = a->GetScale();
+    a->SetScale(scale);
+    Later(secs, [h = a->GetHandle(), before] {
+        if (auto x = h.get()) x->SetScale(before);
+    });
+}
+
 // A patron Power acting for an NPC: heal | restore:<AV> | spell:<ID> (on himself) | spell:<ID>@player | spell:<ID>@enemies.
 void ActFor(RE::Actor* npc, const std::string& action) {
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -96,6 +142,8 @@ void ActFor(RE::Actor* npc, const std::string& action) {
         av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth));
     } else if (verb == "restore") {
         av->RestoreActorValue(avOf(arg), av->GetPermanentActorValue(avOf(arg)));
+    } else if (verb == "size") {
+        Resize(npc, arg);
     } else if (verb == "spell") {
         std::string target = "self";
         if (const auto at = arg.find('@'); at != std::string::npos) {
@@ -181,6 +229,15 @@ public:
     void intervene(const gb::Intervention& iv) override {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player) return;
+        if (const auto semi = iv.action.find(';'); semi != std::string::npos) {  // several effects at once
+            std::size_t start = 0;
+            for (auto at = semi; ; at = iv.action.find(';', start)) {
+                intervene({ iv.power, iv.action.substr(start, at == std::string::npos ? std::string::npos : at - start), iv.text });
+                if (at == std::string::npos) break;
+                start = at + 1;
+            }
+            return;
+        }
         const auto colon = iv.action.find(':');
         const std::string verb = iv.action.substr(0, colon);
         std::string arg = colon == std::string::npos ? std::string{} : iv.action.substr(colon + 1);
@@ -216,6 +273,119 @@ public:
                 }
                 spdlog::info("intervene: {} on {} enemies", arg, hit);
             }
+        } else if (verb == "learn") {
+            // Hermaeus Mora's gift, the inverse of forget: half a level's progress in N skills (never a whole level).
+            static constexpr const char* kNames[] = { "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor",
+                                                      "Light Armor", "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speech",
+                                                      "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting" };
+            auto* skills = player->GetPlayerRuntimeData().skills;
+            if (!skills || !skills->data) return;
+            std::vector<std::size_t> open;
+            for (std::size_t i = 0; i < std::size(kNames); ++i)
+                if (skills->data->skills[i].levelThreshold > 0 && skills->data->skills[i].xp < skills->data->skills[i].levelThreshold * 0.99f) open.push_back(i);
+            std::ranges::shuffle(open, std::mt19937{ std::random_device{}() });
+            const std::size_t n = std::min<std::size_t>(open.size(), arg.empty() ? 5 : static_cast<std::size_t>(std::max(1, std::atoi(arg.c_str()))));
+            std::string learned;
+            for (std::size_t k = 0; k < n; ++k) {
+                auto& sk = skills->data->skills[open[k]];
+                sk.xp = std::min(sk.xp + sk.levelThreshold * 0.5f, sk.levelThreshold * 0.99f);
+                learned += (k ? ", " : "") + std::string{ kNames[open[k]] };
+            }
+            if (!learned.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Learned: {}", learned).c_str());
+        } else if (verb == "allies") {
+            // "allies:<NPC>:<n>:<seconds>": creatures that fight beside the player for a while, then fade.
+            const auto p = SplitArgs(arg);
+            auto* base = p.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESNPC>(p[0]);
+            auto* playerFaction = RE::TESForm::LookupByID<RE::TESFaction>(0x00000DB1);
+            if (!base || !playerFaction) {
+                spdlog::warn("intervene: allies {} not found", arg);
+                return;
+            }
+            const int n = p.size() > 1 ? std::clamp(std::atoi(p[1].c_str()), 1, 8) : 1;
+            const float secs = p.size() > 2 ? static_cast<float>(std::atof(p[2].c_str())) : 60.0f;
+            for (int i = 0; i < n; ++i) {
+                auto placed = player->PlaceObjectAtMe(base, false);
+                auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+                if (!a) continue;
+                a->AddToFaction(playerFaction, 0);
+                const float ang = player->GetAngleZ() + 6.2832f * static_cast<float>(i) / static_cast<float>(n);
+                RE::NiPoint3 pos = player->GetPosition();
+                pos.x += 220.0f * std::sin(ang);
+                pos.y += 220.0f * std::cos(ang);
+                a->SetPosition(pos, true);
+                Later(secs, [h = a->GetHandle()] {
+                    if (auto x = h.get()) {
+                        x->Disable();
+                        x->SetDelete(true);
+                    }
+                });
+            }
+        } else if (verb == "ash") {
+            // Meridia: every undead within the radius burns to ash at once (essential and protected ones are spared).
+            const float radius = arg.empty() ? 2500.0f : static_cast<float>(std::atof(arg.c_str()));
+            auto* ashPile = RE::TESForm::LookupByEditorID("DefaultAshPile1");
+            int burned = 0;
+            if (auto* lists = RE::ProcessLists::GetSingleton())
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (!a || a->IsDead() || a->IsPlayerTeammate() || a->IsEssential() || a->IsProtected() || !a->HasKeywordString("ActorTypeUndead")) continue;
+                    if (a->GetPosition().GetDistance(player->GetPosition()) > radius) continue;
+                    a->KillImmediate();
+                    CallPapyrus(a.get(), "Actor", "SetCriticalStage", 3);  // CritStage_DisintegrateStart
+                    if (ashPile) CallPapyrus(a.get(), "Actor", "AttachAshPile", ashPile);
+                    Later(1.5f, [h = a->GetHandle()] {
+                        if (auto x = h.get()) CallPapyrus(x.get(), "Actor", "SetCriticalStage", 4);  // CritStage_DisintegrateEnd
+                    });
+                    ++burned;
+                }
+            spdlog::info("intervene: ash burned {} undead", burned);
+        } else if (verb == "romance") {
+            // Mara: the person the player is courting warms to him (Confidant, enough for the marriage talk).
+            auto* topics = RE::MenuTopicManager::GetSingleton();
+            auto speaker = topics ? topics->speaker.get() : nullptr;
+            auto* npc = speaker ? speaker->As<RE::Actor>() : nullptr;
+            if (!npc) return;
+            if (auto* rel = RE::BGSRelationship::GetRelationship(npc->GetActorBase(), player->GetActorBase());
+                rel && static_cast<int>(rel->level.get()) <= static_cast<int>(RE::BGSRelationship::RELATIONSHIP_LEVEL::kConfidant))
+                return;  // already close
+            CallPapyrus(npc, "Actor", "SetRelationshipRank", static_cast<RE::Actor*>(player), 2);
+        } else if (verb == "size") {
+            Resize(player, arg);
+        } else if (verb == "av") {
+            // "av:<ActorValue>:<delta>:<seconds>" (SpeedMult...): changed for a while, then put back.
+            const auto p = SplitArgs(arg);
+            const RE::ActorValue which = p.empty() ? RE::ActorValue::kNone : RE::ActorValueList::LookupActorValueByName(p[0].c_str());
+            if (which == RE::ActorValue::kNone) return;
+            const float delta = p.size() > 1 ? static_cast<float>(std::atof(p[1].c_str())) : 0.0f;
+            const float secs = p.size() > 2 ? static_cast<float>(std::atof(p[2].c_str())) : 60.0f;
+            auto nudge = [](RE::Actor* a) {  // speed changes only apply once the carry weight is recalculated
+                a->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kCarryWeight, 0.1f);
+                a->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kCarryWeight, -0.1f);
+            };
+            av->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, which, delta);
+            nudge(player);
+            Later(secs, [which, delta, nudge] {
+                if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+                    pc->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, which, -delta);
+                    nudge(pc);
+                }
+            });
+        } else if (verb == "rain") {
+            // "rain:<item>:<n>": things fall out of the sky around the player.
+            const auto p = SplitArgs(arg);
+            auto* obj = p.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESBoundObject>(p[0]);
+            if (!obj) return;
+            const int n = p.size() > 1 ? std::clamp(std::atoi(p[1].c_str()), 1, 40) : 10;
+            std::mt19937 rng{ std::random_device{}() };
+            std::uniform_real_distribution<float> off(-250.0f, 250.0f), up(350.0f, 700.0f);
+            for (int i = 0; i < n; ++i)
+                if (auto placed = player->PlaceObjectAtMe(obj, false)) {
+                    RE::NiPoint3 pos = player->GetPosition();
+                    pos.x += off(rng);
+                    pos.y += off(rng);
+                    pos.z += up(rng);
+                    placed->SetPosition(pos);
+                }
         } else if (verb == "unlock") {
             // Nocturnal opens the lock he is picking, and the lockpicking screen goes away.
             auto ref = events::LastLock().get();
@@ -315,6 +485,14 @@ std::unique_ptr<gb::GameApi> MakeGameApi() { return std::make_unique<SkyrimGame>
 
 // Favoured NPCs whose patron will step in once the player has them nearly beaten. Called by the ticker.
 void TickRescues() {
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<Timed> due;
+    std::erase_if(g_timed, [&](Timed& t) {
+        if (t.at > now) return false;
+        due.push_back(std::move(t));
+        return true;
+    });
+    for (auto& t : due) t.run();
     std::erase_if(g_rescues, [](const Rescue& r) {
         auto a = r.actor.get();
         if (!a || a->IsDead() || !a->Is3DLoaded()) return true;  // gone: the chance passed

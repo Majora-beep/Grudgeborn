@@ -767,10 +767,10 @@
       "interventions": [
         {
           "when": "night",
-          "mood": 30,
-          "chance": 0.015,
-          "action": "restore:Magicka",
-          "text": "Black tendrils of knowledge brushed your mind and left it sharper."
+          "mood": 50,
+          "chance": 0.01,
+          "action": "learn:5",
+          "text": "Hermaeus Mora whispered to you in your sleep, and you woke knowing more than you did."
         },
         {
           "when": "night",
@@ -859,8 +859,8 @@
           "when": "combat",
           "mood": 30,
           "chance": 0.2,
-          "action": "spell:ConjureFamiliar",
-          "text": "A spectral wolf loped out of nowhere to hunt beside you. Hircine enjoys a good hunt."
+          "action": "allies:EncSummonFamiliar:4:60",
+          "text": "A pack of spectral wolves loped out of nowhere to hunt beside you. Hircine enjoys a good hunt."
         },
         {
           "when": "night",
@@ -957,8 +957,8 @@
           "when": "lowHealth",
           "mood": 30,
           "chance": 0.3,
-          "action": "heal",
-          "text": "Malacath's fury surged through you. You will not fall so easily."
+          "action": "spell:RaceOrcBerserk",
+          "text": "Malacath's fury filled you. You fight like an Orc berserker."
         },
         {
           "when": "combat",
@@ -974,8 +974,8 @@
           "when": "lowHealth",
           "mood": 50,
           "chance": 0.3,
-          "action": "heal",
-          "text": "Malacath's fury carried {} back to their feet."
+          "action": "spell:RaceOrcBerserk",
+          "text": "{} roared with Malacath's fury and fought on like a berserker."
         },
         {
           "when": "death",
@@ -1167,11 +1167,11 @@
       ],
       "interventions": [
         {
-          "when": "combat",
+          "when": "undead",
           "mood": 30,
-          "chance": 0.15,
-          "action": "spell:TurnUndead@enemies",
-          "text": "Light blazed around you and the dead recoiled from it. Meridia wills it."
+          "chance": 0.35,
+          "action": "ash:2500",
+          "text": "Meridia's light blazed out of you, and every undead thing nearby burned to ash."
         }
       ],
       "mortals": {"pious": true},
@@ -1506,46 +1506,46 @@
       "pools": {
         "good": [
           {
-            "action": "item:FoodCheeseWheel01A:3",
-            "text": "Three cheese wheels appeared in your pack. Nobody knows why."
+            "action": "rain:FoodCheeseWheel01A:15",
+            "text": "It rained cheese wheels. Only on you. Sheogorath thought you looked peckish."
           },
           {
-            "action": "item:FoodSweetroll:5",
-            "text": "Your pack is full of sweetrolls. Warm ones."
+            "action": "rain:FoodSalmon:12",
+            "text": "It rained fish for a moment, just on you. Dinner is served."
           },
           {
-            "action": "gold:250",
-            "text": "Your purse got heavier. The coins smell faintly of cheese."
+            "action": "size:2.0:60",
+            "text": "You grew to twice your size. Sheogorath wanted a better look at you."
           },
           {
-            "action": "heal",
-            "text": "Your wounds closed up. Sheogorath wants you in one piece, for now."
+            "action": "av:SpeedMult:100:60",
+            "text": "Your legs suddenly wanted to go very, very fast. Sheogorath is timing you."
           },
           {
-            "action": "restore:Magicka",
-            "text": "Your magicka surged back. It tastes of strawberries."
+            "action": "gold:250;item:FoodCheeseWheel01A:1",
+            "text": "250 gold appeared in your pack, wrapped around a wheel of cheese."
           },
           {
-            "action": "restore:Stamina",
-            "text": "You suddenly felt like running to Cyrodiil and back."
+            "action": "spell:Invisibility;av:SpeedMult:50:30",
+            "text": "You turned invisible and very quick. Sheogorath wants to see where you go."
           },
           {
-            "action": "spell:Invisibility",
-            "text": "You turned invisible. Sheogorath says it suits you."
+            "action": "heal;restore:Magicka;restore:Stamina",
+            "text": "You suddenly felt wonderful. Suspiciously wonderful."
           },
           {
-            "action": "spell:Ebonyflesh",
-            "text": "Your skin turned hard as stone. You can still feel your toes, mostly."
+            "action": "allies:EncChicken:6:90",
+            "text": "Six chickens appeared and swore to defend you. Sheogorath says they're very brave."
           },
           {
-            "action": "weather:SkyrimClear",
-            "text": "The clouds parted in the shape of a grin."
+            "action": "weather:SkyrimClear;item:FoodSweetroll:5",
+            "text": "The clouds parted in the shape of a grin, and five sweetrolls appeared in your pack."
           }
         ],
         "goodFight": [
           {
             "action": "spell:Frenzy@enemies",
-            "text": "Your enemies suddenly hated each other more than you."
+            "text": "Your enemies suddenly remembered they hate each other more than you."
           },
           {
             "action": "spell:Fear@enemies",
@@ -1553,19 +1553,19 @@
           },
           {
             "action": "spell:Calm@enemies",
-            "text": "Your enemies lost interest and wandered off to look at the clouds."
+            "text": "Your enemies forgot what they were angry about and wandered off."
           },
           {
-            "action": "spell:Paralyze@enemies",
-            "text": "Your enemies froze mid-swing. Somewhere, Sheogorath giggled."
+            "action": "allies:EncMudcrabGiant:3:60",
+            "text": "Three giant mudcrabs burst out of the ground to fight for you. Sheogorath insists they volunteered."
           },
           {
-            "action": "heal",
-            "text": "Your wounds closed up mid-fight. Sheogorath wants to see how this ends."
+            "action": "allies:EncChicken:8:60",
+            "text": "Eight chickens appeared to fight for you. They are terrible at it."
           },
           {
-            "action": "spell:ConjureFlameAtronach",
-            "text": "A Flame Atronach appeared beside you. Sheogorath thought the fight was too fair."
+            "action": "size:2.5:45",
+            "text": "You swelled to giant size mid-fight. Sheogorath thought the fight needed some perspective."
           },
           {
             "action": "spell:VoiceSlowTime3",
@@ -1574,40 +1574,40 @@
         ],
         "bad": [
           {
+            "action": "gold:-200;item:FoodCheeseWheel01A:10",
+            "text": "Your gold turned into cheese. Ten wheels of it."
+          },
+          {
             "action": "gold:-100",
             "text": "Your gold turned into butterflies and flew away. Sheogorath is laughing."
           },
           {
-            "action": "item:FoodCheeseWheel01A:20",
-            "text": "Twenty cheese wheels appeared in your pack. Good luck carrying them."
+            "action": "size:0.5:120",
+            "text": "You shrank to half your size. Sheogorath finds this hilarious."
           },
           {
-            "action": "drain:Stamina",
-            "text": "All your strength drained away. Sheogorath wanted to see you crawl."
+            "action": "av:SpeedMult:-50:90",
+            "text": "Your legs turned to treacle. Sheogorath thinks slow is funnier."
           },
           {
-            "action": "drain:Magicka",
-            "text": "Your magicka leaked out of your ears."
+            "action": "spawn:EncMudcrabGiant:3",
+            "text": "Three giant mudcrabs burst out of the ground, furious about something you didn't do."
+          },
+          {
+            "action": "item:FoodCheeseWheel01A:30",
+            "text": "Thirty cheese wheels appeared in your pack. Good luck carrying them."
+          },
+          {
+            "action": "drain:Magicka;item:FoodCabbage:10",
+            "text": "Your magicka leaked out of your ears and turned into cabbages. Ten of them."
           },
           {
             "action": "weather:SkyrimStormRain",
-            "text": "It started to rain, just to see what you'd do."
-          },
-          {
-            "action": "weather:SkyrimStormSnow",
-            "text": "A blizzard, out of nowhere. Sheogorath insists."
-          },
-          {
-            "action": "weather:SkyrimFog",
-            "text": "A fog rolled in so thick you could chew it."
-          },
-          {
-            "action": "spawn:LCharMudcrab:3",
-            "text": "Three mudcrabs appeared out of nowhere, very angry about something you didn't do."
+            "text": "A storm rolled in, just to see what you'd do."
           },
           {
             "action": "spell:DiseaseBrainRot",
-            "text": "Your thoughts went soft. Brain Rot, a gift from the Madgod."
+            "text": "Your thoughts went soft and cheesy. Brain Rot, a gift from the Madgod."
           }
         ],
         "mortalRescue": [
@@ -1617,15 +1617,15 @@
           },
           {
             "action": "spell:Invisibility",
-            "text": "{} vanished into thin air. Sheogorath thought that was funnier."
+            "text": "{} vanished into thin air, giggling."
           },
           {
             "action": "spell:Paralyze@player",
             "text": "You froze solid. Sheogorath likes {} better today."
           },
           {
-            "action": "spell:Ebonyflesh",
-            "text": "{}'s skin turned to stone. Sheogorath isn't done watching."
+            "action": "size:2.0:60",
+            "text": "{} swelled to twice their size and laughed at you."
           }
         ],
         "mortalBlessing": [
@@ -1638,8 +1638,8 @@
             "text": "{} pulled a Flame Atronach out of nowhere. Even they look surprised."
           },
           {
-            "action": "spell:Invisibility",
-            "text": "{} flickered out of sight, giggling."
+            "action": "size:1.6:120",
+            "text": "{} suddenly grew half again their size. Sheogorath likes them big."
           }
         ]
       },
@@ -2135,6 +2135,13 @@
         }
       ],
       "interventions": [
+        {
+          "when": "courting",
+          "mood": 20,
+          "chance": 0.5,
+          "action": "romance",
+          "text": "Mara smiles on the two of you. You feel closer than you were a moment ago."
+        },
         {
           "when": "lowHealth",
           "mood": 20,

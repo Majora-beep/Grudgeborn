@@ -49,12 +49,13 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
-        if (ev.kind >= GameEvent::Kind::PlayerLockpick && ev.kind <= GameEvent::Kind::PlayerLooted) {
+        if (ev.kind >= GameEvent::Kind::PlayerLockpick && ev.kind <= GameEvent::Kind::PlayerCourting) {
             using W = PowerIntervention::When;
             const W when = ev.kind == GameEvent::Kind::PlayerLockpick ? W::Lockpick
                          : ev.kind == GameEvent::Kind::PlayerUnlocked ? W::Unlocked
                          : ev.kind == GameEvent::Kind::PlayerOpened   ? W::Open
-                                                                      : W::Looted;
+                         : ev.kind == GameEvent::Kind::PlayerLooted   ? W::Looted
+                                                                      : W::Courting;
             if (auto iv = world_->interventionOn(when, ev.ctx.hold))
                 if (const Outfit* o = world_->outfit(iv->power)) api_.intervene({ o->key, iv->action, iv->text });
             return;
@@ -79,7 +80,7 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
-        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors };
+        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
         if (iv) {

@@ -23,6 +23,7 @@ struct PlayerContext {
     bool inCombat = false;
     bool inDialogue = false;
     bool outdoors = true;
+    bool undeadNear = false;            // hostile undead close by in this fight
 };
 
 // The sim asks the game layer to put someone in front of the player.
@@ -174,7 +175,7 @@ private:
     float tension_ = 0;
     std::int64_t lastIntervention_ = -100000;  // any Power (saved)
     std::int64_t lastInvocation_ = -100000;    // any nemesis calling on his patron (saved)
-    bool lowLatch_ = false, wasInCombat_ = false;  // trigger edges (not saved)
+    bool lowLatch_ = false, wasInCombat_ = false, undeadLatch_ = false;  // trigger edges (not saved)
     bool historyMode_ = false;  // genesis: only notable events go in the chronicle
     Rng rng_;
     WorldData data_;

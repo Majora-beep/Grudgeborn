@@ -331,6 +331,49 @@ int main(int argc, char** argv) {
             noct.awake = false;
         }
 
+        // ---- Meridia, Mara, Hermaeus Mora ----
+        {
+            using W = PowerIntervention::When;
+            Outfit& meridia = *pw.outfitByKey("prince_meridia");
+            meridia.awake = true;
+            meridia.favour = 80;
+            int ash = 0, ashWithoutUndead = 0;
+            for (int i = 0; i < 300; ++i) {
+                meridia.lastIntervention = -100000;
+                pw.resetInterventionCooldown();
+                PlayerContext calm{ "Falkreath", false, false, false, 0, 1.0f, false, false, true, false };
+                pw.pollIntervention(calm, 0.01f);  // out of the fight: resets the edges
+                PlayerContext fight{ "Falkreath", false, false, false, 0, 1.0f, true, false, true, false };
+                if (auto iv = pw.pollIntervention(fight, 0.01f); iv && iv->action == "ash:2500") ++ashWithoutUndead;
+                PlayerContext undead{ "Falkreath", false, false, false, 0, 1.0f, true, false, true, true };
+                if (auto iv = pw.pollIntervention(undead, 0.01f); iv && iv->action == "ash:2500") ++ash;
+            }
+            check(ash > 50 && ashWithoutUndead == 0, std::format("Meridia burns the undead to ash only when they join your fight ({} / 300)", ash));
+            meridia.awake = false;
+            meridia.favour = 0;
+
+            Outfit& mara = *pw.outfitByKey("divine_mara");
+            mara.awake = true;
+            mara.favour = 40;
+            int romance = 0;
+            for (int i = 0; i < 200; ++i) {
+                mara.lastIntervention = -100000;
+                pw.resetInterventionCooldown();
+                if (auto iv = pw.interventionOn(W::Courting, "Whiterun"); iv && iv->action == "romance") ++romance;
+            }
+            check(romance > 50, std::format("Mara helps you court someone you could marry ({} / 200)", romance));
+            mara.awake = false;
+            mara.favour = 0;
+
+            const Outfit& hm = *pw.outfitByKey("prince_hermaeusmora");
+            bool learn = false, forget = false;
+            for (const auto& iv : hm.interventions) {
+                learn |= iv.action == "learn:5" && iv.mood == 50;
+                forget |= iv.action == "forget:5" && iv.mood == -50;
+            }
+            check(learn && forget, "Hermaeus Mora gives skill progress when pleased and takes it when angry");
+        }
+
         // ---- a favoured nemesis calls on his patron ----
         pw.questStage("DA05", 100);  // the player helped Hircine: favour 40
         const OutfitId hircine = pw.outfitByKey("prince_hircine")->id;

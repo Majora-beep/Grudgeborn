@@ -43,7 +43,7 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
-        PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted,  // locks and containers (the Powers' event triggers); no actor
+        PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -65,6 +65,7 @@ struct PlayerState {
     bool inCombat = false;
     bool inDialogue = false;
     bool outdoors = true;
+    bool undeadNear = false;          // hostile undead within ~25 m
 };
 
 // ---- simulation -> game ------------------------------------------------------

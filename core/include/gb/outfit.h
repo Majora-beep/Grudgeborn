@@ -45,7 +45,8 @@ struct PoolEffect {
 struct PowerIntervention {
     // Lockpick: the player starts picking a lock; Unlocked: he just picked one; Open: he opened a container;
     // Looted: he took something out of one. These four come from game events, one chance each time.
-    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night, Lockpick, Unlocked, Open, Looted };
+    // Undead: undead join a fight the player is in. Courting: he starts talking to someone he could marry.
+    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night, Lockpick, Unlocked, Open, Looted, Undead, Courting };
     When when = When::LowHealth;
     float mood = 30;                    // > 0: favour at least this; < 0: favour at most this (wrath)
     float chance = 0.2f;                // per trigger (Road/Night: per game hour)

@@ -122,6 +122,26 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
     }
 };
 
+// Talking to someone the player could marry: Mara's chance (once per person per ten minutes).
+struct MenuSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
+        if (!e || !e->opening || e->menuName != RE::DialogueMenu::MENU_NAME) return RE::BSEventNotifyControl::kContinue;
+        auto* topics = RE::MenuTopicManager::GetSingleton();
+        auto speaker = topics ? topics->speaker.get() : nullptr;
+        auto* npc = speaker ? speaker->As<RE::Actor>() : nullptr;
+        static auto* potential = RE::TESForm::LookupByID<RE::TESFaction>(0x00019809);  // PotentialMarriageFaction
+        static auto* married = RE::TESForm::LookupByID<RE::TESFaction>(0x000C6472);    // PlayerMarriedFaction
+        if (!npc || !potential || !npc->IsInFaction(potential) || (married && npc->IsInFaction(married))) return RE::BSEventNotifyControl::kContinue;
+        static std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> last;
+        const auto now = std::chrono::steady_clock::now();
+        auto& t = last[npc->GetFormID()];
+        if (t.time_since_epoch().count() != 0 && now - t < 10min) return RE::BSEventNotifyControl::kContinue;
+        t = now;
+        Push(PlayerEvent(gb::GameEvent::Kind::PlayerCourting));
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
 }  // namespace
 
 RE::ObjectRefHandle LastLock() {
@@ -167,6 +187,10 @@ void Install() {
     events->AddEventSink<RE::TESActivateEvent>(&activate);
     events->AddEventSink<RE::TESLockChangedEvent>(&locks);
     events->AddEventSink<RE::TESContainerChangedEvent>(&containers);
+    if (auto* ui = RE::UI::GetSingleton()) {
+        static MenuSink menus;
+        ui->AddEventSink<RE::MenuOpenCloseEvent>(&menus);
+    }
     spdlog::info("events: hit, death, activate, lock and container sinks installed");
     // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket, bleedout (Downed), surrender (Spared / Mercy).
 }

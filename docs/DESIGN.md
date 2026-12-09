@@ -109,12 +109,21 @@
   Mephala's poison, drained magicka or stamina (Hermaeus Mora, Malacath, Sanguine, Vaermina), Azura's fog,
   Kynareth's storm, Talos's blizzard. Arkay, Mara, Dibella, Stendarr, Akatosh and Meridia grant no vengeance.
   **Effect pools** (`pools` per Power): an intervention, curse or mortal intervention may name a pool instead of a
-  fixed action, and one effect is drawn at random each time. Sheogorath works this way: a "good" pool (cheese,
-  sweetrolls, gold, healing, magicka, stamina, invisibility, stone skin, clear skies), a "goodFight" pool (enemies
-  frenzied, terrified, calmed or paralysed, a Flame Atronach, Slow Time), and a "bad" pool used both for his own wrath
-  and for nemeses who call on him (butterfly gold, twenty cheese wheels, drained stamina or magicka, rain, blizzard,
-  fog, three mudcrabs, Brain Rot). Hircine's "hunt" pool: a werewolf from the leveled list (scales with the player),
+  fixed action, and one effect is drawn at random each time; an action may also be several joined with ";". Sheogorath
+  works this way, and is meant to be absurd: it rains cheese wheels or fish on you, you grow to twice your size or
+  shrink to half, your legs go very fast or turn to treacle, your gold turns into cheese or butterflies, your magicka
+  leaks out as cabbages, chickens or giant mudcrabs fight for you (or giant mudcrabs come for you), thirty cheese
+  wheels weigh down your pack, or Brain Rot. In fights he may frenzy, scare off or calm your enemies, or slow time.
+  Hircine's "hunt" pool: a werewolf from the leveled list (scales with the player),
   a werebear (Dragonborn, level 25), a pack of five leveled wolves, or two Snow Bears.
+  **Other effects**: Hermaeus Mora, pleased, gives half a level's progress in five skills (`learn:5`, never a whole
+  level), the inverse of his forgetting. Hircine sends a pack of four spectral wolves to fight beside you for a minute
+  (`allies:<NPC>:<n>:<seconds>`: placed creatures in the player's faction, removed afterwards). Malacath gives you,
+  and his favoured mortals, the Orc Berserker power. Meridia burns every undead within 25 m to ash (`ash`) when undead
+  join a fight you're in (trigger `undead`; essential and protected undead are spared). Mara, when you start talking
+  to someone you could marry (trigger `courting`: PotentialMarriageFaction, not already married), may raise that
+  person's relationship with you to Confidant (`romance`, via Papyrus SetRelationshipRank), which should open the
+  marriage talk without the usual favour first.
   **Forgetting** (`forget:N`, Hermaeus Mora's deep wrath and one of his curses): progress toward the next level in N
   random skills is wiped; the levels themselves stay. The plugin names the skills.
   **Locks and loot** (event triggers `lockpick`, `unlocked`, `open`, `looted`; one roll per event, the usual
