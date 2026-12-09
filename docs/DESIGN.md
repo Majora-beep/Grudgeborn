@@ -45,7 +45,8 @@
   (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers; the warlocks under the Caller
   (Fellglow Keep is theirs; conjurers and elemental mages in `WarlockFaction`, while anyone also in `NecromancerFaction`
   stays a necromancer); the cannibals
-  of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (see below); the Rieklings and the Thirsk tribe.
+  of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (see below); the Rieklings and the Thirsk tribe; the
+  Frostmoon pack (Majni's werewolves at Frostmoon Crag, Hircine's own: they keep to themselves unless provoked).
 - Quest outcomes (`questRules` in outfits.json; the plugin watches the quest's current stage every 2 s, and the world
   applies each outcome once). The Alik'r and "In My Time of Need" (MS08): kill Kematu (stage 200) and the band breaks,
   about half fall with him, the rest go home, and 40% of the time the most hot-headed survivor stays as your nemesis.

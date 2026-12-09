@@ -918,6 +918,21 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- 3a''. the Frostmoon pack on Solstheim ----------------------------------------------
+    if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "frostmoon"; })) {
+        World fw(19, data);
+        fw.genesis(start);
+        const Outfit& pack = *fw.outfitByKey("frostmoon");
+        const Person* majni = fw.person(pack.leader);
+        check(majni && majni->first == "Majni" && fw.untouchable(*majni) && pack.provokedOnly, "Majni leads the Frostmoon pack, who keep to themselves");
+        bool crag = false;
+        for (std::size_t c = 0; c < data.camps.size() && c < data.campHolders.size(); ++c)
+            crag |= data.camps[c].name == "Frostmoon Crag" && data.campHolders[c] == "frostmoon" && data.camps[c].hold == "Solstheim";
+        check(crag, "Frostmoon Crag is the pack's camp on Solstheim");
+        const Outfit* hp = fw.outfitByKey("prince_hircine");
+        check(hp && std::ranges::find(hp->followers, std::string("frostmoon")) != hp->followers.end(), "the pack is Hircine's own");
+    }
+
     // ---- 3a'. the warlocks under the Caller, apart from the necromancers ------------------
     if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "warlocks"; })) {
         World ww(17, data);
