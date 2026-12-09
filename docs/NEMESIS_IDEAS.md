@@ -37,14 +37,14 @@ lacks is mostly *visibility*, *combat individuality* and *events the player can 
 | Mordor pillar | Grudgeborn today (main or a branch) | Gap |
 |---|---|---|
 | Ladder that moves | Outfits with leader / captains / lieutenants / named soldiers; shake-ups every 3 days by ambition (main). Hierarchy tab with rank rows, threat diamonds, "Vacant", the Fallen (grudgeborn-menu). Portraits, black for the unknown (mod-197470-compat / Phantasm). | No "serves under" link (the menu notes it), no bodyguards. Ladder changes are told after the fact, not shown coming. |
-| Strengths / weaknesses | Temper, traits (warmth, violence, wits, piety), quirks (Drunk, Gambler, Traitor, Superstitious, Sadist, SkoomaFiend...), `might` from close fights and injuries (mercy), gear tiers (gear-progression). | Nothing a player can *exploit in a fight*. No fears, immunities or triggers; nothing to learn. |
-| Intel | Interrogation and leads, informants (interrogation-leads); rumours and the broadsheet; letters; witnesses. | Intel reveals plans and places, not the man himself. |
+| Strengths / weaknesses | Temper, traits (warmth, violence, wits, piety), quirks (Drunk, Gambler, Traitor, Superstitious, Sadist, SkoomaFiend...), `might` from close fights and injuries (mercy), gear tiers (gear-progression). On grudgeborn-menu (`world_kit.cpp`, "Leads"): **one fear per man** (fire, frost, lightning, the dead, daedra, beasts, dragons, spiders, deep water; the player after three beatings), drawn from his hash, scars and superstitions; a **fighting style** the game equips; an **heirloom**; a **routine**; his blood's resistances. The page shows weaknesses in blue (a limp, a coward, a routine) and strengths in red (an heirloom, a Power's favour). A man hit by the element he fears "flinches" in the X-ray record. | The fear changes nothing in the live fight (no flee or stagger in the plugin), and there is only one per man. No immunities, rage triggers or traits that grow from how the player beat him. |
+| Intel | Interrogation and leads, informants (interrogation-leads). On grudgeborn-menu: **facts per person**, one bit each (look, old wounds, blood, temper, faith, haunt, secrets, kin, style, heirloom, routine, fear), "???" until learned, learned from meetings, spared men talking about who they answer to (`World::betrayal`), frightened or bribed witnesses, letters, X-ray hits, papers in cleared camps, rumours and broadsheets. | Little: the intel side is already Mordor-like. What is missing is intel *about combat traits* that don't exist yet (proposal 3). |
 | Personal encounter beat | Title card when a nemesis is in sight: "Nemesis - Captain of the Forsworn / You robbed him. Third meeting." (grudgeborn-menu). Taunting letters (courier-letters). The coward's gloat beside the guard (mercy). | No spoken or subtitled taunt in the moment, no camera beat, no lines that quote the past (the scar, the fire, the robbery). |
 | Promotion by killing you | Done: the victor climbs a seat, the Dragonborn-Breaker title, fame, glory hunters, admirers (player-defeat). | Little to add. |
 | Coming back | Cheating death (~1 in 100), marks for life with names ("One-Eye"), scars from the X-ray log, Briarhearts raised by hagravens (faction-hunts brief), vampires turning (vampire-hunger). | Rare and invisible: it is a notification, not a face. No way for the player to make a death *stick*. |
-| Power struggles | Rival bonds and a `powerStruggle` hook (player-defeat), off-screen duels, Orc challenges (faction-politics brief), Black Sacrament on a rival (faction-jobs), planned events at a place and window with live/missed play (planned-events model in night-crimes/politics/hunts/vampires), raids (faction-raids). | Officer-vs-officer ambition isn't a planned event the player can see ahead and meddle in. |
+| Power struggles | Rival bonds and a `powerStruggle` hook (player-defeat), off-screen duels, Black Sacrament on a rival (faction-jobs), planned events at a place and window with live/missed play (planned-events model in night-crimes/politics/hunts/vampires). faction-politics: Orc chiefs replaced by challenge, and **announced events** (executions, challenges, songs) with `plannedViews()` for the menu. Poison at officers' feasts (faction-night-crimes), raids (faction-raids), the player challenging a leader once a member (player-membership brief). | Mostly the glue: no general "officer A moves on officer B" event driven by ambition and the shake-up, across all outfits, shown on the Hierarchy page, whose outcome reshuffles the ladder. |
 | Loyalty, avenging | Kin and friends take up a dead man's grudge; followers' nemeses; patrol turncoats, oathbreakers (favours). | Avenging is slow and off-screen; no sworn brothers who arrive in the same fight. |
-| Betrayal, spies | Turncoats in patrols; LifeDebt and sworn debtors (mercy, favours). | No spies the player places inside an outfit, no betrayal at the decisive moment. |
+| Betrayal, spies | Turncoats in patrols; LifeDebt and sworn debtors (mercy, favours). NPC turncoats who stay spies for their old outfit and can be caught (npc-recruitment); spy outfits in jobs (Thieves Guild, Brotherhood); the player joining factions, with "spies and turncoats" in scope (player-membership brief). | No spy the *player* places inside an enemy outfit, no betrayal at the decisive moment in the player's fight. |
 | Shame | Humiliated / Broken outcomes, shame counts more when seen by his own (mercy). | No loss of rank, no madness. |
 | Death threats | (none) | Whole idea missing. |
 | Your own army | Joining factions (player-membership), NPCs joining factions (npc-recruitment), patrol aid from sworn outfits. | No band of the player's own made from beaten enemies. |
@@ -74,8 +74,9 @@ mercy outcomes, defeat records, letters' grievance quoting. A line-template tabl
 situation (first meeting, beat you, you beat him, spared him, robbed him, came back, killed his kin...) and filled from
 the person's record.
 
-**Game side:** time multiplier and a letterbox overlay (PrismaUI view); `SetHeadTracking`/look-at; a vanilla idle (names
-checked against the masters); the subtitle through the HUD notice queue at Prompt loudness. Voice: trigger a vanilla
+**Game side:** the camera and bars from an external mod where installed (see section 4: BossCinematicIntro is already
+in the LoreRim list), otherwise a time multiplier and a letterbox overlay (PrismaUI view); `SetHeadTracking`/look-at;
+a vanilla idle (names checked against the masters); the subtitle through the HUD notice queue at Prompt loudness. Voice: trigger a vanilla
 combat bark of his own voice type so the mouth moves and the tone fits, with Grudgeborn's text as the subtitle (the
 words won't match the audio; acceptable, or text only if it jars). No custom voice.
 
@@ -109,7 +110,12 @@ grudgeborn-menu's tree code. Small.
 
 ### 3. Strengths, weaknesses, fears and rage triggers, learned through intel (M-L) — First
 
-**Player sees:** each named man has two to four **traits that matter in a fight**, shown as "?" in his page until
+**Extends grudgeborn-menu's facts, does not replace them.** That branch already gives each man one fear, a style, an
+heirloom and a routine, shows them as "???" until learned, and has most of the ways to learn them. What this adds:
+more kinds (immunities, weaknesses, rage triggers), up to four per man instead of one fear, traits that *grow from how
+the player fought him*, and the game-side effects that make them matter in the live fight.
+
+**Player sees:** each named man has two to four **traits that matter in a fight**, shown as "???" in his page until
 learned. Examples, all Skyrim:
 
 - **Fears** (he breaks and flees for a few seconds): fire (if he was ever burned), the Voice (any shout), beasts and
@@ -129,15 +135,17 @@ Traits **grow from his history**, which is what makes them feel earned: burned o
 survived, he becomes fire-scarred and immune. Beaten by arrows from the dark, he learns to "never sleep". This is the
 Mordor "adapts to how you beat him" loop, done through Grudgeborn's own records.
 
-**Learning them:** each meeting reveals one he showed; interrogation gains a question ("What is he afraid of?");
-letters found on bodies (courier-letters) and informants name one; the broadsheet and innkeepers gossip about famous
-ones; a spy (proposal 6) reveals all. Learned traits show in the person's page and the title card's line.
+**Learning them:** through the menu branch's existing fact sources (meetings, spared men, witnesses, letters, X-ray
+hits, camp papers, rumours), each new trait becoming one more fact bit; plus interrogation (interrogation-leads) and a
+spy (proposal 6), who reveals all. Learned traits show in the person's page and the title card's line.
 
-**Why Mordor:** this is the pillar Grudgeborn lacks entirely, and the one that makes each nemesis a different fight.
+**Why Mordor:** combat individuality is the pillar Grudgeborn has only the start of (one fear, no live effect), and
+the one that makes each nemesis a different fight.
 
-**Builds on:** temper, quirks, `might`, marks for life, X-ray wounds (by damage type), followers' scars, gear trophies,
-Powers' blessings, interrogation-leads, letters. A `data/nemesis_traits.json` table: trait, what grants it (history
-conditions), what reveals it, its game effect.
+**Builds on:** grudgeborn-menu's `Fear`, `Style`, heirloom and `Person::intel` facts (`world_kit.cpp`,
+`world_leads.cpp`), temper, quirks, `might`, marks for life, X-ray wounds (by damage type), followers' scars, gear
+trophies, Powers' blessings, interrogation-leads. A `data/nemesis_traits.json` table: trait, what grants it (history
+conditions), what reveals it, its game effect. Best started after grudgeborn-menu is on main.
 
 **Game side** (the real work): applied at spawn and in the hit sink.
 - Resistances / weaknesses: `ModActorValue` on resist values, or extra `DamageActorValue` on matching hits.
@@ -300,6 +308,22 @@ beforehand and the assault is easier (Mordor's "weaken the fortress first").
 | 10 | A band of the player's own | L | no |
 | 11 | Strongholds held by named officers | L | no |
 
+### How each proposal compares with what exists
+
+| Proposal | Already on main | Being built (branch) | What is actually new |
+|---|---|---|---|
+| 1. The meeting | Memories, scars, mercy and defeat records to quote | Title card on sight (grudgeborn-menu); taunting letters (courier-letters) | The spoken/subtitled line in the moment, the camera beat (BossCinematicIntro or slow time + bars), mid-fight and last lines, a TrueHUD boss bar |
+| 2. Chain of command | Ranks, shake-ups, kin taking up grudges | Hierarchy tree by rank (grudgeborn-menu: "no serves-under link"); a spared man telling who he answers to (grudgeborn-menu) | `servesUnder`, bodyguards, shield-brothers arriving mid-fight, a leader who must be drawn out |
+| 3. Traits | Temper, quirks, `might` | One fear, style, heirloom, routine, all learnable, "???" until known (grudgeborn-menu) | Immunities, weaknesses, rage triggers; traits grown from how he was beaten; live combat effects for all of them (fears included) |
+| 4. Power struggles | Rival bonds, `powerStruggle` hook, off-screen duels | Planned-events model; Orc challenges, announced executions and challenges (faction-politics); feast poisonings (faction-night-crimes); raids | Ambition-driven officer-vs-officer events for every outfit, on the Hierarchy page, that reshuffle the ladder |
+| 5. Coming back | Cheating death (1 in 100), marks for life, X-ray scars | Briarhearts (faction-hunts), turning (vampire-hunger) | Higher rate for unconfirmed deaths, visible marks (head parts), Daedric bargains, soul trap / fire to make death stick |
+| 6. Spies | Turncoats, sworn debtors, oathbreakers | NPC spies for their old outfit (npc-recruitment); leads from informants (interrogation-leads) | A spy the player places in an enemy outfit, who feeds facts and turns on his captain mid-fight |
+| 7. Death threats | (none) | Letters to anyone (courier-letters) | The threat and the outfit's response |
+| 8. Rivals crash the fight | Rival bonds | Glory hunters (player-defeat) | A second nemesis joining the same fight |
+| 9. Shame and madness | Humiliated / Broken outcomes | (none) | Losing rank; Sheogorath's touch |
+| 10. A band of your own | Patrol aid from sworn outfits | Joining factions (player-membership), NPCs joining (npc-recruitment) | A player-led outfit of retainers |
+| 11. Strongholds | Camps, clearing, last stands | Raids (faction-raids), checkpoints | Named officers as the camp's garrison |
+
 **Build first: 1, 2 and 3**, in that order. 1 is cheap and changes how every meeting feels. 2 gives the ladder its
 shape and is what 4, 6, 8 and 11 hang on. 3 is the missing pillar. 4 next, once the planned-events model and the
 action layer are on main. 1, 2, 5, 6, 7, 8 and 9 can each be one session, independent of each other once 2 is in
@@ -307,12 +331,35 @@ action layer are on main. 1, 2, 5, 6, 7, 8 and 9 can each be one session, indepe
 
 ## 4. Presentation in game
 
-**The encounter moment.** Skyrim has no cutscene camera for mods without hacks (the free camera is a console
-toggle; the kill camera only fires on killing blows). What it can do reliably: slow time (the Slow Time shout's global
-time multiplier), force or keep third person, make the actor face and head-track the player, play a vanilla idle, and
-draw over the screen (PrismaUI: letterbox bars, the title card, a subtitle). So the beat is: slow-time + letterbox +
-title card + subtitle + his voice-type bark, about 1.5 s, once per meeting. A Prompt-level notice is the fallback
-without PrismaUI.
+**The encounter moment.** Vanilla Skyrim gives mods no cutscene camera (the free camera is a console toggle; the
+kill camera only fires on killing blows), but SKSE plugins can drive the camera, and the user's LoreRim list already
+has ones that do. So the beat can lean on **external mods as soft requirements**, the way Grudgeborn already treats
+PrismaUI and Phantasm (used when present, a plain fallback when not):
+
+- **BossCinematicIntro** (Nexus 194003, v2.1.0 in LoreRim; SKSE, CommonLibSSE-NG, GPL-3.0 with a modding exception,
+  source published with each release). When combat starts with a boss within its trigger distance it moves the camera
+  to frame him (presets such as BustUp, Angled, BehindBoss), with a black transition, a vignette, his name on screen
+  and a sound, then returns the camera (about 1.2 + 1.5 + 0.6 s by default). That is the Mordor intro shot. What needs
+  checking in its source before relying on it: **how it decides who is a boss** (its DLL reads keywords and hints at a
+  Papyrus native class, `BossIntroNative`), and whether another plugin can start an intro for a chosen actor or at
+  least mark him a boss. If it can, Grudgeborn marks the lead of a nemesis encounter (the same moment as the title
+  card) and shows its subtitle taunt during the hold. If it can't, ask its author or skip it. Runtime interop only, no
+  copied code.
+- **TrueHUD** (in LoreRim, with boss-bar lists): a boss health bar with the nemesis's name and epithet across the
+  bottom of the screen for the length of the fight. TrueHUD has a plugin API for other SKSE plugins (check its header
+  for the boss-bar calls). Cheap and very Mordor.
+- **CinematicClash** (in LoreRim): weapon-clash standoffs, optionally only with bosses, recognising bosses from its own
+  lists and TrueHUD's. If nemeses count as TrueHUD bosses, a clash with a nemesis gets the standoff for free.
+- **Letterbox bars**: if none of those draws them, PrismaUI (already a soft dependency) draws two black bars in
+  Grudgeborn's own HUD view, timed with the camera shot.
+
+Without any of them: slow time (the Slow Time shout's global time multiplier) for about 1.5 s, the actor turns and
+head-tracks the player, a vanilla idle, the title card and the subtitle; a Prompt-level notice without PrismaUI. Once
+per meeting either way.
+
+Requirement or soft dependency: soft, as with PrismaUI and Phantasm. A hard requirement would stop the DLL loading
+on a load order without the mod; a soft one only loses the camera shot. Grudgeborn is private and LoreRim has all
+three, so in practice the user always gets them.
 
 **Voice.** No new voice acting. Vanilla combat barks of the actor's voice type for the sound (tone, lip movement), with
 Grudgeborn's own text as the subtitle; text only where no bark fits. Copying vanilla voice files into Grudgeborn's own
@@ -329,8 +376,9 @@ before the subtitle version proves itself.
 - returners marked ("came back"), the shamed ("shamed"), spies of the player's ("yours", only to the player);
 - the leader's card shows his guards and how many captains stand between him and the player.
 
-**Intel.** Each person's page gains a "What you know" block: traits learned and how ("seen at Valtheim", "Hroki talked",
-"a letter on a body"), plans known, and how many traits remain. The title card's one line prefers a learned weakness
+**Intel.** grudgeborn-menu's person page already lists every fact ("???" until learned) and "How you know of him".
+New traits join those lists as more facts, with how each was learned ("seen at Valtheim", "Hroki talked") and how many
+remain. The title card's one line prefers a learned weakness
 when there is one ("Fears fire. You burned him once.") so the intel lands at the moment it is useful.
 
 ## 5. Not proposed (already built or being built)
