@@ -81,6 +81,19 @@ void Install();
 void CheckRescue(RE::Actor* dying, RE::Actor* killer);
 }
 
+// alignment.cpp: light and dark in the game (gb/alignment.h): deeds, a hidden face, and the world's answer in dialogue
+// (barter prices, persuasion and intimidation, remarks). Main thread.
+namespace alignment {
+void Install();                                   // kDataLoaded: the dialogue and barter sink
+void Reset();                                     // new game / load: anything still changed is put back
+void Deed(const std::string& key, int witnesses); // a deed where the player stands, seen by this many
+void TempleGift(int gold);                        // gold handed to a priest in dialogue
+void Threat(RE::Actor* who);                      // the player just intimidated him: what he says about it
+gb::Nature NatureOf(RE::Actor* a);
+bool FaceHidden(RE::Actor* a);                    // a closed helmet or a mask
+bool QuestOutcome(const gb::AlignQuest& q);       // data/alignment.json "quests": did it happen
+}
+
 // letters.cpp: the letters menu, couriers who find the player, a courier post in every inn.
 namespace letters {
 void Install();
@@ -173,6 +186,9 @@ struct FigureSource {
 };
 void SetFigureSource(const FigureSource& src);
 void FigureStatus(const std::string& slot, const std::string& state);  // the live views' status sink
+// What someone says about the player's reputation (light and dark): a speech balloon on the HUD view (shown over
+// dialogue too), else the game's notification.
+void Remark(const std::string& speaker, const std::string& text);
 }
 
 // defeat.cpp: the player's defeat (gb/defeat.h): catching the death, staging the outcome, a captive in progress.
@@ -206,6 +222,8 @@ namespace jobs {
 void Install();
 void Reset();
 void Tick(const gb::PlayerState& st);
+}
+
 // phantasm.cpp: optional live 3D views and portrait stills of actors from Phantasm.dll (Nexus 197470), for the menu.
 // Everything here is a no-op returning false when Phantasm is absent, too old or off ([Phantasm] bEnabled=0).
 // Game thread only. Grudgeborn opens no view by itself: whoever opens one closes it before its page goes away.
@@ -274,7 +292,9 @@ struct PersonViewOptions {
     bool floor = true;     // seen people only: the silhouette needs the flat backdrop
     std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
     bool known = false;    // the caller knows the player has seen him
+    bool glow = false;     // keyed off its flat backdrop over a glow in the stage's colour (the Light and Dark page)
 };
+constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" for the player himself
 // slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
 // tokens: "not-loaded" = too far to draw, show his stored portrait instead).
 using StatusFn = std::function<void(const std::string& slot, const std::string& state)>;

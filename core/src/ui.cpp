@@ -76,6 +76,17 @@ json rowJson(const FactionRow& r) {
               }() } };
 }
 
+json alignJson(const AlignPage& a) {
+    json holds = json::array(), outfits = json::array(), deeds = json::array();
+    for (const auto& r : a.holds)
+        holds.push_back({ { "name", r.name }, { "rank", r.rank }, { "believed", r.believed }, { "heard", r.heard }, { "here", r.here } });
+    for (const auto& r : a.outfits) outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed } });
+    for (const auto& d : a.deeds) deeds.push_back({ { "date", d.date }, { "what", d.what }, { "hold", d.hold }, { "delta", d.delta }, { "known", d.known } });
+    return { { "on", a.on },       { "truth", a.truth },     { "rank", a.rank },   { "line", a.line },         { "band", a.band },
+             { "hereHold", a.hereHold }, { "here", a.here }, { "hereRank", a.hereRank }, { "hereHeard", a.hereHeard },
+             { "ranks", a.ranks }, { "rankMins", a.rankMins }, { "holds", holds }, { "outfits", outfits }, { "deeds", deeds }, { "titles", a.titles } };
+}
+
 json rowJson(const ChronicleRow& r) {
     return { { "hour", r.hour }, { "date", r.date }, { "kind", r.kind }, { "text", r.text }, { "hold", r.hold }, { "player", r.player } };
 }
@@ -174,6 +185,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
             { "openGround", pp.openGround },
             { "mainQuest", pp.mainQuest },
             { "visited", pp.visited },
+            { "align", alignJson(pp.align) },
             { "counts",
               { { "crimesSeen", pp.crimesSeen }, { "reported", pp.reported }, { "silenced", pp.silenced }, { "rescues", pp.rescues },
                 { "charity", pp.charity }, { "heals", pp.heals }, { "campsCleared", pp.campsCleared }, { "kindnesses", pp.kindnesses } } } } },
@@ -224,6 +236,16 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
         if (!r.why.empty()) line += ". Remembers " + e(r.why);
         line += std::format(". {}{}.", e(r.status), r.lastSeen.empty() ? "" : ", last seen in " + e(r.lastSeen));
         b.para(line);
+    }
+
+    if (const auto al = sim.playerPage().align; al.on) {
+        b.pageBreak().heading("Light and Dark");
+        b.para(std::format("<b>{}</b> ({}). {}", e(al.rank), al.truth, e(al.line)));
+        if (!al.hereHold.empty())
+            b.para(al.hereHeard ? std::format("In {} they think you {}.", e(al.hereHold), e(al.hereRank)) : std::format("No one in {} knows what you have done.", e(al.hereHold)));
+        for (const auto& r : al.outfits) b.para(std::format("{} {}.", e(r.name), e(r.word)));
+        for (std::size_t i = 0; i < al.deeds.size() && i < 8; ++i)
+            b.para(std::format("{}: you {}{}.", e(al.deeds[i].date), e(al.deeds[i].what), al.deeds[i].known ? "" : " (no one knows)"));
     }
 
     b.pageBreak().heading("Factions");

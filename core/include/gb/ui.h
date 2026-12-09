@@ -202,6 +202,34 @@ struct TitleRow {
     std::vector<std::string> knownIn;
 };
 
+// Light and dark (gb/alignment.h): the KOTOR-style page beside the player's figure.
+struct AlignRow {
+    std::string name, rank;
+    std::string word;                 // outfits: "won't hire you", "hunts you", "admires you"...
+    int believed = 0;                 // -1000..1000
+    bool heard = false;               // anyone there knows anything
+    bool here = false;                // the hold the player is in
+};
+struct AlignDeedRow {
+    std::string date, what, hold;
+    int delta = 0;                    // what it did to the true score
+    bool known = false;               // anyone knows (false: only you know, so far)
+};
+struct AlignPage {
+    bool on = false;                  // the system is loaded and switched on
+    int truth = 0;                    // the slider: -1000 dark .. 1000 light
+    std::string rank, line;           // his true rank and its sentence
+    int band = 0;                     // -3 .. 3
+    std::string hereHold, hereRank;   // what the hold he stands in believes
+    int here = 0;
+    bool hereHeard = false;
+    std::vector<std::string> ranks;   // gauge marks, light to dark
+    std::vector<int> rankMins;
+    std::vector<AlignRow> holds, outfits;
+    std::vector<AlignDeedRow> deeds;  // newest first
+    std::vector<std::string> titles;  // names his deeds earned him
+};
+
 struct PlayerPage {
     std::vector<JobRow> jobs;         // offered and active first, then the latest finished
     std::vector<std::string> bounties;   // contracts on the player: "the Dark Brotherhood, paid by ..., 2 crews sent"
@@ -217,6 +245,7 @@ struct PlayerPage {
     std::string mainQuest;
     int crimesSeen = 0, reported = 0, silenced = 0, rescues = 0, charity = 0, heals = 0, campsCleared = 0, kindnesses = 0;
     std::vector<std::string> visited; // holds the player has been to (the Chronicle's filter)
+    AlignPage align;                  // light and dark
 };
 
 // The menu's settings (Grudgeborn.ini [UI], overridden by what the player changes in the menu).

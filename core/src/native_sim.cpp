@@ -595,6 +595,18 @@ public:
     std::vector<ui::LedgerRow> ledgerRows() const override { return world_ ? ui::ledgerRows(*world_) : std::vector<ui::LedgerRow>{}; }
     std::vector<ui::FollowerRow> followerRows() const override { return world_ ? ui::followerRows(*world_) : std::vector<ui::FollowerRow>{}; }
     ui::PlayerPage playerPage() const override { return world_ ? ui::playerPage(*world_) : ui::PlayerPage{}; }
+    std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) override { return world_ ? world_->alignmentDeed(key, ctx) : 0; }
+    Reaction reactionTo(const Nature& n, RemarkKind kind) override { return world_ ? world_->reaction(n, kind) : Reaction{}; }
+    std::optional<Nature> natureOfRef(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p) return std::nullopt;
+        return world_->natureOf(*p);
+    }
+    void alignmentFoundOut(std::uint32_t victimRef, const std::string& hold) override {
+        if (!world_) return;
+        if (const Person* p = world_->personByGameRefConst(victimRef)) world_->alignmentFoundOutVictim(p->id, hold);
+    }
+    bool alignmentOn() const override { return world_ && world_->alignmentOn(); }
 
     std::string xrayText(std::size_t lastN) const override { return world_ ? xray::format(world_->xrayLog(), lastN) : std::string{}; }
 

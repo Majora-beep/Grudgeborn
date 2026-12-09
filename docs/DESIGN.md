@@ -1309,6 +1309,92 @@ character part of the menu only:
 Unverified in game: the shot itself and the live view (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
 Games, outside the VFS), the line-of-sight call. The PNG encoder was checked outside the game on a synthetic image.
 
+## Light and dark: what the player is known for (branch player-reputation, 2026-12-09)
+
+Fame (renown, titles) says how many people know of the player; this says what they think of him. Inspired by RDR2
+enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code or files). Data `data/alignment.json`
+(our own design; every Skyrim name in it checked against the masters), types `core/include/gb/alignment.h`, rules
+`core/src/world_alignment.cpp`, the game side `plugin/src/alignment.cpp`, the page in `ui/views/Grudgeborn/menu.html`.
+
+- **True and believed.** `AlignmentState::truth` (-1000 dark .. 1000 light) is what he really did; the menu's slider
+  shows it, like KOTOR. What a hold *believes* is `settled[hold]` plus each known deed's delta times its reach there
+  (`World::believedIn`). A deed nobody saw moves the truth only, until it comes out: a discovery roll each day (murder
+  8% over 20 days, a body found), a crime reported within 48 hours (`reportsHourly`), or `alignmentFoundOut` (an
+  interrogation can call it). A deed seen with his face covered stays off his name (logged "masked"). Strangers in a
+  hold he never visited know only what fame carried there: rumour reach is `rumourReach × fame` everywhere, a loud deed
+  (a quest outcome) travels by road hops at `hopFalloff` per hop, and every day what a hold believes leaks along the
+  roads at `spreadPerDay × fame`. After `foldDays` a deed folds into `settled` (the log keeps the last `keepRecent`).
+- **Ranks** (light to dark): Paragon 700, Honourable 400, Decent 150, Neutral -150, Ruthless -400, Wicked -700, Dreaded.
+  `bandOf` maps them to 3 .. -3.
+- **What moves it** (`deeds`, weights before the scales): murder -60, feeding seen -30, killing the beaten -15, broken
+  word -8, assault -8, horse theft -6, cruelty to the spared -6, bribe -5, pickpocket -4, theft -3, intimidation -3,
+  trespass -1; contracts, cannibalism and other secret dark deeds carry their own weight and stay secret (only the
+  outfits in `seesHidden`, the Brotherhood and the Thalmor, learn them). Light: rescue 25, freed captives 15, sparing
+  12, a camp cleared 10, healed 8, charity 6, kept word 3, kindness 2; atonement: a temple gift 10, a cure 30. Dark
+  weighs `darkScale` 1, light `lightScale` .8; atonement `atoneScale` .35 and at most `atoneCapPerDay` 45 points a day:
+  dark deeds stick, coming back is slow.
+- **Where deeds come from.**
+  - Crimes: the witness scan (`reputation_events.cpp`) sends `alignCrimeKey(crime)` with the witness count; "Necks
+    Bitten" counts the bystanders who saw; Intimidations and Bribes increments; gold given to a `JobPriestFaction`
+    speaker (25 or more) is a temple gift.
+  - Grudgeborn's own events: sparing or killing the beaten (`world_mercy.cpp`), freeing captives, rescues, charity,
+    healing, cleared camps, kindness, and jobs: a job for a dark or light purpose (`jobs` weights per job key), kept
+    or broken word.
+  - Quests: 56 verified outcomes (`quests`), checked once each in `defeat.cpp`'s renown poll. Choice outcomes are
+    **exact**: the stage was done (`GetStageDone` through a condition item), because the old `current stage >= n`
+    matches both branches (DA05 kill 100 / spare 105). DA16 also reads `DA16ErandurDead` (001052EC). Stage 0 means
+    completed and not failed.
+  - Stats catch-up for old saves (`stats`): Murders, Assaults, Items Stolen, Pockets Picked, Horses Stolen, Necks
+    Bitten, Bribes, Intimidations, Vampirism Cures (exact SkyrimSE.exe names). The first sight is a capped rumour
+    catch-up; later increments of the `live` ones become deeds; the crime stats are not live because the witness scan
+    counts those already.
+- **Factions.** Each outfit leans light or dark (`leaning`, by key or kind; `kindLeaning`, `faithLeaning`). A
+  good-leaning outfit whose hold believes him -400 or worse offers him no work and no aid (`alignJobWeight` 0,
+  `alignAidRefused`); the wicked weigh a dark name up to 3× and pay more (`alignRewardScale`), and give a saint 0.35
+  of the work. Good outfits that hear of a monster take an interest (heat 2.5 a day, a hunt at 30: the Vigilants,
+  the Dawnguard); the wicked target a saint. Repeat offenders pay more bounty (`alignBountyScale`).
+- **People** react by nature (`natureOf`: outfit leaning, faith, traits, temper; the plugin falls back on AI Morality
+  and Confidence): the decent `Trust` a good name and `Dislike` or `Fear` a dark one (cowards fear, the proud scorn);
+  the wicked `Admire` a dark name and `Scorn` a saint; a stranger who never heard of him is `Neutral`. `reaction()`
+  gives the attitude, a price factor, persuade and intimidate shifts and a remark.
+- **Prices** (verified mechanism): barter prices come from the GMSTs fBarterMin, fBarterMax, fBarterBuyMin and
+  fBarterSellMax (LoreRim's Economy Overhaul sets 3.0 / 4.0 / 2.0 / 0.5, so they are read at runtime, never assumed).
+  When dialogue opens with a merchant or fence the plugin scales them by the reaction's factor (fear: cheaper,
+  contempt: dearer, ±`priceSwing` 30%), and restores them when dialogue and barter close.
+- **Speech** (verified mechanism): persuasion checks are `Speech >= SpeechEasy/Average/Hard/VeryHard...` (globals
+  10/25/50/75/100); intimidation is `GetIntimidateSuccess` (655), which reads Speech and the kModPlayerIntimidation
+  entry point. For the conversation the plugin shifts the speech globals by the reaction's persuade bonus and gives a
+  temporary Speech modifier for intimidation (±`speechSwing`), undone on close.
+- **Remarks**: a speech balloon on the HUD (`gbRemark`, kept up over dialogue) on greeting (if the reaction is strong
+  enough, once per person per 5 minutes), on threats and at the barter screen. Lines are keyed
+  `attitude.kind.dark|light` then `attitude.kind`, with `{rank}` and `{title}`: "I know who you are. I'd never cross
+  you.", "I'd never listen to scum like you." Skyrim's voiced lines that would fit (guard greetings 0002BDDD, the
+  relationship topic 00020B97, the fear topic 0003916B gated by WIAssaultedFaction) are **not** used: `Say()` on those
+  is untested and Guard Dialogue Overhaul rewrites their conditions. They are candidates.
+- **Masks**: `FaceHidden` reads LoreRim's OCF keywords (OCF_HeadTypeMask, OCF_HeadTypeMask_Full,
+  OCF_HeadTypeHoodMasked) or head armour covering slot 30 or the mouth slot (closed helms 30/31/42/43, dragon priest
+  masks 30/42; open hoods are 31/42 and do not hide him).
+- **Titles**: "the Butcher of <place>" at 3 known murders in one place, "the Saint of <hold>" at 600 believed, "the
+  Terror of <hold>" at -700, added to his titles and the chronicle.
+- **The page** ("Light and Dark", the second part of the You section, Q/E or LB/RB): his live Phantasm figure in the middle (`liveview::OpenPerson`
+  with the player sentinel `kPlayerFigure`, `glow`: the shader keys him over a glow in the stage's fill, blue / grey /
+  red by the truth, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
+  slider beside him with the rank marks (gold arrow: the truth; grey: what this hold believes), what each hold believes
+  (bars from the centre, "never heard"), the last deeds (the same deed the same day folded into one row, the unknown
+  ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each outfit makes of him. Without PrismaUI the book has the same page.
+- **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks. Saves: root key `alignment`, round-trips exactly.
+
+Not built (notes): the darkening look at the extremes (paler skin, eyes: needs face tint work tested in game; would be
+an INI switch off by default); followers and spouses objecting or leaving; children fleeing a Dreaded player; guards
+following the wicked and telling him to move on; a jarl refusing or stripping Thane; the wicked offering an alliance
+(the `faction-alliances` branch is not merged here); deeds as story entries (`player-story`) and cruel interrogations
+(`interrogation-leads`) once those branches land: both only need to call `alignmentDeed`.
+
+Only the game can verify: the GMST change taking effect before the barter list prices its items; the speech globals
+and the temporary Speech modifier reaching persuade/intimidate checks (and Requiem's SilverTongue on top); the
+condition-item GetStageDone; FaceHidden on LoreRim's helms and hoods; the HUD balloon showing over dialogue; the Necks
+Bitten bystander count; the temple gift detection; the player's live figure keyed over the glow.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

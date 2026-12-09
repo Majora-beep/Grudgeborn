@@ -129,6 +129,7 @@ float World::alignWeigh(float weight, bool atonement) {
 // ---- deeds ------------------------------------------------------------------------------------------------------
 
 void World::alignLog(const AlignDeed& d, bool known) {
+    if (std::abs(d.delta) < 0.5f) return;  // a kindness the day's atonement cap no longer counts moved nothing: not "what moved it"
     align_.recent.push_back({ d.hour, d.what, d.hold, d.delta, known, d.id });
     while (align_.recent.size() > data_.align.keepRecent) align_.recent.erase(align_.recent.begin());
 }
@@ -530,7 +531,7 @@ void World::alignToJson(void* rootPtr) const {
         recent.push_back({ { "h", r.hour }, { "what", r.what }, { "hold", r.hold }, { "d", r.delta }, { "known", r.known }, { "id", r.id } });
     root["alignment"] = { { "truth", align_.truth }, { "settled", align_.settled }, { "deeds", deeds }, { "recent", recent }, { "stats", align_.stats },
                           { "quests", align_.quests }, { "atoned", align_.atonedToday }, { "atoneDay", align_.atoneDay }, { "nextId", align_.nextId },
-                          { "titles", align_.titles }, { "placeKills", align_.placeKills } };
+                          { "titles", align_.titles }, { "placeKills", align_.placeKills }, { "here", alignHold_ } };
 }
 
 void World::alignFromJson(const void* rootPtr) {
@@ -539,6 +540,7 @@ void World::alignFromJson(const void* rootPtr) {
     if (it == root.end()) return;  // a save from before light and dark: the catch-up comes from the game's stats
     const auto& j = *it;
     align_ = {};
+    alignHold_ = j.value("here", alignHold_);  // where he stood: the page's "what this hold believes" until he moves
     align_.truth = j.value("truth", 0.0f);
     align_.settled = j.value("settled", std::map<std::string, float>{});
     for (const auto& d : j.value("deeds", nlohmann::json::array())) {

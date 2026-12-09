@@ -570,7 +570,11 @@ private:
 void AskStats() {
     auto* vm = VM();
     if (!vm) return;
-    for (const auto& [name, weight] : S().data.renown.statWeights) {
+    std::vector<std::string> names;
+    for (const auto& [name, weight] : S().data.renown.statWeights) names.push_back(name);
+    for (const auto& st : S().data.align.stats)  // light and dark: catch-up and live counts
+        if (std::ranges::find(names, st.stat) == names.end()) names.push_back(st.stat);
+    for (const auto& name : names) {
         std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(RE::BSFixedString(name)) };
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb{ new StatAnswer(name) };
         vm->DispatchStaticCall("Game", "QueryStat", args.get(), cb);
@@ -616,9 +620,11 @@ void PollRenown() {
         std::lock_guard lock(g_statsMx);
         r.stats = g_stats;
     }
+    for (const auto& q : s.data.align.quests)  // light and dark: quest outcomes (exact stages via GetStageDone)
+        if (alignment::QuestOutcome(q)) r.alignQuests.push_back(q.key);
     const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
                       g_renownSent->questsDone == r.questsDone && g_renownSent->openGates == r.openGates &&
-                      g_renownSent->stats == r.stats;
+                      g_renownSent->stats == r.stats && g_renownSent->alignQuests == r.alignQuests;
     if (!same) {
         s.sim->playerRenown(r);
         spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());

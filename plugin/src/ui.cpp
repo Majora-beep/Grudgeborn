@@ -111,9 +111,13 @@ void Call(PrismaView view, const char* fn, const std::string& arg) {
     if (Prisma() && view && g_prisma->IsValid(view)) g_prisma->InteropCall(view, fn, arg.c_str());
 }
 
+Clock::time_point g_remarkUntil{};  // a remark is up: the HUD view stays shown over the conversation until then
+
 void SyncHudVisibility() {
     if (!Prisma() || !g_hud) return;
-    const bool want = WorldOnScreen();
+    auto* menus = RE::UI::GetSingleton();
+    const bool talking = menus && (menus->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || menus->IsMenuOpen(RE::BarterMenu::MENU_NAME));
+    const bool want = WorldOnScreen() || (talking && !g_menuOpen && Clock::now() < g_remarkUntil);
     if (want == g_hudShown) return;
     g_hudShown = want;
     if (want) g_prisma->Show(g_hud);
@@ -214,7 +218,7 @@ void CloseMenu();
 // ---- figures (the character lineup and the person page) ------------------------------------------------------------
 
 bool HasFigures() { return g_fig.open || g_fig.still; }
-bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3"; }
+bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3" || s == "you"; }  // "you": Light and Dark
 
 // His stored full figure, or word that there is none (the page then shows his name only).
 void SendStill(const std::string& slot) {
@@ -659,6 +663,18 @@ void Notice(const std::string& text, gb::Notice level) {
         auto oldest = std::ranges::find_if(g_lines, [](const Line& l) { return l.level == gb::Notice::Normal; });
         g_lines.erase(oldest != g_lines.end() ? oldest : g_lines.begin());
     }
+}
+
+void Remark(const std::string& speaker, const std::string& text) {
+    if (text.empty()) return;
+    spdlog::info("remark: {}: {}", speaker, text);
+    if (Prisma() && g_hudReady) {
+        g_remarkUntil = Clock::now() + std::chrono::milliseconds(5200);
+        SyncHudVisibility();
+        Call(g_hud, "gbRemark", nlohmann::json{ { "speaker", speaker }, { "text", text } }.dump());
+        return;
+    }
+    RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", speaker, text).c_str());
 }
 
 void WatchTitle(RE::Actor* nemesis) {

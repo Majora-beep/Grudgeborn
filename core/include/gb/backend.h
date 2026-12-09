@@ -12,6 +12,7 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/reputation.h"
+#include "gb/alignment.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/renown.h"
@@ -406,6 +407,13 @@ public:
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
+    // light and dark (gb/alignment.h): a deed the game saw; how someone answers what he believes of the player; the
+    // nature of one of our people (a game NPC's comes from his AI data instead); a hidden killing found out (the victim).
+    virtual std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) { (void)key; (void)ctx; return 0; }
+    virtual Reaction reactionTo(const Nature& n, RemarkKind kind) { (void)n; (void)kind; return {}; }
+    virtual std::optional<Nature> natureOfRef(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    virtual void alignmentFoundOut(std::uint32_t victimRef, const std::string& hold) { (void)victimRef; (void)hold; }
+    virtual bool alignmentOn() const { return false; }
 };
 
 struct WorldData;

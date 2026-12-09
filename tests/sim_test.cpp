@@ -4646,6 +4646,24 @@ int main(int argc, char** argv) {
         check(w2 && w2->alignmentTruth() == w.alignmentTruth() && w2->believedIn("Pale") == w.believedIn("Pale") && w2->alignment().recent.size() == w.alignment().recent.size(),
               "light and dark: the score, the beliefs and the deeds survive a save");
         check(w2 && w2->toJson() == w.toJson(), "light and dark: a world with a reputation round-trips exactly");
+        // The menu's Light and Dark page, through the seam. GB_MENU_JSON=<file> writes the whole menu JSON (to check the page in a browser).
+        {
+            FakeGame ag;
+            auto as = makeNativeSimulation(ag, data, settings);
+            std::string err;
+            check(as->load(w.toJson(), &err), "light and dark: the world loads behind the seam " + err);
+            const std::string amj = ui::menuJson(*as, ui::Settings{});
+            const auto aj = nlohmann::json::parse(amj).at("player").at("align");
+            check(aj.at("on") == true && aj.at("truth") == static_cast<int>(std::lround(w.alignmentTruth())) && !aj.at("holds").empty() &&
+                      !aj.at("deeds").empty() && aj.at("ranks").size() == data.align.ranks.size(),
+                  "light and dark: the menu's JSON carries the slider, the holds and the deeds");
+            const std::string abook = ui::menuBook(*as).str(BookText::Format::Plain);
+            check(abook.find("Light and Dark") != std::string::npos, "light and dark: the menu book has the page");
+            if (const char* out = std::getenv("GB_MENU_JSON")) {
+                std::ofstream(out, std::ios::binary) << amj;
+                std::cout << "  menu json written to " << out << "\n";
+            }
+        }
         // Off: nothing moves.
         WorldSettings off;
         off.alignment = false;

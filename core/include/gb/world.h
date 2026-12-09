@@ -286,6 +286,7 @@ public:
     const AlignmentState& alignment() const { return align_; }
     std::vector<AlignView> alignHolds() const;
     std::vector<AlignView> alignOutfits() const;               // outfits with an opinion, strongest first
+    const std::string& alignHold() const { return alignHold_; }  // where the player is
     // ---- the X-ray (world_xray.cpp) ----
     // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
     const xray::Entry& recordShot(xray::Entry entry);

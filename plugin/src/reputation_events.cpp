@@ -82,6 +82,7 @@ void ScanWitnesses(gb::Crime crime) {
         ++n;
     }
     spdlog::info("crime: {} at {} ({} witnesses)", gb::toString(crime), place, n);
+    alignment::Deed(std::string(gb::alignCrimeKey(crime)), n);  // light and dark: once per crime, seen or not
 }
 
 struct StatsSink : RE::BSTEventSink<RE::TESTrackedStatsEvent> {
@@ -98,11 +99,23 @@ struct StatsSink : RE::BSTEventSink<RE::TESTrackedStatsEvent> {
                 Main([c] { ScanWitnesses(c); });
                 return RE::BSEventNotifyControl::kContinue;
             }
+        if (stat == "Necks Bitten") {
+            // A vampire feeding: who saw it (guards too: they are people), for light and dark.
+            Main([] {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                int n = 0;
+                for (auto* a : Around(2500.0f, 8))
+                    if (player && a->RequestDetectionLevel(player) > 0 && !(a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player)) ++n;
+                alignment::Deed("feed", n);
+            });
+            return RE::BSEventNotifyControl::kContinue;
+        }
         if (stat == "Intimidations" || stat == "Bribes") {
             const bool bribe = stat == "Bribes";
             Main([bribe] {
                 auto* who = Speaker();
                 if (!who || !Bystander(who)) return;
+                if (!bribe) alignment::Threat(who);  // light and dark: "I know who you are..."
                 gb::GameEvent ev{ bribe ? gb::GameEvent::Kind::Bribed : gb::GameEvent::Kind::Intimidated, people::Describe(who) };
                 ev.place = people::PlaceOf(who);
                 events::Push(std::move(ev));
@@ -123,7 +136,9 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
             if (gold && to == 0 && MenuOpen(RE::DialogueMenu::MENU_NAME)) {
                 auto* who = Speaker();
                 if (!who || !Bystander(who)) return;
-                if (InFaction(who, "FavorJobsBeggarsFaction") || InFaction(who, "DLC2RRBeggarFaction")) {
+                if (InFaction(who, "JobPriestFaction") && count >= 25 && Throttle(who->GetFormID() ^ 0x20000000u, 60s)) {
+                    alignment::TempleGift(count);  // light and dark: atonement at the temple
+                } else if (InFaction(who, "FavorJobsBeggarsFaction") || InFaction(who, "DLC2RRBeggarFaction")) {
                     gb::GameEvent ev{ gb::GameEvent::Kind::GoodDeed, people::Describe(who) };
                     ev.deed = gb::Deed::Charity;
                     ev.place = people::PlaceOf(who);
