@@ -103,6 +103,7 @@ bool World::canHire(OutfitId employer, OutfitId worker, const std::string& typeK
     if (w->kind == OutfitKind::Army && (!lore || *lore < J::kAllyRelation)) return false;
     // No one takes a contract on one of their own: a Brotherhood the player has joined won't take his name.
     if (t->againstPlayer && !jw.playerGate.empty() && playerGateOpen(worker)) return false;
+    if (t->againstPlayer && (memberOf(worker) || memberOf(employer))) return false;  // ...nor on a member (world_membership.cpp)
     for (const auto& war : wars_)
         if (war.running() && ((war.attacker == employer && war.defender == worker) || (war.attacker == worker && war.defender == employer))) return false;
     // They must be able to reach each other: shared ground, or a guild or covert outfit that works all over Skyrim.
@@ -1095,6 +1096,7 @@ JobView World::viewOf(const PlayerJob& j) const {
     } else if (auto it = jobsOf(j.employer).playerOffers.find(j.type); it != jobsOf(j.employer).playerOffers.end()) {
         v.why = it->second;
     }
+    if (std::string mw = memberJobWhy(j.id); !mw.empty()) v.why = mw;  // the leader's own job (world_membership.cpp)
     if (const Person* g = person(j.giver)) {
         v.giver = g->displayName();
         v.giverRef = g->gameRef;

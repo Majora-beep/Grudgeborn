@@ -208,6 +208,7 @@ public:
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
         if (!st.hall.empty()) funeral(st.hall);
+        world_->membershipTick();  // the leader's jobs that ended since the last poll
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
@@ -813,11 +814,51 @@ private:
     std::vector<QuestGate> jobGates() const override {
         auto g = data_.jobs.gates();
         for (auto& r : data_.recruit.gates()) g.push_back(std::move(r));  // recruitment's quest gates ride the same poll
+        for (auto& r : data_.membership.gates()) g.push_back(std::move(r));  // ...and membership's (kin and block stages)
         return g;
     }
     std::vector<std::pair<std::string, int>> warQuests() const override {
         std::vector<std::pair<std::string, int>> out;
         for (const auto& e : data_.recruit.warEvents) out.push_back({ e.quest, e.stage });
+        return out;
+    }
+
+    // ---- the player's memberships ----
+    void playerProfile(const PlayerProfile& p) override {
+        if (world_) world_->setPlayerProfile(p);
+    }
+    std::optional<MembershipPrompt> membershipPrompt(std::uint32_t gameRef, const std::string& gameName) override {
+        if (!world_) return std::nullopt;
+        Person* p = world_->personByGameRef(gameRef);
+        if (!p && !gameName.empty()) {
+            p = world_->loreLeaderNamed(gameName);  // the game's own leader, met in his hall
+            if (p && !p->gameRef) p->gameRef = gameRef;
+        }
+        return p ? world_->membershipPrompt(p->id) : std::nullopt;
+    }
+    JoinAnswer askToJoin(const std::string& key, std::uint32_t recruiterRef) override {
+        if (!world_) return {};
+        const Person* p = world_->personByGameRefConst(recruiterRef);
+        JoinAnswer a = world_->askToJoin(key, p ? p->id : kNoPerson);
+        api_.log(std::format("membership: asked to join {}: {}{}", key, a.joined ? "joined" : a.trial ? "trial set" : "refused (" + a.reason + ")",
+                             a.text.empty() ? "" : " - " + a.text));
+        return a;
+    }
+    bool challengeLeader(const std::string& key) override { return world_ && world_->challengeLeader(key).has_value(); }
+    bool leaveMembership(const std::string& key) override { return world_ && world_->leaveMembership(key); }
+    std::vector<MembershipView> memberships() const override { return world_ ? world_->membershipViews() : std::vector<MembershipView>{}; }
+    std::vector<MemberFaction> memberFactions() const override { return world_ ? world_->memberFactions() : std::vector<MemberFaction>{}; }
+    std::vector<std::string> membershipFactionNames() const override {
+        std::vector<std::string> out;
+        for (const auto& [key, d] : data_.membership.defs) {
+            auto add = [&](const std::string& f) {
+                if (std::ranges::find(out, f) == out.end()) out.push_back(f);
+            };
+            for (const auto& f : d.gameFactions) add(f);
+            if (d.gameFactions.empty())
+                for (const auto& o : data_.outfits)
+                    if (o.outfit.key == d.outfit && !o.outfit.gameFactions.empty()) add(o.outfit.gameFactions.front());
+        }
         return out;
     }
 

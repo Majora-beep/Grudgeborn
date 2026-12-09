@@ -1198,6 +1198,134 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## The player joins outfits the game never let him join (branch player-membership, 2026-12-09)
+
+The Thalmor, the Alik'r, plain bandits, the Forsworn, the Silver Hand, the Vigilants, the Penitus Oculatus, the four
+orc strongholds, the Volkihar court (outside Harkon's own questline), the Hunters of Hircine, the necromancers and
+warlocks, the Black-Briars' muscle, and the Solstheim Reavers and Blackblood Marauders. The game's own guilds and the war
+(Companions, College, Thieves Guild, Dark Brotherhood, Dawnguard, Legion, Stormcloaks) keep their questlines and are not
+in the table. Table: `data/membership.json`. Rules: `core/src/world_membership.cpp`. Tuning:
+`core/src/rules_membership.h`. Game side: `plugin/src/membership.cpp`.
+
+### Who is taken (`World::playerAdmissible`)
+
+- **The same hard rule as everyone.** The player is held to the outfit's admission rule in `data/recruitment.json`, the
+  rule NPCs face (branch npc-recruitment), read field by field for him. His race and sex come from the game, his blood
+  from the Vampire keyword and the beast-form power, and his faith from the Powers' favour (`Outfit::favour` of an
+  awake deity stands for worship) plus an Amulet of Talos worn. His deeds come from Skyrim's own Murders / Assaults /
+  Items Stolen / Pockets Picked stats and his bounties. A sponsor is a member who thinks well of him (regard 30) or owes
+  him (20). The magic, honour and voice tests are read as his best skill in each group.
+  - Waivers: `waive` lifts a rule the player can't meet by nature. homeHolds: he was born nowhere in Skyrim. bloodOnly:
+    Maven hires muscle.
+  - Ways round the race and home rules: `kin` (a quest outcome, a spouse inside, OrcFriendFaction's blood-kin, a
+    blood). A Nord who freed Madanach (MS02 100) is taken by the Forsworn. Malacath's champion (DA06 200), a spouse
+    or blood-kin by the game's quest is taken by a stronghold. A werewolf is taken by the Hunt.
+- **His own factors**, in this order:
+  - Reputation band: Paragon / Honourable / Decent / Unremarkable / Ruthless / Wicked / Dreaded. Bandits take only
+    Dreaded and the Vigilants only Paragon. The Thalmor want neither a known butcher nor the people's hero. Outfits with
+    spies everywhere (`trueScore`: Thalmor, Vigilants, Penitus) judge his true record; the rest judge what is believed
+    on their own holds.
+  - Standing: the favour ledger less half the heat.
+  - Enemies made: their members he killed, against `maxKills`.
+  - Rivals: an outfit key he serves here, by the game's own faction (the plugin reports them), or by an outfit's
+    playerGate questline.
+  - Level and skills.
+- **A trial** (`trial` job types) is set when the data names one and no member vouches for him, or when a cult can win
+  him over (Hircine's `converts`).
+- **Closed doors.** `block` closes the door when the game's questline takes over (Harkon's offer, DLC1VQ02 20; the
+  King in Rags dead, MS02 250). Bars: thrown out (60 days), walked out (30), a failed trial (7), betrayal (for good).
+  An unknown profile refuses nothing that the profile alone would decide.
+- **The refusal is said plainly.** The outfit's `says` line for the reason ("The Dominion has no place for your kind."),
+  else "<Outfit> will not have you: <rule's words>."
+
+**Reputation waits on player-reputation.** `MembershipHooks::trueAlignment` and `knownAlignment(holds)` take that
+branch's light-to-dark score (-1000..1000) when it lands. Until then the fallback is 1000·tanh(points/scale), from
+these:
+- what he did: rescues, charity, heals, camps cleared, kindnesses less murders, assaults, thefts, pockets and bounty;
+- each place's renown and infamy (true score), or renown less infamy and fear on the outfit's holds (known score).
+
+### Joining
+
+`askToJoin(key, recruiter)` goes one of three ways:
+- He joins now.
+- A trial is set: one of the trial job types against a real target, active at once and handed over in person. When it
+  is done he joins; when it fails he is barred for 7 days.
+- He is refused, with the reason.
+
+On joining:
+- the outfit's heat on him drops to at most 5;
+- outfits at war with it, or hating it (relation -40 or worse), take +12 heat and a chronicle line;
+- `memberFactions()` tells the plugin to put him in the game factions (`gameFactions`, else the outfit's first);
+- factions he held before joining (`alreadyIn`, e.g. OrcFriendFaction from the game's own quests) are never taken away
+  when he leaves.
+
+Plain bandits have no outfit. A lair's chief is one of the world's outlaws in his hold, or a new one with a lair from
+recruitment.json's lairs. He asks the work himself (as the job's client) and pays out of the lair's take.
+
+### Ranks, the leader's jobs, pay
+
+- **Rank ladders** are Grudgeborn's titles: none of these factions has ranks in the masters (FACT RNAM read). The game
+  rank stays 0.
+- **Promotion** is reached by the leader's jobs done, standing and deeds (the outfit's enemies he killed: at war, or
+  relation -40 or worse; for bandits, the law's men). Each rank can give a gift (a jobs.json itemForms key: Thalmor
+  robes, a Forsworn cuirass, the Amulet of Stendarr, a Penitus cuirass), a weekly stipend and a perk.
+- **The leader's jobs** extend world_jobs (`offerMemberJob`). He brings them himself when the game can place him. A
+  lore leader, met only in his quests, sends an officer.
+  - Limits: types up to his rank (`jobs`: type → least rank), the hardest first half the time, one open at a time,
+    a 2-day cooldown, a 50%-a-day chance (× fJobRate).
+  - Pay: ×1.2, then ×(1 + 0.35 × rank).
+  - Never against his own outfit or its leader. The offer says "<leader>'s own orders, for a <title>".
+- **Rank adds standing** (30 + 12 per rank, 90 as leader) to perks (safe haven, discounts, guards looking away) and to
+  patrol aid. No outfit takes a contract on a member (`canHire`).
+
+### Falling out
+
+- Failing a job: 2 in a row cost a rank; 3 in a row (or 2 at the lowest rank) get him thrown out for 60 days.
+- Heat 45 or more with the outfit: thrown out.
+- Killing one of his own (the challenge excepted), finishing someone else's harmful job against it, or taking a
+  rival's colours: thrown out for good, +30 heat.
+- The outfit wiped out: he is nobody's man.
+
+### Succession
+
+- **Duel** (the strongholds, the Hunt): at the top rank the chief's prompt is a challenge. The chief is marked for him
+  for 7 days.
+- **Force** (bandits, Silver Hand, covens, Reavers): the same, by the knife.
+- When the challenged leader dies by the player's hand, the player leads. The game's own chiefs (Yamarz, Burguk...) are
+  unique NPCs in their halls: the challenge job never places a mark. Their death reaches the sim by name
+  (`loreLeaderNamed`).
+- **Appointment** (the rest): when the leader dies and he stands at the top rank with standing 20 or more, he is named.
+- A leader gives no more orders. He takes 8% of the outfit's coin a week (at most 600).
+- bSuccession=0 turns all of it off.
+
+### In game (`plugin/src/membership.cpp`)
+
+- **What the plugin reports** (`Simulation::playerProfile`), every 5 s:
+  - race, sex, level, the 18 skills, blood, the Talos amulet, OrcFriendFaction, spouse, bounties;
+  - the game factions he holds of the table's;
+  - the outfits whose game factions he is in;
+  - the crime stats, every minute.
+- **Asking.** After he talks to someone, `membershipPrompt` (by ref, or by name for a unique leader) may offer a message
+  box: "Ask to join" / "Challenge" / "Not now". The answer comes back in a message box.
+- **Factions.** `memberFactions()` is reconciled with AddToFaction / RemoveFromFaction by editor ID, which needs
+  po3's Tweaks.
+- **The menu.** `Simulation::memberships()` gives the menu page its views: rank, next rank and what it needs, perks,
+  safe houses, the leader, succession. The page itself is for branch grudgeborn-menu.
+- **INI** `[Membership]`: bEnabled, bTrials, bSuccession, fJobRate.
+- **Saves** gain a "membership" object: memberships, the leader's open jobs, kills by outfit key, the profile and the
+  RNG state. Older saves load with none.
+
+### Unverified in game
+
+- the message boxes after dialogue;
+- whether AddToFaction alone makes ThalmorFaction / BanditFaction / ForswornFaction members friendly (some may need
+  the faction's ally/enemy reactions or a crime-faction change);
+- LookupByEditorID for factions without po3 Tweaks;
+- QueryStat names;
+- the spouse alias (RelationshipMarriageFIN LoveInterest) and werewolf detection by the WerewolfChange power;
+- a challenge against a unique chief, and his death reported by name;
+- gift and stipend payouts.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

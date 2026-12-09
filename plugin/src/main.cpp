@@ -48,13 +48,20 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Recruitment")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Recruitment" && section != "Membership")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Recruitment") {
                 if (key == "bEnabled") st.recruitEnabled = std::stoi(value) != 0;
                 else if (key == "fScale") st.recruitScale = std::stof(value);
                 else if (key == "iCommonersPerHold") st.commonersPerHold = std::stoi(value);
+                continue;
+            }
+            if (section == "Membership") {
+                if (key == "bEnabled") st.membershipEnabled = std::stoi(value) != 0;
+                else if (key == "bTrials") st.memberTrials = std::stoi(value) != 0;
+                else if (key == "bSuccession") st.memberSuccession = std::stoi(value) != 0;
+                else if (key == "fJobRate") st.memberJobRate = std::stof(value);
                 continue;
             }
             if (section == "Aid") {
@@ -75,6 +82,7 @@ void LoadIni(gb::WorldSettings& st) {
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
     spdlog::info("ini: Recruitment {}, Scale {}, CommonersPerHold {}", st.recruitEnabled, st.recruitScale, st.commonersPerHold);
+    spdlog::info("ini: Membership {}, Trials {}, Succession {}, JobRate {}", st.membershipEnabled, st.memberTrials, st.memberSuccession, st.memberJobRate);
 }
 
 std::int64_t NowHour() {
@@ -139,6 +147,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            membership::Install();
             ticker::Start();
         }
         break;

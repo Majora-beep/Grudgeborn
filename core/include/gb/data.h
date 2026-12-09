@@ -3,6 +3,7 @@
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/jobs.h"
+#include "gb/membership.h"
 #include "gb/outfit.h"
 #include "gb/recruit.h"
 #include "gb/renown.h"
@@ -57,6 +58,7 @@ struct WorldData {
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
     JobsData jobs;                      // jobs.json (optional)
     RecruitData recruit;                // recruitment.json (optional)
+    MembershipData membership;          // membership.json (optional): outfits the player can join
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

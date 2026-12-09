@@ -4409,6 +4409,466 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- membership: the player joins outfits the game never let him join ----------------
+    {
+        const MembershipData& md = data.membership;
+        check(md.loaded && md.defs.size() >= 15, std::format("membership.json loads ({} outfits)", md.defs.size()));
+        auto outfitKnown = [&](const std::string& k) { return std::ranges::any_of(data.outfits, [&](const OutfitDef& o) { return o.outfit.key == k; }); };
+        for (const auto& [k, d] : md.defs) {
+            if (!d.outfit.empty()) check(outfitKnown(d.outfit), std::format("membership {} names a real outfit", k));
+            for (const auto& r : d.rivals) check(outfitKnown(r) || md.defs.contains(r), std::format("{}'s rival {} exists", k, r));
+            check(!d.ranks.empty(), std::format("{} has a rank ladder", k));
+            for (const auto& r : d.ranks)
+                if (!r.gift.empty()) check(data.jobs.itemForms.contains(r.gift), std::format("{}'s gift {} has a form", k, r.gift));
+            for (const auto& [type, least] : d.jobs) {
+                const JobType* t = data.jobs.type(type);
+                check(t && t->objective != JobObjective::None && least >= 0 && least < static_cast<int>(d.ranks.size()),
+                      std::format("{}'s job {} is one the player can do", k, type));
+            }
+            for (const auto& type : d.trial) check(data.jobs.type(type) && data.jobs.type(type)->objective != JobObjective::None, std::format("{}'s trial {} exists", k, type));
+            if (!d.bandMin.empty() || !d.bandMax.empty())
+                for (const auto& n : { d.bandMin, d.bandMax })
+                    if (!n.empty()) check(std::ranges::any_of(md.bands, [&](const ReputationBand& b) { return b.name == n; }), std::format("{}'s band {} exists", k, n));
+        }
+        std::set<std::string> gfs;
+        for (const auto& [k, d] : md.defs) gfs.insert(d.gameFactions.begin(), d.gameFactions.end());
+        check(gfs.contains("BanditFaction") && gfs.contains("OrcFriendFaction"), "bandits and the strongholds put the player in the game's factions");
+
+        World mw(2024, data);
+        mw.genesis(start);
+        mw.jobsNeedPlaceable = false;
+        auto oid = [&](const std::string& k) { return mw.membershipOutfit(k); };
+        std::string reason, why;
+        bool trial = false;
+        auto admit = [&](World& w, const std::string& k) {
+            reason.clear();
+            why.clear();
+            trial = false;
+            return w.playerAdmissible(k, &reason, &why, &trial);
+        };
+        check(!admit(mw, "thalmor") && reason == "unknown", "nothing is decided before the game reports the player");
+        PlayerProfile base;
+        base.known = true;
+        base.race = Race::Nord;
+        base.level = 20;
+        for (const char* s : { "OneHanded", "Destruction", "Conjuration", "Speechcraft", "Archery", "Restoration" }) base.skills[s] = 15;
+        auto as = [&](World& w, Race r, auto&& tweak) {
+            PlayerProfile p = base;
+            p.race = r;
+            tweak(p);
+            w.setPlayerProfile(p);
+        };
+        auto plain = [](PlayerProfile&) {};
+        // Finish a job the way the game would report it.
+        auto finish = [&](World& w, JobId id) {
+            PlayerJob j;
+            bool found = false;
+            for (const auto& x : w.playerJobs())
+                if (x.id == id) j = x, found = true;
+            if (!found) return false;
+            if (j.state == JobState::Offered) w.answerJob(id, true);
+            const JobType* t = data.jobs.type(j.type);
+            if (!t) return false;
+            switch (t->objective) {
+            case JobObjective::Kill: {
+                const Person* p = w.person(j.targetPerson);
+                w.recordDeath(j.targetPerson, true, p && !p->lastSeenHold.empty() ? p->lastSeenHold : j.hold);
+                break;
+            }
+            case JobObjective::Clear: w.locationCleared(j.location); break;
+            case JobObjective::Escort: w.jobMet(j.escortee); break;
+            default: w.jobMet(j.targetPerson); break;
+            }
+            for (const auto& x : w.playerJobs())
+                if (x.id == id && x.state == JobState::Active && x.stage == 1) j = x, w.jobMet(x.giver);
+            for (const auto& x : w.playerJobs())
+                if (x.id == id) return x.state == JobState::Done;
+            return false;
+        };
+        auto jobOf = [&](World& w, JobId id) -> const PlayerJob* {
+            for (const auto& x : w.playerJobs())
+                if (x.id == id) return &x;
+            return nullptr;
+        };
+        auto state = [&](World& w, const std::string& k) { const Membership* m = w.membership(k); return m ? m->state : MemberState::Left; };
+        auto power = [&](World& w, std::string_view deity) -> Outfit* {
+            for (const auto& o : w.outfits())
+                if (o.power() && o.deity == deity) return w.outfitByKey(o.key);
+            return nullptr;
+        };
+
+        // -- the Thalmor: race, faith, reputation, rivals, level, the law --
+        as(mw, Race::Nord, plain);
+        check(!admit(mw, "thalmor") && reason == "race", std::format("a Nord is no Thalmor: {}", why));
+        check(mw.refusalText("thalmor", reason, why) == "The Dominion has no place for your kind.", "the refusal is said plainly, in the Embassy's words");
+        check(mw.askToJoin("thalmor").refused, "asking does not change that");
+        as(mw, Race::Altmer, plain);
+        check(admit(mw, "thalmor") && trial, std::format("an Altmer may serve the Dominion, after a trial ({} {})", reason, why));
+        as(mw, Race::Altmer, [](PlayerProfile& p) { p.talosAmulet = true; });
+        check(!admit(mw, "thalmor") && reason == "faith", "an Altmer wearing Talos's amulet is refused");
+        if (Outfit* talos = power(mw, "Talos")) {
+            const Outfit saved = *talos;
+            talos->awake = true;
+            talos->favour = 60;
+            as(mw, Race::Altmer, plain);
+            check(!admit(mw, "thalmor") && reason == "faith", "an Altmer deep in Talos's favour is refused");
+            talos->awake = saved.awake;
+            talos->favour = saved.favour;
+        }
+        as(mw, Race::Altmer, [](PlayerProfile& p) { p.level = 5; });
+        check(!admit(mw, "thalmor") && reason == "level", "the Embassy wants a seasoned servant");
+        as(mw, Race::Altmer, [](PlayerProfile& p) { p.inFactions = { "stormcloaks" }; });
+        check(!admit(mw, "thalmor") && reason == "rival", std::format("one of Ulfric's men is refused: {}", why));
+        as(mw, Race::Altmer, [](PlayerProfile& p) { p.bounty = 200; });
+        check(!admit(mw, "thalmor") && reason == "lawful", "a wanted man is refused");
+        mw.player().rescues = 15;
+        as(mw, Race::Altmer, plain);
+        check(mw.reputationBand(mw.playerAlignment()) == "Paragon", std::format("fifteen rescues make a Paragon ({})", mw.playerAlignment()));
+        check(!admit(mw, "thalmor") && reason == "reputation", std::format("the people's hero is too loud for the Dominion: {}", why));
+        mw.player().rescues = 0;
+        {
+            int fromHook = 0;
+            mw.membershipHooks().trueAlignment = [&] { ++fromHook; return -900; };
+            check(!admit(mw, "thalmor") && reason == "reputation" && fromHook > 0, "player-reputation's score, when hooked, decides the band");
+            mw.membershipHooks().trueAlignment = nullptr;
+        }
+
+        // -- the Alik'r: Redguards who can fight --
+        if (const Outfit* ak = mw.outfit(oid("alikr")); ak && !ak->away()) {
+            as(mw, Race::Breton, [](PlayerProfile& p) { p.skills["OneHanded"] = 60; });
+            check(!admit(mw, "alikr") && reason == "race", "a Breton is no child of the Alik'r");
+            as(mw, Race::Redguard, plain);
+            check(!admit(mw, "alikr") && reason == "skills", std::format("a Redguard who cannot fight fails the test: {}", why));
+            as(mw, Race::Redguard, [](PlayerProfile& p) { p.skills["OneHanded"] = 40; });
+            check(admit(mw, "alikr") && !trial, "a Redguard swordsman may ride with the Alik'r");
+        }
+
+        // -- bandits: only the most feared name in Skyrim --
+        as(mw, Race::Nord, plain);
+        check(!admit(mw, "bandits") && reason == "reputation", std::format("an unremarkable man is no bandit: {}", why));
+        as(mw, Race::Nord, [](PlayerProfile& p) { p.murders = 4; });
+        check(!admit(mw, "bandits") && reason == "reputation", std::format("four murders are not yet enough ({})", mw.reputationBand(mw.playerAlignment())));
+        as(mw, Race::Nord, [](PlayerProfile& p) { p.murders = 8; });
+        check(mw.reputationBand(mw.playerAlignment()) == "Dreaded", std::format("eight murders make a Dreaded name ({})", mw.playerAlignment()));
+        check(admit(mw, "bandits"), std::format("a Dreaded name may join the bandits ({} {})", reason, why));
+        check(!admit(mw, "vigilants") && (reason == "reputation" || reason == "faith"), "...and no Vigilant would have him");
+
+        // -- the Vigilants: the most blameless, devout, and clean of blood --
+        mw.player().rescues = 15;
+        as(mw, Race::Breton, plain);
+        Outfit* stendarr = power(mw, "Stendarr");
+        check(stendarr != nullptr, "Stendarr is among the Powers");
+        if (stendarr) {
+            stendarr->awake = false;
+            check(!admit(mw, "vigilants") && reason == "faith", std::format("a Paragon with no devotion is refused: {}", why));
+            stendarr->awake = true;
+            stendarr->favour = 40;
+            check(admit(mw, "vigilants") && trial, std::format("a devout Paragon may take Stendarr's vows, after a trial ({} {})", reason, why));
+            as(mw, Race::Breton, [](PlayerProfile& p) { p.blood = Blood::Vampire; });
+            check(!admit(mw, "vigilants") && reason == "blood", "a vampire is refused");
+            as(mw, Race::Breton, plain);
+            if (Outfit* boethiah = power(mw, "Boethiah")) {
+                const Outfit saved = *boethiah;
+                boethiah->awake = true;
+                boethiah->favour = 30;
+                check(!admit(mw, "vigilants") && reason == "faith", "one in a Daedric Prince's favour is refused");
+                boethiah->awake = saved.awake;
+                boethiah->favour = saved.favour;
+            }
+            mw.player().rescues = 0;
+            check(!admit(mw, "vigilants") && reason == "reputation", "an unremarkable name is not blameless enough");
+            stendarr->favour = 40;
+        }
+
+        // -- Hircine: the Huntsman's devout, or one he wins over by a trial --
+        as(mw, Race::Nord, plain);
+        if (stendarr) {
+            check(!admit(mw, "hircine") && reason == "faith", "one in the Divines' favour is refused by the Hunt");
+            stendarr->awake = false;
+        }
+        check(admit(mw, "hircine") && trial, std::format("the Hunt converts the lost by a trial ({} {})", reason, why));
+
+        // -- the Forsworn: Reachmen, or the outlander who freed Madanach --
+        as(mw, Race::Nord, plain);
+        check(!admit(mw, "forsworn") && reason == "race", "a Nord is no Reachman");
+        as(mw, Race::Breton, plain);
+        check(admit(mw, "forsworn"), std::format("a Breton may swear to the hagravens, wherever he was born ({} {})", reason, why));
+
+        // -- the strongholds: Orcs and blood-kin, who must be strong --
+        as(mw, Race::Nord, [](PlayerProfile& p) { p.skills["OneHanded"] = 60; });
+        check(!admit(mw, "largashbur") && reason == "race", "a Nord is not of the blood");
+        as(mw, Race::Nord, [](PlayerProfile& p) { p.bloodKin = true; });
+        check(!admit(mw, "largashbur") && reason == "skills", std::format("blood-kin, but weak: {}", why));
+        as(mw, Race::Orsimer, [](PlayerProfile& p) { p.skills["OneHanded"] = 40; });
+        check(admit(mw, "largashbur") && trial, "an Orc who can fight may face the chief's test");
+
+        // -- the covens: a mage's talent --
+        as(mw, Race::Breton, plain);
+        check(!admit(mw, "necromancers") && reason == "skills", std::format("no Conjuration, no necromancy: {}", why));
+        check(!admit(mw, "warlocks") && reason == "skills", "no fire, no warlock");
+        // -- the court: vampires only, until Harkon makes his own offer --
+        check(!admit(mw, "volkihar") && reason == "blood", "the court does not take cattle");
+        as(mw, Race::Breton, [](PlayerProfile& p) { p.blood = Blood::Vampire; });
+        check(admit(mw, "volkihar") && trial, std::format("a vampire may come to the court, after a trial ({} {})", reason, why));
+        // -- the Emperor's eyes: chosen, never volunteered --
+        as(mw, Race::Imperial, plain);
+        check(!admit(mw, "penitus") && reason == "standing", std::format("a stranger to the Penitus Oculatus is not heard: {}", why));
+        mw.owe(Party::outfit(oid("penitus")), Party::player(), FavourKind::Service, 25, "test");
+        check(admit(mw, "penitus") && trial, std::format("a known Imperial may be chosen, after a trial ({} {})", reason, why));
+
+        // -- joining the Thalmor: the trial, the enemies made --
+        as(mw, Race::Altmer, plain);
+        const float stormHeat = mw.outfit(oid("stormcloaks")) ? mw.outfit(oid("stormcloaks"))->playerHeat : 0;
+        std::vector<std::string> canHireBefore;
+        for (const auto& o : mw.outfits())
+            if (o.present() && mw.canHire(oid("thalmor"), o.id, "contract_player")) canHireBefore.push_back(o.key);
+        JoinAnswer ans = mw.askToJoin("thalmor");
+        std::cout << std::format("membership: asked the Thalmor: {}\n", ans.text);
+        check(ans.trial && ans.trialJob && state(mw, "thalmor") == MemberState::Trial, "the Thalmor set a trial");
+        check(!mw.askToJoin("thalmor").trial && mw.askToJoin("thalmor").reason == "trial", "asking again while the trial stands is refused");
+        check(!mw.memberJobWhy(ans.trialJob).empty() && mw.viewOf(*jobOf(mw, ans.trialJob)).why == mw.memberJobWhy(ans.trialJob), "the trial says whose it is");
+        check(finish(mw, ans.trialJob), "the trial can be done");
+        mw.membershipTick();
+        check(state(mw, "thalmor") == MemberState::Member && mw.memberRank(oid("thalmor")) == 0, "the trial done, he is one of them");
+        check(mw.memberTitle("thalmor") == "Informant of the Thalmor", std::format("his title: {}", mw.memberTitle("thalmor")));
+        check(mw.outfit(oid("stormcloaks"))->playerHeat > stormHeat, "the Thalmor's enemies count him among their foes");
+        for (const auto& k : canHireBefore) check(!mw.canHire(oid("thalmor"), mw.outfitByKey(k)->id, "contract_player"), std::format("the Thalmor will not have {} kill one of their own", k));
+        {
+            bool inFaction = false;
+            for (const auto& f : mw.memberFactions()) inFaction |= f.faction == "ThalmorFaction" && f.member;
+            check(inFaction, "the game puts him in ThalmorFaction");
+        }
+        // -- the leader's jobs and the ranks --
+        mw.owe(Party::outfit(oid("thalmor")), Party::player(), FavourKind::Service, 25, "test");
+        mw.takeJobPayouts();
+        mw.outfitByKey("thalmor")->money = 100000;
+        int jobsDone = 0;
+        for (int tries = 0; tries < 12 && mw.memberRank(oid("thalmor")) < 1; ++tries) {
+            for (const char* type : { "intimidation", "prisoner_talos" })
+                if (auto id = mw.offerMemberJob("thalmor", type)) {
+                    if (finish(mw, *id)) ++jobsDone;
+                    mw.membershipTick();
+                    break;
+                }
+        }
+        check(mw.memberRank(oid("thalmor")) == 1 && mw.membership("thalmor")->jobsDone >= 2, std::format("two jobs and some standing make an Agent ({} done)", jobsDone));
+        {
+            bool robes = false;
+            for (const auto& p : mw.takeJobPayouts()) robes |= p.item == "ClothesThalmorrobes";
+            check(robes, "an Agent is given Thalmor robes");
+        }
+        if (auto id = mw.offerMemberJob("thalmor", "intimidation")) {
+            const JobType* t = data.jobs.type("intimidation");
+            check(jobOf(mw, *id)->reward >= static_cast<int>(t->payMin * 1.2f * 1.35f) - 1, "the leader pays an Agent better than a stranger");
+            mw.answerJob(*id, true);
+            check(mw.viewOf(*jobOf(mw, *id)).why.find("orders") != std::string::npos, "the leader's job says it comes on his orders");
+            finish(mw, *id);
+            mw.membershipTick();
+        }
+        check(mw.memberStanding(oid("thalmor")) > 30 && mw.perks(oid("thalmor")).safeHaven, "an Agent is safe among the Thalmor");
+        // The daily round: only work his rank allows, at most one at a time.
+        {
+            bool overRank = false;
+            int offered = 0;
+            for (int day = 0; day < 12; ++day) {
+                mw.advanceTo(mw.now() + 24);
+                for (const auto& mj : mw.memberJobs()) {
+                    if (mj.trial || mj.challenge || mj.key != "thalmor") continue;
+                    ++offered;
+                    const PlayerJob* j = jobOf(mw, mj.job);
+                    if (j && md.defs.at("thalmor").jobs.at(j->type) > mj.rank) overRank = true;
+                    if (j && j->state == JobState::Offered) {
+                        mw.answerJob(mj.job, true);
+                        finish(mw, mj.job);
+                    }
+                }
+            }
+            std::cout << std::format("membership: {} leader's jobs seen in 12 days, rank {}\n", offered, mw.memberRank(oid("thalmor")));
+            check(offered > 0 && !overRank, "the leader gives work, never above the member's rank");
+        }
+        const int rankBeforeFail = mw.memberRank(oid("thalmor"));
+
+        // -- the menu and the prompt --
+        {
+            auto views = mw.membershipViews();
+            const auto v = std::ranges::find_if(views, [](const MembershipView& x) { return x.key == "thalmor"; });
+            check(v != views.end() && v->state == "Member" && !v->rankTitle.empty() && v->ranks == 5 && v->perks.find("Thalmor Embassy") != std::string::npos,
+                  std::format("the menu shows his rank and safe houses ({})", v != views.end() ? v->rankTitle + "; " + v->perks : ""));
+            std::optional<MembershipPrompt> officer, soldier;
+            if (const Outfit* ak = mw.outfit(oid("penitus")))
+                for (PersonId id : mw.roster(ak->id)) {
+                    const Person* p = mw.person(id);
+                    if (p->tier <= Tier::Lieutenant && !officer) officer = mw.membershipPrompt(id);
+                    if (p->tier == Tier::Soldier && !soldier) soldier = mw.membershipPrompt(id);
+                }
+            check(officer && officer->key == "penitus" && !officer->challenge, "an officer hears a request to join");
+            check(!soldier, "a common soldier does not");
+        }
+
+        // -- the save keeps it all --
+        {
+            const std::string blob = mw.toJson();
+            auto back = World::fromJson(blob, data);
+            check(back && back->toJson() == blob, "memberships survive a save round trip");
+            check(back && back->memberRank(back->membershipOutfit("thalmor")) == rankBeforeFail && back->playerProfile().race == Race::Altmer &&
+                      back->membership("thalmor")->jobsDone == mw.membership("thalmor")->jobsDone,
+                  "his rank, record and profile come back after loading");
+        }
+
+        // -- succession by appointment: the leader dies, a top-ranked member is named --
+        {
+            auto j = nlohmann::json::parse(mw.toJson());
+            j["membership"]["members"]["thalmor"]["rank"] = 4;
+            auto aw = World::fromJson(j.dump(), data);
+            aw->owe(Party::outfit(aw->membershipOutfit("thalmor")), Party::player(), FavourKind::Service, 40, "test");
+            const Outfit* th = aw->outfit(aw->membershipOutfit("thalmor"));
+            aw->recordDeath(th->leader, false, "Haafingar");
+            check(aw->membership("thalmor")->state == MemberState::Leader, "the First Emissary's Hand is named to the dead leader's seat");
+            check(aw->membershipViews().front().leader == "you" || std::ranges::any_of(aw->membershipViews(), [](const MembershipView& v) { return v.leader == "you"; }),
+                  "the menu shows him leading");
+        }
+
+        // -- failure: demotion, then expulsion --
+        {
+            int refused = 0;
+            for (int i = 0; i < 6 && state(mw, "thalmor") == MemberState::Member; ++i)
+                if (auto id = mw.offerMemberJob("thalmor", "intimidation")) {
+                    mw.answerJob(*id, false);
+                    ++refused;
+                    mw.membershipTick();
+                    if (refused == 2 && rankBeforeFail > 0) check(mw.memberRank(oid("thalmor")) == rankBeforeFail - 1, "two failures in a row cost a rank");
+                }
+            check(state(mw, "thalmor") == MemberState::Expelled && mw.membership("thalmor")->barredUntil > mw.now(), std::format("failing them again and again gets him thrown out ({} refused)", refused));
+            check(!admit(mw, "thalmor") && reason == "barred", "a man thrown out is barred for a while");
+            bool out = false;
+            for (const auto& f : mw.memberFactions()) out |= f.faction == "ThalmorFaction" && !f.member;
+            check(out, "the game takes him out of ThalmorFaction");
+        }
+
+        // -- the INI switch --
+        mw.settings().membershipEnabled = false;
+        as(mw, Race::Breton, [](PlayerProfile& p) { p.skills["Conjuration"] = 40; });
+        check(mw.askToJoin("necromancers").refused && (mw.roster(oid("necromancers")).empty() || !mw.membershipPrompt(mw.roster(oid("necromancers")).front())),
+              "bEnabled=0 closes every door");
+        mw.settings().membershipEnabled = true;
+
+        // -- a second world: bandits, betrayal, rivals, heat, the strongholds' duel --
+        World kw(77, data);
+        kw.genesis(start);
+        kw.jobsNeedPlaceable = false;
+        as(kw, Race::Nord, [](PlayerProfile& p) { p.murders = 8; p.heldFactions = { "OrcFriendFaction" }; p.bloodKin = true; p.skills["OneHanded"] = 40;
+                                                 p.skills["Conjuration"] = 40; p.skills["Destruction"] = 40; });
+        JoinAnswer band = kw.askToJoin("bandits");
+        check(band.joined && kw.membership("bandits")->chief != kNoPerson, std::format("a Dreaded name joins a lair's chief ({})", band.text));
+        {
+            bool inBandits = false;
+            for (const auto& f : kw.memberFactions()) inBandits |= f.faction == "BanditFaction" && f.member;
+            check(inBandits, "the game puts him in BanditFaction");
+            auto pr = kw.membershipPrompt(kw.membership("bandits")->chief);
+            check(!pr, "his own chief does not ask him to join again before he can challenge");
+            if (auto id = kw.offerMemberJob("bandits", "shakedown")) check(jobOf(kw, *id)->client == kw.membership("bandits")->chief, "the chief himself asks the bandits' work");
+        }
+        // Necromancers: in, then out for good for killing one of his own.
+        check(kw.askToJoin("necromancers").joined, "a Conjurer joins the necromancers outright");
+        {
+            const auto ros = kw.roster(kw.membershipOutfit("necromancers"));
+            PersonId victimId = kNoPerson;
+            for (PersonId id : ros)
+                if (!kw.untouchable(*kw.person(id))) victimId = id;
+            if (victimId != kNoPerson) {
+                kw.recordDeath(victimId, true, kw.person(victimId)->lastSeenHold);
+                check(state(kw, "necromancers") == MemberState::Expelled && kw.membership("necromancers")->barredUntil < 0, "killing one of his own is betrayal: out for good");
+                check(!admit(kw, "necromancers") && reason == "barred", "and he is never heard again");
+            }
+        }
+        // Warlocks: in, then out when the Vigilants' colours turn up in the game.
+        check(kw.askToJoin("warlocks").joined, "a Destruction mage joins the warlocks outright");
+        as(kw, Race::Nord, [](PlayerProfile& p) { p.murders = 8; p.inFactions = { "vigilants" }; p.heldFactions = { "OrcFriendFaction" }; p.bloodKin = true;
+                                                 p.skills["OneHanded"] = 40; });
+        kw.advanceTo(kw.now() + 24);
+        check(state(kw, "warlocks") == MemberState::Expelled && kw.membership("warlocks")->barredUntil < 0, "a rival's colours get him thrown out for good");
+        as(kw, Race::Nord, [](PlayerProfile& p) { p.murders = 8; p.heldFactions = { "OrcFriendFaction" }; p.bloodKin = true; p.skills["OneHanded"] = 40; });
+        // Largashbur: blood-kin by the game's own quest, the chief's test, then the Code of Malacath.
+        {
+            JoinAnswer orc = kw.askToJoin("largashbur");
+            check(orc.trial || orc.reason == "notask", std::format("blood-kin may face the chief's test ({})", orc.text));
+            if (orc.trial) {
+                check(finish(kw, orc.trialJob), "the chief's test can be passed");
+                kw.membershipTick();
+            }
+            if (state(kw, "largashbur") == MemberState::Member) {
+                check(kw.memberTitle("largashbur") == "Blood-Kin of Largashbur", std::format("his title: {}", kw.memberTitle("largashbur")));
+                check(!kw.challengeLeader("largashbur"), "no challenge before the top rank");
+                auto j = nlohmann::json::parse(kw.toJson());
+                j["membership"]["members"]["largashbur"]["rank"] = 3;
+                auto dw = World::fromJson(j.dump(), data);
+                dw->jobsNeedPlaceable = false;
+                const Outfit* lg = dw->outfit(dw->membershipOutfit("largashbur"));
+                auto pr = dw->membershipPrompt(lg->leader);
+                check(pr && pr->challenge, "at the top rank, the chief's prompt is a challenge");
+                auto duel = dw->challengeLeader("largashbur");
+                check(duel.has_value(), "the Right Hand may challenge the chief by the Code of Malacath");
+                if (duel) {
+                    const PersonId chief = lg->leader;
+                    dw->recordDeath(chief, true, "The Reach");
+                    dw->membershipTick();
+                    check(dw->membership("largashbur")->state == MemberState::Leader, "the chief dead in the duel, the player leads the stronghold");
+                    check(dw->memberTitle("largashbur") == "Chief of Largashbur", std::format("his title: {}", dw->memberTitle("largashbur")));
+                }
+                // Leaving keeps the game's own blood-kin.
+                check(kw.leaveMembership("largashbur"), "he may walk out");
+                bool strips = false, out = false;
+                for (const auto& f : kw.memberFactions()) {
+                    strips |= f.faction == "OrcFriendFaction" && !f.member;
+                    out |= f.faction == "TownLargashburFaction" && !f.member;
+                }
+                check(out && !strips, "leaving takes him out of the stronghold but never out of the game's own blood-kin");
+            }
+        }
+        // Heat: the bandits are no outfit, so try the Forsworn's foes instead: an outfit that hates him throws him out.
+        {
+            as(kw, Race::Breton, [](PlayerProfile& p) { p.murders = 8; });
+            JoinAnswer fw = kw.askToJoin("forsworn");
+            if (fw.trial && finish(kw, fw.trialJob)) kw.membershipTick();
+            if (state(kw, "forsworn") == MemberState::Member) {
+                kw.outfitByKey("forsworn")->playerHeat = 80;
+                kw.advanceTo(kw.now() + 24);
+                check(state(kw, "forsworn") == MemberState::Expelled && kw.membership("forsworn")->barredUntil > 0, "a member who made himself their enemy is thrown out");
+            }
+        }
+        // The Forsworn's kin path: a Nord who freed Madanach.
+        {
+            World qw(5, data);
+            qw.genesis(start);
+            as(qw, Race::Nord, plain);
+            check(!admit(qw, "forsworn") && reason == "race", "a Nord is refused by the Forsworn...");
+            qw.questStage("MS02", 100);
+            check(admit(qw, "forsworn"), std::format("...unless he freed Madanach from Cidhna Mine ({} {})", reason, why));
+            qw.questStage("MS02", 250);
+            check(!admit(qw, "forsworn") && reason == "block", std::format("the King in Rags dead by his hand closes the Reach: {}", why));
+            qw.questStage("DLC1VQ02", 20);
+            as(qw, Race::Breton, [](PlayerProfile& p) { p.blood = Blood::Vampire; });
+            check(!admit(qw, "volkihar") && reason == "block", "once Harkon makes his own offer, the game's questline takes over");
+        }
+
+        // -- the seam --
+        {
+            FakeGame mg;
+            auto msim = makeNativeSimulation(mg, data, WorldSettings{});
+            msim->newWorld(99, start);
+            PlayerProfile p = base;
+            p.race = Race::Breton;
+            p.skills["Conjuration"] = 40;
+            msim->playerProfile(p);
+            JoinAnswer a = msim->askToJoin("necromancers", 0);
+            check(a.joined, std::format("the seam joins the necromancers ({})", a.text));
+            const auto views = msim->memberships();
+            check(views.size() == 1 && views.front().key == "necromancers" && views.front().rankTitle == "Adept of Bones", "the seam shows the membership");
+            check(!msim->membershipFactionNames().empty(), "the seam lists the factions it may change");
+            check(msim->leaveMembership("necromancers") && msim->memberships().front().state == "Left", "the seam lets him leave");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

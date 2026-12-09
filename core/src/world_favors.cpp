@@ -524,7 +524,7 @@ StandingPerks World::perks(OutfitId id) const {
     p.minorCrimeGold = kMinorCrimeGold;
     const Outfit* o = outfit(id);
     if (!o || !o->alive) return p;
-    const float s = standing(id, Party::player()) - o->playerHeat * 0.5f;
+    const float s = standing(id, Party::player()) - o->playerHeat * 0.5f + memberStanding(id);  // a member's rank counts (world_membership.cpp)
     p.safeHaven = s >= kHavenStanding;
     p.discount = s >= kDiscountStanding ? std::min(kDiscountMax, s * kDiscountPerStanding) : 0.0f;
     p.guardsLookAway = (o->key.starts_with("hold_") || o->kind == OutfitKind::Family) && s >= kLookAwayStanding;
@@ -556,7 +556,7 @@ bool World::armed(const Outfit& o) {
 float World::aidStanding(OutfitId id, std::string_view hold) const {
     const Outfit* o = outfit(id);
     if (!o) return 0;
-    return standing(id, Party::player()) - o->playerHeat * 0.5f + (holds(*o, hold) ? renown(hold) : 0.0f);
+    return standing(id, Party::player()) - o->playerHeat * 0.5f + (holds(*o, hold) ? renown(hold) : 0.0f) + memberStanding(id);
 }
 
 AidLevel World::aidLevel(OutfitId id, std::string_view hold) const {

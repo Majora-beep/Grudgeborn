@@ -379,6 +379,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         for (const auto& def : d.outfits) kinds[def.outfit.key] = def.outfit.kind;
         d.recruit = loadRecruitData(folder / "recruitment.json", kinds);
     }
+    d.membership = loadMembershipData(folder);
     return d;
 }
 

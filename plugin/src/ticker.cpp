@@ -178,6 +178,7 @@ void Tick() {
     camps::Tick(st);
     jobs::Tick(st);
     recruit::Tick();
+    membership::Tick();
 }
 
 }  // namespace
@@ -190,6 +191,7 @@ void ResetClock() {
     g_mqSent.clear();
     jobs::Reset();
     recruit::Reset();
+    membership::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

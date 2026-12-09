@@ -470,6 +470,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
     titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
     jobsOnDeath(p->id, byPlayer);
+    membershipOnDeath(p->id, byPlayer);  // world_membership.cpp: enemies made, betrayal, an empty seat
 }
 
 // ---- encounters ----------------------------------------------------------------------------

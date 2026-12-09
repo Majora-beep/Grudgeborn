@@ -125,6 +125,11 @@ struct WorldSettings {
     bool recruitEnabled = true;
     float recruitScale = 1.0f;          // multiplies every drive and push
     int commonersPerHold = -1;          // ordinary folk kept per hold (-1: rules_recruit.h, 0: none)
+    // The player's memberships (INI [Membership]): on/off, trials, taking the leader's seat, how often the leader has work.
+    bool membershipEnabled = true;
+    bool memberTrials = true;           // off: no trial asked, where a trial would stand in for a sponsor or a conversion
+    bool memberSuccession = true;       // off: no challenges and no appointments
+    float memberJobRate = 1.0f;         // multiplies the leader's daily chance of a job
 };
 
 class World {
@@ -487,6 +492,37 @@ public:
     const std::vector<JoinRecord>& joins() const { return joins_; }  // the latest, kept in the save
     RecruitHooks& recruitHooks() { return recruitHooks_; }
 
+    // ---- the player's memberships (world_membership.cpp): outfits the game never let him join, ranks, the leader's jobs ----
+    void setPlayerProfile(const PlayerProfile& p) { profile_ = p; }      // what the game reports of the player
+    const PlayerProfile& playerProfile() const { return profile_; }
+    int playerAlignment() const;                                         // his true record, -1000 dark .. 1000 light
+    int knownAlignment(const std::vector<std::string>& holds) const;     // what that ground believes (empty: anywhere)
+    const std::string& reputationBand(int score) const;                  // "Paragon" .. "Dreaded"
+    const MembershipDef* membershipDef(const std::string& key) const;
+    OutfitId membershipOutfit(const std::string& key) const;             // kNoOutfit for plain bandits or a missing outfit
+    // The hard rule (recruitment.json's admission read for the player) and his own factors, all at once. reason: the
+    // MembershipDef::says key that refused him; why: the rule's own words. needsTrial: he passes, but only by a trial.
+    bool playerAdmissible(const std::string& key, std::string* reason = nullptr, std::string* why = nullptr, bool* needsTrial = nullptr) const;
+    std::string refusalText(const std::string& key, const std::string& reason, const std::string& why) const;
+    JoinAnswer askToJoin(const std::string& key, PersonId recruiter = kNoPerson);
+    bool leaveMembership(const std::string& key);
+    const Membership* membership(const std::string& key) const;
+    const std::map<std::string, Membership>& memberships() const { return memberships_; }
+    bool memberOf(OutfitId o) const;                                     // a member of it, or its leader
+    int memberRank(OutfitId o) const;                                    // -1: not a member
+    float memberStanding(OutfitId o) const;                              // what his rank adds to its standing (perks, aid)
+    std::string memberTitle(const std::string& key) const;              // "Justiciar of the Thalmor", "" if none
+    // Talking to someone: may he ask to join, or challenge the leader? (the game shows the choice)
+    std::optional<MembershipPrompt> membershipPrompt(PersonId spokeTo) const;
+    std::optional<JobId> challengeLeader(const std::string& key);       // duel / force: the leader is marked for the player
+    std::optional<JobId> offerMemberJob(const std::string& key, const std::string& type, bool trial = false);
+    std::vector<MembershipView> membershipViews() const;
+    std::vector<MemberFaction> memberFactions() const;                   // game factions to be in, or out of
+    const std::vector<MemberJob>& memberJobs() const { return memberJobs_; }
+    std::string memberJobWhy(JobId id) const;                            // "on Elenwen's orders": for the offer's text
+    void membershipTick();                                               // the leader's jobs that ended: credit, failure
+    MembershipHooks& membershipHooks() { return membershipHooks_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -607,6 +643,18 @@ private:
     void recruitDeed(EventKind kind, const std::vector<PersonId>& who, const std::string& text);  // duels, robberies: deeds that open doors
     void recruitToJson(nlohmann::json& root) const;
     void recruitFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_membership.cpp
+    void membershipDaily();
+    void membershipOnDeath(PersonId victim, bool byPlayer);
+    void membershipOnKill(OutfitId victimOutfit, const Person* victim);  // a member of victimOutfit died by the player's hand
+    void memberJoin(Membership& m, const MembershipDef& d, const std::string& how);
+    void memberExpel(Membership& m, const std::string& why, bool forGood);
+    void memberPromote(Membership& m, const MembershipDef& d);
+    void memberLeads(Membership& m, const MembershipDef& d, const std::string& how);
+    PersonId memberLeader(const Membership& m) const;
+    PersonId banditChief(Membership& m);
+    void membershipToJson(nlohmann::json& root) const;
+    void membershipFromJson(const nlohmann::json& root);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -756,6 +804,16 @@ private:
     std::map<OutfitId, std::int64_t> lastBattle_;         // its last battle, won or lost (saved)
     RecruitHooks recruitHooks_;
     bool commonersSeeded_ = false;                        // genesis made the ordinary folk (saved: old saves get them once)
+    // the player's memberships (world_membership.cpp)
+    PlayerProfile profile_;                               // saved
+    std::map<std::string, Membership> memberships_;       // by membership key (saved)
+    std::vector<MemberJob> memberJobs_;                   // saved
+    std::map<OutfitId, int> playerKillsOf_;               // members of each outfit the player killed (saved by key)
+    int banditKills_ = 0;                                 // outlaws of no outfit (saved)
+    std::map<std::string, std::int64_t> memberJobNext_;   // no new leader's job before this hour (saved)
+    JobId jobsSeenUpTo_ = 0;                              // betrayal check: player jobs looked at so far (saved)
+    MembershipHooks membershipHooks_;
+    Rng memberRng_{ 0x6D656D626572ULL };                  // membership's own rolls (saved), so the world's draws stay as they were
 };
 
 }  // namespace gb

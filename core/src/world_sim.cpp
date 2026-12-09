@@ -59,6 +59,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    membershipDaily();  // world_membership.cpp: the player's ranks, the leader's jobs, pay
     recruitDaily();  // world_recruit.cpp: people joining, leaving, being turned
     relationsDrift();
     flashpoints();

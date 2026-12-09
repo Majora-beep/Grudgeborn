@@ -152,6 +152,14 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+// membership.cpp: the player's profile for the sim, asking a leader to take him in (or challenging him), and the game
+// factions he is put in or taken out of.
+namespace membership {
+void Install();
+void Tick();   // every ticker pass (0.5 s)
+void Reset();  // new game / load
+}
+
 // recruit.cpp: a man who changed outfits wears the new one; the beast blood turns in a fight; the civil war's battles.
 namespace recruit {
 void Dress(RE::Actor* a, const gb::SpawnRequest& req);  // right after he is placed

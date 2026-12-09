@@ -87,6 +87,7 @@ int World::baseOf(const Outfit& o) const {
 void World::recordUnnamedKill(OutfitId oid, const std::string& hold) {
     Outfit* o = outfit(oid);
     if (!o || !o->alive || o->away()) return;  // a remnant of a dead outfit, or one gone from Skyrim
+    membershipOnKill(oid, nullptr);  // world_membership.cpp: one of its men dead by the player's hand
     o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(Tier::Soldier) * 0.5f);
     if (o->men > 0) {
         --o->men;
