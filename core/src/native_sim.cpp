@@ -160,6 +160,7 @@ public:
         }
         case GameEvent::Kind::LocationCleared: break;
         case GameEvent::Kind::Shot: break;
+        case GameEvent::Kind::BeastSeen: world_->sawTurn(p->id, ev.ctx.hold.empty() ? ev.actor.hold : ev.ctx.hold); break;
         case GameEvent::Kind::FollowerStatus: break;
         case GameEvent::Kind::FollowerHurt:
             if (fol) world_->recordFollowerHurt(fol->id, p->id, ev.downed, ev.actor.hold);
@@ -265,7 +266,7 @@ public:
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
             pending_[s.requestId] = id;
-            api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
+            spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
         if (req->lead) spawn(req->lead, true);
         for (PersonId id : req->crew) spawn(id, false);
@@ -336,7 +337,7 @@ public:
             s.aid = true;
             s.existingRef = p->gameRef;
             pending_[s.requestId] = m;
-            api_.spawnNear(s, 25.0f, 40.0f);
+            spawnNear(s, 25.0f, 40.0f);
         }
         for (int i = 0; i < a->extra && base; ++i) {  // unnamed men from the same actor base, the game's own name
             SpawnRequest s;
@@ -344,7 +345,7 @@ public:
             s.gameBase = base;
             s.outfitKey = o ? o->key : std::string{};
             s.aid = true;
-            api_.spawnNear(s, 25.0f, 40.0f);
+            spawnNear(s, 25.0f, 40.0f);
         }
         return true;
     }
@@ -730,7 +731,7 @@ private:
         s.ally = true;
         s.existingRef = p->gameRef;
         pending_[s.requestId] = id;
-        api_.spawnNear(s, 8.0f, 15.0f);
+        spawnNear(s, 8.0f, 15.0f);
     }
 
     // A printed funeral under way where the player stands: the mourners gather, and a nemesis among them makes a scene.
@@ -755,7 +756,7 @@ private:
             s.hate = p->hate;
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
             pending_[s.requestId] = id;
-            api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
+            spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
     }
 
@@ -779,7 +780,7 @@ private:
                         s.displayName = g->displayName();
                         s.hostile = false;
                         pending_[s.requestId] = g->id;
-                        api_.spawnNear(s, 6.0f, 12.0f);
+                        spawnNear(s, 6.0f, 12.0f);
                     }
         }
         api_.log(std::format("job offer {}: {} ({}) {}", offer->id, offer->employer, offer->typeName, offer->text));
@@ -789,7 +790,16 @@ private:
     std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
-    std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
+    std::vector<QuestGate> jobGates() const override {
+        auto g = data_.jobs.gates();
+        for (auto& r : data_.recruit.gates()) g.push_back(std::move(r));  // recruitment's quest gates ride the same poll
+        return g;
+    }
+    std::vector<std::pair<std::string, int>> warQuests() const override {
+        std::vector<std::pair<std::string, int>> out;
+        for (const auto& e : data_.recruit.warEvents) out.push_back({ e.quest, e.stage });
+        return out;
+    }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
@@ -808,6 +818,30 @@ private:
         api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
     }
 
+    // Every spawn goes through here: a man who changed outfits wears the new one, and his blood goes with him.
+    void spawnNear(SpawnRequest s, float minDist, float maxDist) {
+        dress(s);
+        api_.spawnNear(s, minDist, maxDist);
+    }
+    void dress(SpawnRequest& s) const {
+        const Person* p = world_ ? world_->person(s.person) : nullptr;
+        if (!p) return;
+        const Calling& c = p->calling;
+        if (c.blood != Blood::None) s.blood = std::string(toString(c.blood));
+        if (!c.newLook) return;
+        const auto& gear = data_.recruit.gear;
+        if (c.outlaw) {
+            s.joinFactions = data_.recruit.banditFactions;
+            if (auto g = gear.find("bandits"); g != gear.end()) s.gear = g->second;
+        } else if (const Outfit* o = world_->outfit(p->outfit)) {
+            s.joinFactions = o->gameFactions;
+            if (auto g = gear.find(o->key); g != gear.end()) s.gear = g->second;
+        }
+        if (const Outfit* f = world_->outfit(c.formerOutfit); f && f->id != p->outfit)
+            for (const auto& fac : f->gameFactions)
+                if (std::ranges::find(s.joinFactions, fac) == s.joinFactions.end()) s.leaveFactions.push_back(fac);
+    }
+
     SpawnRequest request(const Person& p, const char* role, bool hostile) {
         SpawnRequest s;
         s.requestId = nextRequest_++;
@@ -823,6 +857,7 @@ private:
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
         pending_[s.requestId] = p.id;
+        dress(s);
         return s;
     }
 

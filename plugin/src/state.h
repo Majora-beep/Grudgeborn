@@ -141,4 +141,11 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+// recruit.cpp: a man who changed outfits wears the new one; the beast blood turns in a fight; the civil war's battles.
+namespace recruit {
+void Dress(RE::Actor* a, const gb::SpawnRequest& req);  // right after he is placed
+void Tick();
+void Reset();
+}
+
 }  // namespace grudge

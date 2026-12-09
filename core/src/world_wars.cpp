@@ -161,6 +161,7 @@ void World::battle(War& w) {
         std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
                     names.empty() ? "" : std::format(" ({} among the dead)", names)),
         fallen, a.id, d.id, w.hold);
+    noteBattle(attackerWins ? a.id : d.id, attackerWins ? d.id : a.id);  // how the war goes: drives and desertions (world_recruit.cpp)
 
     // Take a camp in the contested hold.
     if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {

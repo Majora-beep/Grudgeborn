@@ -503,7 +503,10 @@ void World::peopleCommissions() {
             for (const auto& [w, type] : options) wt.push_back(outfits_[w].kind == OutfitKind::Covert ? 3.0f : 1.0f);
             while (!options.empty()) {
                 const std::size_t k = rng_.weighted(wt);
-                if (commission(id, options[k].first, options[k].second, q->id)) break;
+                if (commission(id, options[k].first, options[k].second, q->id)) {
+                    if (outfits_[options[k].first].key == "darkbrotherhood") p.calling.deeds |= DSacrament;  // a door opens (world_recruit.cpp)
+                    break;
+                }
                 options.erase(options.begin() + static_cast<std::ptrdiff_t>(k));
                 wt.erase(wt.begin() + static_cast<std::ptrdiff_t>(k));
             }

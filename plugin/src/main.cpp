@@ -48,9 +48,15 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Recruitment")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
+            if (section == "Recruitment") {
+                if (key == "bEnabled") st.recruitEnabled = std::stoi(value) != 0;
+                else if (key == "fScale") st.recruitScale = std::stof(value);
+                else if (key == "iCommonersPerHold") st.commonersPerHold = std::stoi(value);
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -68,6 +74,7 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
+    spdlog::info("ini: Recruitment {}, Scale {}, CommonersPerHold {}", st.recruitEnabled, st.recruitScale, st.commonersPerHold);
 }
 
 std::int64_t NowHour() {

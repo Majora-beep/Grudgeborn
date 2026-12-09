@@ -3844,6 +3844,365 @@ int main(int argc, char** argv) {
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
 
+    // ---- recruitment: who joins whom, and the rules that never bend ---------------
+    {
+        World rw(2024, data);
+        std::vector<JoinRecord> seen;
+        std::vector<std::string> badTier;
+        rw.recruitHooks().onJoin = [&](const JoinRecord& r) {
+            seen.push_back(r);
+            const Person* p = rw.person(r.who);
+            if (p && !r.outlaw && r.to != kNoOutfit && p->tier != Tier::Soldier) badTier.push_back(p->displayName());
+        };
+        rw.genesis(start);
+        auto ok = [&](std::string_view k) -> Outfit* { return rw.outfitByKey(k); };
+        auto keyOf = [&](OutfitId id) { const Outfit* o = rw.outfit(id); return o ? o->key : std::string("none"); };
+        auto commoners = [&] {
+            std::vector<PersonId> v;
+            for (const auto& [id, p] : rw.people())
+                if (p.active() && p.outfit == kNoOutfit && p.civilized() && !p.calling.outlaw && !rw.untouchable(p)) v.push_back(id);
+            std::ranges::sort(v);
+            return v;
+        };
+        const auto folk = commoners();
+        std::cout << std::format("recruitment: {} ordinary folk at genesis\n", folk.size());
+        check(folk.size() >= 30, "genesis seeds ordinary folk in every hold");
+
+        // -- the hard rules, probed one by one on a clean copy of an ordinary man --
+        Person probe = *rw.person(folk.front());
+        probe.calling = Calling{};
+        probe.jailed = false;
+        probe.nemesis = false;
+        auto as = [&](Race r, std::string faith = "Akatosh", float piety = 0.5f) {
+            Person q = probe;
+            q.race = r;
+            q.faith = std::move(faith);
+            q.traits.piety = piety;
+            return q;
+        };
+        auto admitted = [&](const Person& q, std::string_view k, std::string* why = nullptr, bool approached = false) {
+            const Outfit* o = ok(k);
+            return o && rw.admits(q, o->id, why, approached);
+        };
+        std::string why;
+        check(admitted(as(Race::Altmer), "thalmor", &why), std::format("an Altmer can serve the Thalmor ({})", why));
+        check(!admitted(as(Race::Nord), "thalmor", &why) && !why.empty(), std::format("a Nord can never be Thalmor: {}", why));
+        check(!admitted(as(Race::Imperial), "thalmor"), "an Imperial can never be Thalmor");
+        check(!admitted(as(Race::Altmer, "Talos", 0.8f), "thalmor", &why), std::format("a Talos-worshipping Altmer is refused: {}", why));
+        check(admitted(as(Race::Nord, "Talos"), "stormcloaks"), "a Nord can join Ulfric");
+        for (Race r : { Race::Dunmer, Race::Argonian, Race::Altmer })
+            check(!admitted(as(r, "Talos", 1.0f), "stormcloaks", &why), std::format("Ulfric never takes a {}, however devout: {}", toString(r), why));
+        {
+            int rare = 0, tried = 0;
+            for (PersonId id : folk) {
+                Person q = *rw.person(id);
+                q.calling = Calling{};
+                q.race = Race::Breton;
+                q.faith = "Talos";
+                q.traits.piety = 0.9f;
+                ++tried;
+                rare += rw.admits(q, ok("stormcloaks")->id);
+            }
+            std::cout << std::format("  stormcloaks: {} of {} devout Talos Bretons are rare exceptions\n", rare, tried);
+            check(rare < tried / 3, "an outlander Stormcloak is a rare exception, not the rule");
+        }
+        check(admitted(as(Race::Imperial), "legion") && admitted(as(Race::Nord), "legion"), "the Legion takes Imperials and Nords");
+        check(!admitted(as(Race::Khajiit), "legion", &why), std::format("the Legion refuses a Dominion subject: {}", why));
+        {
+            Person outlaw = as(Race::Imperial);
+            outlaw.calling.outlaw = true;
+            check(!admitted(outlaw, "legion", &why), std::format("the Legion takes no outlaw: {}", why));
+            outlaw.calling.outlaw = false;
+            outlaw.calling.deserter = true;
+            check(!admitted(outlaw, "stormcloaks") && !admitted(outlaw, "legion"), "a deserter is taken by neither army");
+        }
+        // The great families, clans and the Skaal take kin and in-laws, never a stranger.
+        for (const auto& o : rw.outfits())
+            if (o.present() && (o.kind == OutfitKind::Family || o.kind == OutfitKind::Clan))
+                check(!rw.admits(probe, o.id, &why), std::format("{} takes no stranger: {}", o.key, why));
+        // The covens and the court take only those they turned themselves.
+        for (std::string_view k : { "volkihar", "vampires" })
+            if (ok(k) && ok(k)->present()) {
+                Person v = probe;
+                v.calling.blood = Blood::Vampire;
+                check(!admitted(probe, k, &why) && !admitted(v, k), std::format("{} take only those they turned ({})", k, why));
+            }
+        // Peoples and fixed ranks never recruit.
+        for (std::string_view k : { "dragons", "falmer", "rieklings", "thirsk", "psijics" })
+            if (ok(k)) check(!admitted(probe, k, &why), std::format("{} never recruit: {}", k, why.empty() ? "absent" : why));
+        // Guilds: each admits only those who fit.
+        {
+            int col = 0, comp = 0, bard = 0;
+            bool colOk = true, compOk = true, bardOk = true;
+            for (PersonId id : folk) {
+                const Person& q = *rw.person(id);
+                if (admitted(q, "college")) { ++col; colOk &= rw.talent(q, "magic") >= 0.45f; }
+                if (admitted(q, "companions")) { ++comp; compOk &= rw.talent(q, "honour") >= 0.3f; }
+                if (admitted(q, "bards")) { ++bard; bardOk &= rw.talent(q, "voice") >= 0.4f; }
+            }
+            std::cout << std::format("  of {} folk: the College would admit {}, the Companions {}, the Bards {}\n", folk.size(), col, comp, bard);
+            check(colOk && col < static_cast<int>(folk.size()), "the College admits only those who pass its entrance test");
+            check(compOk && comp < static_cast<int>(folk.size()), "the Companions take only those who pass the trial of honour");
+            check(bardOk && bard < static_cast<int>(folk.size()), "the Bards College takes only the talented");
+            Person mage = as(Race::Altmer);
+            mage.traits.wits = 1.0f;
+            check(rw.talent(mage, "magic") > rw.talent(as(Race::Nord), "magic"), "an Altmer scholar has more magic in him than a Nord");
+        }
+        {
+            Person clean = probe;
+            check(!admitted(clean, "darkbrotherhood", &why), std::format("the Brotherhood refuses a man with clean hands: {}", why));
+            clean.calling.deeds = DKilled;
+            check(admitted(clean, "darkbrotherhood"), "a killer is welcome in the Brotherhood");
+            Person thief = probe;
+            check(!admitted(thief, "thievesguild", &why), std::format("the Guild takes nobody without a member's word: {}", why));
+            check(admitted(thief, "thievesguild", nullptr, true), "Brynjolf's own eye is a sponsor");
+        }
+        if (ok("blades")) {
+            check(!admitted(probe, "blades", &why, true) && contains(why, "Alduin"), std::format("the Blades are closed before Alduin's Wall: {}", why));
+        }
+        for (const auto& o : rw.outfits())
+            if (o.key.starts_with("hold_") && o.present()) {
+                const std::string hold = rw.recruitDef(o.id).admit.homeHolds.empty() ? "" : rw.recruitDef(o.id).admit.homeHolds.front();
+                Person local = probe, stranger = probe;
+                local.homeHold = hold;
+                stranger.homeHold = hold == "Rift" ? "Reach" : "Rift";
+                check(!rw.admits(stranger, o.id), std::format("{} takes only its own hold's people", o.key));
+                (void)local;
+            }
+
+        // -- drives: who they take, war, and the cap --
+        Outfit* legion = ok("legion");
+        Outfit* storm = ok("stormcloaks");
+        check(legion && storm, "the Legion and the Stormcloaks are in the data");
+        if (legion && storm) {
+            const float warDrive = rw.recruitDrive(legion->id);
+            const bool atWar = rw.atWar(legion->id);
+            Relation& rel = rw.relation(legion->id, storm->id);
+            const float keep = rel.value;
+            const int keepMen = legion->men;
+            legion->men = std::max(0, legion->menCap - 3);
+            const float driveAtWar = rw.recruitDrive(legion->id);
+            rel.value = 0;
+            const float driveAtPeace = rw.atWar(legion->id) ? driveAtWar : rw.recruitDrive(legion->id);
+            rel.value = keep;
+            std::cout << std::format("  legion drive: {:.2f} at war, {:.2f} at peace (at war at genesis: {})\n", driveAtWar, driveAtPeace, atWar);
+            check(driveAtWar > driveAtPeace, "the Legion recruits harder in wartime");
+            legion->men = legion->menCap;
+            check(rw.recruitDrive(legion->id) == 0, "an outfit at its cap stops recruiting");
+            legion->men = keepMen;
+            (void)warDrive;
+            // They favour their own kind.
+            float nordStorm = 0, nordLegion = 0, impStorm = 0, impLegion = 0;
+            for (PersonId id : folk) {
+                Person q = *rw.person(id);
+                q.calling = Calling{};
+                q.race = Race::Nord;
+                q.faith = "Talos";
+                nordStorm += rw.fitFor(q, storm->id);
+                nordLegion += rw.fitFor(q, legion->id);
+                q.race = Race::Imperial;
+                q.faith = "Akatosh";
+                impStorm += rw.fitFor(q, storm->id);
+                impLegion += rw.fitFor(q, legion->id);
+            }
+            check(nordStorm > impStorm && impLegion > nordLegion, "the Stormcloaks favour Talos-keeping Nords, the Legion Imperials");
+        }
+
+        // -- poverty: the poorest drift into banditry, gradually --
+        std::set<PersonId> poor, comfortable;
+        for (std::size_t i = 0; i < folk.size(); ++i) {
+            Person& p = *rw.person(folk[i]);
+            if (i % 2) {
+                p.calling.want = 0.9f;
+                poor.insert(p.id);
+            } else {
+                p.calling.want = 0.0f;
+                comfortable.insert(p.id);
+            }
+        }
+        auto bandits = [&](const std::set<PersonId>& group, std::int64_t before) {
+            int n = 0;
+            for (const auto& r : seen) n += r.outlaw && group.contains(r.who) && r.hour <= before;
+            return n;
+        };
+        rw.advanceTo(start + 3 * 24);
+        const int poorEarly = bandits(poor, rw.now());
+        rw.advanceTo(start + 30 * 24);
+        const int poorLate = bandits(poor, rw.now()), comfortableLate = bandits(comfortable, rw.now());
+        std::cout << std::format("  banditry: {} of {} poor by day 3, {} by day 30; {} of {} comfortable\n", poorEarly, poor.size(), poorLate, comfortableLate,
+                                 comfortable.size());
+        check(poorLate > 0 && poorLate > 2 * comfortableLate, "poverty drives men into banditry, comfort doesn't");
+        check(poorEarly < poorLate && poorEarly * 3 < static_cast<int>(poor.size()), "banditry comes gradually, not all at once");
+        {
+            bool lairs = true;
+            for (const auto& r : seen)
+                if (r.outlaw) lairs &= !rw.person(r.who)->calling.lair.empty();
+            check(lairs, "every new bandit has a lair");
+        }
+        rw.advanceTo(start + std::max(days, 31) * 24);
+
+        // -- the rosters, after the drives ran --
+        std::map<std::string, int> joinsTo;
+        for (const auto& r : seen) ++joinsTo[r.outlaw ? std::string("(bandits)") : keyOf(r.to)];
+        {
+            std::string top;
+            for (const auto& [k, n] : joinsTo) top += std::format(" {}={}", k, n);
+            std::cout << std::format("  {} joins over {} days:{}\n", seen.size(), std::max(days, 31), top);
+        }
+        check(badTier.empty(), std::format("rank resets on joining ({} kept a rank)", badTier.size()));
+        check(joinsTo["legion"] + joinsTo["stormcloaks"] > 0, "the armies recruit");
+        int nordStorm = 0, stormMembers = 0;
+        for (const auto& [id, p] : rw.people()) {
+            if (!p.alive) continue;
+            const std::string k = keyOf(p.outfit);
+            if (k == "thalmor") check(p.race == Race::Altmer && p.faith != "Talos", std::format("Thalmor {} is an Altmer and no Talos-worshipper", p.displayName()));
+            if (k == "stormcloaks") {
+                ++stormMembers;
+                nordStorm += p.race == Race::Nord;
+                check(p.race != Race::Dunmer && p.race != Race::Argonian && p.race != Race::Altmer, std::format("no {} among Ulfric's men", toString(p.race)));
+            }
+            if (k == "legion")
+                check(rw.admits(p, p.outfit) || p.calling.joinedAt == 0 || p.jailed, std::format("Legion man {} is one the Legion takes", p.displayName()));
+            if (k == "volkihar" || k == "vampires") check(p.calling.blood == Blood::Vampire, std::format("{} of the {} is a vampire", p.displayName(), k));
+            if (k == "frostmoon")
+                check(p.calling.blood == Blood::Werewolf || p.calling.blood == Blood::Werebear, std::format("{} of the Frostmoon pack carries the blood", p.displayName()));
+            if (k == "companions" && p.tier == Tier::Captain && !p.calling.cured)
+                check(p.calling.blood == Blood::Werewolf, std::format("{} of the Circle carries the beast blood", p.displayName()));
+            if (k.starts_with("hold_") && !rw.recruitDef(p.outfit).admit.homeHolds.empty())
+                check(p.homeHold == rw.recruitDef(p.outfit).admit.homeHolds.front(), std::format("{} guards his own hold", p.displayName()));
+        }
+        check(stormMembers > 0 && nordStorm * 10 >= stormMembers * 9, std::format("Ulfric's men are Nords ({} of {})", nordStorm, stormMembers));
+        for (const auto& r : seen) {
+            if (r.outlaw) continue;
+            const Outfit* o = rw.outfit(r.to);
+            const Person* p = rw.person(r.who);
+            if (!o || !p) continue;
+            const RecruitDef& d = rw.recruitDef(o->id);
+            check(!d.admit.never, std::format("{} joined {}, which never recruits", p->displayName(), o->key));
+            if (d.admit.bloodOnly)
+                check(r.how == "marriage" || r.how == "kin" || r.how == "born", std::format("{} came into {} by blood or marriage ({})", p->displayName(), o->key, r.how));
+            if (d.admit.turnedOnly != Blood::None) check(r.how == "turned", std::format("{} joined {} only by being turned", p->displayName(), o->key));
+            if (o->key == "college") check(rw.talent(*p, "magic") >= 0.45f, std::format("{} passed the College's test", p->displayName()));
+            if (o->key == "companions") check(rw.talent(*p, "honour") >= 0.3f, std::format("{} passed the Companions' trial", p->displayName()));
+            if (o->key == "darkbrotherhood")
+                check((p->calling.deeds & (DKilled | DSacrament | DSought)) != 0, std::format("{} has the deed the Brotherhood asks", p->displayName()));
+        }
+        for (const auto& o : rw.outfits()) {
+            if (o.loreLeader.empty() || !rw.settings().lockLoreLeaders || o.power()) continue;
+            const Person* l = rw.person(o.leader);
+            check(l && l->first == o.loreLeader && l->outfit == o.id, std::format("{} still has lore leader {}", o.key, o.loreLeader));
+        }
+
+        // -- the losing side struggles --
+        if (legion && storm) {
+            const std::string blob = rw.toJson();
+            auto fill = [&](bool stormWins) {
+                auto w = World::fromJson(blob, data);
+                if (!w) return -1.0f;
+                Outfit* L = w->outfitByKey("legion");
+                Outfit* S = w->outfitByKey("stormcloaks");
+                const std::int64_t t0 = w->now();
+                for (int i = 0; i < 3; ++i) {
+                    w->warTurn(stormWins ? S->id : L->id, stormWins ? L->id : S->id, "Whiterun", "Fort Greymoor fell.");
+                    w->advanceTo(t0 + (i + 1) * 5 * 24);
+                }
+                check(stormWins ? w->warFortune(L->id) < 0 && w->warFortune(S->id) > 0 : w->warFortune(L->id) > 0,
+                      "a battle the game decided swings the war's fortune");
+                w->advanceTo(t0 + 30 * 24);
+                return static_cast<float>(L->men) / static_cast<float>(std::max(1, L->menCap));
+            };
+            const float losing = fill(true), winning = fill(false);
+            std::cout << std::format("  legion manned {:.0f}% after losing the war, {:.0f}% after winning it\n", losing * 100, winning * 100);
+            check(losing < winning, "the losing side struggles to fill its ranks");
+        }
+
+        // -- the blood: turned, the pack, the Circle, cured, seen --
+        auto fresh = commoners();
+        check(fresh.size() >= 4, "ordinary folk are refilled over time");
+        if (fresh.size() >= 4 && ok("volkihar")) {
+            const PersonId v = fresh[0];
+            rw.turnedBy(v, ok("volkihar")->id);
+            const Person* p = rw.person(v);
+            check(p->outfit == ok("volkihar")->id && p->calling.blood == Blood::Vampire && p->calling.bloodFrom == ok("volkihar")->id,
+                  "the vampire branch's hook turns a man and seats him in the court");
+        }
+        if (fresh.size() >= 4 && ok("frostmoon") && ok("frostmoon")->present()) {
+            const PersonId w = fresh[1];
+            check(rw.join(w, ok("frostmoon")->id, "drive", kNoPerson, true), "a man can be brought to the Frostmoon pack");
+            Person* p = rw.person(w);
+            check(p->calling.blood == Blood::Werewolf || p->calling.blood == Blood::Werebear, "the Frostmoon pack turns every recruit");
+            rw.sawTurn(w, "Solstheim");
+            check(p->calling.bloodKnown && contains(rw.chronicle().back().text, "swear they saw"), "someone saw him turn: the secret is out");
+            rw.cureBlood(w, "a witch's head on the Circle's fire");
+            check(p->calling.blood == Blood::None && p->calling.cured && p->outfit != ok("frostmoon")->id, "a cured man leaves the pack");
+        }
+        if (Outfit* comp = ok("companions")) {
+            for (const auto& [id, p] : rw.people())
+                if (p.alive && p.outfit == comp->id && p.tier == Tier::Captain) {
+                    check(p.calling.blood == Blood::Werewolf || p.calling.cured, std::format("the Circle's {} took the blood", p.displayName()));
+                    break;
+                }
+        }
+
+        // -- consequences --
+        if (fresh.size() >= 4 && legion && storm) {
+            Person& turncoat = *rw.person(fresh[2]);
+            turncoat.race = Race::Nord;
+            turncoat.calling = Calling{};
+            check(rw.join(turncoat.id, legion->id, "drive", kNoPerson, true), "a man enlists");
+            check(rw.join(turncoat.id, storm->id, "defected", kNoPerson, true), "...and goes over to the other side");
+            check(turncoat.calling.formerOutfit == legion->id && turncoat.calling.deserter && turncoat.calling.newLook,
+                  "a turncoat is a deserter of his old army, and his next spawn wears the new colours");
+            check(contains(rw.chronicle().back().text, "turncoat") || contains(rw.chronicle()[rw.chronicle().size() - 2].text, "turncoat"),
+                  "the chronicle calls him a turncoat");
+            Person& grudger = *rw.person(fresh[3]);
+            grudger.nemesis = true;
+            grudger.calling = Calling{};
+            grudger.race = Race::Nord;
+            const bool joined = rw.join(grudger.id, ok("companions") ? ok("companions")->id : legion->id, "sought", kNoPerson, true);
+            bool carried = false;
+            for (std::size_t i = rw.chronicle().size(); i-- > 0 && i + 4 > rw.chronicle().size();) carried |= contains(rw.chronicle()[i].text, "grudge");
+            check(joined && grudger.nemesis && carried, "a nemesis carries his grudge into his new outfit");
+        }
+        int joinedLines = 0, desertions = 0;
+        for (const auto& e : rw.chronicle()) {
+            joinedLines += e.kind == EventKind::Joined;
+            desertions += e.kind == EventKind::Deserted;
+        }
+        std::cout << std::format("  chronicle: {} joinings, {} desertions\n", joinedLines, desertions);
+        check(joinedLines > 0, "joinings go into the chronicle");
+        {
+            std::string heard;
+            for (int i = 0; i < 40; ++i)
+                if (auto r = tellRumour(rw, "Solstheim")) heard += r->text + "\n";
+            std::cout << std::format("  rumours on Solstheim: {} chars\n", heard.size());
+        }
+
+        // -- the save keeps it all --
+        const std::string blob = rw.toJson();
+        auto back = World::fromJson(blob, data);
+        check(back && back->toJson() == blob, "recruitment survives a save round trip");
+        check(back && back->joins().size() == rw.joins().size(), "the joins survive a save");
+        if (back && fresh.size() >= 4) {
+            const Person* a1 = rw.person(fresh[2]);
+            const Person* b1 = back->person(fresh[2]);
+            check(b1 && b1->calling.formerOutfit != kNoOutfit && back->outfit(b1->calling.formerOutfit)->key == rw.outfit(a1->calling.formerOutfit)->key &&
+                      b1->calling.deserter == a1->calling.deserter,
+                  "a turncoat is still a turncoat after loading");
+        }
+        // -- the INI switch --
+        {
+            World off(2024, data);
+            off.settings().recruitEnabled = false;
+            int n = 0;
+            off.recruitHooks().onJoin = [&](const JoinRecord&) { ++n; };
+            off.genesis(start);
+            const std::size_t before = off.joins().size();
+            off.advanceTo(start + 15 * 24);
+            check(off.joins().size() == before && n == static_cast<int>(before), "bEnabled=0 stops all recruitment");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

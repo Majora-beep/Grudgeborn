@@ -72,6 +72,7 @@ struct GameEvent {
         PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
         Shot,         // the X-ray of a hit by the player or a follower (shot); actor = the one hit
         LocationCleared,  // a Location's cleared flag came on (location = editor ID); no actor
+        BeastSeen,        // actor turned into his beast (werewolf, werebear) where the player could see (hold in ctx)
     };
     Kind kind;
     ActorInfo actor;
@@ -158,6 +159,11 @@ struct SpawnRequest {
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    // Recruitment (world_recruit.cpp): he changed outfits since the game knew him, or carries a blood.
+    std::vector<std::string> joinFactions;   // game factions of his new outfit (or a bandit's) to put him in
+    std::vector<std::string> leaveFactions;  // ...and of the old one to take him out of
+    std::string gear;                 // BGSOutfit editor ID: his new outfit's look ("" = keep his own)
+    std::string blood;                // "werewolf" | "werebear": can turn in a fight; "vampire": his race's vampire form
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -359,6 +365,8 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+    // recruitment (data/recruitment.json): quests whose stage means a battle won, watched for every new entry into it
+    virtual std::vector<std::pair<std::string, int>> warQuests() const { return {}; }
 };
 
 struct WorldData;

@@ -58,6 +58,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    recruitDaily();  // world_recruit.cpp: people joining, leaving, being turned
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
@@ -100,6 +101,7 @@ void World::raids() {
                     : std::format("Falmer led by {} crept out of the dark near {} and dragged people below{}.", dragon.displayName(), town, loss),
             fallen, brood.id, defender ? defender->id : kNoOutfit, hold);
         if (!dragons) takeHiveCaptive(brood, hold, town);  // world_title.cpp: someone dragged below, alive
+        recruitRaided(hold);  // burned farms: the poor get poorer (world_recruit.cpp)
     }
 }
 
@@ -262,7 +264,7 @@ void World::shakeup(Outfit& o) {
     // Keep a pool of named soldiers for encounters; new recruits come from the men.
     for (int n = countTier(Tier::Soldier); n < o.namedSoldiers && o.men > 0; ++n) {
         --o.men;
-        const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
+        const Race r = rosterRace(o);  // the roster mix, filtered by who it admits (world_recruit.cpp)
         createPerson(r, rng_.chance(0.2f), o.id, Tier::Soldier, {});
     }
 }
@@ -273,6 +275,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     std::vector<float> w;
     for (auto& [id, p] : people_) {
         if (p.outfit != o.id || !p.active() || p.tier != from || p.crippled) continue;
+        if (!rankAllows(p, o.id, tier)) continue;  // a rank's own rule (world_recruit.cpp)
         pool.push_back(id);
         float ambition = 1.0f;
         if (p.temper == Temper::Proud || p.temper == Temper::Hothead) ambition += 1.5f;
@@ -285,12 +288,17 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     if (!pool.empty()) {
         chosen = &people_.at(pool[rng_.weighted(w)]);
     } else if (tier != Tier::Soldier && !o.lastStand()) {  // in a last stand nobody new steps up
-        const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
-        chosen = &createPerson(r, rng_.chance(0.2f), o.id, from, {});
+        chosen = &createPerson(rosterRace(o), rng_.chance(0.2f), o.id, from, {});
     }
     if (!chosen) return;
     chosen->tier = tier;
     if (chosen->goal.kind == GoalKind::Rise) chosen->goal = {};
+    for (const auto& r : recruitDef(o.id).ranks)  // a rank's power: raised to the Circle, he is given the blood
+        if (tier <= r.tier && r.grants != Blood::None && chosen->calling.blood != r.grants) {
+            std::string text = r.grantText;
+            if (auto at = text.find("{year}"); at != std::string::npos) text.replace(at, 6, std::to_string(dateOf(now_).year));
+            giveBlood(*chosen, r.grants, o.id, text);
+        }
     if (tier == Tier::Leader) {
         o.leader = chosen->id;
         const Person* old = person(replacing);

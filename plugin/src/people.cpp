@@ -296,6 +296,7 @@ public:
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
+        recruit::Dress(actor, req);  // a new outfit's factions and look; the beast blood
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         // He came for a follower: go for him. A follower who wants him dead goes for him too.
         // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)

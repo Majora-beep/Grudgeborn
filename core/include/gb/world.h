@@ -118,6 +118,10 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    // Recruitment (INI [Recruitment]): people joining and leaving outfits.
+    bool recruitEnabled = true;
+    float recruitScale = 1.0f;          // multiplies every drive and push
+    int commonersPerHold = -1;          // ordinary folk kept per hold (-1: rules_recruit.h, 0: none)
 };
 
 class World {
@@ -438,6 +442,30 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- recruitment (world_recruit.cpp): people joining, leaving and being turned ----
+    const RecruitDef& recruitDef(OutfitId id) const;        // the outfit's own entry, else its kind's
+    // The hard rule: would outfit o take p at all? why: the rule that refused him. approached: its recruiter asked him
+    // (a recruiter's eye counts as a sponsor for the light-fingered).
+    bool admits(const Person& p, OutfitId o, std::string* why = nullptr, bool approached = false) const;
+    bool rankAllows(const Person& p, OutfitId o, Tier t, std::string* why = nullptr) const;
+    float fitFor(const Person& p, OutfitId o) const;       // the soft side: how well he suits it (0..5)
+    float pushOn(const Person& p, OutfitId o) const;       // what drives him toward it (0..2)
+    float recruitDrive(OutfitId o) const;                   // today's effort to seek men out
+    float talent(const Person& p, const std::string& test) const;  // magic | voice | honour, -1..1
+    bool atWar(OutfitId o) const;                           // a running war, or a story war still being fought
+    float warFortune(OutfitId o) const;                     // -1 losing .. +1 winning
+    // p leaves his outfit for o, if o admits him (force: skip the rule, for turnedBy). false if refused or not allowed.
+    bool join(PersonId p, OutfitId o, const std::string& how, PersonId sponsor = kNoPerson, bool force = false);
+    bool takeToBanditry(PersonId p, const std::string& why); // no outfit: a bandit lair in his hold
+    // The vampire branch's hook: p was turned by outfit `by` (a coven, the Volkihar): the blood, and his place there.
+    void turnedBy(PersonId p, OutfitId by, Blood blood = Blood::Vampire);
+    void giveBlood(Person& p, Blood b, OutfitId from, const std::string& storyText);
+    void cureBlood(PersonId p, const std::string& how);     // Kodlak's wish, a Glenmoril witch's head
+    void sawTurn(PersonId p, const std::string& hold);      // someone saw him turn into the beast: the secret is out
+    void warTurn(OutfitId winner, OutfitId loser, const std::string& hold, const std::string& text);  // a battle the game decided
+    const std::vector<JoinRecord>& joins() const { return joins_; }  // the latest, kept in the save
+    RecruitHooks& recruitHooks() { return recruitHooks_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -535,6 +563,29 @@ private:
     std::string jobTargetName(const Contract& c) const;
     void jobsToJson(nlohmann::json& root) const;
     void jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_recruit.cpp
+    void recruitDaily();
+    void seedCommoners();
+    void refillCommoners();
+    Person& makeCommoner(const std::string& hold);
+    void recruitBorn(Person& p);                // a new member of an outfit: its blood, its faith, its ground
+    Race rosterRace(const Outfit& o);            // the roster mix, filtered by who it admits
+    void wantDaily();
+    void drivesDaily();
+    void seekersDaily();
+    void leaversDaily();
+    void marriagesDaily();
+    void deserterHuntsDaily();
+    void bloodDaily();
+    void kinFollow(const Person& joiner, OutfitId o);
+    bool movable(const Person& p) const;        // may change outfits at all (never a lore leader or an outfit's head)
+    void noteBattle(OutfitId winner, OutfitId loser);
+    void recruitQuestStage(const std::string& quest, int stage);
+    void recruitRaided(const std::string& hold); // a raid burned farms there
+    void recruitRemnant(Person& p);             // his outfit was wiped out
+    void recruitDeed(EventKind kind, const std::vector<PersonId>& who, const std::string& text);  // duels, robberies: deeds that open doors
+    void recruitToJson(nlohmann::json& root) const;
+    void recruitFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -671,6 +722,12 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // recruitment (world_recruit.cpp)
+    std::vector<JoinRecord> joins_;
+    std::map<OutfitId, float> fortune_;                   // -1..1: how its wars go (saved)
+    std::map<OutfitId, std::int64_t> lastBattle_;         // its last battle, won or lost (saved)
+    RecruitHooks recruitHooks_;
+    bool commonersSeeded_ = false;                        // genesis made the ordinary folk (saved: old saves get them once)
 };
 
 }  // namespace gb

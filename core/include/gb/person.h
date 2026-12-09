@@ -1,5 +1,6 @@
 #pragma once
 #include "gb/defeat.h"
+#include "gb/recruit.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -75,6 +76,9 @@ struct Person {
     // the player's defeats (world_defeat.cpp)
     int beatPlayer = 0;                 // times he left the player beaten
     std::vector<HeldItem> held;         // what he took from the player; the player can take it back
+
+    // recruitment (world_recruit.cpp): the blood he carries, his poverty, where he came from
+    Calling calling;
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

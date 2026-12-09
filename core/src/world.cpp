@@ -56,7 +56,8 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal" };
+                                           "Hired", "JobDone", "JobFailed", "Betrayal",
+                                           "Joined", "Deserted", "Turned" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -153,8 +154,10 @@ std::vector<PersonId> World::roster(OutfitId id) const {
 
 void World::log(EventKind kind, std::string text, std::vector<PersonId> who, OutfitId a, OutfitId b, std::string hold, bool player) {
     if (!who.empty() && kind != EventKind::Omen) mortalDeed(who.front(), kind);  // the doer's patron notices, even in the old history
+    if (!who.empty()) recruitDeed(kind, who, text);  // killings and robberies open doors (world_recruit.cpp)
     if (historyMode_) {
         switch (kind) {
+        case EventKind::Joined: case EventKind::Deserted: case EventKind::Turned:
         case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
         case EventKind::Robbery: case EventKind::Feud: case EventKind::Promotion: case EventKind::Funeral:
             return;
@@ -203,6 +206,7 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
     if (!hold.empty()) p.lastSeenHold = hold;
     else if (o && !o->holds.empty()) p.lastSeenHold = rng_.pick(o->holds);
     if (p.homeHold.empty()) p.homeHold = p.lastSeenHold;
+    recruitBorn(p);  // world_recruit.cpp: his outfit's blood, faith and ground
     assignPatron(p);
     return p;
 }
@@ -216,10 +220,6 @@ Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std
 }
 
 // ---- genesis -------------------------------------------------------------------------
-
-namespace {
-Race pickRace(Rng& rng, const Outfit& o) { return o.races.empty() ? Race::Nord : rng.pick(o.races); }
-}  // namespace
 
 void World::populateOutfit(OutfitId oid) {
     // Outfit ids follow data order (genesis and fromJson both build them that way).
@@ -250,7 +250,7 @@ void World::populateOutfit(OutfitId oid) {
     }
     const bool sharedLeader = outfits_[oid].leader != kNoPerson;
     const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
-    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(rosterRace(o), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
         leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
     } else if (!o.loreLeader.empty()) {
@@ -262,8 +262,8 @@ void World::populateOutfit(OutfitId oid) {
     }
     outfits_[oid].leader = leader.id;
     const int captains = std::max(1, def.officers / 3);
-    for (int c = 0; c < def.officers; ++c) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
-    for (int s = 0; s < def.soldiers; ++s) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
+    for (int c = 0; c < def.officers; ++c) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
+    for (int s = 0; s < def.soldiers; ++s) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
 
     // Kin and friends inside the outfit.
     auto members = roster(oid);
@@ -326,6 +326,7 @@ void World::genesis(std::int64_t nowHour) {
     ensureCampDuties();
 
     for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
+    if (settings_.recruitEnabled) seedCommoners();  // the ordinary folk of each hold (world_recruit.cpp)
 
     log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
 

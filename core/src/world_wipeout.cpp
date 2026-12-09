@@ -567,6 +567,7 @@ void World::markRemnant(Person& p, OutfitId wiped) {
     p.tier = Tier::None;
     p.story.push_back({ dateOf(now_).year, std::format("Was one of {} until the end. Drifts now, a remnant.", o->name) });
     p.memories.push_back({ now_, std::format("the fall of {}", o->name), 1.5f });
+    recruitRemnant(p);  // nothing left: poverty pushes (world_recruit.cpp)
     if (rng_.chance(0.5f)) {  // some know whose work it was
         p.metPlayer = true;
         p.grudge += 25 * settings_.grudgeScale;

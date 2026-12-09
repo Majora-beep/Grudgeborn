@@ -664,6 +664,16 @@
       "agenda": "riches",
       "men": 8, "money": 2500, "supplies": 70, "officers": 3, "soldiers": 4
     },
+    {
+      // Majni's pack at Frostmoon Crag: Hircine's werewolves of Solstheim. Every member carries the beast blood; the
+      // pack always turns its recruits, werewolf or werebear (data/recruitment.json "frostmoon").
+      "key": "frostmoon", "name": "the Frostmoon pack", "kind": "cult", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2dunFrostmoonWerewolvesFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Majni", "provokedOnly": true, "agenda": "hold",
+      "men": 4, "money": 200, "supplies": 50, "officers": 2, "soldiers": 3
+    },
 
     // ---- Creation Club (Anniversary Edition) ----
     {
@@ -1062,7 +1072,7 @@
       "kind": "power",
       "deity": "Hircine",
       "followers": [
-        "hircine"
+        "hircine", "frostmoon"
       ],
       "wakeText": "Hircine has caught your scent.",
       "deeds": [
@@ -2643,6 +2653,9 @@
     [ "namira", "vigilants", -90 ],
     [ "hircine", "vigilants", -80 ],
     [ "hircine", "companions", -20 ],
+    [ "frostmoon", "silverhand", -70 ],
+    [ "frostmoon", "vigilants", -80 ],
+    [ "frostmoon", "hircine", 30 ],
     [ "afflicted", "vigilants", -80 ],
     [ "caravans", "thievesguild", 20 ],
     [ "alikr", "hold_whiterun", -10 ],

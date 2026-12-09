@@ -1,0 +1,267 @@
+{
+  // Who joins whom. Read by core/src/recruit_load.cpp; rules in core/src/world_recruit.cpp (docs/DESIGN.md "Recruitment").
+  //
+  // "admit" is the hard rule: who an outfit takes at all, checked before anything else. Every field that is set must
+  // pass. An outfit's "races" list in outfits.json is the mix of its roster, not who it admits; the roster is filtered
+  // by this rule too, so a Thalmor recruit is always an Altmer. Each rule carries its lore reason next to it ("why").
+  //   never        takes no one (a people rather than a membership, or ranks the game fixes)
+  //   races        allowed races; racesNot never these; raceHolds { race: [holds] }: that race only if born there
+  //   rare         { races, faith, chance }: rare exceptions, only for the devout of that faith
+  //   spouseAnyRace  a member's spouse passes the race rule (orc wives)
+  //   homeHolds    must be born in one of these holds
+  //   bloodOnly    kin or in-law of a member, never a stranger (families, clans)
+  //   turnedOnly   werewolf | werebear | vampire: only those it turned itself (World::turnedBy, from the vampire branch)
+  //   turns        joining is being turned: every recruit gets the blood ("werebearShare" of them a werebear instead)
+  //   bloodNot     carriers of these bloods are refused
+  //   faiths       allowed faiths (names, "divines", "princes"), "minPiety" -1..1; converts: the lost may be won over
+  //   faithsNot    never these faiths
+  //   deeds        any one of: killed, sacrament, sought, theft, outlaw
+  //   sponsor      a member's word: kin or a friend inside, or the recruiter's own approach to a light-fingered man
+  //   test         magic | voice | honour against "bar" (an entrance test: talent from race, wits, trade, temper)
+  //   gate         { quest, stages, exact }: closed until that quest stage (read from the masters)
+  //   lawful       no outlaws, deserters or men with a price on their head; pardons: a jailed man may serve instead
+  // "ranks": [ { tier, needs (as admit), grants (a blood), grantText ({year}) } ]: a rank's own rule and its power.
+  // The soft side: drive (men sought out a day), warDrives, pays, huntsDeserters, takesOutlaws, holds (drive ground),
+  // races/faiths/trades/tempers { name: weight }, violence/wits/piety/warmth (lean along a trait), pushes { want, grief,
+  // revenge, crime, faith, prejudice, grudge, lost }, verb, lines ({name} {outfit} {town} {from} {lair}).
+  // Outfits without an entry use their kind's. Quest stages read with tools/list_quest_stages.py 2026-12-09.
+
+  "kinds": {
+    "army":   { "why": "Armies take able men who will keep the law and the oath; deserters hang.",
+                "admit": { "lawful": true }, "drive": 0.25, "pays": true, "huntsDeserters": true, "takesOutlaws": false,
+                "violence": 0.6, "pushes": { "want": 0.6, "grief": 0.4, "revenge": 0.4 }, "verb": "enlisted in" },
+    "gang":   { "why": "Anyone desperate enough can pick up a blade and a share.",
+                "admit": { "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "drive": 0.1, "takesOutlaws": true,
+                "violence": 0.5, "tempers": { "Greedy": 1.6, "Hothead": 1.4, "Loyal": 0.5 }, "pushes": { "want": 1.0, "crime": 1.0, "grudge": 0.5 }, "verb": "took up with" },
+    "clan":   { "why": "A clan is blood: its people are born to it or marry into it.",
+                "admit": { "bloodOnly": true, "bloodWhy": "a clan takes its own blood and those who marry in, never strangers" }, "drive": 0, "verb": "was taken into" },
+    "cult":   { "why": "A cult takes its Prince's devout and the lost it can win over.",
+                "admit": { "converts": true, "faithWhy": "only that Prince's devout, or the lost the cult converts" }, "drive": 0.05,
+                "pushes": { "lost": 1.0, "faith": 1.0, "grief": 0.4 }, "verb": "fell in with" },
+    "order":  { "why": "A holy order takes the devout of the Divines.",
+                "admit": { "faiths": [ "divines" ], "minPiety": 0.2, "faithsNot": [ "princes" ], "lawful": true, "bloodNot": [ "werewolf", "werebear", "vampire" ] },
+                "drive": 0.08, "piety": 0.8, "pushes": { "grief": 1.0, "faith": 1.0 }, "verb": "took the vows of" },
+    "covert": { "why": "Covert outfits take only those a member vouches for.",
+                "admit": { "sponsor": true, "sponsorWhy": "only on a member's word" }, "drive": 0.05, "wits": 0.6, "verb": "was quietly brought into" },
+    "guild":  { "why": "A guild takes those with the craft its members practise.",
+                "admit": {}, "drive": 0.05, "verb": "was taken on by" },
+    "family": { "why": "The great families take kin and in-laws, never strangers.",
+                "admit": { "bloodOnly": true, "bloodWhy": "a family takes kin and in-laws, never strangers" }, "drive": 0, "verb": "married into" },
+    "brood":  { "why": "Alduin's dragons are a people, not a membership.", "admit": { "never": true, "neverWhy": "dragons are born, not recruited" } },
+    "horde":  { "why": "A horde is a people, not a membership.", "admit": { "never": true, "neverWhy": "a people, not a membership" } },
+    "power":  { "why": "The Powers have worshippers, not recruits; the Psijics choose their own on Artaeum.", "admit": { "never": true, "neverWhy": "the game fixes their ranks" } }
+  },
+
+  "outfits": {
+    "legion": {
+      "why": "The Legion recruits across the Empire's peoples: Imperials, Legion-born families, loyalist Nords of Haafingar, Whiterun and Falkreath, Bretons and Redguards for the pay, men who owe the Empire their lives.",
+      "admit": { "races": [ "Imperial", "Nord", "Breton", "Redguard", "Orsimer", "Dunmer", "Bosmer" ],
+                 "racesWhy": "subjects of the Empire; Altmer and Khajiit are Dominion subjects and Argonians left with Black Marsh (lore unclear on single volunteers: kept strict)",
+                 "lawful": true, "pardons": true },
+      "drive": 0.6, "warDrives": true, "pays": true, "huntsDeserters": true, "takesOutlaws": false,
+      "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
+      "races": { "Imperial": 3.0, "Nord": 1.0, "Breton": 1.6, "Redguard": 1.6 },
+      "trades": { "sellsword": 2.0, "clerk": 1.3, "convict": 1.2 },
+      "tempers": { "Loyal": 1.8, "Proud": 1.2, "Coward": 0.4 },
+      "faiths": { "Talos": 0.5 },
+      "violence": 0.5,
+      "pushes": { "want": 0.8, "grief": 0.4, "revenge": 0.3 },
+      "verb": "enlisted in",
+      "lines": [ "{name} took the Emperor's coin at {town} and enlisted in the Legion.", "The Legion took on {name} at {town}." ]
+    },
+    "stormcloaks": {
+      "why": "Ulfric's men are Nords who keep Talos: men whose kin were shamed or killed by the Empire or the Thalmor, Reach veterans of Markarth, sons of his holds.",
+      "admit": { "races": [ "Nord" ], "racesWhy": "Skyrim for the Nords",
+                 "rare": { "races": [ "Imperial", "Breton", "Redguard", "Orsimer", "Khajiit", "Bosmer" ], "faith": "Talos", "chance": 0.05,
+                           "why": "Galmar takes a rare outlander who keeps Talos and fights; never a Dunmer, an Argonian or an Altmer" },
+                 "racesNot": [ "Dunmer", "Argonian", "Altmer" ], "racesNotWhy": "Ulfric's Windhelm turns away the Dunmer and Argonians; no elf of the Dominion" ,
+                 "lawful": true },
+      "drive": 0.6, "warDrives": true, "pays": true, "huntsDeserters": true, "takesOutlaws": false,
+      "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
+      "faiths": { "Talos": 3.0 },
+      "trades": { "hunter": 1.4, "miner": 1.3, "dockhand": 1.2, "farmer": 1.2 },
+      "tempers": { "Hothead": 1.6, "Proud": 1.5, "Loyal": 1.4, "Coward": 0.4 },
+      "violence": 0.6,
+      "pushes": { "revenge": 1.4, "grief": 0.8, "faith": 1.0, "want": 0.5 },
+      "verb": "took up the blue cloak with",
+      "lines": [ "{name} swore to Ulfric at {town} and took up the blue cloak.", "{name} of {town} joined the Stormcloaks." ]
+    },
+    "thalmor": {
+      "why": "The Thalmor are the Altmer of the Dominion. Others serve them as informants or hired hands (jobs), never as members.",
+      "admit": { "races": [ "Altmer" ], "racesWhy": "Altmer only: the Thalmor are Summerset's own",
+                 "faithsNot": [ "Talos" ], "faithNotWhy": "Talos worship is the heresy they hunt",
+                 "lawful": true },
+      "drive": 0.2, "pays": true, "huntsDeserters": true, "takesOutlaws": false,
+      "wits": 0.6, "tempers": { "Cold": 1.8, "Proud": 1.6 },
+      "pushes": { "faith": 0.3 },
+      "verb": "was taken into the service of",
+      "lines": [ "{name} came to the Embassy and was taken into Thalmor service.", "The Thalmor took on {name}, an Altmer of {town}." ]
+    },
+    "forsworn": {
+      "why": "The Forsworn are Reachmen fighting for the Reach since the Markarth Incident.",
+      "admit": { "races": [ "Breton" ], "racesWhy": "Reachmen: of the Reach's own blood (Nords born there are settlers to them; lore unclear on mixed blood, kept strict)",
+                 "homeHolds": [ "Reach" ], "homeWhy": "born in the Reach" },
+      "drive": 0.2, "holds": [ "Reach" ], "takesOutlaws": true,
+      "violence": 0.6, "tempers": { "Hothead": 1.4, "Loyal": 1.4 },
+      "pushes": { "revenge": 1.5, "want": 0.8, "grief": 0.8 },
+      "verb": "went over to",
+      "lines": [ "{name} left {town} for the hills and the Forsworn.", "A Reachman, {name}, took the hagraven's oath and joined the Forsworn." ]
+    },
+    "silverhand": {
+      "why": "The Silver Hand hunt werewolves: men with a grudge against the beasts and the Companions.",
+      "admit": { "racesNot": [ "Dragon", "Falmer", "Riekling" ], "bloodNot": [ "werewolf", "werebear", "vampire" ], "bloodNotWhy": "no beast blood among those who skin beasts" },
+      "drive": 0.1, "takesOutlaws": true, "violence": 0.6,
+      "pushes": { "grief": 1.2, "want": 0.6, "grudge": 0.4 },
+      "verb": "took the silver with"
+    },
+    "vigilants": {
+      "why": "The Vigilants of Stendarr take the devout of the Divines, never Daedra worshippers, and hunt the Daedra's servants.",
+      "admit": { "faiths": [ "divines" ], "minPiety": 0.35, "faithWhy": "the devout of the Divines",
+                 "faithsNot": [ "princes" ], "faithNotWhy": "never a Daedra worshipper",
+                 "bloodNot": [ "werewolf", "werebear", "vampire" ], "lawful": true },
+      "drive": 0.08, "piety": 1.0, "faiths": { "Stendarr": 3.0, "Arkay": 1.8 },
+      "pushes": { "grief": 1.4, "faith": 1.2 },
+      "verb": "took the vows of",
+      "lines": [ "{name} took Stendarr's vows at the Hall of the Vigilant." ]
+    },
+    "vampires": {
+      "why": "The covens take only those they turn.",
+      "admit": { "turnedOnly": "vampire", "turnedWhy": "only those the coven turned itself" }, "drive": 0
+    },
+    "volkihar": {
+      "why": "The Volkihar take only those Harkon's court turns.",
+      "admit": { "turnedOnly": "vampire", "turnedWhy": "only those the court turned itself" }, "drive": 0
+    },
+    "dragons": { "admit": { "never": true, "neverWhy": "dragons are born, not recruited" } },
+    "falmer": { "admit": { "never": true, "neverWhy": "the Falmer are a people, not a membership" } },
+    "rieklings": { "admit": { "never": true, "neverWhy": "the rieklings are a people, not a membership" } },
+    "thirsk": { "admit": { "never": true, "neverWhy": "the Thirsk tribe is a people; the game alone makes a chief of an outlander" } },
+    "psijics": { "admit": { "never": true, "neverWhy": "the Psijics choose their own on Artaeum; the game fixes their ranks" } },
+
+    "hold_haafingar":  { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Haafingar" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_hjaalmarch": { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Hjaalmarch" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_pale":       { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Pale" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_winterhold": { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Winterhold" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_eastmarch":  { "why": "Ulfric's own guard: the hold's Nords.", "admit": { "homeHolds": [ "Eastmarch" ], "homeWhy": "the hold's own people", "racesNot": [ "Dunmer", "Argonian", "Altmer" ], "racesNotWhy": "Windhelm keeps the Dunmer in the Gray Quarter and the Argonians on the docks", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_rift":       { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Rift" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_falkreath":  { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Falkreath" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_whiterun":   { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Whiterun" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+    "hold_reach":      { "why": "The hold guard takes the hold's own sons.", "admit": { "homeHolds": [ "Reach" ], "homeWhy": "the hold's own people", "lawful": true }, "drive": 0.1, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "violence": 0.4, "pushes": { "want": 0.6 }, "verb": "took service in the guard of" },
+
+    "largashbur":  { "why": "An orc stronghold takes Orcs who win a place, and the wives its men marry.", "admit": { "races": [ "Orsimer" ], "racesWhy": "Orcs only", "spouseAnyRace": true, "test": "honour", "bar": 0.1, "testWhy": "an Orc wins his place by strength" }, "drive": 0.03, "violence": 0.6, "verb": "won a place in" },
+    "dushnikhyal": { "why": "An orc stronghold takes Orcs who win a place, and the wives its men marry.", "admit": { "races": [ "Orsimer" ], "racesWhy": "Orcs only", "spouseAnyRace": true, "test": "honour", "bar": 0.1, "testWhy": "an Orc wins his place by strength" }, "drive": 0.03, "violence": 0.6, "verb": "won a place in" },
+    "morkhazgur":  { "why": "An orc stronghold takes Orcs who win a place, and the wives its men marry.", "admit": { "races": [ "Orsimer" ], "racesWhy": "Orcs only", "spouseAnyRace": true, "test": "honour", "bar": 0.1, "testWhy": "an Orc wins his place by strength" }, "drive": 0.03, "violence": 0.6, "verb": "won a place in" },
+    "narzulbur":   { "why": "An orc stronghold takes Orcs who win a place, and the wives its men marry.", "admit": { "races": [ "Orsimer" ], "racesWhy": "Orcs only", "spouseAnyRace": true, "test": "honour", "bar": 0.1, "testWhy": "an Orc wins his place by strength" }, "drive": 0.03, "violence": 0.6, "verb": "won a place in" },
+
+    "skaal": { "why": "The Skaal are a people of Solstheim: born to the village or married into it.", "admit": { "bloodOnly": true, "bloodWhy": "born Skaal or married to one", "homeHolds": [ "Solstheim" ], "homeWhy": "of Solstheim" }, "drive": 0, "verb": "was taken into" },
+
+    "necromancers": { "why": "Necromancy wants talent and few scruples.", "admit": { "test": "magic", "bar": 0.35, "testWhy": "a mage's talent", "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "drive": 0.04, "takesOutlaws": true, "wits": 0.6, "piety": -0.6, "pushes": { "grief": 1.4, "lost": 0.8 }, "verb": "took up the dark arts with" },
+    "warlocks": { "why": "The Caller's warlocks take talented mages the College turned out or would not have.", "admit": { "test": "magic", "bar": 0.35, "testWhy": "a mage's talent", "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "drive": 0.04, "takesOutlaws": true, "wits": 0.6, "pushes": { "lost": 0.8, "want": 0.4 }, "verb": "joined" },
+    "namira": { "why": "Namira's cannibals take her devout and the lost they draw to the feast.", "admit": { "faiths": [ "Namira" ], "minPiety": 0.1, "converts": true, "faithWhy": "Namira's devout or the lost she wins", "faithsNot": [ "divines" ], "faithNotDevout": 0.3 }, "drive": 0.03, "pushes": { "lost": 1.2, "want": 0.5 }, "verb": "sat down at the table of" },
+    "hircine": { "why": "The Hunters of Hircine take the Huntsman's devout: hunters who live for the chase.", "admit": { "faiths": [ "Hircine" ], "minPiety": 0.1, "converts": true, "faithWhy": "Hircine's devout or a hunter who takes to the chase", "faithsNot": [ "divines" ], "faithNotDevout": 0.3 }, "drive": 0.03, "trades": { "hunter": 3.0 }, "pushes": { "lost": 0.8, "faith": 1.0 }, "verb": "joined the hunt of" },
+    "afflicted": { "why": "Peryite's Afflicted are the sick who took his blessing.", "admit": { "faiths": [ "Peryite" ], "minPiety": 0.0, "converts": true, "faithWhy": "Peryite's devout or the sick who turn to him", "faithsNot": [ "divines" ], "faithNotDevout": 0.3 }, "drive": 0.02, "pushes": { "lost": 1.2 }, "verb": "took Peryite's blessing with" },
+    "miraakcult": { "why": "Miraak's cultists are Solstheim folk he enthralled.", "admit": { "homeHolds": [ "Solstheim" ], "homeWhy": "enthralled on Solstheim", "faiths": [ "Hermaeus Mora" ], "converts": true, "faithWhy": "Miraak's patron, or the lost he enthralls" }, "drive": 0.02, "holds": [ "Solstheim" ], "pushes": { "lost": 1.0 }, "verb": "was enthralled by" },
+    "mythicdawn": { "why": "The Mythic Dawn take Dagon's devout and the lost who listen to their preachers.", "admit": { "faiths": [ "Mehrunes Dagon" ], "minPiety": 0.1, "converts": true, "faithWhy": "Dagon's devout or the lost they convert", "faithsNot": [ "divines" ], "faithNotDevout": 0.3 }, "drive": 0.03, "pushes": { "lost": 1.0, "grudge": 0.4 }, "verb": "took the Dawn's vows with" },
+    "boethiahcult": { "why": "Boethiah's cult takes her devout, who prove themselves by betrayal and blood.", "admit": { "faiths": [ "Boethiah" ], "minPiety": 0.1, "converts": true, "faithWhy": "Boethiah's devout or the ruthless she wins", "faithsNot": [ "divines" ], "faithNotDevout": 0.3, "deeds": [ "killed" ], "deedWhy": "blood on the hands" }, "drive": 0.02, "pushes": { "lost": 0.8, "crime": 0.6 }, "verb": "pledged blood to" },
+
+    "alikr": { "why": "The Alik'r are Redguard warriors out of Hammerfell.", "admit": { "races": [ "Redguard" ], "racesWhy": "Redguards of the Alik'r desert", "test": "honour", "bar": 0.2, "testWhy": "warriors" }, "drive": 0.02, "verb": "rode with" },
+    "caravans": { "why": "Ri'saad's caravans are Khajiit, kept out of Skyrim's cities.", "admit": { "races": [ "Khajiit" ], "racesWhy": "Khajiit only" }, "drive": 0.05, "pays": true, "pushes": { "want": 0.8 }, "verb": "took to the road with" },
+
+    "companions": {
+      "why": "The Companions take any worthy fighter of any race (Ria, Athis, Njada) after a trial of honour, as a Whelp and then a full member. Only the Circle carries the beast blood, given by the Circle on the way in.",
+      "admit": { "test": "honour", "bar": 0.3, "testWhy": "a trial of honour, like the player's", "bloodNot": [ "vampire" ], "bloodNotWhy": "no vampire in Jorrvaskr", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
+      "ranks": [ { "tier": "captain", "grants": "werewolf", "why": "the Circle takes the blood of the beast",
+                   "grantText": "Was raised to the Circle of the Companions and took the beast blood in 4E {year}." } ],
+      "drive": 0.08, "holds": [ "Whiterun" ], "takesOutlaws": false,
+      "violence": 0.8, "tempers": { "Proud": 1.6, "Loyal": 1.5, "Hothead": 1.3, "Coward": 0.1 }, "trades": { "sellsword": 2.0, "smith": 1.4 },
+      "pushes": { "want": 0.3, "grief": 0.4 },
+      "verb": "was taken in by",
+      "lines": [ "{name} passed the Companions' trial and was taken in at Jorrvaskr." ]
+    },
+    "college": {
+      "why": "The College admits by an entrance test: magical talent. Altmer, Bretons and Dunmer come often; Nords mistrust it.",
+      "admit": { "test": "magic", "bar": 0.45, "testWhy": "the entrance test", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
+      "drive": 0.06, "holds": [ "Winterhold" ], "takesOutlaws": false,
+      "races": { "Altmer": 2.0, "Breton": 1.8, "Dunmer": 1.6, "Nord": 0.5 }, "wits": 1.0,
+      "pushes": { "lost": 0.3 },
+      "verb": "was admitted to",
+      "lines": [ "{name}, a {race} hedge-mage, passed the entrance test and was admitted to the College.", "The College of Winterhold admitted {name}." ]
+    },
+    "thievesguild": {
+      "why": "The Guild takes the poor and light-fingered of Riften on a member's word; its luck rises and falls (Nocturnal's favour back after TG09).",
+      "admit": { "sponsor": true, "sponsorWhy": "a member's word, or Brynjolf's own eye on a light-fingered man", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
+      "drive": 0.12, "holds": [ "Rift" ], "takesOutlaws": true,
+      "boost": { "quest": "TG09", "stages": [ 200 ], "mult": 1.6 },
+      "wits": 0.7, "tempers": { "Greedy": 1.8, "Drifter": 1.3 },
+      "pushes": { "want": 1.2, "crime": 1.2 },
+      "verb": "was brought into",
+      "lines": [ "{name} of {town} was brought into the Thieves Guild on a member's word." ]
+    },
+    "darkbrotherhood": {
+      "why": "The Brotherhood takes only those who have killed, performed the Black Sacrament, or were sought out after a killing.",
+      "admit": { "deeds": [ "killed", "sacrament", "sought" ], "deedWhy": "a killing, the Black Sacrament, or being sought out", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
+      "drive": 0.05, "seeksDeed": "killed", "takesOutlaws": true,
+      "tempers": { "Cold": 2.0, "Greedy": 1.2 }, "warmth": -0.7,
+      "pushes": { "crime": 0.8, "grudge": 0.6 },
+      "verb": "was welcomed into",
+      "lines": [ "Someone left a note for {name}: \"We know.\" A few days later {name} was gone to the Brotherhood." ]
+    },
+    "penitus": { "why": "The Penitus Oculatus are the Emperor's Imperial agents.", "admit": { "races": [ "Imperial" ], "racesWhy": "Imperial agents (lore unclear on others: kept strict)", "lawful": true, "sponsor": true, "sponsorWhy": "chosen, never volunteered" }, "drive": 0.02, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "wits": 0.6, "verb": "was taken into" },
+    "blades": { "why": "The Blades are hunted to a few; they recruit only once the Dragonborn has found Sky Haven Temple, and then on Delphine's word.",
+      "admit": { "gate": { "quest": "MQ203", "stages": [ 280 ] }, "gateWhy": "before Alduin's Wall the Blades are two old fugitives",
+                 "sponsor": true, "sponsorWhy": "on the word of a Blade", "test": "honour", "bar": 0.4, "testWhy": "warriors fit to stand against dragons", "faithsNot": [ "princes" ] },
+      "drive": 0.02, "holds": [ "Reach" ], "verb": "swore the Blades' oath with" },
+    "bards": { "why": "The Bards College admits by talent: a voice, a hand for the lute, a memory for the old songs.", "admit": { "test": "voice", "bar": 0.4, "testWhy": "talent" }, "drive": 0.04, "holds": [ "Haafingar" ], "warmth": 0.8, "verb": "was admitted to" },
+    "dawnguard": { "why": "Isran takes any who will hunt vampires: the bereaved, the devout, old Vigilants.", "admit": { "bloodNot": [ "vampire" ], "bloodNotWhy": "no vampire among vampire hunters", "racesNot": [ "Dragon", "Falmer", "Riekling" ], "faithsNot": [ "Molag Bal" ], "faithNotWhy": "the father of vampires" }, "drive": 0.1, "pays": true, "violence": 0.5, "pushes": { "grief": 1.6, "faith": 0.8, "want": 0.3 }, "verb": "joined" },
+    "redoran": { "why": "House Redoran's guard in Raven Rock are Dunmer.", "admit": { "races": [ "Dunmer" ], "racesWhy": "a Great House of the Dunmer", "lawful": true }, "drive": 0.05, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "holds": [ "Solstheim" ], "verb": "took service with" },
+    "reavers": { "admit": { "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "holds": [ "Solstheim" ] },
+    "blackblood": { "admit": { "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "holds": [ "Solstheim" ] },
+    "moragtong": { "why": "The Morag Tong is a Dunmer guild of sanctioned murder.", "admit": { "races": [ "Dunmer" ], "racesWhy": "Dunmer only", "sponsor": true, "sponsorWhy": "on a member's word" }, "drive": 0.02, "holds": [ "Solstheim" ], "tempers": { "Cold": 2.0 }, "verb": "was taken into" },
+    "frostmoon": {
+      "why": "The Frostmoon pack always makes its recruits werewolves or werebears: Hircine's beasts of Solstheim. No one stays a plain mortal member.",
+      "admit": { "turns": "werewolf", "werebearShare": 0.3, "turnsWhy": "joining the pack is taking Hircine's blood",
+                 "faithsNot": [ "Stendarr", "Arkay" ], "faithNotDevout": 0.3, "faithNotWhy": "the devout of Stendarr and Arkay abhor the beast",
+                 "bloodNot": [ "vampire" ], "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
+      "drive": 0.03, "holds": [ "Solstheim" ], "trades": { "hunter": 3.0 }, "violence": 0.6,
+      "pushes": { "lost": 0.6, "grudge": 0.4, "faith": 0.8 },
+      "verb": "took the blood of",
+      "lines": [ "{name} went into the forest with the Frostmoon pack and came back something else." ]
+    }
+  },
+
+  // Plain bandits have no outfit in Grudgeborn. A man pushed into banditry takes to one of these lairs (named only in
+  // the chronicle; the game spawns him as a bandit). Location editor IDs exist in Skyrim.esm (tools/list_locations.py).
+  "lairs": {
+    "Whiterun": [ "Valtheim Towers", "Halted Stream Camp", "White River Watch", "Swindler's Den" ],
+    "Haafingar": [ "Broken Oar Grotto", "Ironback Hideout" ],
+    "Pale": [ "Fort Fellhammer", "Silent Moons Camp" ],
+    "Winterhold": [ "Wayward Pass", "Stillborn Cave" ],
+    "Eastmarch": [ "Lost Knife Hideout", "Cragslane Cavern" ],
+    "Rift": [ "Faldar's Tooth", "Broken Helm Hollow" ],
+    "Falkreath": [ "Embershard Mine", "Pinewatch" ]
+  },
+  "poorTrades": [ "farmer", "miner", "dockhand", "woodcutter", "convict", "hunter", "caravaneer" ],
+
+  // A recruit's new look in game (BGSOutfit editor IDs, checked in Skyrim.esm / Dawnguard.esm with tools/list_records.py OTFT).
+  "gear": {
+    "legion": "CWSoldierImperialSoldierOutfit",
+    "stormcloaks": "CWSoldierSonsSoldierOutfit",
+    "thalmor": "ThalmorOutfitNoHood",
+    "vigilants": "VigilantOfStendarrOutfit",
+    "companions": "ArmorCompanionsOutfitNoHelmet",
+    "college": "CollegeApprenticeDestructionOutfit",
+    "thievesguild": "WEThiefOutfit",
+    "dawnguard": "DLC1OutfitDawnguard03",
+    "bandits": "BanditArmorMeleeHeavyNoShieldOutfit"
+  },
+  // The game factions a man who took to banditry is put in (no outfit of ours).
+  "banditFactions": [ "BanditFaction" ],
+
+  // Battles the game's own quests win: the fort sieges of the civil war. The side that won is the one the player
+  // fights for (his joining quest); the other lost. CWFortSiegeFort 9000: "We have succeeded in taking <Fort>".
+  "warEvents": [
+    { "quest": "CWFortSiegeFort", "stage": 9000, "text": "{winner} took a fort from {loser}.",
+      "sides": [ { "joined": { "quest": "CW01A", "stages": [ 200 ] }, "winner": "legion", "loser": "stormcloaks" },
+                 { "joined": { "quest": "CW01B", "stages": [ 200 ] }, "winner": "stormcloaks", "loser": "legion" } ] }
+  ]
+}
