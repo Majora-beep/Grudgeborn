@@ -11,6 +11,7 @@ namespace gb {
 
 bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const {
     if (a.away() || b.away()) return false;  // gone from Skyrim
+    if (a.power() || b.power()) return false;
     std::vector<std::string> shared;
     for (const auto& h : a.holds)
         if (std::ranges::find(b.holds, h) != b.holds.end()) shared.push_back(h);
@@ -36,7 +37,8 @@ void World::flashpoints() {
             Outfit& b = outfits_[j];
             if (!a.alive || !b.alive) continue;
             auto raiders = [](const Outfit& o) { return o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde; };
-            if (raiders(a) || raiders(b)) continue;  // dragons and Falmer raid towns instead (World::raids)
+            if (raiders(a) || raiders(b)) continue;
+            if (a.power() || b.power()) continue;  // the Powers never go to war in the sim  // dragons and Falmer raid towns instead (World::raids)
             std::string hold;
             if (!sharesGround(a, b, &hold)) continue;
             Relation& r = relation(a.id, b.id);

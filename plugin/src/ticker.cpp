@@ -18,21 +18,28 @@ std::set<std::string> g_questsSent;  // this session; the world also applies eac
 
 // Quest outcomes the outfits care about (outfits.json "questRules"). MS08's endings just Stop() the quest without
 // setting a later stage, so the current stage still names the ending when we look. Quests keep their editor IDs.
+// The Powers' quest deeds work the same way: their endings sit on the stage the quest stopped at.
 void PollQuests() {
     auto& s = S();
-    for (const auto& def : s.data.outfits)
-        for (const auto& r : def.outfit.questRules) {
-            const std::string tag = std::format("{}:{}", r.quest, r.stage);
-            if (g_questsSent.contains(tag)) continue;
-            auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(r.quest);
-            if (!q || q->GetCurrentStageID() != r.stage) continue;
-            g_questsSent.insert(tag);
-            gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
-            ev.quest = r.quest;
-            ev.stage = r.stage;
-            s.sim->handle(ev);
-            spdlog::info("quest: {} reached stage {} ({})", r.quest, r.stage, def.outfit.key);
-        }
+    auto watch = [&](const std::string& quest, int stage, const std::string& who, bool orLater = false) {
+        const std::string tag = std::format("{}:{}", quest, stage);
+        if (g_questsSent.contains(tag)) return;
+        auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(quest);
+        if (!q) return;
+        const int now = q->GetCurrentStageID();
+        if (orLater ? now < stage : now != stage) return;
+        g_questsSent.insert(tag);
+        gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
+        ev.quest = quest;
+        ev.stage = stage;
+        s.sim->handle(ev);
+        spdlog::info("quest: {} reached stage {} ({})", quest, stage, who);
+    };
+    for (const auto& def : s.data.outfits) {
+        for (const auto& r : def.outfit.questRules) watch(r.quest, r.stage, def.outfit.key);
+        for (const auto& d : def.outfit.deeds)
+            if (!d.quest.empty()) watch(d.quest, d.stage, def.outfit.key, d.orLater);
+    }
 }
 
 void Tick() {

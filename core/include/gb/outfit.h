@@ -19,6 +19,25 @@ struct QuestRule {
     float avengerChance = 0;            // Break: chance a survivor swears vengeance on the player
 };
 
+// Something the player does that a Power notices (outfits.json "deeds"). A quest deed fires once when the plugin sees
+// the quest at that stage; a kill deed counts every player kill of a member of the listed outfits.
+struct PowerDeed {
+    std::string quest;                  // quest editor ID, or empty for a kill deed
+    int stage = 0;
+    bool orLater = false;               // also fires when the quest is already past that stage (an old save)
+    std::vector<std::string> killsOf;   // outfit keys
+    float favour = 0;                   // change in favour (per kill for kill deeds); negative = wrath
+    bool wakes = true;                  // counts toward waking the Power
+    int wakeAt = 1;                     // kill deeds: kills needed before it wakes
+    std::string text;                   // chronicle line (quest deeds)
+};
+
+// A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
+struct PowerMark {
+    float at = 0;                       // > 0: favour at least this; < 0: favour at most this
+    std::string text;
+};
+
 // A faction that runs its own affairs: leader, officers, men, coin, supplies, ground.
 struct Outfit {
     OutfitId id = kNoOutfit;
@@ -55,7 +74,19 @@ struct Outfit {
     std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
     std::string awayTo;
     bool away() const { return awayUntil != 0; }
-    bool present() const { return alive && !away(); }
+
+    // ---- Powers only (kind Power): the Psijic Order, the Daedric Princes, the Divines ----
+    std::string deity;                  // name as in world.json "princes"/"divines": worshippers follow its mood
+    std::vector<PowerDeed> deeds;
+    std::vector<std::string> followers; // outfits that act for it (Molag Bal: the vampires)
+    std::vector<std::string> omensFavour, omensWrath;
+    std::vector<PowerMark> marks;
+    std::string wakeText;               // chronicle line when it wakes
+    bool awake = false;                 // dormant until a deed wakes it (saved)
+    float favour = 0;                   // -100 wrath .. +100 favour toward the player (saved)
+    std::vector<int> deedCounts;        // per deed (saved)
+    bool power() const { return kind == OutfitKind::Power; }
+    bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit
 
     Notoriety notoriety() const;
 };

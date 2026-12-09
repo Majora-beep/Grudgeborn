@@ -1,6 +1,7 @@
 """List a quest's stages and objectives with their journal text, straight from the masters.
 
     python -I tools/list_quest_stages.py <Skyrim.esm> <strings dir> <QuestEditorID> [...]
+    python -I tools/list_quest_stages.py <Skyrim.esm> <strings dir> --list      (every quest: editor ID and name)
 
 <strings dir> holds Skyrim_English.STRINGS/.DLSTRINGS/.ILSTRINGS (inside "Skyrim - Interface.bsa").
 Used to find which stage of a quest means which outcome (outfits.json "quest" rules). Read-only.
@@ -47,14 +48,20 @@ def quests(path, wanted):
                     continue
                 subs = list(subrecords(payload))
                 edid = next((d.rstrip(b"\0").decode() for t, d in subs if t == b"EDID"), "")
-                if edid in wanted:
+                if wanted is None or edid in wanted:
                     yield formid, edid, subs
         pos += size
 
 
 def main():
-    esm, strings, wanted = sys.argv[1], sys.argv[2], set(sys.argv[3:])
+    esm, strings = sys.argv[1], sys.argv[2]
     text = load_strings(strings)
+    if "--list" in sys.argv:
+        for formid, edid, subs in quests(esm, None):
+            name = next((text.get(struct.unpack("<I", d)[0], "?") for t, d in subs if t == b"FULL" and len(d) == 4), "")
+            print(f"{formid:08X}	{edid}	{name}")
+        return
+    wanted = set(sys.argv[3:])
     for formid, edid, subs in quests(esm, wanted):
         print(f"== {edid} {formid:08X}")
         for t, d in subs:

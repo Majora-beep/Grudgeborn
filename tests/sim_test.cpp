@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
 
     // Every outfit has a living leader and officers.
     for (const auto& o : a.outfits()) {
+        if (o.power() && o.races.empty()) continue;  // Princes and Divines have no mortal roster
         const Person* l = a.person(o.leader);
         check(l && l->active(), std::format("{} has an active leader", o.key));
         if (!o.loreLeader.empty() && a.settings().lockLoreLeaders) check(l && l->first == o.loreLeader, std::format("{} keeps lore leader {}", o.key, o.loreLeader));
@@ -147,6 +148,72 @@ int main(int argc, char** argv) {
     check(sim2->save() == blob, "save -> load -> save is identical");
     std::cout << std::format("save: {:.1f} KB\n", blob.size() / 1024.0);
 
+    // ---- 3a. the Powers: Psijics, Princes, Divines ---------------------------------------
+    if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "prince_molagbal"; })) {
+        World pw(21, data);
+        pw.genesis(start);
+        bool allAsleep = true;
+        for (const auto& o : pw.outfits()) allAsleep &= !o.power() || (!o.awake && o.favour == 0);
+        check(allAsleep, "every Power sleeps at world start");
+        check(pw.roster(pw.outfitByKey("prince_molagbal")->id).empty(), "a Prince has no mortal roster");
+        const Outfit& ps = *pw.outfitByKey("psijics");
+        const auto monks = pw.roster(ps.id);
+        check(monks.size() == 4 && pw.person(ps.leader) && pw.person(ps.leader)->first == "Quaranir", "the Psijic Order is Quaranir and three monks");
+        check(std::ranges::all_of(monks, [&](PersonId m) { return pw.person(m)->lastSeenHold == "Artaeum"; }), "the Psijic monks keep to Artaeum");
+
+        pw.questStage("MQ104", 50);  // a stage no deed names
+        check(!pw.outfitByKey("divine_akatosh")->awake, "a stage no deed names wakes nothing");
+        pw.questStage("MG02", 50);
+        check(pw.outfitByKey("psijics")->awake, "the Saarthal vision wakes the Psijic Order");
+        pw.questStage("MG08", 200);
+        check(pw.outfitByKey("psijics")->favour > 40, "taking back the Eye of Magnus earns the Psijics' favour");
+
+        // Wrath reaches the followers: kill Eola and Namira's coven comes for you.
+        pw.questStage("DA11", 250);
+        const Outfit& namira = *pw.outfitByKey("prince_namira");
+        check(namira.awake && namira.favour < -35, "killing Eola wakes Namira's wrath");
+        check(pw.outfitByKey("namira")->playerHeat >= 15, "Namira's wrath heats her coven against you");
+        pw.questStage("DA11", 250);
+        check(pw.outfitByKey("prince_namira")->favour > -45, "a quest deed counts once");
+
+        // Kill deeds: necromancers wake Arkay at ten; Stendarr needs fifteen but already remembers.
+        const OutfitId necro = pw.outfitByKey("necromancers")->id;
+        int killed = 0;
+        for (int i = 0; i < 40 && killed < 10; ++i) {
+            const auto r = pw.roster(necro);
+            if (r.empty()) break;
+            for (PersonId id : r)
+                if (!pw.untouchable(*pw.person(id))) {
+                    pw.recordDeath(id, true, "Falkreath");
+                    ++killed;
+                    break;
+                }
+        }
+        check(killed == 10, "ten necromancers to kill");
+        check(pw.outfitByKey("divine_arkay")->awake && pw.outfitByKey("divine_arkay")->favour > 5, "ten dead necromancers wake Arkay's favour");
+        check(!pw.outfitByKey("divine_stendarr")->awake && pw.outfitByKey("divine_stendarr")->favour > 5, "Stendarr remembers before he wakes");
+        check(pw.outfitByKey("prince_meridia")->favour > 5 && !pw.outfitByKey("prince_meridia")->awake, "Meridia's favour moves, but kills alone don't wake her");
+
+        // Betrayal: the Black Star angers Azura.
+        pw.questStage("DA01", 110);
+        check(pw.outfitByKey("prince_azura")->awake && pw.outfitByKey("prince_azura")->favour < -40, "the Black Star earns Azura's wrath");
+
+        const std::string powersBlob = pw.toJson();
+        auto pw2 = World::fromJson(powersBlob, data);
+        check(pw2 && pw2->toJson() == powersBlob && pw2->outfitByKey("divine_arkay")->awake, "the Powers' favour and sleep survive a save");
+
+        pw.advanceTo(start + std::int64_t{ 200 } * 24);
+        bool noPowerWars = true;
+        for (const auto& war : pw.wars()) noPowerWars &= !pw.outfit(war.attacker)->power() && !pw.outfit(war.defender)->power();
+        check(noPowerWars, "the Powers never go to war");
+        check(pw.outfitByKey("psijics")->alive && pw.outfitByKey("prince_molagbal")->alive, "Powers don't die out for lack of men");
+        int omens = 0;
+        for (const auto& e : pw.chronicle()) omens += e.kind == EventKind::Omen;
+        std::cout << std::format("powers: {} omen entries after 200 days (wakings and deeds included)\n", omens);
+        for (const auto& e : pw.chronicle())
+            if (e.kind == EventKind::Omen) std::cout << "  omen: " << e.text << "\n";
+    }
+
     // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------
     if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "alikr"; })) {
         World q(11, data);
@@ -195,6 +262,7 @@ int main(int argc, char** argv) {
     for (const auto& o : w.outfits()) {
         std::cout << std::format("  {:<26} men {:>3}  roster {:>3}  coin {:>6}  supplies {:>3}  leader {}\n", o.name, o.men, w.roster(o.id).size(), o.money,
                                  o.supplies, w.person(o.leader) ? w.person(o.leader)->displayName() : "(none)");
+        if (o.power()) continue;  // listed above, but Powers keep no seats
         check(!o.alive || w.person(o.leader) != nullptr, std::format("{} has a leader after 120 days", o.key));
     }
     // Story-locked armies never go to war in the sim.

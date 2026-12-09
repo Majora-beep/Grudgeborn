@@ -68,6 +68,9 @@ public:
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
     void questStage(const std::string& quest, int stage);
+    // The Powers (world_powers.cpp): quest deeds, kills, favour and wrath.
+    void powersNoteKill(OutfitId victimOutfit);
+    void changeFavour(Outfit& power, float delta);
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -115,6 +118,9 @@ private:
     void returns();  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
+    void powersQuestStage(const std::string& quest, int stage);
+    void applyDeed(Outfit& power, std::size_t deed);
+    void powersDaily();
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     // world_wars.cpp

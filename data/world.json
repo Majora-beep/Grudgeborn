@@ -14,5 +14,6 @@
     "Solstheim": [ "Raven Rock", "Skaal Village", "Tel Mithryn" ]
   },
   "divines": [ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Zenithar", "Talos" ],
-  "princes": [ "Azura", "Boethiah", "Clavicus Vile", "Hircine", "Malacath", "Mehrunes Dagon", "Molag Bal", "Namira", "Sanguine", "Vaermina" ]
+  "princes": [ "Azura", "Boethiah", "Clavicus Vile", "Hermaeus Mora", "Hircine", "Malacath", "Mehrunes Dagon", "Mephala", "Meridia", "Molag Bal",
+               "Namira", "Nocturnal", "Peryite", "Sanguine", "Sheogorath", "Vaermina" ]
 }

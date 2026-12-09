@@ -46,11 +46,11 @@ std::string_view toString(Offense o) {
 std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
-                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife" };
+                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife", "Omen" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
-    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert", "Guild", "Brood", "Horde", "Family" };
+    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert", "Guild", "Brood", "Horde", "Family", "Power" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(Agenda a) {
@@ -213,6 +213,12 @@ void World::populateOutfit(OutfitId oid) {
     o.menCap = def.startMen * 3 / 2;
     o.loreLeaderLocked = settings_.lockLoreLeaders;
     o.lastShakeup = now_;
+    if (o.power()) {
+        o.men = 0;
+        o.money = 0;
+        o.menCap = 0;
+        if (o.races.empty()) return;  // a Prince or a Divine: no mortals on its roster, it acts through followers and omens
+    }
 
     // A lore leader already leading another outfit (Ulfric: the Stormcloaks and Eastmarch) is the same person.
     if (!o.loreLeader.empty()) {
@@ -242,6 +248,10 @@ void World::populateOutfit(OutfitId oid) {
 
     // Kin and friends inside the outfit.
     auto members = roster(oid);
+    if (outfits_[oid].power()) {  // the Psijics' monks live on Artaeum, not in Skyrim's holds
+        for (PersonId m : members) people_.at(m).lastSeenHold = "Artaeum";
+        return;
+    }
     for (std::size_t m = 1; m < members.size(); ++m) {
         Person& a = people_.at(members[m]);
         if (!rng_.chance(0.18f)) continue;
@@ -409,6 +419,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
         if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
     }
     kinHearOfDeath(*p, byPlayer);
+    if (byPlayer) powersNoteKill(p->outfit);
 }
 
 // ---- encounters ----------------------------------------------------------------------------

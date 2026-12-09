@@ -1,6 +1,7 @@
 #include "gb/data.h"
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -42,6 +43,7 @@ OutfitKind kindFrom(const std::string& s) {
     if (s == "brood") return OutfitKind::Brood;
     if (s == "horde") return OutfitKind::Horde;
     if (s == "family") return OutfitKind::Family;
+    if (s == "power") return OutfitKind::Power;
     return OutfitKind::Gang;
 }
 
@@ -76,7 +78,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.gameFactions = oj.value("factions", std::vector<std::string>{});
         o.alsoFactions = oj.value("alsoFactions", std::vector<std::string>{});
         o.holds = oj.value("holds", std::vector<std::string>{});
-        for (const auto& r : oj.value("races", std::vector<std::string>{ "Nord" })) {
+        // Powers without "races" (Princes, Divines) have no mortal roster; everyone else defaults to Nords.
+        const bool isPower = oj.value("kind", "") == "power";
+        for (const auto& r : oj.value("races", isPower ? std::vector<std::string>{} : std::vector<std::string>{ "Nord" })) {
             auto race = raceFromString(r);
             if (!race) throw std::runtime_error("outfits.json: unknown race '" + r + "' in " + o.key);
             o.races.push_back(*race);
@@ -105,6 +109,29 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             r.avengerChance = rj.value("avengerChance", 0.0f);
             o.questRules.push_back(std::move(r));
         }
+        o.deity = oj.value("deity", "");
+        o.followers = oj.value("followers", std::vector<std::string>{});
+        o.wakeText = oj.value("wakeText", "");
+        if (oj.contains("omens")) {
+            o.omensFavour = oj["omens"].value("favour", std::vector<std::string>{});
+            o.omensWrath = oj["omens"].value("wrath", std::vector<std::string>{});
+        }
+        for (const auto& mj : oj.value("marks", nlohmann::json::array())) o.marks.push_back({ mj.at("at").get<float>(), mj.at("text").get<std::string>() });
+        for (const auto& dj : oj.value("deeds", nlohmann::json::array())) {
+            PowerDeed deed;
+            deed.quest = dj.value("quest", "");
+            deed.stage = dj.value("stage", 0);
+            deed.orLater = dj.value("orLater", false);
+            deed.killsOf = dj.value("kills", std::vector<std::string>{});
+            deed.favour = dj.value("favour", 0.0f);
+            deed.wakes = dj.value("wakes", true);
+            deed.wakeAt = dj.value("wakeAt", 1);
+            deed.text = dj.value("text", "");
+            if (deed.quest.empty() == deed.killsOf.empty())
+                throw std::runtime_error(std::format("outfits.json: {}: a deed needs either a quest or kills", o.key));
+            o.deeds.push_back(std::move(deed));
+        }
+        o.deedCounts.assign(o.deeds.size(), 0);
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);
@@ -114,6 +141,8 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.seatCaptains = std::max(1, def.officers / 3);
         o.seatLieutenants = std::max(0, def.officers - o.seatCaptains);
         o.namedSoldiers = def.soldiers;
+        for (const auto& other : d.outfits)  // saves find outfits by key: two with one key would swap people
+            if (other.outfit.key == def.outfit.key) throw std::runtime_error(std::format("outfits.json: key '{}' is used twice", def.outfit.key));
         d.outfits.push_back(std::move(def));
     }
     for (const auto& r : outfits.value("relations", json::array())) d.relations.push_back({ { r[0], r[1] }, r[2] });

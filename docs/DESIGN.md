@@ -51,6 +51,30 @@
   (weeks of road to Taneth each way plus the trial) on a new contract in Whiterun, the Reach and Falkreath.
   An outfit away from Skyrim fights no wars, sends no one after you, and its nemeses stay home.
   Stage numbers come from the masters via tools/list_quest_stages.py.
+- **The Powers** (kind `power`, world_powers.cpp): the Psijic Order, sixteen Daedric Princes, and Akatosh, Arkay,
+  Dibella, Kynareth, Mara, Stendarr and Talos. Each sleeps until a deed wakes it, then keeps a favour score toward
+  the player (-100 wrath .. +100 favour) instead of grudges. They have no economy, never go to war or send road
+  ambushes, and can't die out. Princes and Divines have no roster. The Psijics are Quaranir and three monks on
+  Artaeum, who keep out of Skyrim's life events. What a Power feels shows only sideways:
+  - its followers' notoriety for the player (Molag Bal: the vampire covens and the Volkihar);
+  - its worshippers' grudges (people whose faith is that deity);
+  - an omen in the chronicle about once in eight months while its mood is strong;
+  - a one-time mark at deep favour or wrath (the Psijics write your name down);
+  - at deep wrath, now and then, it turns a follower outfit on the player.
+  Deeds are quest stages the plugin polls (`orLater` also counts a quest already past that stage, for old saves) or
+  kill tallies of outfit members, which can need a number of kills before the Power wakes. Every stage number comes
+  from the masters (tools/list_quest_stages.py; `--list` prints every quest's name).
+  Wired to verified stages: Psijics MG02 50+ (the Saarthal vision) and MG08 200; Azura DA01 100/110 (Star/Black
+  Star); Boethiah DA02 40; Clavicus Vile DA03 155/200; Hermaeus Mora DA04 100/105; Hircine DA05 100/105;
+  Malacath DA06 200; Mehrunes Dagon DA07 100/150/200; Mephala DA08 80; Meridia DA09 500; Molag Bal DA10
+  200/500/550; Namira DA11 100/250/500; Peryite DA13 75; Sanguine DA14 200; Sheogorath DA15 200; Vaermina DA16
+  200 (wakes only: its three endings share stage 200); Nocturnal TG09 200; Akatosh MQ104 90+ (first dragon soul);
+  Dibella T01 200/205 (Sybil / stolen statue); Kynareth T03 100/105; Mara t02 10+.
+  By kills: Arkay (10 necromancers), Stendarr (15 Daedra-servants and undead; killing Vigilants angers him),
+  Talos (10 Thalmor), plus favour or wrath for killing a Power's own followers or enemies.
+  Ideas, not wired: Vaermina's favour by Erandur's fate (needs an actor check, not a stage); Julianos and Zenithar
+  (no quest of their own); Talos through Diplomatic Immunity (MQ201) or the civil war; Psijic interventions beyond
+  omens; shrines and blessings as deeds; Dawnguard and Dragonborn Powers (Auri-El, Miraak's Hermaeus Mora).
 - Named seats scale with each outfit (officers / soldiers in outfits.json), so the Blades stay a handful.
 - Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
 - Plain bandits have no outfit: they still get names and grudges.

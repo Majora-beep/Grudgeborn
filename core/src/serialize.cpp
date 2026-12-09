@@ -91,7 +91,8 @@ std::string World::toJson() const {
         outfits.push_back({ { "key", o.key }, { "leader", o.leader }, { "agenda", static_cast<int>(o.agenda) }, { "agendaTarget", o.agendaTarget },
                             { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat },
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
-                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds } });
+                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
+                            { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts } });
     }
     json relations = json::array();
     for (const auto& [pair, r] : relations_) relations.push_back({ pair.first, pair.second, r.value, r.grievance, r.truceUntil });
@@ -157,6 +158,9 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->questsDone = oj.value("questsDone", std::vector<std::string>{});
         o->awayUntil = oj.value("awayUntil", std::int64_t{ 0 });
         o->awayTo = oj.value("awayTo", std::string{});
+        o->awake = oj.value("awake", false);
+        o->favour = oj.value("favour", 0.0f);
+        if (auto counts = oj.value("deedCounts", std::vector<int>{}); counts.size() == o->deeds.size()) o->deedCounts = counts;  // deeds edited: start over
         if (oj.contains("holds")) o->holds = oj["holds"].get<std::vector<std::string>>();  // ground can change (a return)
     }
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
