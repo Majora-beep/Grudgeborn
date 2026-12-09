@@ -1,0 +1,41 @@
+# Grudgeborn (working name)
+
+A living-world and nemesis system for Skyrim (AE 1.6.1170, built against the LoreRim setup).
+
+Strangers you wrong remember you. Factions (the Legion, the Stormcloaks, the Thalmor, the Forsworn,
+the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, officers, coin,
+supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
+and everything goes into a chronicle.
+
+**Status: framework.** Private, personal build. Not for release.
+
+## Inspiration and permission
+
+The idea comes from **enRAGE – Living World and Nemesis System** for Red Dead Redemption 2 by
+**nicklovin99** (Nexus Mods, RDR2 mod 10967). This repository contains **none of enRAGE's code or
+files**. It is written from scratch from the mod's public feature description. Its author has been
+asked for permission to use the source. Until he answers, nothing from enRAGE goes in here, and the
+build is not shared. See [docs/ADOPTING_ENRAGE.md](docs/ADOPTING_ENRAGE.md) for how his source can
+slot in if he agrees.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `core/` | The simulation: people, grudges, outfits, wars, chronicle, save format. Knows nothing about Skyrim. |
+| `core/include/gb/backend.h` | The seam: `Simulation` (game → sim) and `GameApi` (sim → game). |
+| `core/src/rules.h` | Every tuning number in one place. |
+| `plugin/` | The SKSE plugin: events, co-save, ticker, spawning. Talks only to `Simulation`. |
+| `data/` | Outfits, camps, names, holds (JSON, comments allowed). Deployed to `Data/SKSE/Plugins/Grudgeborn/`. |
+| `tests/sim_test.cpp` | A headless run: genesis, a scripted player, the save round trip, invariants. |
+| `docs/DESIGN.md` | The design, and what is done and still to do. |
+
+## Build
+
+```powershell
+.\build.ps1          # plugin DLL + sim_test (CommonLibSSE-NG, Visual Studio 18)
+.\build.ps1 -Core    # only the headless core and sim_test
+.\build\Release\sim_test.exe data 40
+```
+
+`lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG (same commit as the OoT bridge uses).

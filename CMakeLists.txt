@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.26)
+project(Grudgeborn VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(nlohmann_json CONFIG REQUIRED)
+
+# ---------------------------------------------------------------------------
+# core: the living-world simulation. Knows nothing about Skyrim or SKSE, so it
+# builds and runs headless (tests/sim_test.cpp) and could host other games.
+# ---------------------------------------------------------------------------
+add_library(gb_core STATIC
+    core/src/rng.cpp
+    core/src/calendar.cpp
+    core/src/names.cpp
+    core/src/history.cpp
+    core/src/world.cpp
+    core/src/world_sim.cpp
+    core/src/world_wars.cpp
+    core/src/serialize.cpp
+    core/src/data_load.cpp
+    core/src/native_sim.cpp
+)
+target_include_directories(gb_core PUBLIC core/include)
+target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
+if (MSVC)
+    target_compile_options(gb_core PRIVATE /W4 /permissive- /utf-8)
+endif ()
+
+add_executable(sim_test tests/sim_test.cpp)
+target_link_libraries(sim_test PRIVATE gb_core)
+if (MSVC)
+    target_compile_options(sim_test PRIVATE /utf-8)
+endif ()
+
+# ---------------------------------------------------------------------------
+# plugin: the SKSE side (Skyrim AE 1.6.1170, LoreRim).
+# ---------------------------------------------------------------------------
+option(GB_BUILD_PLUGIN "Build the SKSE plugin (needs CommonLibSSE-NG)" ON)
+if (GB_BUILD_PLUGIN)
+    set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_SE OFF CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
+    add_subdirectory(lib/commonlibsse-ng CommonLibSSE EXCLUDE_FROM_ALL)
+    include(lib/commonlibsse-ng/cmake/CommonLibSSE.cmake)
+
+    add_commonlibsse_plugin(Grudgeborn
+        NAME "Grudgeborn"
+        AUTHOR "Grudgeborn"
+        SOURCES
+            plugin/src/main.cpp
+            plugin/src/factions.cpp
+            plugin/src/people.cpp
+            plugin/src/events.cpp
+            plugin/src/persistence.cpp
+            plugin/src/ticker.cpp
+    )
+    target_link_libraries(Grudgeborn PRIVATE gb_core)
+    target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+    target_precompile_headers(Grudgeborn PRIVATE plugin/src/PCH.h)
+    if (MSVC)
+        target_compile_options(Grudgeborn PRIVATE /utf-8 $<$<CONFIG:Release>:/Zi>)
+        target_link_options(Grudgeborn PRIVATE $<$<CONFIG:Release>:/DEBUG:FULL /OPT:REF /OPT:ICF>)
+    endif ()
+endif ()

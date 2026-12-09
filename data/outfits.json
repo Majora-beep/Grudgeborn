@@ -1,0 +1,98 @@
+{
+  // The outfits that share Skyrim. "factions" are Skyrim faction editor IDs: an actor in one of them
+  // belongs to this outfit (the plugin resolves them at load and logs any it can't find).
+  // Where several outfits share a game faction (bandit gangs), the one holding the actor's hold wins.
+  // races repeat to weight who they recruit.
+  // provokedOnly: never hunts the player unprovoked. storyLocked: their big war runs in the game's
+  // own quests (the civil war), so the sim only logs skirmishes between them, never a war.
+  "outfits": [
+    {
+      "key": "legion", "name": "the Imperial Legion", "kind": "army",
+      "factions": [ "CWImperialFaction" ],
+      "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
+      "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
+      "loreLeader": "General Tullius", "provokedOnly": true, "storyLocked": true, "agenda": "hold",
+      "men": 60, "money": 3000, "supplies": 80, "officers": 6, "soldiers": 10
+    },
+    {
+      "key": "stormcloaks", "name": "the Stormcloaks", "kind": "army",
+      "factions": [ "CWSonsFaction" ],
+      "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyLocked": true, "agenda": "expand",
+      "men": 55, "money": 2200, "supplies": 70, "officers": 6, "soldiers": 10
+    },
+    {
+      "key": "thalmor", "name": "the Thalmor", "kind": "covert",
+      "factions": [ "ThalmorFaction" ],
+      "holds": [ "Haafingar", "Reach", "Whiterun", "Rift" ],
+      "races": [ "Altmer", "Altmer", "Altmer", "Altmer", "Bosmer" ],
+      "loreLeader": "Elenwen", "provokedOnly": true, "agenda": "purge",
+      "men": 25, "money": 4000, "supplies": 80, "officers": 5, "soldiers": 8
+    },
+    {
+      "key": "forsworn", "name": "the Forsworn", "kind": "clan",
+      "factions": [ "ForswornFaction" ],
+      "holds": [ "Reach", "Falkreath", "Hjaalmarch" ],
+      "races": [ "Breton" ],
+      "loreLeader": "Madanach", "agenda": "revenge",
+      "men": 40, "money": 300, "supplies": 50, "officers": 6, "soldiers": 10
+    },
+    {
+      "key": "silverhand", "name": "the Silver Hand", "kind": "gang",
+      "factions": [ "SilverHandFaction" ],
+      "holds": [ "Whiterun", "Pale", "Falkreath" ],
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton", "Redguard" ],
+      "loreLeader": "Krev the Skinner", "agenda": "hold",
+      "men": 20, "money": 600, "supplies": 55, "officers": 5, "soldiers": 8
+    },
+    {
+      "key": "vigilants", "name": "the Vigilants of Stendarr", "kind": "order",
+      "factions": [ "VigilantOfStendarrFaction" ],
+      "holds": [ "Hjaalmarch", "Pale", "Whiterun", "Rift", "Falkreath" ],
+      "races": [ "Breton", "Imperial", "Nord", "Redguard" ],
+      "loreLeader": "Keeper Carcette", "provokedOnly": true, "agenda": "purge",
+      "men": 18, "money": 900, "supplies": 60, "officers": 4, "soldiers": 8
+    },
+    {
+      "key": "vampires", "name": "the vampire covens", "kind": "cult",
+      "factions": [ "VampireFaction" ],
+      "holds": [ "Hjaalmarch", "Whiterun", "Rift", "Pale" ],
+      "races": [ "Breton", "Nord", "Imperial", "Dunmer", "Altmer", "Redguard" ],
+      "loreLeader": "Movarth Piquine", "agenda": "expand",
+      "men": 14, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "ravencrag", "name": "the Ravencrag Raiders", "kind": "gang",
+      "factions": [ "BanditFaction" ],
+      "holds": [ "Whiterun", "Falkreath", "Rift" ],
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Dunmer", "Orsimer", "Khajiit", "Breton" ],
+      "agenda": "riches",
+      "men": 30, "money": 700, "supplies": 55, "officers": 6, "soldiers": 10
+    },
+    {
+      "key": "bleakwind", "name": "the Bleakwind Brigands", "kind": "gang",
+      "factions": [ "BanditFaction" ],
+      "holds": [ "Eastmarch", "Pale", "Winterhold", "Haafingar" ],
+      "races": [ "Nord", "Nord", "Nord", "Dunmer", "Dunmer", "Argonian", "Orsimer", "Imperial" ],
+      "agenda": "expand",
+      "men": 28, "money": 600, "supplies": 50, "officers": 6, "soldiers": 10
+    }
+  ],
+  // Starting relations, -100 blood feud .. +100 sworn allies. Pairs not listed use defaults by kind.
+  "relations": [
+    [ "legion", "stormcloaks", -85 ],
+    [ "thalmor", "stormcloaks", -90 ],
+    [ "thalmor", "legion", 5 ],
+    [ "thalmor", "vigilants", -10 ],
+    [ "forsworn", "legion", -70 ],
+    [ "forsworn", "stormcloaks", -80 ],
+    [ "forsworn", "silverhand", -40 ],
+    [ "vigilants", "vampires", -95 ],
+    [ "silverhand", "vigilants", -5 ],
+    [ "vampires", "legion", -50 ],
+    [ "vampires", "stormcloaks", -50 ],
+    [ "ravencrag", "bleakwind", -30 ],
+    [ "ravencrag", "silverhand", -25 ]
+  ]
+}

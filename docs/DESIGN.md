@@ -1,0 +1,53 @@
+# Grudgeborn design
+
+## Done (framework, 2026-12-08)
+
+- **Core simulation** (`core/`), headless and deterministic per seed:
+  - People: race-aware names (Nord patronymics, Orsimer gro-/gra-, Argonian deed-names), temper
+    (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter), traits, quirks, needs, stress, goals,
+    memories, kin and friends, and a life story dated in 4E years: the Great War, the Markarth
+    Incident, Thalmor justiciars, Cidhna Mine, the Windhelm docks...
+  - Grudges: offense weights scaled by temper, a breaking point per temper, nemesis status,
+    Resentful / Vengeful / Murderous, fading and forgiveness, no grudge without a seen face, kin
+    and friends taking up a dead man's grudge, scars and crippling.
+  - Outfits: leader, captains, lieutenants, named soldiers, men, coin, supplies, ground, agenda.
+    Shake-ups every 3 days fill empty seats by ambition. Lore leaders (Tullius, Ulfric, Elenwen,
+    Madanach, Krev, Carcette, Movarth) are kept by name and never killed off-screen while locked.
+  - Notoriety per outfit (Unknown → Blood Feud). Provoked-only outfits never hunt unprovoked.
+  - Relations, grievances, flashpoints, wars (goals, heat, battles, named dead, camps taken,
+    truces, burn-out). The Legion and the Stormcloaks are story-locked: the civil war is left to
+    the game's own quests.
+  - Everyday life: drinking, card feuds and duels, carriage robberies, jail, marriage, sickness,
+    snapping under stress, quitting the life.
+  - Encounters: tension builds faster at night, when riding and when notorious, then a nemesis or
+    a crew comes (road ambush, tailing, camp by the road, sniper, bounty hunters, town grudge, warband).
+  - Chronicle; save as JSON with a stable format version; 6 years of history at world start.
+- **Seam** (`backend.h`): `Simulation` / `GameApi`, so another backend (e.g. enRAGE's own C#
+  code, if permitted) can replace the native one.
+- **SKSE plugin** (`plugin/`): data from `Data/SKSE/Plugins/Grudgeborn/`, faction resolution by
+  editor ID, hit and death sinks (queued), a main-thread ticker (game time, hold, town, night,
+  speed), co-save persistence with a readable copy, names over strangers' heads, spawning near the
+  player for people with a known actor base.
+
+## Next
+
+1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction
+   FormIDs (so editor-ID lookup isn't needed), Location editor IDs and holds for `camps.json`, and
+   leveled actor bases per outfit (bandits, Forsworn, Silver Hand, Thalmor patrols...) for spawning.
+2. **Spawning properly**: per-outfit bases, placement on navmesh out of sight, behaviour by temper
+   and hate (talk first, back down, draw), name cards.
+3. **More player deeds**: dialogue (greet, insult, intimidate, persuade), theft and pickpocketing,
+   bleedout (downed and spared), surrender, horses, masks and hoods (face covered), witnesses.
+4. **Menu**: roster and hierarchy, a person's page (story, temper, grudge), the world chronicle,
+   wars. Probably SKSE Menu Framework or a Scaleform menu in the bridge's style.
+5. **Camps, treasuries, supplies** as places: strongboxes, supply crates, clearing a camp.
+6. **Interrogation, routines, funerals, couriers in place of telegrams, a broadsheet in place
+   of the newspaper, town reputation.**
+7. **LoreRim compatibility**: Requiem damage and deaths (bleedout), OBIS / bandit overhauls (more
+   factions to map), and follow-compatibility with the OoT bridge later.
+
+## Rules of the road
+
+- Story first: never touch quest NPCs (`ActorInfo::unique`), stay out of dialogue and scenes.
+- Everything that touches the sim runs on the main thread. Sinks only queue.
+- Tuning goes in `rules.h`. New systems get their own file and a `sim_test` check.

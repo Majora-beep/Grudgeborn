@@ -1,0 +1,33 @@
+{
+  // Camps and hideouts. "location" is the Skyrim Location editor ID (filled in later by a resolver tool
+  // reading Skyrim.esm). Leave "hold" empty where unsure: the resolver fills it from the game's own data.
+  "camps": [
+    { "name": "Castle Dour", "hold": "Haafingar", "holder": "legion" },
+    { "name": "Fort Hraggstad", "hold": "Haafingar", "holder": "legion" },
+    { "name": "Fort Snowhawk", "hold": "Hjaalmarch", "holder": "legion" },
+    { "name": "Fort Sungard", "hold": "Reach", "holder": "legion" },
+    { "name": "Fort Neugrad", "hold": "Falkreath", "holder": "legion" },
+    { "name": "Palace of the Kings", "hold": "Eastmarch", "holder": "stormcloaks" },
+    { "name": "Fort Amol", "hold": "Eastmarch", "holder": "stormcloaks" },
+    { "name": "Fort Dunstad", "hold": "Pale", "holder": "stormcloaks" },
+    { "name": "Fort Kastav", "hold": "Winterhold", "holder": "stormcloaks" },
+    { "name": "Fort Greenwall", "hold": "Rift", "holder": "stormcloaks" },
+    { "name": "Thalmor Embassy", "hold": "Haafingar", "holder": "thalmor" },
+    { "name": "Northwatch Keep", "hold": "Haafingar", "holder": "thalmor" },
+    { "name": "Druadach Redoubt", "hold": "Reach", "holder": "forsworn" },
+    { "name": "Red Eagle Redoubt", "hold": "Reach", "holder": "forsworn" },
+    { "name": "Lost Valley Redoubt", "hold": "Reach", "holder": "forsworn" },
+    { "name": "Gallows Rock", "hold": "", "holder": "silverhand" },
+    { "name": "Driftshade Refuge", "hold": "", "holder": "silverhand" },
+    { "name": "Hall of the Vigilant", "hold": "", "holder": "vigilants" },
+    { "name": "Movarth's Lair", "hold": "Hjaalmarch", "holder": "vampires" },
+    { "name": "Broken Fang Cave", "hold": "Whiterun", "holder": "vampires" },
+    { "name": "Halted Stream Camp", "hold": "Whiterun", "holder": "ravencrag" },
+    { "name": "Silent Moons Camp", "hold": "Whiterun", "holder": "ravencrag" },
+    { "name": "Fort Greymoor", "hold": "Whiterun", "holder": "ravencrag" },
+    { "name": "Embershard Mine", "hold": "Falkreath", "holder": "ravencrag" },
+    { "name": "Lost Knife Hideout", "hold": "Eastmarch", "holder": "bleakwind" },
+    { "name": "Cragslane Cavern", "hold": "Eastmarch", "holder": "bleakwind" },
+    { "name": "Valtheim Towers", "hold": "", "holder": "bleakwind" }
+  ]
+}

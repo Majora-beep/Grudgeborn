@@ -1,0 +1,454 @@
+// World: setup, people, the player's deeds, encounters, the chronicle.
+#include "gb/world.h"
+
+#include "gb/calendar.h"
+#include "gb/history.h"
+#include "gb/names.h"
+#include "rules.h"
+
+#include <algorithm>
+#include <format>
+
+namespace gb {
+
+// ---- names of enums ---------------------------------------------------------------
+
+std::string_view toString(Race r) {
+    static constexpr std::string_view n[]{ "Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian" };
+    return r < Race::Count ? n[static_cast<int>(r)] : "?";
+}
+std::string_view toString(Temper t) {
+    static constexpr std::string_view n[]{ "Hothead", "Proud", "Cold", "Coward", "Greedy", "Loyal", "Drifter" };
+    return t < Temper::Count ? n[static_cast<int>(t)] : "?";
+}
+std::string_view toString(Hate h) {
+    static constexpr std::string_view n[]{ "None", "Resentful", "Vengeful", "Murderous" };
+    return n[static_cast<int>(h)];
+}
+std::string_view toString(Notoriety v) {
+    static constexpr std::string_view n[]{ "Unknown", "Noticed", "Wanted", "Hunted", "Blood Feud" };
+    return n[static_cast<int>(v)];
+}
+std::string_view toString(Tier t) {
+    switch (t) {
+    case Tier::Leader: return "Leader";
+    case Tier::Captain: return "Captain";
+    case Tier::Lieutenant: return "Lieutenant";
+    case Tier::Soldier: return "Soldier";
+    default: return "None";
+    }
+}
+std::string_view toString(Offense o) {
+    static constexpr std::string_view n[]{ "Insult", "Brawl", "Assault", "ShotAt", "Robbery", "Theft", "Pickpocket", "Intimidate", "HorseAttacked",
+                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy" };
+    return o < Offense::Count ? n[static_cast<int>(o)] : "?";
+}
+std::string_view toString(EventKind k) {
+    static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
+                                           "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
+                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife" };
+    return n[static_cast<int>(k)];
+}
+std::string_view toString(OutfitKind k) {
+    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert" };
+    return n[static_cast<int>(k)];
+}
+std::string_view toString(Agenda a) {
+    static constexpr std::string_view n[]{ "Hold", "Expand", "Revenge", "Riches", "HuntPlayer", "Purge" };
+    return n[static_cast<int>(a)];
+}
+
+// ---- Person ------------------------------------------------------------------------
+
+std::string Person::fullName() const { return last.empty() ? first : first + " " + last; }
+std::string Person::displayName() const {
+    if (epithet.empty()) return fullName();
+    return epithet.starts_with("the ") ? fullName() + " " + epithet : first + " " + epithet;
+}
+bool Person::kinOf(PersonId other) const {
+    return std::ranges::any_of(bonds, [&](const Bond& b) { return b.other == other && b.kind != BondKind::Friend && b.kind != BondKind::Rival; });
+}
+bool Person::friendOf(PersonId other) const {
+    return std::ranges::any_of(bonds, [&](const Bond& b) { return b.other == other && b.kind == BondKind::Friend; });
+}
+
+Notoriety Outfit::notoriety() const {
+    if (playerHeat < 10) return Notoriety::Unknown;
+    if (playerHeat < 30) return Notoriety::Noticed;
+    if (playerHeat < 55) return Notoriety::Wanted;
+    if (playerHeat < 80) return Notoriety::Hunted;
+    return Notoriety::BloodFeud;
+}
+
+// ---- World -------------------------------------------------------------------------
+
+World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
+    rng_(seed), data_(std::move(data)), settings_(settings) {}
+
+Person* World::person(PersonId id) {
+    auto it = people_.find(id);
+    return it == people_.end() ? nullptr : &it->second;
+}
+const Person* World::person(PersonId id) const {
+    auto it = people_.find(id);
+    return it == people_.end() ? nullptr : &it->second;
+}
+Person* World::personByGameRef(std::uint32_t ref) {
+    if (!ref) return nullptr;
+    for (auto& [id, p] : people_)
+        if (p.gameRef == ref) return &p;
+    return nullptr;
+}
+Outfit* World::outfit(OutfitId id) { return id < outfits_.size() ? &outfits_[id] : nullptr; }
+const Outfit* World::outfit(OutfitId id) const { return id < outfits_.size() ? &outfits_[id] : nullptr; }
+Outfit* World::outfitByKey(std::string_view key) {
+    for (auto& o : outfits_)
+        if (o.key == key) return &o;
+    return nullptr;
+}
+
+Relation& World::relation(OutfitId a, OutfitId b) { return relations_[{ std::min(a, b), std::max(a, b) }]; }
+float World::relationValue(OutfitId a, OutfitId b) const {
+    auto it = relations_.find({ std::min(a, b), std::max(a, b) });
+    return it == relations_.end() ? 0.0f : it->second.value;
+}
+War* World::warBetween(OutfitId a, OutfitId b) {
+    for (auto& w : wars_)
+        if (w.running() && ((w.attacker == a && w.defender == b) || (w.attacker == b && w.defender == a))) return &w;
+    return nullptr;
+}
+
+bool World::untouchable(const Person& p) const {
+    const Outfit* o = outfit(p.outfit);
+    return o && o->leader == p.id && !o->loreLeader.empty() && o->loreLeaderLocked && p.first == o->loreLeader;
+}
+
+std::vector<PersonId> World::roster(OutfitId id) const {
+    std::vector<PersonId> out;
+    for (const auto& [pid, p] : people_)
+        if (p.outfit == id && p.active()) out.push_back(pid);
+    std::ranges::sort(out, [&](PersonId a, PersonId b) {
+        const auto& pa = people_.at(a);
+        const auto& pb = people_.at(b);
+        return pa.tier != pb.tier ? pa.tier < pb.tier : a < b;
+    });
+    return out;
+}
+
+void World::log(EventKind kind, std::string text, std::vector<PersonId> who, OutfitId a, OutfitId b, std::string hold, bool player) {
+    if (historyMode_) {
+        switch (kind) {
+        case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
+        case EventKind::Robbery: case EventKind::Feud: case EventKind::Promotion: case EventKind::Funeral:
+            return;
+        default: break;
+        }
+    }
+    chronicle_.push_back({ now_, kind, std::move(text), std::move(who), a, b, std::move(hold), player });
+    if (static_cast<int>(chronicle_.size()) > settings_.maxChronicle) {
+        chronicle_.erase(chronicle_.begin(), chronicle_.begin() + (static_cast<long long>(chronicle_.size()) - settings_.maxChronicle));
+    }
+    if (onChronicle) onChronicle(chronicle_.back());
+}
+
+Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier, const std::string& hold) {
+    const PersonId id = nextPersonId_++;
+    Person& p = people_[id];
+    p.id = id;
+    p.race = race;
+    p.female = female;
+    p.outfit = outfitId;
+    p.tier = tier;
+    const int year = dateOf(now_).year;
+    const int minAge = tier == Tier::Leader ? 32 : tier == Tier::Captain ? 26 : 18;
+    p.birthYear = year - rng_.range(minAge, minAge + 24);
+
+    const Outfit* o = outfit(outfitId);
+    p.temper = rules::rollTemper(rng_, o ? o->kind : OutfitKind::Gang, tier);
+    p.traits = { rng_.signedUnit() * 0.7f, rng_.signedUnit() * 0.7f, rng_.signedUnit() * 0.7f, rng_.signedUnit() * 0.7f };
+    if (p.temper == Temper::Hothead) p.traits.violence = std::max(p.traits.violence, 0.3f);
+    if (p.temper == Temper::Coward) p.traits.violence = std::min(p.traits.violence, -0.2f);
+    static constexpr std::array<std::pair<Quirk, float>, 8> quirkOdds{ { { QDrunk, 0.18f }, { QGambler, 0.12f }, { QBraggart, 0.12f }, { QTraitor, 0.05f },
+                                                                         { QHonest, 0.1f }, { QSuperstitious, 0.1f }, { QSadist, 0.04f }, { QFamily, 0.15f } } };
+    for (auto [q, odds] : quirkOdds)
+        if (rng_.chance(odds)) p.quirks |= q;
+    p.needs = { rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f };
+
+    const auto n = generateName(rng_, data_, race, female);
+    p.first = n.first;
+    p.last = n.last;
+    p.epithet = n.epithet;
+    writeLifeStory(rng_, data_, p, year);
+    if (!hold.empty()) p.lastSeenHold = hold;
+    else if (o && !o->holds.empty()) p.lastSeenHold = rng_.pick(o->holds);
+    if (p.homeHold.empty()) p.homeHold = p.lastSeenHold;
+    return p;
+}
+
+Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase) {
+    Person& p = createPerson(race, female, outfitId, outfitId == kNoOutfit ? Tier::None : Tier::Soldier, hold);
+    p.gameRef = gameRef;
+    p.gameBase = gameBase;
+    p.metPlayer = true;
+    return p;
+}
+
+// ---- genesis -------------------------------------------------------------------------
+
+namespace {
+Race pickRace(Rng& rng, const Outfit& o) { return o.races.empty() ? Race::Nord : rng.pick(o.races); }
+}  // namespace
+
+void World::genesis(std::int64_t nowHour) {
+    const std::int64_t startOfHistory = nowHour - std::int64_t{ settings_.historyYears } * kDaysPerYear * kHoursPerDay;
+    now_ = startOfHistory;
+
+    // Outfits and their people.
+    outfits_.clear();
+    for (const auto& def : data_.outfits) {
+        Outfit o = def.outfit;
+        o.id = static_cast<OutfitId>(outfits_.size());
+        o.men = def.startMen;
+        o.money = def.startMoney;
+        o.supplies = def.startSupplies;
+        o.menCap = def.startMen * 3 / 2;
+        o.loreLeaderLocked = settings_.lockLoreLeaders;
+        outfits_.push_back(std::move(o));
+    }
+    for (std::size_t i = 0; i < outfits_.size(); ++i) {
+        const auto& def = data_.outfits[i];
+        const OutfitId oid = static_cast<OutfitId>(i);
+        const Outfit& o = outfits_[i];
+        const bool femaleLeader = rng_.chance(0.2f);
+        Person& leader = createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
+        if (!o.loreLeader.empty()) {
+            // The game's own leader: keep his real name, no invented surname or epithet.
+            leader.first = o.loreLeader;
+            leader.last.clear();
+            leader.epithet.clear();
+            leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + "." });
+        }
+        outfits_[i].leader = leader.id;
+        const int captains = std::max(1, def.officers / 3);
+        for (int c = 0; c < def.officers; ++c) createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
+        for (int s = 0; s < def.soldiers; ++s) createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, Tier::Soldier, {});
+
+        // Kin and friends inside the outfit.
+        auto members = roster(oid);
+        for (std::size_t m = 1; m < members.size(); ++m) {
+            Person& a = people_.at(members[m]);
+            if (rng_.chance(0.18f)) {
+                Person& b = people_.at(members[static_cast<std::size_t>(rng_.range(0, static_cast<int>(members.size()) - 1))]);
+                if (b.id == a.id) continue;
+                const bool kin = a.race == b.race && rng_.chance(0.5f);
+                if (kin) {
+                    if (a.race == Race::Nord || a.race == Race::Imperial || a.race == Race::Breton || a.race == Race::Redguard || a.race == Race::Orsimer) a.last = b.last;
+                    a.bonds.push_back({ BondKind::Sibling, b.id });
+                    b.bonds.push_back({ BondKind::Sibling, a.id });
+                } else {
+                    a.bonds.push_back({ BondKind::Friend, b.id });
+                    b.bonds.push_back({ BondKind::Friend, a.id });
+                }
+            }
+        }
+    }
+
+    // Camps.
+    camps_ = data_.camps;
+    for (std::size_t c = 0; c < camps_.size() && c < data_.campHolders.size(); ++c) {
+        if (Outfit* o = outfitByKey(data_.campHolders[c])) camps_[c].holder = o->id;
+    }
+    // Each outfit keeps its treasury and its supplies at one camp each.
+    for (const auto& o : outfits_) {
+        std::vector<std::size_t> own;
+        for (std::size_t c = 0; c < camps_.size(); ++c)
+            if (camps_[c].holder == o.id) own.push_back(c);
+        if (own.empty()) continue;
+        camps_[own[static_cast<std::size_t>(rng_.range(0, static_cast<int>(own.size()) - 1))]].treasury = true;
+        camps_[own[static_cast<std::size_t>(rng_.range(0, static_cast<int>(own.size()) - 1))]].supplies = true;
+    }
+
+    // Relations: data first, then defaults by kind.
+    for (std::size_t a = 0; a < outfits_.size(); ++a)
+        for (std::size_t b = a + 1; b < outfits_.size(); ++b)
+            relation(static_cast<OutfitId>(a), static_cast<OutfitId>(b)).value = rules::defaultRelation(outfits_[a], outfits_[b]);
+    for (const auto& [pair, value] : data_.relations) {
+        Outfit* a = outfitByKey(pair.first);
+        Outfit* b = outfitByKey(pair.second);
+        if (a && b) {
+            Relation& r = relation(a->id, b->id);
+            r.value = value;
+            r.grievance = std::max(0.0f, -value * 0.3f);  // old hatreds come with old wrongs
+        }
+    }
+
+    log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
+
+    // Years of history before the player arrives: one coarse step per day.
+    historyMode_ = true;
+    while (now_ + kHoursPerDay <= nowHour) {
+        now_ += kHoursPerDay;
+        daily();
+        for (int i = 0; i < 3; ++i) lifeEvents();
+    }
+    historyMode_ = false;
+    now_ = nowHour;
+    log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
+}
+
+// ---- time ------------------------------------------------------------------------------
+
+void World::advanceTo(std::int64_t nowHour) {
+    if (nowHour <= now_) return;
+    constexpr std::int64_t kMaxStep = std::int64_t{ 30 } * kHoursPerDay;
+    if (nowHour - now_ > kMaxStep) now_ = nowHour - kMaxStep;  // a very long wait: the world skips ahead
+    while (now_ < nowHour) {
+        ++now_;
+        hourly();
+        if (now_ % kHoursPerDay == 0) daily();
+    }
+}
+
+// ---- the player's deeds -------------------------------------------------------------------
+
+void World::recordOffense(PersonId victim, Offense what, const OffenseContext& ctx) {
+    Person* p = person(victim);
+    if (!p || !p->alive) return;
+    const float base = rules::offenseWeight(what);
+    const bool kindness = base < 0;
+    if (!kindness && !ctx.faceSeen) return;  // masked or unseen: he can't put a face to it
+    p->metPlayer = true;
+    const float before = p->grudge;
+    p->grudge = std::clamp(p->grudge + base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what), 0.0f, 200.0f);
+    if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
+    p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
+
+    if (Outfit* o = outfit(p->outfit); o && !kindness) o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f);
+    if (ctx.witnessed && !kindness) {
+        for (const auto& b : p->bonds)
+            if (Person* q = person(b.other); q && q->active() && b.kind != BondKind::Rival) q->grudge += base * 0.25f;
+    }
+    if (std::abs(p->grudge - before) > 0.01f) updateHate(*p);
+}
+
+void World::updateHate(Person& p) {
+    const float brk = rules::breakingPoint(p.temper);
+    const Hate oldHate = p.hate;
+    const bool wasNemesis = p.nemesis;
+    if (!p.nemesis && p.grudge >= brk) {
+        p.nemesis = true;
+        p.goal = { GoalKind::Revenge, kNoPerson };
+        log(EventKind::Nemesis, std::format("{} will not forget what you did. {} is now your nemesis.", p.displayName(), p.female ? "She" : "He"), { p.id },
+            p.outfit, kNoOutfit, p.lastSeenHold, true);
+    }
+    if (p.nemesis) {
+        p.hate = p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous;
+        if (p.grudge < brk * 0.35f) {  // he let it go
+            p.nemesis = false;
+            p.hate = Hate::None;
+            if (p.goal.kind == GoalKind::Revenge) p.goal = {};
+            log(EventKind::Forgiven, std::format("{} has let go of his grudge against you.", p.displayName()), { p.id }, p.outfit, kNoOutfit, {}, true);
+        }
+    } else {
+        p.hate = Hate::None;
+    }
+    if (wasNemesis && p.nemesis && p.hate > oldHate) {
+        log(EventKind::Grudge, std::format("{}'s hatred deepens: {}.", p.displayName(), toString(p.hate)), { p.id }, p.outfit, kNoOutfit, {}, true);
+    }
+}
+
+void World::recordDowned(PersonId victim, bool spine) {
+    Person* p = person(victim);
+    if (!p || !p->alive) return;
+    ++p->scars;
+    p->grudge += 20 * settings_.grudgeScale;
+    if (spine && rng_.chance(0.6f)) {
+        p->crippled = true;
+        log(EventKind::PlayerDeed, std::format("{} lived, but will never walk right again.", p->displayName()), { p->id }, p->outfit, kNoOutfit, {}, true);
+    } else {
+        log(EventKind::PlayerDeed, std::format("{} survived you, scarred and angrier.", p->displayName()), { p->id }, p->outfit, kNoOutfit, {}, true);
+    }
+    updateHate(*p);
+}
+
+void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold) {
+    Person* p = person(victim);
+    if (!p || !p->alive) return;
+    if (!byPlayer && untouchable(*p)) return;  // the world never kills a locked lore leader off-screen
+    p->alive = false;
+    p->deathHour = now_;
+    log(byPlayer ? EventKind::Killed : EventKind::Death,
+        byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
+                 : std::format("{} is dead.", p->displayName()),
+        { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
+    if (Outfit* o = outfit(p->outfit); o && byPlayer) {
+        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier));
+        if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
+    }
+    kinHearOfDeath(*p, byPlayer);
+}
+
+// ---- encounters ----------------------------------------------------------------------------
+
+std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, float dtHours) {
+    if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
+    float worst = 0;
+    for (const auto& o : outfits_)
+        if (!o.provokedOnly || o.playerHeat >= 30) worst = std::max(worst, o.playerHeat);
+    int nemeses = 0;
+    for (const auto& [id, p] : people_)
+        if (p.nemesis && p.active() && !p.crippled) ++nemeses;
+    if (nemeses == 0 && worst < 30) return std::nullopt;
+
+    const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;
+    tension_ += rate * dtHours;
+    if (tension_ < 1.0f) return std::nullopt;
+    tension_ = rng_.range(-0.3f, 0.1f);
+
+    // Who comes: a nemesis (weighted by hate) or an outfit that hunts the player.
+    std::vector<PersonId> candidates;
+    std::vector<float> weights;
+    for (const auto& [id, p] : people_) {
+        if (!p.nemesis || !p.active() || p.crippled) continue;
+        candidates.push_back(id);
+        weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
+    }
+    EncounterRequest req{};
+    if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {
+        req.lead = candidates[rng_.weighted(weights)];
+        const Person& lead = people_.at(req.lead);
+        req.outfit = lead.outfit;
+        req.reason = std::format("{} ({}) comes for you", lead.displayName(), toString(lead.hate));
+        if (ctx.inTown) req.kind = EncounterKind::TownGrudge;
+        else if (lead.temper == Temper::Coward) req.kind = EncounterKind::BountyHunters;
+        else if (ctx.speed > 300) req.kind = EncounterKind::Tailing;
+        else {
+            static constexpr EncounterKind road[]{ EncounterKind::RoadAmbush, EncounterKind::CampByRoad, EncounterKind::Sniper };
+            req.kind = road[rng_.range(0, 2)];
+        }
+    } else {
+        // The most notorious grudge-holding outfit sends a crew.
+        const Outfit* hunter = nullptr;
+        for (const auto& o : outfits_)
+            if (o.alive && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
+        if (!hunter || hunter->playerHeat < 30) return std::nullopt;
+        req.outfit = hunter->id;
+        req.kind = ctx.inTown ? EncounterKind::TownGrudge : EncounterKind::Warband;
+        req.reason = std::format("{} send men after you ({})", hunter->name, toString(hunter->notoriety()));
+        auto r = roster(hunter->id);
+        for (PersonId id : r)
+            if (people_.at(id).tier == Tier::Lieutenant) { req.lead = id; break; }
+    }
+    // Crew: men of the same outfit, more the higher the notoriety.
+    if (req.outfit != kNoOutfit) {
+        const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
+        for (PersonId id : roster(req.outfit)) {
+            if (static_cast<int>(req.crew.size()) >= crewSize) break;
+            if (id != req.lead && people_.at(id).tier == Tier::Soldier) req.crew.push_back(id);
+        }
+    }
+    if (req.lead) ++people_.at(req.lead).encounters;
+    return req;
+}
+
+}  // namespace gb

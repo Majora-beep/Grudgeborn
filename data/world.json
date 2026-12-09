@@ -1,0 +1,17 @@
+{
+  // Holds and towns of Skyrim. Hold names match what the plugin reports for the player's location.
+  "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Winterhold", "Eastmarch", "Rift", "Falkreath", "Whiterun", "Reach" ],
+  "towns": {
+    "Haafingar": [ "Solitude", "Dragon Bridge" ],
+    "Hjaalmarch": [ "Morthal", "Stonehills" ],
+    "Pale": [ "Dawnstar" ],
+    "Winterhold": [ "Winterhold" ],
+    "Eastmarch": [ "Windhelm", "Kynesgrove", "Darkwater Crossing" ],
+    "Rift": [ "Riften", "Ivarstead", "Shor's Stone" ],
+    "Falkreath": [ "Falkreath", "Helgen" ],
+    "Whiterun": [ "Whiterun", "Riverwood", "Rorikstead" ],
+    "Reach": [ "Markarth", "Karthwasten", "Old Hroldan", "Soljund's Sinkhole" ]
+  },
+  "divines": [ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Zenithar", "Talos" ],
+  "princes": [ "Azura", "Boethiah", "Clavicus Vile", "Hircine", "Malacath", "Mehrunes Dagon", "Molag Bal", "Namira", "Sanguine", "Vaermina" ]
+}

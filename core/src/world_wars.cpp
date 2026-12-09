@@ -1,0 +1,195 @@
+// World: relations, flashpoints and wars between outfits. Nothing is scripted:
+// wars come out of shared ground, bitterness and a leader's temper.
+#include "gb/calendar.h"
+#include "gb/world.h"
+#include "rules.h"
+
+#include <algorithm>
+#include <format>
+
+namespace gb {
+
+bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const {
+    std::vector<std::string> shared;
+    for (const auto& h : a.holds)
+        if (std::ranges::find(b.holds, h) != b.holds.end()) shared.push_back(h);
+    if (shared.empty()) return false;
+    if (hold) *hold = shared[static_cast<std::size_t>(const_cast<Rng&>(rng_).range(0, static_cast<int>(shared.size()) - 1))];
+    return true;
+}
+
+void World::relationsDrift() {
+    for (auto& [pair, r] : relations_) {
+        r.grievance *= 0.99f;
+        // Without fresh wrongs, relations creep back toward neutral; grievance holds them down.
+        const float target = -r.grievance;
+        r.value += (target - r.value) * 0.004f;
+        r.value = std::clamp(r.value, -100.0f, 100.0f);
+    }
+}
+
+void World::flashpoints() {
+    for (std::size_t i = 0; i < outfits_.size(); ++i) {
+        for (std::size_t j = i + 1; j < outfits_.size(); ++j) {
+            Outfit& a = outfits_[i];
+            Outfit& b = outfits_[j];
+            if (!a.alive || !b.alive) continue;
+            std::string hold;
+            if (!sharesGround(a, b, &hold)) continue;
+            Relation& r = relation(a.id, b.id);
+            if (r.value > -20 || r.truceUntil > now_) continue;
+            if (!rng_.chance(0.015f * (-r.value / 100.0f))) continue;
+
+            static const std::vector<std::string> sparks{ "a killing in a tavern", "a stolen herd", "an insult to {}'s leader", "a robbed caravan",
+                                                          "a body left on the road" };
+            std::string spark = rng_.pick(sparks);
+            if (spark.find("{}") != std::string::npos) spark = std::vformat(spark, std::make_format_args(b.name));
+            r.value -= rng_.range(4.0f, 12.0f);
+            r.grievance += 5;
+            log(EventKind::Flashpoint, std::format("Blood between {} and {} in {}: {}.", a.name, b.name, hold, spark), {}, a.id, b.id, hold);
+
+            // Story-locked pairs (the Legion and the Stormcloaks) fight only in the game's own quests.
+            if (a.storyLocked && b.storyLocked) continue;
+            if (warBetween(a.id, b.id) || r.value > -55 || r.grievance < 15) continue;
+
+            // The hungrier leader attacks. Hotheads and proud men start wars; cowards rarely.
+            auto hunger = [&](const Outfit& o) {
+                float h = 1.0f;
+                if (o.agenda == Agenda::Expand || o.agenda == Agenda::Revenge) h += 1.0f;
+                if (const Person* l = person(o.leader)) {
+                    if (l->temper == Temper::Hothead || l->temper == Temper::Proud) h *= 2.0f;
+                    if (l->temper == Temper::Coward) h *= 0.3f;
+                }
+                if (o.supplies < 25) h = 0;  // can't start a war without supplies
+                return h;
+            };
+            const float ha = hunger(a), hb = hunger(b);
+            if (ha + hb <= 0) continue;
+            if (!rng_.chance(0.35f * std::max(ha, hb) / 2.0f)) continue;
+            if (ha >= hb) startWar(a.id, b.id, hold);
+            else startWar(b.id, a.id, hold);
+        }
+    }
+}
+
+void World::startWar(OutfitId attacker, OutfitId defender, const std::string& hold) {
+    War w;
+    w.id = nextWarId_++;
+    w.attacker = attacker;
+    w.defender = defender;
+    w.hold = hold;
+    w.started = now_;
+    w.heat = rng_.range(40.0f, 70.0f);
+    const Relation& r = relation(attacker, defender);
+    w.goal = r.grievance > 40 ? WarGoal::Avenge : outfits_[attacker].agenda == Agenda::Expand ? WarGoal::WinGround : WarGoal::TakeCamp;
+    wars_.push_back(w);
+    static constexpr std::string_view goals[]{ "to take a camp", "to drive them out", "to win ground", "for vengeance", "to wipe them out" };
+    log(EventKind::WarDeclared,
+        std::format("{} went to war with {} over {} ({}).", outfits_[attacker].name, outfits_[defender].name, hold, goals[static_cast<int>(w.goal)]), {},
+        attacker, defender, hold);
+}
+
+void World::endWar(War& w, std::string outcome) {
+    w.ended = now_;
+    w.outcome = outcome;
+    Relation& r = relation(w.attacker, w.defender);
+    r.truceUntil = now_ + std::int64_t{ rng_.range(3, 6) } * kHoursPerDay;
+    log(EventKind::Peace, std::format("The war between {} and {} is over: {}.", outfits_[w.attacker].name, outfits_[w.defender].name, outcome), {},
+        w.attacker, w.defender, w.hold);
+}
+
+void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* named) {
+    Outfit& o = outfits_[oid];
+    for (int k = 0; k < count; ++k) {
+        if (rng_.chance(0.22f)) {
+            // A named man falls (never a locked lore leader).
+            auto r = roster(oid);
+            std::erase_if(r, [&](PersonId id) { return id == o.leader && !o.loreLeader.empty() && o.loreLeaderLocked; });
+            if (!r.empty()) {
+                const PersonId victim = r[static_cast<std::size_t>(rng_.range(0, static_cast<int>(r.size()) - 1))];
+                if (named) named->push_back(victim);
+                recordDeath(victim, false, w ? w->hold : std::string{});
+                if (o.leader == victim) o.leader = kNoPerson;
+                continue;
+            }
+        }
+        o.men = std::max(0, o.men - 1);
+    }
+    if (w) (oid == w->attacker ? w->deadAttacker : w->deadDefender) += count;
+}
+
+void World::battle(War& w) {
+    Outfit& a = outfits_[w.attacker];
+    Outfit& d = outfits_[w.defender];
+    auto strength = [&](const Outfit& o) {
+        const float supply = 0.5f + o.supplies / 100.0f;
+        return (o.men + static_cast<float>(roster(o.id).size()) * 2.5f) * supply * rng_.range(0.7f, 1.3f);
+    };
+    const float sa = strength(a), sd = strength(d) * 1.15f;  // defenders hold ground
+    const bool attackerWins = sa > sd;
+    const int lossesWinner = rng_.range(1, 4), lossesLoser = rng_.range(3, 8);
+    std::vector<PersonId> fallen;
+    killMembers(attackerWins ? d.id : a.id, lossesLoser, &w, &fallen);
+    killMembers(attackerWins ? a.id : d.id, lossesWinner, &w, &fallen);
+    ++w.battles;
+    w.heat = std::min(100.0f, w.heat + 8.0f + static_cast<float>(fallen.size()) * 4.0f);
+    a.supplies = std::max(0, a.supplies - 4);
+    d.supplies = std::max(0, d.supplies - 3);
+
+    std::string names;
+    for (std::size_t i = 0; i < fallen.size() && i < 3; ++i) {
+        if (const Person* p = person(fallen[i])) names += (names.empty() ? "" : ", ") + p->displayName();
+    }
+    log(EventKind::Battle,
+        std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
+                    names.empty() ? "" : std::format(" ({} among the dead)", names)),
+        fallen, a.id, d.id, w.hold);
+
+    // Take a camp in the contested hold.
+    if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {
+        for (auto& c : camps_) {
+            if (c.holder == d.id && c.hold == w.hold) {
+                c.holder = a.id;
+                c.treasury = c.supplies = false;
+                log(EventKind::CampTaken, std::format("{} took {} from {}.", a.name, c.name, d.name), {}, a.id, d.id, c.hold);
+                if (w.goal == WarGoal::TakeCamp) endWar(w, std::format("{} took {}", a.name, c.name));
+                break;
+            }
+        }
+    }
+}
+
+void World::warStep(War& w) {
+    Outfit& a = outfits_[w.attacker];
+    Outfit& d = outfits_[w.defender];
+    if (!a.alive || !d.alive) {
+        endWar(w, a.alive ? std::format("{} broke", d.name) : std::format("{} broke", a.name));
+        return;
+    }
+    w.heat = std::max(0.0f, w.heat - 2.5f);  // days of war wear it down
+    if (rng_.chance(w.heat / 100.0f * 0.6f)) battle(w);
+    if (!w.running()) return;
+
+    if (a.men + static_cast<int>(roster(a.id).size()) < 6) { endWar(w, std::format("{} broke", a.name)); return; }
+    if (d.men + static_cast<int>(roster(d.id).size()) < 6) { endWar(w, std::format("{} broke", d.name)); return; }
+    if (w.heat < 4) { endWar(w, "it burned out"); return; }
+
+    const std::int64_t days = (now_ - w.started) / kHoursPerDay;
+    if (days > 7 && w.heat < 35) {
+        // Cowards sue for peace first.
+        auto peaceOdds = [&](const Outfit& o) {
+            const Person* l = person(o.leader);
+            float p = 0.05f;
+            if (l && l->temper == Temper::Coward) p *= 4;
+            if (l && (l->temper == Temper::Hothead || l->temper == Temper::Proud)) p *= 0.4f;
+            return p;
+        };
+        if (rng_.chance(peaceOdds(a) + peaceOdds(d))) {
+            relation(a.id, d.id).value += 15;
+            log(EventKind::Truce, std::format("{} and {} agreed a truce.", a.name, d.name), {}, a.id, d.id, w.hold);
+            endWar(w, "a truce");
+        }
+    }
+}
+
+}  // namespace gb

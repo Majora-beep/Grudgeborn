@@ -1,0 +1,73 @@
+{
+  // Name pools per race. Nords also get patronymics (-Son / -Dottir) built from the male list;
+  // Orsimer surnames get gro- / gra-. Argonians often get deed-names generated in code.
+  "Nord": {
+    "male": [ "Bjolfr", "Hrolmir", "Thorvald", "Ulfgar", "Sigvar", "Gunnulf", "Ingjald", "Vigmund", "Halvar", "Ragnulf", "Stenvar", "Falkir",
+              "Brandr", "Haldir", "Skjorvald", "Eyvind", "Arnbjorn", "Gerdolf", "Torsten", "Orvald", "Hjalmund", "Kjeld", "Svanulf", "Asgeir",
+              "Bolund", "Grimvar", "Leifr", "Njal", "Rorlund", "Yngvar", "Hakon", "Vulfgar", "Jorund", "Ottar", "Dagny", "Rolf" ],
+    "female": [ "Hildra", "Sigrun", "Astrid", "Gunnhild", "Ingrith", "Freydis", "Ragnhild", "Svana", "Thyra", "Eydis", "Brunhild", "Helga",
+                "Jorunn", "Valdis", "Asta", "Gerd", "Solveig", "Torunn", "Ylva", "Runa", "Haldora", "Kjersti", "Liv", "Ingunn" ],
+    "surnames": [ "Frost-Mane", "Iron-Hand", "Stone-Fist", "Snow-Shod", "Grey-Beard", "Cold-Blood", "Wolf-Born", "Bear-Hide", "Ice-Veins",
+                  "Storm-Shield", "Ash-Brow", "Hollow-Eye", "Black-Thorn", "Raven-Hair", "Tusk-Breaker", "Mead-Belly" ],
+    "epithets": [ "the Bold", "the Unbroken", "the Red", "the Grim", "Half-Ear", "the Loud", "One-Eye", "the Wolf", "the Drunk", "Bonebreaker" ]
+  },
+  "Imperial": {
+    "male": [ "Marcus", "Gaius", "Lucan", "Septimus", "Titus", "Quintus", "Decimus", "Cassius", "Aurelius", "Varro", "Hadrian", "Flavius",
+              "Tertius", "Silvanus", "Corvus", "Livius", "Severus", "Vitellus", "Orrin", "Cicero" ],
+    "female": [ "Livia", "Aurelia", "Cassia", "Valeria", "Octavia", "Flavia", "Marcella", "Severa", "Junia", "Claudia", "Tullia", "Lucia" ],
+    "surnames": [ "Varus", "Antonius", "Calvus", "Dentatus", "Ennius", "Galerius", "Hortensius", "Lepidus", "Maecilius", "Novius", "Pullus",
+                  "Rufinus", "Sabinus", "Valerius", "Ventidius", "Cosades" ],
+    "epithets": [ "the Elder", "the Younger", "the Merchant", "the Lame" ]
+  },
+  "Breton": {
+    "male": [ "Alain", "Bernard", "Corin", "Davide", "Emile", "Gaston", "Henri", "Jules", "Lucien", "Mathieu", "Odilon", "Remy", "Theodric",
+              "Vaillant", "Arnaud", "Brennus", "Madoc", "Cathal", "Duach", "Eithne" ],
+    "female": [ "Adeline", "Brigitte", "Celeste", "Delphine", "Elise", "Genevieve", "Isolde", "Margot", "Noemie", "Rosalie", "Sabine", "Muiri",
+                "Nepos", "Brina", "Aela" ],
+    "surnames": [ "Aurmont", "Belmont", "Corvelle", "Dufresne", "Gautier", "Jardine", "Lavigne", "Marchand", "Ravenwood", "Sauveterre",
+                  "Vivienne", "Wayrest", "Dragonstar", "Cormier" ],
+    "epithets": [ "the Hag-Touched", "the Red Eagle's Child", "Briarheart", "the Witch" ]
+  },
+  "Redguard": {
+    "male": [ "Amir", "Baakir", "Dajan", "Faraj", "Hadi", "Ihsan", "Jamal", "Kasim", "Malik", "Nazir", "Rashad", "Saadi", "Tahir", "Yusuf", "Zayn" ],
+    "female": [ "Amira", "Basra", "Dalila", "Farah", "Halima", "Iman", "Jamila", "Kalima", "Leyla", "Nadira", "Rania", "Samira", "Zahra" ],
+    "surnames": [ "al-Sentinel", "of Rihad", "of Taneth", "at-Sahr", "of Hegathe", "of Stros M'Kai", "al-Bergama" ],
+    "epithets": [ "the Sword-Singer", "the Crown", "the Forebear", "the Sand-Walker" ]
+  },
+  "Dunmer": {
+    "male": [ "Athis", "Brelyn", "Dravin", "Faral", "Garyn", "Ilmeni", "Llevule", "Malyn", "Nelos", "Rilos", "Sadri", "Tolvis", "Vanus", "Dreveth" ],
+    "female": [ "Aduri", "Brelasa", "Dalvilu", "Erisa", "Galdrasi", "Indara", "Llirala", "Mavis", "Neria", "Ravila", "Sarethi", "Tirasa" ],
+    "surnames": [ "Andaren", "Berano", "Dren", "Indoril", "Llethan", "Moryn", "Neloren", "Othrelas", "Rethan", "Sarys", "Telvanni", "Uvayn", "Verano" ],
+    "epithets": [ "Ash-Born", "the Outlander", "the Exile" ]
+  },
+  "Altmer": {
+    "male": [ "Aicantar", "Calindil", "Elendil", "Faendir", "Harrandil", "Lorcalin", "Mathragor", "Nerien", "Ondolemar", "Taarie", "Ancano", "Varaldo" ],
+    "female": [ "Aranya", "Calanya", "Elenwyr", "Faralda", "Indawen", "Lirenwe", "Nirya", "Sinmir", "Taarielle", "Vanyare" ],
+    "surnames": [ "of Alinor", "of Lillandril", "of Skywatch", "of Cloudrest", "of Firsthold" ],
+    "epithets": [ "the Justiciar", "the Unsmiling" ]
+  },
+  "Bosmer": {
+    "male": [ "Anoriath", "Elrindir", "Faendal", "Glarthir", "Niruin", "Teldryn", "Lorthil", "Brenuin", "Eldawyn", "Gwilin" ],
+    "female": [ "Anuriel", "Brithwen", "Ellawyn", "Gwendis", "Mirwen", "Niriel", "Taarwen", "Uriel" ],
+    "surnames": [ "of Falinesti", "of Elden Root", "of Haven", "of Greenheart" ],
+    "epithets": [ "the Quick", "Green-Pact" ]
+  },
+  "Orsimer": {
+    "male": [ "Burzog", "Gashnak", "Mogrul", "Urzog", "Dulag", "Ghorbash", "Larak", "Shagrol", "Yamarz", "Borkul", "Grushnag", "Murbol" ],
+    "female": [ "Atub", "Bolar", "Dushna", "Gharol", "Murzush", "Sharamph", "Ugak", "Yatul", "Lash", "Mauhulakh" ],
+    "surnames": [ "Bagol", "Durga", "Gash", "Kharag", "Lob", "Mashul", "Ogdub", "Shatur", "Ugdul", "Yarzol", "Burbog", "Largakh" ],
+    "epithets": [ "the Tusked", "Malacath's Blade", "the Exile" ]
+  },
+  "Khajiit": {
+    "male": [ "J'zargo", "Ri'saad", "Ma'dran", "Do'mar", "Kharjo", "Ahkari", "Zaynabi", "Ra'jirr", "Dro'marash", "Ma'jhad", "Kesh", "J'datharr" ],
+    "female": [ "Atahbah", "Ri'shara", "Ma'isha", "Shavari", "Zaynabi", "Kiseran", "Ahdahni", "Ra'ssa", "Khayla", "Ja'shira" ],
+    "surnames": [],
+    "epithets": [ "the Clean", "the Sugar-Tooth", "Moon-Blessed", "the Caravan-Cat" ]
+  },
+  "Argonian": {
+    "male": [ "Teeba-Ei", "Neetrenaza", "Scouts-Many-Marshes", "Derkeethus", "Talen-Jei", "Veezara", "Okaw-Jeeh", "Meerith", "Vushta" ],
+    "female": [ "Shahvee", "Deeja", "Wujeeta", "Keerava", "Neeshi", "Ulaw-Ei", "Saheeta", "Xeeta" ],
+    "surnames": [],
+    "epithets": [ "the Shadowscale", "Hist-Touched", "Marsh-Born" ]
+  }
+}

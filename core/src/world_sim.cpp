@@ -1,0 +1,280 @@
+// World: the hourly and daily life of everyone, whether the player watches or not.
+#include "gb/calendar.h"
+#include "gb/world.h"
+#include "rules.h"
+
+#include <algorithm>
+#include <format>
+
+namespace gb {
+
+void World::hourly() {
+    // A few life events a day across the whole world, more at night (taverns, card games).
+    const int hour = dateOf(now_).hour;
+    const float odds = (hour >= 19 || hour < 2) ? 0.35f : 0.12f;
+    if (rng_.chance(odds)) lifeEvents();
+}
+
+void World::daily() {
+    for (auto& [id, p] : people_)
+        if (p.active()) needsAndStress(p);
+    grudgeDecay();
+
+    for (auto& o : outfits_) {
+        if (!o.alive) continue;
+        // Economy: raids and tithes bring coin, coin hires men, men eat supplies.
+        const int named = static_cast<int>(roster(o.id).size());
+        o.money += std::max(0, o.men) * 2 + rules::dailyStipend(o.kind) + rng_.range(0, 15);  // raids, tithes, pay chests
+        o.money = std::max(0, o.money - o.men - named * 2);                                   // wages
+        if (o.money > 2500) o.money -= (o.money - 2500) / 50;                                 // the rest goes on drink and bribes
+        o.supplies = std::clamp(o.supplies + rng_.range(-2, 1), 0, 100);                              // eaten and spent
+        if (o.supplies < 60 && o.money >= 40) {
+            o.money -= 40;
+            o.supplies = std::min(100, o.supplies + 5);
+        }
+        if (o.money > 150 && o.men < o.menCap && rng_.chance(0.25f)) {
+            o.money -= 150;
+            o.men += 1;
+        }
+        o.playerHeat *= 0.985f;  // notoriety fades
+        if (now_ - o.lastShakeup >= std::int64_t{ rules::kShakeupDays } * kHoursPerDay) shakeup(o);
+        // Wiped out?
+        if (o.men <= 0 && roster(o.id).empty()) {
+            o.alive = false;
+            log(EventKind::Peace, std::format("{} are no more.", o.name), {}, o.id);
+        }
+    }
+
+    for (auto& c : camps_)
+        if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
+
+    relationsDrift();
+    flashpoints();
+    for (auto& w : wars_)
+        if (w.running()) warStep(w);
+}
+
+void World::needsAndStress(Person& p) {
+    auto rise = [&](float& need, float amount) { need = std::min(1.0f, need + amount); };
+    rise(p.needs.drink, p.hasQuirk(QDrunk) ? 0.12f : 0.03f);
+    rise(p.needs.company, p.traits.warmth > 0 ? 0.06f : 0.02f);
+    rise(p.needs.worship, p.traits.piety > 0.3f ? 0.05f : 0.0f);
+    rise(p.needs.coin, p.temper == Temper::Greedy ? 0.08f : 0.03f);
+    rise(p.needs.violence, p.hasQuirk(QSadist) || p.temper == Temper::Hothead ? 0.07f : 0.01f);
+
+    // Off-screen, needs get met by chance; unmet needs become stress.
+    float unmet = 0;
+    for (float* n : { &p.needs.drink, &p.needs.company, &p.needs.worship, &p.needs.coin, &p.needs.violence }) {
+        if (*n > 0.6f && rng_.chance(0.5f)) *n = rng_.unit() * 0.2f;
+        unmet += std::max(0.0f, *n - 0.7f);
+    }
+    p.stress = std::clamp(p.stress + unmet * 0.05f - 0.01f, 0.0f, 1.0f);
+
+    for (auto& m : p.memories) m.weight *= m.weight > 1.0f ? 0.999f : 0.98f;
+    std::erase_if(p.memories, [](const Memory& m) { return m.weight < 0.05f; });
+}
+
+void World::lifeEvents() {
+    if (people_.empty()) return;
+    // Pick a random active person (bounded tries; the map is unordered).
+    Person* p = nullptr;
+    for (int tries = 0; tries < 8 && !p; ++tries) {
+        auto it = people_.begin();
+        std::advance(it, rng_.range(0, static_cast<int>(people_.size()) - 1));
+        if (it->second.active()) p = &it->second;
+    }
+    if (!p) return;
+    if (untouchable(*p)) return;  // lore leaders live their lives in the game's quests
+    const std::string where = p->lastSeenHold;
+    const std::string town = [&] {
+        auto it = data_.holdTowns.find(where);
+        return it != data_.holdTowns.end() && !it->second.empty() ? rng_.pick(it->second) : where;
+    }();
+
+    const float roll = rng_.unit();
+    if (p->stress > 0.85f && rng_.chance(0.4f)) {
+        if (p->temper == Temper::Coward || p->temper == Temper::Drifter || p->goal.kind == GoalKind::GetOut) {
+            p->quit = true;
+            p->stress = 0.2f;
+            log(EventKind::QuitLife, std::format("{} has had enough and left the life for good.", p->displayName()), { p->id }, p->outfit, kNoOutfit, where);
+            if (Outfit* o = outfit(p->outfit); o && o->leader == p->id) o->leader = kNoPerson;
+        } else {
+            p->stress = 0.4f;
+            log(EventKind::Feud, std::format("{} snapped in camp and beat a man half to death.", p->displayName()), { p->id }, p->outfit, kNoOutfit, where);
+        }
+        return;
+    }
+    if (roll < 0.25f && (p->hasQuirk(QDrunk) || p->needs.drink > 0.5f)) {
+        p->needs.drink = 0;
+        if (rng_.chance(0.3f)) {
+            log(EventKind::Drunk, std::format("{} drank {} dry and started a brawl.", p->displayName(), town.empty() ? "a tavern" : "a tavern in " + town),
+                { p->id }, p->outfit, kNoOutfit, where);
+        }
+        return;
+    }
+    if (roll < 0.40f && (p->hasQuirk(QGambler) || p->temper == Temper::Hothead)) {
+        // A card game goes bad: a rivalry, sometimes a duel.
+        for (int tries = 0; tries < 6; ++tries) {
+            auto it = people_.begin();
+            std::advance(it, rng_.range(0, static_cast<int>(people_.size()) - 1));
+            Person& q = it->second;
+            if (q.id == p->id || !q.active() || untouchable(q) || q.lastSeenHold != p->lastSeenHold) continue;
+            p->bonds.push_back({ BondKind::Rival, q.id });
+            q.bonds.push_back({ BondKind::Rival, p->id });
+            if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {
+                Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f) ? q : *p;
+                Person& winner = &loser == p ? q : *p;
+                log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
+                                                 loser.displayName()),
+                    { winner.id, loser.id }, winner.outfit, loser.outfit, where);
+                recordDeath(loser.id, false, where);
+            } else {
+                log(EventKind::Feud, std::format("{} and {} fell out over a game of cards.", p->displayName(), q.displayName()), { p->id, q.id }, p->outfit,
+                    q.outfit, where);
+            }
+            if (p->outfit != kNoOutfit && q.outfit != kNoOutfit && p->outfit != q.outfit) {
+                Relation& r = relation(p->outfit, q.outfit);
+                r.value -= 3;
+                r.grievance += 2;
+            }
+            break;
+        }
+        return;
+    }
+    if (roll < 0.52f && p->outfit != kNoOutfit && outfits_[p->outfit].kind == OutfitKind::Gang) {
+        Outfit& o = outfits_[p->outfit];
+        const int take = rng_.range(30, 250);
+        o.money += take;
+        log(EventKind::Robbery, std::format("{} of {} robbed a carriage on the road{} and got away with {} septims.", p->displayName(), o.name,
+                                            town.empty() ? "" : " outside " + town, take),
+            { p->id }, o.id, kNoOutfit, where);
+        if (rng_.chance(0.15f)) {
+            p->jailed = true;
+            log(EventKind::Jailed, std::format("{} was caught by the guard and thrown in the cells.", p->displayName()), { p->id }, o.id, kNoOutfit, where);
+        }
+        return;
+    }
+    if (roll < 0.58f && !p->hasQuirk(QFamily) && p->age(dateOf(now_).year) > 20 && rng_.chance(0.3f)) {
+        p->quirks |= QFamily;
+        log(EventKind::Marriage, std::format("{} was married at the Temple of Mara{}.", p->displayName(), town.empty() ? "" : " in " + town), { p->id },
+            p->outfit, kNoOutfit, where);
+        return;
+    }
+    if (roll < 0.62f && rng_.chance(0.3f)) {
+        static const std::vector<std::string> ills{ "rockjoint", "brain rot", "the Witbane", "Ataxia", "a fever from a skeever bite" };
+        const std::string ill = rng_.pick(ills);
+        if (rng_.chance(0.03f)) {
+            log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
+            recordDeath(p->id, false, where);
+        } else if (p->tier <= Tier::Lieutenant) {
+            log(EventKind::Sick, std::format("{} caught {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
+        }
+        return;
+    }
+    // Otherwise: release one jailed man now and then.
+    for (auto& [id, q] : people_) {
+        if (q.jailed && q.alive && rng_.chance(0.02f)) {
+            q.jailed = false;
+            log(EventKind::Jailed, std::format("{} walked out of the cells.", q.displayName()), { q.id }, q.outfit, kNoOutfit, q.lastSeenHold);
+            break;
+        }
+    }
+}
+
+void World::shakeup(Outfit& o) {
+    o.lastShakeup = now_;
+    // An empty leader seat is filled first (1-4 days after a death, by shake-up cadence).
+    const Person* leader = person(o.leader);
+    if (!leader || !leader->active()) fillSeat(o, Tier::Leader, o.leader);
+
+    auto countTier = [&](Tier t) {
+        int n = 0;
+        for (const auto& [id, p] : people_)
+            if (p.outfit == o.id && p.active() && p.tier == t) ++n;
+        return n;
+    };
+    for (int n = countTier(Tier::Captain); n < rules::kCaptains; ++n) fillSeat(o, Tier::Captain, kNoPerson);
+    for (int n = countTier(Tier::Lieutenant); n < rules::kLieutenants; ++n) fillSeat(o, Tier::Lieutenant, kNoPerson);
+    // Keep a pool of named soldiers for encounters; new recruits come from the men.
+    for (int n = countTier(Tier::Soldier); n < rules::kNamedSoldiersMin && o.men > 0; ++n) {
+        --o.men;
+        const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
+        createPerson(r, rng_.chance(0.2f), o.id, Tier::Soldier, {});
+    }
+}
+
+void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
+    const Tier from = static_cast<Tier>(static_cast<int>(tier) + 1);
+    std::vector<PersonId> pool;
+    std::vector<float> w;
+    for (auto& [id, p] : people_) {
+        if (p.outfit != o.id || !p.active() || p.tier != from || p.crippled) continue;
+        pool.push_back(id);
+        float ambition = 1.0f;
+        if (p.temper == Temper::Proud || p.temper == Temper::Hothead) ambition += 1.5f;
+        if (p.temper == Temper::Coward || p.temper == Temper::Drifter) ambition *= 0.4f;
+        if (p.goal.kind == GoalKind::Rise) ambition += 2.0f;
+        ambition += p.traits.wits;
+        w.push_back(std::max(0.1f, ambition));
+    }
+    Person* chosen = nullptr;
+    if (!pool.empty()) {
+        chosen = &people_.at(pool[rng_.weighted(w)]);
+    } else if (tier != Tier::Soldier) {
+        const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
+        chosen = &createPerson(r, rng_.chance(0.2f), o.id, from, {});
+    }
+    if (!chosen) return;
+    chosen->tier = tier;
+    if (chosen->goal.kind == GoalKind::Rise) chosen->goal = {};
+    if (tier == Tier::Leader) {
+        o.leader = chosen->id;
+        const Person* old = person(replacing);
+        // A new leader may keep his predecessor's aim, or throw it over for his own.
+        if (rng_.chance(0.5f)) {
+            static constexpr Agenda pickable[]{ Agenda::Hold, Agenda::Expand, Agenda::Revenge, Agenda::Riches };
+            o.agenda = pickable[rng_.range(0, 3)];
+            if (chosen->temper == Temper::Greedy) o.agenda = Agenda::Riches;
+            if (chosen->temper == Temper::Hothead && o.playerHeat > 50) o.agenda = Agenda::HuntPlayer;
+        }
+        log(EventKind::NewLeader,
+            std::format("{} now leads {}{}. {}", chosen->displayName(), o.name, old ? std::format(" after {}", old->displayName()) : "",
+                        std::format("Aim: {}.", toString(o.agenda))),
+            { chosen->id }, o.id);
+    } else {
+        log(EventKind::Promotion, std::format("{} was made {} in {}.", chosen->displayName(), toString(tier), o.name), { chosen->id }, o.id);
+    }
+}
+
+void World::grudgeDecay() {
+    for (auto& [id, p] : people_) {
+        if (!p.alive || p.grudge <= 0) continue;
+        const float fade = rules::grudgeFadePerDay(p.temper) * (p.nemesis ? 0.25f : 1.0f);
+        p.grudge = std::max(0.0f, p.grudge - fade);
+        if (p.nemesis) updateHate(p);
+    }
+}
+
+void World::kinHearOfDeath(const Person& dead, bool byPlayer) {
+    for (const auto& b : dead.bonds) {
+        Person* q = person(b.other);
+        if (!q || !q->active()) continue;
+        if (b.kind == BondKind::Rival) continue;
+        const bool kin = b.kind != BondKind::Friend;
+        q->memories.push_back({ now_, std::format("{} died", dead.displayName()), kin ? 2.0f : 1.0f });
+        q->stress = std::min(1.0f, q->stress + (kin ? 0.25f : 0.12f));
+        if (!byPlayer) continue;
+        // Some grieve. Some come for blood.
+        const float vengeful = (q->temper == Temper::Loyal || q->temper == Temper::Hothead || q->temper == Temper::Proud) ? 0.8f : 0.45f;
+        if (rng_.chance(vengeful)) {
+            q->metPlayer = true;
+            q->grudge += rules::offenseWeight(kin ? Offense::KilledKin : Offense::KilledFriend) * settings_.grudgeScale *
+                         rules::temperGrudgeScale(q->temper, kin ? Offense::KilledKin : Offense::KilledFriend);
+            updateHate(*q);
+        } else {
+            log(EventKind::Funeral, std::format("{} grieves for {}.", q->displayName(), dead.displayName()), { q->id, dead.id }, q->outfit);
+        }
+    }
+}
+
+}  // namespace gb
