@@ -265,6 +265,7 @@ public:
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
+            s.vampire = p->blood.vampire;  // turned since the game last placed him
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -453,19 +454,6 @@ public:
         if (world_) world_->freeCaptivesAt(location, false);
     }
 
-    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx, std::vector<SpawnRequest>* actors) override {
-        if (!world_) return std::nullopt;
-        std::vector<PersonId> ids;
-        auto sc = world_->plannedScene(ctx, &ids);
-        if (sc && actors)
-            for (PersonId id : ids)
-                if (const Person* p = world_->person(id); p && p->active()) actors->push_back(request(*p, "planned", sc->hostile));
-        return sc;
-    }
-    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
-        if (world_) world_->plannedEnded(id, r);
-    }
-    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<Evidence>{}; }
     const NightData* nightData() const override { return world_ ? &world_->data().night : nullptr; }
     bool risen(std::uint32_t person) const override { return world_ && world_->isThrall(person); }
     std::vector<TakenView> takenAt(const std::string& location) const override {
@@ -884,8 +872,79 @@ private:
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
         s.gear = world_->loadout(p);
+        s.vampire = p.blood.vampire;
         pending_[s.requestId] = p.id;
         return s;
+    }
+
+    // ---- planned events ----
+    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> who;
+        auto scene = world_->plannedScene(ctx, &who);
+        if (!scene) return std::nullopt;
+        if (scene->hint) {
+            if (!scene->text.empty()) api_.notify(scene->text);
+            return scene;
+        }
+        const bool inside = scene->spot.kind == SpotKind::Home || std::ranges::any_of(scene->steps, [](const std::string& s) { return s == "enter:home"; });
+        const bool invisible = std::ranges::any_of(scene->steps, [](const std::string& s) { return s.starts_with("cast:Invisibility"); });
+        int placed = 0;
+        for (std::size_t i = 0; i < who.size(); ++i) {
+            const Person* p = world_->person(who[i]);
+            if (!p) continue;
+            SpawnRequest s = request(*p, "planned", false);
+            s.planned = scene->id;
+            s.hostile = scene->hostile;
+            s.vampire = world_->isVampire(*p);
+            s.invisible = invisible;
+            // Inside a house he is already in the dark rooms; outdoors he comes in from beyond sight.
+            if (inside) api_.spawnNear(s, 4.0f, 10.0f);
+            else api_.spawnNear(s, i == 0 ? 45.0f : 50.0f, i == 0 ? 75.0f : 85.0f);
+            ++placed;
+        }
+        api_.log(std::format("planned: {} #{} live at {} ({} placed)", scene->kind, scene->id, scene->spot.name, placed));
+        if (!scene->text.empty()) api_.notify(scene->text);
+        return scene;
+    }
+    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
+        if (world_) world_->plannedEnded(id, r);
+    }
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override {
+        if (!world_) return {};
+        auto found = world_->evidenceAt(ctx);
+        for (const auto& ev : found) {
+            if (ev.kind != EvidenceKind::Body) {
+                if (!ev.text.empty()) api_.notify(ev.text);
+                continue;
+            }
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            const Person* p = world_->person(ev.person);
+            s.person = p ? p->id : kNoPerson;
+            s.gameBase = ev.gameBase;  // 0: the plugin lays out a commoner of his race and sex
+            s.race = ev.race;
+            s.female = ev.female;
+            s.displayName = p ? p->displayName() : std::string{};
+            s.corpse = true;
+            s.role = "body";
+            api_.spawnNear(s, 25.0f, 45.0f);
+        }
+        return found;
+    }
+    std::vector<PlannedEvent> plannedEvents() const override { return world_ ? world_->plannedEvents() : std::vector<PlannedEvent>{}; }
+
+    // ---- vampire hunger ----
+    std::vector<VampirePattern> vampirePatterns() const override { return world_ ? world_->vampirePatterns() : std::vector<VampirePattern>{}; }
+    std::optional<std::string> turnedCoven(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive || !p->blood.vampire) return std::nullopt;
+        const Outfit* o = world_->outfit(p->outfit);
+        return o ? o->key : std::string{};
+    }
+    std::optional<BloodView> bloodView(std::uint32_t person) const override {
+        if (!world_ || !world_->person(person)) return std::nullopt;
+        return world_->bloodView(person);
     }
 
     void hook() {

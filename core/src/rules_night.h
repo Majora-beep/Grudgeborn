@@ -11,6 +11,7 @@ constexpr std::int64_t kLiveGrace = 3;      // hours past its window a live even
 constexpr std::int64_t kKeepEnded = 24 * 40;  // finished events are kept this long (rumours, the menu, leads)
 constexpr int kKeepEndedMax = 160;
 constexpr int kEvidenceMax = 120;
+constexpr float kPlanHistoryScale = 0.35f;  // the years before the player: fewer events (the chronicle isn't all crime)
 
 // ---- the watch ----
 constexpr float kGuardDefault = 0.35f;      // a hold nightcrimes.json doesn't name

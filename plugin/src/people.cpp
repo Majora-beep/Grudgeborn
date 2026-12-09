@@ -259,11 +259,14 @@ public:
                 if (req.ally) favors::MakeAlly(existing);
                 else if (req.aid) favors::JoinAid(existing, true);
                 spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
+                vampires::Dress(existing, req);
+                planned::NoteSpawn(req, existing);
                 if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
                 return;
             }
         }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+        if (!base && req.corpse) base = vampires::CorpseBase(req.race, req.female);  // a stranger bled white: a commoner's body
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -308,6 +311,8 @@ public:
             if (!req.blessingText.empty()) RE::SendHUDMessage::ShowHUDMessage(req.blessingText.c_str());
         }
         if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
+        vampires::Dress(actor, req);    // a vampire's look and powers, or a body laid out dead
+        planned::NoteSpawn(req, actor);  // an actor of a planned event: watched by planned.cpp
         nightcrimes::OnSpawned(actor, req);  // a raised thrall shows risen; a planned scene's men are watched
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }

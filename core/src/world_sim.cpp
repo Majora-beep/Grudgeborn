@@ -60,6 +60,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

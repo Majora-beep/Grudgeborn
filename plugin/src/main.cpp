@@ -48,13 +48,23 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Vampires")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
                 else if (key == "PatrolChance") st.patrolChance = std::stof(value);
+                continue;
+            }
+            if (section == "Vampires") {
+                auto& v = st.vampires;
+                if (key == "Enabled") v.enabled = std::stoi(value) != 0;
+                else if (key == "NightHunts") v.nightHunts = std::stoi(value) != 0;
+                else if (key == "HomeIntrusion") v.homeIntrusion = std::stoi(value) != 0;
+                else if (key == "TurningRate") v.turningRate = std::max(0.0f, std::stof(value));
+                else if (key == "HuntRate") v.huntRate = std::max(0.0f, std::stof(value));
+                else if (key == "Followers") v.followers = std::stoi(value) != 0;
                 continue;
             }
             if (key == "DownedMode") st.downedMode = std::stoi(value);
@@ -68,6 +78,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
+    spdlog::info("ini: Vampires {}, NightHunts {}, HomeIntrusion {}, TurningRate {}, HuntRate {}, Followers {}", st.vampires.enabled, st.vampires.nightHunts,
+                 st.vampires.homeIntrusion, st.vampires.turningRate, st.vampires.huntRate, st.vampires.followers);
 }
 
 std::int64_t NowHour() {
@@ -132,6 +144,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            planned::Install();
             ticker::Start();
         }
         break;

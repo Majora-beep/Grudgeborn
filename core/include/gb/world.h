@@ -5,11 +5,13 @@
 #include "gb/letters.h"
 #include "gb/news.h"
 #include "gb/jobs.h"
+#include "gb/join.h"
+#include "gb/vampire.h"
 #include "gb/outfit.h"
+#include "gb/planned.h"
 #include "gb/person.h"
 #include "gb/rng.h"
 #include "gb/nightcrimes.h"
-#include "gb/planned.h"
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
@@ -124,12 +126,14 @@ struct WorldSettings {
     // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
     bool gearEnabled = true;
     float gearPace = 1.0f;
+    VampireRules vampires;              // INI [Vampires]
 };
 
 class World {
 public:
     World(std::uint64_t seed, WorldData data, WorldSettings settings = {});
-    World(const World&) = delete;             // the planned-event handlers hold `this`
+    // Planned-event handlers hold this world's address: a World is never copied or moved.
+    World(const World&) = delete;
     World& operator=(const World&) = delete;
 
     // ---- setup ----
@@ -504,6 +508,39 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- vampire hunger (world_vampires.cpp) ----
+    // Thirst, night hunts, feeding (quiet, drained, turned), Sanguinare Vampiris and its cure, and how holds and families
+    // answer. The daily round runs it; these are for the game, the menu and tests.
+    bool covenOutfit(OutfitId id) const;                    // vampires.json "covens"
+    bool isVampire(const Person& p) const;                  // turned, or a member of a coven
+    // May a vampire feed on him off-screen? Never lore leaders, Powers' people, other vampires, the captive or the
+    // shielded (a wipeable outfit's last seats), nor anyone under 16.
+    bool preyable(const Person& p) const;
+    // One hunt resolved now (the sim does this for a planned hunt the player missed, and in the years before he came).
+    // place/prey/outcome/hold: forced (tests, the planned event); kNoPerson / "" = pick. nullptr: no hunt.
+    const Feeding* hunt(PersonId vampire, std::optional<FeedPlace> place = std::nullopt, PersonId prey = kNoPerson,
+                        std::optional<FeedOutcome> outcome = std::nullopt, const std::string& hold = {}, PlannedId plan = 0);
+    // Plan a night hunt as a planned event (gb/planned.h, kind "night_hunt"): a real place (a road stretch, an inn's
+    // street, a named farmstead or house), tonight's window, the vampire (and a companion). The daily round does this by
+    // itself; forced place/prey/hold for tests. It plays live if the player is there in the window, else the sim settles
+    // it when the window closes and leaves evidence (a body bled white).
+    std::optional<PlannedId> planHunt(PersonId vampire, std::optional<FeedPlace> place = std::nullopt, PersonId prey = kNoPerson,
+                                      const std::string& hold = {});
+    // What can be learned of the covens' habits: which coven hunts which hold, where, on what prey (the menu, rumours).
+    std::vector<VampirePattern> vampirePatterns() const;
+    // A cure before the change (a temple, a potion of Cure Disease, the Vigilants). False if he carried nothing curable.
+    bool cureBlood(PersonId who, const std::string& how);
+    // Shared with npc-recruitment: a person changes outfit (rank resets, an old leader's seat empties, onJoined is told).
+    void joinOutfit(Person& p, OutfitId to, JoinCause cause, PersonId sponsor = kNoPerson);
+    // "a person was turned by outfit X": he joins the coven keeping his story, kin and grudges.
+    void personTurned(PersonId who, OutfitId by, PersonId sire);
+    std::function<void(PersonId who, OutfitId from, OutfitId to, JoinCause cause, PersonId sponsor)> onJoined;
+    const std::vector<Feeding>& feedings() const { return feedings_; }
+    const Feeding* feeding(std::uint32_t id) const;
+    const std::map<std::string, HoldDread>& dread() const { return dread_; }
+    const std::vector<Turning>& turnings() const { return turnings_; }
+    BloodView bloodView(PersonId id) const;
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -703,6 +740,29 @@ private:
     void hiveDaily();
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
+    // world_vampires.cpp
+    void vampiresDaily();
+    void thirstAndHunts();
+    void turningsDaily();
+    void dreadDaily();
+    void avengersDaily();
+    void followersFedOn();
+    Feeding& noteFeeding(Feeding f);
+    void frighten(const std::string& hold, OutfitId coven, float by);
+    void kinOfVictim(const Person& victim, const Person& vampire, bool turned);
+    std::string feedTown(const std::string& hold);
+    void registerVampires();
+    std::string huntHold(const Person& v, const Person* prey);
+    FeedPlace huntPlace(const Person& v, const std::string& hold);
+    Person* huntPrey(const std::string& hold, FeedPlace place);
+    void resolveHunt(PlannedEvent& e, const PlannedReport* r);
+    void huntScene(const PlannedEvent& e, PlannedScene& sc) const;
+    bool huntStill(const PlannedEvent& e) const;
+    bool huntStageable(const PlannedEvent& e) const;
+    std::string huntHint(const PlannedEvent& e) const;
+    Spot huntSpot(FeedPlace place, const std::string& hold, const std::string& town, const Person* prey);
+    void vampiresToJson(nlohmann::json& root) const;
+    void vampiresFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -796,6 +856,11 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // vampire hunger (world_vampires.cpp)
+    std::vector<Feeding> feedings_;
+    std::uint32_t nextFeeding_ = 1;
+    std::map<std::string, HoldDread> dread_;
+    std::vector<Turning> turnings_;
 };
 
 }  // namespace gb

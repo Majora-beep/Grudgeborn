@@ -385,6 +385,7 @@ enum class EventKind : std::uint8_t {
     Alliance,        // a titled victor won his outfit a friend
     Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
     Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
+    Fed, Drained, Turned, Cured, Dread    // vampire hunger (world_vampires.cpp): fed on, bled white, turned, cured; a hold or a family answering
 };
 
 struct ChronicleEntry {

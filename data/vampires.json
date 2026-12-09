@@ -1,0 +1,165 @@
+{
+  // Vampire hunger (docs/DESIGN.md "Vampire hunger"): who the vampires are, where they hunt, who answers, and the
+  // game's own records the plugin uses. Every form below was checked against the masters (Skyrim.esm, Dawnguard.esm)
+  // with tools/list_records.py; "Plugin.esm:localID" like forms.json.
+
+  // Outfits whose members are vampires. A person they turn joins the coven that turned him.
+  "covens": [ "vampires", "volkihar" ],
+  // Thirst gained per day (0..1). The Volkihar keep blood-cattle in Castle Volkihar's cellars, so they hunt less.
+  "thirstPerDay": { "vampires": 0.10, "volkihar": 0.05 },
+  // Share of the nights a thirsty vampire drinks at home instead of hunting: the covens keep thralls and captives in
+  // their lairs (Movarth's Lair, Broken Fang Cave), the Volkihar their cattle. The rest go out after the living.
+  "lairFeed": { "vampires": 0.6, "volkihar": 0.85 },
+  // Called when a hold grows afraid enough (the first present one holding ground there, else the first present at all).
+  "hunters": [ "vigilants", "dawnguard" ],
+  // The Power vampires belong to: feeding and turning please him, a turned man is his.
+  "patron": "prince_molagbal",
+
+  // Guard presence by hold, 0..1: how likely a hunt in town is seen and stopped. The great cities watch their streets;
+  // Morthal, Dawnstar and Winterhold have a handful of guards for a whole hold.
+  "watch": {
+    "Haafingar": 0.80, "Whiterun": 0.70, "Eastmarch": 0.70, "Reach": 0.60, "Rift": 0.55,
+    "Falkreath": 0.45, "Pale": 0.40, "Hjaalmarch": 0.35, "Winterhold": 0.30, "Solstheim": 0.30
+  },
+
+  // Where drunks come out of at night.
+  "inns": {
+    "Whiterun": "the Bannered Mare", "Riverwood": "the Sleeping Giant Inn", "Rorikstead": "the Frostfruit Inn",
+    "Solitude": "the Winking Skeever", "Dragon Bridge": "the Four Shields Tavern", "Morthal": "the Moorside Inn",
+    "Dawnstar": "the Windpeak Inn", "Winterhold": "the Frozen Hearth", "Windhelm": "Candlehearth Hall",
+    "Kynesgrove": "the Braidwood Inn", "Riften": "the Bee and Barb", "Ivarstead": "the Vilemyr Inn",
+    "Falkreath": "Dead Man's Drink", "Markarth": "the Silver-Blood Inn", "Old Hroldan": "the Old Hroldan Inn",
+    "Raven Rock": "the Retching Netch"
+  },
+  // Farmsteads out in the dark, by hold.
+  "farms": {
+    "Whiterun": [ "Pelagia Farm", "Chillfurrow Farm", "Battle-Born Farm", "Loreius Farm" ],
+    "Eastmarch": [ "Hollyfrost Farm", "Hlaalu Farm" ],
+    "Haafingar": [ "Katla's Farm" ],
+    "Rift": [ "Merryfair Farm", "Snow-Shod Farm", "Sarethi Farm" ],
+    "Reach": [ "Salvius Farm" ],
+    "Falkreath": [ "Corpselight Farm" ]
+  },
+  // Planned hunts: farmsteads and houses with their Location editor IDs ("A|B": any of these), so the player can be there
+  // when the window opens. Every ID checked against Skyrim.esm with tools/list_records.py LCTN.
+  "places": {
+    "farms": [
+      {"name": "Pelagia Farm", "hold": "Whiterun", "town": "Whiterun", "location": "PelagiaFarmLocation|PelagiaFarmInteriorLocation", "form": "Skyrim.esm:018E3F"},
+      {"name": "Chillfurrow Farm", "hold": "Whiterun", "town": "Whiterun", "location": "ChillfurrowFarmLocation|ChillfurrowFarmInteriorLocation", "form": "Skyrim.esm:018C90"},
+      {"name": "Battle-Born Farm", "hold": "Whiterun", "town": "Whiterun", "location": "BattleBornFarmLocation|BattleBornFarmInteriorLocation", "form": "Skyrim.esm:018C8D"},
+      {"name": "Loreius Farm", "hold": "Whiterun", "town": "Whiterun", "location": "LoreiusFarmLocation|LoreiusFarmhouseLocation", "form": "Skyrim.esm:018E3B"},
+      {"name": "Hollyfrost Farm", "hold": "Eastmarch", "town": "Windhelm", "location": "HollyfrostFarmLocation|HollyfrostFarmInteriorLocation", "form": "Skyrim.esm:018E36"},
+      {"name": "Hlaalu Farm", "hold": "Eastmarch", "town": "Windhelm", "location": "HlaaluFarmLocation|HlaaluFarmInteriorLocation", "form": "Skyrim.esm:018E35"},
+      {"name": "Brandy-Mug Farm", "hold": "Eastmarch", "town": "Windhelm", "location": "BrandyMugFarmLocation|BrandyMugFarmInteriorLocation", "form": "Skyrim.esm:018C8F"},
+      {"name": "Katla's Farm", "hold": "Haafingar", "town": "Solitude", "location": "KatlasFarmLocation|KatlasFarmInteriorLocation", "form": "Skyrim.esm:018E38"},
+      {"name": "Merryfair Farm", "hold": "Rift", "town": "Riften", "location": "MerryfairFarmLocation|MerryfairFarmInteriorLocation", "form": "Skyrim.esm:018E3C"},
+      {"name": "Snow-Shod Farm", "hold": "Rift", "town": "Riften", "location": "SnowShodFarmLocation|SnowShodFarmInteriorLocation", "form": "Skyrim.esm:018E43"},
+      {"name": "Sarethi Farm", "hold": "Rift", "town": "Riften", "location": "SarethiFarmLocation|SarethiFarmInteriorLocation", "form": "Skyrim.esm:018E41"},
+      {"name": "Heartwood Mill", "hold": "Rift", "town": "Riften", "location": "HeartwoodMillLocation|HeartwoodMillInteriorLocation", "form": "Skyrim.esm:018E33"},
+      {"name": "Salvius Farm", "hold": "Reach", "town": "Markarth", "location": "SalviusFarmLocation|SalviusFarmhouseLocation", "form": "Skyrim.esm:018E40"},
+      {"name": "Anga's Mill", "hold": "Pale", "town": "Dawnstar", "location": "AngasMillLocation|AngasMillCommonHouseLocation|AngasMillAerisHouseLocation", "form": "Skyrim.esm:018C8B"},
+      {"name": "Corpselight Farm", "hold": "Falkreath", "town": "Falkreath", "location": "FalkreathCorpselightFarmLocation", "form": "Skyrim.esm:0200BD"}
+    ],
+    // Location editor ID -> form: the game keeps no editor IDs on Locations, so the plugin finds them by form.
+    "locationForms": {
+      "PelagiaFarmLocation": "Skyrim.esm:018E3F",
+      "PelagiaFarmInteriorLocation": "Skyrim.esm:03AFE9",
+      "ChillfurrowFarmLocation": "Skyrim.esm:018C90",
+      "ChillfurrowFarmInteriorLocation": "Skyrim.esm:03AFEA",
+      "BattleBornFarmLocation": "Skyrim.esm:018C8D",
+      "BattleBornFarmInteriorLocation": "Skyrim.esm:03AFE8",
+      "LoreiusFarmLocation": "Skyrim.esm:018E3B",
+      "LoreiusFarmhouseLocation": "Skyrim.esm:043D3A",
+      "HollyfrostFarmLocation": "Skyrim.esm:018E36",
+      "HollyfrostFarmInteriorLocation": "Skyrim.esm:01705B",
+      "HlaaluFarmLocation": "Skyrim.esm:018E35",
+      "HlaaluFarmInteriorLocation": "Skyrim.esm:01705D",
+      "BrandyMugFarmLocation": "Skyrim.esm:018C8F",
+      "BrandyMugFarmInteriorLocation": "Skyrim.esm:0BEDEE",
+      "KatlasFarmLocation": "Skyrim.esm:018E38",
+      "KatlasFarmInteriorLocation": "Skyrim.esm:01705C",
+      "MerryfairFarmLocation": "Skyrim.esm:018E3C",
+      "MerryfairFarmInteriorLocation": "Skyrim.esm:01706B",
+      "SnowShodFarmLocation": "Skyrim.esm:018E43",
+      "SnowShodFarmInteriorLocation": "Skyrim.esm:01706C",
+      "SarethiFarmLocation": "Skyrim.esm:018E41",
+      "SarethiFarmInteriorLocation": "Skyrim.esm:07592B",
+      "HeartwoodMillLocation": "Skyrim.esm:018E33",
+      "HeartwoodMillInteriorLocation": "Skyrim.esm:05E0FB",
+      "SalviusFarmLocation": "Skyrim.esm:018E40",
+      "SalviusFarmhouseLocation": "Skyrim.esm:01F805",
+      "AngasMillLocation": "Skyrim.esm:018C8B",
+      "AngasMillCommonHouseLocation": "Skyrim.esm:02004C",
+      "AngasMillAerisHouseLocation": "Skyrim.esm:02004B",
+      "FalkreathCorpselightFarmLocation": "Skyrim.esm:0200BD",
+      "RiverwoodSvensHouseLocation": "Skyrim.esm:01CB8B",
+      "RiverwoodGerdursHouseLocation": "Skyrim.esm:01CB8A",
+      "RiverwoodAlvorsHouseLocation": "Skyrim.esm:01CB88",
+      "RiverwoodFaendalsHouseLocation": "Skyrim.esm:01CB89",
+      "WhiterunCarlottaValentiasHouseLocation": "Skyrim.esm:01F870",
+      "WhiterunHouseGrayManeLocation": "Skyrim.esm:01F874",
+      "SolitudeAddvarsHouseLocation": "Skyrim.esm:02007E",
+      "WindhelmViolaGiordanosHouseLocation": "Skyrim.esm:0209F7",
+      "WindhelmBelynHlaalusHouseLocation": "Skyrim.esm:0209E6",
+      "MarkarthEndonsHouseLocation": "Skyrim.esm:01F30C",
+      "MarkarthOgmundsHouseLocation": "Skyrim.esm:01F30A"
+    },
+    "homes": [
+      {"name": "Sven's house", "hold": "Whiterun", "town": "Riverwood", "location": "RiverwoodSvensHouseLocation", "form": "Skyrim.esm:01CB8B"},
+      {"name": "Gerdur's house", "hold": "Whiterun", "town": "Riverwood", "location": "RiverwoodGerdursHouseLocation", "form": "Skyrim.esm:01CB8A"},
+      {"name": "Alvor's house", "hold": "Whiterun", "town": "Riverwood", "location": "RiverwoodAlvorsHouseLocation", "form": "Skyrim.esm:01CB88"},
+      {"name": "Faendal's house", "hold": "Whiterun", "town": "Riverwood", "location": "RiverwoodFaendalsHouseLocation", "form": "Skyrim.esm:01CB89"},
+      {"name": "Carlotta Valentia's house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunCarlottaValentiasHouseLocation", "form": "Skyrim.esm:01F870"},
+      {"name": "the Gray-Mane house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseGrayManeLocation", "form": "Skyrim.esm:01F874"},
+      {"name": "Addvar's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeAddvarsHouseLocation", "form": "Skyrim.esm:02007E"},
+      {"name": "Viola Giordano's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmViolaGiordanosHouseLocation", "form": "Skyrim.esm:0209F7"},
+      {"name": "Belyn Hlaalu's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmBelynHlaalusHouseLocation", "form": "Skyrim.esm:0209E6"},
+      {"name": "Endon's house", "hold": "Reach", "town": "Markarth", "location": "MarkarthEndonsHouseLocation", "form": "Skyrim.esm:01F30C"},
+      {"name": "Ogmund's house", "hold": "Reach", "town": "Markarth", "location": "MarkarthOgmundsHouseLocation", "form": "Skyrim.esm:01F30A"}
+    ]
+  },
+  // Towns with a temple whose priests cure disease (Sanguinare Vampiris among them, before the change).
+  "temples": {
+    "Whiterun": [ "Whiterun" ], "Haafingar": [ "Solitude" ], "Eastmarch": [ "Windhelm" ], "Rift": [ "Riften" ],
+    "Reach": [ "Markarth" ], "Falkreath": [ "Falkreath" ], "Solstheim": [ "Raven Rock" ]
+  },
+  // Who folk would say it was, when the victim is nobody the world has a name for. No children, ever.
+  "unnamed": {
+    "road": [ "a traveller", "a carter", "a peddler", "a pilgrim", "a courier", "a hunter", "a sellsword walking alone" ],
+    "inn":  [ "a drunk", "a bard", "a serving woman", "a miner deep in his cups", "a woodcutter", "a fisherman" ],
+    "farm": [ "a farmhand", "a farmer", "a farmer's wife", "a shepherd", "a mill hand" ],
+    "home": [ "a smith", "a widow", "a guardsman off duty", "a merchant", "a fishwife", "a lumberjack", "a cook" ],
+    "camp": [ "a bandit on watch", "a sleeping sellsword", "a miner" ]
+  },
+
+  // ---- in game ----
+  // The game marks NPC vampires by race: each playable race has a vampire twin (glowing eyes, the Vampire keyword).
+  "vampireRaces": {
+    "Nord": "Skyrim.esm:088794", "Imperial": "Skyrim.esm:088844", "Breton": "Skyrim.esm:08883C",
+    "Redguard": "Skyrim.esm:088846", "Dunmer": "Skyrim.esm:08883D", "Altmer": "Skyrim.esm:088840",
+    "Bosmer": "Skyrim.esm:088884", "Orsimer": "Skyrim.esm:0A82B9", "Khajiit": "Skyrim.esm:088845",
+    "Argonian": "Skyrim.esm:08883A"
+  },
+  // TreasCorpseCommoner<Race><Sex>: plain commoners, laid out dead where the sim says one was drained. [male, female]
+  "corpses": {
+    "Nord": [ "Skyrim.esm:045804", "Skyrim.esm:0457F5" ], "Imperial": [ "Skyrim.esm:0457F8", "Skyrim.esm:045802" ],
+    "Breton": [ "Skyrim.esm:0457F6", "Skyrim.esm:0457FF" ], "Redguard": [ "Skyrim.esm:048118", "Skyrim.esm:048117" ],
+    "Dunmer": [ "Skyrim.esm:045800", "Skyrim.esm:0457F7" ], "Altmer": [ "Skyrim.esm:045801", "Skyrim.esm:0457F9" ],
+    "Bosmer": [ "Skyrim.esm:0457FC", "Skyrim.esm:045805" ], "Orsimer": [ "Skyrim.esm:0457FD", "Skyrim.esm:045806" ],
+    "Khajiit": [ "Skyrim.esm:045803", "Skyrim.esm:0457FA" ], "Argonian": [ "Skyrim.esm:0457FE", "Skyrim.esm:0457FB" ]
+  },
+  // VampireFaction for every turned NPC; the Volkihar also take theirs into DLC1VampireFaction.
+  "vampireFaction": "Skyrim.esm:027242",
+  "covenFactions": { "vampires": "Skyrim.esm:027242", "volkihar": "Dawnguard.esm:003376" },
+  // InvisibilityVampiric (the NPC vampires' own power), DiseaseSanguinareVampiris, VampireDrain02, CureDisease (potion).
+  "invisibility": "Skyrim.esm:033976",
+  "disease": "Skyrim.esm:0B8780",
+  "drain": "Skyrim.esm:08D5C0",
+  "cure": "Skyrim.esm:0AE723",
+  // IdleVampireFeed, and IdleVampireStandingFeedFront_Loose (Dawnguard) when it is there.
+  "feedIdles": [ "Skyrim.esm:0FF9E5", "Dawnguard.esm:00E6A8" ],
+  // IdleVampireBedLeft, IdleVampireBedRight, IdleVampireBedrollLeft, IdleVampireBedrollRight: feeding on a sleeper.
+  "bedIdles": [ "Skyrim.esm:0FF9E6", "Skyrim.esm:0FF9E7", "Skyrim.esm:100710", "Skyrim.esm:100711" ],
+  // LocTypeHouse, LocTypeDwelling: inside someone's home.
+  "homeKeywords": [ "Skyrim.esm:01CB85", "Skyrim.esm:0130DC" ]
+}

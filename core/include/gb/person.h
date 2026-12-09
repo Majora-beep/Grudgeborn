@@ -2,6 +2,7 @@
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/types.h"
+#include "gb/vampire.h"
 #include "gb/xray.h"
 
 #include <map>
@@ -79,6 +80,7 @@ struct Person {
 
     // gear progression (world_gear.cpp): his own steps above or below his outfit's standard, spoils of rivals
     PersonGear gear;
+    Blood blood;                        // thirst, feedings, Sanguinare Vampiris (world_vampires.cpp; saved in "vampires")
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any
