@@ -179,6 +179,7 @@ void Tick() {
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
     camps::Tick(st);
     jobs::Tick(st);
+    portraits::Tick();
 }
 
 }  // namespace

@@ -94,6 +94,9 @@ if (GB_BUILD_PLUGIN)
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
+            plugin/src/phantasm.cpp
+            plugin/src/portraits.cpp
+            plugin/src/liveview.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

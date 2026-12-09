@@ -136,13 +136,32 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             jobs::Install();
             ticker::Start();
         }
+        phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
+        liveview::Register();
+        if (s.dataOk) {
+            // Faces and figures for the menu (mod-197470-compat): portraits, Phantasm's live views and stored stills.
+            ui::SetPortraitSource(portraits::ImageUrl, portraits::Seen);
+            ui::SetFigureSource({ .show = liveview::Show,
+                .open = [](std::string_view sl, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
+                    return liveview::OpenPerson(sl, p, w, h, { .faceOn = faceOn, .known = known }); },
+                .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
+                .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
+                    auto f = portraits::FigureFor(p, known);
+                    if (!f) return std::nullopt;
+                    return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette }; } });
+            liveview::SetStatusSink(ui::FigureStatus);
+        }
         break;
     case SKSE::MessagingInterface::kNewGame:
+        phantasm::OnGameLoad();
+        liveview::Reset();
         StartNewWorld("new game");
         defeat::OnGameLoaded();
         break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // The co-save's load callback has run by now.
+        phantasm::OnGameLoad();
+        liveview::Reset();
         if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
             s.worldReady = true;
@@ -181,6 +200,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::xray::LoadSettings();
     grudge::gear::LoadSettings();
     grudge::ui::LoadSettings();
+    grudge::phantasm::LoadSettings();
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

@@ -1,0 +1,472 @@
+// Live 3D views of people in the PrismaUI menu, drawn by Phantasm, painted under the page by Grudgeborn.
+//
+// PrismaUI pages are rendered on the CPU and cannot show another mod's texture, so the menu page leaves each stage
+// see-through and reports where it is (SetStage). An engine menu of ours draws Phantasm's offscreen for that slot into
+// the frame from its PostDisplay, during the UI render; PrismaUI draws its pages from its Present hook, after every
+// menu, so the page always lands on top. The same approach as Phantasm Showcase's PrismaUI underlay (its design notes,
+// MIT), written for Grudgeborn.
+//
+// The locked-character look: someone the player has not seen yet is drawn as a black figure. Phantasm's live views come
+// on an opaque backdrop (one flat clear colour per lighting preset; no floor drawn), so the shader takes the backdrop
+// colour from the offscreen's top corners and paints every pixel that differs from it black, dilated by a texel to
+// close pinholes where the figure is as dark as the backdrop, over the stage's own colour. Live: his idles move.
+#include "state.h"
+
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+
+#include <map>
+#pragma comment(lib, "d3dcompiler.lib")
+
+namespace grudge::liveview {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+constexpr const char* kMenuName = "GrudgebornLiveView";
+constexpr std::int8_t kDepth = 5;  // over the HUD; the PrismaUI page is drawn after every menu anyway
+
+struct Slot {
+    float x = 0, y = 0, w = 0, h = 0, radius = 0;  // the stage in page pixels
+    float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
+    bool hasStage = false;
+    bool silhouette = false;
+    ComPtr<ID3D11ShaderResourceView> srv;  // AddRef'd from Shown, dropped at Waiting / Ended / close
+    std::uint32_t texW = 0, texH = 0;
+};
+
+std::mutex g_mutex;
+bool g_shown = false;
+float g_pageW = 0, g_pageH = 0;
+std::map<std::string, Slot, std::less<>> g_slots;
+StatusFn g_status;
+bool g_registered = false;
+
+constexpr const char* kShader = R"(
+cbuffer Params : register(b0)
+{
+    float4 rect;    // x, y, w, h in target pixels
+    float4 target;  // target w, h, corner radius, mode (0 fill, 1 picture, 2 silhouette)
+    float4 fill;    // the stage's colour
+    float4 tex;     // 1/offscreen w, 1/offscreen h, key tolerance, dilation in texels
+};
+Texture2D    pic  : register(t0);
+SamplerState samp : register(s0);
+
+struct VOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+VOut VS(uint id : SV_VertexID)
+{
+    float2 c  = float2(id & 1, (id >> 1) & 1);
+    float2 px = rect.xy + c * rect.zw;
+    VOut o;
+    o.pos = float4(px.x / target.x * 2.0 - 1.0, 1.0 - px.y / target.y * 2.0, 0.0, 1.0);
+    o.uv  = c;
+    return o;
+}
+
+// 1 where the offscreen shows the figure, 0 where it shows the backdrop. Compared on square roots, roughly
+// perceptual whether the view hands out linear or encoded values, so dark backdrops keep a usable margin.
+float Figure(float2 uv, float3 key)
+{
+    float3 c = pic.SampleLevel(samp, uv, 0).rgb;
+    float3 d = abs(sqrt(max(c, 0.0)) - sqrt(max(key, 0.0)));
+    return smoothstep(tex.z, tex.z * 2.0, max(d.x, max(d.y, d.z)));
+}
+
+float4 PS(VOut i) : SV_Target
+{
+    // rounded-corner coverage, premultiplied out
+    float2 halfSize = rect.zw * 0.5;
+    float  r = target.z;
+    float2 q = abs(i.uv * rect.zw - halfSize) - (halfSize - r);
+    float  cov = saturate(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r));
+    float4 col = float4(fill.rgb, 1.0);
+    if (target.w > 1.5) {
+        float2 t = tex.xy;
+        float3 key = 0.5 * (pic.SampleLevel(samp, t * 0.5, 0).rgb + pic.SampleLevel(samp, float2(1.0 - t.x * 0.5, t.y * 0.5), 0).rgb);
+        float2 s = t * tex.w;
+        float m = Figure(i.uv, key);
+        m = max(m, Figure(i.uv + float2(s.x, 0), key));
+        m = max(m, Figure(i.uv - float2(s.x, 0), key));
+        m = max(m, Figure(i.uv + float2(0, s.y), key));
+        m = max(m, Figure(i.uv - float2(0, s.y), key));
+        col = float4(lerp(fill.rgb, float3(0, 0, 0), m), 1.0);
+    } else if (target.w > 0.5) {
+        col = float4(pic.Sample(samp, i.uv).rgb, 1.0);
+    }
+    return col * cov;
+}
+)";
+
+struct Params {
+    float rect[4];
+    float target[4];
+    float fill[4];
+    float tex[4];
+};
+static_assert(sizeof(Params) % 16 == 0);
+
+struct Gpu {
+    ID3D11Device* device = nullptr;
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11Buffer> cb;
+    ComPtr<ID3D11BlendState> blend;
+    ComPtr<ID3D11RasterizerState> raster;
+    ComPtr<ID3D11DepthStencilState> depth;
+    ComPtr<ID3D11SamplerState> sampler;
+};
+Gpu g_gpu;  // main thread (the draw) only
+bool g_gpuFailed = false;
+
+bool Fail(const char* what, HRESULT hr) {
+    spdlog::error("liveview: {} failed ({:#x}); live views are not drawn in the menu", what, static_cast<std::uint32_t>(hr));
+    g_gpuFailed = true;
+    return false;
+}
+
+bool EnsureGpu(ID3D11Device* device) {
+    if (g_gpuFailed) return false;
+    if (g_gpu.device == device && g_gpu.ps) return true;
+    g_gpu = {};
+    g_gpu.device = device;
+    ComPtr<ID3DBlob> vsb, psb, err;
+    HRESULT hr = D3DCompile(kShader, std::strlen(kShader), "GrudgebornLiveView", nullptr, nullptr, "VS", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &vsb, &err);
+    if (FAILED(hr)) {
+        if (err) spdlog::error("liveview: {}", static_cast<const char*>(err->GetBufferPointer()));
+        return Fail("vertex shader compile", hr);
+    }
+    hr = D3DCompile(kShader, std::strlen(kShader), "GrudgebornLiveView", nullptr, nullptr, "PS", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &psb, &err);
+    if (FAILED(hr)) {
+        if (err) spdlog::error("liveview: {}", static_cast<const char*>(err->GetBufferPointer()));
+        return Fail("pixel shader compile", hr);
+    }
+    if (FAILED(hr = device->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &g_gpu.vs))) return Fail("vertex shader", hr);
+    if (FAILED(hr = device->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &g_gpu.ps))) return Fail("pixel shader", hr);
+    D3D11_BUFFER_DESC bd{};
+    bd.ByteWidth = sizeof(Params);
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(hr = device->CreateBuffer(&bd, nullptr, &g_gpu.cb))) return Fail("constant buffer", hr);
+    D3D11_BLEND_DESC bl{};
+    auto& rt = bl.RenderTarget[0];
+    rt.BlendEnable = TRUE;
+    rt.SrcBlend = rt.SrcBlendAlpha = D3D11_BLEND_ONE;
+    rt.DestBlend = rt.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    rt.BlendOp = rt.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    rt.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    if (FAILED(hr = device->CreateBlendState(&bl, &g_gpu.blend))) return Fail("blend state", hr);
+    D3D11_RASTERIZER_DESC rd{};
+    rd.FillMode = D3D11_FILL_SOLID;
+    rd.CullMode = D3D11_CULL_NONE;
+    rd.DepthClipEnable = TRUE;
+    if (FAILED(hr = device->CreateRasterizerState(&rd, &g_gpu.raster))) return Fail("rasterizer state", hr);
+    D3D11_DEPTH_STENCIL_DESC dd{};
+    if (FAILED(hr = device->CreateDepthStencilState(&dd, &g_gpu.depth))) return Fail("depth state", hr);
+    D3D11_SAMPLER_DESC sd{};
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    if (FAILED(hr = device->CreateSamplerState(&sd, &g_gpu.sampler))) return Fail("sampler", hr);
+    spdlog::info("liveview: ready");
+    return true;
+}
+
+// Every piece of pipeline state the draw touches, put back afterwards: the frame goes on drawing other menus.
+struct SavedState {
+    D3D11_PRIMITIVE_TOPOLOGY topology{};
+    ComPtr<ID3D11InputLayout> layout;
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11GeometryShader> gs;
+    ComPtr<ID3D11HullShader> hs;
+    ComPtr<ID3D11DomainShader> ds;
+    ComPtr<ID3D11Buffer> vsCb, psCb;
+    ComPtr<ID3D11ShaderResourceView> psSrv;
+    ComPtr<ID3D11SamplerState> psSampler;
+    ComPtr<ID3D11BlendState> blend;
+    float blendFactor[4]{};
+    UINT sampleMask = 0;
+    ComPtr<ID3D11DepthStencilState> depth;
+    UINT stencilRef = 0;
+    ComPtr<ID3D11RasterizerState> raster;
+    UINT viewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    ComPtr<ID3D11DepthStencilView> dsv;
+    ID3D11RenderTargetView* rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};  // AddRef'd by OMGetRenderTargets
+
+    ~SavedState() {
+        for (auto* r : rtvs)
+            if (r) r->Release();
+    }
+    void Save(ID3D11DeviceContext* c) {
+        c->IAGetPrimitiveTopology(&topology);
+        c->IAGetInputLayout(&layout);
+        c->VSGetShader(&vs, nullptr, nullptr);
+        c->PSGetShader(&ps, nullptr, nullptr);
+        c->GSGetShader(&gs, nullptr, nullptr);
+        c->HSGetShader(&hs, nullptr, nullptr);
+        c->DSGetShader(&ds, nullptr, nullptr);
+        c->VSGetConstantBuffers(0, 1, &vsCb);
+        c->PSGetConstantBuffers(0, 1, &psCb);
+        c->PSGetShaderResources(0, 1, &psSrv);
+        c->PSGetSamplers(0, 1, &psSampler);
+        c->OMGetBlendState(&blend, blendFactor, &sampleMask);
+        c->OMGetDepthStencilState(&depth, &stencilRef);
+        c->RSGetState(&raster);
+        c->RSGetViewports(&viewportCount, viewports);
+    }
+    void Restore(ID3D11DeviceContext* c) {
+        c->IASetPrimitiveTopology(topology);
+        c->IASetInputLayout(layout.Get());
+        c->VSSetShader(vs.Get(), nullptr, 0);
+        c->PSSetShader(ps.Get(), nullptr, 0);
+        c->GSSetShader(gs.Get(), nullptr, 0);
+        c->HSSetShader(hs.Get(), nullptr, 0);
+        c->DSSetShader(ds.Get(), nullptr, 0);
+        ID3D11Buffer* vb = vsCb.Get();
+        ID3D11Buffer* pb = psCb.Get();
+        c->VSSetConstantBuffers(0, 1, &vb);
+        c->PSSetConstantBuffers(0, 1, &pb);
+        ID3D11ShaderResourceView* srv = psSrv.Get();
+        c->PSSetShaderResources(0, 1, &srv);
+        ID3D11SamplerState* smp = psSampler.Get();
+        c->PSSetSamplers(0, 1, &smp);
+        c->OMSetBlendState(blend.Get(), blendFactor, sampleMask);
+        c->OMSetDepthStencilState(depth.Get(), stencilRef);
+        c->RSSetState(raster.Get());
+        c->RSSetViewports(viewportCount, viewports);
+        c->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, rtvs, dsv.Get());
+    }
+};
+
+void Draw() {
+    struct Job {
+        Slot slot;
+    };
+    std::vector<Job> jobs;
+    float pageW = 0, pageH = 0;
+    {
+        std::lock_guard lock(g_mutex);
+        if (!g_shown || g_pageW <= 0 || g_pageH <= 0) return;
+        pageW = g_pageW;
+        pageH = g_pageH;
+        for (const auto& [name, s] : g_slots)
+            if (s.hasStage && s.w > 0 && s.h > 0) jobs.push_back({ s });
+    }
+    if (jobs.empty()) return;
+    auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+    if (!renderer) return;
+    auto* device = reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder);
+    auto* ctx = reinterpret_cast<ID3D11DeviceContext*>(renderer->GetRuntimeData().context);
+    if (!device || !ctx || !EnsureGpu(device)) return;
+
+    SavedState saved;
+    ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, saved.rtvs, &saved.dsv);
+    ID3D11RenderTargetView* rtv = saved.rtvs[0];
+    if (!rtv) return;
+    float tw = 0, th = 0;
+    {
+        ComPtr<ID3D11Resource> res;
+        rtv->GetResource(&res);
+        ComPtr<ID3D11Texture2D> texture;
+        if (!res || FAILED(res.As(&texture))) return;
+        D3D11_TEXTURE2D_DESC td{};
+        texture->GetDesc(&td);
+        tw = static_cast<float>(td.Width);
+        th = static_cast<float>(td.Height);
+    }
+    saved.Save(ctx);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+    ctx->IASetInputLayout(nullptr);
+    ctx->VSSetShader(g_gpu.vs.Get(), nullptr, 0);
+    ctx->PSSetShader(g_gpu.ps.Get(), nullptr, 0);
+    ctx->GSSetShader(nullptr, nullptr, 0);
+    ctx->HSSetShader(nullptr, nullptr, 0);
+    ctx->DSSetShader(nullptr, nullptr, 0);
+    ID3D11Buffer* cb = g_gpu.cb.Get();
+    ctx->VSSetConstantBuffers(0, 1, &cb);
+    ctx->PSSetConstantBuffers(0, 1, &cb);
+    ID3D11SamplerState* smp = g_gpu.sampler.Get();
+    ctx->PSSetSamplers(0, 1, &smp);
+    const float zero[4]{};
+    ctx->OMSetBlendState(g_gpu.blend.Get(), zero, 0xFFFFFFFF);
+    ctx->OMSetDepthStencilState(g_gpu.depth.Get(), 0);
+    ctx->RSSetState(g_gpu.raster.Get());
+    const D3D11_VIEWPORT vp{ 0, 0, tw, th, 0, 1 };
+    ctx->RSSetViewports(1, &vp);
+    ctx->OMSetRenderTargets(1, &rtv, nullptr);
+
+    const float sx = tw / pageW, sy = th / pageH;
+    for (const auto& j : jobs) {
+        const auto& s = j.slot;
+        Params p{};
+        p.rect[0] = s.x * sx, p.rect[1] = s.y * sy, p.rect[2] = s.w * sx, p.rect[3] = s.h * sy;
+        p.target[0] = tw, p.target[1] = th, p.target[2] = s.radius * std::min(sx, sy);
+        p.target[3] = !s.srv ? 0.0f : s.silhouette ? 2.0f : 1.0f;
+        std::copy_n(s.fill, 3, p.fill);
+        p.tex[0] = s.texW ? 1.0f / s.texW : 0.0f;
+        p.tex[1] = s.texH ? 1.0f / s.texH : 0.0f;
+        p.tex[2] = 0.008f;  // backdrop tolerance, on square roots: the backdrop is one exact clear colour
+        p.tex[3] = 1.5f;   // dilation in offscreen texels (supersampled ~2x: under a screen pixel)
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (FAILED(ctx->Map(g_gpu.cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) continue;
+        std::memcpy(m.pData, &p, sizeof(p));
+        ctx->Unmap(g_gpu.cb.Get(), 0);
+        ID3D11ShaderResourceView* srv = s.srv.Get();
+        ctx->PSSetShaderResources(0, 1, &srv);
+        ctx->Draw(4, 0);
+    }
+    ID3D11ShaderResourceView* none = nullptr;
+    ctx->PSSetShaderResources(0, 1, &none);
+    saved.Restore(ctx);
+}
+
+class LiveViewMenu final : public RE::IMenu {
+public:
+    LiveViewMenu() {
+        depthPriority = kDepth;
+        menuFlags.set(RE::UI_MENU_FLAGS::kCustomRendering, RE::UI_MENU_FLAGS::kRendersUnderPauseMenu, RE::UI_MENU_FLAGS::kAdvancesUnderPauseMenu,
+                      RE::UI_MENU_FLAGS::kAllowSaving, RE::UI_MENU_FLAGS::kDontHideCursorWhenTopmost);
+        // Phantasm's blank movie (Interface/phantasm.swf, shipped with Phantasm): the engine expects a menu to have one.
+        if (auto* sm = RE::BSScaleformManager::GetSingleton()) sm->LoadMovie(this, uiMovie, "phantasm");
+    }
+    static RE::IMenu* Create() { return new LiveViewMenu(); }
+    RE::UI_MESSAGE_RESULTS ProcessMessage(RE::UIMessage& msg) override {
+        if (msg.type == RE::UI_MESSAGE_TYPE::kUserEvent) return RE::UI_MESSAGE_RESULTS::kPassOn;  // the page has input
+        return RE::IMenu::ProcessMessage(msg);
+    }
+    void PostDisplay() override { Draw(); }
+};
+
+float Hex(std::string_view s, std::size_t at) {
+    auto nib = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; };
+    return (nib(s[at]) * 16 + nib(s[at + 1])) / 255.0f;
+}
+
+void Report(const std::string& slot, const std::string& state) {
+    StatusFn fn;
+    {
+        std::lock_guard lock(g_mutex);
+        fn = g_status;
+    }
+    if (fn) fn(slot, state);
+}
+
+}  // namespace
+
+void Register() {
+    if (g_registered || !phantasm::Available()) return;
+    auto* ui = RE::UI::GetSingleton();
+    if (!ui) return;
+    ui->Register(kMenuName, LiveViewMenu::Create);
+    g_registered = true;
+    spdlog::info("liveview: menu '{}' registered", kMenuName);
+}
+
+bool Ready() { return g_registered && phantasm::Available(); }
+
+void SetStatusSink(StatusFn fn) {
+    std::lock_guard lock(g_mutex);
+    g_status = std::move(fn);
+}
+
+void Show(bool on) {
+    std::vector<std::string> open;
+    {
+        std::lock_guard lock(g_mutex);
+        g_shown = on;
+        if (!on) {
+            for (const auto& [name, s] : g_slots) open.push_back(name);
+            g_slots.clear();
+        }
+    }
+    for (const auto& name : open) phantasm::CloseView(name);
+    if (!g_registered) return;
+    if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(kMenuName, on ? RE::UI_MESSAGE_TYPE::kShow : RE::UI_MESSAGE_TYPE::kHide, nullptr);
+}
+
+void Reset() {
+    // A game load: Phantasm ended every view itself and its Ended events are dropped (phantasm::OnGameLoad).
+    std::lock_guard lock(g_mutex);
+    g_slots.clear();
+}
+
+bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
+    auto& s = S();
+    if (!Ready() || !s.sim) return false;
+    const std::uint32_t ref = s.sim->gameRefOf(person);
+    if (!ref) return false;
+    const auto key = s.sim->portraitKey(ref);
+    const bool seen = opt.known || portraits::Seen(person) || (key && key->met);
+    phantasm::ViewOptions vo;
+    vo.hostless = true;  // we draw the SRV; PrismaUI cannot
+    vo.faceOn = opt.faceOn;
+    vo.live = true;
+    vo.floor = seen && opt.floor;  // the silhouette keys on a flat backdrop: no floor
+    vo.lighting = seen ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the dark backdrop
+    const std::string name(slot);
+    {
+        std::lock_guard lock(g_mutex);
+        auto& st = g_slots[name];
+        st.silhouette = !seen;
+        st.srv.Reset();
+    }
+    const bool ok = phantasm::OpenActorView(slot, ref, width, height, vo, [name](const phantasm::ViewState& v) {
+        std::string state;
+        {
+            std::lock_guard lock(g_mutex);
+            const auto it = g_slots.find(name);
+            if (it == g_slots.end()) return;
+            switch (v.kind) {
+            case phantasm::ViewState::Kind::Shown:
+                it->second.srv = v.srv;  // ComPtr assignment AddRefs
+                it->second.texW = v.width;
+                it->second.texH = v.height;
+                state = v.lastSeen ? "shown:last-seen" : "shown";
+                break;
+            case phantasm::ViewState::Kind::Waiting:
+                it->second.srv.Reset();
+                state = "waiting:" + v.reason;
+                break;
+            case phantasm::ViewState::Kind::Ended:
+                it->second.srv.Reset();
+                state = "ended:" + v.reason;
+                break;
+            }
+            if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
+        }
+        Report(name, state);
+    });
+    if (!ok) {
+        std::lock_guard lock(g_mutex);
+        g_slots.erase(name);
+    }
+    return ok;
+}
+
+void SetStage(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex) {
+    std::lock_guard lock(g_mutex);
+    g_pageW = pageW;
+    g_pageH = pageH;
+    const auto it = g_slots.find(slot);
+    if (it == g_slots.end()) return;
+    auto& s = it->second;
+    s.x = x, s.y = y, s.w = w, s.h = h, s.radius = radius;
+    s.hasStage = true;
+    if (fillHex.size() == 7 && fillHex[0] == '#')
+        for (int c = 0; c < 3; ++c) s.fill[c] = Hex(fillHex, 1 + c * 2);
+}
+
+void Close(std::string_view slot) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (const auto it = g_slots.find(slot); it != g_slots.end()) g_slots.erase(it);
+    }
+    phantasm::CloseView(slot);
+}
+
+}  // namespace grudge::liveview

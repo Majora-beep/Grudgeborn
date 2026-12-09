@@ -253,6 +253,15 @@ struct CaravanEncounter {
     std::vector<SpawnRequest> riders;  // answer each via Simulation::onSpawned
 };
 
+// Who a loaded actor is, for his portrait (Phantasm): a new portrait is taken when tier, outfit or scars change.
+struct PortraitKey {
+    std::uint32_t person = 0;  // PersonId
+    std::uint8_t tier = 255;
+    std::uint32_t outfit = 0;
+    std::uint32_t scars = 0;
+    bool met = false;          // he has met the player (an encounter, a fight): the player has seen him
+};
+
 // What a backend may ask of the game. The plugin implements this.
 class GameApi {
 public:
@@ -393,6 +402,10 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+    // portraits (plugin/src/portraits.cpp): who a loaded actor is, and the world's seed to file them under
+    virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    virtual std::uint64_t worldSeed() const { return 0; }
+    virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
 };
 
 struct WorldData;
