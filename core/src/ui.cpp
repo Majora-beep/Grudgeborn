@@ -239,7 +239,7 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
     }
 
     if (const auto al = sim.playerPage().align; al.on) {
-        b.pageBreak().heading("Light and Dark");
+        b.pageBreak().heading("Reputation");
         b.para(std::format("<b>{}</b> ({}). {}", e(al.rank), al.truth, e(al.line)));
         if (!al.hereHold.empty())
             b.para(al.hereHeard ? std::format("In {} they think you {}.", e(al.hereHold), e(al.hereRank)) : std::format("No one in {} knows what you have done.", e(al.hereHold)));

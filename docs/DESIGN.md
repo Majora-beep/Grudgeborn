@@ -1376,7 +1376,7 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   masks 30/42; open hoods are 31/42 and do not hide him).
 - **Titles**: "the Butcher of <place>" at 3 known murders in one place, "the Saint of <hold>" at 600 believed, "the
   Terror of <hold>" at -700, added to his titles and the chronicle.
-- **The page** ("Light and Dark", the second part of the You section, Q/E or LB/RB): his live Phantasm figure in the middle (`liveview::OpenPerson`
+- **The page** ("Reputation", the second part of the You section, Q/E or LB/RB): his live Phantasm figure in the middle (`liveview::OpenPerson`
   with the player sentinel `kPlayerFigure`, `glow`: the shader keys him over a glow in the stage's fill, blue / grey /
   red by the truth, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
   slider beside him with the rank marks (gold arrow: the truth; grey: what this hold believes), what each hold believes

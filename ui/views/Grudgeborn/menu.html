@@ -240,11 +240,11 @@
   #pstage .slot { height:100%; cursor:grab; }
   #pstage .fig { top:0; }
   #pstage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
-  /* Light and Dark: the player's figure glowing in his alignment's colour, the slider beside him (KOTOR's character sheet) */
+  /* Reputation: the player's figure glowing in his alignment's colour, the slider beside him (KOTOR's character sheet) */
   .awrap { display:grid; grid-template-columns:1fr 32vw 1fr; gap:2.2vw; align-items:start; }
   .acenter { position:sticky; top:0; display:grid; grid-template-columns:5.4vw 1fr; gap:.8vw; height:62vh; }
   .gauge { position:relative; height:100%; }
-  .gauge .end { position:absolute; right:0; width:2.6vw; text-align:center; font-family:var(--head); font-weight:700; font-size:1.25vh; letter-spacing:.16em; text-transform:uppercase; }
+  .gauge .end { position:absolute; right:0; white-space:nowrap; text-align:right; font-family:var(--head); font-weight:700; font-size:1.25vh; letter-spacing:.1em; text-transform:uppercase; }
   .gauge .end.l { top:0; color:var(--blue); } .gauge .end.d { bottom:0; color:#e07a63; }
   .gauge .tube { position:absolute; right:.6vw; top:3vh; bottom:3vh; width:1.3vh; border:1px solid var(--goldd); border-radius:1vh;
                  background:linear-gradient(180deg, #d6ecf6 0%, #4d9bd6 22%, #3b5f8a 44%, #4a4550 52%, #8a2c22 64%, #c0402c 84%, #ff5a3a 100%);
@@ -670,12 +670,12 @@ function xray() {
   footer([["view", "Section"], ["b", "Close"]]);
 }
 
-// The You section has two parts on the strip: his deeds and debts, and Light and Dark (KOTOR's sheet beside them).
+// The You section has two parts on the strip: his deeds and debts, and Reputation (KOTOR's sheet beside them).
 function youPage() {
-  const parts = (D.player.align || {}).on ? ["Your deeds", "Light and Dark"] : ["Your deeds"];
+  const parts = (D.player.align || {}).on ? ["Your deeds", "Reputation"] : ["Your deeds"];
   if (!parts.includes(youPart)) youPart = parts[0];
   strip(parts, parts.indexOf(youPart), (i) => { youPart = parts[i]; render(); });
-  (youPart === "Light and Dark" ? lightDark : you)();
+  (youPart === "Reputation" ? lightDark : you)();
 }
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
@@ -707,7 +707,7 @@ function you() {
   footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
 }
 
-// Light and Dark: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each
+// Reputation: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each
 // hold and outfit believes of him (they only know what got out), and the deeds that moved it.
 const kPlayerFigure = 4294967295;
 function alignColour(t) {
@@ -720,15 +720,15 @@ const signed = (v) => (v > 0 ? "+" : "") + v;
 function lightDark() {
   const a = D.player.align || {};
   if (!a.on) {
-    frame("Light and Dark", "[no one weighs your deeds]");
-    $("body").innerHTML = `<p class="empty center">Light and dark is switched off (Grudgeborn.ini, [Alignment] bEnabled).</p>`;
+    frame("Reputation", "[no one weighs your deeds]");
+    $("body").innerHTML = `<p class="empty center">Reputation is switched off (Grudgeborn.ini, [Alignment] bEnabled).</p>`;
     footer([["view", "Section"], ["b", "Close"]]);
     return;
   }
   const t = Math.max(-1000, Math.min(1000, a.truth | 0)), c = alignColour(t);
   const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
   const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // light on top
-  frame("Light and Dark", (a.titles || []).length ? "[" + a.titles.join(", ") + "]" : `[${a.rank}]`);
+  frame("Reputation", (a.titles || []).length ? "[" + a.titles.join(", ") + "]" : `[${a.rank}]`);
   const ticks = (a.ranks || []).map((r, i) => {
     const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
     return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
@@ -752,8 +752,8 @@ function lightDark() {
       <p><span class="${a.hereHeard ? alignCls(a.here) : ""}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${a.hereHeard ? esc(a.hereRank) : "A stranger"}</span>
         <span style="color:var(--dim)">&nbsp; ${a.hereHeard ? signed(a.here) : "no one here has heard of you"}</span></p>` : ""}
       <h3>The holds</h3>${holds || `<p class="empty">No one has heard of you.</p>`}
-    </div><div class="acenter"><div class="gauge"><div class="end l">Light</div><div class="tube">${ticks}
-        <div class="mark" style="top:${yOf(t)}%" title="what you are"></div>${a.hereHold && a.hereHeard ? `<div class="mark here" style="top:${yOf(a.here)}%" title="what ${esc(a.hereHold)} believes"></div>` : ""}</div><div class="end d">Dark</div></div>
+    </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
+        <div class="mark" style="top:${yOf(t)}%" title="what you are"></div>${a.hereHold && a.hereHeard ? `<div class="mark here" style="top:${yOf(a.here)}%" title="what ${esc(a.hereHold)} believes"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
         <div class="rk"><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i></div><div class="fig"></div>
         ${figuresOn ? `<div class="hint">drag to turn &nbsp;-&nbsp; wheel to zoom</div>` : ""}</div></div>

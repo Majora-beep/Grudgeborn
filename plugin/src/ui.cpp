@@ -218,7 +218,7 @@ void CloseMenu();
 // ---- figures (the character lineup and the person page) ------------------------------------------------------------
 
 bool HasFigures() { return g_fig.open || g_fig.still; }
-bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3" || s == "you"; }  // "you": Light and Dark
+bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3" || s == "you"; }  // "you": the Reputation page
 
 // His stored full figure, or word that there is none (the page then shows his name only).
 void SendStill(const std::string& slot) {

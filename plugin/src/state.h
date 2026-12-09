@@ -292,7 +292,7 @@ struct PersonViewOptions {
     bool floor = true;     // seen people only: the silhouette needs the flat backdrop
     std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
     bool known = false;    // the caller knows the player has seen him
-    bool glow = false;     // keyed off its flat backdrop over a glow in the stage's colour (the Light and Dark page)
+    bool glow = false;     // keyed off its flat backdrop over a glow in the stage's colour (the Reputation page)
 };
 constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" for the player himself
 // slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's

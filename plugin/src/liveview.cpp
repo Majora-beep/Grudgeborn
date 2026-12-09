@@ -32,7 +32,7 @@ struct Slot {
     float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
     bool hasStage = false;
     bool silhouette = false;
-    bool glow = false;                             // the player's figure on the Light and Dark page: keyed over a glow in fill
+    bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
     ComPtr<ID3D11ShaderResourceView> srv;  // AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
 };
@@ -410,7 +410,7 @@ void Reset() {
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
     auto& s = S();
     if (!Ready() || !s.sim) return false;
-    const bool isPlayer = person == kPlayerFigure;  // the Light and Dark page: the player himself
+    const bool isPlayer = person == kPlayerFigure;  // the Reputation page: the player himself
     const std::uint32_t ref = isPlayer ? 0x14u : s.sim->gameRefOf(person);
     if (!ref) return false;
     const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(ref);
