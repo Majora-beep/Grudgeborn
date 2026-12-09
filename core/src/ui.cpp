@@ -103,7 +103,7 @@ json list(const std::vector<T>& v) {
 
 json settingsJson(const Settings& s) {
     return { { "nameCard", s.nameCard }, { "notices", s.notices }, { "titleCard", s.titleCard }, { "quiet", s.quiet },
-             { "noticeGap", s.noticeGap }, { "menuKey", s.menuKey } };
+             { "noticeGap", s.noticeGap }, { "menuKey", s.menuKey }, { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds } };
 }
 
 }  // namespace

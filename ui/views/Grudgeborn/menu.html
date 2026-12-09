@@ -5,44 +5,82 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { --ink:#e8e3d6; --dim:#9d9686; --blood:#b8564a; --line:rgba(232,227,214,.35);
-          --font:"Futura Condensed","Futura PT Cond","Trebuchet MS","Segoe UI",sans-serif; }
-  html,body { margin:0; height:100%; background:rgba(0,0,0,.72); color:var(--ink); font-family:var(--font); overflow:hidden; }
-  #frame { position:absolute; inset:6vh 8vw; display:flex; flex-direction:column; }
-  header { display:flex; align-items:baseline; gap:2.4vw; border-bottom:1px solid var(--line); padding-bottom:1vh; }
-  header h1 { font-size:2.6vh; letter-spacing:.3em; margin:0 2vw 0 0; font-weight:normal; }
-  .tab { font-size:1.7vh; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); cursor:pointer; }
-  .tab.on { color:var(--ink); border-bottom:1px solid var(--ink); }
-  #date { margin-left:auto; color:var(--dim); font-size:1.4vh; }
-  main { flex:1; display:flex; gap:2vw; min-height:0; margin-top:1.4vh; }
-  #list, #detail { overflow-y:auto; }
-  #list { flex:1.1; } #detail { flex:1; border-left:1px solid var(--line); padding-left:2vw; }
-  h2 { font-size:1.5vh; letter-spacing:.25em; text-transform:uppercase; color:var(--dim); font-weight:normal; margin:1.6vh 0 .6vh; }
-  .row { padding:.7vh .6vw; border-bottom:1px solid rgba(232,227,214,.08); cursor:pointer; font-size:1.55vh; }
-  .row:hover, .row.sel { background:rgba(232,227,214,.08); }
-  .row .sub { color:var(--dim); font-size:1.3vh; margin-top:.2vh; }
-  .hate { color:var(--blood); letter-spacing:.12em; text-transform:uppercase; font-size:1.2vh; }
-  .bar { height:3px; background:rgba(232,227,214,.12); margin-top:.4vh; } .bar i { display:block; height:100%; background:var(--blood); }
-  p, li { font-size:1.5vh; line-height:1.45; } ul { padding-left:1.2vw; }
-  pre { white-space:pre-wrap; font-size:1.3vh; color:var(--dim); }
-  label { display:block; font-size:1.6vh; margin:1vh 0; cursor:pointer; }
-  button { background:none; color:var(--ink); border:1px solid var(--line); font-family:var(--font); padding:.5vh 1vw; cursor:pointer; }
+  /* Skyrim's own menus: black with a soft vignette, thin pale rules that fade at both ends, small diamonds,
+     condensed capitals, the selection a band of light across the row. No game assets: CSS only. */
+  :root { --ink:#e4dfd2; --dim:#8c8676; --faint:#5d5949; --blood:#b04a3e; --rule:rgba(214,206,182,.45);
+          --font:"Futura Condensed","Futura CondensedLight","Futura PT Cond","Arial Narrow","Trebuchet MS",sans-serif;
+          --serif:"Sovngarde","Trajan Pro","Cinzel","Garamond","Georgia",serif; }
+  html,body { margin:0; height:100%; overflow:hidden; color:var(--ink); font-family:var(--font); letter-spacing:.02em;
+              background:radial-gradient(ellipse 75% 70% at 50% 45%, rgba(14,13,11,.86), rgba(0,0,0,.97)); }
+  #frame { position:absolute; inset:5vh 7vw 4vh; display:flex; flex-direction:column; }
+  .rule { height:1px; background:linear-gradient(90deg, transparent, var(--rule) 18%, var(--rule) 82%, transparent); position:relative; }
+  .rule.orn::before, .rule.orn::after { content:""; position:absolute; top:-3px; width:6px; height:6px; transform:rotate(45deg);
+          border:1px solid var(--rule); background:#0b0a09; }
+  .rule.orn::before { left:calc(50% - 4px); } .rule.orn::after { display:none; }
+  header { text-align:center; }
+  header h1 { font-family:var(--serif); font-weight:normal; font-size:3.4vh; letter-spacing:.42em; margin:0 0 1vh; text-indent:.42em;
+              text-shadow:0 0 12px rgba(255,240,210,.15); }
+  #tabs { display:flex; justify-content:center; align-items:center; gap:1.6vw; margin:1.1vh 0; }
+  .tab { font-size:1.75vh; letter-spacing:.24em; text-transform:uppercase; color:var(--dim); cursor:pointer; padding:.3vh .4vw; transition:color .15s, text-shadow .15s; }
+  .tab:hover { color:var(--ink); }
+  .tab.on { color:#fffaf0; text-shadow:0 0 10px rgba(255,245,225,.55); }
+  .sep { width:4px; height:4px; transform:rotate(45deg); background:var(--faint); }
+  #date { display:block; color:var(--dim); font-size:1.3vh; letter-spacing:.14em; margin-top:.6vh; text-transform:uppercase; }
+  main { flex:1; display:flex; gap:2.4vw; min-height:0; margin-top:1.6vh; }
+  #list, #detail { overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; }
+  #list { flex:1.15; padding-right:.6vw; }
+  #detail { flex:1; padding-left:2.4vw; position:relative; }
+  #detail::before { content:""; position:absolute; left:0; top:0; bottom:0; width:1px;
+                    background:linear-gradient(180deg, transparent, var(--rule) 15%, var(--rule) 85%, transparent); }
+  h2 { display:flex; align-items:center; gap:1vw; font-size:1.4vh; letter-spacing:.3em; text-transform:uppercase; color:var(--dim);
+       font-weight:normal; margin:2vh 0 .8vh; }
+  h2::before, h2::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--rule)); }
+  h2::after { background:linear-gradient(90deg, var(--rule), transparent); }
+  #detail h2:first-child { margin-top:0; }
+  .row { position:relative; padding:.75vh 1vw .75vh 1.6vw; cursor:pointer; font-size:1.65vh; letter-spacing:.04em; }
+  .row::before { content:""; position:absolute; left:.45vw; top:1.35vh; width:5px; height:5px; transform:rotate(45deg); background:transparent; }
+  .row:hover { background:linear-gradient(90deg, transparent, rgba(255,250,235,.05) 20%, rgba(255,250,235,.05) 80%, transparent); }
+  .row.sel { background:linear-gradient(90deg, transparent, rgba(255,250,235,.12) 15%, rgba(255,250,235,.12) 85%, transparent);
+             text-shadow:0 0 8px rgba(255,245,225,.35); }
+  .row.sel::before { background:var(--ink); }
+  .row .sub { color:var(--dim); font-size:1.3vh; margin-top:.25vh; letter-spacing:.03em; }
+  .hate { color:var(--blood); letter-spacing:.2em; text-transform:uppercase; font-size:1.15vh; margin-right:.4vw; }
+  .bar { height:2px; margin-top:.5vh; background:linear-gradient(90deg, rgba(214,206,182,.14), rgba(214,206,182,.04)); }
+  .bar i { display:block; height:100%; background:linear-gradient(90deg, #7e2d25, var(--blood)); box-shadow:0 0 6px rgba(176,74,62,.6); }
+  p, li { font-size:1.55vh; line-height:1.5; margin:.6vh 0; } ul { padding-left:1.2vw; }
+  #detail > h2:first-child + p, .pagehead h2 + p { color:var(--dim); }
+  pre { white-space:pre-wrap; font-family:var(--font); font-size:1.3vh; color:var(--dim); line-height:1.45; }
+  label { display:flex; align-items:center; gap:.8vw; font-size:1.6vh; margin:1.2vh 0; cursor:pointer; }
+  input[type=checkbox] { appearance:none; width:1.5vh; height:1.5vh; border:1px solid var(--rule); transform:rotate(45deg); margin:0 .3vw; flex:none; }
+  input[type=checkbox]:checked { background:var(--ink); box-shadow:0 0 8px rgba(255,245,225,.5); }
+  button { background:none; color:var(--ink); border:none; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule);
+           font-family:var(--font); font-size:1.45vh; letter-spacing:.22em; text-transform:uppercase; padding:.5vh 1.4vw; cursor:pointer; margin:.6vh 0; }
+  button:hover { text-shadow:0 0 10px rgba(255,245,225,.6); background:rgba(255,250,235,.05); }
+  .key { display:inline-block; min-width:2.2vh; padding:.15vh .5vw; border:1px solid var(--rule); border-radius:2px; text-align:center;
+         font-size:1.3vh; letter-spacing:.08em; color:var(--ink); background:rgba(255,250,235,.04); }
+  .key.wait { color:#fffaf0; box-shadow:0 0 10px rgba(255,245,225,.45); }
+  .keyrow { display:flex; align-items:center; gap:1vw; font-size:1.6vh; margin:1.2vh 0; }
+  .note { color:var(--dim); font-size:1.3vh; }
   /* faces: 256x320 sources shown at 4:5; black (a locked character) until a portrait arrives */
   .face { aspect-ratio:4/5; background:#050505 radial-gradient(ellipse 34% 30% at 50% 38%, #111 98%, transparent 100%);
-          border:1px solid var(--line); overflow:hidden; flex:none; }
+          border:1px solid var(--rule); box-shadow:inset 0 0 12px #000; overflow:hidden; flex:none; }
   .face img { width:100%; height:100%; object-fit:cover; display:block; }
   .face img:not([src]) { visibility:hidden; }
-  .row.nem { display:flex; gap:.9vw; align-items:flex-start; } .row.nem .face { width:4.8vh; } .row.nem .body { flex:1; min-width:0; }
-  .pagehead { display:flex; gap:1.2vw; align-items:flex-start; } .pagehead .face { width:16vh; }
-  .caption { color:var(--dim); font-size:1.2vh; text-align:center; margin-top:.3vh; }
-  footer { border-top:1px solid var(--line); padding-top:.8vh; color:var(--dim); font-size:1.3vh; }
+  .row.nem { display:flex; gap:1vw; align-items:flex-start; } .row.nem .face { width:4.8vh; } .row.nem .body { flex:1; min-width:0; }
+  .row.nem::before { top:3vh; }
+  .pagehead { display:flex; gap:1.4vw; align-items:flex-start; } .pagehead .face { width:16vh; }
+  .pagehead h2 { margin-top:0; }
+  .caption { color:var(--dim); font-size:1.15vh; letter-spacing:.2em; text-transform:uppercase; text-align:center; margin-top:.5vh; }
+  footer { margin-top:1vh; padding-top:1vh; display:flex; justify-content:center; gap:2.4vw; color:var(--dim); font-size:1.3vh; letter-spacing:.12em; text-transform:uppercase; }
+  footer span { display:flex; align-items:center; gap:.5vw; }
 </style>
 </head>
 <body>
 <div id="frame">
-  <header><h1>GRUDGEBORN</h1><span id="tabs"></span><span id="date"></span></header>
+  <header><h1>GRUDGEBORN</h1><div class="rule orn"></div><div id="tabs"></div><div class="rule"></div><span id="date"></span></header>
   <main><div id="list"></div><div id="detail"></div></main>
-  <footer>Esc / Tab: close</footer>
+  <div class="rule orn"></div>
+  <footer><span><b class="key">Esc</b> Close</span><span><b class="key" id="footkey">U</b> Close</span><span><b class="key">B</b> Back</span></footer>
 </div>
 <script>
 const TABS = ["Nemeses", "Factions", "Chronicle", "Letters", "You", "Settings"];
@@ -53,7 +91,7 @@ const $ = (id) => document.getElementById(id);
 const list = (items, f) => items.length ? items.map(f).join("") : "<p>Nothing yet.</p>";
 
 function tabs() {
-  $("tabs").innerHTML = TABS.map((t) => `<span class="tab ${t === tab ? "on" : ""}" data-t="${t}">${t}</span>`).join(" ");
+  $("tabs").innerHTML = TABS.map((t) => `<span class="tab ${t === tab ? "on" : ""}" data-t="${t}">${t}</span>`).join('<span class="sep"></span>');
   document.querySelectorAll(".tab").forEach((e) => e.onclick = () => { tab = e.dataset.t; render(); });
 }
 
@@ -61,6 +99,7 @@ function render() {
   tabs();
   if (!D) return;
   $("date").textContent = D.date;
+  $("footkey").textContent = keyName(D.settings.menuKey);
   $("detail").innerHTML = "";
   const L = $("list");
   if (tab === "Nemeses") {
@@ -116,8 +155,14 @@ function render() {
     const s = D.settings, box = (k, t) => `<label><input type="checkbox" data-k="${k}" ${s[k] ? "checked" : ""}> ${t}</label>`;
     L.innerHTML = `<h2>On screen</h2>${box("nameCard", "Name card when aiming at someone who knows you")}
       ${box("notices", "One line when something happens")}${box("titleCard", "Title card when a nemesis turns up")}
-      ${box("quiet", "Quiet: only the nemesis title card")}<p class="sub">Menu key and line spacing: Grudgeborn.ini [UI].</p>`;
+      ${box("quiet", "Quiet: only the nemesis title card")}
+      <h2>Opening the menu</h2>
+      <div class="keyrow">Keyboard <span class="key ${capturing ? "wait" : ""}" id="keycap">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
+        <button id="rebind">${capturing ? "Cancel" : "Change"}</button></div>
+      ${box("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
+      <p class="note">${capturing ? "Press the key you want. Esc cancels." : "Hold time and spacing between lines: Grudgeborn.ini [UI]."}</p>`;
     L.querySelectorAll("[data-k]").forEach((e) => e.onchange = () => { s[e.dataset.k] = e.checked; call("gbSetting", JSON.stringify({ [e.dataset.k]: e.checked })); });
+    $("rebind").onclick = () => { capturing = !capturing; render(); };
   }
 }
 
@@ -148,7 +193,38 @@ window.gbPage = (s) => {
     ${sec("Remembers", p.remembers)}${sec("Marks", p.marks)}${sec("Kin and friends", p.kin)}${sec("His life", p.story)}`;
   document.querySelectorAll(`img[data-face="${p.person}"]`).forEach(paintFace);
 };
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); call("gbClose"); } });
+// DirectInput scan codes (what Grudgeborn.ini and the game use) for the keys a browser reports.
+const DIK = { Digit1:2, Digit2:3, Digit3:4, Digit4:5, Digit5:6, Digit6:7, Digit7:8, Digit8:9, Digit9:10, Digit0:11, Minus:12, Equal:13,
+  KeyQ:16, KeyW:17, KeyE:18, KeyR:19, KeyT:20, KeyY:21, KeyU:22, KeyI:23, KeyO:24, KeyP:25, BracketLeft:26, BracketRight:27,
+  KeyA:30, KeyS:31, KeyD:32, KeyF:33, KeyG:34, KeyH:35, KeyJ:36, KeyK:37, KeyL:38, Semicolon:39, Quote:40, Backquote:41, Backslash:43,
+  KeyZ:44, KeyX:45, KeyC:46, KeyV:47, KeyB:48, KeyN:49, KeyM:50, Comma:51, Period:52, Slash:53, NumpadMultiply:55, Space:57,
+  F1:59, F2:60, F3:61, F4:62, F5:63, F6:64, F7:65, F8:66, F9:67, F10:68, Numpad7:71, Numpad8:72, Numpad9:73, NumpadSubtract:74,
+  Numpad4:75, Numpad5:76, Numpad6:77, NumpadAdd:78, Numpad1:79, Numpad2:80, Numpad3:81, Numpad0:82, NumpadDecimal:83, F11:87, F12:88,
+  NumpadEnter:156, NumpadDivide:181, Home:199, ArrowUp:200, PageUp:201, ArrowLeft:203, ArrowRight:205, End:207, ArrowDown:208,
+  PageDown:209, Insert:210, Delete:211 };
+const NAMES = Object.fromEntries(Object.entries(DIK).map(([code, dik]) => [dik, code.replace(/^Key|^Digit/, "")]));
+const keyName = (dik) => NAMES[dik] || ("0x" + Number(dik).toString(16));
+let capturing = false;
+document.addEventListener("keydown", (e) => {
+  if (capturing) {
+    e.preventDefault();
+    if (e.code === "Escape" || e.code === "Tab") { capturing = false; render(); return; }  // Esc and Tab close the menu: never bound
+    const dik = DIK[e.code];
+    if (!dik) return;  // a key the game can't name here: keep waiting
+    capturing = false;
+    D.settings.menuKey = dik;
+    call("gbSetting", JSON.stringify({ menuKey: dik }));
+    render();
+    return;
+  }
+  if (e.key === "Escape" || e.key === "Tab" || (D && DIK[e.code] === D.settings.menuKey)) { e.preventDefault(); call("gbClose"); }
+});
+// A gamepad: B (cancel) closes, as in the game's own menus. Start closes too (the plugin also watches for it).
+if (window.prismaUi && window.prismaUi.controls) {
+  window.prismaUi.controls.addEventListener("gamepadbuttondown", (e) => {
+    if (e.detail.action === "cancel" || e.detail.w3cButtonIndex === 9) call("gbClose");
+  });
+}
 render();
 </script>
 </body>

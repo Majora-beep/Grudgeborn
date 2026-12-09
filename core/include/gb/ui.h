@@ -134,7 +134,9 @@ struct Settings {
     bool nameCard = true, notices = true, titleCard = true;
     bool quiet = false;               // only the nemesis title card (and prompts the player must act on)
     float noticeGap = 4.0f;           // seconds between two lines
-    std::uint32_t menuKey = 0x25;     // DIK_K
+    std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
+    bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
+    float holdSeconds = 0.5f;
     bool shows(Notice n) const { return n == Notice::Prompt || (notices && !quiet && n != Notice::Minor); }
     bool showsNameCard() const { return nameCard && !quiet; }
     bool showsTitleCard() const { return titleCard; }  // quiet keeps it

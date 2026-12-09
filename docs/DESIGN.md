@@ -882,7 +882,7 @@ innkeeper's rumour lines stay direct, since they are speech the player asked for
 Forsworn"), his name, one line of history ("You robbed him. Third meeting."). The core marks the encounter's lead
 (`SpawnRequest::titleCard`); the plugin shows the card once, when he is within ~60 m and in the player's line of sight.
 
-**The menu.** One page, the menu key (`iMenuKey`, default K). Tabs: Nemeses (who hates you, how much, why, last seen;
+**The menu.** One page, opened by its own key (below) or by holding Start on a gamepad. Tabs: Nemeses (who hates you, how much, why, last seen;
 select one for his life story; the companions' enemies below), Factions (outfits that know you: standing, leader,
 size, wars, camps, favour owed either way, perks; awake Powers last), Chronicle (newest first, from holds the player
 has been to, plus anything about him and wars declared), Letters (letters and correspondents; "Write a letter" opens
@@ -896,6 +896,24 @@ main, so not covered: player-defeat (captivity, the Dragonborn-Breaker title) an
 
 **Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
 the nemesis title card (and prompts). The menu's Settings tab writes `GrudgebornUI.json` next to the data.
+
+**Opening it.** Keyboard: `iMenuKey`, a DirectInput scan code, default 0x16 (U). U is bound by no vanilla control,
+and a scan of the LoreRim list's mod configs found no mod using it; K, the first choice, is taken by two (Dragonborn's
+Bestiary, Know Your Roads). The key can be changed in the INI or in the menu (Settings, "Change", then press a key;
+Esc cancels, and Esc and Tab are never accepted because they close the menu). The same key, Esc, Tab, B or Start
+closes it. Gamepad: holding Start for `fStartHoldSeconds` (0.5 s) opens Grudgeborn's menu, and a tap still opens the
+Journal (`bGamepadHold=0` gives Start back to the game untouched). This is a vtable hook on the game's
+`MenuOpenHandler` (`CanProcess`, `ProcessButton`): when Start goes down and the game would act on it, the handler
+swallows the press and keeps tracking it; at the hold time it opens Grudgeborn's menu (once), and on release before
+it opens the Journal itself through `UIMessageQueue` (`JournalMenu`, kShow), which is what the vanilla handler does.
+So a hold never opens both, and a tap is never lost. When the game wouldn't act on Start (another menu open, the
+world not loaded) the hook stays out of the way.
+
+**The look.** Styled after the game's own menus with CSS only (no game assets): black with a vignette, the title in
+spaced serif capitals, pale rules that fade at both ends with a small diamond, tabs in condensed capitals with
+diamond separators and a soft glow on the chosen one, section headings set between fading rules, the selected row a
+band of light with a diamond marker, diamond checkboxes, key caps in the footer. It uses the game's fonts when
+installed (Futura Condensed, Sovngarde) and falls back to Arial Narrow and Georgia.
 
 **How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
 `core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
@@ -919,3 +937,10 @@ travels as one multi-megabyte call); the page carries its own (`portrait`, `seen
 photographed but never seen). Rows pass `known` = the player met him (`NemesisRow::met`; a companion's enemy may be
 only a name). When mod-197470-compat is merged, one line wires it: `ui::SetPortraitSource(portraits::ImageUrl,
 portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replaces the earlier "portrait-free" list.
+
+**Unverified in game** (built, `sim_test` passes, the menu page checked in a browser with mock data): that a Start
+tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
+`UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
+menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
+closing the menu while PrismaUI has focus, PrismaUI loading and focusing the views at all, the name card on hostile
+actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).

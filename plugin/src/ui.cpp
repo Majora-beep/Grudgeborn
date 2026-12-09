@@ -70,7 +70,8 @@ std::string Trim(std::string v) {
 
 nlohmann::json SettingsJson() {
     return { { "nameCard", g_set.nameCard }, { "notices", g_set.notices }, { "titleCard", g_set.titleCard },
-             { "quiet", g_set.quiet },       { "noticeGap", g_set.noticeGap }, { "menuKey", g_set.menuKey } };
+             { "quiet", g_set.quiet },       { "noticeGap", g_set.noticeGap }, { "menuKey", g_set.menuKey },
+             { "gamepadHold", g_set.gamepadHold }, { "holdSeconds", g_set.holdSeconds } };
 }
 
 void SaveOverrides() {
@@ -88,6 +89,10 @@ void ApplySettingsJson(const nlohmann::json& j) {
     g_set.titleCard = j.value("titleCard", g_set.titleCard);
     g_set.quiet = j.value("quiet", g_set.quiet);
     g_set.noticeGap = std::clamp(j.value("noticeGap", g_set.noticeGap), 1.0f, 30.0f);
+    g_set.gamepadHold = j.value("gamepadHold", g_set.gamepadHold);
+    g_set.holdSeconds = std::clamp(j.value("holdSeconds", g_set.holdSeconds), 0.2f, 3.0f);
+    const std::uint32_t key = j.value("menuKey", g_set.menuKey);
+    if (key > 0 && key < 0xEE && key != 0x01 && key != 0x0F) g_set.menuKey = key;  // never Esc or Tab (they close the menu)
 }
 
 // ---- where things can be painted ---------------------------------------------------------------------
@@ -324,8 +329,14 @@ class InputSink final : public RE::BSTEventSink<RE::InputEvent*> {
 public:
     RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
         for (auto* e = events ? *events : nullptr; e; e = e->next) {
-            if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
+            if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) continue;
             auto* b = static_cast<RE::ButtonEvent*>(e);
+            if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {  // Start or B while the menu is open: close it
+                const auto id = b->GetIDCode();
+                if (g_menuOpen && b->IsDown() && (id == RE::BSWin32GamepadDevice::Key::kStart || id == RE::BSWin32GamepadDevice::Key::kB)) Task(CloseMenu);
+                continue;
+            }
+            if (e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
             if (b->GetIDCode() != g_set.menuKey || !b->IsDown()) continue;
             if (g_menuOpen) {
                 Task(CloseMenu);
@@ -351,6 +362,63 @@ public:
     }
 };
 
+// ---- holding Start on a gamepad ----------------------------------------------------------------------------
+// The game opens its Journal on Start through MenuControls' MenuOpenHandler. Its two virtuals are hooked: while the
+// game would take a Start press (CanProcess said yes on the press), every Start event of that press comes to us
+// instead. Held past holdSeconds: the Grudgeborn menu, once. Let go sooner: the Journal, as a tap always did. So a tap
+// is never eaten and a hold never opens both. A release that comes after the hold time (no held events seen) also
+// counts as a hold.
+struct StartHold {
+    static inline bool tracking = false, fired = false;
+    static inline REL::Relocation<bool(RE::MenuOpenHandler*, RE::InputEvent*)> canProcess;
+    static inline REL::Relocation<bool(RE::MenuOpenHandler*, RE::ButtonEvent*)> processButton;
+
+    static bool IsStart(RE::InputEvent* e) {
+        if (!e || e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || e->GetDevice() != RE::INPUT_DEVICE::kGamepad) return false;
+        return static_cast<RE::ButtonEvent*>(e)->GetIDCode() == RE::BSWin32GamepadDevice::Key::kStart;
+    }
+
+    static bool CanProcess(RE::MenuOpenHandler* self, RE::InputEvent* e) {
+        const bool game = canProcess(self, e);
+        if (!g_set.gamepadHold || !IsStart(e) || !S().worldReady) return game;
+        auto* b = static_cast<RE::ButtonEvent*>(e);
+        if (b->IsDown()) {
+            tracking = game;  // only presses the game itself would have taken
+            fired = false;
+            return game;
+        }
+        return tracking ? true : game;  // the rest of a tracked press: held and up events
+    }
+
+    static bool ProcessButton(RE::MenuOpenHandler* self, RE::ButtonEvent* b) {
+        if (!tracking || !IsStart(b)) return processButton(self, b);
+        if (b->IsDown()) return true;  // wait: a tap or a hold?
+        if (b->IsHeld()) {
+            if (!fired && b->HeldDuration() >= g_set.holdSeconds) {
+                fired = true;
+                Task(OpenMenu);
+            }
+            return true;
+        }
+        // Released.
+        tracking = false;
+        if (fired) return true;
+        if (b->HeldDuration() >= g_set.holdSeconds) {
+            Task(OpenMenu);
+            return true;
+        }
+        if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(RE::JournalMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
+        return true;
+    }
+
+    static void Install() {
+        REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_MenuOpenHandler[0] };
+        canProcess = vtbl.write_vfunc(0x1, CanProcess);
+        processButton = vtbl.write_vfunc(0x5, ProcessButton);
+        spdlog::info("ui: hold Start {}s for the menu (MenuOpenHandler hooked)", g_set.holdSeconds);
+    }
+};
+
 }  // namespace
 
 void LoadSettings() {
@@ -373,6 +441,8 @@ void LoadSettings() {
                 else if (key == "bQuiet") g_set.quiet = std::stoi(value) != 0;
                 else if (key == "fNoticeGapSeconds") g_set.noticeGap = std::clamp(std::stof(value), 1.0f, 30.0f);
                 else if (key == "iMenuKey") g_set.menuKey = static_cast<std::uint32_t>(std::stoul(value, nullptr, 0));
+                else if (key == "bGamepadHold") g_set.gamepadHold = std::stoi(value) != 0;
+                else if (key == "fStartHoldSeconds") g_set.holdSeconds = std::clamp(std::stof(value), 0.2f, 3.0f);
                 else if (key == "bUsePrismaUI") g_usePrisma = std::stoi(value) != 0;
             } catch (const std::exception&) {
                 spdlog::warn("ui: bad value for {}: {}", key, value);
@@ -384,8 +454,8 @@ void LoadSettings() {
     } catch (const std::exception& e) {
         spdlog::warn("ui: {}: {}", kOverrides, e.what());
     }
-    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}", g_set.nameCard, g_set.notices, g_set.titleCard, g_set.quiet,
-                 g_set.noticeGap, g_set.menuKey);
+    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s)", g_set.nameCard, g_set.notices,
+                 g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds);
 }
 
 void Install() {
@@ -407,6 +477,7 @@ void Install() {
         spdlog::info("ui: {} - lines in the game's notifications, the menu in the Book Menu",
                      g_usePrisma ? "PrismaUI not installed" : "PrismaUI switched off ([UI] bUsePrismaUI=0)");
     }
+    StartHold::Install();  // always hooked; bGamepadHold=0 (or the menu's switch) passes every Start straight through
     static InputSink input;
     static CrosshairSink crosshair;
     static MenuSink menus;
