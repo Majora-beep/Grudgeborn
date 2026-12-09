@@ -55,7 +55,7 @@ std::string_view toString(EventKind k) {
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
-                                           "PlayerDefeated", "Title", "Alliance" };
+                                           "PlayerDefeated", "Title", "Alliance", "Gear" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -323,6 +323,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     // Each outfit keeps its treasury and its supplies at one camp each (world_camps.cpp).
     ensureCampDuties();
+    gearGenesis();  // armouries and veterans (world_gear.cpp)
 
     for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
 

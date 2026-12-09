@@ -972,6 +972,105 @@ Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
 - **Not done:** a band of his own is told, not split off into an outfit of its own (outfits come from the data and
   saves remap them by key; a runtime outfit needs that first), so alliances are always outfit to outfit.
 
+## Gear: what they wear, and how it gets better or worse (branch gear-progression, 2026-12-09)
+
+Inspired by the idea of RDR2's enRAGE that enemies are kitted out by what they've been through; no code or files of
+it. Core `core/src/world_gear.cpp` (tuning `core/src/rules_gear.h`, types `gb/gear.h`), data `data/gear.json`,
+plugin `plugin/src/gear.cpp`, resolver `tools/resolve_gear.py` (writes `data/gear_forms.json`).
+
+### The model
+- **Gear lines** (`gear.json "lines"`): an ordered list of tiers per kind of kit, made of vanilla forms only, each
+  piece checked against the masters by `tools/resolve_gear.py` (339 forms, 0 missing). Bandit (hide → fur → iron →
+  banded/steel → steel plate → dwarven/orcish → ebony), Forsworn (bones and hide, never plate), Legion, Stormcloak,
+  Thalmor, Orcish, Nord, Falmer (Dawnguard tiers), vampire, necromancer, warlock, cultist (Dragonborn), Mythic Dawn,
+  Dawnguard, Companions (Skyforge steel → wolf armour), mage robes, thief, Brotherhood, Morag Tong, Penitus, Blades,
+  Redoran (Dunmer Reavers too), Skaal, Alik'r, caravan guards, hunters, the ragged (Afflicted, Namira's). A tier has
+  `items` (`A|B` alternatives, picked per person by a hash of his id, so the same man always draws the same pieces),
+  a `rank` on the `materialRanks` scale, `materials` (vanilla material keywords: for modded stand-ins), `requires`
+  (a DLC master), and `byRace` overrides (Orcs in orcish, Dunmer in chitin, Nords in Nordic where it fits).
+- **Who wears which line** (`"outfits"` → `"holdGuards"` for every `hold_*` → `"kinds"` → `"loner"`): a start
+  standard and caps by rank (soldier / officer / leader). A line by race inside an outfit (`"races"`: Dunmer Reavers
+  wear Redoran bonemold). Dragons, rieklings, the Powers, broods and hordes wear nothing (`none`).
+- **The armoury** (`Outfit::gear`): a fractional standard per outfit. Coin buys it up (a refit every 3 days for 3
+  septims per head per tier, from the earmarked contract `fund` first, then the chest above a reserve: real money
+  spent); it wears down a little each day, faster when the outfit is poor (under 80 septims).
+- **The edge** (`Person::gear`, −2..+2, +3 with a Power's blessing): one man above or below his outfit's standard.
+  Worn tier = `clamp(floor(armoury) + rank bonus (leader 2, captain/lieutenant 1) + edge, 0, his rank's cap)`.
+- **Gains are gradual**: `xp` builds toward a step; at most one step per 12 days (`kGearStepDays`), never past his
+  cap, xp capped at 1.5. The daily round catches up on gains made in between. INI `fPace` scales every gain.
+- **Uniforms** (`"uniform": true`: Legion, Stormcloak, Thalmor, Penitus, Blades, Dawnguard, Redoran, Morag Tong,
+  Mythic Dawn, Miraak's cult): no modded stand-ins, never a dead enemy's armour (the kill's loot turns into xp), and a
+  trophy of the player's is worn only when it is one of their own line's forms (`GearData::lineForms`, filled by the
+  plugin at load). Weapons are anyone's. `weaponsOnly` lines (hold guards, Vigilants, households) keep the game's
+  armour, so a guard's hold livery is never replaced; only their weapons climb.
+
+### What moves it
+| Up | Down |
+|---|---|
+| a job's pay and loot: `gearJobPaid(worker, pay, loot)` (hook for faction-jobs) | robbed by the player of his weapon or 120+ septims: −1 edge at once (`world_mercy.cpp`) |
+| a contract paid to the outfit: `gearContractPaid(outfit, coin)`, 25% earmarked for arms | treasury robbed: armoury −0.10 (`world_camps.cpp`) |
+| a carriage robbed: purse → xp | supplies burned: armoury −0.35 × the share lost |
+| beating the player: xp, gold taken, a worn trophy +0.6 | a caravan raided: armoury −0.06 |
+| a kill's loot: a duel or a battle; 25% a **spoil** (the dead man's line's armour piece, at his tier: `"spoils"`), otherwise xp | a battle lost: armoury −0.05, and the winners strip up to two of the losers' dead |
+| a caravan arrives: armoury +0.04 | poverty: armoury −0.012 a day under 80 septims |
+| treasury spending: refits | a loss pops his newest spoil |
+| promotion: the rank bonus and a higher cap | |
+| a Power's blessing (1% a day at favour 60+, once): +1 edge, may pass the cap by one, a line in his story | |
+
+Spoils never raise his tier: they're pieces of a foreign kit worn on top ("a Legion helmet taken off a dead man"), at
+most two; a uniform or weapons-only line never wears them, nor his own line's.
+
+### Trophies
+When a person robs the player (`playerDefeated` → Robbed), the player's weapons and armour go to his `held` with their
+kind; each one he may wear is marked `worn` (a weapon always; armour unless his line is weapons-only; for a uniform only
+its own line's pieces). The chronicle says so with `player = true` ("Hroki of the Blackblood Marauders wears your
+Ebony Helmet now. Anyone who sees him knows whose it was."), his story gains "Took the stranger's own ...", innkeepers
+tell it ("walking about in your own ..."), and his `Loadout::trophies` lists the forms. In game `defeat::GiveItems` puts
+them in his pack and `gear::EquipTrophies` equips the worn ones; his corpse carries them (they are in his inventory,
+nothing is duplicated). Taking them back works as before (`held`).
+
+### In game (`plugin/src/gear.cpp`)
+- Every `SpawnRequest` carries a `Loadout` (encounters, patrols, aid, debtors brought in, camp guards, caravan riders,
+  funeral mourners); `gear::Apply` dresses the actor right after placing it, and again when his actor loads in later
+  (`TESObjectLoadedEvent`, `bOnLoad`: cell resets re-equip the base outfit).
+- **No duplicates**: a piece is added only if he hasn't one; the default-outfit piece in the same slot
+  (`ExtraOutfitItem`) is removed when replaced, so the corpse holds one cuirass, not two. A better worn piece is kept
+  unless the man is worse off than his outfit (`downgrade`, INI `bDowngrade`).
+- **Mod compatibility**: forms are `Plugin.esm:local` strings from `gear_forms.json` (no editor-ID lookup needed;
+  falls back to po3's editor IDs if present). Tiers whose `requires` master is missing are cut at load
+  (`PrepareData`); lines left empty are dropped. Material stand-ins: at kDataLoaded the plugin builds a pool of every
+  armour and weapon in the load order that is obtainable (in a leveled list or a recipe), playable, unenchanted and
+  not a template, by material keyword; a non-uniform piece may be swapped for a random pool item of the same material
+  and slot (INI `iModdedGear` 0 / 1 ≈ half / 2 ≈ most). So LoreRim's, Requiem's and armour mods' items turn up
+  where they fit, with their own stats and balance, never something outside the leveled lists.
+- **His weapon kind and heirlooms**: a right-hand weapon with its own name (`ExtraTextDisplayData`: an heirloom from
+  the menu branch's `kit.cpp`, or another mod's named piece) is never replaced, not even by a trophy. A tier weapon of
+  another kind than the one he holds gives way to one of his kind with the tier's materials, or he keeps his own.
+- Left alone: the player, followers and teammates, summons, commanded actors, the dead, and unique NPCs (quest
+  people keep exactly what the game gives them).
+- **The menu**: `Simulation::gearView(person)` → `GearView` (line, tier name, index, max, outfit standard, trophies,
+  spoils, a note); `Simulation::loadoutFor(gameRef)` for any actor the world knows.
+- **INI** `[Gear]`: `bEnabled`, `fPace`, `iModdedGear`, `bDowngrade`, `bOnLoad`, `bEquipTrophies`.
+
+### Chronicle and news
+`EventKind::Gear` (notability 0.3): a notable man's step up or down ("wears steel plate now, paid for out of a job's
+wages" / "is down to hides since you took his weapon"), an outfit's standard ("have been buying arms", "are short of
+arms: their supplies burned"), spoils, blessings, trophies. Only notable people (met the player, nemeses, officers) and
+never during genesis history. Rumour clauses in `news.cpp`.
+
+### Saves
+A `"gear"` block: its own rng (gear's dice never shift the world's other draws), each outfit's armoury/refit/fund,
+each person's edge/xp/last step/blessing/spoils. Held items gain `kind` and `worn` (optional on load). A save from
+before gear seeds it as genesis would.
+
+### Unverified in game
+- Equipping right after `PlaceObjectAtMe` and after a cell reset (the actor may re-equip his base outfit on 3D load;
+  `bOnLoad` re-applies).
+- `ExtraOutfitItem` removal leaving exactly one piece per slot on the corpse.
+- The material pool under LoreRim (how many pieces per material; Requiem's reworked items and keywords).
+- Trophies equipped on the robber and visible; uniformed robbers keeping their uniform.
+- Requiem's armour weight and NPC perks with higher tiers (balance comes from the items' own records).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

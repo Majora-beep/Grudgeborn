@@ -240,6 +240,7 @@ public:
             s.hate = p->hate;
             s.injuries = p->injuries;
             s.might = p->might;
+            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
             s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
             if (const Follower* target = world_->followerById(req->targetFollower)) {
                 s.targetRef = target->gameRef;
@@ -326,6 +327,7 @@ public:
             s.female = p->female;
             s.aid = true;
             s.existingRef = p->gameRef;
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = m;
             api_.spawnNear(s, 25.0f, 40.0f);
         }
@@ -675,6 +677,22 @@ public:
         return enc;
     }
 
+    std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive) return std::nullopt;
+        Loadout l = world_->loadout(*p);
+        if (l.tier < 0) return std::nullopt;
+        return l;
+    }
+
+    std::optional<GearView> gearView(std::uint32_t person) const override {
+        const Person* p = world_ ? world_->person(static_cast<PersonId>(person)) : nullptr;
+        if (!p) return std::nullopt;
+        GearView v = world_->gearView(*p);
+        if (v.tierIndex < 0) return std::nullopt;
+        return v;
+    }
+
     std::vector<SpawnRequest> campGuards(int camp, int count) override {
         std::vector<SpawnRequest> out;
         if (!world_) return out;
@@ -720,6 +738,7 @@ private:
         s.female = p->female;
         s.ally = true;
         s.existingRef = p->gameRef;
+        s.gear = world_->loadout(*p);
         pending_[s.requestId] = id;
         api_.spawnNear(s, 8.0f, 15.0f);
     }
@@ -745,6 +764,7 @@ private:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = id;
             api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
@@ -781,6 +801,7 @@ private:
         s.hostile = hostile || p.hate >= Hate::Vengeful;
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
+        s.gear = world_->loadout(p);
         pending_[s.requestId] = p.id;
         return s;
     }
