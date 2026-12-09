@@ -18,7 +18,10 @@ using JobId = std::uint32_t;
 
 enum class JobTarget : std::uint8_t { None, Person, Outfit, Camp, Place, Treasury, Caravan };
 enum class JobEffect : std::uint8_t { Kill, Arrest, Steal, Weaken, Clear, Profit, Intel, Recover, Tribute };
-enum class JobObjective : std::uint8_t { None, Kill, Clear, Meet };
+// Kill: the mark dies by the player's hand. Clear: a Location's cleared flag comes on. Meet: the player talks to the mark.
+// Deliver: the player hands the mark what he was given to carry. Escort: the player brings someone (a prisoner, a
+// traveller) to the destination hold alive. Plant: the player slips the carried item into the mark's pockets.
+enum class JobObjective : std::uint8_t { None, Kill, Clear, Meet, Deliver, Escort, Plant };
 
 struct JobType {
     std::string key;                    // "contract"
@@ -33,6 +36,21 @@ struct JobType {
     int days = 3;
     int payMin = 100, payMax = 300;
     float difficulty = 0.4f;
+    // Player jobs only:
+    std::string carry;                  // item (itemForms key) handed to the player to deliver or plant
+    std::string carryName;              // "six bottles of Black-Briar mead", for {item}
+    int carryCount = 1;
+    std::string dest;                   // escort: "seat" (the employer's first hold) | "home" (the escorted man's kin or home)
+    std::string bringBack;              // after the objective, an item found to bring back to the giver (itemForms key)
+    std::string bringBackName;
+};
+
+// Small jobs ordinary people ask of the player, by what they need.
+struct PersonalJob {
+    std::string type;                   // a job type
+    std::string need;                   // kin_away | travel | rival | robbed
+    std::string reason;
+    std::vector<Temper> tempers;        // only people of these tempers ask it (empty: anyone)
 };
 
 // A game quest stage that opens (or shuts) something. exact: one of `stages` exactly (branching quests);
@@ -55,6 +73,7 @@ struct OutfitJobs {
     std::optional<bool> lawful, outlaw;             // unset: by kind
     HiresOutlaws hiresOutlaws = HiresOutlaws::Never;
     bool isolated = false;                          // deals with nobody
+    std::string seat;                               // where its escorts end: "Castle Dour" (in its first hold)
     bool spies = false;                             // eyes everywhere: learns who killed its agents, sooner or later
     std::map<std::string, std::string> playerOffers;  // type -> lore reason
     QuestGate playerGate, playerBlock;
@@ -74,6 +93,8 @@ struct JobsData {
     std::vector<std::pair<std::string, std::string>> rivals;  // read as "rival" by target filters
     std::vector<JobPlace> places;
     std::map<std::string, std::string> itemForms;   // reward item editor ID -> "plugin|FormID"
+    std::map<std::string, PersonalJob> personal;    // by name
+    std::string escortPackage;                      // plugin|FormID of a follow-the-player package for escorts
     bool loaded = false;
 
     const JobType* type(const std::string& key) const {
@@ -135,7 +156,9 @@ struct AgentKill {
 struct PlayerJob {
     JobId id = 0;
     std::string type;
-    OutfitId employer = kNoOutfit;
+    OutfitId employer = kNoOutfit;       // kNoOutfit for a personal job
+    PersonId client = kNoPerson;         // a personal job: the man who asks it (also the giver)
+    std::string personal;                // ...and which of data/jobs.json "personal" it is
     PersonId giver = kNoPerson;          // the member who brings the offer
     PersonId targetPerson = kNoPerson;
     OutfitId targetOutfit = kNoOutfit;   // whose hostility the player earns if found out
@@ -149,6 +172,11 @@ struct PlayerJob {
     bool byLetter = false;               // delivered by courier (hook) rather than in person
     bool presented = false;              // the offer was put in front of the player
     std::int64_t markPlaced = 0;         // kill/meet: when the mark was last put in the player's path
+    PersonId escortee = kNoPerson;       // escort: who is brought (the prisoner, or the client himself)
+    std::string dest;                    // escort: the hold to bring him to
+    int stage = 0;                       // 1: the objective is done, bring back the found item to the giver
+    int ambushes = 0;                    // escort: rescuers sent so far
+    bool inPerson = false;               // a personal job asked face to face: the giver is already there
     JobState state = JobState::Offered;
 };
 
@@ -158,6 +186,11 @@ struct JobView {
     std::string employer, employerKey, giver, type, typeName, text, why, hold, location, item;
     std::uint32_t giverRef = 0, giverBase = 0;
     std::uint32_t targetRef = 0;
+    std::string carry, carryName, dest; // what the player is handed, and an escort's destination
+    int carryCount = 0;
+    bool personal = false;              // asked by one person, not an outfit
+    bool giverPresent = false;          // asked face to face: nobody needs to walk up
+    int stage = 0;
     int reward = 0;
     JobState state = JobState::Offered;
     JobObjective objective = JobObjective::None;
@@ -168,8 +201,11 @@ struct JobView {
 struct JobWatch {
     JobId id = 0;
     JobObjective objective = JobObjective::None;
-    std::uint32_t targetRef = 0;         // Meet/Kill: the person's reference (0 until he is placed)
+    std::uint32_t targetRef = 0;         // Meet/Kill/Deliver/Plant: the mark; Escort: the escorted man (0 until placed)
     std::string location;                // Clear: Location editor ID
+    std::string item;                    // Deliver/Plant: what must be handed over or planted (itemForms key)
+    int count = 0;
+    std::string destHold;                // Escort: arriving here with him completes it
 };
 
 // Gold and items owed to the player for finished jobs.
@@ -178,6 +214,7 @@ struct JobPayout {
     int gold = 0;
     std::string item;
     std::string text;
+    int count = 1;
 };
 
 // Hooks into systems on other branches. Unset, jobs fall back on playerHeat and in-person offers.

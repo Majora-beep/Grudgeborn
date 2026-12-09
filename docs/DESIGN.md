@@ -121,6 +121,40 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Refusing costs a little standing; ten days undone is a failure and costs more; a mark killed by someone else ends the
   job without blame. Kill and meet marks must have a known actor base (`World::jobsNeedPlaceable`) until spawning uses
   per-outfit bases (camps-hideouts' SpawnBaseFor), so most early offers are clearings and artifacts.
+- **Work beyond a name to kill.** Three more objectives:
+  - **Deliver:** the giver hands the player goods (`carry` in jobs.json) and the job is done when he hands them to the
+    recipient. The plugin removes them in dialogue, so he needs the goods on him.
+  - **Escort:** a man walks with the player (Skyrim.esm's PlayerFollowerPackage, with follower-style catch-up) to the
+    destination hold. A prisoner is collected where he is held and marched to the employer's seat (Northwatch Keep,
+    Castle Dour, the Palace of the Kings, a Jarl's cells), and his own side comes to free him on the road once or
+    twice (`EncounterKind::JobAmbush`). If he dies, the job fails. Delivered, he goes to the cells.
+  - **Plant:** the player slips the item into the mark's pockets by reverse pickpocketing (the plugin watches
+    TESContainerChangedEvent), and the mark is arrested. The framed man may learn who did it.
+
+  A type can also send something back (`bringBack`): clear the camp, find the necklace, bring it to the one who asked.
+  New lore jobs:
+  - the Thalmor: march Talos worshippers to Northwatch Keep, and plant an Amulet of Talos where proof is lacking (shut
+    to Stormcloaks);
+  - the Legion and the Stormcloaks: march each other's prisoners to Castle Dour or Windhelm, waylay the other side's
+    couriers, and carry healing draughts to their officers in the field;
+  - the Jarls: outlaws taken alive brought to the cells;
+  - Black-Briar: mead deliveries, bribes for the Riften guard, and evidence planted on Maven's rivals;
+  - the Thieves Guild: Delvin's sweep jobs as plantings, skooma runs and bribes.
+
+  Help (deliveries, supplies) goes only to outfits the employer does not dislike. Evidence is planted only on people
+  the guards would arrest.
+- **Favours from ordinary people** (`personal` in jobs.json, by need):
+  - a ring carried to kin in another hold;
+  - safe passage home for a traveller, who is the escorted man himself;
+  - a rival put in his place, or framed (greedy and cold tempers only);
+  - an heirloom taken back from the bandit camp in his hold.
+
+  Someone the world knows may ask when the player talks to him (the plugin sends a Met for any sim person spoken to),
+  or someone in the player's hold comes to him (a daily roll). Only people who are calm toward the player ask, and
+  never a lore leader. A done favour eases his grudge, and a failed one adds to it.
+- **Bug fixed:** `outfit:<key>` target filters never matched before this change. Jobs that name their target outfit
+  (vampire hunts, purges, necromancer hunts) now find targets. Isolated factions are never a generic person target: no
+  vampire is taken for keeping Talos.
 - **Agents.** Every hired or commissioned job puts some of the worker's men on it (one for quiet work, two or three
   for violent work; never the chief or a lore leader): `Contract::agents`, `World::agentJob`, and `markAgent` for other
   systems. If the player kills one, the job dies with him and an `AgentKill` is rolled once a day for up to 20 days: does

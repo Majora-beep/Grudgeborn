@@ -96,7 +96,7 @@ public:
             s.hate = p->hate;
             s.hostile = lead ? p->hate >= Hate::Vengeful : true;
             if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
-            if (req->kind == EncounterKind::HiredBlades) s.hostile = true;  // paid to kill
+            if (req->kind == EncounterKind::HiredBlades || req->kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -120,7 +120,7 @@ public:
         auto offer = world_->nextJobOffer(ctx);
         if (!offer) return std::nullopt;
         // The member who brings it walks up, if the game can place him; otherwise a runner brings word.
-        if (offer->giverBase) {
+        if (offer->giverBase && !offer->giverPresent) {
             for (const auto& j : world_->playerJobs())
                 if (j.id == offer->id)
                     if (const Person* g = world_->person(j.giver)) {

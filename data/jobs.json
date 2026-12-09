@@ -10,7 +10,12 @@
 //             a choice: only on the employer's own ground). Camps are always on the employer's ground; outfits must
 //             share ground with the employer or the worker. Dragons and the Falmer are only ever named targets.
   //   effect    kill | arrest | steal | weaken | clear | profit | intel | recover | tribute
-  //   objective for the player: kill | clear | meet | none (none = never offered to the player)
+  //   objective for the player: kill | clear | meet | deliver | escort | plant | none (none = never offered to the player)
+  //             deliver: hand the target what you were given to carry; plant: slip it into his pockets unseen;
+  //             escort: bring someone alive to "dest" (seat = the employer's first hold, home = the escorted man's kin or home)
+  //   carry / carryName / carryCount   what the giver hands the player (itemForms key), for {item}
+  //   bringBack / bringBackName        found when the objective is done, to be brought back to the giver
+  //   brief placeholders: {target} {item} {dest} {giver} {them} (him or her: the prisoner, the mark)
   //   outlaw    a crime: lawful outfits never hire it openly
   //   days      how long the work takes off-screen; pay: fee range in septims; difficulty 0..1
   //
@@ -34,6 +39,9 @@
   //         were checked against Skyrim.esm (LCTN records) 2026-12-08; "form" is plugin|FormID for the game, which keeps no
 //         editor IDs for Locations at runtime.
   // Quest stages were read from the masters with tools/list_quest_stages.py 2026-12-08.
+  // seat: where an outfit's escorts end ("Castle Dour"); personal: small jobs ordinary people ask, by need
+  //   (kin_away: kin in another hold; travel: a road home; rival: a rival bond; robbed: an outlaw camp in their hold).
+  // escortPackage: Skyrim.esm's PlayerFollowerPackage (follow PlayerRef, no conditions), checked 2026-12-08.
 
   "types": {
     "burglary":        { "name": "burglary",              "brief": "break into {target} and clear out the strongbox", "target": "treasury", "targets": [ "rival", "enemy" ], "effect": "steal", "objective": "none", "outlaw": true,  "days": 2, "pay": [ 150, 400 ], "difficulty": 0.45 },
@@ -72,7 +80,24 @@
     "tribute":         { "name": "tribute run",           "brief": "collect a debt from {target}", "target": "outfit", "targets": [ "kind:family", "kind:guild", "near" ], "effect": "tribute", "objective": "none", "outlaw": false, "days": 3, "pay": [ 100, 300 ], "difficulty": 0.35 },
     "raid_settlers":   { "name": "Forsworn raid",         "brief": "burn out the Nord settlers of {target}", "target": "outfit", "targets": [ "outfit:hold_reach", "outfit:hold_falkreath", "outfit:hold_hjaalmarch" ], "effect": "weaken", "objective": "none", "outlaw": true, "days": 3, "pay": [ 0, 0 ], "difficulty": 0.5 },
     "sacrifices":      { "name": "sacrifice gathering",   "brief": "bring living victims to the altar", "target": "person", "targets": [ "kind:family", "kind:guild" ], "effect": "kill", "objective": "none", "outlaw": true, "days": 3, "pay": [ 200, 600 ], "difficulty": 0.4 },
-    "writ":            { "name": "writ",                  "brief": "carry out an honourable writ on {target}", "target": "person", "targets": [ "enemy", "rival" ], "effect": "kill", "objective": "none", "outlaw": false, "days": 5, "pay": [ 600, 1500 ], "difficulty": 0.55 }
+    "writ":            { "name": "writ",                  "brief": "carry out an honourable writ on {target}", "target": "person", "targets": [ "enemy", "rival" ], "effect": "kill", "objective": "none", "outlaw": false, "days": 5, "pay": [ 600, 1500 ], "difficulty": 0.55 },
+
+    // Work for the player beyond a name to kill: carrying, escorting, planting.
+    "prisoner_talos":  { "name": "prisoner escort",       "brief": "collect {target}, taken for keeping Talos, and march {them} to {dest}", "target": "person", "targets": [ "talos" ], "effect": "arrest", "objective": "escort", "dest": "seat", "outlaw": false, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.35 },
+    "prisoner_war":    { "name": "prisoner escort",       "brief": "collect {target}, taken in the war, and march {them} to {dest}", "target": "person", "targets": [ "outfit:stormcloaks", "outfit:legion" ], "effect": "arrest", "objective": "escort", "dest": "seat", "outlaw": false, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.4 },
+    "prisoner_outlaw": { "name": "prisoner escort",       "brief": "collect {target}, an outlaw taken alive, and march {them} to {dest}", "target": "person", "targets": [ "outlaw" ], "effect": "arrest", "objective": "escort", "dest": "seat", "outlaw": false, "days": 2, "pay": [ 200, 500 ], "difficulty": 0.35 },
+    "mead_delivery":   { "name": "mead delivery",         "brief": "carry {item} to {target}", "target": "person", "targets": [ "kind:guild", "kind:family" ], "effect": "profit", "objective": "deliver", "carry": "FoodMead", "carryName": "six bottles of Black-Briar mead", "carryCount": 6, "outlaw": false, "days": 2, "pay": [ 80, 200 ], "difficulty": 0.1 },
+    "supply_run":      { "name": "supply run",            "brief": "carry {item} to {target} in the field", "target": "person", "targets": [ "self" ], "effect": "intel", "objective": "deliver", "carry": "RestoreHealth03", "carryName": "a crate of healing draughts", "carryCount": 5, "outlaw": false, "days": 2, "pay": [ 100, 250 ], "difficulty": 0.15 },
+    "smuggle_run":     { "name": "smuggling run",         "brief": "get {item} to {target} without the guard finding it", "target": "person", "targets": [ "outfit:caravans", "kind:gang" ], "effect": "profit", "objective": "deliver", "carry": "Skooma", "carryName": "three bottles of skooma", "carryCount": 3, "outlaw": true, "days": 2, "pay": [ 150, 400 ], "difficulty": 0.3 },
+    "bribe":           { "name": "bribe",                 "brief": "slip {target} {item} to look the other way", "target": "person", "targets": [ "kind:army", "near" ], "effect": "profit", "objective": "deliver", "carry": "Gold", "carryName": "a purse of 150 septims", "carryCount": 150, "outlaw": true, "days": 1, "pay": [ 80, 200 ], "difficulty": 0.15 },
+    "plant_evidence":  { "name": "planting",              "brief": "slip {item} into the pockets of {target} for the guards to find", "target": "person", "targets": [ "rival", "kind:family", "kind:guild" ], "effect": "arrest", "objective": "plant", "carry": "GemSapphire", "carryName": "a stolen sapphire", "outlaw": true, "days": 2, "pay": [ 150, 400 ], "difficulty": 0.3 },
+    "plant_talos":     { "name": "planted proof",         "brief": "slip {item} into the belongings of {target} and let the Justiciars find it", "target": "person", "targets": [ "enemy", "outfit:graymane", "kind:family" ], "effect": "arrest", "objective": "plant", "carry": "ReligiousTalosMankind", "carryName": "an Amulet of Talos", "outlaw": true, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.3 },
+    "intercept_courier": { "name": "courier ambush",      "brief": "waylay {target}, a courier riding with dispatches", "target": "person", "targets": [ "enemy" ], "effect": "intel", "objective": "kill", "outlaw": false, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.4 },
+
+    // Small jobs ordinary people ask (see "personal").
+    "family_errand":   { "name": "family errand",         "brief": "take {item} to {target}, who is family", "target": "person", "effect": "profit", "objective": "deliver", "carry": "JewelryRingGold", "carryName": "a gold ring", "outlaw": false, "days": 2, "pay": [ 40, 150 ], "difficulty": 0.1 },
+    "safe_passage":    { "name": "safe passage",          "brief": "see {giver} safely to {dest}", "target": "none", "effect": "profit", "objective": "escort", "dest": "home", "outlaw": false, "days": 2, "pay": [ 60, 200 ], "difficulty": 0.25 },
+    "heirloom":        { "name": "heirloom",              "brief": "get back what bandits took from {giver}, at {target}", "target": "camp", "targets": [ "outlaw" ], "effect": "recover", "objective": "clear", "bringBack": "JewelryNecklaceGold", "bringBackName": "the family's gold necklace", "outlaw": false, "days": 3, "pay": [ 80, 250 ], "difficulty": 0.5 }
   },
 
   "outfits": {
@@ -100,7 +125,12 @@
       },
       "neverWith": [ "vigilants", "penitus" ],
       "outlaw": true,
-      "playerOffers": [ "shakedown" ],
+      "playerOffers": {
+        "shakedown": "Delvin and Vex hand out shakedowns on merchants who stopped paying",
+        "plant_evidence": "Delvin's sweep jobs: a stolen piece planted on a mark for the guards to find",
+        "smuggle_run": "the Ragged Flagon moves skooma through the Khajiit caravans and the bandit camps",
+        "bribe": "the Guild keeps a few guards on its purse"
+      },
       "playerGate": { "quest": "TG02", "stages": [ 20 ] },
       "items": [ "Lockpick", "GemRuby", "GemSapphire" ]
     },
@@ -197,9 +227,13 @@
         "orders": "a Legion courier carries the Jarls' letters"
       },
       "neverWith": [ "stormcloaks", "forsworn" ],
+      "seat": "Castle Dour",
       "playerOffers": {
         "orders": "Legate Rikke's couriers carry sealed orders between the forts",
-        "clear_camp": "the Legion clears bandits out of old forts it needs, as at Fort Hraggstad"
+        "clear_camp": "the Legion clears bandits out of old forts it needs, as at Fort Hraggstad",
+        "prisoner_war": "captured Stormcloaks go to Castle Dour, and from there to the block",
+        "intercept_courier": "Rikke pays to have Ulfric's couriers waylaid on the roads",
+        "supply_run": "the quartermaster at Castle Dour sends healing draughts out to the officers in the field"
       },
       "playerGate": { "quest": "CW01A", "stages": [ 200 ], "exact": true },
       "items": [ "RestoreHealth04", "SteelArrow" ]
@@ -218,9 +252,13 @@
         "orders": "a Stormcloak runner carries the Jarls' letters"
       },
       "neverWith": [ "legion", "thalmor", "forsworn" ],
+      "seat": "the Palace of the Kings",
       "playerOffers": {
         "orders": "Galmar's runners carry orders from the Palace of the Kings",
-        "clear_camp": "Galmar sends recruits to clear what stands in the Sons' way"
+        "clear_camp": "Galmar sends recruits to clear what stands in the Sons' way",
+        "prisoner_war": "captured Imperials are marched to the Palace of the Kings",
+        "intercept_courier": "Galmar pays well for the Legion's dispatches",
+        "supply_run": "Windhelm sends healing draughts out to the Sons in the field"
       },
       "playerGate": { "quest": "CW01B", "stages": [ 200 ], "exact": true },
       "items": [ "RestoreHealth04", "FoodMead" ]
@@ -273,7 +311,13 @@
       },
       "fromPeople": { "talos_purge": "an informant's whisper at the Embassy, paid for in gold" },
       "neverWith": [ "stormcloaks", "blades", "college" ],
-      "lawful": true, "hiresOutlaws": "secretly"
+      "lawful": true, "hiresOutlaws": "secretly",
+      "seat": "Northwatch Keep",
+      "playerOffers": {
+        "prisoner_talos": "the Justiciars pay sellswords to march Talos worshippers to Northwatch Keep for questioning",
+        "plant_talos": "where a Justiciar lacks proof of Talos worship, an amulet in a man's chest is proof enough"
+      },
+      "playerBlock": { "quest": "CW01B", "stages": [ 200 ], "exact": true }  // no Stormcloak works for the Thalmor
     },
     "penitus": {
       "offers": { "hunt_brotherhood": "Commander Maro hunts the Dark Brotherhood for the Emperor" },
@@ -294,7 +338,12 @@
       },
       "neverWith": [ "graymane" ],
       "lawful": true, "hiresOutlaws": "secretly",
-      "playerOffers": { "persuade": "Maven's men 'persuade' meaderies and merchants that compete with Black-Briar" },
+      "playerOffers": {
+        "persuade": "Maven's men 'persuade' meaderies and merchants that compete with Black-Briar",
+        "mead_delivery": "Black-Briar mead goes to every inn in Skyrim, some of it carried by hired hands",
+        "bribe": "Maven keeps the Riften guard bought",
+        "plant_evidence": "Maven's rivals have a way of being caught with stolen goods"
+      },
       "items": [ "FoodMead", "GemEmerald" ]
     },
     "battleborn": {
@@ -391,7 +440,12 @@
         "giant_hunt": "the Jarl's steward pays to drive giants off the farms"
       },
       "takes": { "prisoner": "hold guards keep the cells" },
-      "playerOffers": [ "bounty", "dragon_bounty", "clear_camp" ],
+      "playerOffers": {
+        "bounty": "the Jarl's steward posts bounties on outlaw chiefs",
+        "dragon_bounty": "every Jarl pays for a dragon's death since Helgen",
+        "clear_camp": "the Jarl pays to clear the bandit camps on the hold's roads",
+        "prisoner_outlaw": "outlaws taken alive are marched to the Jarl's cells, and whoever brings them is paid"
+      },
       "items": [ "RestoreHealth03", "GemGarnet" ]
     },
     "gang": {
@@ -475,9 +529,24 @@
     { "name": "Bthardamz", "location": "BthardamzLocation", "form": "Skyrim.esm|019152" }
   ],
 
-  // Reward items: editor ID -> plugin|FormID (runtime forms keep no editor IDs). Checked against Skyrim.esm 2026-12-08.
+  "personal": {
+    "family_errand": { "type": "family_errand", "need": "kin_away", "reason": "kin in another hold, and roads too dangerous for a ring to travel alone" },
+    "safe_passage":  { "type": "safe_passage",  "need": "travel",   "reason": "a long road home with bandits on it" },
+    "settle_score":  { "type": "intimidation",  "need": "rival",    "reason": "a rival who has had it coming", "tempers": [ "hothead", "proud", "loyal", "drifter" ] },
+    "frame_rival":   { "type": "plant_evidence", "need": "rival",   "reason": "a rival they would like to see in the cells", "tempers": [ "greedy", "cold" ] },
+    "heirloom":      { "type": "heirloom",      "need": "robbed",   "reason": "bandits took something that cannot be bought again" }
+  },
+
+  "escortPackage": "Skyrim.esm|05C84B",
+
+  // Items: editor ID -> plugin|FormID (runtime forms keep no editor IDs). Checked against Skyrim.esm 2026-12-08.
   "itemForms": {
     "FoodMead": "Skyrim.esm|034C5D",
+    "Gold": "Skyrim.esm|00000F",
+    "JewelryNecklaceGold": "Skyrim.esm|0877D5",
+    "JewelryRingGold": "Skyrim.esm|01CF2B",
+    "ReligiousTalosMankind": "Skyrim.esm|0CC846",
+    "Skooma": "Skyrim.esm|057A7A",
     "GemEmerald": "Skyrim.esm|063B43",
     "GemGarnet": "Skyrim.esm|063B45",
     "GemRuby": "Skyrim.esm|063B42",

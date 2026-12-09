@@ -1,6 +1,7 @@
 // data/jobs.json -> JobsData.
 #include "gb/jobs.h"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -49,6 +50,7 @@ OutfitJobs outfitJobsFrom(const json& j, const std::string& who, const std::map<
     o.hiresOutlaws = j.value("hiresOutlaws", "never") == "secretly" ? HiresOutlaws::Secretly : HiresOutlaws::Never;
     o.isolated = j.value("isolated", false);
     o.spies = j.value("spies", false);
+    o.seat = j.value("seat", "");
     if (auto po = j.find("playerOffers"); po != j.end()) {
         if (po->is_array()) {
             for (const auto& t : *po) {
@@ -125,10 +127,27 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
         if (obj == "kill") t.objective = JobObjective::Kill;
         else if (obj == "clear") t.objective = JobObjective::Clear;
         else if (obj == "meet") t.objective = JobObjective::Meet;
+        else if (obj == "deliver") t.objective = JobObjective::Deliver;
+        else if (obj == "escort") t.objective = JobObjective::Escort;
+        else if (obj == "plant") t.objective = JobObjective::Plant;
         else if (obj == "none") t.objective = JobObjective::None;
         else throw std::runtime_error(std::format("jobs.json: {}: unknown objective '{}'", key, obj));
         if (t.objective == JobObjective::Kill && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a kill objective needs a person", key));
         if (t.objective == JobObjective::Meet && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a meet objective needs a person", key));
+        if ((t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.target != JobTarget::Person)
+            throw std::runtime_error(std::format("jobs.json: {}: a deliver or plant objective needs a person", key));
+        if (t.objective == JobObjective::Escort && t.target != JobTarget::Person && t.target != JobTarget::None)
+            throw std::runtime_error(std::format("jobs.json: {}: an escort objective needs a person (or none: the one who asks)", key));
+        t.carry = tj.value("carry", "");
+        t.carryName = tj.value("carryName", t.carry);
+        t.carryCount = tj.value("carryCount", 1);
+        t.dest = tj.value("dest", "");
+        t.bringBack = tj.value("bringBack", "");
+        t.bringBackName = tj.value("bringBackName", t.bringBack);
+        if ((t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.carry.empty())
+            throw std::runtime_error(std::format("jobs.json: {}: deliver and plant jobs need something to carry", key));
+        if (t.objective == JobObjective::Escort && t.dest != "seat" && t.dest != "home")
+            throw std::runtime_error(std::format("jobs.json: {}: an escort needs dest seat or home", key));
         if (t.objective == JobObjective::Clear && t.target != JobTarget::Camp && t.target != JobTarget::Place)
             throw std::runtime_error(std::format("jobs.json: {}: a clear objective needs a camp or place", key));
         t.outlaw = tj.value("outlaw", false);
@@ -158,6 +177,32 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
     };
     for (const auto& [k, o] : d.byOutfit) check(o, k);
     for (const auto& [k, o] : d.byKind) check(o, std::string(toString(k)));
+    for (const auto& [k, t] : d.types) {
+        if (!t.carry.empty() && !d.itemForms.contains(t.carry)) throw std::runtime_error(std::format("jobs.json: {}: carry '{}' has no itemForms entry", k, t.carry));
+        if (!t.bringBack.empty() && !d.itemForms.contains(t.bringBack))
+            throw std::runtime_error(std::format("jobs.json: {}: bringBack '{}' has no itemForms entry", k, t.bringBack));
+    }
+    static constexpr std::pair<std::string_view, Temper> tempers[]{
+        { "hothead", Temper::Hothead }, { "proud", Temper::Proud }, { "cold", Temper::Cold }, { "coward", Temper::Coward },
+        { "greedy", Temper::Greedy }, { "loyal", Temper::Loyal }, { "drifter", Temper::Drifter },
+    };
+    static constexpr std::string_view needs[]{ "kin_away", "travel", "rival", "robbed" };
+    for (auto& [name, pj] : root.value("personal", json::object()).items()) {
+        PersonalJob p;
+        p.type = pj.at("type").get<std::string>();
+        p.need = pj.at("need").get<std::string>();
+        p.reason = pj.value("reason", "");
+        const JobType* t = d.type(p.type);
+        if (!t || t->objective == JobObjective::None) throw std::runtime_error(std::format("jobs.json: personal {}: '{}' is not a player job", name, p.type));
+        if (std::ranges::find(needs, p.need) == std::end(needs)) throw std::runtime_error(std::format("jobs.json: personal {}: unknown need '{}'", name, p.need));
+        for (const auto& s : pj.value("tempers", std::vector<std::string>{})) {
+            auto it = std::ranges::find_if(tempers, [&](const auto& e) { return e.first == s; });
+            if (it == std::end(tempers)) throw std::runtime_error(std::format("jobs.json: personal {}: unknown temper '{}'", name, s));
+            p.tempers.push_back(it->second);
+        }
+        d.personal[name] = std::move(p);
+    }
+    d.escortPackage = root.value("escortPackage", "");
     d.loaded = true;
     return d;
 }

@@ -25,7 +25,8 @@ struct PlayerContext {
 
 // The sim asks the game layer to put someone in front of the player.
 enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath,
-                                          HiredBlades, JobMark };  // jobs: a contract on the player; the mark of a player job
+                                          HiredBlades, JobMark,    // jobs: a contract on the player; the mark of a player job
+                                          JobAmbush };             // ...and those who come to free the man he escorts
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
@@ -114,6 +115,8 @@ public:
     std::optional<JobId> hire(OutfitId employer, OutfitId worker, const std::string& type);
     std::optional<JobId> commission(PersonId client, OutfitId worker, const std::string& type, PersonId target = kNoPerson);
     std::optional<JobId> offerPlayerJob(OutfitId employer, const std::string& type);
+    std::optional<JobId> offerPersonalJob(PersonId who, const std::string& name);  // data/jobs.json "personal"
+    std::optional<JobId> personalOffer(PersonId who);       // whatever this person might ask, if anything
     void resolveDue();                                      // resolve contracts whose time is up (daily)
     std::optional<JobView> nextJobOffer(const PlayerContext& ctx);  // an offer to put in front of the player now (once)
     bool answerJob(JobId id, bool accept);
@@ -173,6 +176,11 @@ private:
     void agentFoundOut(AgentKill& k, const std::string& how);
     void agentUnsolved(AgentKill& k);
     void completePlayerJob(PlayerJob& j);
+    void playerObjectiveDone(PlayerJob& j);             // the objective is met: done, or bring back what was found
+    bool askable(const Person& p) const;                // would ask the player a favour
+    std::string jobBoss(const PlayerJob& j) const;      // who the job is for
+    std::string jobText(const PlayerJob& j) const;
+    std::string jobDestName(const PlayerJob& j) const;
     std::optional<EncounterRequest> jobEncounter(const PlayerContext& ctx, float dtHours);
     std::string jobTargetName(const Contract& c) const;
     void jobsToJson(nlohmann::json& root) const;
@@ -212,6 +220,8 @@ private:
     JobHooks jobHooks_;
     std::vector<AgentKill> agentKills_;
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
+    std::string jobPlayerHold_;                           // where the player was at the last encounter poll
+    std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
 };
 
 }  // namespace gb

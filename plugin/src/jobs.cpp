@@ -1,19 +1,35 @@
 // Jobs in the game: the quest gates that open job offers, offers put in front of the player (a message box while the
-// member who brings it walks up), the marks and cleared Locations that complete jobs, and paying the player.
-// Everything that touches the simulation runs on the main thread (the ticker); the dialogue sink only queues.
+// member who brings it walks up), and the things that finish jobs: a mark spoken to, goods handed over in dialogue, an
+// item slipped into a mark's pockets, a man brought to the right hold, a Location cleared. And paying the player.
+// Everything that touches the simulation or the game runs on the main thread (the ticker); the event sinks only queue.
 #include "state.h"
 
 #include <map>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace grudge::jobs {
 namespace {
 
-std::mutex g_watchMutex;
-std::unordered_set<RE::FormID> g_watchRefs;          // meet/kill marks: talking to one completes a meet job
-std::map<std::string, bool> g_locCleared;            // watched Location editor ID -> cleared when last looked
-std::set<std::string> g_gatesSent;                   // "TG02:20" sent this session (the world keeps them anyway)
+// What the player must do with a watched person (a mark, a recipient, an escorted man).
+struct Watch {
+    std::uint32_t job = 0;
+    gb::JobObjective objective = gb::JobObjective::None;
+    RE::TESBoundObject* item = nullptr;  // Deliver/Plant
+    int count = 0;
+    std::string itemKey;
+    std::string destHold;                // Escort
+};
+
+std::mutex g_queueMutex;
+std::vector<RE::FormID> g_spoke;                                 // dialogue opened with these (queued by the sink)
+std::vector<std::pair<RE::FormID, RE::FormID>> g_slipped;        // (container, item) the player put into someone's pockets
+std::unordered_map<RE::FormID, Watch> g_watches;                 // main thread only
+std::unordered_set<RE::FormID> g_escorting;                      // escorted men given the follow package
+std::set<std::uint32_t> g_arrived;                               // escort jobs already reported done
+std::map<std::string, bool> g_locCleared;                        // watched Location editor ID -> cleared when last looked
+std::set<std::string> g_gatesSent;                               // "TG02:20" sent this session (the world keeps them anyway)
 std::atomic_bool g_boxOpen{ false };
 int g_poll = 0;
 
@@ -30,6 +46,17 @@ T* LookupForm(const std::string& pluginForm) {
     return dh && id ? dh->LookupForm<T>(id, plugin) : nullptr;
 }
 
+RE::TESBoundObject* ItemFor(const std::string& key) {
+    auto& items = S().data.jobs.itemForms;
+    auto it = items.find(key);
+    return it != items.end() ? LookupForm<RE::TESBoundObject>(it->second) : nullptr;
+}
+
+std::string ItemName(RE::TESBoundObject* item, const std::string& fallback) {
+    const char* n = item ? item->GetName() : nullptr;
+    return n && *n ? std::string(n) : fallback;
+}
+
 // A Location by the editor ID the sim uses: through jobs.json's plugin|FormID (Locations keep no editor IDs at
 // runtime), else by editor ID if a mod restored them.
 RE::BGSLocation* FindLocation(const std::string& editorId) {
@@ -38,6 +65,8 @@ RE::BGSLocation* FindLocation(const std::string& editorId) {
             if (auto* loc = LookupForm<RE::BGSLocation>(p.form)) return loc;
     return RE::TESForm::LookupByEditorID<RE::BGSLocation>(editorId);
 }
+
+void PushMet(RE::Actor* actor) { events::Push({ gb::GameEvent::Kind::Met, people::Describe(actor) }); }
 
 // Job gates (jobs.json playerGate / playerBlock): the game's current stage of each quest.
 void PollGates() {
@@ -58,18 +87,54 @@ void PollGates() {
     }
 }
 
-// Marks to watch and Locations whose cleared flag completes a job. Only a false -> true change counts.
-void PollWatches() {
-    auto& s = S();
-    const auto watches = s.sim->jobWatches();
-    {
-        std::lock_guard lock(g_watchMutex);
-        g_watchRefs.clear();
-        for (const auto& w : watches)
-            if (w.targetRef) g_watchRefs.insert(w.targetRef);
+// An escorted man walks with the player (Skyrim.esm's PlayerFollowerPackage), and catches up the way followers do if
+// he falls far behind or the player went through a door.
+void KeepEscort(RE::Actor* a, RE::PlayerCharacter* player) {
+    static RE::TESPackage* follow = nullptr;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        follow = LookupForm<RE::TESPackage>(S().data.jobs.escortPackage);
+        if (!follow) spdlog::warn("jobs: escort package {} not found; escorts only catch up", S().data.jobs.escortPackage);
     }
+    if (follow && a->GetCurrentPackage() != follow) {
+        a->PutCreatedPackage(follow, true, false, true);
+        a->EvaluatePackage(true, false);
+    }
+    g_escorting.insert(a->GetFormID());
+    auto* pc = player->GetParentCell();
+    const bool elsewhere = a->GetParentCell() != pc && (a->GetWorldspace() != player->GetWorldspace() || (pc && pc->IsInteriorCell()));
+    if (!a->IsInCombat() && !player->IsInCombat() && (elsewhere || a->GetPosition().GetDistance(player->GetPosition()) > 4000.0f)) a->MoveTo(player);
+}
+
+// Marks and recipients to watch, escorts to keep, Locations whose cleared flag completes a job (false -> true only).
+void PollWatches(const gb::PlayerState& st) {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    const auto watches = s.sim->jobWatches();
+    std::unordered_map<RE::FormID, Watch> now;
     std::map<std::string, bool> seen;
     for (const auto& w : watches) {
+        if (w.targetRef) {
+            Watch& x = now[w.targetRef];
+            x.job = w.id;
+            x.objective = w.objective;
+            x.itemKey = w.item;
+            x.item = w.item.empty() ? nullptr : ItemFor(w.item);
+            x.count = w.count;
+            x.destHold = w.destHold;
+            if (!w.item.empty() && !x.item) spdlog::warn("jobs: item {} for job {} not found", w.item, w.id);
+        }
+        if (w.objective == gb::JobObjective::Escort && w.targetRef && player) {
+            auto* a = RE::TESForm::LookupByID<RE::Actor>(w.targetRef);
+            if (a && !a->IsDead() && a->Is3DLoaded()) {
+                KeepEscort(a, player);
+                if (st.hold == w.destHold && a->GetPosition().GetDistance(player->GetPosition()) < 1500.0f && g_arrived.insert(w.id).second) {
+                    PushMet(a);
+                    spdlog::info("jobs: escort {} arrived in {}", w.id, w.destHold);
+                }
+            }
+        }
         if (w.objective != gb::JobObjective::Clear || w.location.empty()) continue;
         auto* loc = FindLocation(w.location);
         if (!loc) {
@@ -90,6 +155,66 @@ void PollWatches() {
         seen[w.location] = cleared;
     }
     g_locCleared = std::move(seen);
+    // Escorts that ended: back to their own AI.
+    for (auto it = g_escorting.begin(); it != g_escorting.end();) {
+        auto w = now.find(*it);
+        if (w != now.end() && w->second.objective == gb::JobObjective::Escort) {
+            ++it;
+            continue;
+        }
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(*it); a && !a->IsDead()) a->EvaluatePackage(true, true);
+        it = g_escorting.erase(it);
+    }
+    g_watches = std::move(now);
+}
+
+// Dialogue opened, item slipped: decide on the main thread what it finishes.
+void HandleQueued() {
+    std::vector<RE::FormID> spoke;
+    std::vector<std::pair<RE::FormID, RE::FormID>> slipped;
+    {
+        std::lock_guard lock(g_queueMutex);
+        spoke.swap(g_spoke);
+        slipped.swap(g_slipped);
+    }
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    for (RE::FormID ref : spoke) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+        if (!a || !player) continue;
+        auto w = g_watches.find(ref);
+        if (w == g_watches.end()) {
+            // Someone the world knows: he may have a favour to ask.
+            if (s.sim->nameFor(ref)) PushMet(a);
+            continue;
+        }
+        switch (w->second.objective) {
+        case gb::JobObjective::Meet: PushMet(a); break;
+        case gb::JobObjective::Deliver: {
+            auto* item = w->second.item;
+            const int have = item ? player->GetInventoryCounts()[item] : 0;
+            const std::string name = ItemName(item, w->second.itemKey);
+            if (!item || have < w->second.count) {
+                RE::SendHUDMessage::ShowHUDMessage(std::format("You no longer have the {} to hand over.", name).c_str());
+                break;
+            }
+            player->RemoveItem(item, w->second.count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, a);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("You hand over {}{}.", w->second.count > 1 ? std::format("{} ", w->second.count) : "", name).c_str());
+            PushMet(a);
+            break;
+        }
+        default: break;  // a planting is done with the hands, an escort by arriving
+        }
+    }
+    for (auto [container, base] : slipped) {
+        auto w = g_watches.find(container);
+        if (w == g_watches.end() || w->second.objective != gb::JobObjective::Plant || !w->second.item || w->second.item->GetFormID() != base) continue;
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(container);
+        if (!a) continue;
+        if (a->GetInventoryCounts()[w->second.item] < std::max(1, w->second.count)) continue;
+        spdlog::info("jobs: planted {} on {:08X} (job {})", w->second.itemKey, container, w->second.job);
+        PushMet(a);
+    }
 }
 
 void Pay() {
@@ -100,17 +225,15 @@ void Pay() {
             if (auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F)) player->AddObjectToContainer(gold, nullptr, p.gold, nullptr);
         std::string text = p.text;
         if (!p.item.empty()) {
-            auto it = s.data.jobs.itemForms.find(p.item);
-            auto* item = it != s.data.jobs.itemForms.end() ? LookupForm<RE::TESBoundObject>(it->second) : nullptr;
-            if (item) {
-                player->AddObjectToContainer(item, nullptr, 1, nullptr);
-                if (const char* n = item->GetName(); n && *n) text += std::format(" And: {}.", n);
+            if (auto* item = ItemFor(p.item)) {
+                player->AddObjectToContainer(item, nullptr, std::max(1, p.count), nullptr);
+                if (p.gold > 0) text += std::format(" And: {}.", ItemName(item, p.item));
             } else {
-                spdlog::warn("jobs: reward item {} not found", p.item);
+                spdlog::warn("jobs: item {} not found", p.item);
             }
         }
         RE::SendHUDMessage::ShowHUDMessage(text.c_str());
-        spdlog::info("jobs: paid {} gold{} for job {}", p.gold, p.item.empty() ? "" : " and " + p.item, p.id);
+        spdlog::info("jobs: gave {} gold{} for job {}", p.gold, p.item.empty() ? "" : std::format(" and {} x{}", p.item, p.count), p.id);
     }
 }
 
@@ -136,20 +259,22 @@ private:
 };
 
 void ShowOffer(const gb::JobView& v) {
-    std::string who = v.giver.empty() ? std::format("A runner from {}", v.employer) : std::format("{} of {}", v.giver, v.employer);
-    std::string body = std::format("{} has work for you.\n\n{}{}.\n\n{}\n\nPay: {} septims{}. Ten days to see it done.", who,
-                                   static_cast<char>(std::toupper(static_cast<unsigned char>(v.text.empty() ? ' ' : v.text[0]))),
-                                   v.text.empty() ? std::string{} : v.text.substr(1), v.why.empty() ? std::string{} : "(" + v.why + ")", v.reward,
-                                   v.item.empty() ? "" : ", and something extra");
+    const std::string who = v.personal          ? std::format("{} asks a favour of you", v.giver.empty() ? std::string("Someone") : v.giver)
+                            : v.giver.empty() ? std::format("A runner from {} has work for you", v.employer)
+                                              : std::format("{} of {} has work for you", v.giver, v.employer);
+    std::string text = v.text;
+    if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+    const std::string extra = v.carryCount > 0 ? std::format("\n\nYou will be given {} to carry.", v.carryName) : std::string{};
+    const std::string body = std::format("{}.\n\n{}.{}\n\n{}\n\nPay: {} septims{}. Ten days to see it done.", who, text, extra,
+                                         v.why.empty() ? std::string{} : "(" + v.why + ")", v.reward, v.item.empty() ? "" : ", and something extra");
     auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
     if (!box) {
         spdlog::warn("jobs: no message box; offer {} left unanswered", v.id);
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{} wanted to offer you work, but could not find you.", who).c_str());
         return;
     }
     box->bodyText = RE::BSString(body.c_str());
-    box->buttonText.push_back(RE::BSString("Take the job"));
-    box->buttonText.push_back(RE::BSString("Turn it down"));
+    box->buttonText.push_back(RE::BSString(v.personal ? "Agree" : "Take the job"));
+    box->buttonText.push_back(RE::BSString(v.personal ? "Refuse" : "Turn it down"));
     box->callback = RE::make_smart<OfferAnswer>(v.id);
     box->warningType = 25;
     box->menuDepth = 4;
@@ -157,7 +282,7 @@ void ShowOffer(const gb::JobView& v) {
     RE::MessageBoxMenu::QueueMessage(box);
 }
 
-// Talking to a job's mark: a meet job is done when the dialogue opens.
+// Dialogue opened with someone: queued, decided in HandleQueued.
 struct DialogueSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (!e || !e->opening || e->menuName != RE::DialogueMenu::MENU_NAME) return RE::BSEventNotifyControl::kContinue;
@@ -165,11 +290,18 @@ struct DialogueSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
         auto speaker = topics ? topics->speaker.get() : RE::NiPointer<RE::TESObjectREFR>{};
         auto* actor = speaker ? speaker->As<RE::Actor>() : nullptr;
         if (!actor) return RE::BSEventNotifyControl::kContinue;
-        {
-            std::lock_guard lock(g_watchMutex);
-            if (!g_watchRefs.contains(actor->GetFormID())) return RE::BSEventNotifyControl::kContinue;
-        }
-        events::Push({ gb::GameEvent::Kind::Met, people::Describe(actor) });
+        std::lock_guard lock(g_queueMutex);
+        if (g_spoke.size() < 32) g_spoke.push_back(actor->GetFormID());
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+// The player moved an item into someone else's inventory: reverse pickpocketing, the way evidence is planted.
+struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override {
+        if (!e || e->oldContainer != 0x14 || !e->newContainer || e->newContainer == 0x14) return RE::BSEventNotifyControl::kContinue;
+        std::lock_guard lock(g_queueMutex);
+        if (g_slipped.size() < 32) g_slipped.push_back({ e->newContainer, e->baseObj });
         return RE::BSEventNotifyControl::kContinue;
     }
 };
@@ -177,19 +309,24 @@ struct DialogueSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
 }  // namespace
 
 void Install() {
-    static DialogueSink sink;
-    if (auto* ui = RE::UI::GetSingleton()) {
-        ui->AddEventSink<RE::MenuOpenCloseEvent>(&sink);
-        spdlog::info("jobs: dialogue sink installed; {} job types, {} quest gates", S().data.jobs.types.size(), S().data.jobs.gates().size());
-    }
+    static DialogueSink dialogue;
+    static ContainerSink container;
+    if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&dialogue);
+    if (auto* events = RE::ScriptEventSourceHolder::GetSingleton()) events->AddEventSink<RE::TESContainerChangedEvent>(&container);
+    spdlog::info("jobs: sinks installed; {} job types, {} favours, {} quest gates", S().data.jobs.types.size(), S().data.jobs.personal.size(),
+                 S().data.jobs.gates().size());
 }
 
 void Reset() {
     g_gatesSent.clear();
     g_locCleared.clear();
+    g_arrived.clear();
+    g_escorting.clear();
+    g_watches.clear();
     g_boxOpen = false;
-    std::lock_guard lock(g_watchMutex);
-    g_watchRefs.clear();
+    std::lock_guard lock(g_queueMutex);
+    g_spoke.clear();
+    g_slipped.clear();
 }
 
 void Tick(const gb::PlayerState& st) {
@@ -198,8 +335,9 @@ void Tick(const gb::PlayerState& st) {
     if (++g_poll >= 4) {  // every 2 s
         g_poll = 0;
         PollGates();
-        PollWatches();
+        PollWatches(st);
     }
+    HandleQueued();
     Pay();
     auto* ui = RE::UI::GetSingleton();
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -214,7 +352,7 @@ void Tick(const gb::PlayerState& st) {
         unshown = 0;
     }
     if (g_boxOpen || st.inQuestScene || !ui || !player || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) ||
-        player->IsInCombat())
+        ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || player->IsInCombat())
         return;
     if (auto offer = s.sim->pollJobOffer(st)) ShowOffer(*offer);
 }

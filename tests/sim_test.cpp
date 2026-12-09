@@ -400,6 +400,166 @@ int main(int argc, char** argv) {
                 check(find(*refuse)->state == JobState::Refused && g.outfit(cm)->playerHeat > heat, "turning a job down costs a little standing");
             }
 
+            // More than names to kill: escorts, deliveries, planted evidence, and favours ordinary people ask.
+            auto payoutFor = [&](JobId jid, const std::vector<JobPayout>& pays) -> const JobPayout* {
+                for (const auto& p : pays) if (p.id == jid) return &p;
+                return nullptr;
+            };
+            const OutfitId th = g.outfitByKey("thalmor")->id, bb = g.outfitByKey("blackbriar")->id, lg = g.outfitByKey("legion")->id;
+            g.outfit(th)->money = std::max(g.outfit(th)->money, 3000);
+            g.outfit(bb)->money = std::max(g.outfit(bb)->money, 3000);
+            g.outfit(lg)->money = std::max(g.outfit(lg)->money, 3000);
+            if (auto pt = g.offerPlayerJob(th, "prisoner_talos")) {
+                const PlayerJob* j = find(*pt);
+                const Person* pr = g.person(j->escortee);
+                check(pr && pr->faith == "Talos" && j->escortee == j->targetPerson, "the Thalmor's prisoner is a real Talos worshipper");
+                check(j->dest == "Haafingar" && j->hold != j->dest, "he is held elsewhere and marched to Northwatch Keep in Haafingar");
+                g.answerJob(*pt, true);
+                std::cout << std::format("player job: {} ({})\n", g.viewOf(*find(*pt)).text, g.viewOf(*find(*pt)).why);
+                PlayerContext pc;
+                pc.hold = find(*pt)->hold;
+                bool placed = false;
+                for (int h = 0; h < 48 && !placed; ++h) {
+                    auto req = g.pollEncounter(pc, 1.0f);
+                    placed |= req && req->kind == EncounterKind::JobMark && req->lead == find(*pt)->escortee;
+                }
+                check(placed, "the prisoner waits where he is held");
+                g.jobMet(find(*pt)->escortee);
+                check(find(*pt)->state == JobState::Active, "walking him around where he was taken finishes nothing");
+                pc.hold = "Haafingar";
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(find(*pt)->escortee);
+                check(find(*pt)->state == JobState::Done && g.person(find(*pt)->escortee)->jailed, "brought to Haafingar, he goes to the cells");
+                auto pays = g.takeJobPayouts();
+                check(payoutFor(*pt, pays) && payoutFor(*pt, pays)->gold == find(*pt)->reward, "the Thalmor pay for the prisoner");
+            } else {
+                check(false, "the Thalmor offer a prisoner escort");
+            }
+            g.questStage("CW01A", 200);
+            if (auto pw = g.offerPlayerJob(lg, "prisoner_war")) {
+                g.answerJob(*pw, true);
+                const PersonId pr = find(*pw)->escortee;
+                const OutfitId side = g.person(pr)->outfit;
+                PlayerContext pc;
+                pc.hold = find(*pw)->hold;
+                for (int h = 0; h < 48 && !find(*pw)->markPlaced; ++h) g.pollEncounter(pc, 1.0f);
+                pc.hold = find(*pw)->hold == "Whiterun" ? "Falkreath" : "Whiterun";
+                int ambushes = 0;
+                for (int h = 0; h < 200; ++h)
+                    if (auto req = g.pollEncounter(pc, 1.0f); req && req->kind == EncounterKind::JobAmbush) {
+                        ++ambushes;
+                        check(req->outfit == side && req->lead != pr, "the prisoner's own side comes to free him");
+                    }
+                std::cout << std::format("player job: {}; {} rescue attempts on the road\n", g.viewOf(*find(*pw)).text, ambushes);
+                check(ambushes >= 1 && ambushes <= 2, "his friends try to free him on the road, once or twice");
+                g.recordDeath(pr, false, pc.hold);
+                check(find(*pw)->state == JobState::Failed, "a prisoner who dies on the road fails the escort");
+            } else {
+                check(false, "the Legion offers a prisoner escort once you have joined");
+            }
+            if (auto md = g.offerPlayerJob(bb, "mead_delivery")) {
+                g.answerJob(*md, true);
+                auto pays = g.takeJobPayouts();
+                const JobPayout* given = payoutFor(*md, pays);
+                check(given && given->item == "FoodMead" && given->count == 6 && given->gold == 0, "Maven's man hands over six bottles of mead to carry");
+                g.jobMet(find(*md)->giver);
+                check(find(*md)->state == JobState::Active, "talking to the wrong man delivers nothing");
+                g.jobMet(find(*md)->targetPerson);
+                check(find(*md)->state == JobState::Done, "handing the mead over finishes the delivery");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*md)).text);
+            } else {
+                check(false, "Black-Briar offers a mead delivery");
+            }
+            for (const auto& [who, type] : { std::pair{ tg, "plant_evidence" }, std::pair{ th, "plant_talos" } }) {
+                auto pl = g.offerPlayerJob(who, type);
+                check(pl.has_value(), std::format("{} offers {}", g.outfit(who)->key, type));
+                if (!pl) continue;
+                g.answerJob(*pl, true);
+                const PersonId mark = find(*pl)->targetPerson;
+                auto pays = g.takeJobPayouts();
+                check(payoutFor(*pl, pays) && !payoutFor(*pl, pays)->item.empty(), "the evidence is handed over to plant");
+                g.jobMet(mark);
+                check(find(*pl)->state == JobState::Done && g.person(mark)->jailed, "planted and found: the mark goes to the cells");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*pl)).text);
+            }
+
+            // Favours: an ordinary man asks for a ring carried to kin, safe passage home, or an heirloom taken back.
+            auto findPersonal = [&](const char* name) -> std::optional<JobId> {
+                for (PersonId pid : everyone) {
+                    if (!g.person(pid)->active()) continue;
+                    if (auto jid = g.offerPersonalJob(pid, name)) return jid;
+                }
+                return std::nullopt;
+            };
+            if (auto fe = findPersonal("family_errand")) {
+                Person* c = g.person(find(*fe)->client);
+                c->grudge = 10;
+                const Person* kin = g.person(find(*fe)->targetPerson);
+                bool family = false;
+                for (const auto& b : c->bonds) family |= b.other == kin->id && b.kind != BondKind::Rival;
+                check(family && kin->lastSeenHold != c->lastSeenHold, "the ring goes to real kin in another hold");
+                g.answerJob(*fe, true);
+                g.takeJobPayouts();
+                g.jobMet(kin->id);
+                check(find(*fe)->state == JobState::Done && g.person(find(*fe)->client)->grudge < 10, "the errand done, he thinks better of you");
+                std::cout << std::format("favour: {} asks you to {} ({})\n", c->displayName(), g.viewOf(*find(*fe)).text, g.viewOf(*find(*fe)).why);
+            } else {
+                check(false, "someone asks for a family errand");
+            }
+            if (auto sp = findPersonal("safe_passage")) {
+                const PersonId who = find(*sp)->client;
+                const std::string from = find(*sp)->hold, to = find(*sp)->dest;
+                check(find(*sp)->escortee == who && !to.empty() && to != from, "a traveller wants to get home to another hold");
+                g.answerJob(*sp, true);
+                PlayerContext pc;
+                pc.hold = from;
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(who);
+                check(find(*sp)->state == JobState::Active, "still on the road");
+                pc.hold = to;
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(who);
+                check(find(*sp)->state == JobState::Done && g.person(who)->lastSeenHold == to, "brought home safe, he stays there");
+                std::cout << std::format("favour: {}\n", g.viewOf(*find(*sp)).text);
+            } else {
+                check(false, "someone asks for safe passage");
+            }
+            if (auto hl = findPersonal("heirloom")) {
+                const std::string loc = find(*hl)->location;
+                g.answerJob(*hl, true);
+                g.locationCleared(loc);
+                auto pays = g.takeJobPayouts();
+                check(find(*hl)->state == JobState::Active && find(*hl)->stage == 1 && payoutFor(*hl, pays) &&
+                          payoutFor(*hl, pays)->item == "JewelryNecklaceGold",
+                      "the camp cleared, the necklace is found");
+                g.jobMet(find(*hl)->client);
+                check(find(*hl)->state == JobState::Done, "brought back to its owner, the job is done");
+                std::cout << std::format("favour: {}\n", g.viewOf(*find(*hl)).text);
+            } else {
+                check(false, "someone asks for an heirloom back");
+            }
+            {
+                // Talking to people: now and then one asks a favour, there and then.
+                std::optional<JobView> asked;
+                for (PersonId pid : everyone) {
+                    const Person* p = g.person(pid);
+                    if (!p->active() || p->lastSeenHold.empty()) continue;
+                    g.jobMet(pid);
+                    PlayerContext pc;
+                    pc.hold = p->lastSeenHold;
+                    if ((asked = g.nextJobOffer(pc))) break;
+                }
+                check(asked && asked->personal && asked->giverPresent, "someone you talk to asks a favour face to face");
+                if (asked) std::cout << std::format("favour asked in person: {} wants you to {}\n", asked->giver, asked->text);
+                if (asked) g.answerJob(asked->id, false);
+            }
+            {
+                World sc(33, data);
+                sc.genesis(start);
+                sc.questStage("CW01B", 200);
+                check(!sc.offerPlayerJob(sc.outfitByKey("thalmor")->id, "prisoner_talos"), "the Thalmor never hire a Stormcloak");
+            }
+
             // Save round trip, and a save from before jobs.
             g.advanceTo(g.now() + 30 * 24);
             const std::string jb = g.toJson();

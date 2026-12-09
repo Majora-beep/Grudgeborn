@@ -37,6 +37,17 @@ constexpr float kFoundOutChance = 0.35f;          // the target outfit learns wh
 constexpr float kFoundOutHeat = 12;
 constexpr float kItemChance = 0.25f;
 
+// Personal jobs and the new objectives.
+constexpr float kPersonalOfferChance = 0.25f;     // talking to someone who has a need
+constexpr float kPersonalDailyChance = 0.2f;      // per day, someone in the player's hold comes to him
+constexpr int kPersonalCooldownDays = 10;
+constexpr float kPersonalGrudgeRelief = 15;       // done: he thinks better of the player
+constexpr float kPersonalFailGrudge = 6;          // let down
+constexpr float kAskableGrudge = 20;              // above this nobody asks the player a favour
+constexpr float kEscortAmbushPerHour = 1.0f / 18.0f;
+constexpr int kEscortMaxAmbushes = 2;
+constexpr float kFramedGrudge = 25;               // a framed man who learns who did it
+
 // Agents: the men carrying out a job. The player killing one may come out.
 constexpr int kAgentsQuiet = 1, kAgentsViolent = 3;   // up to this many agents per job
 constexpr float kAgentFirstBase = 0.08f;          // the first roll (the day after): the body is found, word goes home
