@@ -150,6 +150,8 @@ struct SpawnRequest {
     // Actions: heal | restore:<AV> | spell:<SpellEditorID>[@player|@enemies]; the texts are shown when they happen.
     std::string blessing, blessingText;
     std::string rescue, rescueText;
+    bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -180,6 +182,54 @@ struct Correspondent {
     std::uint32_t person = 0;
     std::string name, outfit, hold;
     std::string standing;             // "nemesis (Vengeful)", "pen pal", "acquaintance"
+};
+
+// ---- camps (world_camps.cpp) ---------------------------------------------------
+
+// What the game layer needs to know about one camp.
+struct CampView {
+    int index = -1;
+    std::string name, hold, location, form, strongbox;  // location: editor ID; form/strongbox: "Plugin.esm:01916F"
+    std::string holderKey;            // "" = empty
+    bool outlaw = false;              // held by an outlaw outfit
+    bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
+    std::string dark;                 // "hive", "ruin" or "" (the surface)
+    bool hostile = false;             // the holder hates the player (Wanted+) or a nemesis of theirs is on that ground
+    bool treasury = false, supplies = false, suppliesBurned = false;
+    int treasuryCoin = 0;             // septims its strongbox should hold
+    int stocked = 0;                  // septims the game put there and are still in it
+    std::uint32_t strongboxRef = 0;
+    std::int8_t gameCleared = -1;
+};
+
+// What the player did at a camp, reported by the game.
+struct CampEvent {
+    enum class Kind : std::uint8_t {
+        Seen,              // first look at the location's cleared flag (cleared)
+        Cleared,           // the location's cleared flag went on (byPlayer: the player was there)
+        Reset,             // the game's respawn turned it off again
+        CoinStocked,       // amount septims put in the strongbox (ref); 0 = taken out again (treasury moved)
+        CoinTaken,         // the player took amount septims from the strongbox
+        SuppliesDestroyed, // share (0..1) of the supply cache burned, emptied or its horses killed
+        CaravanRaided,     // caravan id: its riders dead or its cargo taken
+    };
+    Kind kind = Kind::Seen;
+    int camp = -1;
+    int amount = 0;
+    float share = 0;
+    std::uint32_t ref = 0;
+    std::uint32_t caravan = 0;
+    bool cleared = false;
+    bool byPlayer = true;
+};
+
+// A supply caravan on the road where the player is: the game places a loaded cart and its riders.
+struct CaravanEncounter {
+    std::uint32_t caravan = 0;
+    std::string outfitKey, from, to;
+    bool outlaw = false, hostile = false;
+    int cargo = 0, coin = 0;
+    std::vector<SpawnRequest> riders;  // answer each via Simulation::onSpawned
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -271,6 +321,12 @@ public:
     virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
     virtual std::string xrayText(std::size_t lastN = 0) const { (void)lastN; return {}; }  // the save's X-ray log, readable
+
+    // camps, treasuries, supplies, caravans (a backend without them returns nothing)
+    virtual std::vector<CampView> camps() const { return {}; }
+    virtual void campEvent(const CampEvent& ev) { (void)ev; }
+    virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
+    virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
 };
 
 struct WorldData;

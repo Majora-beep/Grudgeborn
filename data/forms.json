@@ -1,0 +1,75 @@
+{
+ "_note": "Written by tools/resolve_forms.py from the masters. plugin:localID. spawnBases are leveled actor lists per outfit.",
+ "spawnBases": {
+  "forsworn": [
+   "Skyrim.esm:01E794",
+   "Skyrim.esm:01E795",
+   "Skyrim.esm:0442C8"
+  ],
+  "falmer": [
+   "Skyrim.esm:01E77D",
+   "Skyrim.esm:01E77E",
+   "Skyrim.esm:01E77F"
+  ],
+  "vampires": [
+   "Skyrim.esm:033973"
+  ],
+  "necromancers": [
+   "Skyrim.esm:081EF1",
+   "Skyrim.esm:081EF0",
+   "Skyrim.esm:0551E0"
+  ],
+  "thalmor": [
+   "Skyrim.esm:02B128",
+   "Skyrim.esm:02B12A"
+  ],
+  "legion": [
+   "Skyrim.esm:087501"
+  ],
+  "stormcloaks": [
+   "Skyrim.esm:087502",
+   "Skyrim.esm:05B2B7"
+  ],
+  "vigilants": [
+   "Skyrim.esm:0BFB53"
+  ],
+  "volkihar": [
+   "Dawnguard.esm:01223D",
+   "Dawnguard.esm:00F508"
+  ],
+  "dawnguard": [
+   "Dawnguard.esm:014281"
+  ],
+  "rieklings": [
+   "Dragonborn.esm:01B653",
+   "Dragonborn.esm:01B654"
+  ],
+  "thirsk": [
+   "Dragonborn.esm:038AB6",
+   "Dragonborn.esm:038AB7"
+  ],
+  "miraakcult": [
+   "Dragonborn.esm:030CDC",
+   "Dragonborn.esm:03564D"
+  ],
+  "reavers": [
+   "Dragonborn.esm:01E8AA",
+   "Dragonborn.esm:01E8A8"
+  ],
+  "blackblood": [
+   "Dragonborn.esm:01E8AA",
+   "Dragonborn.esm:01E8A8"
+  ]
+ },
+ "props": {
+  "cart": "Skyrim.esm:0C18E2",
+  "barrel": "Skyrim.esm:10E882",
+  "sack": "Skyrim.esm:10E886",
+  "horse": "Skyrim.esm:068D03",
+  "packHorse": "Skyrim.esm:068D5B",
+  "gold": "Skyrim.esm:00000F",
+  "bossContainerType": "Skyrim.esm:0130F8",
+  "centerMarkerType": "Skyrim.esm:01BDF1",
+  "fireKeyword": "Skyrim.esm:01CEAD"
+ }
+}

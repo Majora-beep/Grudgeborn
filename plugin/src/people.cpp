@@ -263,6 +263,7 @@ public:
             }
         }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+        if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
             return;
@@ -294,6 +295,7 @@ public:
         }
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
+        if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         // He came for a follower: go for him. A follower who wants him dead goes for him too.
         // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)

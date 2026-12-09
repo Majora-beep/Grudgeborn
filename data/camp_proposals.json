@@ -1,0 +1,185 @@
+{
+ "_note": "Bandit camps with no outfit to hold them (plain bandits are not an outfit). Written by tools/resolve_forms.py.",
+ "banditCamps": [
+  {
+   "name": "Bilegulch Mine",
+   "hold": "Falkreath",
+   "location": "BilegulchMineLocation",
+   "form": "Skyrim.esm:019269"
+  },
+  {
+   "name": "Broken Helm Hollow",
+   "hold": "Rift",
+   "location": "BrokenHelmHollowLocation",
+   "form": "Skyrim.esm:01914E"
+  },
+  {
+   "name": "Broken Oar Grotto",
+   "hold": "Haafingar",
+   "location": "BrokenOarGrottoLocation",
+   "form": "Skyrim.esm:019153"
+  },
+  {
+   "name": "Bthalft",
+   "hold": "Rift",
+   "location": "BthalftLocation",
+   "form": "Skyrim.esm:0D566F"
+  },
+  {
+   "name": "Cracked Tusk Keep",
+   "hold": "Falkreath",
+   "location": "CrackedTuskKeepLocation",
+   "form": "Skyrim.esm:01918D"
+  },
+  {
+   "name": "Cragslane Cavern",
+   "hold": "Eastmarch",
+   "location": "CragslaneCavernLocation",
+   "form": "Skyrim.esm:019159"
+  },
+  {
+   "name": "Embershard",
+   "hold": "Falkreath",
+   "location": "EmbershardLocation",
+   "form": "Skyrim.esm:0B712C"
+  },
+  {
+   "name": "Faldar's Tooth",
+   "hold": "Rift",
+   "location": "FaldarsToothLocation",
+   "form": "Skyrim.esm:019175"
+  },
+  {
+   "name": "Fort Fellhammer",
+   "hold": "Winterhold",
+   "location": "FortFellhammerLocation",
+   "form": "Skyrim.esm:01917F"
+  },
+  {
+   "name": "Four Skull Lookout",
+   "hold": "Reach",
+   "location": "FourSkullLookoutLocation",
+   "form": "Skyrim.esm:0B23AC"
+  },
+  {
+   "name": "Frostmere Crypt",
+   "hold": "Pale",
+   "location": "FrostmereCryptLocation",
+   "form": "Skyrim.esm:0192B8"
+  },
+  {
+   "name": "Halted Stream Camp",
+   "hold": "Whiterun",
+   "location": "HaltedStreamCampLocation",
+   "form": "Skyrim.esm:019193"
+  },
+  {
+   "name": "Knifepoint Ridge",
+   "hold": "Falkreath",
+   "location": "KnifepointRidgeLocation",
+   "form": "Skyrim.esm:08E1B7"
+  },
+  {
+   "name": "Lost Knife Hideout",
+   "hold": "Eastmarch",
+   "location": "LostKnifeHideoutLocation",
+   "form": "Skyrim.esm:019267"
+  },
+  {
+   "name": "Mistwatch",
+   "hold": "Eastmarch",
+   "location": "MistwatchLocation",
+   "form": "Skyrim.esm:01927B"
+  },
+  {
+   "name": "Nilheim",
+   "hold": "Rift",
+   "location": "NilheimLocation",
+   "form": "Skyrim.esm:019284"
+  },
+  {
+   "name": "Orotheim",
+   "hold": "Hjaalmarch",
+   "location": "OrotheimLocation",
+   "form": "Skyrim.esm:019286"
+  },
+  {
+   "name": "Redoran's Retreat",
+   "hold": "Whiterun",
+   "location": "RedoransRetreatLocation",
+   "form": "Skyrim.esm:019295"
+  },
+  {
+   "name": "Rift Watchtower",
+   "hold": "Rift",
+   "location": "RiftWatchtowerLocation",
+   "form": "Skyrim.esm:0D5665"
+  },
+  {
+   "name": "Robber's Gorge",
+   "hold": "Hjaalmarch",
+   "location": "RobbersGorgeLocation",
+   "form": "Skyrim.esm:01929B"
+  },
+  {
+   "name": "Silent Moons Camp",
+   "hold": "Whiterun",
+   "location": "SilentMoonsCampLocation",
+   "form": "Skyrim.esm:0192A9"
+  },
+  {
+   "name": "Snowpoint Beacon",
+   "hold": "Winterhold",
+   "location": "SnowpointBeaconLocation",
+   "form": "Skyrim.esm:0C2EF8"
+  },
+  {
+   "name": "Stony Creek Cave",
+   "hold": "Eastmarch",
+   "location": "StonyCreekCaveLocation",
+   "form": "Skyrim.esm:080F28"
+  },
+  {
+   "name": "Swindler's Den",
+   "hold": "Whiterun",
+   "location": "SwindlersDenLocation",
+   "form": "Skyrim.esm:018EE2"
+  },
+  {
+   "name": "Treva's Watch",
+   "hold": "Rift",
+   "location": "TrevasWatchLocation",
+   "form": "Skyrim.esm:0192BD"
+  },
+  {
+   "name": "Ustengrav",
+   "hold": "Hjaalmarch",
+   "location": "UstengravLocation",
+   "form": "Skyrim.esm:0192BF"
+  },
+  {
+   "name": "Uttering Hills Camp",
+   "hold": "Eastmarch",
+   "location": "UtteringHillsCampLocation",
+   "form": "Skyrim.esm:0192C0"
+  },
+  {
+   "name": "Valtheim Keep",
+   "hold": "Whiterun",
+   "location": "ValtheimKeepLocation",
+   "form": "Skyrim.esm:0192C1"
+  },
+  {
+   "name": "White River Watch",
+   "hold": "Whiterun",
+   "location": "WhiteRiverWatchLocation",
+   "form": "Skyrim.esm:0192C5"
+  },
+  {
+   "name": "Winter War",
+   "hold": "Winterhold",
+   "location": "WinterWarLocation",
+   "form": "Skyrim.esm:0192A4"
+  }
+ ]
+}

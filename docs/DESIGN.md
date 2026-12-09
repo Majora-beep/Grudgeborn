@@ -611,12 +611,75 @@ on a person or an animal is measured, traced through a body model, named, judged
   before or after the damage (both handled), and the organ proportions on real skeletons (wolves, deer, elk, horses,
   bears, sabre cats). The plugin logs every measured hit to Grudgeborn.log (`xray:` lines with the source, point,
   direction, bone and raw health) so this can be checked in one session.
+## Camps, hideouts, treasuries, supplies (2026-12-08)
+
+Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.cpp`, tuning in `rules.h`; plugin:
+`plugin/src/camps.cpp`; settings in `Grudgeborn.ini` `[Camps]` (every part can be switched off).
+
+- **Real places.** `tools/resolve_forms.py` reads the masters (and, with `--plugins/--mods`, reports what the load
+  order's own plugins add or change) and writes `data/camps.json`: every camp's Location editor ID, its form
+  (`Skyrim.esm:01916F`, for when editor IDs aren't loaded), its hold from the parent chain, its map marker and its boss
+  container (the BossContainer location ref, the "strongbox"). It also proposes camps from the location's own LocType
+  keyword on the outfit's ground: Forsworn camps, vampire lairs (vampires, Volkihar), warlock lairs (necromancers),
+  Falmer hives, Solstheim's bandit camps (Reavers). Never draugr crypts, dragon or dragon-priest lairs, or places a
+  main, guild or Daedric quest runs through. Mainland bandit camps go to `data/camp_proposals.json` (plain bandits are
+  no outfit). `data/forms.json` holds verified leveled actor lists per outfit (spawning men the player never met) and
+  the props (cart, food barrel, sack, horses, gold). 48 hand-made camps + 39 proposed = 87.
+- **The Falmer keep to the dark** (`camps.json "dwellers"`). Every camp under the earth is tagged from its
+  Location's keyword: `"dark": "hive"` (LocTypeFalmerHive) or `"ruin"` (LocTypeDwarvenAutomatons). The Falmer hold
+  only those: Blackreach, Alftand and eight hives on their ground (Darkwater Pass, Duskglow Crevice, Gloomreach,
+  Kagrenzel, Liar's Retreat, Sightless Pit, Stillborn Cave, Tolvald's Cave). Frostflow Lighthouse carries the hive
+  keyword but is a lighthouse with a tunnel dug under it, so it is no Falmer camp. No one from above settles in a hive
+  (a Dwemer ruin may hold bandits or the Afflicted). A war the Falmer win takes no camp in the open, a cleared hive is
+  resettled only by the Falmer, lawful outfits never storm a hive, and a save where the Falmer held a camp in the open
+  gives it up on load. In game the Falmer are never wary (they fall on anyone who comes down) and get no barrel and
+  sack put by their strongbox.
+- **Outlaws** (`camps.json "outlaws"`): the Forsworn, the Silver Hand, the vampire covens, the necromancers, the
+  Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
+  plugin makes for them joins their factions and drops any crime faction. Lawful outfits (armies, orders) raid outlaw
+  camps on their own ground, about once in three weeks across Skyrim.
+- **Clearing.** The plugin watches each camp Location's cleared flag. Cleared with the player there: the outfit loses
+  the camp, the men who fell there, its supply cache, its ground in that hold (unless another camp of theirs stands
+  there) and moves its treasury; notoriety rises. The camp stands empty 3-7 days, then each day the old owner or a
+  rival from that ground (relation below 0; outlaws take outlaw places, the lawful take forts; never a story-war rival)
+  may move in. **The game's respawn wins**: when its reset turns the cleared flag off, someone moves in at once; the
+  game's own respawned occupants are who live there. The world never spawns men into a cleared cell. Raids in the sim
+  empty a camp only in the world: the game's occupants stay until its respawn.
+- **Treasury.** Each outfit keeps its coin at one camp, known to the leader, the captains and one or two lieutenants.
+  When the player is at that camp the plugin puts 40% of the outfit's money (up to 3000 septims) in the strongbox and
+  stands two extra men by it (a knowing officer, then soldiers). Coin taken from it drains the outfit's money (taking
+  all of it drains all of it). Once a real share is gone the outfit moves its treasury to another camp, its notoriety
+  jumps (+25, more under a greedy or proud leader) and the officers who knew fall under suspicion (traitors, braggarts
+  and drunks most). A hard leader may put a suspect to death. Suspicion is the hook for interrogation later.
+- **Supplies.** Each outfit keeps supplies at one camp: its barrels, sacks and crates, and its horses (a barrel and a
+  sack are put by the strongbox if the camp has none). Setting them alight (a fire spell hitting them), emptying them or
+  killing the horses destroys a share. Half or more gone: the supplies drop, the outfit can't stock past 20 (below 25
+  it can't start a war) for 6-10 days and keeps its next cache elsewhere.
+- **Supply caravans.** Outfits short of supplies send a cart from another of their camps (or a market town on their
+  ground) to the supply camp: a lieutenant and soldiers ride with it, 8-40 hours on the road. Arrival fills supplies.
+  A rival on that road may fall on it (a robbery in the chronicle, bad blood). When the player rides through a hold
+  the caravan crosses, the plugin pulls a laden cart over on the road behind him (the cart, a sack with the coin, a
+  pack horse, the riders). Killing half the riders or taking the cargo raids it: the supplies never arrive, notoriety
+  rises.
+- **Wary camps** (light touch, `bWaryCamps`): an outlaw camp's men start wary, not hostile, unless their outfit is
+  Wanted or worse or a nemesis of theirs is on that ground. The plugin sets their Aggression to Unaggressive (they
+  still fight back) and restores it when the player leaves, when they turn, and from the co-save after a load.
+  Suspicion builds while they detect the player (faster up close; sneaking, night, rain and snow slow it) and fades out
+  of sight. A blow they survive, a spell, or a body they see turns the camp; the game's own combat and detection do
+  the rest. Unique NPCs and quest scenes are never touched.
+- Saves: camp state, caravans, suspects and burned supplies ride in the world JSON (`camps`, `hideouts`); old saves
+  load (camps added since get their holders from the data; every outfit with camps gets a treasury and a cache).
+
+Unverified in game (built, `sim_test` passes): the cleared-flag polling and reset timing, strongbox lookup by ref,
+fire hits on containers (TESHitEvent for non-actors), caravan placement on the player's trail (ground height comes
+from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
+leveled spawns.
 
 ## Next
 
-1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction
-   FormIDs (so editor-ID lookup isn't needed), Location editor IDs and holds for `camps.json`, and
-   leveled actor bases per outfit (bandits, Forsworn, Silver Hand, Thalmor patrols...) for spawning.
+1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor
+   lists and props are done. Still to do: faction FormIDs (so editor-ID lookup isn't needed), and
+   reading the load order's overrides into the camps instead of only reporting them.
 2. **Spawning properly**: per-outfit bases, placement on navmesh out of sight, behaviour by temper
    and hate (talk first, back down, draw), name cards.
 3. **More player deeds**: dialogue (greet, insult, intimidate, persuade), theft and pickpocketing,
@@ -628,6 +691,10 @@ on a person or an animal is measured, traced through a body model, named, judged
 6. **Interrogation, routines, funerals, a broadsheet in place of the newspaper, town reputation.**
 6. **Interrogation, routines, couriers in place of telegrams, town reputation.** (Rumours, the broadsheet
    and funerals: see above.)
+5. **Camps**: interrogating suspects about the treasury; respawned occupants recognised by camp, not
+   only by faction (a cave the Forsworn took from the necromancers still respawns necromancers).
+6. **Interrogation, routines, funerals, couriers in place of telegrams, a broadsheet in place
+   of the newspaper, town reputation.**
 7. **LoreRim compatibility**: Requiem damage and deaths (bleedout), OBIS / bandit overhauls (more
    factions to map), and follow-compatibility with the OoT bridge later.
 

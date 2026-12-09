@@ -163,10 +163,11 @@ void World::battle(War& w) {
     // Take a camp in the contested hold.
     if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {
         for (auto& c : camps_) {
-            if (c.holder == d.id && c.hold == w.hold) {
+            if (c.holder == d.id && c.hold == w.hold && canHold(a.id, c)) {  // the Falmer take no camp in the open
+                campTaken(c, d.id, a.id);
                 c.holder = a.id;
-                c.treasury = c.supplies = false;
                 log(EventKind::CampTaken, std::format("{} took {} from {}.", a.name, c.name, d.name), {}, a.id, d.id, c.hold);
+                ensureCampDuties();
                 if (w.goal == WarGoal::TakeCamp) endWar(w, std::format("{} took {}", a.name, c.name));
                 break;
             }

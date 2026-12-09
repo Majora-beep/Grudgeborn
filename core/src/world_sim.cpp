@@ -15,6 +15,7 @@ void World::hourly() {
     if (rng_.chance(odds)) lifeEvents();
     reportsHourly();
     lettersHourly();
+    caravansHourly();
 }
 
 void World::daily() {
@@ -48,8 +49,7 @@ void World::daily() {
         }
     }
 
-    for (auto& c : camps_)
-        if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
+    campsDaily();  // moving into empty camps, lawful raids, caravans, suspects (world_camps.cpp)
 
     raids();
     followersDaily();

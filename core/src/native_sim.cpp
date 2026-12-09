@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <set>
 #include <unordered_map>
 
 namespace gb {
@@ -236,6 +237,7 @@ public:
             s.blessingText = aid.blessingText;
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
+            s.outlaw = world_->outlaw(p->outfit);
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -523,6 +525,87 @@ public:
         if (world_->news().bought.size() > 64) world_->news().bought.erase(world_->news().bought.begin());
     }
 
+    // ---- camps ----
+    std::vector<CampView> camps() const override {
+        std::vector<CampView> out;
+        if (!world_) return out;
+        const auto& cs = world_->camps();
+        // Nemeses by outfit and the ground they were last seen on, once (camps() runs twice a second).
+        std::set<std::pair<OutfitId, std::string>> nemesisGround;
+        for (const auto& [id, p] : world_->people())
+            if (p.nemesis && p.active()) nemesisGround.insert({ p.outfit, p.lastSeenHold });
+        for (std::size_t i = 0; i < cs.size(); ++i) {
+            const Camp& c = cs[i];
+            CampView v;
+            v.index = static_cast<int>(i);
+            v.name = c.name;
+            v.hold = c.hold;
+            v.location = c.location;
+            v.form = c.form;
+            v.strongbox = c.strongbox;
+            const Outfit* o = world_->outfit(c.holder);
+            v.holderKey = o ? o->key : std::string{};
+            v.outlaw = o && world_->outlaw(o->id);
+            v.dweller = o && world_->dweller(o->id);
+            v.dark = c.dark;
+            v.hostile = o && (o->playerHeat >= 30 || nemesisGround.contains({ o->id, c.hold }));  // same rule as World::campHostile
+            v.treasury = c.treasury;
+            v.supplies = c.supplies;
+            v.suppliesBurned = o && world_->suppliesBurned(o->id);
+            v.treasuryCoin = o ? world_->treasuryCoin(o->id) : 0;
+            v.stocked = c.stocked;
+            v.strongboxRef = c.strongboxRef;
+            v.gameCleared = c.gameCleared;
+            out.push_back(std::move(v));
+        }
+        return out;
+    }
+
+    void campEvent(const CampEvent& ev) override {
+        if (!world_) return;
+        switch (ev.kind) {
+        case CampEvent::Kind::Seen: world_->campSeen(ev.camp, ev.cleared); break;
+        case CampEvent::Kind::Cleared:
+            world_->campSeen(ev.camp, true);
+            world_->campCleared(ev.camp, ev.byPlayer);
+            break;
+        case CampEvent::Kind::Reset: world_->campReset(ev.camp); break;
+        case CampEvent::Kind::CoinStocked: world_->treasuryStocked(ev.camp, ev.amount, ev.ref); break;
+        case CampEvent::Kind::CoinTaken: world_->robTreasury(ev.camp, ev.amount); break;
+        case CampEvent::Kind::SuppliesDestroyed: world_->destroySupplies(ev.camp, ev.share); break;
+        case CampEvent::Kind::CaravanRaided: world_->raidCaravan(ev.caravan, ev.byPlayer); break;
+        }
+    }
+
+    std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) override {
+        if (!world_ || st.inTown || st.inQuestScene) return std::nullopt;
+        const Caravan* k = world_->caravanThrough(st.hold);
+        if (!k) return std::nullopt;
+        CaravanEncounter enc;
+        enc.caravan = k->id;
+        const Outfit* o = world_->outfit(k->outfit);
+        enc.outfitKey = o ? o->key : std::string{};
+        enc.from = k->from.empty() ? k->fromTown : k->from;
+        enc.to = k->to;
+        enc.outlaw = world_->outlaw(k->outfit);
+        enc.hostile = o && o->playerHeat >= 30;
+        enc.cargo = k->cargo;
+        enc.coin = k->coin;
+        for (PersonId id : k->guards)
+            if (const Person* p = world_->person(id); p && p->active()) enc.riders.push_back(request(*p, "caravan", enc.hostile));
+        world_->caravanEncountered(k->id);
+        api_.log(std::format("caravan: {} from {} to {} on the road in {}", enc.outfitKey, enc.from, enc.to, st.hold));
+        return enc;
+    }
+
+    std::vector<SpawnRequest> campGuards(int camp, int count) override {
+        std::vector<SpawnRequest> out;
+        if (!world_) return out;
+        for (PersonId id : world_->campGarrison(camp, count))
+            if (const Person* p = world_->person(id)) out.push_back(request(*p, "guard", world_->campHostile(camp)));
+        return out;
+    }
+
 private:
     // Who saved whom from whom. Strangers become people (they can hold a debt); the attacker, if he is nobody the world
     // knows, stands for his outfit.
@@ -605,6 +688,24 @@ private:
         if (e.target.empty()) e.target = ev.actor.gameName;
         if (e.hold.empty()) e.hold = ev.actor.hold;
         api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
+    }
+
+    SpawnRequest request(const Person& p, const char* role, bool hostile) {
+        SpawnRequest s;
+        s.requestId = nextRequest_++;
+        s.person = p.id;
+        s.gameBase = p.gameBase;
+        const Outfit* o = world_->outfit(p.outfit);
+        s.outfitKey = o ? o->key : std::string{};
+        s.race = p.race;
+        s.female = p.female;
+        s.displayName = p.displayName();
+        s.hate = p.hate;
+        s.hostile = hostile || p.hate >= Hate::Vengeful;
+        s.outlaw = world_->outlaw(p.outfit);
+        s.role = role;
+        pending_[s.requestId] = p.id;
+        return s;
     }
 
     void hook() {

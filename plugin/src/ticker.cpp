@@ -155,6 +155,7 @@ void Tick() {
     const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
     st.health = maxHealth > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / maxHealth, 0.0f, 1.0f) : 1.0f;
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
+    camps::Tick(st);
 }
 
 }  // namespace

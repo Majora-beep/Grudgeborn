@@ -253,11 +253,17 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     for (const auto& r : outfits.value("relations", json::array())) d.relations.push_back({ { r[0], r[1] }, r[2] });
 
     const json camps = readJson(folder / "camps.json");
+    d.outlaws = camps.value("outlaws", std::vector<std::string>{});
+    d.dwellers = camps.value("dwellers", std::vector<std::string>{});
     for (const auto& cj : camps.at("camps")) {
         Camp c;
         c.name = cj.at("name");
         c.hold = cj.value("hold", "");
         c.location = cj.value("location", "");
+        c.form = cj.value("form", "");
+        c.strongbox = cj.value("strongbox", "");
+        c.proposed = cj.value("proposed", false);
+        c.dark = cj.value("dark", "");
         d.camps.push_back(std::move(c));
         d.campHolders.push_back(cj.value("holder", ""));
     }
