@@ -227,6 +227,7 @@ std::string World::toJson() const {
         root["nextFollower"] = nextFollowerId_;
         root["followerTension"] = followerTension_;
     }
+    lettersToJson(root);
     return root.dump();
 }
 
@@ -350,6 +351,13 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (const auto& e : root.at("chronicle")) {
         w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
                                   map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
+    }
+    w->lettersFromJson(root);  // older saves have none
+    for (auto& l : w->letters_) l.outfit = map(l.outfit);
+    {
+        std::map<OutfitId, std::int64_t> summons;
+        for (auto [o, h] : w->lastSummons_) if (OutfitId m = map(o); m != kNoOutfit) summons[m] = h;
+        w->lastSummons_ = std::move(summons);
     }
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {

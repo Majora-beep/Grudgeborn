@@ -33,6 +33,9 @@ struct WorldData {
     std::vector<std::string> divines, princes;
     struct QuestStep { std::string quest, title; };
     std::vector<QuestStep> mainQuest;  // in order (world.json "mainQuest"); the player's page tracks how far he got
+    // Couriers: each hold's seat on a 0..100 map of Skyrim (x east, y south), and holds across the sea.
+    std::map<std::string, std::pair<float, float>> holdMap;
+    std::vector<std::string> islandHolds;
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

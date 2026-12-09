@@ -67,9 +67,20 @@ void OnDeath(RE::Actor* dying, RE::Actor* killer);
 void MakeAlly(RE::Actor* a);
 void JoinAid(RE::Actor* a, bool sentBySim);  // a patrolman fights the player's attackers (never a follower)
 void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a while
+}
+
 // reputation_events.cpp: crimes and witnesses, intimidation, kindness, healing, rescues, cleared camps.
 namespace reputation {
+void Install();
 void CheckRescue(RE::Actor* dying, RE::Actor* killer);
+}
+
+// letters.cpp: the letters menu, couriers who find the player, a courier post in every inn.
+namespace letters {
+void Install();
+void Reset();
+void Tick();               // main thread, from the ticker (also while a dialogue is open)
+void GiveGold(int amount); // GameApi::courierGold
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.

@@ -101,6 +101,7 @@ void Tick() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* cal = RE::Calendar::GetSingleton();
     auto* ui = RE::UI::GetSingleton();
+    letters::Tick();
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
     mercy::Tick();

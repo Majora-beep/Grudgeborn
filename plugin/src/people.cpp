@@ -307,12 +307,16 @@ public:
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
+    void courierGold(int amount) override { letters::GiveGold(amount); }
+
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
 
     void giveGold(int amount) override {
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
         if (player && gold && amount > 0) player->AddObjectToContainer(gold, nullptr, amount, nullptr);
+    }
+
     // A Power steps in. Every form is looked up by editor ID (checked against the masters with tools/list_records.py);
     // a missing one is logged and skipped, never guessed.
     void intervene(const gb::Intervention& iv) override {

@@ -472,6 +472,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
 
 std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, float dtHours) {
     if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
+    if (auto m = meetingEncounter(ctx)) return m;  // a meeting agreed by letter (world_letters.cpp)
     if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
     float worst = 0;
     for (const auto& o : outfits_)
