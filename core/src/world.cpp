@@ -56,7 +56,9 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal" };
+                                           "Hired", "JobDone", "JobFailed", "Betrayal",
+                                           "Fed", "Drained", "Turned", "Cured", "Dread" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Dread) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -93,7 +95,9 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);
@@ -157,6 +161,7 @@ void World::log(EventKind kind, std::string text, std::vector<PersonId> who, Out
         switch (kind) {
         case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
         case EventKind::Robbery: case EventKind::Feud: case EventKind::Promotion: case EventKind::Funeral:
+        case EventKind::Fed: case EventKind::Cured:  // the years before: only the dead and the turned are remembered
             return;
         default: break;
         }
@@ -347,11 +352,13 @@ void World::advanceTo(std::int64_t nowHour) {
     if (nowHour <= now_) return;
     constexpr std::int64_t kMaxStep = std::int64_t{ 30 } * kHoursPerDay;
     if (nowHour - now_ > kMaxStep) now_ = nowHour - kMaxStep;  // a very long wait: the world skips ahead
+    skipping_ = nowHour - now_ > 1;  // a wait, sleep or journey: planned events settle off-screen
     while (now_ < nowHour) {
         ++now_;
         hourly();
         if (now_ % kHoursPerDay == 0) daily();
     }
+    skipping_ = false;
 }
 
 // ---- the player's deeds -------------------------------------------------------------------

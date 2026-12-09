@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plannedHourly();  // world_planned.cpp: planned events settle when their window passes
 }
 
 void World::daily() {
@@ -58,6 +59,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

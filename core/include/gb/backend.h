@@ -16,6 +16,8 @@
 #include "gb/renown.h"
 #include "gb/jobs.h"
 #include "gb/types.h"
+#include "gb/vampire.h"
+#include "gb/planned.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -157,7 +159,13 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor), "body"
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    // Vampire hunger (world_vampires.cpp): show him as a vampire (a turned man: the vampire twin of his race, VampireFaction);
+    // cast the vampire's own invisibility on him (a feeder slipping into a home); lay him out dead (a drained body).
+    bool vampire = false;
+    bool invisible = false;
+    bool corpse = false;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -359,6 +367,21 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed (bodies arrive with role "body").
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
+
+    // vampire hunger (gb/vampire.h). Defaults do nothing.
+    virtual std::vector<VampirePattern> vampirePatterns() const { return {}; }  // the covens' habits (menu, rumours)
+    // A turned man the game knows (a met person, now a vampire): the coven's key, to dress him as one. nullopt: not turned.
+    virtual std::optional<std::string> turnedCoven(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    virtual std::optional<BloodView> bloodView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
 };
 
 struct WorldData;

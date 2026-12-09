@@ -6,6 +6,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_vampires.h"
 #include "gb/xray.h"
 
 #include <algorithm>
@@ -2691,6 +2692,445 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- 3e. vampire hunger ---------------------------------------------------------------
+    check(data.vampires.loaded, "vampires.json loads");
+    if (data.vampires.loaded) {
+        World vw(31, data);
+        vw.genesis(start);
+        auto oid = [&](const char* key) { const Outfit* o = vw.outfitByKey(key); return o ? o->id : kNoOutfit; };
+        for (const auto& key : data.vampires.covens) check(vw.outfitByKey(key) != nullptr, "vampires.json names a real coven: " + key);
+        for (const auto& key : data.vampires.hunters) check(vw.outfitByKey(key) != nullptr, "vampires.json names real hunters: " + key);
+        check(vw.outfitByKey(data.vampires.patron) != nullptr, "vampires.json names the vampires' Power");
+        const OutfitId covens = oid("vampires");
+        check(vw.covenOutfit(covens) && !vw.covenOutfit(oid("vigilants")), "the covens are vampires; the Vigilants are not");
+        auto isLoreName = [&](const Person& p) {
+            for (const auto& o : vw.outfits())
+                if (!o.loreLeader.empty() && p.first == o.loreLeader && p.last.empty()) return true;
+            return false;
+        };
+        // A soldier of the covens to watch.
+        Person* v = nullptr;
+        for (PersonId id : vw.roster(covens))
+            if (vw.person(id)->tier == Tier::Soldier) { v = vw.person(id); break; }
+        check(v && vw.isVampire(*v), "a coven soldier is a vampire");
+
+        // Hunger rises by the day, and a well-fed vampire lies low.
+        if (v) {
+            v->blood.thirst = 0;
+            const std::size_t f0 = vw.feedings().size();
+            vw.advanceTo(vw.now() + 2 * 24);
+            bool fed = false;
+            for (std::size_t i = f0; i < vw.feedings().size(); ++i) fed |= vw.feedings()[i].vampire == v->id;
+            check(v->blood.thirst > 0.1f && v->blood.thirst < rules::vamp::kLieLow, std::format("thirst rises by the day ({:.2f} after two)", v->blood.thirst));
+            check(!fed, "a well-fed vampire lies low");
+        }
+
+        // Four months of nights: hunts follow hunger, outcomes at sensible rates, the hard limits hold.
+        {
+            const std::size_t f0 = vw.feedings().size();
+            const std::int64_t t0 = vw.now();
+            std::map<std::string, std::vector<int>> nightCounts;
+            int vampiresAtStart = 0;
+            for (const auto& [id, p] : vw.people()) vampiresAtStart += p.active() && vw.isVampire(p);
+            std::array<int, static_cast<int>(FeedOutcome::Count)> out{};
+            std::array<int, static_cast<int>(FeedPlace::Count)> where{};
+            int named = 0, night = 0, total = 0, overLimit = 0;
+            std::map<std::uint32_t, bool> seen;
+            const int days = 120;
+            for (int d = 0; d < days; ++d) {
+                vw.advanceTo(t0 + std::int64_t{ d + 1 } * 24);
+                for (const auto& f : vw.feedings()) {
+                    if (f.hour <= t0 || seen[f.id] || f.inGame || f.follower) continue;
+                    seen[f.id] = true;
+                    ++total;
+                    ++out[static_cast<int>(f.outcome)];
+                    ++where[static_cast<int>(f.place)];
+                    const int h = dateOf(f.hour).hour;
+                    night += h >= 21 || h < 5;
+                    if (f.victim) {
+                        ++named;
+                        const Person* q = vw.person(f.victim);
+                        if (!q || isLoreName(*q) || q->age(dateOf(f.hour).year) < rules::vamp::kMinPreyAge || vw.untouchable(*q)) ++overLimit;
+                    }
+                }
+            }
+            (void)f0;
+            int vampiresNow = 0;
+            for (const auto& [id, p] : vw.people()) vampiresNow += p.active() && vw.isVampire(p);
+            std::cout << std::format("vampires: {} feedings in {} days ({} named): quiet {}, infected {}, embraced {}, drained {}, interrupted {}; "
+                                     "road {}, inn {}, farm {}, home {}, camp {}; vampires {} -> {}\n",
+                                     total, days, named, out[0], out[1], out[2], out[3], out[4], where[0], where[1], where[2], where[3], where[4], vampiresAtStart,
+                                     vampiresNow);
+            check(total >= days / 4, "the covens hunt through the months");
+            check(night == total, "hunts happen at night");
+            const float drained = static_cast<float>(out[static_cast<int>(FeedOutcome::Drained)]) / std::max(1, total);
+            const float quiet = static_cast<float>(out[0] + out[1]) / std::max(1, total);
+            check(drained > 0.02f && drained < 0.35f, std::format("some feedings kill, most don't ({:.0f}% drained)", drained * 100));
+            check(quiet > 0.5f, std::format("most victims only wake weak ({:.0f}%)", quiet * 100));
+            check(out[static_cast<int>(FeedOutcome::Embraced)] <= std::max(2, total / 8), "turnings on purpose are rare");
+            check(out[static_cast<int>(FeedOutcome::Drained)] <= days / 3, "a coven doesn't empty a village");
+            check(where[static_cast<int>(FeedPlace::Road)] > 0 && where[static_cast<int>(FeedPlace::Home)] > 0, "roads and homes both see hunts");
+            check(overLimit == 0, "never a lore leader, a child or one of the game's own named people");
+            check(vampiresNow <= vampiresAtStart + 12, std::format("the covens grow slowly ({} -> {})", vampiresAtStart, vampiresNow));
+            for (const auto& [id, p] : vw.people()) {
+                if (isLoreName(p) && !vw.covenOutfit(p.outfit)) check(!p.blood.vampire && !p.blood.fedOn, "a lore leader is never fed on or turned: " + p.first);
+                if (p.blood.vampire) check(vw.covenOutfit(p.outfit) || p.blood.sire == kNoPerson || !vw.person(p.blood.sire), "a turned man walks with a coven");
+            }
+            int dreadLines = 0, drainedLines = 0;
+            for (const auto& e : vw.chronicle())
+                if (e.hour > t0) {
+                    dreadLines += e.kind == EventKind::Dread;
+                    drainedLines += e.kind == EventKind::Drained;
+                }
+            std::cout << std::format("  chronicle over those days: {} drained, {} dread\n", drainedLines, dreadLines);
+            check(drainedLines > 0, "the drained are found and talked about");
+        }
+
+        // A named victim: carries the sickness, and a cure before the change saves him.
+        auto pickPrey = [&](const std::string& hold, PersonId not1 = kNoPerson) -> Person* {
+            std::vector<PersonId> here, anywhere;
+            for (const auto& [id, p] : vw.people())
+                if (vw.preyable(p) && id != not1 && p.bonds.size() > 0) (p.lastSeenHold == hold ? here : anywhere).push_back(id);
+            std::ranges::sort(here);
+            std::ranges::sort(anywhere);
+            if (!here.empty()) return vw.person(here.front());
+            if (anywhere.empty()) return nullptr;
+            Person* q = vw.person(anywhere.front());
+            q->lastSeenHold = hold;  // he came this way
+            return q;
+        };
+        std::vector<PersonId> vs;
+        for (PersonId id : vw.roster(covens))
+            if (!vw.untouchable(*vw.person(id))) vs.push_back(id);
+        v = vs.empty() ? nullptr : vw.person(vs.back());
+        const std::string vhold = vw.outfit(covens)->holds.front();
+        Person* p = pickPrey(vhold);
+        check(v && p, "a vampire and someone to feed on");
+        if (v && p) {
+            const OutfitId before = p->outfit;
+            const Feeding* f = vw.hunt(v->id, FeedPlace::Home, p->id, FeedOutcome::Infected);
+            check(f && f->victim == p->id && f->outcome == FeedOutcome::Infected && f->invisible, "a vampire slips into a home and feeds, unseen");
+            check(p->blood.infectedAt == vw.now() && p->blood.fedOn == 1, "the fed-on carries Sanguinare Vampiris");
+            check(vw.cureBlood(p->id, "at the temple"), "a cure before the change...");
+            vw.advanceTo(vw.now() + 4 * 24);
+            check(!p->blood.vampire && p->outfit == before && !p->blood.infectedAt && p->blood.cured == 1, "...saves him");
+            check(!vw.cureBlood(p->id, "again"), "nothing left to cure");
+        }
+
+        // Untreated, the turned join the coven, keeping their story, kin and grudges.
+        {
+            std::vector<std::tuple<PersonId, OutfitId, JoinCause>> joined;
+            vw.onJoined = [&](PersonId who, OutfitId, OutfitId to, JoinCause cause, PersonId) { joined.emplace_back(who, to, cause); };
+            Person* t = nullptr;
+            for (int attempt = 0; attempt < 12 && !t; ++attempt) {
+                Person* q = pickPrey(vhold, p ? p->id : kNoPerson);
+                if (!q || !v || !v->active()) break;
+                q->traits.piety = -1;  // no temple for him
+                q->metPlayer = true;
+                q->grudge = 35;
+                PersonId kin = kNoPerson;
+                for (const auto& b : q->bonds)
+                    if (b.kind == BondKind::Sibling) kin = b.other;
+                const std::size_t story = q->story.size(), bonds = q->bonds.size();
+                const OutfitId oldOutfit = q->outfit;
+                vw.hunt(v->id, FeedPlace::Road, q->id, FeedOutcome::Embraced);
+                check(q->blood.embraced && q->blood.infectedBy == covens, "given the blood on purpose");
+                vw.advanceTo(vw.now() + 2 * 24);
+                check(!q->blood.vampire, "the change takes three days");
+                vw.advanceTo(vw.now() + 2 * 24);
+                if (!q->blood.vampire) continue;  // cured in time after all: try another
+                t = q;
+                check(t->outfit == covens && t->tier == Tier::Soldier && oldOutfit != covens, "the turned man joins the coven that turned him");
+                check(t->blood.sire == v->id && t->story.size() > story && t->bonds.size() == bonds && t->grudge >= 30 && t->metPlayer,
+                      std::format("...keeping his story, his kin and his grudges (sire {} story {}>{} bonds {}={} grudge {} met {})", t->blood.sire == v->id, t->story.size(), story, t->bonds.size(), bonds, t->grudge, t->metPlayer));
+                check(vw.isVampire(*t) && vw.outfit(t->patron) && vw.outfit(t->patron)->key == data.vampires.patron,
+                      "...and he is Molag Bal's now");
+                check(std::ranges::any_of(joined, [&](const auto& j) { return std::get<0>(j) == t->id && std::get<1>(j) == covens && std::get<2>(j) == JoinCause::Turned; }),
+                      "the recruitment hook hears 'turned by the covens'");
+                check(std::ranges::any_of(vw.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Turned && !e.people.empty() && e.people[0] == t->id; }),
+                      "the turning is chronicled");
+                const BloodView bv = vw.bloodView(t->id);
+                check(bv.vampire && bv.turned && !bv.sire.empty() && !bv.facts.empty(), "the menu can say who turned him");
+                (void)kin;
+            }
+            check(t != nullptr, "an untreated victim turns");
+            vw.onJoined = nullptr;
+        }
+
+        // A vampire of the covens still walking (hunts and hunters thin them out).
+        auto liveVampire = [&]() -> Person* {
+            std::vector<PersonId> ids;
+            for (PersonId id : vw.roster(covens))
+                if (vw.person(id)->active() && !vw.untouchable(*vw.person(id))) ids.push_back(id);
+            std::ranges::sort(ids);
+            return ids.empty() ? nullptr : vw.person(ids.back());
+        };
+
+        auto clearPlans = [&](PersonId who) {  // the daily round may already have planned his night
+            for (const auto& e : vw.plannedEvents())
+                if (e.state == PlannedState::Planned && std::ranges::find(e.actors, who) != e.actors.end()) vw.callOffPlanned(e.id, "test");
+        };
+
+        // Drained: a body bled white.
+        if (Person* r = pickPrey(vhold); r && (v = liveVampire())) {
+            const Feeding* f = vw.hunt(v->id, FeedPlace::Farm, r->id, FeedOutcome::Drained);
+            check(f && !r->alive && f->outcome == FeedOutcome::Drained, "a feeding can kill");
+            check(!vw.chronicle().empty() && std::ranges::any_of(vw.chronicle().end() - std::min<std::ptrdiff_t>(6, std::ssize(vw.chronicle())), vw.chronicle().end(),
+                                                                 [](const ChronicleEntry& e) { return e.kind == EventKind::Drained; }),
+                  "...and the body is found bled white");
+        }
+
+        // Hunts are planned ahead: a real place, tonight's window, the vampires taking part, known before they happen.
+        auto ctxAt = [&](const Spot& s, bool night) {
+            PlanContext c;
+            c.hold = s.hold;
+            c.night = night;
+            switch (s.kind) {
+            case SpotKind::Road:
+            case SpotKind::Field: c.outdoors = true; break;
+            default:
+                c.town = s.town;
+                c.outdoors = s.kind != SpotKind::Home;
+                if (!s.location.empty()) c.locations.push_back(s.location.substr(0, s.location.find('|')));
+                break;
+            }
+            return c;
+        };
+        {
+            v = liveVampire();
+            check(v != nullptr, "a vampire to plan a hunt");
+            if (v) {
+                v->blood.thirst = 0.6f;
+                vw.advanceTo(vw.now() - vw.now() % 24 + 24 + 10);  // mid-morning
+                clearPlans(v->id);
+                auto id = vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold);
+                const PlannedEvent* e = id ? vw.plannedEvent(*id) : nullptr;
+                check(e && e->kind == "night_hunt" && e->spot.kind == SpotKind::Road && e->spot.hold == vhold && !e->actors.empty() && e->actors[0] == v->id,
+                      "a hunt is planned at a place, with its vampire");
+                check(e && dateOf(e->from).hour >= 21 && dateOf(e->until).hour == 4 && e->until > e->from && e->from > vw.now(), "...for tonight, dusk to the small hours");
+                check(e && std::ranges::any_of(vw.upcomingPlanned(covens), [&](const PlannedEvent* x) { return x->id == e->id; }), "...and it can be known before it happens");
+                check(!vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold), "one hunt at a time");
+                if (e) {
+                    const PlannedId pid = e->id;
+                    const PlanContext there = ctxAt(e->spot, false);
+                    std::vector<PersonId> actors;
+                    check(!vw.plannedScene(there, &actors) || vw.plannedScene(there, &actors)->hint, "nothing on the road by day");
+                    vw.advanceTo(vw.plannedEvent(pid)->from);
+                    PlanContext elsewhere = there;
+                    elsewhere.hold = vhold == "Haafingar" ? "Reach" : "Haafingar";
+                    auto none = vw.plannedScene(elsewhere, &actors);
+                    check(!none || none->id != pid, "the player elsewhere sees nothing of it");
+                    actors.clear();
+                    auto sc = vw.plannedScene(ctxAt(vw.plannedEvent(pid)->spot, true), &actors);
+                    check(sc && sc->id == pid && !sc->hint && !actors.empty() && actors[0] == v->id && vw.plannedEvent(pid)->state == PlannedState::Live,
+                          "the player on that road in the window: it plays out live");
+                    check(sc && std::ranges::find(sc->steps, std::string("feed:target")) != sc->steps.end(), "...the vampire walks there, waits for dark, hunts, feeds");
+                    if (sc) {
+                        const std::size_t c0 = vw.chronicle().size();
+                        PlannedReport rep;
+                        rep.interrupted = true;
+                        rep.byPlayer = true;
+                        vw.plannedEnded(pid, rep);
+                        check(vw.plannedEvent(pid)->state == PlannedState::Foiled && vw.plannedEvent(pid)->foiledByPlayer, "the player can step in, even halfway");
+                        check(!vw.feedings().empty() && vw.feedings().back().outcome == FeedOutcome::Interrupted && vw.feedings().back().inGame && vw.feedings().back().plan == pid,
+                              "...no blood tonight");
+                        check(vw.chronicle().size() > c0 && vw.chronicle().back().player, "...and the hold hears who drove it off");
+                    }
+                }
+            }
+        }
+
+        // Missed: the window passes with the player elsewhere and the sim settles it, leaving evidence to find.
+        {
+            int settled = 0, skipped = 0, bodies = 0, found = 0;
+            for (int round = 0; round < 60 && (bodies == 0 || settled < 5); ++round) {
+                v = liveVampire();
+                if (!v) break;
+                v->blood.thirst = 0.95f;  // starving: reckless, kills more often
+                vw.advanceTo(vw.now() - vw.now() % 24 + 24 + 10);
+                clearPlans(v->id);
+                const auto place = round % 2 ? FeedPlace::Road : FeedPlace::Farm;
+                auto id = vw.planHunt(v->id, place, kNoPerson, vhold);
+                if (!id) continue;
+                const PlannedId pid = *id;
+                const Spot spot = vw.plannedEvent(pid)->spot;
+                if (round % 3 == 0) vw.advanceTo(vw.now() + 30);  // one long wait: a time skip
+                else
+                    for (int h = 0; h < 30; ++h) vw.advanceTo(vw.now() + 1);
+                const PlannedEvent* e = vw.plannedEvent(pid);
+                if (!e || e->state == PlannedState::Planned || e->state == PlannedState::Live) continue;
+                ++settled;
+                skipped += e->skipped;
+                const auto f = std::ranges::find_if(vw.feedings(), [&](const Feeding& x) { return x.plan == pid; });
+                check(e->state == PlannedState::Void || (f != vw.feedings().end() && !f->inGame && f->hold == spot.hold), "a missed hunt is settled by the sim, where it was planned");
+                if (f != vw.feedings().end() && f->outcome == FeedOutcome::Drained) {
+                    ++bodies;
+                    auto here = vw.evidenceAt(ctxAt(spot, false));
+                    found += std::ranges::count_if(here, [&](const Evidence& ev) { return ev.event == pid && ev.kind == EvidenceKind::Body; });
+                    check(vw.evidenceAt(ctxAt(spot, false)).empty(), "the body is laid out once");
+                }
+            }
+            std::cout << std::format("  missed hunts: {} settled ({} during a time skip), {} drained, {} bodies found\n", settled, skipped, bodies, found);
+            check(settled >= 5, "missed hunts are settled when their window closes");
+            check(skipped > 0, "...also during a wait, sleep or journey");
+            check(bodies == 0 || found == bodies, "a drained victim's body lies where it happened for the player to find");
+        }
+
+        // Towns react: fear, barred doors, hunters called; hunters go after the lair.
+        {
+            const std::string hold = "Falkreath";
+            Person* hv = liveVampire();
+            int forced = 0;
+            for (int i = 0; i < 6 && hv; ++i)
+                if (vw.hunt(hv->id, FeedPlace::Road, kNoPerson, FeedOutcome::Drained, hold)) ++forced;
+            const float fear = vw.dread().contains(hold) ? vw.dread().at(hold).fear : 0.0f;
+            check(forced == 6 && fear >= rules::vamp::kHuntersAt, std::format("bodies frighten a hold ({:.2f})", fear));
+            const std::size_t c0 = vw.chronicle().size();
+            vw.advanceTo(vw.now() - vw.now() % 24 + 24);
+            const HoldDread& d = vw.dread().at(hold);
+            check(d.barredUntil > vw.now(), "guards doubled, doors barred");
+            check(d.huntersUntil > vw.now() && vw.outfit(d.hunters) &&
+                      std::ranges::find(data.vampires.hunters, vw.outfit(d.hunters)->key) != data.vampires.hunters.end(),
+                  "the Vigilants or the Dawnguard are called");
+            bool told = false;
+            for (std::size_t i = c0; i < vw.chronicle().size(); ++i) told |= vw.chronicle()[i].kind == EventKind::Dread;
+            check(told, "the hold's fear is told");
+            check(!hv || !hv->active() || !vw.planHunt(hv->id, FeedPlace::Home, kNoPerson, hold), "barred doors keep the feeders out of homes");
+        }
+
+        // Home intrusion: a named house, under invisibility; the player can stake it out.
+        {
+            v = liveVampire();
+            std::string hold;
+            for (const auto& hp : data.vampires.homePlaces)
+                if (!vw.dread().contains(hp.hold) || vw.dread().at(hp.hold).barredUntil <= vw.now()) {
+                    hold = hp.hold;
+                    break;
+                }
+            std::optional<PlannedId> id;
+            if (v) clearPlans(v->id);
+            for (int i = 0; i < 20 && v && !hold.empty() && !id; ++i) {
+                id = vw.planHunt(v->id, FeedPlace::Home, kNoPerson, hold);
+                if (id && vw.plannedEvent(*id)->spot.location.empty()) {
+                    vw.callOffPlanned(*id, "test");
+                    id.reset();
+                }
+            }
+            check(id.has_value(), "a hunt can be planned in a named house");
+            if (id) {
+                const PlannedEvent* e = vw.plannedEvent(*id);
+                check(!e->spot.location.empty() && !e->spot.form.empty() && e->spot.kind == SpotKind::Home, "...with the house's own Location");
+                vw.advanceTo(e->from);
+                PlanContext street;
+                street.hold = e->spot.hold;
+                street.town = e->spot.town;
+                street.outdoors = true;
+                street.night = true;
+                std::vector<PersonId> actors;
+                auto outside = vw.plannedScene(street, &actors);
+                check(!outside || outside->id != *id || outside->hint, "...it plays only inside that house");
+                auto sc = vw.plannedScene(ctxAt(vw.plannedEvent(*id)->spot, true), &actors);
+                check(sc && sc->id == *id && std::ranges::find(sc->steps, std::string("cast:InvisibilityVampiric")) != sc->steps.end(),
+                      "the vampire slips in under invisibility");
+                if (sc) {
+                    PlannedReport rep;
+                    rep.completed = true;
+                    vw.plannedEnded(*id, rep);
+                    check(vw.plannedEvent(*id)->state == PlannedState::Done && !vw.feedings().empty() && vw.feedings().back().inGame &&
+                              vw.feedings().back().place == FeedPlace::Home && vw.feedings().back().outcome == FeedOutcome::Quiet,
+                          "...and feeds on a sleeper, who only wakes weak");
+                }
+            }
+        }
+
+        // What folk can learn: which coven hunts which hold, where, on what prey.
+        {
+            const auto pats = vw.vampirePatterns();
+            check(!pats.empty() && !pats.front().text.empty() && vw.outfit(pats.front().coven), pats.empty() ? std::string("the covens' habits can be learned")
+                                                                                                             : "the covens' habits can be learned: " + pats.front().text);
+            if (Person* x = liveVampire()) {
+                const BloodView bv = vw.bloodView(x->id);
+                check(bv.vampire && !bv.coven.empty(), "the menu knows a coven vampire");
+            }
+        }
+        // Followers: never without the setting; with it, fed on but never killed or turned off-screen.
+        {
+            Follower& fol = vw.follower(0xFF00F001, 0x000A2C94, "Lydia", true);
+            vw.setFollowerWithPlayer(fol.id, true, "");
+            vw.setFollowerWithPlayer(fol.id, false, vhold);
+            auto fedOnFollower = [&](std::int64_t since) {
+                for (const auto& f : vw.feedings())
+                    if (f.follower == fol.id && f.hour > since) return &f;
+                return static_cast<const Feeding*>(nullptr);
+            };
+            std::int64_t t0 = vw.now();
+            vw.advanceTo(t0 + 200 * 24);
+            check(!fedOnFollower(t0), "followers are never fed on unless the setting allows it");
+            vw.settings().vampires.followers = true;
+            t0 = vw.now();
+            const Feeding* ff = nullptr;
+            for (int d = 0; d < 600 && !ff; ++d) {
+                for (auto& [id, q] : const_cast<std::unordered_map<PersonId, Person>&>(vw.people()))
+                    if (vw.isVampire(q) && q.blood.thirst < 0.5f) q.blood.thirst = 0.5f;
+                vw.advanceTo(vw.now() + 24);
+                ff = fedOnFollower(t0);
+            }
+            check(ff && (ff->outcome == FeedOutcome::Quiet || ff->outcome == FeedOutcome::Infected), "with the setting, a dismissed follower can be fed on, never killed or turned");
+            vw.settings().vampires.followers = false;
+        }
+
+        // Saves.
+        const std::string vb = vw.toJson();
+        auto vw2 = World::fromJson(vb, data);
+        check(vw2 && vw2->toJson() == vb, "vampire hunger survives a save round trip");
+        if (vw2) {
+            check(vw2->feedings().size() == vw.feedings().size() && vw2->dread().size() == vw.dread().size() && vw2->turnings().size() == vw.turnings().size(),
+                  "feedings, fear and turnings are saved");
+            int turned1 = 0, turned2 = 0;
+            for (const auto& [id, q] : vw.people()) turned1 += q.blood.vampire;
+            for (const auto& [id, q] : vw2->people()) turned2 += q.blood.vampire;
+            check(turned1 == turned2 && turned1 > 0, "the turned are still vampires after loading");
+        }
+        {
+            nlohmann::json old = nlohmann::json::parse(vb);
+            old.erase("vampires");
+            auto vw3 = World::fromJson(old.dump(), data);
+            check(vw3 != nullptr, "an older save without vampires loads");
+        }
+
+        // Through the seam: the player reaches a planned hunt's place in its window; the hunter arrives dressed as a vampire.
+        {
+            FakeGame vg;
+            auto vs2 = makeNativeSimulation(vg, data, settings);
+            vs2->newWorld(55, start);
+            std::optional<PlannedScene> s;
+            for (int i = 0; i < 24 * 40 && !s; ++i) {
+                const std::int64_t hr = start + i;
+                vs2->advanceTo(hr);
+                for (const auto& e : vs2->plannedEvents()) {
+                    if (e.kind != "night_hunt" || e.state != PlannedState::Planned || hr < e.from || hr >= e.until) continue;
+                    vg.pending.clear();
+                    s = vs2->pollPlanned(ctxAt(e.spot, true));
+                    if (s && s->hint) s.reset();
+                    if (s) break;
+                }
+            }
+            check(s.has_value(), "the seam plays a planned hunt where the player stands");
+            const SpawnRequest* hunter = nullptr;
+            for (const auto& r : vg.pending)
+                if (r.role == "planned" && s && r.planned == s->id) hunter = &r;
+            check(hunter && hunter->vampire && (hunter->outfitKey == "vampires" || hunter->outfitKey == "volkihar"), "...spawned as a vampire of his coven");
+            if (hunter) {
+                auto bv = vs2->bloodView(hunter->person);
+                check(bv && bv->vampire, "the seam tells the menu he is a vampire");
+            }
+            if (s) {
+                PlannedReport rep;
+                rep.completed = true;
+                vs2->plannedEnded(s->id, rep);
+            }
+        }
+    }
     // ---- 4. long run: the world keeps living ---------------------------------------
     World w(7, data);
     w.genesis(start);

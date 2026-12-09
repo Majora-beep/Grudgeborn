@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/defeat.h"
 #include "gb/types.h"
+#include "gb/vampire.h"
 #include "gb/xray.h"
 
 #include <map>
@@ -75,6 +76,8 @@ struct Person {
     // the player's defeats (world_defeat.cpp)
     int beatPlayer = 0;                 // times he left the player beaten
     std::vector<HeldItem> held;         // what he took from the player; the player can take it back
+
+    Blood blood;                        // thirst, feedings, Sanguinare Vampiris (world_vampires.cpp; saved in "vampires")
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

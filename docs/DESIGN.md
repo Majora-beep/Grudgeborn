@@ -1097,6 +1097,111 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## Vampire hunger (branch vampire-hunger, 2026-12-09)
+
+The user asked: "vampires should also infect npcs if they feed on them, you should also add a behavior for that faction
+where sometimes they patrol at night looking for people to feed on, they may even sneak into an npc's home using
+invisibility." Then, for every faction behaviour: "the player should have opportunities to stumble on to these actions
+by accident or by knowledge of what the faction does and where." So a hunt is never only a result off-screen and never
+only something that happens because the player watches: it is planned ahead at a real place and time.
+
+Files: `core/include/gb/vampire.h` (Blood, Feeding, HoldDread, Turning, VampireRules, VampireData, VampirePattern,
+BloodView), `core/src/world_vampires.cpp`, `core/src/vampire_load.cpp`, tuning in `core/src/rules_vampires.h`, data in
+`data/vampires.json`; the shared planned-event model `core/include/gb/planned.h` + `core/src/world_planned.cpp` (+
+`core/src/rules_night.h`), byte-identical copies from branch faction-night-crimes (WIP 2730ea6), which owns them; the
+shared join hook `core/include/gb/join.h`; plugin `plugin/src/planned.cpp` (generic) and `plugin/src/vampires.cpp`.
+
+**Who.** The vampires are the members of the outfits vampires.json lists as `covens` (`vampires`, `volkihar`) plus
+anyone turned (Blood::vampire). Prey (`World::preyable`): active, civilized, 16 or older, not a vampire or already
+infected, not untouchable or shielded (a wipeable outfit's last seats), never a lore leader's name (locked or not: the
+game's named people belong to the game's stories), never the Powers' people, outfits away from Skyrim, or the hunters
+(Vigilants, Dawnguard). Followers only with INI `[Vampires] Followers=1`, and then only fed on, never killed or turned
+off-screen.
+
+**Thirst.** Each vampire's thirst (0..1) grows daily (vampires.json `thirstPerDay`: the covens 0.10, the Volkihar 0.05
+with their blood-cattle; sadists and hotheads faster, the cold slower). Below 0.32 he lies low. Above, the chance to hunt
+rises with thirst (x temper, x INI HuntRate, halved in a hold whose doors are barred, cut while his outfit makes a last
+stand). Most hungry nights are met at home (vampires.json `lairFeed`: thralls, captives, cattle), except for the
+starving (thirst > 0.9), who go out anyway.
+
+**A hunt is a planned event** (gb/planned.h kind `night_hunt`): at midnight the vampire (sometimes a second of his
+coven, on the road) plans the coming night: a place (`World::huntSpot`) and a window from dusk (21:00-23:00) to 04:00.
+Places: the road outside a town (SpotKind Road: outdoors in that hold, outside towns), the streets outside a town's inn
+(Inn: anywhere in that town), a named farmstead (Farm, with its Location: vampires.json `places.farms`), a named house
+or a named victim's home (Home: the house's Location, or anywhere in his town), a camp (Field). Starving vampires go into
+towns and houses; barred doors keep them out of houses (planning refuses Home there, and a live house scene is not
+staged). Prey: now and then (12%) a named person in that hold (sorted pool, weighted: the drunk at the inn, the
+unaffiliated), mostly an unnamed traveller, drunk, farmhand or sleeper chosen when the hunt is planned.
+- **Live.** When the player is at the place inside the window (`World::plannedScene` -> Simulation::pollPlanned), the
+  event goes live: the actors arrive with SpawnRequest role "planned" (dressed as vampires; invisible for a house), the
+  scene's steps say what they do (`goto:spot, wait:dark, cast:InvisibilityVampiric, enter:home, find:sleeper,
+  feed:sleeper, leave`; on the road `hunt:target, feed:target`, hostile when starving). The plugin watches them and
+  reports (`plannedEnded`): interrupted (the player or guards; all actors dead; the player in a fight with them) ->
+  Foiled, an Interrupted feeding, "You drove X off his prey at ..." and Deed::Rescue; completed -> the feeding happens
+  (the game's own sleepers only wake weak; a sim person may be drained or infected); the player left -> the sim
+  finishes it. Arriving part-way through, the scene starts with what is left of its time.
+- **Missed.** When the window closes with the player elsewhere, or during a wait, sleep or fast travel (advanceTo over
+  more than an hour sets `skipping_`; the event is marked `skipped`), the handler settles it with `World::hunt` and
+  leaves evidence at the place: a Body (bled white, laid out by the plugin when the player arrives within two days), a
+  Missing (an empty bed: given the blood), Fear (a house in mourning).
+- **Knowable.** Upcoming hunts are plain data (`World::upcomingPlanned`, `Simulation::plannedEvents`) for
+  interrogation leads and the menu; a frightened hold talks of a hunt under way nearby (the handler's hint: "Folk in X
+  bar their doors early tonight; something pale was seen near Y after dark"); habits are learnable
+  (`World::vampirePatterns`: "The Vampires hunt the outlying farms of the Rift, most often farmhands"; BloodView facts
+  "feeds in the roads of Falkreath"); and every feeding folk notice reaches the chronicle, rumours and broadsheets.
+
+**Outcomes** (`World::hunt`). Interrupted first (guard presence by hold, x place risk, x temper, x starving; caught
+vampires are sometimes burned by the guards). Else Drained (6%, + up to 20% more when starving, + sadists, hotheads;
+- the cold and loyal), Embraced (rare: only while the coven wants more, x INI TurningRate), Infected (18% x
+TurningRate), else Quiet. A named victim keeps it: weak for two days, memories, story; infected he turns 72 hours later
+unless cured (daily: temple in his hold, piety, hunters on the ground; the embraced are kept close and rarely cured);
+the cure (`cureBlood`) is chronicled. Drained: chronicled, the death recorded (his patron Power may turn it away), his
+kin may swear vengeance (Blood::hunting) and pay the hunters (job `hunt_vampire`). Unnamed victims are numbers: an
+infected one turns in three days (the coven's `men` +1 under its cap) unless cured.
+
+**Turning** (`World::personTurned`): Blood::vampire, sire, the coven via the shared `World::joinOutfit(p, to,
+JoinCause::Turned, sire)` (rank resets to soldier, an old leader's seat empties, lastSeenHold moves to the coven's
+ground, `World::onJoined` is told), story and memories kept, bonds and grudges untouched, Molag Bal as patron (favour
+30), chronicled, his old outfit's relation with the coven drops, and his kin may swear to put him down. **For
+npc-recruitment:** `gb/join.h` (JoinCause) and `World::joinOutfit` / `World::onJoined` are the shared recruitment hook;
+that branch should append its causes to JoinCause and route its own joins through joinOutfit.
+
+**The holds answer** (HoldDread, daily). Every feeding adds fear (a body most). Past 0.35: guards doubled, doors barred
+for ten days. Past 0.55: the Vigilants or the Dawnguard are called for fifteen days, the Jarl's steward hires them
+(`hunt_vampire`) and may offer the player the job. Hunters on the ground track the coven to a lair (killMembers on both
+sides, a Battle line), which eases the fear. Fear fades by the day. Molag Bal's favour grows with every feeding.
+
+**History.** In the six years before the player the sim settles hunts at once (nobody to watch) and logs only named
+victims, so the chronicle stays mostly the world's other stories.
+
+**Rates** (sim_test, 120 days, data 10): ~175 feedings Skyrim-wide (one in seven of a named person), ~65% quiet, ~13%
+infected, ~19% drained, a few interrupted, embracings rare; the covens hold steady (18-26 vampires).
+
+**Saves.** `vampires` block (blood by person id, the last 80 feedings, fear by hold, unnamed turnings; outfits by key),
+`planned` block (events and evidence). Old saves load without either.
+
+**INI** `[Vampires]`: Enabled, NightHunts (planned hunts play live; 0 = always settled off-screen), HomeIntrusion,
+TurningRate, HuntRate, Followers.
+
+**In game** (plugin). `planned.cpp` builds the PlanContext every 2 s (hold, town, outdoors, night, the player's Location
+chain matched by form against vampires.json `places.locationForms`: Locations keep no editor IDs at runtime), lays out
+evidence, plays a live event and watches its actors (all dead -> interrupted; a fight with the player -> interrupted by
+him; far away -> left; the scene's minutes up -> completed). `vampires.cpp`: a vampire actor switches to the vampire twin
+of his race (vampires.json `vampireRaces`, skipped if he already has the Vampire keyword) and joins VampireFaction and
+his coven's faction; a house feeder casts InvisibilityVampiric on himself, finds the nearest sleeper in the cell (not the
+player, a follower or a child), is set beside the bed, plays IdleVampireBedLeft/Right on him, casts VampireDrain02, and
+a non-unique sleeper may catch DiseaseSanguinareVampiris; a body is a TreasCorpseCommoner of the victim's race and sex
+(or the victim's own base) killed where it lies; turned men the sim knows are dressed once a session when loaded.
+Every form (races, factions, spells, idles, keywords, corpse bases, Locations) was checked against Skyrim.esm and
+Dawnguard.esm with tools/list_records.py and tools/list_factions.py.
+
+**Only the game can verify:** SwitchRace on a placed or loaded NPC (face/headparts after the switch); the invisibility
+cast on a freshly placed actor; the bed-feeding idle actually pairing with a sleeper set beside the bed by MoveTo (the
+action layer should walk him there instead); VampireDrain02 cast instantly on a sleeper; AddSpell of the disease on a
+sleeper; KillImmediate on a fresh TreasCorpse placement; the Location chain matching for farms and houses (interior
+Locations listed separately in case they don't parent to the farm); interrupt detection (combat target = player) and
+"by the player" when guards do it; the 30-minute scene length in game time.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

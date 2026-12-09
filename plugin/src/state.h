@@ -141,4 +141,23 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+// planned.cpp: planned events (gb/planned.h) played live where the player stands, watched, reported; evidence laid out.
+namespace planned {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);  // people.cpp spawnNear: an actor of a planned event placed
+bool LiveActor(RE::Actor* a);
+}
+
+// vampires.cpp: vampires dressed (race, factions, invisibility), feeding on a sleeper, bodies laid out (gb/vampire.h).
+namespace vampires {
+RE::TESBoundObject* CorpseBase(gb::Race race, bool female);  // a commoner's corpse of that race and sex
+void Dress(RE::Actor* a, const gb::SpawnRequest& req);       // people.cpp spawnNear, after placing
+void SceneStarted(const gb::PlannedScene& scene);
+bool FedInScene(std::uint32_t scene);
+void Reset();
+void Tick();
+}
+
 }  // namespace grudge

@@ -40,6 +40,9 @@ add_library(gb_core STATIC
     core/src/renown_data.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
+    core/src/vampire_load.cpp
+    core/src/world_vampires.cpp
+    core/src/world_planned.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -85,6 +88,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/defeat.cpp
             plugin/src/jobs.cpp
+            plugin/src/vampires.cpp
+            plugin/src/planned.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
