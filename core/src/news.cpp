@@ -326,6 +326,7 @@ struct Teller {
         case EventKind::Jailed:
             if (!p) return std::nullopt;
             if (e.text.find("walked out") != std::string::npos) return std::format("{} walked out of the cells {}, and nobody's sure who paid", name(p), wn);
+            if (e.text.find("Justiciars") != std::string::npos) return std::format("Thalmor Justiciars took {}{} from {} bed {}; nobody expects to see {} again", name(p), of(p), his(p), wn, him(p));
             return std::format("the guard finally threw {}{} in the cells", name(p), of(p));
         case EventKind::Marriage:
             if (!p) return std::nullopt;

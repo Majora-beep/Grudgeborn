@@ -308,6 +308,7 @@ public:
             if (!req.blessingText.empty()) RE::SendHUDMessage::ShowHUDMessage(req.blessingText.c_str());
         }
         if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
+        nightcrimes::OnSpawned(actor, req);  // a raised thrall shows risen; a planned scene's men are watched
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 

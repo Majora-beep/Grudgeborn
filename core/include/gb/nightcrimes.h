@@ -44,6 +44,7 @@ struct NightPlace {
     std::string busyQuest;              // a quest that owns the place while it runs (nothing placed then)
     std::string hive;                   // farms: the hive the Falmer drag people down to (a camp name)
     int wealth = 0;                     // homes and shops: how much there is to take
+    std::string owner;                  // homes: the family outfit that lives there (its coin is what is taken)
 };
 
 struct NightData {
@@ -86,6 +87,16 @@ struct Taken {
     PlannedId event = 0;
     std::int64_t since = 0, fateAt = 0; // when his fate is settled
     enum class Fate : std::uint8_t { Held, Changed, Dead, Released, Freed } fate = Fate::Held;
+};
+
+// One of the taken as the game places him at a keep (Simulation::takenAt).
+struct TakenView {
+    PersonId who = kNoPerson;
+    std::string name;                   // his name, or "a traveller from Whiterun"
+    std::uint32_t gameBase = 0;         // his own actor base (0 = a commoner stand-in by race and sex)
+    Race race = Race::Nord;
+    bool female = false;
+    bool changed = false;               // the warlocks' experiments: he fights whoever comes in
 };
 
 // A paid informant of the Thalmor in a town. Saved.

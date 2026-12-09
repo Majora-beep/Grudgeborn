@@ -129,6 +129,8 @@ struct WorldSettings {
 class World {
 public:
     World(std::uint64_t seed, WorldData data, WorldSettings settings = {});
+    World(const World&) = delete;             // the planned-event handlers hold `this`
+    World& operator=(const World&) = delete;
 
     // ---- setup ----
     // Builds outfits, leaders, rosters, camps and years of past events. Call once per new world.
@@ -451,7 +453,7 @@ public:
     // Plan one now (the daily round does this by itself). target/place forced for tests and other systems (-1 = pick).
     std::optional<PlannedId> planNight(const std::string& behaviour, PersonId target = kNoPerson, int place = -1);
     const std::vector<Taken>& taken() const { return taken_; }
-    std::vector<FellowCaptive> takenAt(const std::string& location) const;      // held alive there now
+    std::vector<Taken> takenAt(const std::string& location) const;   // held there now (alive, or changed)
     std::vector<PersonId> freeTakenAt(const std::string& location, bool byPlayer);  // the place was cleared
     const std::vector<ThalmorInformant>& informants() const { return informants_; }
     bool isThrall(PersonId id) const;                   // raised from his grave by a necromancer
@@ -579,7 +581,7 @@ private:
     void peopleCommissions();
     void contractsOnPlayer();
     void playerJobsDaily();
-    void resolveContract(Contract& c);
+    void resolveContract(Contract& c, std::optional<bool> forced = std::nullopt);  // forced: it played out in front of the player
     bool pickTarget(Contract& c, const JobType& t, bool forPlayer);
     float outfitStrength(OutfitId id) const;
     bool storyLocked(OutfitId a, OutfitId b) const;
@@ -627,7 +629,11 @@ private:
     void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_nightcrimes.cpp
     void registerNightCrimes();
+    void nightDraws(const std::function<void()>& f);  // run f on the night crimes' own random stream
     void nightDaily();
+    void nightRound();
+    std::optional<PlannedId> planNightNow(const std::string& behaviour, PersonId target, int place);
+    std::vector<PersonId> freeTakenNow(const std::string& location, bool byPlayer);
     void takenDaily();
     void informantsDaily();
     void linkContracts();
@@ -643,7 +649,7 @@ private:
     std::optional<PlannedId> planContract(JobRef job);
     void resolveNight(PlannedEvent& e, const PlannedReport* r);
     PlannedEvent nightEvent(const NightBehaviour& b, Outfit& o, Spot spot);
-    std::vector<PersonId> nightCrew(const Outfit& o, const NightBehaviour& b) const;
+    std::vector<PersonId> nightCrew(const Outfit& o, const NightBehaviour& b);
     float nightOdds(const NightBehaviour& b, const PlannedEvent& e) const;
     void nightFrighten(const std::string& place, float by);
     void takeTo(PlannedEvent& e, const std::string& keep);
@@ -776,6 +782,7 @@ private:
     std::map<std::string, float> nightFear_;                 // town (or hold, for its farms and roads) -> 0..1
     std::map<std::string, std::int64_t> nightAlarm_;         // town -> guards doubled until this hour
     Rng nightRng_{ 0x6e69676874ULL };                        // the night crimes' own rolls, so the rest of the world's draws stay as they were (saved)
+    bool nightDrawing_ = false;                              // inside nightDraws: rng_ and nightRng_ are swapped
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;

@@ -186,6 +186,10 @@ std::optional<PlannedScene> World::plannedScene(const PlanContext& ctx, std::vec
         sc.spot = e.spot;
         sc.progress = std::clamp(static_cast<float>(now_ - e.from) / static_cast<float>(std::max<std::int64_t>(1, e.until - e.from)), 0.0f, 1.0f);
         if (const Person* t = person(e.target)) sc.targetRef = t->gameRef;
+        sc.targetWho = e.targetWho;
+        sc.targetRace = e.targetRace;
+        sc.targetFemale = e.targetFemale;
+        sc.unnamed = e.unnamed;
         if (it->second.scene) it->second.scene(e, sc);
         if (actors) *actors = e.actors;
         return sc;

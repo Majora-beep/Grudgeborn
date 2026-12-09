@@ -1957,7 +1957,9 @@ int main(int argc, char** argv) {
                 x.defeat.hiveCaptiveDays = 1000;
                 x.defeat.byOutfit["falmer"].camps = { "Sightless Pit" };
             });
-            World hw(34, hd);
+            WorldSettings hs;
+            hs.night.enabled = false;  // the night crimes' farm raids fill other hives: only the old town raid under test
+            World hw(34, hd, hs);
             hw.genesis(start);
             for (int d = 0; d < 400 && hw.hiveCaptives().empty(); ++d) hw.advanceTo(hw.now() + 24);
             check(!hw.hiveCaptives().empty(), "a Falmer raid dragged someone below");
@@ -3206,7 +3208,9 @@ int main(int argc, char** argv) {
 
     // ---- 6. favours and debts: the player, people and outfits owe each other ----------------------
     {
-        World f(4242, data);
+        WorldSettings fs;
+        fs.night.enabled = false;  // its test strangers are townsfolk the night crimes could carry off mid-test
+        World f(4242, data, fs);
         f.genesis(start);
         auto stranger = [&](Temper t, std::uint32_t ref = 0) -> Person& {
             Person& p = f.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
@@ -4048,6 +4052,291 @@ int main(int argc, char** argv) {
             check(ns->broadsheet("Eastmarch")->owned, "a bought issue is owned");
         }
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
+    }
+
+    // ---- 10. night crimes: planned events at real places, played live or resolved with evidence -----------------
+    {
+        check(data.night.loaded && data.night.behaviours.size() == 9, "nightcrimes.json loads the nine night behaviours");
+        constexpr std::uint32_t kHarm = RKilled | RTaken | RStolen | RRobbedGrave | RPaid | RSmashed | RRaised;
+
+        // Where the player stands to be "at" an event's place.
+        auto contextAt = [](const Spot& s) {
+            PlanContext ctx;
+            ctx.hold = s.hold;
+            ctx.town = s.town;
+            ctx.outdoors = s.kind == SpotKind::Road || s.kind == SpotKind::Field || s.kind == SpotKind::Farm || s.kind == SpotKind::Town;
+            ctx.night = true;
+            if (!s.location.empty()) ctx.locations.push_back(s.location.substr(0, s.location.find('|')));
+            return ctx;
+        };
+        // Go there inside the window and let the game report how it ended. Others there are put aside as unstageable.
+        auto playLive = [&](World& w, PlannedId id, const PlannedReport& rep) {
+            const PlannedEvent* e = w.plannedEvent(id);
+            if (!e || e->state != PlannedState::Planned) return false;
+            w.advanceTo(e->from);
+            e = w.plannedEvent(id);
+            if (!e || e->state != PlannedState::Planned) return false;
+            const PlanContext ctx = contextAt(e->spot);
+            for (int guard = 0; guard < 10; ++guard) {
+                auto sc = w.plannedScene(ctx, nullptr);
+                if (!sc || sc->hint) return false;
+                if (sc->id == id) {
+                    w.plannedEnded(id, rep);
+                    return true;
+                }
+                PlannedReport none;
+                none.staged = false;
+                w.plannedEnded(sc->id, none);
+            }
+            return false;
+        };
+        auto placeIndex = [](const std::vector<NightPlace>& v, std::string_view town) {
+            for (std::size_t i = 0; i < v.size(); ++i)
+                if (v[i].town == town) return static_cast<int>(i);
+            return -1;
+        };
+        PlannedReport done;
+        done.completed = true;
+
+        // The world on its own: rates, evidence, hard limits, saves.
+        World nw(4242, data);
+        nw.genesis(start);
+        for (int d = 0; d < days; ++d) nw.advanceTo(nw.now() + 24);  // a day at a time: one long call skips ahead past 30 days
+        std::map<std::string, int> byKind, doneKind;
+        int evidenced = 0, harmed = 0;
+        for (const auto& e : nw.plannedEvents()) {
+            ++byKind[e.kind];
+            if (e.state == PlannedState::Done) ++doneKind[e.kind];
+            const bool over = e.state == PlannedState::Done || e.state == PlannedState::Foiled || e.state == PlannedState::Void;
+            if (over) check(e.ended >= e.planned, std::format("night event {} ends after it is planned", e.id));
+            check(!e.spot.name.empty() && !e.spot.hold.empty(), std::format("night event {} ({}) happens at a real place", e.id, e.kind));
+            check(e.until > e.from && e.from > e.planned, std::format("night event {} is planned ahead, with a window", e.id));
+            if (e.state == PlannedState::Done && (e.result & kHarm) && !e.live) {
+                ++harmed;
+                if (e.evidence) ++evidenced;
+            }
+            if (const Person* t = nw.person(e.target); t && (e.result & (RKilled | RTaken)))
+                check(!nw.untouchable(*t) && t->age(dateOf(e.planned).year) >= 16, std::format("night crimes never take lore leaders or children ({})", t->displayName()));
+        }
+        std::string counts;
+        for (const auto& [k, n] : byKind) counts += std::format(" {} {}/{}", k, doneKind[k], n);
+        std::cout << std::format("night crimes over {} days:{}; {} taken, {} informants, {} evidence\n", days, counts, nw.taken().size(), nw.informants().size(),
+                                 nw.evidence().size());
+        check(days < 10 || !nw.plannedEvents().empty(), "outfits plan night crimes");
+        for (const auto& [k, n] : byKind) {
+            auto bit = data.night.behaviours.find(k);
+            const float per = bit != data.night.behaviours.end() ? bit->second.perDay : 0.2f;
+            check(n <= static_cast<int>(static_cast<float>(std::min(days, 40)) * per * 3.0f) + 4, std::format("{} keeps a gradual rate ({} in {} days)", k, n, days));
+        }
+        check(harmed == evidenced, std::format("every night crime missed leaves evidence ({} of {})", evidenced, harmed));
+        for (const auto& [id, p] : nw.people())
+            if (nw.untouchable(p)) check(p.alive && !p.captive && !nw.isThrall(id), std::format("lore leader {} untouched by the night", p.displayName()));
+        {
+            const std::string blob = nw.toJson();
+            auto nw2 = World::fromJson(blob, data);
+            check(nw2 && nw2->toJson() == blob, "night crimes survive a save round trip");
+            if (nw2) {
+                // (A loaded world isn't bound to unfold draw for draw like the one saved: people live in a hash map.)
+                nw2->advanceTo(nw2->now() + 5 * 24);
+                std::set<PlannedId> ids;
+                bool stuck = false;
+                for (const auto& e : nw2->plannedEvents()) {
+                    ids.insert(e.id);
+                    stuck |= e.state == PlannedState::Planned && e.until + 1 < nw2->now();
+                }
+                check(!stuck && ids.size() == nw2->plannedEvents().size(), "a loaded world goes on planning and settling its nights");
+            }
+        }
+
+        // Each behaviour, forced.
+        World fw(777, data);
+        fw.genesis(start);
+        fw.advanceTo(start + 24);
+
+        // INI switches.
+        fw.settings().night.burglary = false;
+        check(!fw.planNight("burglary"), "[NightCrimes] bBurglary=0 stops burglaries");
+        fw.settings().night.burglary = true;
+
+        // Hard limits: lore leaders and children are never prey.
+        for (const auto& [id, p] : fw.people())
+            if (fw.untouchable(p)) {
+                check(!fw.nightPrey(p) && !fw.planNight("arrest", id), std::format("no night crime falls on lore leader {}", p.displayName()));
+                break;
+            }
+        PersonId child = kNoPerson;
+        for (const auto& [id, p] : fw.people())
+            if (p.active() && p.civilized() && p.outfit == kNoOutfit && !fw.untouchable(p)) { child = id; break; }
+        if (Person* c = fw.person(child)) {
+            const int born = c->birthYear;
+            c->birthYear = dateOf(fw.now()).year - 10;
+            check(!fw.nightPrey(*c) && !fw.planNight("arrest", child) && !fw.planNight("namira_lure", child), "children are never prey");
+            c->birthYear = born;
+        }
+
+        // Burglary: the house is marked first; missed, it is resolved and leaves evidence.
+        {
+            const int home = placeIndex(data.night.homes, "Whiterun");
+            auto id = fw.planNight("burglary", kNoPerson, home);
+            check(id.has_value(), "the Thieves Guild plans a burglary");
+            if (id) {
+                const bool marked = std::ranges::any_of(fw.evidence(), [&](const Evidence& ev) { return ev.event == *id && ev.kind == EvidenceKind::Mark; });
+                check(marked, "a burgled house is marked beforehand");
+                const std::int64_t until = fw.plannedEvent(*id)->until;
+                fw.advanceTo(until + 1);
+                const PlannedEvent* e = fw.plannedEvent(*id);
+                check(e && (e->state == PlannedState::Done || e->state == PlannedState::Foiled) && !e->outcome.empty(), "a missed burglary is resolved when its window passes");
+                if (e && e->state == PlannedState::Done)
+                    check(e->loot > 0 && std::ranges::any_of(fw.evidence(), [&](const Evidence& ev) { return ev.event == *id && ev.kind == EvidenceKind::Burgled; }),
+                          "a burglary leaves the house ransacked");
+            }
+        }
+        // Unstageable: the game could place no one; the sim resolves it off-screen when the window passes.
+        {
+            auto id = fw.planNight("protection", kNoPerson, placeIndex(data.night.shops, "Whiterun"));
+            check(id.has_value(), "the Guild plans to collect protection");
+            PlannedReport none;
+            none.staged = false;
+            if (id && playLive(fw, *id, none)) {
+                const PlannedEvent* e = fw.plannedEvent(*id);
+                check(e && e->state == PlannedState::Planned && e->unstageable, "an unstageable scene goes back to waiting");
+                fw.advanceTo(e->until + 1);
+                e = fw.plannedEvent(*id);
+                check(e && e->state != PlannedState::Planned && !e->live, "...and is resolved off-screen when its window passes");
+            } else if (id) {
+                check(false, "the protection scene plays when the player is in the shop");
+            }
+        }
+        // Grave robbing: the player's dead rise as thralls, keeping their names and grudges.
+        {
+            const int hall = placeIndex(data.night.halls, "Whiterun");
+            std::vector<PersonId> killed;
+            for (const auto& [id, p] : fw.people()) {
+                if (killed.size() >= 6) break;
+                const Outfit* o = fw.outfit(p.outfit);
+                if (p.active() && p.civilized() && !fw.untouchable(p) && !fw.shieldedFromSim(p) && (!o || (o->leader != id && !o->power()))) killed.push_back(id);
+            }
+            for (PersonId id : killed) {
+                Person* p = fw.person(id);
+                p->lastSeenHold = "Whiterun";
+                p->grudge = 80;
+                fw.recordDeath(id, true, "Whiterun");
+            }
+            int raised = 0, robbed = 0;
+            for (int i = 0; i < 6; ++i) {
+                auto id = fw.planNight("grave_robbing", kNoPerson, hall);
+                if (!id) continue;
+                const PersonId dead = fw.plannedEvent(*id)->target;
+                if (playLive(fw, *id, done)) {
+                    const PlannedEvent* e = fw.plannedEvent(*id);
+                    robbed += e && (e->result & RRobbedGrave);
+                    if (e && (e->result & RRaised)) {
+                        ++raised;
+                        const Person* t = fw.person(dead);
+                        check(t && t->alive && fw.isThrall(dead) && fw.outfit(t->outfit)->key == "necromancers" && t->grudge >= 80,
+                              "a raised thrall walks again among the necromancers, grudge and all");
+                        check(std::ranges::any_of(fw.chronicle(), [&](const ChronicleEntry& c) { return c.kind == EventKind::Nemesis && c.player && !c.people.empty() && c.people[0] == dead; }),
+                              "the player hears that one he killed has risen");
+                    }
+                }
+            }
+            std::cout << std::format("graves: {} robbed, {} raised\n", robbed, raised);
+            check(robbed > 0 && raised > 0, "necromancers rob graves and raise the player's dead");
+        }
+        // Abduction: carried to Fellglow; found there; set free when the keep is cleared.
+        {
+            int held = 0;
+            for (int i = 0; i < 3; ++i)
+                if (auto id = fw.planNight("abduction")) held += playLive(fw, *id, done);
+            const auto at = fw.takenAt("FellglowKeepLocation");
+            check(held > 0 && !at.empty(), std::format("the warlocks carry the taken to Fellglow Keep ({})", at.size()));
+            fw.locationCleared("FellglowKeepLocation");
+            check(fw.takenAt("FellglowKeepLocation").empty(), "clearing Fellglow Keep frees the taken (or ends the changed)");
+        }
+        // Falmer: dragged into the hive the player-defeat code knows.
+        {
+            const std::size_t before = fw.hiveCaptives().size();
+            auto id = fw.planNight("falmer_raid", kNoPerson, 0);
+            check(id.has_value(), "the Falmer plan a raid on an outlying farm");
+            if (id && playLive(fw, *id, done)) {
+                const PlannedEvent* e = fw.plannedEvent(*id);
+                const int camp = fw.campIndex(data.night.farms[0].hive);
+                check(fw.hiveCaptives().size() > before && camp >= 0 && fw.hiveCaptives().back().location == fw.camps()[static_cast<std::size_t>(camp)].location,
+                      "farm folk are dragged into the hive");
+                check(e && std::ranges::any_of(fw.evidence(), [&](const Evidence& ev) { return ev.event == *id && ev.kind == EvidenceKind::Tunnel; }),
+                      "a Falmer raid leaves a tunnel");
+                const Person* v = fw.person(fw.hiveCaptives().back().who);
+                check(v && v->age(dateOf(fw.now()).year) >= 16, "the Falmer never drag a child below");
+            }
+        }
+        // Namira: a trail from the inn to Reachcliff.
+        {
+            auto id = fw.planNight("namira_lure");
+            check(id.has_value(), "Namira's cannibals plan a lure in Markarth");
+            if (id && playLive(fw, *id, done)) {
+                std::set<int> steps;
+                for (const auto& ev : fw.evidence())
+                    if (ev.event == *id && ev.kind == EvidenceKind::Trail) steps.insert(ev.step);
+                check(steps == std::set<int>{ 1, 2, 3 }, "a lured beggar leaves a three-step trail");
+                const PlanContext inn = contextAt(fw.plannedEvent(*id)->spot);
+                auto found = fw.evidenceAt(inn);
+                check(!found.empty() && found.front().step == 1 && fw.evidenceAt(inn).empty(), "the trail starts at the inn, and is found once");
+                check(!fw.takenAt("ReachcliffCaveLocation").empty(), "the lured are held at Reachcliff Cave for a while");
+                fw.advanceTo(fw.now() + 4 * 24);
+                check(std::ranges::none_of(fw.taken(), [&](const Taken& t) { return t.event == *id && t.fate == Taken::Fate::Held; }), "...and not for long");
+            }
+        }
+        // Thalmor: a Talos worshipper taken from his bed to Northwatch; his fate settled within weeks.
+        {
+            PersonId talos = kNoPerson;
+            for (const auto& [id, p] : fw.people())
+                if (p.faith == "Talos" && fw.nightPrey(p) && !p.lastSeenHold.empty() && data.holdTowns.contains(p.lastSeenHold) && fw.outfit(p.outfit) == nullptr) { talos = id; break; }
+            auto id = fw.planNight("arrest", talos);
+            check(id.has_value(), "the Justiciars plan to take a Talos worshipper");
+            if (id && playLive(fw, *id, done)) {
+                const PersonId who = fw.plannedEvent(*id)->target;
+                check(fw.person(who)->captive && !fw.takenAt("NorthwatchKeepLocation").empty(), "the taken are held at Northwatch Keep");
+                fw.advanceTo(fw.now() + 16 * 24);
+                check(!fw.person(who)->captive || !fw.person(who)->alive, "the Thalmor settle a prisoner's fate within weeks");
+                check(!fw.nightView(who).facts.empty(), "the menu knows where he was taken");
+            }
+        }
+        // Dark Brotherhood: a Black Sacrament contract becomes a night's work; played live, the contract is done.
+        {
+            Outfit* db = fw.outfitByKey("darkbrotherhood");
+            std::vector<PersonId> folk;
+            for (const auto& [id, p] : fw.people())
+                if (p.active() && p.civilized() && db && p.outfit != db->id && fw.nightPrey(p)) folk.push_back(id);
+            std::ranges::sort(folk);
+            PersonId target = kNoPerson;
+            std::optional<JobId> job;
+            for (std::size_t i = 0; i + 1 < folk.size() && !job && db; i += 2) {
+                job = fw.commission(folk[i], db->id, "contract", folk[i + 1]);
+                if (job) target = folk[i + 1];
+            }
+            check(job.has_value(), std::format("the Brotherhood takes a Black Sacrament contract (present {}, {} folk)", db && db->present(), folk.size()));
+            if (job) {
+                fw.advanceTo(fw.now() - fw.now() % 24 + 24);
+                const PlannedEvent* e = nullptr;
+                for (const auto& x : fw.plannedEvents())
+                    if (x.contract == *job) e = &x;
+                const Contract* c = nullptr;
+                for (const auto& x : fw.contracts())
+                    if (x.id == *job) c = &x;
+                check(e && c && c->due > e->until, "the contract becomes a planned night, and waits on it");
+                if (e && playLive(fw, e->id, done)) {
+                    for (const auto& x : fw.contracts())
+                        if (x.id == *job) c = &x;
+                    check(!fw.person(target)->alive && c->state == JobState::Done, "a Sacrament played out ends the contract and the target");
+                }
+            }
+        }
+        // Knowable: patterns for the menu and rumours.
+        check(!fw.nightPatterns().empty(), "night patterns are known (who, what, where, when)");
+        // Saves with all of it in.
+        const std::string fblob = fw.toJson();
+        auto fw2 = World::fromJson(fblob, data);
+        check(fw2 && fw2->toJson() == fblob && fw2->taken().size() == fw.taken().size(), "the taken, thralls and informants survive a save");
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

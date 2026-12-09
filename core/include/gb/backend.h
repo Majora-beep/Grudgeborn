@@ -16,6 +16,8 @@
 #include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/nightcrimes.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -353,6 +355,20 @@ public:
     virtual std::vector<FellowCaptive> captivesAt(const std::string& location) const { (void)location; return {}; }
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
+
+    // planned events (gb/planned.h). The plugin fills ctx each tick: an event whose window is open here goes live (its
+    // named actors come back in `actors`, role "planned"; unnamed ones the game places by outfit), or a hint is given.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext& ctx, std::vector<SpawnRequest>* actors) {
+        (void)ctx; (void)actors; return std::nullopt;
+    }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id; (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext& ctx) { (void)ctx; return {}; }  // left here and not yet seen
+    // night crimes (gb/nightcrimes.h)
+    virtual const NightData* nightData() const { return nullptr; }       // places, busy quests, forms (nightcrimes.json)
+    virtual bool risen(std::uint32_t person) const { (void)person; return false; }  // a raised thrall: shown risen
+    virtual std::vector<TakenView> takenAt(const std::string& location) const { (void)location; return {}; }
+    virtual std::vector<NightPattern> nightPatterns() const { return {}; }
+    virtual std::optional<NightView> nightView(std::uint32_t person) const { (void)person; return std::nullopt; }
 
     // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
     virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }

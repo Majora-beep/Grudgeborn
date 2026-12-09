@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plannedHourly();  // world_planned.cpp: events whose window passed are settled
 }
 
 void World::daily() {
@@ -65,6 +66,7 @@ void World::daily() {
         if (w.running()) warStep(w);
     titleDaily();  // world_title.cpp
     hiveDaily();
+    nightDaily();  // world_nightcrimes.cpp
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

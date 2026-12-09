@@ -11,7 +11,6 @@ constexpr std::int64_t kLiveGrace = 3;      // hours past its window a live even
 constexpr std::int64_t kKeepEnded = 24 * 40;  // finished events are kept this long (rumours, the menu, leads)
 constexpr int kKeepEndedMax = 160;
 constexpr int kEvidenceMax = 120;
-constexpr float kPlanHistoryScale = 0.35f;  // the years before the player: fewer events (the chronicle isn't all crime)
 
 // ---- the watch ----
 constexpr float kGuardDefault = 0.35f;      // a hold nightcrimes.json doesn't name
@@ -31,6 +30,7 @@ constexpr int kTakenMinDays = 4, kTakenMaxDays = 14;  // until a captive's fate 
 constexpr float kWarlockChanged = 0.45f, kWarlockDead = 0.25f;       // else still held (then let go, broken, later)
 constexpr float kThalmorDead = 0.2f, kThalmorBroken = 0.45f;         // else released
 constexpr float kRenounce = 0.4f;           // of the broken: he gives up Talos
+constexpr float kExposed = 0.3f;            // a falsely accused man comes home: his informant is found out
 constexpr int kMaxHeld = 6;                 // at one keep
 
 // ---- the Falmer ----
@@ -39,6 +39,8 @@ constexpr float kFarmGuardLoss = 0.35f;     // the hold guard loses a man answer
 
 // ---- cannibals ----
 constexpr float kNamedBeggar = 0.4f;        // the victim is someone the world knows (if any fits)
+constexpr int kTrailDays = 10;             // the trail to Reachcliff stays this long
+constexpr int kEatenMinDays = 1, kEatenMaxDays = 3;  // a lured man is alive at Reachcliff this long
 
 // ---- burglary and protection ----
 constexpr float kFenceShare = 0.6f;         // of what is taken, the Guild keeps this after the fence's cut

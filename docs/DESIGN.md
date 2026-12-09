@@ -1198,6 +1198,138 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## Night crimes, and planned events (branch faction-night-crimes, 2026-12-09)
+
+Seven outfits do their work after dark: the necromancers, the warlocks, the Falmer, Namira's cannibals, the Thieves
+Guild, the Dark Brotherhood and the Thalmor's Justiciars (inspired by RDR2's enRAGE; none of its code or files). Each
+behaviour is a **planned event**: a real place, a time window and the people taking part, planned days ahead. If the
+player is there inside the window (or arrives part-way), it plays out live with real actors. If he is elsewhere, or
+waiting, sleeping or travelling, the sim resolves it when the window passes and leaves evidence he can find. Events are
+plain data, so they can be known (patterns in the menu, rumours, informants' leads) before they happen.
+
+- **The shared model** (`core/include/gb/planned.h`, `core/src/world_planned.cpp`). It is meant for every behaviour
+  branch: the vampires' night hunts, interrogation leads.
+  - A `PlannedEvent` has a `Spot` (road, home, shop, inn, farm, Hall of the Dead, battlefield, town, keep: its Location
+    editor ID and form), a window, the outfit, named actors plus unnamed men, a target (named, or described: "a
+    pilgrim on the road"), a state (Planned / Live / Done / Foiled / Void), result bits and an outcome line.
+  - Each kind registers a `PlannedHandler` with `resolve` (live report or nullptr when missed), `scene`, `still` (the
+    target alive and free, the outfit still here), `stageable` and `hint`.
+  - `plannedHourly` settles events whose window passed. Live ones get a grace of 3 hours if the game never reports.
+    `advanceTo` marks hours run in a wait, sleep or journey as skipped.
+  - `plannedScene(PlanContext)` turns an event live when the player is at its place inside its window: Road and Field
+    mean outdoors in that hold outside towns; Home without a Location means anywhere in that town. Otherwise it gives a
+    word in town that something is afoot nearby, at most one every 6 hours.
+    - `plannedEnded(report)` settles a live event.
+    - A report of `staged = false` (the game could place no one) puts it back to waiting, and it is resolved off-screen.
+    - Nothing starts in dialogue or combat, or at a Location a running quest owns (`busyQuest`: DA11 at the Markarth
+      Hall of the Dead and the Silver-Blood Inn, MG03 at Fellglow Keep, MS09 at Northwatch Keep).
+  - `leaveEvidence` / `evidenceAt`: what an event leaves (a body, an empty bed, an open grave, a forced lock, a thieves'
+    mark, a Falmer tunnel, scorched ground, a trail step, doubled guards, fear). It is kept for days and found once.
+  - `upcomingPlanned`, `foilPlanned` and `callOffPlanned` are for the interrogation-leads branch to offer events as
+    journal leads, stop them in time, or have their outfit call them off.
+  - Saved under "planned". A live event is saved as waiting.
+- **The behaviours** (`core/src/world_nightcrimes.cpp`, data `data/nightcrimes.json`, tuning
+  `core/src/rules_night.h`).
+  - **Rates.** Each behaviour has a chance a day (0.05 to 0.22), a window (grave robbing 23:00 to 4:00, burglary
+    1:00 to 4:00...), a lead of days, crew sizes and at most two waiting at once. The odds are weighed by the hold's
+    night watch (`guard`), half for roads and farms, and by a town's alarm.
+  - **Their own random stream.** The night crimes draw from their own stream (saved), and so does everything they set off
+    (a death, its kin's grief, a commission): the world's own draws stay as they were, so a night crime changes what it
+    touches and no more.
+  - **Grave robbing** (necromancers). They dig at a Hall of the Dead with fresh dead (12 days), preferring a body the
+    player killed, or on a battlefield of the last five days. A grave is robbed only once.
+    - A dead man the player killed rises as a **thrall** half the time (others 6%): alive again among the
+      necromancers, keeping his name, grudge, hate and nemesis status, with "the Risen" as his epithet if he had none
+      and a line in his story.
+    - The player hears it as a Nemesis entry ("whom you killed, has risen from the grave... remembers you"). An
+      outfit's leader is never raised. The game shows thralls with the reanimate shader.
+  - **Abduction** (warlocks). A traveller, or one of a vampire coven's lesser blood, is taken off a road in their holds
+    to **Fellglow Keep**, at most six held at a time.
+    - After 4 to 14 days a captive's fate is settled: changed by the experiments (45%), dead (25%), or still held and
+      rolled again later.
+    - The player finds them there alive or changed (the changed fight), or as bodies. Clearing the keep frees the held.
+  - **Atronachs** (warlocks). A conjurer sets an atronach on travellers: a death or wounds, scorched ground, sometimes
+    a named victim from the hold.
+  - **Falmer raids.** Night raids (0:00 to 4:00) on 14 outlying farms near their hives:
+    - Eastmarch: Kagrenzel, Darkwater Pass.
+    - The Rift: Tolvald's Cave.
+    - Pale and Winterhold: Gloomreach, Sightless Pit.
+    - The Reach: Liar's Retreat, Duskglow Crevice.
+
+    One or two farm folk (never children) are dragged into the hive as the player-defeat code's hive captives, freed
+    when the hive is cleared, dead after the usual days. A tunnel, torn livestock and empty beds are left behind; the
+    hold's guard may lose a man. The old abstract Falmer raid on towns (world_sim.cpp) stays, so these farm raids are
+    rarer (0.08 a day).
+  - **Namira's cannibals** (Markarth). A beggar, drunk or skooma fiend is lured from the Silver-Blood Inn with a
+    stranger's offer of a meal.
+    - They leave a three-step **trail**: the inn, the Hall of the Dead's uneasy priest, and gnawed bones at
+      Reachcliff Cave.
+    - The lured are alive at Reachcliff for one to three days.
+  - **Thieves Guild.**
+    - A rich house (16 named homes in Whiterun, Solitude, Windhelm and Markarth; none in Riften, none a player home or
+      a quest house) is **marked** days ahead with a shadowmark.
+    - It is then broken into: the owner family loses coin (the Battle-Borns, Gray-Manes, Shatter-Shields and
+      Cruel-Seas), the Guild keeps 60% after the Riften fence's cut, and a ransacked room is left.
+    - A burglar may be caught and jailed.
+    - **Protection**: eight shops pay 40 to 160 septims, or are smashed.
+  - **Dark Brotherhood.**
+    - **The Black Sacrament.** A stressed man with a rival performs it (a commission in `world_jobs.cpp`; its
+      "contract" job already comes from ordinary people). Every Brotherhood contract on a person becomes a night's
+      work: a knife at his home at night, or poison at a feast for officers and the married. The job waits on the night.
+    - Missed, the contract is resolved by its usual odds; played live, the scene decides it (`resolveContract`'s
+      forced outcome). A body is left, or a poisoned cup.
+    - The game's own Brotherhood quest NPCs are lore people the sim never touches.
+  - **Thalmor Justiciars.**
+    - They take a Talos worshipper from his bed (1:00 to 4:00) to **Northwatch Keep**. Justiciar warrants
+      (`talos_purge`) become such nights too.
+    - **Paid informants**: a greedy or cowardly townsman, or an Altmer, is bought now and then (at most four). An
+      informant names his neighbours, sometimes falsely (30%, more if greedy).
+    - A prisoner dies under questioning (20%), comes back broken (45%; 40% of those give up Talos), or is let go.
+    - A falsely accused man coming home may expose his informant: a feud, and a rival for life.
+  - **The towns answer.** Killings, abductions, robbed graves and burglaries raise a town's (or a hold's) fear.
+    - Past 0.3 the guards stand doubled at the doors for a week (evidence, and worse odds for the next crime).
+    - Fear fades by 0.02 a day.
+- **Hard limits.**
+  - Lore leaders, a wipeable outfit's last seats, the Powers' people, outfit leaders, the player's living nemeses, the
+    captive and the jailed are never prey (`World::nightPrey`).
+  - Children are never harmed: no one under 16; unnamed victims are adults.
+  - Nothing happens in the years before the player. Nothing is staged where a quest is running.
+  - INI `[NightCrimes]` switches each behaviour, thralls, informants, live play and the overall rate.
+- **Knowable.**
+  - `nightPatterns()`: who does what, between which hours, where lately and how often, for the menu and rumours.
+  - `nightView(person)`: raised by whom, held where, informant for the Thalmor.
+  - Rumours carry Justiciar arrests ("took him from his bed"), Falmer raids ("folk taken in the night") and the deaths.
+  - Upcoming events are open to the interrogation-leads branch.
+- **The game** (`plugin/src/nightcrimes.cpp`).
+  - It builds the `PlanContext` each couple of seconds: hold, town, the player's Location chain mapped to the editor IDs
+    in nightcrimes.json by form, and the busy quests.
+  - It stages a live event:
+    - The named men come through `spawnNear`, with role "planned".
+    - The unnamed come from nightcrimes.json `spawnBases` (Guild thieves, enforcers, Brotherhood assassins, warlock
+      conjurers), else forms.json.
+    - A target the game doesn't have gets a commoner stand-in.
+    - Conjurers cast a conjure-atronach spell, and assassins and burglars cast vampiric invisibility.
+  - It watches the scene: a fight with the player interrupts it, the player walking off leaves it to the sim, and its
+    minutes running out completes it. Then it reports to the sim and cleans up what it placed.
+  - Evidence is a notification; a body is a corpse base laid out dead. Thralls get the ReanimateFXShader. The taken are
+    placed at their keep on the player's visit, and the changed attack.
+- **Waiting on other branches.**
+  - **action-layer**: the steps of each scene (sneak, pick the lock, knock out and carry the target, dig, mark the
+    door) are in nightcrimes.json "steps" for it. The plugin records for its generator go in a spec file of our own
+    once its generator exists.
+  - **vampire-hunger**: asked to build its night hunts on gb/planned.h rather than a second model.
+  - **interrogation-leads**: wraps `upcomingPlanned` / `foilPlanned` / `callOffPlanned`.
+- **Checked in the masters** (`tools/check_nightcrimes.py`): 62 places (Locations, their holds, each farm's hive) and
+  19 game forms.
+  - Factions: NecromancerFaction, WarlockFaction, FalmerFaction, DA11CannibalFaction, ThievesGuildFaction,
+    DarkBrotherhoodFaction, ThalmorFaction, FavorJobsBeggarsFaction.
+  - Spells: Conjure Flame/Frost/Storm Atronach, InvisibilityVampiric.
+  - The ReanimateFXShader, leveled actors and corpse bases.
+  - Quests: DA11, MG03, MS09.
+- **Only the game can show** that scenes place well (actors, stand-ins, atronachs), that bodies lie where they should,
+  the shader on thralls, captives at the keeps, and the busy-quest checks. Shadowmarks are texture decals in the
+  masters, not placeable objects: the mark is text until the action layer can paint one.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

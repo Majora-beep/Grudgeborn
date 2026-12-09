@@ -151,6 +151,10 @@ struct PlannedScene {
                                         // "conjure:ConjureFlameAtronach", "knockout:target", "carry:target", "take:valuables",
                                         // "mark:ShadowMarkLootStone01", "kill:target", "dig", "leave"
     std::uint32_t targetRef = 0;        // the target's actor if the game already has him (0 = none / spawned)
+    std::string targetWho;              // the target as text; with no targetRef the game places a stand-in of this race and sex
+    Race targetRace = Race::Nord;
+    bool targetFemale = false;
+    int unnamed = 0;                    // men without names to place beside the named actors (by the outfit's actor bases)
     bool hostile = false;               // its men fall on the player on sight
     bool hint = false;                  // nothing to place: only a word that something is afoot nearby (text)
     float minutes = 0;                  // game minutes it runs before it's done, unless stopped

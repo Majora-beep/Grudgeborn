@@ -29,7 +29,7 @@
       "text": "A conjurer's circle glows beside the road."
     },
     "falmer_raid": {
-      "outfit": "falmer", "perDay": 0.12, "window": [0, 4], "lead": [1, 3], "actors": [2, 4], "maxPlanned": 1,
+      "outfit": "falmer", "perDay": 0.08, "window": [0, 4], "lead": [1, 3], "actors": [2, 4], "maxPlanned": 1,
       "success": 0.65, "minutes": 20,
       "steps": ["emerge:spot", "attack:livestock", "knockout:target", "carry:target", "leave:hive"],
       "text": "Something is clawing its way up out of the ground.",
@@ -88,16 +88,16 @@
   // Rich houses the Guild would rob (burglary). Never Riften (the Guild's own town, and Maven's), never a player home or a
   // house a quest begins in (the Aretino Residence). wealth 1..3.
   "homes": [
-    {"name": "the House of Clan Battle-Born", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseofClanBattleBornLocation", "form": "Skyrim.esm:01F875", "wealth": 3},
-    {"name": "the Gray-Mane house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseGrayManeLocation", "form": "Skyrim.esm:01F874", "wealth": 2},
+    {"name": "the House of Clan Battle-Born", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseofClanBattleBornLocation", "form": "Skyrim.esm:01F875", "wealth": 3, "owner": "battleborn"},
+    {"name": "the Gray-Mane house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseGrayManeLocation", "form": "Skyrim.esm:01F874", "wealth": 2, "owner": "graymane"},
     {"name": "Wintersand Manor", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunWintersandManorLocation", "form": "Skyrim.esm:01F880", "wealth": 2},
     {"name": "Carlotta Valentia's house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunCarlottaValentiasHouseLocation", "form": "Skyrim.esm:01F870", "wealth": 1},
     {"name": "Erikur's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeErikursHouseLocation", "form": "Skyrim.esm:020090", "wealth": 3},
     {"name": "Bryling's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeBrylingsHouseLocation", "form": "Skyrim.esm:020088", "wealth": 3},
     {"name": "Vittoria Vici's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeVittoriaVicisHouseLocation", "form": "Skyrim.esm:020096", "wealth": 3},
     {"name": "Addvar's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeAddvarsHouseLocation", "form": "Skyrim.esm:02007E", "wealth": 1},
-    {"name": "the House of Clan Shatter-Shield", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanShatterShieldLocation", "form": "Skyrim.esm:0209EE", "wealth": 3},
-    {"name": "the House of Clan Cruel-Sea", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanCruelSeaLocation", "form": "Skyrim.esm:0209ED", "wealth": 3},
+    {"name": "the House of Clan Shatter-Shield", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanShatterShieldLocation", "form": "Skyrim.esm:0209EE", "wealth": 3, "owner": "shattershield"},
+    {"name": "the House of Clan Cruel-Sea", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanCruelSeaLocation", "form": "Skyrim.esm:0209ED", "wealth": 3, "owner": "cruelsea"},
     {"name": "Viola Giordano's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmViolaGiordanosHouseLocation", "form": "Skyrim.esm:0209F7", "wealth": 2},
     {"name": "the Atheron Residence", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmAtheronResidenceLocation", "form": "Skyrim.esm:0209E5", "wealth": 2},
     {"name": "Belyn Hlaalu's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmBelynHlaalusHouseLocation", "form": "Skyrim.esm:0209E6", "wealth": 2},

@@ -453,6 +453,47 @@ public:
         if (world_) world_->freeCaptivesAt(location, false);
     }
 
+    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx, std::vector<SpawnRequest>* actors) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> ids;
+        auto sc = world_->plannedScene(ctx, &ids);
+        if (sc && actors)
+            for (PersonId id : ids)
+                if (const Person* p = world_->person(id); p && p->active()) actors->push_back(request(*p, "planned", sc->hostile));
+        return sc;
+    }
+    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
+        if (world_) world_->plannedEnded(id, r);
+    }
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<Evidence>{}; }
+    const NightData* nightData() const override { return world_ ? &world_->data().night : nullptr; }
+    bool risen(std::uint32_t person) const override { return world_ && world_->isThrall(person); }
+    std::vector<TakenView> takenAt(const std::string& location) const override {
+        std::vector<TakenView> out;
+        if (!world_) return out;
+        for (const Taken& t : world_->takenAt(location)) {
+            TakenView v;
+            v.who = t.who;
+            v.name = t.desc;
+            v.race = t.race;
+            v.female = t.female;
+            v.changed = t.fate == Taken::Fate::Changed;
+            if (const Person* p = world_->person(t.who)) {
+                v.name = p->displayName();
+                v.gameBase = p->gameBase;
+            }
+            out.push_back(std::move(v));
+        }
+        return out;
+    }
+    std::vector<NightPattern> nightPatterns() const override { return world_ ? world_->nightPatterns() : std::vector<NightPattern>{}; }
+    std::optional<NightView> nightView(std::uint32_t person) const override {
+        if (!world_) return std::nullopt;
+        NightView v = world_->nightView(person);
+        if (v.facts.empty()) return std::nullopt;
+        return v;
+    }
+
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {
         if (!world_) return std::nullopt;
         for (const auto& [id, p] : world_->people())

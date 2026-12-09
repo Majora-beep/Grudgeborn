@@ -21,6 +21,7 @@ NightPlace placeFrom(const json& j) {
     p.busyQuest = j.value("busyQuest", "");
     p.hive = j.value("hive", "");
     p.wealth = j.value("wealth", 0);
+    p.owner = j.value("owner", "");
     return p;
 }
 

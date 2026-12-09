@@ -93,7 +93,9 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);
@@ -348,11 +350,13 @@ void World::advanceTo(std::int64_t nowHour) {
     if (nowHour <= now_) return;
     constexpr std::int64_t kMaxStep = std::int64_t{ 30 } * kHoursPerDay;
     if (nowHour - now_ > kMaxStep) now_ = nowHour - kMaxStep;  // a very long wait: the world skips ahead
+    skipping_ = nowHour - now_ > 2;  // a wait, sleep or journey: what happens in it is resolved, not played
     while (now_ < nowHour) {
         ++now_;
         hourly();
         if (now_ % kHoursPerDay == 0) daily();
     }
+    skipping_ = false;
 }
 
 // ---- the player's deeds -------------------------------------------------------------------

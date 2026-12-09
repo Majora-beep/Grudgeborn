@@ -152,4 +152,12 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+// nightcrimes.cpp: planned events played live where the player stands, evidence, risen thralls, the taken at keeps.
+namespace nightcrimes {
+void LoadSettings(gb::NightRules& r);   // Grudgeborn.ini [NightCrimes], before the simulation is made
+void OnSpawned(RE::Actor* a, const gb::SpawnRequest& req);  // people.cpp, after placing anyone the sim asked for
+void Tick();
+void Reset();                           // new game / load
+}
+
 }  // namespace grudge
