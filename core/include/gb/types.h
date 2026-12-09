@@ -111,6 +111,8 @@ struct Camp {
     std::string strongbox;   // the location's boss container ref, same notation ("" = the plugin looks for one)
     bool proposed = false;   // added by the resolver from the location's LocType keyword
     std::string dark;        // under the earth: "hive" (Falmer hive) or "ruin" (Dwemer ruin); "" = the surface
+    std::string gateQuest, gateForm;  // a questline seals the place: closed until that quest is done ("" = always open)
+    int gateStage = 0;                // the quest's "Complete Quest" stage (from the masters)
     // Saved (world_camps.cpp):
     OutfitId formerHolder = kNoOutfit;  // who held it before it was cleared or taken
     std::int64_t clearedAt = 0;         // when it was last emptied (0 = never)

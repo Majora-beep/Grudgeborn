@@ -183,6 +183,15 @@ int main(int argc, char** argv) {
             check(!c.camps()[i].dark.empty(), std::format("the Falmer camp {} is under the earth", c.camps()[i].name));
         }
         check(falmerCamps >= 3, "the Falmer have hives to hold");
+        // Places a questline seals stay closed until that quest is done (the plugin asks the game; defeat must too).
+        for (const char* sealed : { "Blackreach", "Castle Volkihar", "Thalmor Embassy", "Temple of Miraak" }) {
+            const int si = c.campIndex(sealed);
+            if (si < 0) continue;  // a DLC not loaded
+            const Camp& sc = c.camps()[static_cast<std::size_t>(si)];
+            check(!sc.gateQuest.empty() && !sc.gateForm.empty() && sc.gateStage > 0, std::format("{} is sealed until its quest is done", sealed));
+        }
+        check(c.camps()[static_cast<std::size_t>(c.campIndex("Blackreach"))].gateQuest == "MQ205", "Blackreach waits for Elder Knowledge");
+        check(c.camps()[static_cast<std::size_t>(c.campIndex("Druadach Redoubt"))].gateQuest.empty(), "an ordinary camp is never sealed");
         if (auto h = World::fromJson(c.toJson(), data)) {  // a copy, so the checks below run on the same world
             const int br = h->campIndex("Blackreach");
             check(br >= 0 && h->camps()[static_cast<std::size_t>(br)].dark == "hive", "Blackreach is a Falmer hive");
@@ -332,6 +341,8 @@ int main(int argc, char** argv) {
         // The plugin's view of the camps.
         const auto views = cs->camps();
         check(views.size() == data.camps.size(), "the game sees every camp");
+        check(std::ranges::any_of(views, [](const CampView& v) { return v.name == "Blackreach" && v.gateForm == "Skyrim.esm:02D516" && v.gateStage == 100; }),
+              "the game is told Blackreach waits for Elder Knowledge");
         check(std::ranges::any_of(views, [](const CampView& v) { return v.treasury && v.treasuryCoin > 0 && !v.strongbox.empty(); }),
               "some treasury sits in a camp with a known strongbox");
 

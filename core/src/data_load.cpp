@@ -130,6 +130,12 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         c.strongbox = cj.value("strongbox", "");
         c.proposed = cj.value("proposed", false);
         c.dark = cj.value("dark", "");
+        if (cj.contains("gate")) {
+            const auto& g = cj.at("gate");
+            c.gateQuest = g.value("quest", "");
+            c.gateForm = g.value("form", "");
+            c.gateStage = g.value("stage", 0);
+        }
         d.camps.push_back(std::move(c));
         d.campHolders.push_back(cj.value("holder", ""));
     }

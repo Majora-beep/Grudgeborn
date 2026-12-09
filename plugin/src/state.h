@@ -50,6 +50,10 @@ void Install();
 void Tick(const gb::PlayerState& st);
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // a leveled list from forms.json, or null
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
+// A camp a questline seals (Blackreach before Elder Knowledge, Castle Volkihar before Bloodline...): false until the
+// quest is done. Anything that takes the player to a camp (defeat, capture) must ask this first.
+bool CampOpen(const gb::CampView& v);
+bool QuestDone(const std::string& questForm, int stage);  // "Skyrim.esm:02D516": completed or at/after that stage
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
 void Revert();
