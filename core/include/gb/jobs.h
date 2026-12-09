@@ -1,0 +1,171 @@
+#pragma once
+// Jobs: factions hiring each other, ordinary people commissioning them, and work offered to the player.
+// The table of who offers and takes what (with the lore reason) is data/jobs.json; the rules are in
+// core/src/world_jobs.cpp and core/src/rules_jobs.h.
+#include "gb/types.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace gb {
+
+using JobId = std::uint32_t;
+
+enum class JobTarget : std::uint8_t { None, Person, Outfit, Camp, Place, Treasury, Caravan };
+enum class JobEffect : std::uint8_t { Kill, Arrest, Steal, Weaken, Clear, Profit, Intel, Recover, Tribute };
+enum class JobObjective : std::uint8_t { None, Kill, Clear, Meet };
+
+struct JobType {
+    std::string key;                    // "contract"
+    std::string name;                   // "contract"
+    std::string brief;                  // "kill {target}"
+    JobTarget target = JobTarget::None;
+    std::vector<std::string> targets;   // filters, see data/jobs.json
+    JobEffect effect = JobEffect::Profit;
+    JobObjective objective = JobObjective::None;  // None = never offered to the player
+    bool outlaw = false;                // a crime: lawful outfits never hire it openly
+    bool againstPlayer = false;         // contract_player: the target is the player
+    int days = 3;
+    int payMin = 100, payMax = 300;
+    float difficulty = 0.4f;
+};
+
+// A game quest stage that opens (or shuts) something. exact: one of `stages` exactly (branching quests);
+// otherwise any stage at or past the first one.
+struct QuestGate {
+    std::string quest;
+    std::vector<int> stages;
+    bool exact = false;
+    bool empty() const { return quest.empty() || stages.empty(); }
+};
+
+enum class HiresOutlaws : std::uint8_t { Never, Secretly };
+
+// One outfit's place in the job trade (or a kind's defaults).
+struct OutfitJobs {
+    std::map<std::string, std::string> offers;      // type -> lore reason: work it hires others for
+    std::map<std::string, std::string> takes;       // type -> lore reason: work it carries out
+    std::map<std::string, std::string> fromPeople;  // type -> how ordinary folk reach them
+    std::vector<std::string> neverWith;             // outfit keys or "kind:<kind>"
+    std::optional<bool> lawful, outlaw;             // unset: by kind
+    HiresOutlaws hiresOutlaws = HiresOutlaws::Never;
+    bool isolated = false;                          // deals with nobody
+    std::map<std::string, std::string> playerOffers;  // type -> lore reason
+    QuestGate playerGate, playerBlock;
+    std::vector<std::string> items;                 // reward item editor IDs
+};
+
+struct JobPlace {
+    std::string name, hold, location, kind;         // kind "ruin" for artifact jobs; "" = a camp's location by name
+    std::string form;                               // "Skyrim.esm|019187": how the game finds the Location
+};
+
+struct JobsData {
+    std::map<std::string, JobType> types;
+    std::map<std::string, OutfitJobs> byOutfit;
+    std::map<OutfitKind, OutfitJobs> byKind;
+    std::vector<std::pair<std::string, std::string>> noDeals;
+    std::vector<std::pair<std::string, std::string>> rivals;  // read as "rival" by target filters
+    std::vector<JobPlace> places;
+    std::map<std::string, std::string> itemForms;   // reward item editor ID -> "plugin|FormID"
+    bool loaded = false;
+
+    const JobType* type(const std::string& key) const {
+        auto it = types.find(key);
+        return it == types.end() ? nullptr : &it->second;
+    }
+    // Every quest gate in the table (the plugin polls these).
+    std::vector<QuestGate> gates() const;
+};
+
+// Loads jobs.json from the data folder. Missing file = no jobs (loaded stays false). Throws on a bad file.
+JobsData loadJobsData(const std::filesystem::path& folder);
+
+// ---- running jobs (saved) ---------------------------------------------------------
+
+enum class JobState : std::uint8_t { Offered, Active, Done, Failed, Refused, Expired, Betrayed };
+
+// A job between factions, or commissioned by a person, carried out off-screen.
+struct Contract {
+    JobId id = 0;
+    std::string type;
+    OutfitId employer = kNoOutfit;       // kNoOutfit when a person commissioned it
+    PersonId client = kNoPerson;         // the person who commissioned it (the Black Sacrament...)
+    OutfitId worker = kNoOutfit;
+    PersonId targetPerson = kNoPerson;
+    OutfitId targetOutfit = kNoOutfit;
+    int targetCamp = -1;                 // index into World::camps()
+    int targetPlace = -1;                // index into JobsData::places
+    bool againstPlayer = false;          // a contract on the player: hired blades come
+    bool secret = false;                 // a lawful employer quietly hiring outlaws
+    int fee = 0;
+    std::int64_t started = 0, due = 0;
+    int attempts = 0;                    // against the player: crews sent so far
+    JobState state = JobState::Active;
+};
+
+// Work offered to (and taken by) the player.
+struct PlayerJob {
+    JobId id = 0;
+    std::string type;
+    OutfitId employer = kNoOutfit;
+    PersonId giver = kNoPerson;          // the member who brings the offer
+    PersonId targetPerson = kNoPerson;
+    OutfitId targetOutfit = kNoOutfit;   // whose hostility the player earns if found out
+    int targetCamp = -1;
+    int targetPlace = -1;
+    std::string location;                // Location editor ID to clear (camp or place), if any
+    std::string hold;                    // where the target is
+    int reward = 0;
+    std::string item;                    // a reward item editor ID, sometimes
+    std::int64_t offered = 0, deadline = 0;
+    bool byLetter = false;               // delivered by courier (hook) rather than in person
+    bool presented = false;              // the offer was put in front of the player
+    std::int64_t markPlaced = 0;         // kill/meet: when the mark was last put in the player's path
+    JobState state = JobState::Offered;
+};
+
+// What the game shows the player about a job.
+struct JobView {
+    JobId id = 0;
+    std::string employer, employerKey, giver, type, typeName, text, why, hold, location, item;
+    std::uint32_t giverRef = 0, giverBase = 0;
+    std::uint32_t targetRef = 0;
+    int reward = 0;
+    JobState state = JobState::Offered;
+    JobObjective objective = JobObjective::None;
+    std::int64_t deadline = 0;
+};
+
+// What the plugin must watch for the player's active jobs.
+struct JobWatch {
+    JobId id = 0;
+    JobObjective objective = JobObjective::None;
+    std::uint32_t targetRef = 0;         // Meet/Kill: the person's reference (0 until he is placed)
+    std::string location;                // Clear: Location editor ID
+};
+
+// Gold and items owed to the player for finished jobs.
+struct JobPayout {
+    JobId id = 0;
+    int gold = 0;
+    std::string item;
+    std::string text;
+};
+
+// Hooks into systems on other branches. Unset, jobs fall back on playerHeat and in-person offers.
+struct JobHooks {
+    std::function<float(OutfitId)> standing;                    // the favour ledger's standing, -100..100
+    std::function<void(OutfitId, float)> standingDelta;         // ...and how jobs change it
+    std::function<bool(const PlayerJob&)> sendByLetter;         // courier letters: true = sent, no in-person offer
+    std::function<std::optional<bool>(const PlayerJob&)> witnessed;  // witnesses: did the target outfit find out?
+};
+
+std::string_view toString(JobState);
+
+}  // namespace gb

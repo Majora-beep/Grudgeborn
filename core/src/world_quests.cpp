@@ -11,6 +11,7 @@
 namespace gb {
 
 void World::questStage(const std::string& quest, int stage) {
+    noteQuestStage(quest, stage);  // job gates (world_jobs.cpp)
     const std::string tag = std::format("{}:{}", quest, stage);
     for (auto& o : outfits_) {
         if (std::ranges::find(o.questsDone, tag) != o.questsDone.end()) continue;

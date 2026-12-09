@@ -113,7 +113,8 @@ struct Camp {
 enum class EventKind : std::uint8_t {
     History, Birth, Death, Killed, Duel, Marriage, Jailed, Sick, Drunk, Robbery,
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
-    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife
+    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
+    Hired, JobDone, JobFailed, Betrayal  // jobs (world_jobs.cpp)
 };
 
 struct ChronicleEntry {

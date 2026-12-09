@@ -49,4 +49,11 @@ void Start();
 void ResetClock();
 }
 
+// jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
+namespace jobs {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
+}
+
 }  // namespace grudge

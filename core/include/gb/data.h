@@ -1,5 +1,6 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/jobs.h"
 #include "gb/outfit.h"
 
 #include <filesystem>
@@ -31,6 +32,7 @@ struct WorldData {
     std::vector<std::string> holds;
     std::map<std::string, std::vector<std::string>> holdTowns;  // hold -> towns in it
     std::vector<std::string> divines, princes;
+    JobsData jobs;                      // jobs.json (optional)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

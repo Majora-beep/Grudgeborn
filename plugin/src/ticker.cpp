@@ -70,7 +70,8 @@ void Tick() {
     // Stay out of the game's own scenes: dialogue, combat already under way, interiors for now.
     auto* cell = player->GetParentCell();
     st.inQuestScene = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || player->IsInCombat() || (cell && cell->IsInteriorCell());
-    if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
+    if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);
+    jobs::Tick(st);  // waits and fast travel don't spawn ambushes on arrival
 }
 
 }  // namespace
@@ -78,6 +79,7 @@ void Tick() {
 void ResetClock() {
     g_lastHours = -1;
     g_questsSent.clear();
+    jobs::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

@@ -13,6 +13,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <nlohmann/json.hpp>
 
 using namespace gb;
 
@@ -178,6 +179,261 @@ int main(int argc, char** argv) {
         for (const auto& [id, p] : k.people()) avengers += p.outfit == ak && p.alive && p.nemesis;
         check(static_cast<int>(k.roster(ak).size()) == avengers && avengers <= 1, "only an avenger stays behind from the broken band");
         std::cout << std::format("alik'r: broken, {} avenger(s)\n", avengers);
+    }
+
+    // ---- 3d. jobs ------------------------------------------------------------------------
+    check(data.jobs.loaded, "jobs.json loads");
+    if (data.jobs.loaded) {
+        World jw(21, data);
+        jw.genesis(start);
+        auto id = [&](const char* key) { const Outfit* o = jw.outfitByKey(key); return o ? o->id : kNoOutfit; };
+        for (const auto& [key, oj] : data.jobs.byOutfit) check(jw.outfitByKey(key) != nullptr, "jobs.json names a real outfit: " + key);
+
+        // Lore rules over every employer, worker and job type: only what the table says, never across a no-deal line,
+        // and lawful outfits hire outlaws or crimes only where the table says they do it quietly.
+        int allowed = 0, quiet = 0;
+        for (const auto& e : jw.outfits())
+            for (const auto& w : jw.outfits())
+                for (const auto& [type, t] : data.jobs.types) {
+                    bool secret = false;
+                    if (!jw.canHire(e.id, w.id, type, &secret)) continue;
+                    ++allowed;
+                    quiet += secret;
+                    check(jw.jobsOf(w.id).takes.contains(type), std::format("{} only takes jobs from its table ({})", w.key, type));
+                    check(t.againstPlayer || jw.jobsOf(e.id).offers.contains(type), std::format("{} only offers jobs from its table ({})", e.key, type));
+                    check(!jw.neverDeal(e.id, w.id), std::format("{} and {} never deal", e.key, w.key));
+                    if (jw.lawfulOutfit(e.id) && (jw.outlawOutfit(w.id) || t.outlaw))
+                        check(secret && jw.jobsOf(e.id).hiresOutlaws == HiresOutlaws::Secretly,
+                              std::format("lawful {} never openly hires {} for {}", e.key, w.key, type));
+                }
+        std::cout << std::format("jobs: {} lawful employer/worker/job combinations, {} of them only quietly\n", allowed, quiet);
+        check(!jw.canHire(id("hold_whiterun"), id("darkbrotherhood"), "contract_player"), "a Jarl never pays the Brotherhood");
+        bool secret = false;
+        check(jw.canHire(id("thalmor"), id("darkbrotherhood"), "contract_player", &secret) && secret, "the Thalmor pay for a death, quietly");
+        check(jw.canHire(id("blackbriar"), id("thievesguild"), "burglary", &secret) && secret, "Maven hires the Guild, quietly");
+        check(!jw.canHire(id("dawnguard"), id("volkihar"), "hunt_vampire"), "the Dawnguard never deal with the Volkihar");
+        check(!jw.canHire(id("companions"), id("silverhand"), "hunt_werewolf"), "the Companions never deal with the Silver Hand");
+        check(!jw.jobsOf(id("thievesguild")).takes.contains("contract"), "the Guild are thieves, not murderers");
+        check(!jw.jobsOf(id("companions")).offers.contains("contract"), "a Companion never offers an assassination");
+        for (const auto& o : jw.outfits())
+            for (const auto& [type, t] : data.jobs.types) check(!jw.canHire(o.id, id("dragons"), type), "no one hires Alduin's dragons");
+        for (const auto& o : jw.outfits())
+            for (const auto& [type, why] : jw.jobsOf(o.id).playerOffers)
+                check(!data.jobs.type(type)->outlaw || !jw.lawfulOutfit(o.id) || jw.jobsOf(o.id).hiresOutlaws == HiresOutlaws::Secretly,
+                      std::format("lawful {} offers the player no open crime ({})", o.key, type));
+
+        // A hired job resolves: coin up front, the rest and relations by the outcome.
+        {
+            const OutfitId bb = id("blackbriar"), tg = id("thievesguild");
+            const int eBefore = jw.outfit(bb)->money, wBefore = jw.outfit(tg)->money;
+            const float relBefore = jw.relationValue(bb, tg);
+            auto jid = jw.hire(bb, tg, "burglary");
+            check(jid.has_value(), std::format("Maven hires the Guild for a burglary (Black-Briar coin {})", eBefore));
+            if (jid) {
+                auto find = [&]() -> const Contract* { for (const auto& k : jw.contracts()) if (k.id == *jid) return &k; return nullptr; };
+                const Contract* c = find();
+                check(c && c->secret && c->targetOutfit != kNoOutfit && c->targetOutfit != bb && c->targetOutfit != tg, "the burglary targets a real rival");
+                const int advance = c ? c->fee / 2 : 0;
+                check(jw.outfit(bb)->money == eBefore - advance && jw.outfit(tg)->money == wBefore + advance, "half the fee changes hands up front");
+                jw.advanceTo(jw.now() + 6 * 24);
+                c = find();
+                const float relAfter = jw.relationValue(bb, tg);
+                check(c && c->state != JobState::Active, "the burglary is resolved within its days");
+                if (c && c->state == JobState::Done) check(relAfter > relBefore + 3, "a job done warms the employer to the worker");
+                if (c && c->state == JobState::Failed) check(relAfter < relBefore, "a botched job cools the employer");
+                if (c && c->state == JobState::Betrayed) check(relAfter < relBefore - 20, "a betrayal starts a feud");
+                std::cout << std::format("jobs: Maven's burglary by the Guild -> {} (relation {:.0f} -> {:.0f})\n", c ? toString(c->state) : "?", relBefore, relAfter);
+            }
+        }
+
+        // Ordinary people: a bitter man goes to the Brotherhood over a rival; a Vigilant never would.
+        {
+            std::vector<PersonId> clients, targets;
+            std::vector<PersonId> all;
+            for (const auto& [pid, p] : jw.people()) all.push_back(pid);
+            std::ranges::sort(all);
+            for (PersonId pid : all) {
+                const Person& p = *jw.person(pid);
+                const Outfit* o = jw.outfit(p.outfit);
+                if (!p.active() || !p.civilized() || jw.untouchable(p) || !o) continue;
+                if ((o->kind == OutfitKind::Family || o->key == "hold_whiterun") && clients.size() < 6) clients.push_back(pid);
+                else if (o->kind == OutfitKind::Gang && targets.size() < 6) targets.push_back(pid);
+            }
+            for (std::size_t i = 0; i < clients.size() && i < targets.size(); ++i) {
+                Person* p = jw.person(clients[i]);
+                p->bonds.push_back({ BondKind::Rival, targets[i] });
+                p->stress = 0.95f;
+                p->temper = Temper::Cold;
+            }
+            bool sacrament = false;
+            for (int day = 0; day < 120 && !sacrament; ++day) {
+                jw.advanceTo(jw.now() + 24);
+                for (const auto& k : jw.contracts())
+                    sacrament |= k.worker == id("darkbrotherhood") && k.type == "contract" && std::ranges::find(clients, k.client) != clients.end();
+                for (PersonId c : clients) if (Person* p = jw.person(c)) p->stress = std::max(p->stress, 0.9f);
+            }
+            check(sacrament, "a bitter man performs the Black Sacrament on his rival");
+            PersonId vig = kNoPerson;
+            for (PersonId pid : all)
+                if (const Person* p = jw.person(pid); p->outfit == id("vigilants") && p->active() && !jw.untouchable(*p)) vig = pid;
+            if (vig && !targets.empty()) check(!jw.commission(vig, id("darkbrotherhood"), "contract", targets[0]), "a Vigilant never deals with the Brotherhood");
+            if (!clients.empty()) check(!jw.commission(clients[0], id("legion"), "raid_fort"), "the Legion takes no commissions from ordinary folk");
+        }
+
+        // A murderous nemesis names the player: hired blades come.
+        {
+            PersonId nem = kNoPerson;
+            for (const auto& [pid, p] : jw.people())
+                if (p.outfit == id("battleborn") && p.active() && !jw.untouchable(p) && (nem == kNoPerson || pid < nem)) nem = pid;
+            check(nem != kNoPerson, "a Battle-Born to make a nemesis of");
+            if (nem) {
+                jw.person(nem)->temper = Temper::Coward;
+                OffenseContext ctx;
+                ctx.hold = "Whiterun";
+                for (int i = 0; i < 12 && jw.person(nem)->hate != Hate::Murderous; ++i) jw.recordOffense(nem, Offense::KilledKin, ctx);
+                check(jw.person(nem)->hate == Hate::Murderous, "the Battle-Born wants you dead");
+                bool contract = false;
+                for (int day = 0; day < 150 && !contract; ++day) {
+                    jw.advanceTo(jw.now() + 24);
+                    for (const auto& k : jw.contracts()) contract |= k.againstPlayer && k.client == nem && k.state == JobState::Active;
+                }
+                check(contract, "a murderous nemesis pays someone to kill you");
+                bool blades = false;
+                PlayerContext pc;
+                pc.hold = "Whiterun";
+                for (int h = 0; h < 24 * 20 && !blades && contract; ++h) {
+                    auto req = jw.pollEncounter(pc, 1.0f);
+                    blades |= req && req->kind == EncounterKind::HiredBlades;
+                }
+                check(!contract || blades, "the hired blades come for you");
+            }
+        }
+
+        // Gates: the Brotherhood and the Guild offer nothing before their quests.
+        {
+            World g(31, data);
+            g.genesis(start);
+            std::vector<PersonId> everyone;
+            for (const auto& [pid, p] : g.people()) everyone.push_back(pid);
+            for (PersonId pid : everyone) g.person(pid)->gameBase = 0x0003DF08;  // every mark can be placed
+            const OutfitId db = g.outfitByKey("darkbrotherhood")->id, tg = g.outfitByKey("thievesguild")->id, cm = g.outfitByKey("companions")->id;
+            check(!g.offerPlayerJob(db, "contract"), "no Brotherhood contract before joining");
+            check(!g.offerPlayerJob(tg, "shakedown"), "no Guild job before joining");
+            check(!g.offerPlayerJob(cm, "clear_camp"), "no Companions job before joining");
+            g.questStage("DB02", 40);
+            check(!g.playerGateOpen(db), "the Brotherhood stays shut until Astrid welcomes you (DB02 200)");
+            g.questStage("TG02", 10);
+            check(!g.playerGateOpen(tg), "the Guild stays shut until Mercer welcomes you (TG02 20)");
+            g.questStage("TG02", 30);
+            check(g.playerGateOpen(tg), "the Guild opens once you are in (any stage past 20)");
+            g.questStage("DB02", 200);
+            check(g.playerGateOpen(db), "the Brotherhood opens on DB02 200");
+            World k(32, data);
+            k.genesis(start);
+            k.questStage("DB02", 220);
+            k.questStage("DB02", 200);
+            check(!k.playerGateOpen(k.outfitByKey("darkbrotherhood")->id), "killing Astrid shuts the Brotherhood for good");
+
+            // Player jobs name real sim targets and finish only on the right event.
+            g.questStage("C00", 100);
+            auto find = [&](JobId jid) -> const PlayerJob* { for (const auto& j : g.playerJobs()) if (j.id == jid) return &j; return nullptr; };
+            auto shake = g.offerPlayerJob(tg, "shakedown");
+            check(shake.has_value(), "the Guild offers a shakedown once you are in");
+            if (shake) {
+                const PersonId markId = find(*shake)->targetPerson;
+                const Person* mark = g.person(markId);
+                check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
+                      "the shakedown names a living merchant of a family or guild");
+                check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                PersonId other = kNoPerson;
+                for (PersonId pid : everyone) if (pid != markId && g.person(pid)->active()) { other = pid; break; }
+                g.jobMet(other);
+                check(find(*shake)->state == JobState::Active, "talking to the wrong man does nothing");
+                g.jobMet(markId);
+                check(find(*shake)->state == JobState::Done, "talking to the mark finishes the shakedown");
+                auto pay = g.takeJobPayouts();
+                check(pay.size() == 1 && pay[0].gold == find(*shake)->reward, "the Guild pays what it promised");
+                std::cout << std::format("player job: {} -> {}\n", g.viewOf(*find(*shake)).text, pay.empty() ? "" : pay[0].text);
+            }
+            auto clear = g.offerPlayerJob(cm, "clear_camp");
+            check(clear.has_value(), "the Companions offer a camp to clear once you are in");
+            if (clear) {
+                const std::string loc = find(*clear)->location;
+                check(find(*clear)->targetCamp >= 0 && !loc.empty(), "the clearing names a real camp with a game Location");
+                g.answerJob(*clear, true);
+                g.locationCleared(loc == "BleakFallsBarrowLocation" ? "UstengravLocation" : "BleakFallsBarrowLocation");
+                check(find(*clear)->state == JobState::Active, "clearing the wrong place does nothing");
+                std::cout << std::format("player job: {} at {}\n", g.viewOf(*find(*clear)).text, loc);
+                g.locationCleared(loc);
+                check(find(*clear)->state == JobState::Done, "clearing the camp's Location finishes the job");
+                check(g.camps()[find(*clear)->targetCamp].clearedUntil > g.now(), "the camp stays empty for a while");
+            }
+            const OutfitId wr = g.outfitByKey("hold_whiterun")->id;
+            auto bounty = g.offerPlayerJob(wr, "bounty");
+            check(bounty.has_value(), "Whiterun posts a bounty on an outlaw chief");
+            if (bounty) {
+                g.answerJob(*bounty, true);
+                const PersonId mark = find(*bounty)->targetPerson;
+                check(g.outlawOutfit(g.person(mark)->outfit), "the bounty names a real outlaw");
+                PlayerContext pc;
+                pc.hold = find(*bounty)->hold;
+                bool met = false;
+                for (int h = 0; h < 48 && !met; ++h) {
+                    auto req = g.pollEncounter(pc, 1.0f);
+                    met |= req && req->kind == EncounterKind::JobMark && req->lead == mark;
+                }
+                check(met, "the mark is put in the player's path on his own ground");
+                PersonId other = kNoPerson;
+                for (PersonId pid : everyone)
+                    if (const Person* p = g.person(pid); pid != mark && p->active() && !g.untouchable(*p) && p->outfit != wr) { other = pid; break; }
+                g.recordDeath(other, true, "Whiterun");
+                check(find(*bounty)->state == JobState::Active, "killing someone else does nothing");
+                g.recordDeath(mark, true, "Whiterun");
+                check(find(*bounty)->state == JobState::Done, "killing the mark collects the bounty");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*bounty)).text);
+            }
+            auto refuse = g.offerPlayerJob(cm, "intimidation");
+            if (refuse) {
+                const float heat = g.outfit(cm)->playerHeat;
+                g.answerJob(*refuse, false);
+                check(find(*refuse)->state == JobState::Refused && g.outfit(cm)->playerHeat > heat, "turning a job down costs a little standing");
+            }
+
+            // Save round trip, and a save from before jobs.
+            g.advanceTo(g.now() + 30 * 24);
+            const std::string jb = g.toJson();
+            auto g2 = World::fromJson(jb, data);
+            check(g2 && g2->toJson() == jb, "jobs survive a save");
+            check(g2 && g2->playerJobs().size() == g.playerJobs().size() && g2->contracts().size() == g.contracts().size(), "jobs come back whole");
+            check(g2 && g2->playerGateOpen(db), "opened gates survive a save");
+            auto old = nlohmann::json::parse(jb);
+            old.erase("jobs");
+            auto g3 = World::fromJson(old.dump(), data);
+            check(g3 && g3->contracts().empty() && g3->playerJobs().empty(), "a save from before jobs loads with none");
+            if (g3) g3->advanceTo(g3->now() + 10 * 24);
+            check(g3 != nullptr, "an old save keeps running with jobs");
+        }
+
+        // Sample: the job trade over a few months.
+        World s(41, data);
+        s.genesis(start);
+        s.advanceTo(start + std::int64_t{ 90 } * 24);
+        std::map<EventKind, int> jk;
+        for (const auto& e : s.chronicle()) ++jk[e.kind];
+        std::cout << std::format("jobs in 90 days: hired {}, done {}, failed {}, betrayed {}\n", jk[EventKind::Hired], jk[EventKind::JobDone],
+                                 jk[EventKind::JobFailed], jk[EventKind::Betrayal]);
+        check(jk[EventKind::Hired] > 5, "factions hire each other");
+        std::map<std::string, int> byType;
+        for (const auto& c : s.contracts()) ++byType[std::format("{} ({})", c.type, toString(c.state))];
+        std::cout << "  kept contracts by type:";
+        for (const auto& [k, n] : byType) std::cout << std::format(" {}={}", k, n);
+        std::cout << '\n';
+        int shown = 0;
+        for (const auto& e : s.chronicle()) {
+            if (e.kind != EventKind::Hired && e.kind != EventKind::JobDone && e.kind != EventKind::JobFailed && e.kind != EventKind::Betrayal) continue;
+            if (++shown > 18) break;
+            std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+        }
     }
 
     // ---- 4. long run: the world keeps living ---------------------------------------

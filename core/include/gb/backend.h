@@ -11,6 +11,7 @@
 //
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
+#include "gb/jobs.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -43,6 +44,7 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
+        LocationCleared,  // a Location's cleared flag came on (location = editor ID); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -52,6 +54,7 @@ struct GameEvent {
     OffenseContext ctx;
     std::string quest;                // QuestStage: quest editor ID
     int stage = 0;
+    std::string location;             // LocationCleared: Location editor ID
 };
 
 struct PlayerState {
@@ -106,6 +109,14 @@ public:
     // queries the game UI needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
+
+    // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
+    virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
+    virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
+    virtual std::vector<JobView> jobs() const { return {}; }             // the player's offered and active jobs
+    virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
+    virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
+    virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 };
 
 struct WorldData;

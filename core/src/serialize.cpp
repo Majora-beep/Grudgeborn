@@ -112,6 +112,7 @@ std::string World::toJson() const {
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
+    jobsToJson(root);  // world_jobs.cpp
     return root.dump();
 }
 
@@ -200,6 +201,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
                                   map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
     }
+    w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

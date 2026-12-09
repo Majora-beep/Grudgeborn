@@ -138,6 +138,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         ns.surnames = set.value("surnames", std::vector<std::string>{});
         ns.epithets = set.value("epithets", std::vector<std::string>{});
     }
+    d.jobs = loadJobsData(folder);
     return d;
 }
 

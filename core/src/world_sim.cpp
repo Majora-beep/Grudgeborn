@@ -50,6 +50,7 @@ void World::daily() {
 
     raids();
     returns();
+    jobsDaily();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

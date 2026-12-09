@@ -1,0 +1,490 @@
+{
+  // Jobs: what each faction hires others to do ("offers") and what it carries out for others ("takes"),
+  // each with its lore reason. Grudgeborn's own design. Read by core/src/jobs_load.cpp.
+  //
+  // types: every kind of job.
+  //   target    person | outfit | camp | place | treasury | caravan | none   (what the job is aimed at)
+  //   targets   which ones (any of): "enemy" (an outfit the employer hates), "rival" (relation below 0),
+  //             "outlaw" (an outlaw outfit on the employer's ground), "self" (the employer's own people or goods),
+  //             "ally", "talos" (people who keep Talos), or "outfit:<key>" / "kind:<kind>"; and "near" (a condition, not
+//             a choice: only on the employer's own ground). Camps are always on the employer's ground; outfits must
+//             share ground with the employer or the worker. Dragons and the Falmer are only ever named targets.
+  //   effect    kill | arrest | steal | weaken | clear | profit | intel | recover | tribute
+  //   objective for the player: kill | clear | meet | none (none = never offered to the player)
+  //   outlaw    a crime: lawful outfits never hire it openly
+  //   days      how long the work takes off-screen; pay: fee range in septims; difficulty 0..1
+  //
+  // outfits: by outfit key; kinds: defaults for an outfit with no entry of its own (by kind).
+  //   offers / takes   { type: lore reason }   (an outfit's own entry replaces its kind's defaults entirely)
+  //   lawful           (default: army and order kinds) never hires an outlaw openly
+  //   outlaw           (default: gang, cult, horde and brood kinds) its work is crime
+  //   hiresOutlaws     never | secretly   (lawful outfits only; "secretly" = the Thalmor, Maven)
+  //   neverWith        outfit keys or "kind:<kind>" it will never deal with, either way
+  //   isolated         deals with nobody, ever (dragons, Falmer, the cannibals of Namira...)
+  //   fromPeople       { type: how ordinary folk reach them }  commissions from people outside any outfit
+  //   playerOffers     job types it may offer the player: a list (reasons from "offers"), or { type: reason } for work
+//                    it gives only to the player (the Companions hand out work to their Whelps, they hire no one)
+  //   playerGate       the game quest stage that must be reached first: { quest, stages, exact }
+  //                    exact = one of these stages exactly (branching quests); otherwise any stage >= the first
+  //   playerBlock      a quest stage that shuts the player out for good (killed Astrid)
+  //   items            reward items it sometimes adds (editor IDs, checked against Skyrim.esm 2026-12-08)
+  //
+  // noDeals: pairs that never deal with each other, whatever their relation says.
+  // places: ruins for artifact, song and research jobs; also locations for camps (by name). Location editor IDs
+  //         were checked against Skyrim.esm (LCTN records) 2026-12-08; "form" is plugin|FormID for the game, which keeps no
+//         editor IDs for Locations at runtime.
+  // Quest stages were read from the masters with tools/list_quest_stages.py 2026-12-08.
+
+  "types": {
+    "burglary":        { "name": "burglary",              "brief": "break into {target} and clear out the strongbox", "target": "treasury", "targets": [ "rival", "enemy" ], "effect": "steal", "objective": "none", "outlaw": true,  "days": 2, "pay": [ 150, 400 ], "difficulty": 0.45 },
+    "fencing":         { "name": "fencing",               "brief": "move stolen goods through the fences", "target": "none", "effect": "profit", "objective": "none", "outlaw": true, "days": 3, "pay": [ 80, 200 ], "difficulty": 0.2 },
+    "shakedown":       { "name": "shakedown",             "brief": "lean on {target} until the coin comes", "target": "person", "targets": [ "kind:family", "kind:guild" ], "effect": "steal", "objective": "meet", "outlaw": true, "days": 2, "pay": [ 100, 250 ], "difficulty": 0.25 },
+    "sweep":           { "name": "sweep job",             "brief": "plant evidence in the shop of {target} and empty the till", "target": "outfit", "targets": [ "rival", "kind:family", "kind:guild" ], "effect": "weaken", "objective": "none", "outlaw": true, "days": 2, "pay": [ 120, 300 ], "difficulty": 0.3 },
+    "numbers":         { "name": "numbers job",           "brief": "alter the ledgers of {target}", "target": "outfit", "targets": [ "rival", "kind:family", "kind:guild" ], "effect": "steal", "objective": "none", "outlaw": true, "days": 3, "pay": [ 120, 300 ], "difficulty": 0.3 },
+    "fishing":         { "name": "fishing job",           "brief": "lift a prized piece from {target}", "target": "person", "targets": [ "rival", "kind:family" ], "effect": "steal", "objective": "none", "outlaw": true, "days": 2, "pay": [ 100, 300 ], "difficulty": 0.35 },
+    "contract":        { "name": "contract",              "brief": "kill {target}", "target": "person", "targets": [ "enemy", "rival" ], "effect": "kill", "objective": "kill", "outlaw": true, "days": 4, "pay": [ 500, 1500 ], "difficulty": 0.55 },
+    "contract_player": { "name": "contract on you",       "brief": "kill the one who wronged their client", "target": "none", "effect": "kill", "objective": "none", "outlaw": true, "days": 0, "pay": [ 800, 2500 ], "difficulty": 0.8 },
+    "monster_hunt":    { "name": "beast hunt",            "brief": "clear a troll den and a bear cave on the roads", "target": "none", "effect": "profit", "objective": "none", "outlaw": false, "days": 2, "pay": [ 100, 250 ], "difficulty": 0.3 },
+    "clear_camp":      { "name": "clearing",              "brief": "clear out {target}", "target": "camp", "targets": [ "outlaw", "enemy" ], "effect": "clear", "objective": "clear", "outlaw": false, "days": 3, "pay": [ 300, 800 ], "difficulty": 0.55 },
+    "intimidation":    { "name": "intimidation",          "brief": "put the fear of the gods into {target}", "target": "person", "targets": [ "rival", "enemy" ], "effect": "weaken", "objective": "meet", "outlaw": false, "days": 1, "pay": [ 80, 200 ], "difficulty": 0.2 },
+    "escort":          { "name": "escort",                "brief": "guard a caravan of {target} on the roads", "target": "caravan", "targets": [ "self" ], "effect": "profit", "objective": "none", "outlaw": false, "days": 4, "pay": [ 150, 400 ], "difficulty": 0.3 },
+    "raid_caravan":    { "name": "caravan raid",          "brief": "hit a caravan of {target}", "target": "caravan", "targets": [ "rival", "enemy", "kind:family", "outfit:caravans" ], "effect": "steal", "objective": "none", "outlaw": true, "days": 2, "pay": [ 150, 400 ], "difficulty": 0.4 },
+    "artifact":        { "name": "artifact retrieval",    "brief": "bring back what lies in {target}", "target": "place", "targets": [ "ruin" ], "effect": "recover", "objective": "clear", "outlaw": false, "days": 5, "pay": [ 250, 700 ], "difficulty": 0.5 },
+    "research":        { "name": "research",              "brief": "study an old enchantment for the court", "target": "none", "effect": "intel", "objective": "none", "outlaw": false, "days": 5, "pay": [ 150, 400 ], "difficulty": 0.15 },
+    "lost_song":       { "name": "lost song",             "brief": "recover the lost verses buried in {target}", "target": "place", "targets": [ "ruin" ], "effect": "recover", "objective": "clear", "outlaw": false, "days": 5, "pay": [ 200, 500 ], "difficulty": 0.45 },
+    "raid_fort":       { "name": "raid",                  "brief": "raid {target}", "target": "camp", "targets": [ "enemy" ], "effect": "weaken", "objective": "none", "outlaw": false, "days": 3, "pay": [ 300, 900 ], "difficulty": 0.6 },
+    "recon":           { "name": "reconnaissance",        "brief": "scout the strength of {target}", "target": "outfit", "targets": [ "enemy" ], "effect": "intel", "objective": "none", "outlaw": false, "days": 2, "pay": [ 100, 250 ], "difficulty": 0.25 },
+    "orders":          { "name": "orders",                "brief": "carry sealed orders to {target}", "target": "person", "targets": [ "self", "ally" ], "effect": "intel", "objective": "meet", "outlaw": false, "days": 1, "pay": [ 60, 150 ], "difficulty": 0.1 },
+    "prisoner":        { "name": "prisoner escort",       "brief": "bring a prisoner in chains to the cells", "target": "none", "effect": "intel", "objective": "none", "outlaw": false, "days": 2, "pay": [ 100, 200 ], "difficulty": 0.25 },
+    "bounty":          { "name": "bounty",                "brief": "bring down {target}, an outlaw chief", "target": "person", "targets": [ "outlaw" ], "effect": "kill", "objective": "kill", "outlaw": false, "days": 4, "pay": [ 300, 900 ], "difficulty": 0.55 },
+    "dragon_bounty":   { "name": "dragon bounty",         "brief": "slay the dragon {target}", "target": "person", "targets": [ "kind:brood" ], "effect": "kill", "objective": "kill", "outlaw": false, "days": 5, "pay": [ 1000, 2500 ], "difficulty": 0.85 },
+    "hunt_daedric":    { "name": "purge",                 "brief": "root out the Daedra worshippers of {target}", "target": "camp", "targets": [ "outfit:namira", "outfit:hircine", "outfit:afflicted", "outfit:boethiahcult", "outfit:mythicdawn", "outfit:miraakcult" ], "effect": "clear", "objective": "clear", "outlaw": false, "days": 4, "pay": [ 300, 800 ], "difficulty": 0.55 },
+    "hunt_necro":      { "name": "necromancer hunt",      "brief": "put an end to the necromancers at {target}", "target": "camp", "targets": [ "outfit:necromancers" ], "effect": "clear", "objective": "clear", "outlaw": false, "days": 4, "pay": [ 300, 800 ], "difficulty": 0.5 },
+    "hunt_vampire":    { "name": "vampire hunt",          "brief": "destroy {target}", "target": "person", "targets": [ "outfit:vampires", "outfit:volkihar" ], "effect": "kill", "objective": "kill", "outlaw": false, "days": 4, "pay": [ 400, 1000 ], "difficulty": 0.6 },
+    "hunt_werewolf":   { "name": "werewolf hunt",         "brief": "skin the beast-blood {target}", "target": "person", "targets": [ "outfit:hircine" ], "effect": "kill", "objective": "none", "outlaw": false, "days": 4, "pay": [ 300, 800 ], "difficulty": 0.6 },
+    "talos_purge":     { "name": "justiciar's warrant",   "brief": "take {target}, who keeps Talos, for questioning", "target": "person", "targets": [ "talos" ], "effect": "arrest", "objective": "none", "outlaw": false, "days": 3, "pay": [ 200, 500 ], "difficulty": 0.35 },
+    "dirty_work":      { "name": "quiet work",            "brief": "make {target} disappear, with no Thalmor seen near it", "target": "person", "targets": [ "enemy" ], "effect": "kill", "objective": "none", "outlaw": true, "days": 4, "pay": [ 400, 1200 ], "difficulty": 0.5 },
+    "hunt_brotherhood":{ "name": "Brotherhood hunt",      "brief": "track down {target} of the Dark Brotherhood", "target": "person", "targets": [ "outfit:darkbrotherhood" ], "effect": "kill", "objective": "none", "outlaw": false, "days": 5, "pay": [ 500, 1200 ], "difficulty": 0.7 },
+    "persuade":        { "name": "persuasion",            "brief": "remind {target} who owns the Rift", "target": "person", "targets": [ "rival", "kind:family" ], "effect": "weaken", "objective": "meet", "outlaw": true, "days": 2, "pay": [ 150, 400 ], "difficulty": 0.3 },
+    "sabotage":        { "name": "sabotage",              "brief": "spoil the stores of {target}", "target": "outfit", "targets": [ "rival", "enemy" ], "effect": "weaken", "objective": "none", "outlaw": true, "days": 3, "pay": [ 200, 500 ], "difficulty": 0.4 },
+    "smuggling":       { "name": "smuggling",             "brief": "run moon sugar and skooma past the guard", "target": "none", "effect": "profit", "objective": "none", "outlaw": true, "days": 4, "pay": [ 150, 400 ], "difficulty": 0.35 },
+    "giant_hunt":      { "name": "giant hunt",            "brief": "drive a giant and his mammoths off the grazing land", "target": "none", "effect": "profit", "objective": "none", "outlaw": false, "days": 3, "pay": [ 200, 500 ], "difficulty": 0.55 },
+    "tribute":         { "name": "tribute run",           "brief": "collect a debt from {target}", "target": "outfit", "targets": [ "kind:family", "kind:guild", "near" ], "effect": "tribute", "objective": "none", "outlaw": false, "days": 3, "pay": [ 100, 300 ], "difficulty": 0.35 },
+    "raid_settlers":   { "name": "Forsworn raid",         "brief": "burn out the Nord settlers of {target}", "target": "outfit", "targets": [ "outfit:hold_reach", "outfit:hold_falkreath", "outfit:hold_hjaalmarch" ], "effect": "weaken", "objective": "none", "outlaw": true, "days": 3, "pay": [ 0, 0 ], "difficulty": 0.5 },
+    "sacrifices":      { "name": "sacrifice gathering",   "brief": "bring living victims to the altar", "target": "person", "targets": [ "kind:family", "kind:guild" ], "effect": "kill", "objective": "none", "outlaw": true, "days": 3, "pay": [ 200, 600 ], "difficulty": 0.4 },
+    "writ":            { "name": "writ",                  "brief": "carry out an honourable writ on {target}", "target": "person", "targets": [ "enemy", "rival" ], "effect": "kill", "objective": "none", "outlaw": false, "days": 5, "pay": [ 600, 1500 ], "difficulty": 0.55 }
+  },
+
+  "outfits": {
+    "thievesguild": {
+      "offers": {
+        "fencing": "Tonilia moves the Guild's goods through fences all over Skyrim",
+        "shakedown": "Delvin and Vex hand out shakedowns on merchants who stopped paying",
+        "burglary": "Vex's burglary jobs on the houses of the rich",
+        "fishing": "Vex's fishing jobs: lift one prized piece from one mark",
+        "smuggling": "the Ragged Flagon buys moon sugar from the Khajiit and sells it on"
+      },
+      "takes": {
+        "burglary": "the Guild steals for whoever pays, and above all for Maven Black-Briar",
+        "sweep": "Delvin's sweep jobs: plant evidence and empty the till",
+        "numbers": "Delvin's numbers jobs: cook a merchant's ledgers",
+        "fishing": "a fishing job lifts one prized piece from one mark",
+        "shakedown": "a shakedown leans on a merchant who stopped paying",
+        "fencing": "Tonilia and the Guild's fences take hot goods",
+        "smuggling": "the Ragged Flagon runs skooma and moon sugar"
+      },
+      "fromPeople": {
+        "burglary": "a word with Brynjolf in the Bee and Barb",
+        "fishing": "a purse of coin left with Vekel in the Flagon"
+      },
+      "neverWith": [ "vigilants", "penitus" ],
+      "outlaw": true,
+      "playerOffers": [ "shakedown" ],
+      "playerGate": { "quest": "TG02", "stages": [ 20 ] },
+      "items": [ "Lockpick", "GemRuby", "GemSapphire" ]
+    },
+    "darkbrotherhood": {
+      "offers": { "contract": "Astrid and Nazir hand out the contracts the Night Mother's Listener receives" },
+      "takes": {
+        "contract": "the Brotherhood kills whoever is named in the Black Sacrament, and quietly for Maven",
+        "contract_player": "anyone with the coin and the Sacrament can name you"
+      },
+      "fromPeople": {
+        "contract": "the Black Sacrament: a heart, a skull, nightshade and a desperate prayer",
+        "contract_player": "the Black Sacrament, with your name in it"
+      },
+      "neverWith": [ "penitus", "vigilants", "dawnguard" ],
+      "outlaw": true,
+      "playerOffers": [ "contract" ],
+      "playerGate": { "quest": "DB02", "stages": [ 200 ], "exact": true },
+      "playerBlock": { "quest": "DB02", "stages": [ 220 ], "exact": true },
+      "items": [ "RestoreHealth04", "SoulGemCommon" ]
+    },
+    "moragtong": {
+      "takes": {
+        "writ": "the Morag Tong carry out writs sanctioned in Morrowind, where murder for Mephala is lawful",
+        "contract": "a writ bought in Raven Rock"
+      },
+      "fromPeople": { "writ": "a writ bought from the Morag Tong's agent in Raven Rock" },
+      "neverWith": [ "darkbrotherhood" ],
+      "lawful": false, "outlaw": false
+    },
+    "companions": {
+      "takes": {
+        "monster_hunt": "the Companions hunt any beast for honest coin",
+        "giant_hunt": "a giant troubling a farm is a Whelp's first job",
+        "clear_camp": "the Jarls and the merchants pay Jorrvaskr to clear bandit camps",
+        "intimidation": "a beating for coin is honest work in Jorrvaskr",
+        "escort": "Companions guard caravans and travellers for pay",
+        "bounty": "outlaw chiefs are fair game for a Companion with a Jarl's writ",
+        "dragon_bounty": "after Helgen, even Jorrvaskr takes dragon bounties",
+        "artifact": "the Circle sends Companions into old Nord tombs for the College's coin as well as their own"
+      },
+      "fromPeople": {
+        "monster_hunt": "a farmer's coin at the door of Jorrvaskr",
+        "intimidation": "a neighbour's grievance and a purse",
+        "escort": "a traveller's purse"
+      },
+      "neverWith": [ "silverhand", "kind:gang", "kind:cult" ],
+      "lawful": true,
+      "playerOffers": {
+        "clear_camp": "Aela and Farkas hand the Whelps the bandit camps that the holds and merchants paid Jorrvaskr to clear",
+        "intimidation": "Vilkas sends the Whelps to rough up people whose neighbours paid for it"
+      },
+      "playerGate": { "quest": "C00", "stages": [ 100 ] },
+      "items": [ "RestoreHealth03", "FoodMead", "SteelArrow" ]
+    },
+    "college": {
+      "offers": {
+        "artifact": "Urag and Tolfdir want what the Nords buried with their dead",
+        "research": "the College trades its research for goodwill in Winterhold"
+      },
+      "takes": {
+        "research": "the Jarls' court wizards come from the College",
+        "artifact": "College mages go after relics in the ruins themselves"
+      },
+      "neverWith": [ "necromancers", "thalmor" ],
+      "lawful": true,
+      "playerOffers": [ "artifact" ],
+      "playerGate": { "quest": "MG01", "stages": [ 40 ] },
+      "items": [ "SoulGemGreater", "SpellTomeCandlelight" ]
+    },
+    "bards": {
+      "offers": {
+        "lost_song": "Viarmo and Giraud want the verses Skyrim lost in its tombs",
+        "artifact": "the College keeps instruments lost with the bards who carried them"
+      },
+      "takes": { "lost_song": "bards go looking for lost songs themselves, a few of them" },
+      "neverWith": [ "kind:gang", "kind:cult" ],
+      "lawful": true,
+      "playerOffers": [ "lost_song" ],
+      "playerGate": { "quest": "MS05", "stages": [ 300 ] },
+      "items": [ "FoodMead", "GemGarnet" ]
+    },
+    "legion": {
+      "offers": {
+        "raid_fort": "Tullius strikes at Stormcloak forts to keep them off balance",
+        "recon": "the Legion scouts Stormcloak strength before every move",
+        "prisoner": "Stormcloak prisoners go to the headsman's block in Solitude"
+      },
+      "takes": {
+        "raid_fort": "the Legion marches on forts for the Jarls who stand with the Empire",
+        "recon": "Legion scouts work for the Imperial Jarls",
+        "prisoner": "Legion escorts carry the Jarls' prisoners",
+        "clear_camp": "a Legion patrol clears a camp on an Imperial Jarl's road",
+        "orders": "a Legion courier carries the Jarls' letters"
+      },
+      "neverWith": [ "stormcloaks", "forsworn" ],
+      "playerOffers": {
+        "orders": "Legate Rikke's couriers carry sealed orders between the forts",
+        "clear_camp": "the Legion clears bandits out of old forts it needs, as at Fort Hraggstad"
+      },
+      "playerGate": { "quest": "CW01A", "stages": [ 200 ], "exact": true },
+      "items": [ "RestoreHealth04", "SteelArrow" ]
+    },
+    "stormcloaks": {
+      "offers": {
+        "raid_fort": "Ulfric strikes at Imperial forts to keep them off balance",
+        "recon": "Stormcloak scouts watch the Legion's roads",
+        "prisoner": "Imperial prisoners are marched to Windhelm"
+      },
+      "takes": {
+        "raid_fort": "the Sons march on forts for the Jarls who stand with Ulfric",
+        "recon": "Stormcloak scouts work for the Jarls who stand with Ulfric",
+        "prisoner": "Stormcloak escorts carry the Jarls' prisoners",
+        "clear_camp": "a Stormcloak patrol clears a camp on a loyal Jarl's road",
+        "orders": "a Stormcloak runner carries the Jarls' letters"
+      },
+      "neverWith": [ "legion", "thalmor", "forsworn" ],
+      "playerOffers": {
+        "orders": "Galmar's runners carry orders from the Palace of the Kings",
+        "clear_camp": "Galmar sends recruits to clear what stands in the Sons' way"
+      },
+      "playerGate": { "quest": "CW01B", "stages": [ 200 ], "exact": true },
+      "items": [ "RestoreHealth04", "FoodMead" ]
+    },
+    "vigilants": {
+      "offers": {
+        "hunt_daedric": "Keeper Carcette sends Vigilants after every Daedric shrine she hears of",
+        "hunt_necro": "the Hall of the Vigilant hunts necromancers",
+        "hunt_vampire": "the Vigilants burn out vampire nests"
+      },
+      "takes": {
+        "hunt_daedric": "Stendarr's Vigilants answer any call to root out Daedra worshippers",
+        "hunt_necro": "necromancers are an abomination to Stendarr",
+        "hunt_vampire": "vampires are the first enemy of the Vigilants"
+      },
+      "fromPeople": {
+        "hunt_daedric": "a frightened villager's word at the Hall of the Vigilant",
+        "hunt_necro": "a grave robbed and a Vigilant told",
+        "hunt_vampire": "a pale body found drained, and a Vigilant told"
+      },
+      "neverWith": [ "kind:cult", "darkbrotherhood", "thievesguild", "kind:gang" ],
+      "playerOffers": [ "hunt_daedric", "hunt_necro", "hunt_vampire" ],
+      "items": [ "RestoreHealth03" ]
+    },
+    "silverhand": {
+      "takes": { "hunt_werewolf": "the Silver Hand skins werewolves for anyone who points them at one" },
+      "fromPeople": { "hunt_werewolf": "a hunter's tale of a beast that walks like a man" },
+      "neverWith": [ "companions", "vigilants" ],
+      "outlaw": true
+    },
+    "dawnguard": {
+      "offers": { "hunt_vampire": "Isran sends the Dawnguard after every vampire nest in Skyrim" },
+      "takes": { "hunt_vampire": "the Dawnguard hunts vampires for the holds and for anyone who asks" },
+      "fromPeople": { "hunt_vampire": "a family that lost a daughter to the night, and a letter to Fort Dawnguard" },
+      "neverWith": [ "volkihar", "vampires", "darkbrotherhood" ],
+      "lawful": true,
+      "playerOffers": [ "hunt_vampire" ],
+      "playerGate": { "quest": "DLC1VQ02", "stages": [ 30, 190 ], "exact": true },
+      "items": [ "SteelArrow", "RestoreHealth04" ]
+    },
+    "thalmor": {
+      "offers": {
+        "dirty_work": "the Thalmor pay sellswords and bandits for work no Justiciar may be seen doing",
+        "talos_purge": "Elenwen's Justiciars hunt Talos worshippers under the White-Gold Concordat"
+      },
+      "takes": {
+        "talos_purge": "the Justiciars take every whisper about a Talos shrine",
+        "contract_player": "the Thalmor silence anyone who troubles the Dominion, and quietly oblige a paying friend"
+      },
+      "fromPeople": { "talos_purge": "an informant's whisper at the Embassy, paid for in gold" },
+      "neverWith": [ "stormcloaks", "blades", "college" ],
+      "lawful": true, "hiresOutlaws": "secretly"
+    },
+    "penitus": {
+      "offers": { "hunt_brotherhood": "Commander Maro hunts the Dark Brotherhood for the Emperor" },
+      "takes": { "hunt_brotherhood": "the Penitus Oculatus answer any report of the Brotherhood" },
+      "fromPeople": { "hunt_brotherhood": "a widow's report that the Brotherhood was paid" },
+      "neverWith": [ "darkbrotherhood", "thievesguild", "kind:gang" ]
+    },
+    "blackbriar": {
+      "offers": {
+        "burglary": "Maven Black-Briar is the Thieves Guild's best client",
+        "sweep": "Maven pays the Guild to plant evidence in her rivals' shops",
+        "numbers": "Maven pays the Guild to cook her rivals' ledgers",
+        "raid_caravan": "her rivals' wagons have a way of meeting bandits on the Rift's roads",
+        "sabotage": "Goldenglow and Honningbrew learned what crossing Maven costs",
+        "contract": "Maven keeps a quiet line to the Dark Brotherhood",
+        "escort": "Black-Briar mead goes to every inn in Skyrim under guard",
+        "tribute": "Maven's debts are collected, one way or another"
+      },
+      "neverWith": [ "graymane" ],
+      "lawful": true, "hiresOutlaws": "secretly",
+      "playerOffers": { "persuade": "Maven's men 'persuade' meaderies and merchants that compete with Black-Briar" },
+      "items": [ "FoodMead", "GemEmerald" ]
+    },
+    "battleborn": {
+      "offers": {
+        "intimidation": "Olfrid's sons settle the feud with the Gray-Manes with their fists, and with hired ones",
+        "escort": "Battle-Born goods go to market under guard",
+        "giant_hunt": "giants wander onto the Battle-Born farm"
+      },
+      "neverWith": [ "graymane", "stormcloaks" ],
+      "lawful": true,
+      "playerOffers": [ "intimidation" ]
+    },
+    "graymane": {
+      "offers": {
+        "intimidation": "the Gray-Manes answer Battle-Born insults with Companion friends",
+        "giant_hunt": "giants trouble the Gray-Mane herds"
+      },
+      "neverWith": [ "battleborn", "blackbriar", "legion", "thalmor" ],
+      "lawful": true,
+      "playerOffers": [ "intimidation" ]
+    },
+    "shattershield": {
+      "offers": { "escort": "Shatter-Shield ships and wagons need guards", "sabotage": "Windhelm's shipping families fight for the docks", "tribute": "Shatter-Shield debtors are visited by Orcs from Narzulbur" },
+      "lawful": true
+    },
+    "cruelsea": {
+      "offers": { "escort": "Cruel-Sea ships and wagons need guards", "sabotage": "Windhelm's shipping families fight for the docks", "tribute": "Cruel-Sea debtors are visited by Orcs from Narzulbur" },
+      "lawful": true
+    },
+    "caravans": {
+      "offers": { "escort": "Ri'saad's caravans pay sellswords to keep bandits off the roads" },
+      "takes": { "smuggling": "the caravans carry moon sugar and skooma to whoever buys" },
+      "neverWith": [ "penitus" ],
+      "lawful": false, "outlaw": false
+    },
+    "alikr": {
+      "takes": { "escort": "Alik'r warriors hire out as caravan guards between their own contracts" },
+      "neverWith": [ "thalmor" ]
+    },
+    "necromancers": {
+      "offers": { "sacrifices": "necromancers buy bodies and living victims from bandits who ask no questions" },
+      "neverWith": [ "vigilants", "college", "dawnguard", "companions" ]
+    },
+    "forsworn": {
+      "takes": { "raid_settlers": "Madanach's Forsworn raid the Nord settlers and mines of the Reach" },
+      "fromPeople": { "raid_settlers": "a Reachman's grudge against a Nord, whispered to a hagraven" },
+      "neverWith": [ "legion", "stormcloaks", "silverhand", "kind:army", "kind:family" ],
+      "outlaw": true
+    },
+    "redoran": {
+      "offers": {
+        "writ": "House Redoran buys writs from the Morag Tong, as is lawful in Morrowind",
+        "clear_camp": "Raven Rock's Redoran Guard clears Reaver camps on Solstheim",
+        "bounty": "Councilor Morvayn posts bounties on Reaver chiefs"
+      },
+      "playerOffers": [ "clear_camp" ],
+      "items": [ "RestoreHealth03" ]
+    },
+    "largashbur":  { "takes": { "giant_hunt": "Orcs hunt giants and their mammoths for coin", "tribute": "Orc muscle collects debts for the families near Largashbur" }, "fromPeople": { "giant_hunt": "a farmer's coin carried to the stronghold gate" } },
+    "dushnikhyal": { "takes": { "giant_hunt": "Orcs hunt giants and their mammoths for coin", "tribute": "Orc muscle collects debts in the Reach" }, "fromPeople": { "giant_hunt": "a farmer's coin carried to the stronghold gate" } },
+    "morkhazgur":  { "takes": { "giant_hunt": "Orcs hunt giants and their mammoths for coin", "tribute": "Orc muscle collects debts in the Reach" }, "fromPeople": { "giant_hunt": "a farmer's coin carried to the stronghold gate" } },
+    "narzulbur":   { "takes": { "giant_hunt": "Orcs hunt giants and their mammoths for coin", "tribute": "Orc muscle collects debts for the families of Eastmarch" }, "fromPeople": { "giant_hunt": "a farmer's coin carried to the stronghold gate" } },
+
+    "dragons":      { "isolated": true },
+    "falmer":       { "isolated": true },
+    "rieklings":    { "isolated": true },
+    "thirsk":       { "isolated": true },
+    "skaal":        { "isolated": true },
+    "namira":       { "isolated": true },
+    "hircine":      { "isolated": true },
+    "afflicted":    { "isolated": true },
+    "boethiahcult": { "isolated": true },
+    "mythicdawn":   { "isolated": true },
+    "miraakcult":   { "isolated": true },
+    "blades":       { "isolated": true },
+    "vampires":     { "isolated": true },
+    "volkihar":     { "isolated": true }
+  },
+
+  "kinds": {
+    "army": {
+      // The nine holds and any other army without its own entry.
+      "offers": {
+        "bounty": "the Jarl's steward posts bounties on outlaw chiefs",
+        "dragon_bounty": "every Jarl pays for a dragon's death since Helgen",
+        "clear_camp": "the Jarl pays to clear the bandit camps on the hold's roads",
+        "escort": "the hold pays guards for the caravans that keep its markets fed",
+        "raid_fort": "a Jarl asks his side of the war to strike at the other",
+        "research": "every Jarl keeps a court wizard",
+        "hunt_vampire": "the Jarl's steward pays to be rid of vampires",
+        "hunt_necro": "the Jarl's steward pays to be rid of necromancers",
+        "hunt_brotherhood": "a Jarl threatened by the Brotherhood calls on the Emperor's watchmen",
+        "orders": "the Jarl's couriers carry letters to allied courts",
+        "giant_hunt": "the Jarl's steward pays to drive giants off the farms"
+      },
+      "takes": { "prisoner": "hold guards keep the cells" },
+      "playerOffers": [ "bounty", "dragon_bounty", "clear_camp" ],
+      "items": [ "RestoreHealth03", "GemGarnet" ]
+    },
+    "gang": {
+      "takes": {
+        "contract": "sellswords will kill anyone for enough coin",
+        "contract_player": "a purse on your head is a purse",
+        "burglary": "bandits break into whatever they are paid to",
+        "dirty_work": "a Thalmor purse spends like any other",
+        "raid_caravan": "hitting caravans is what bandits do",
+        "sabotage": "fire is cheap",
+        "sacrifices": "some bandits sell captives to the necromancers and ask no questions",
+        "smuggling": "skooma runs through every bandit camp",
+        "shakedown": "a bandit leans on a merchant for anyone's coin"
+      },
+      "fromPeople": { "contract": "a purse left at a bandit camp with a name in it", "contract_player": "a purse left at a bandit camp with your name in it" },
+      "neverWith": [ "vigilants", "companions" ]
+    },
+    "cult":   { },
+    "order":  { },
+    "covert": { },
+    "guild":  { },
+    "family": {
+      "offers": {
+        "escort": "the family's goods go to market under guard",
+        "giant_hunt": "a giant on the family's farmland costs it a herd a week",
+        "tribute": "a family hires Orc muscle from the nearest stronghold to collect what it is owed"
+      },
+      "lawful": true
+    },
+    "clan":   { },
+    "brood":  { "isolated": true },
+    "horde":  { "isolated": true }
+  },
+
+  "noDeals": [
+    [ "dawnguard", "volkihar" ], [ "dawnguard", "vampires" ], [ "vigilants", "vampires" ], [ "vigilants", "volkihar" ],
+    [ "vigilants", "necromancers" ], [ "silverhand", "companions" ], [ "penitus", "darkbrotherhood" ],
+    [ "thalmor", "stormcloaks" ], [ "thalmor", "blades" ], [ "legion", "stormcloaks" ], [ "forsworn", "silverhand" ],
+    [ "battleborn", "graymane" ], [ "blackbriar", "graymane" ], [ "college", "necromancers" ], [ "darkbrotherhood", "moragtong" ]
+  ],
+
+  // rivals: trade and family rivalries the job trade reads as "rival" whatever today's relations say.
+  "rivals": [
+    [ "blackbriar", "shattershield" ], [ "blackbriar", "cruelsea" ], [ "blackbriar", "graymane" ], [ "battleborn", "graymane" ],
+    [ "shattershield", "cruelsea" ], [ "caravans", "blackbriar" ], [ "dushnikhyal", "morkhazgur" ], [ "redoran", "moragtong" ]
+  ],
+
+  "places": [
+    { "name": "Bleak Falls Barrow", "hold": "Whiterun", "location": "BleakFallsBarrowLocation", "form": "Skyrim.esm|018EE9", "kind": "ruin" },
+    { "name": "Ustengrav", "hold": "Hjaalmarch", "location": "UstengravLocation", "form": "Skyrim.esm|0192BF", "kind": "ruin" },
+    { "name": "Folgunthur", "hold": "Hjaalmarch", "location": "FolgunthurLocation", "form": "Skyrim.esm|019179", "kind": "ruin" },
+    { "name": "Valthume", "hold": "Hjaalmarch", "location": "ValthumeLocation", "form": "Skyrim.esm|033DA0", "kind": "ruin" },
+    { "name": "Yngol Barrow", "hold": "Eastmarch", "location": "YngolBarrowLocation", "form": "Skyrim.esm|0192C9", "kind": "ruin" },
+    { "name": "Volunruud", "hold": "Pale", "location": "VolunruudLocation", "form": "Skyrim.esm|0192C3", "kind": "ruin" },
+    { "name": "Geirmund's Hall", "hold": "Rift", "location": "GeirmundsHallLocation", "form": "Skyrim.esm|019188", "kind": "ruin" },
+    { "name": "Halldir's Cairn", "hold": "Falkreath", "location": "HalldirsCairnLocation", "form": "Skyrim.esm|019192", "kind": "ruin" },
+    { "name": "Rannveig's Fast", "hold": "Whiterun", "location": "RannveigsFastLocation", "form": "Skyrim.esm|019290", "kind": "ruin" },
+    { "name": "Mzulft", "hold": "Eastmarch", "location": "MzulftLocation", "form": "Skyrim.esm|019281", "kind": "ruin" },
+    { "name": "Dead Crone Rock", "hold": "Reach", "location": "DeadCroneRockLocation", "form": "Skyrim.esm|019160", "kind": "ruin" },
+
+    { "name": "Fort Hraggstad", "location": "FortHraggstadLocation", "form": "Skyrim.esm|019181" },
+    { "name": "Fort Snowhawk", "location": "FortSnowhawkLocation", "form": "Skyrim.esm|019184" },
+    { "name": "Fort Sungard", "location": "FortSungardLocation", "form": "Skyrim.esm|019185" },
+    { "name": "Fort Neugrad", "location": "FortNeugradLocation", "form": "Skyrim.esm|019183" },
+    { "name": "Fort Amol", "location": "FortAmolLocation", "form": "Skyrim.esm|01917C" },
+    { "name": "Fort Dunstad", "location": "FortDunstadLocation", "form": "Skyrim.esm|01917E" },
+    { "name": "Fort Kastav", "location": "FortKastavLocation", "form": "Skyrim.esm|019182" },
+    { "name": "Fort Greenwall", "location": "FortGreenwallLocation", "form": "Skyrim.esm|019180" },
+    { "name": "Northwatch Keep", "location": "NorthwatchKeepLocation", "form": "Skyrim.esm|019285" },
+    { "name": "Druadach Redoubt", "location": "DruadachRedoubtLocation", "form": "Skyrim.esm|01916F" },
+    { "name": "Red Eagle Redoubt", "location": "RedEagleRedoubtLocation", "form": "Skyrim.esm|019170" },
+    { "name": "Lost Valley Redoubt", "location": "LostValleyRedoubtLocation", "form": "Skyrim.esm|019268" },
+    { "name": "Gallows Rock", "location": "GallowsRockLocation", "form": "Skyrim.esm|019187" },
+    { "name": "Driftshade Refuge", "location": "DriftshadeSanctuaryLocation", "form": "Skyrim.esm|01916E" },
+    { "name": "Movarth's Lair", "location": "MovarthsLairLocation", "form": "Skyrim.esm|01BDFC" },
+    { "name": "Broken Fang Cave", "location": "BrokenFangCaveLocation", "form": "Skyrim.esm|01914D" },
+    { "name": "Alftand", "location": "AlftandLocation", "form": "Skyrim.esm|018EE1" },
+    { "name": "Brittleshin Pass", "location": "BrittleshinPassLocation", "form": "Skyrim.esm|019197" },
+    { "name": "Reachcliff Cave", "location": "ReachcliffCaveLocation", "form": "Skyrim.esm|019292" },
+    { "name": "Bloated Man's Grotto", "location": "BloatedMansGrottoLocation", "form": "Skyrim.esm|018EEF" },
+    { "name": "Bthardamz", "location": "BthardamzLocation", "form": "Skyrim.esm|019152" }
+  ],
+
+  // Reward items: editor ID -> plugin|FormID (runtime forms keep no editor IDs). Checked against Skyrim.esm 2026-12-08.
+  "itemForms": {
+    "FoodMead": "Skyrim.esm|034C5D",
+    "GemEmerald": "Skyrim.esm|063B43",
+    "GemGarnet": "Skyrim.esm|063B45",
+    "GemRuby": "Skyrim.esm|063B42",
+    "GemSapphire": "Skyrim.esm|063B44",
+    "Lockpick": "Skyrim.esm|00000A",
+    "RestoreHealth03": "Skyrim.esm|03EADF",
+    "RestoreHealth04": "Skyrim.esm|03EAE3",
+    "SoulGemCommon": "Skyrim.esm|02E4E6",
+    "SoulGemGreater": "Skyrim.esm|02E4F4",
+    "SpellTomeCandlelight": "Skyrim.esm|09E2A7",
+    "SteelArrow": "Skyrim.esm|01397F"
+  }
+}

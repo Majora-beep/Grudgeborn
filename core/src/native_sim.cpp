@@ -49,6 +49,10 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        if (ev.kind == GameEvent::Kind::LocationCleared) {
+            world_->locationCleared(ev.location);
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
@@ -57,13 +61,14 @@ public:
         }
         if (!p) return;
         switch (ev.kind) {
-        case GameEvent::Kind::Met: break;
+        case GameEvent::Kind::Met: world_->jobMet(p->id); break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, ev.offense, ev.ctx); break;
         case GameEvent::Kind::Killed: world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold); break;
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
         case GameEvent::Kind::QuestStage: break;
+        case GameEvent::Kind::LocationCleared: break;
         }
     }
 
@@ -87,6 +92,8 @@ public:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = lead ? p->hate >= Hate::Vengeful : true;
+            if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
+            if (req->kind == EncounterKind::HiredBlades) s.hostile = true;  // paid to kill
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -103,6 +110,38 @@ public:
         }
         pending_.erase(it);
     }
+
+    std::optional<JobView> pollJobOffer(const PlayerState& st) override {
+        if (!world_) return std::nullopt;
+        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
+        auto offer = world_->nextJobOffer(ctx);
+        if (!offer) return std::nullopt;
+        // The member who brings it walks up, if the game can place him; otherwise a runner brings word.
+        if (offer->giverBase) {
+            for (const auto& j : world_->playerJobs())
+                if (j.id == offer->id)
+                    if (const Person* g = world_->person(j.giver)) {
+                        SpawnRequest s;
+                        s.requestId = nextRequest_++;
+                        s.person = g->id;
+                        s.gameBase = g->gameBase;
+                        s.outfitKey = offer->employerKey;
+                        s.race = g->race;
+                        s.female = g->female;
+                        s.displayName = g->displayName();
+                        s.hostile = false;
+                        pending_[s.requestId] = g->id;
+                        api_.spawnNear(s, 6.0f, 12.0f);
+                    }
+        }
+        api_.log(std::format("job offer {}: {} ({}) {}", offer->id, offer->employer, offer->typeName, offer->text));
+        return offer;
+    }
+    bool answerJob(std::uint32_t id, bool accept) override { return world_ && world_->answerJob(id, accept); }
+    std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
+    std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
+    std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
+    std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
 
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {
         if (!world_) return std::nullopt;

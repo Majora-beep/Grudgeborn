@@ -1,0 +1,169 @@
+// data/jobs.json -> JobsData.
+#include "gb/jobs.h"
+
+#include <format>
+#include <fstream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+
+namespace gb {
+
+using nlohmann::json;
+
+namespace {
+
+std::optional<OutfitKind> kindNamed(const std::string& s) {
+    static constexpr std::pair<std::string_view, OutfitKind> table[]{
+        { "army", OutfitKind::Army }, { "gang", OutfitKind::Gang }, { "clan", OutfitKind::Clan }, { "cult", OutfitKind::Cult },
+        { "order", OutfitKind::Order }, { "covert", OutfitKind::Covert }, { "guild", OutfitKind::Guild }, { "brood", OutfitKind::Brood },
+        { "horde", OutfitKind::Horde }, { "family", OutfitKind::Family },
+    };
+    for (auto [n, k] : table)
+        if (n == s) return k;
+    return std::nullopt;
+}
+
+QuestGate gateFrom(const json& j) {
+    QuestGate g;
+    if (!j.is_object()) return g;
+    g.quest = j.value("quest", "");
+    g.stages = j.value("stages", std::vector<int>{});
+    g.exact = j.value("exact", false);
+    return g;
+}
+
+OutfitJobs outfitJobsFrom(const json& j, const std::string& who, const std::map<std::string, JobType>& types) {
+    OutfitJobs o;
+    auto table = [&](const char* field, std::map<std::string, std::string>& out) {
+        for (auto& [type, why] : j.value(field, json::object()).items()) {
+            if (!types.contains(type)) throw std::runtime_error(std::format("jobs.json: {}: unknown job type '{}' in {}", who, type, field));
+            out[type] = why.get<std::string>();
+        }
+    };
+    table("offers", o.offers);
+    table("takes", o.takes);
+    table("fromPeople", o.fromPeople);
+    o.neverWith = j.value("neverWith", std::vector<std::string>{});
+    if (j.contains("lawful")) o.lawful = j["lawful"].get<bool>();
+    if (j.contains("outlaw")) o.outlaw = j["outlaw"].get<bool>();
+    o.hiresOutlaws = j.value("hiresOutlaws", "never") == "secretly" ? HiresOutlaws::Secretly : HiresOutlaws::Never;
+    o.isolated = j.value("isolated", false);
+    if (auto po = j.find("playerOffers"); po != j.end()) {
+        if (po->is_array()) {
+            for (const auto& t : *po) {
+                const std::string type = t.get<std::string>();
+                if (!o.offers.contains(type)) throw std::runtime_error(std::format("jobs.json: {}: player offer '{}' is not in its offers", who, type));
+                o.playerOffers[type] = o.offers.at(type);
+            }
+        } else {
+            for (auto& [type, why] : po->items()) o.playerOffers[type] = why.get<std::string>();
+        }
+    }
+    for (const auto& [t, why] : o.playerOffers) {
+        if (!types.contains(t)) throw std::runtime_error(std::format("jobs.json: {}: unknown player offer '{}'", who, t));
+        if (types.at(t).objective == JobObjective::None) throw std::runtime_error(std::format("jobs.json: {}: '{}' has no player objective", who, t));
+    }
+    if (j.contains("playerGate")) o.playerGate = gateFrom(j["playerGate"]);
+    if (j.contains("playerBlock")) o.playerBlock = gateFrom(j["playerBlock"]);
+    o.items = j.value("items", std::vector<std::string>{});
+    for (const auto& [type, why] : o.fromPeople)
+        if (!o.takes.contains(type)) throw std::runtime_error(std::format("jobs.json: {}: takes '{}' from people but not at all", who, type));
+    return o;
+}
+
+}  // namespace
+
+std::vector<QuestGate> JobsData::gates() const {
+    std::vector<QuestGate> out;
+    auto add = [&](const OutfitJobs& o) {
+        if (!o.playerGate.empty()) out.push_back(o.playerGate);
+        if (!o.playerBlock.empty()) out.push_back(o.playerBlock);
+    };
+    for (const auto& [k, o] : byOutfit) add(o);
+    for (const auto& [k, o] : byKind) add(o);
+    return out;
+}
+
+JobsData loadJobsData(const std::filesystem::path& folder) {
+    JobsData d;
+    const auto file = folder / "jobs.json";
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return d;
+    json root;
+    try {
+        root = json::parse(in, nullptr, true, /*ignore_comments*/ true);
+    } catch (const std::exception& e) {
+        throw std::runtime_error(file.string() + ": " + e.what());
+    }
+    for (auto& [key, tj] : root.at("types").items()) {
+        JobType t;
+        t.key = key;
+        t.name = tj.value("name", key);
+        t.brief = tj.value("brief", "");
+        const std::string target = tj.value("target", "none");
+        if (target == "person") t.target = JobTarget::Person;
+        else if (target == "outfit") t.target = JobTarget::Outfit;
+        else if (target == "camp") t.target = JobTarget::Camp;
+        else if (target == "place") t.target = JobTarget::Place;
+        else if (target == "treasury") t.target = JobTarget::Treasury;
+        else if (target == "caravan") t.target = JobTarget::Caravan;
+        else if (target == "none") t.target = JobTarget::None;
+        else throw std::runtime_error(std::format("jobs.json: {}: unknown target '{}'", key, target));
+        t.targets = tj.value("targets", std::vector<std::string>{});
+        static constexpr std::pair<std::string_view, JobEffect> effects[]{
+            { "kill", JobEffect::Kill }, { "arrest", JobEffect::Arrest }, { "steal", JobEffect::Steal }, { "weaken", JobEffect::Weaken },
+            { "clear", JobEffect::Clear }, { "profit", JobEffect::Profit }, { "intel", JobEffect::Intel }, { "recover", JobEffect::Recover },
+            { "tribute", JobEffect::Tribute },
+        };
+        const std::string effect = tj.value("effect", "profit");
+        bool found = false;
+        for (auto [n, e] : effects)
+            if (n == effect) { t.effect = e; found = true; }
+        if (!found) throw std::runtime_error(std::format("jobs.json: {}: unknown effect '{}'", key, effect));
+        const std::string obj = tj.value("objective", "none");
+        if (obj == "kill") t.objective = JobObjective::Kill;
+        else if (obj == "clear") t.objective = JobObjective::Clear;
+        else if (obj == "meet") t.objective = JobObjective::Meet;
+        else if (obj == "none") t.objective = JobObjective::None;
+        else throw std::runtime_error(std::format("jobs.json: {}: unknown objective '{}'", key, obj));
+        if (t.objective == JobObjective::Kill && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a kill objective needs a person", key));
+        if (t.objective == JobObjective::Meet && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a meet objective needs a person", key));
+        if (t.objective == JobObjective::Clear && t.target != JobTarget::Camp && t.target != JobTarget::Place)
+            throw std::runtime_error(std::format("jobs.json: {}: a clear objective needs a camp or place", key));
+        t.outlaw = tj.value("outlaw", false);
+        t.againstPlayer = key == "contract_player";
+        t.days = tj.value("days", 3);
+        if (tj.contains("pay")) {
+            t.payMin = tj["pay"].at(0).get<int>();
+            t.payMax = tj["pay"].at(1).get<int>();
+        }
+        t.difficulty = tj.value("difficulty", 0.4f);
+        d.types[key] = std::move(t);
+    }
+    for (auto& [key, oj] : root.value("outfits", json::object()).items()) d.byOutfit[key] = outfitJobsFrom(oj, key, d.types);
+    for (auto& [key, kj] : root.value("kinds", json::object()).items()) {
+        auto kind = kindNamed(key);
+        if (!kind) throw std::runtime_error(std::format("jobs.json: unknown kind '{}'", key));
+        d.byKind[*kind] = outfitJobsFrom(kj, key, d.types);
+    }
+    for (const auto& p : root.value("noDeals", json::array())) d.noDeals.push_back({ p.at(0).get<std::string>(), p.at(1).get<std::string>() });
+    for (const auto& p : root.value("rivals", json::array())) d.rivals.push_back({ p.at(0).get<std::string>(), p.at(1).get<std::string>() });
+    for (const auto& pj : root.value("places", json::array()))
+        d.places.push_back({ pj.at("name").get<std::string>(), pj.value("hold", ""), pj.value("location", ""), pj.value("kind", ""), pj.value("form", "") });
+    d.itemForms = root.value("itemForms", std::map<std::string, std::string>{});
+    auto check = [&](const OutfitJobs& o, const std::string& who) {
+        for (const auto& item : o.items)
+            if (!d.itemForms.contains(item)) throw std::runtime_error(std::format("jobs.json: {}: item '{}' has no itemForms entry", who, item));
+    };
+    for (const auto& [k, o] : d.byOutfit) check(o, k);
+    for (const auto& [k, o] : d.byKind) check(o, std::string(toString(k)));
+    d.loaded = true;
+    return d;
+}
+
+std::string_view toString(JobState s) {
+    static constexpr std::string_view names[]{ "offered", "active", "done", "failed", "refused", "expired", "betrayed" };
+    return names[static_cast<int>(s)];
+}
+
+}  // namespace gb
