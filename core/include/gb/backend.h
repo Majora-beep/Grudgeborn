@@ -15,6 +15,8 @@
 #include "gb/defeat.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/event.h"
+#include "gb/hunts.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -157,7 +159,15 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "event" (planned events)
+    // Planned events (gb/event.h): which event he plays in and on which side (0 doers, 1 prey, 2 bystanders: the two
+    // sides fight each other); an actor base or leveled list by editor ID instead of his own (a beast form, a hagraven);
+    // a spell he carries (a Briarheart's heart); laid out dead (a body, a torn carcass).
+    std::uint32_t eventId = 0;
+    int side = 0;
+    std::string baseEditorId;
+    std::string ability;
+    bool corpse = false;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -359,6 +369,17 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // planned events (gb/event.h) and hunts (gb/hunts.h). Defaults do nothing.
+    // Where the player is: an event to play live (its actors arrive through GameApi::spawnNear with eventId set), or
+    // evidence to lay out (bodies, carcasses). The game reports a live event's end with eventEnded.
+    virtual std::optional<EventScene> pollEvents(const EventContext&) { return std::nullopt; }
+    virtual void eventEnded(std::uint32_t event, const EventEnd& end) { (void)event, (void)end; }
+    virtual void evidenceFound(std::uint32_t event) { (void)event; }
+    virtual std::vector<EventWatch> eventWatches() const { return {}; }  // places to watch (Locations as Plugin.esm:FormID)
+    virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
+    virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
+    virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
 };
 
 struct WorldData;

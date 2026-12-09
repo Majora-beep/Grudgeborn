@@ -275,6 +275,8 @@ std::string World::toJson() const {
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     defeatToJson(root);
     jobsToJson(root);  // world_jobs.cpp
+    eventsToJson(root);  // world_events.cpp: planned events
+    huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     return root.dump();
 }
 
@@ -444,6 +446,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->earnedTitles_.push_back({ tj.value("title", ""), tj.value("foeTitle", ""), tj.value("outfit", ""), tj.value("holds", std::vector<std::string>{}),
                                      tj.value("foes", std::vector<std::string>{}), tj.value("h", std::int64_t{ 0 }) });
     w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
+    w->eventsFromJson(root, remap);  // world_events.cpp; absent in older saves
+    w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

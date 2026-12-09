@@ -5,6 +5,8 @@
 #include "gb/letters.h"
 #include "gb/news.h"
 #include "gb/jobs.h"
+#include "gb/event.h"
+#include "gb/hunts.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -118,6 +120,7 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    HuntRules hunts;                    // INI [Hunts]
 };
 
 class World {
@@ -438,6 +441,57 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+
+    // ---- planned events (world_events.cpp, gb/event.h) ----
+    // What outfits mean to do, where and when: played live when the player is there, resolved off-screen with evidence
+    // when the window passes elsewhere. A behaviour plans events and registers one resolver under its key.
+    using EventResolver = std::function<void(World&, PlannedEvent&, const EventEnd&)>;
+    void setEventResolver(const std::string& behaviour, EventResolver fn) { resolvers_[behaviour] = std::move(fn); }
+    // Optional: who and what a live scene of this behaviour puts in front of the player besides its actors (side 0)
+    // and named targets (side 1): beasts, a hagraven, the body on the altar.
+    using EventStager = std::function<void(const World&, const PlannedEvent&, EventScene&)>;
+    void setEventStager(const std::string& behaviour, EventStager fn) { stagers_[behaviour] = std::move(fn); }
+    EventId planEvent(PlannedEvent e);
+    const std::vector<PlannedEvent>& plannedEvents() const { return events_; }
+    PlannedEvent* plannedEvent(EventId id);
+    const PlannedEvent* plannedEvent(EventId id) const;
+    // Planned events in a hold starting within the next `withinHours` (rumours, leads, the menu). hold "" = anywhere.
+    std::vector<const PlannedEvent*> upcomingEvents(const std::string& hold, int withinHours) const;
+    // Is the player at this event's place? (its Location in his chain, his town, or its hold outdoors for wilds and roads)
+    bool eventHere(const PlannedEvent& e, const EventContext& ctx) const;
+    // An event to play live now, or evidence to lay out where the player stands. One at a time.
+    std::optional<EventScene> pollEvents(const EventContext& ctx);
+    void eventEnded(EventId id, const EventEnd& end);           // the game: how a live one ended
+    void evidenceFound(EventId id);                             // the game: the player came upon its evidence
+    std::vector<EventWatch> eventWatches() const;               // places for the game to watch
+    void resolveEvent(PlannedEvent& e, const EventEnd& end);    // now (the hourly round does this by itself)
+
+    // ---- hunts and beasts (world_hunts.cpp, gb/hunts.h) ----
+    int moonPhase(std::int64_t hour) const;                     // 0 full (Masser and Secunda) .. 4 new .. 7
+    bool fullMoonNight(std::int64_t hour) const;                // the night (8 pm - 4 am) of a full moon
+    std::int64_t nextFullMoonNight(std::int64_t from) const;    // the start (8 pm) of the next middle full-moon night
+    std::int64_t nextNewMoonNight(std::int64_t from) const;     // ...and of the next new-moon night (the covens' rites)
+    const HuntMark* huntMark(PersonId id) const;
+    bool isBeast(PersonId id) const;
+    // Shared with npc-recruitment: he carries the beast blood (the Circle, Hircine's gift, a bite he lived through).
+    void giveBeastBlood(PersonId who, const std::string& from);
+    void exposeBeast(PersonId who, const std::string& how);     // the Silver Hand learns his name
+    // May a hunt or a raid kill or take him off-screen? Never lore leaders, the shielded (a wipeable outfit's last
+    // seats), captives, children, nor the Powers' people.
+    bool huntable(const Person& p) const;
+    // Plan one now (the daily round does this by itself; tests force them). nullopt: nothing fit.
+    std::optional<EventId> planGreatHunt(OutfitId hunters, PersonId prey = kNoPerson, bool player = false);
+    std::optional<EventId> planSilverHunt(PersonId beast);
+    std::optional<EventId> planSilverRaid();
+    std::optional<EventId> planCircleHunt();
+    std::optional<EventId> planBriarRite(PersonId dead);
+    std::optional<EventId> planForswornRaid(int target = -1);   // index into HuntsData::raidTargets, -1 = pick
+    std::optional<EventId> planContractEvent(JobId contract);
+    const std::map<std::string, HuntAlarm>& huntAlarms() const { return alarms_; }
+    const std::vector<Trophy>& trophies() const { return trophies_; }
+    HuntView huntView(PersonId id) const;
+    std::optional<std::string> eventRumour(const std::string& hold) const;  // talk of what is coming, or what they always do
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -593,6 +647,36 @@ private:
     void fadeAlliances(PersonId by);
     void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
     void hiveDaily();
+    // world_events.cpp
+    void eventsHourly();
+    void eventsToJson(nlohmann::json& root) const;
+    void eventsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_hunts.cpp
+    void registerHunts();
+    void huntsDaily();
+    void seedBeastBlood();
+    void scoutBeasts();
+    void alarmsDaily();
+    void frightenHold(const std::string& hold, float by, const std::string& why);
+    HuntMark& markOf(PersonId id);
+    bool eventPlanned(const std::string& behaviour, OutfitId o, std::int64_t after) const;
+    PlannedEvent huntEvent(const std::string& behaviour, OutfitId o, std::int64_t start, int hours) const;
+    std::vector<PersonId> pickActors(OutfitId o, int count, PersonId lead, const std::vector<PersonId>& exclude) const;
+    std::string nearestTown(const std::string& hold) const;
+    void leaveBody(PlannedEvent& e, const Person& p, const std::string& text);
+    void leaveEvidence(PlannedEvent& e, std::string kind, std::string text, PersonId who = kNoPerson);
+    void resolveGreatHunt(PlannedEvent& e, const EventEnd& end);
+    void resolveOmen(PlannedEvent& e, const EventEnd& end);
+    void resolveSilverHunt(PlannedEvent& e, const EventEnd& end);
+    void resolveSilverRaid(PlannedEvent& e, const EventEnd& end);
+    void resolveContractEvent(PlannedEvent& e, const EventEnd& end);
+    void resolveCircleHunt(PlannedEvent& e, const EventEnd& end);
+    void resolveBriarRite(PlannedEvent& e, const EventEnd& end);
+    void resolveForswornRaid(PlannedEvent& e, const EventEnd& end);
+    void raiseBriarheart(Person& p, const EventPlace& where);
+    bool contractEventLive(JobId id) const;
+    void huntsToJson(nlohmann::json& root) const;
+    void huntsFromJson(const nlohmann::json& root);
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
 
@@ -671,6 +755,17 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // planned events (world_events.cpp) and hunts (world_hunts.cpp)
+    std::vector<PlannedEvent> events_;
+    EventId nextEvent_ = 1;
+    std::map<std::string, EventResolver> resolvers_;      // not saved: registered at construction
+    std::map<std::string, EventStager> stagers_;          // not saved: registered at construction
+    std::map<PersonId, HuntMark> huntMarks_;
+    std::map<std::string, HuntAlarm> alarms_;
+    std::vector<Trophy> trophies_;
+    std::int64_t lastRite_ = -100000;
+    bool beastBloodSeeded_ = false;
+    std::optional<bool> forceContract_;                   // a contract's outcome decided by a live event (world_jobs.cpp reads it)
 };
 
 }  // namespace gb

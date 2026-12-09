@@ -143,6 +143,9 @@ float notability(EventKind k) {
     case EventKind::Forgiven: return 0.4f;
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
+    case EventKind::Raised: return 0.85f;  // planned hunts and raids (world_hunts.cpp)
+    case EventKind::Raid: return 0.75f;
+    case EventKind::Hunt: return 0.65f;
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -358,6 +361,14 @@ struct Teller {
             const std::string pl = player();
             if (e.text.find("walk right") != std::string::npos) return std::format("{} will limp the rest of {} days, thanks to {}", name(p), his(p), pl);
             return std::format("{} crawled away from a fight with {} {}, scarred for life", name(p), pl, wn);
+        }
+        case EventKind::Hunt: case EventKind::Raid: case EventKind::Raised: {
+            // world_hunts.cpp writes these as whole sentences told the way folk tell them.
+            if (e.player || e.text.empty()) return std::nullopt;  // what the player did himself is told elsewhere
+            std::string s = e.text;
+            while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+            if (const auto dot = s.find(". "); dot != std::string::npos) s.resize(dot);  // the first sentence only
+            return s;
         }
         default: return std::nullopt;
         }

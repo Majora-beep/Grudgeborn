@@ -1,6 +1,7 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/defeat.h"
+#include "gb/hunts.h"
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/renown.h"
@@ -53,6 +54,7 @@ struct WorldData {
     DefeatData defeat;                  // data/defeat.json (optional)
     RenownData renown;                  // data/renown.json (optional)
     JobsData jobs;                      // jobs.json (optional)
+    HuntsData hunts;                    // hunts.json (optional)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

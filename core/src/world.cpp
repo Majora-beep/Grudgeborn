@@ -56,7 +56,8 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal" };
+                                           "Hired", "JobDone", "JobFailed", "Betrayal",
+                                           "Hunt", "Raid", "Raised" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -93,7 +94,9 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    registerHunts();  // world_hunts.cpp: the hunts' planned-event resolvers
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);

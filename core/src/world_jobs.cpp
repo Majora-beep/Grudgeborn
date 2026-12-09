@@ -586,7 +586,8 @@ void World::contractsOnPlayer() {
 
 void World::resolveDue() {
     for (std::size_t i = 0; i < contracts_.size(); ++i)
-        if (contracts_[i].state == JobState::Active && !contracts_[i].againstPlayer && contracts_[i].due <= now_) resolveContract(contracts_[i]);
+        if (contracts_[i].state == JobState::Active && !contracts_[i].againstPlayer && contracts_[i].due <= now_ && !contractEventLive(contracts_[i].id))
+            resolveContract(contracts_[i]);  // one being played live in front of the player waits for it
     // Keep the finished ones for a while (rumours), then let them go.
     int finished = 0;
     for (auto it = contracts_.rbegin(); it != contracts_.rend(); ++it)
@@ -676,7 +677,7 @@ void World::resolveContract(Contract& c) {
         ts = outfitStrength(target->id) * 0.25f;
     }
     const float chance = std::clamp(0.85f - t.difficulty * 0.5f + (ws - ts) / (ws + ts + 1.0f) * 0.35f, 0.1f, 0.92f);
-    const bool success = rng_.chance(chance);
+    const bool success = forceContract_ ? *forceContract_ : rng_.chance(chance);  // a live planned event decides (world_hunts.cpp)
     const bool locked = target && (storyLocked(w.id, target->id) || (e && storyLocked(e->id, target->id)));
     const bool hitsTarget = target && target->id != c.employer;
 

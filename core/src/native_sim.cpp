@@ -32,6 +32,7 @@ class NativeSimulation final : public Simulation {
         return v;
     }
     std::string playerName_;
+    int eventRumourTurn_ = 0;  // every third rumour asked may be of a planned event
 
 public:
     NativeSimulation(GameApi& api, WorldData data, WorldSettings settings) : api_(api), data_(std::move(data)), settings_(settings) {}
@@ -264,6 +265,7 @@ public:
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
+            if (const HuntMark* m = world_->huntMark(id); m && m->briarheart) s.ability = data_.hunts.briarAbility;  // raised with a briar heart
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -581,6 +583,12 @@ public:
     // ---- news ----
     std::optional<std::string> rumour(const std::string& hold) override {
         if (!world_) return std::nullopt;
+        // Now and then, talk of what an outfit is about to do here, or always does (planned events: signs, patterns).
+        if (++eventRumourTurn_ % 3 == 0)
+            if (auto e = world_->eventRumour(hold)) {
+                api_.log(std::format("rumour in {} (planned event): {}", hold, *e));
+                return *e;
+            }
         auto r = tellRumour(*world_, hold);
         if (!r) return std::nullopt;
         api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
@@ -790,6 +798,69 @@ private:
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
     std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
+
+    // ---- planned events and hunts (world_events.cpp, world_hunts.cpp) ----
+    std::optional<EventScene> pollEvents(const EventContext& ctx) override {
+        if (!world_) return std::nullopt;
+        auto scene = world_->pollEvents(ctx);
+        if (!scene) return std::nullopt;
+        api_.log(std::format("event {} ({}) {} at {}: {} actors", scene->id, scene->behaviour, scene->evidence ? "evidence" : "live", scene->place.name,
+                             scene->actors.size()));
+        for (const auto& a : scene->actors) {
+            const Person* p = world_->person(a.person);
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.role = "event";
+            s.eventId = scene->id;
+            s.side = a.side;
+            s.baseEditorId = a.base;
+            s.ability = a.ability;
+            s.corpse = a.corpse;
+            if (p) {
+                s.person = p->id;
+                s.gameBase = a.base.empty() ? p->gameBase : 0;
+                const Outfit* o = world_->outfit(p->outfit);
+                s.outfitKey = o ? o->key : std::string{};
+                s.race = p->race;
+                s.female = p->female;
+                s.displayName = a.name.empty() ? p->displayName() : a.name;
+                s.hate = p->hate;
+                s.injuries = p->injuries;
+                s.might = p->might;
+                s.outlaw = world_->outlaw(p->outfit);
+                if (s.ability.empty())
+                    if (const HuntMark* m = world_->huntMark(p->id); m && m->briarheart) s.ability = data_.hunts.briarAbility;
+                if (!a.corpse) pending_[s.requestId] = p->id;
+            } else {
+                s.displayName = a.name;
+            }
+            // The doers hunt the player when he is the prey; otherwise the two sides fight each other and he may step in.
+            s.hostile = scene->targetsPlayer && a.side == 0;
+            api_.spawnNear(s, a.corpse ? 3.0f : 30.0f, a.corpse ? 10.0f : 60.0f);
+        }
+        return scene;
+    }
+    void eventEnded(std::uint32_t event, const EventEnd& end) override {
+        if (world_) world_->eventEnded(event, end);
+    }
+    void evidenceFound(std::uint32_t event) override {
+        if (world_) world_->evidenceFound(event);
+    }
+    std::vector<EventWatch> eventWatches() const override { return world_ ? world_->eventWatches() : std::vector<EventWatch>{}; }
+    void setMoonDayOffset(float days) override {
+        settings_.hunts.moonDayOffset = days;
+        if (world_) world_->settings().hunts.moonDayOffset = days;
+    }
+    std::optional<HuntView> huntView(std::uint32_t person) const override {
+        if (!world_ || !world_->person(person)) return std::nullopt;
+        return world_->huntView(person);
+    }
+    std::optional<std::string> briarAbility(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        const HuntMark* m = p ? world_->huntMark(p->id) : nullptr;
+        if (!m || !m->briarheart || data_.hunts.briarAbility.empty()) return std::nullopt;
+        return data_.hunts.briarAbility;
+    }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.

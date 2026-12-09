@@ -128,6 +128,14 @@ void Tick();                            // every ticker pass
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
 }
 
+// planned.cpp: planned events played live where the player is (gb/event.h): hunts, raids, rites, and their evidence.
+namespace planned {
+void Tick(const gb::PlayerState& st);
+void Reset();
+void Register(std::uint32_t eventId, int side, bool corpse, bool named, RE::Actor* actor);  // from spawnNear
+int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out for an event, 1: one of its actors, 0: neither
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

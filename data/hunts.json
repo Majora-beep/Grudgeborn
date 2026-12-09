@@ -1,0 +1,119 @@
+{
+  // Hunts and beasts (docs/DESIGN.md "Hunts and beasts"; core/src/world_hunts.cpp). Grudgeborn's own design.
+  // Every Location editor ID and FormID below was read from the masters (tools/list_locations.py and a parent-chain
+  // check of each LCTN's PNAM, 2026-12-09): the hold given is the hold the game puts it in. "form" is the Location as
+  // Plugin.esm:FormID (the game keeps no editor IDs for Locations at runtime), "marker" a reference there (its map or
+  // world marker) to send actors to; "" = near the player. Places with no form (roads) match by hold, outdoors.
+  //
+  // moonPhaseDays: Skyrim.esm SkyrimClimate's moon phase length (TNAM byte 5 & 0x3F = 3; Masser and Secunda both),
+  //   so a phase lasts 3 days and the cycle is 24: phase = floor(GameDaysPassed / 3) mod 8, 0 = full (RE::Moon::Phase).
+  // greatHunters: outfits holding a Great Hunt on full moons. beastOutfits: every member carries the beast blood.
+  // beastShare: the share of an outfit's members with it. circleBlood: the Companions' officers (the Circle) carry it
+  //   (npc-recruitment's hook World::giveBeastBlood replaces this once merged).
+  // contractTypes: the Companions' jobs (data/jobs.json) played out as planned events at a real lair or camp.
+  // lairs: by job type, for jobs with no camp of their own. covens: camps.json names where a hagraven coven raises the dead.
+  "moonPhaseDays": 3,
+  "greatHunters": [ "hircine", "frostmoon" ],
+  "beastOutfits": [ "frostmoon" ],
+  "beastShare": { "hircine": 0.5 },
+  "silverHand": "silverhand",
+  "companions": "companions",
+  "forsworn": "forsworn",
+  "circleBlood": true,
+
+  "grounds": {
+    "Falkreath": [
+      { "name": "the woods below Bloated Man's Grotto", "kind": "wilds", "location": "BloatedMansGrottoLocation", "form": "Skyrim.esm:018EEF", "marker": "Skyrim.esm:016215" },
+      { "name": "the pines around Evergreen Grove", "kind": "wilds", "location": "EvergreenGroveLocation", "form": "Skyrim.esm:019174", "marker": "Skyrim.esm:016241" },
+      { "name": "the forest by Moss Mother Cavern", "kind": "wilds", "location": "MossMotherCavernLocation", "form": "Skyrim.esm:01927E", "marker": "Skyrim.esm:016289" }
+    ],
+    "Whiterun": [
+      { "name": "the tundra by Halted Stream", "kind": "wilds", "location": "HaltedStreamCampLocation", "form": "Skyrim.esm:019193", "marker": "Skyrim.esm:016261" },
+      { "name": "the plains below Graywinter Watch", "kind": "wilds", "location": "GraywinterWatchLocation", "form": "Skyrim.esm:01918B", "marker": "Skyrim.esm:016259" }
+    ],
+    "Pale": [
+      { "name": "the snowfields by Blizzard Rest", "kind": "wilds", "location": "BlizzardRestLocation", "form": "Skyrim.esm:018EEE", "marker": "Skyrim.esm:016214" }
+    ],
+    "Solstheim": [
+      { "name": "the ash forest below Frostmoon Crag", "kind": "wilds", "location": "DLC2FrostmoonCragLocation", "form": "Dragonborn.esm:0142CB", "marker": "" },
+      { "name": "the woods around Benkongerike", "kind": "wilds", "location": "DLC2BenkongerikeLocation", "form": "Dragonborn.esm:014298", "marker": "" }
+    ]
+  },
+
+  "roads": {
+    "Whiterun": [ { "name": "the road below Whiterun's walls", "kind": "road" }, { "name": "the Riverwood road", "kind": "road" } ],
+    "Falkreath": [ { "name": "the forest road to Falkreath", "kind": "road" } ],
+    "Pale": [ { "name": "the Dawnstar road", "kind": "road" } ],
+    "Reach": [ { "name": "the Karth river road", "kind": "road" } ],
+    "Eastmarch": [ { "name": "the hot-springs road", "kind": "road" } ],
+    "Solstheim": [ { "name": "the ash road out of Raven Rock", "kind": "road" } ]
+  },
+
+  "farms": {
+    "Whiterun": [
+      { "name": "Chillfurrow Farm", "kind": "farm", "location": "ChillfurrowFarmLocation", "form": "Skyrim.esm:018C90", "marker": "Skyrim.esm:01633C" },
+      { "name": "the Battle-Born Farm", "kind": "farm", "location": "BattleBornFarmLocation", "form": "Skyrim.esm:018C8D", "marker": "Skyrim.esm:016332" },
+      { "name": "Pelagia Farm", "kind": "farm", "location": "PelagiaFarmLocation", "form": "Skyrim.esm:018E3F", "marker": "Skyrim.esm:016373" },
+      { "name": "Lemkil's farm at Rorikstead", "kind": "farm", "town": "Rorikstead", "location": "RoriksteadLemkilsFarmLocation", "form": "Skyrim.esm:01F884", "marker": "Skyrim.esm:01A6AC" }
+    ],
+    "Falkreath": [
+      { "name": "Corpselight Farm", "kind": "farm", "town": "Falkreath", "location": "FalkreathCorpselightFarmLocation", "form": "Skyrim.esm:0200BD", "marker": "Skyrim.esm:0200BC" },
+      { "name": "Half-Moon Mill", "kind": "farm", "location": "HalfmoonMillLocation", "form": "Skyrim.esm:018E3E", "marker": "Skyrim.esm:029DBF" }
+    ],
+    "Pale": [ { "name": "Loreius Farm", "kind": "farm", "location": "LoreiusFarmLocation", "form": "Skyrim.esm:018E3B", "marker": "Skyrim.esm:0284C7" } ],
+    "Eastmarch": [
+      { "name": "Brandy-Mug Farm", "kind": "farm", "location": "BrandyMugFarmLocation", "form": "Skyrim.esm:018C8F", "marker": "Skyrim.esm:016339" },
+      { "name": "Hollyfrost Farm", "kind": "farm", "location": "HollyfrostFarmLocation", "form": "Skyrim.esm:018E36", "marker": "Skyrim.esm:016358" }
+    ],
+    "Reach": [ { "name": "Salvius Farm", "kind": "farm", "location": "SalviusFarmLocation", "form": "Skyrim.esm:018E40", "marker": "Skyrim.esm:020521" } ],
+    "Rift": [
+      { "name": "Snow-Shod Farm", "kind": "farm", "location": "SnowShodFarmLocation", "form": "Skyrim.esm:018E43", "marker": "Skyrim.esm:0226B5" },
+      { "name": "Sarethi Farm", "kind": "farm", "location": "SarethiFarmLocation", "form": "Skyrim.esm:018E41", "marker": "Skyrim.esm:0226B9" }
+    ],
+    "Haafingar": [ { "name": "Katla's Farm", "kind": "farm", "location": "KatlasFarmLocation", "form": "Skyrim.esm:018E38", "marker": "Skyrim.esm:01635E" } ],
+    "Solstheim": [ { "name": "the Skaal village's goat pens", "kind": "farm", "town": "Skaal Village", "location": "DLC2SkaalVillageLocation", "form": "Dragonborn.esm:0143BB", "marker": "" } ]
+  },
+  "livestock": [ "two goats", "a milk cow", "a whole pen of chickens", "the old plough horse", "a cow heavy with calf", "a calf" ],
+
+  "contractTypes": [ "monster_hunt", "giant_hunt", "clear_camp", "bounty" ],
+  "lairs": {
+    "giant_hunt": [
+      { "name": "Bleakwind Basin", "hold": "Whiterun", "kind": "camp", "location": "BleakwindBasinLocation", "form": "Skyrim.esm:018EEB", "marker": "Skyrim.esm:016211" },
+      { "name": "Sleeping Tree Camp", "hold": "Whiterun", "kind": "camp", "location": "SleepingTreeCampLocation", "form": "Skyrim.esm:0192AD", "marker": "Skyrim.esm:0162B8" },
+      { "name": "Guldun Rock", "hold": "Whiterun", "kind": "camp", "location": "GuldunRockLocation", "form": "Skyrim.esm:01918E", "marker": "Skyrim.esm:01625C" },
+      { "name": "Talking Stone Camp", "hold": "Hjaalmarch", "kind": "camp", "location": "TalkingStoneCampLocation", "form": "Skyrim.esm:0192BA", "marker": "Skyrim.esm:0162C3" },
+      { "name": "Stonehill Bluff", "hold": "Hjaalmarch", "kind": "camp", "location": "StonehillBluffLocation", "form": "Skyrim.esm:0192B7", "marker": "Skyrim.esm:0162C1" },
+      { "name": "Steamcrag Camp", "hold": "Eastmarch", "kind": "camp", "location": "SteamcragCampLocation", "form": "Skyrim.esm:01916D", "marker": "Skyrim.esm:01623A" },
+      { "name": "Cradlecrush Rock", "hold": "Eastmarch", "kind": "camp", "location": "CradlecrushRockLocation", "form": "Skyrim.esm:019158", "marker": "Skyrim.esm:016225" },
+      { "name": "Broken Limb Camp", "hold": "Eastmarch", "kind": "camp", "location": "BrokenLimbCampLocation", "form": "Skyrim.esm:0ECF88", "marker": "Skyrim.esm:0ECF86" },
+      { "name": "Blizzard Rest", "hold": "Pale", "kind": "camp", "location": "BlizzardRestLocation", "form": "Skyrim.esm:018EEE", "marker": "Skyrim.esm:016214" },
+      { "name": "Giant's Grove", "hold": "Rift", "kind": "camp", "location": "GiantsGroveLocation", "form": "Skyrim.esm:0C33AF", "marker": "Skyrim.esm:016243" }
+    ],
+    "monster_hunt": [
+      { "name": "the troll den at Graywinter Watch", "hold": "Whiterun", "kind": "wilds", "location": "GraywinterWatchLocation", "form": "Skyrim.esm:01918B", "marker": "Skyrim.esm:016259" },
+      { "name": "the bear caves by Halted Stream", "hold": "Whiterun", "kind": "wilds", "location": "HaltedStreamCampLocation", "form": "Skyrim.esm:019193", "marker": "Skyrim.esm:016261" },
+      { "name": "the sabre cat's lair by Evergreen Grove", "hold": "Falkreath", "kind": "wilds", "location": "EvergreenGroveLocation", "form": "Skyrim.esm:019174", "marker": "Skyrim.esm:016241" }
+    ]
+  },
+
+  "raidTargets": [
+    { "name": "Karthwasten", "hold": "Reach", "town": "Karthwasten", "kind": "town", "location": "KarthwastenLocation", "form": "Skyrim.esm:018A54", "marker": "Skyrim.esm:05CA54" },
+    { "name": "Sanuarach Mine", "hold": "Reach", "town": "Karthwasten", "kind": "mine", "location": "KarthwastenSanuarachMineLocation", "form": "Skyrim.esm:01F7BF", "marker": "Skyrim.esm:05CA54" },
+    { "name": "Fenn's Gulch Mine", "hold": "Reach", "town": "Karthwasten", "kind": "mine", "location": "KarthwastenFennsGulchMineLocation", "form": "Skyrim.esm:01F7BE", "marker": "Skyrim.esm:05CA54" },
+    { "name": "Left Hand Mine", "hold": "Reach", "town": "Left Hand Mine", "kind": "mine", "location": "LeftHandMineLocation", "form": "Skyrim.esm:018E3A", "marker": "Skyrim.esm:016364" },
+    { "name": "Kolskeggr Mine", "hold": "Reach", "town": "Kolskeggr Mine", "kind": "mine", "location": "KolskeggrMineLocation", "form": "Skyrim.esm:018E39", "marker": "Skyrim.esm:02051E" },
+    { "name": "Salvius Farm", "hold": "Reach", "kind": "farm", "location": "SalviusFarmLocation", "form": "Skyrim.esm:018E40", "marker": "Skyrim.esm:020521" }
+  ],
+  "raidVictims": [ "a miner", "a miner's wife", "an ore-cart driver", "a smelter", "a watchman", "a farmhand", "an old prospector" ],
+  "covens": [ "Lost Valley Redoubt", "Karthspire", "Hag Rock Redoubt", "Deepwood Redoubt", "Red Eagle Redoubt" ],
+
+  // In game. LVLN LCharWerewolf 01E791 (already used by Hircine's "hunt" pool); NPC_ EncHagravenHoldPosition512 045D7C;
+  // SPEL AbForswornBriarHeart 10C4EA; MISC WerewolfPelt 0FE6A9; INGR BriarHeart 03AD61; NPC_ EncCow 023A90,
+  // EncGoatDomestic 04359C (Skyrim.esm, tools/list_records.py 2026-12-09).
+  "werewolfBase": "LCharWerewolf",
+  "hagravenBase": "EncHagravenHoldPosition512",
+  "briarAbility": "AbForswornBriarHeart",
+  "trophyForm": "Skyrim.esm:0FE6A9",
+  "briarHeartForm": "Skyrim.esm:03AD61",
+  "livestockBases": [ "EncCow", "EncGoatDomestic" ]
+}

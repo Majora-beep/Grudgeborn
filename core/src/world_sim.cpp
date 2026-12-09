@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    eventsHourly();  // planned events whose window passed with the player elsewhere (world_events.cpp)
 }
 
 void World::daily() {
@@ -64,6 +65,7 @@ void World::daily() {
         if (w.running()) warStep(w);
     titleDaily();  // world_title.cpp
     hiveDaily();
+    huntsDaily();  // Great Hunts, the Silver Hand, the Companions' contracts and the Circle, Briarhearts and raids
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

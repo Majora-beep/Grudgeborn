@@ -263,6 +263,12 @@ public:
             }
         }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+        if (!req.baseEditorId.empty()) {  // a planned event's own base: a beast form, a hagraven, livestock (editor IDs: po3's Tweaks)
+            auto* f = RE::TESForm::LookupByEditorID(req.baseEditorId);
+            base = f && f->IsBoundObject() ? static_cast<RE::TESBoundObject*>(f) : nullptr;
+            if (!base) spdlog::warn("spawn: event base {} not found", req.baseEditorId);
+        }
+        if (!base && req.role == "event" && !req.baseEditorId.empty()) return;  // never a stand-in for a beast or a cow
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -282,6 +288,18 @@ public:
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
         if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+        if (req.role == "event") {  // planned events (planned.cpp): its side, a Briarheart's heart, a body laid out
+            planned::Register(req.eventId, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
+            if (!req.ability.empty()) {
+                if (auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(req.ability)) actor->AddSpell(spell);
+                else spdlog::warn("spawn: ability {} not found", req.ability);
+            }
+            if (req.corpse) {
+                actor->KillImmediate();
+                spdlog::info("spawn: {} laid out dead for event {} as {:08X}", req.displayName, req.eventId, actor->GetFormID());
+                return;  // the dead are not anyone's ref to follow
+            }
+        }
         // His fights with the player left their mark: strength up or down, and the injuries he carries.
         if (auto* av = actor->AsActorValueOwner()) {
             auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
