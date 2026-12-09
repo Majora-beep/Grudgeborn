@@ -180,9 +180,13 @@ struct Outfit {
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
     std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests
     // Kept to an island (Solstheim's outfits): never acts, seizes ground or recruits off it. abroad: the rare exceptions
-    // ("contracts": the Morag Tong takes writs and contracts on marks in Skyrim). World::onGround / abroadAllows.
+    // ("contracts": the Morag Tong takes writs and contracts on marks in Skyrim; "hunt": its men and war parties come
+    // for the player in Skyrim). abroadQuest/abroadStage: the exceptions hold only once the game's quest reached that
+    // stage or later (Miraak's cult: DLC2MQ01 10, the player read the Cultists' Orders). World::onGround / abroadAllows.
     std::string island;
     std::vector<std::string> abroad;
+    std::string abroadQuest;
+    int abroadStage = 0;
     std::vector<std::string> nameHints; // name fragments that pick this outfit when several share a game faction ("Reaver")
     std::string requiresPlugin;               // master/plugin it needs ("Dawnguard.esm"); dropped when that isn't loaded
 

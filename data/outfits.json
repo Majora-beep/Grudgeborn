@@ -629,6 +629,10 @@
       ],
       "factions": [ "DLC2CultistFaction" ],
       "holds": [ "Solstheim" ], "island": "Solstheim",
+      // Miraak sends his cultists across the sea after the false Dragonborn (the ambush that opens Dragonborn): once the
+      // player has read the Cultists' Orders (DLC2MQ01 stage 10, Dragonborn.esm) its men and war parties hunt him in
+      // Skyrim too. Its camps, ground and recruits stay on Solstheim; before the letter it never sets foot in Skyrim.
+      "abroad": [ "hunt" ], "abroadAfter": { "quest": "DLC2MQ01", "stage": 10 },
       "races": [ "Nord", "Dunmer", "Imperial", "Breton", "Redguard" ],
       "loreLeader": "Miraak", "agenda": "hunt",
       "men": 18, "money": 300, "supplies": 50, "officers": 4, "soldiers": 6

@@ -172,6 +172,10 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});
         o.island = oj.value("island", std::string{});
         o.abroad = oj.value("abroad", std::vector<std::string>{});
+        if (const auto af = oj.find("abroadAfter"); af != oj.end()) {  // the exceptions wait on a game quest stage
+            o.abroadQuest = af->at("quest").get<std::string>();
+            o.abroadStage = af->at("stage").get<int>();
+        }
         if (!o.island.empty() && std::ranges::any_of(o.holds, [&](const std::string& h) { return h != o.island; }))
             throw std::runtime_error(std::format("outfits.json: {} keeps to {} but holds ground off it", o.key, o.island));
         o.requiresPlugin = oj.value("requires", "");

@@ -22,7 +22,9 @@ bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) co
 }
 
 bool World::abroadAllows(const Outfit& o, std::string_view what) const {
-    return o.island.empty() || std::ranges::find(o.abroad, what) != o.abroad.end();
+    if (o.island.empty()) return true;
+    if (std::ranges::find(o.abroad, what) == o.abroad.end()) return false;
+    return o.abroadQuest.empty() || questReached(QuestGate{ o.abroadQuest, { o.abroadStage }, false });
 }
 
 void World::relationsDrift() {

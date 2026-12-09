@@ -813,6 +813,8 @@ private:
     std::vector<QuestGate> jobGates() const override {
         auto g = data_.jobs.gates();
         for (auto& r : data_.recruit.gates()) g.push_back(std::move(r));  // recruitment's quest gates ride the same poll
+        for (const auto& d : data_.outfits)  // an island outfit's exceptions that wait on a quest (Miraak's cult)
+            if (!d.outfit.abroadQuest.empty()) g.push_back(QuestGate{ d.outfit.abroadQuest, { d.outfit.abroadStage }, false });
         return g;
     }
     std::vector<std::pair<std::string, int>> warQuests() const override {
