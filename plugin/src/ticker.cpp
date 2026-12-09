@@ -150,6 +150,7 @@ void Tick() {
     st.hold = people::HoldOf(player);
     st.inTown = people::InTown(player);
     st.hall = news::HallOf(player);  // a printed funeral under way there gathers its mourners
+    st.bound = travel::BoundHold();  // where his quest takes him: informants may tell a hunter
     const float hour = cal->GetHour();
     st.night = hour >= 21.0f || hour < 5.0f;
     st.speed = speed > 5000 ? 0 : speed;  // a load-door jump is not riding

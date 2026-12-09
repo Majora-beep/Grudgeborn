@@ -129,8 +129,61 @@ float FarScore(const RE::NiPoint3& at, const gb::Approach& how) {
     float s = std::abs(d - kPreferredFar) / kPreferredFar;
     const float heading = HeadingTo(here, at);
     if (how.bearingKnown) s += std::abs(Wrap(heading - how.bearing)) / std::numbers::pi_v<float> * 2.0f;
-    s += std::abs(Wrap(heading - (pc->GetAngleZ() + std::numbers::pi_v<float>))) / std::numbers::pi_v<float> * 0.5f;  // behind the camera
+    if (how.ambush)  // lying in wait: ahead of him on his road (the bearing is his heading), still out of view
+        s += std::abs(Wrap(heading - pc->GetAngleZ())) / std::numbers::pi_v<float> * 0.25f;
+    else
+        s += std::abs(Wrap(heading - (pc->GetAngleZ() + std::numbers::pi_v<float>))) / std::numbers::pi_v<float> * 0.5f;  // behind the camera
     return s;
+}
+
+// ---- where the player is bound ------------------------------------------------------------------------------------
+
+// The compass targets of the player's tracked quests: the first one in another hold is where he is bound. Read every
+// 10 s. Its position (same worldspace) also gives an ambush his heading.
+struct Bound {
+    std::string hold;
+    RE::NiPoint3 pos;
+    RE::FormID worldspace = 0;
+};
+Bound g_bound;
+float g_boundClock = 1e9f;
+
+void ReadBound(float dt) {
+    g_boundClock += dt;
+    if (g_boundClock < 10.0f) return;
+    g_boundClock = 0;
+    g_bound = {};
+    auto* pc = Player();
+    if (!pc) return;
+    const std::string here = people::HoldOf(pc);
+    RE::BSSpinLockGuard guard(pc->GetQuestTargetsLock());
+    for (const auto& [quest, targets] : pc->GetQuestTargets()) {
+        if (!quest || !targets) continue;
+        for (auto* target : *targets) {
+            if (!target) continue;
+            auto ref = quest->GetAliasedRef(target->alias).get();
+            if (!ref) continue;
+            const std::string hold = people::HoldOf(ref.get());
+            if (hold.empty() || hold == here) continue;
+            g_bound.hold = hold;
+            g_bound.pos = ref->GetPosition();
+            if (auto* ws = ref->GetWorldspace()) g_bound.worldspace = ws->GetFormID();
+            return;
+        }
+    }
+}
+
+// Which way the player is going: toward his quest's target, else the way he has been moving, else the way he faces.
+float AheadBearing() {
+    auto* pc = Player();
+    auto* ws = pc->GetWorldspace();
+    const auto here = pc->GetPosition();
+    if (ws && g_bound.worldspace == ws->GetFormID() && Dist2D(here, g_bound.pos) > 2000.0f) return HeadingTo(here, g_bound.pos);
+    if (g_trail.size() > 30) {
+        const auto& was = g_trail[g_trail.size() - 31];
+        if (ws && was.worldspace == ws->GetFormID() && Dist2D(was.pos, here) > 500.0f) return HeadingTo(was.pos, here);
+    }
+    return pc->GetAngleZ();
 }
 
 Anchor FarAnchor(const gb::Approach& how) {
@@ -159,7 +212,7 @@ Anchor FarAnchor(const gb::Approach& how) {
         if (s < best.score) best = { r.get(), r->GetPosition(), false, true, s };
     }
     for (const auto& t : g_trail) {
-        if (t.worldspace != ws->GetFormID()) continue;
+        if (how.ambush || t.worldspace != ws->GetFormID()) continue;  // the trail is behind him: no use to an ambush
         const float s = FarScore(t.pos, how) + 0.25f;  // a marker is a surer footing than a remembered point
         if (s < best.score) best = { nullptr, t.pos, false, true, s };
     }
@@ -258,7 +311,12 @@ bool Place(const Queued& q) {
     }
     auto* cell = pc->GetParentCell();
     const bool outside = cell && !cell->IsInteriorCell();
-    Anchor at = outside ? FarAnchor(q.how) : Anchor{};
+    gb::Approach how = q.how;
+    if (how.ambush) {  // he lay in wait: he comes down the road toward the player, from ahead
+        how.bearing = AheadBearing();
+        how.bearingKnown = true;
+    }
+    Anchor at = outside ? FarAnchor(how) : Anchor{};
     if (!at.valid) at = DoorAnchor();  // a walled city or an interior: through a door, out of view
     if (!at.valid) return false;
     RE::Actor* a = people::Create(req, at.ref ? at.ref : static_cast<RE::TESObjectREFR*>(pc));
@@ -272,7 +330,7 @@ bool Place(const Queued& q) {
     }
     SendOnTheRoad(a);
     spdlog::info("travel: {} starts {:.0f} units out ({}{}{}){}", req.displayName, Dist2D(pc->GetPosition(), a->GetPosition()),
-                 at.door ? "through a door" : at.ref ? "at a marker" : "on your trail", q.how.bearingKnown ? ", from his side" : "",
+                 at.door ? "through a door" : at.ref ? "at a marker" : "on your trail", how.ambush ? ", lying in wait ahead" : how.bearingKnown ? ", from his side" : "",
                  q.how.urgent ? ", urgent" : "", t.horse.get() ? ", mounted" : "");
     g_travellers.push_back(std::move(t));
     return true;
@@ -351,7 +409,11 @@ void Reset() {
     g_travellers.clear();  // after a load, a man still on his way is an ordinary NPC wherever he got to
     g_trail.clear();
     g_trailClock = 0;
+    g_bound = {};
+    g_boundClock = 1e9f;
 }
+
+std::string BoundHold() { return g_bound.hold; }
 
 void Tick() {
     constexpr float dt = 0.5f;  // the ticker runs twice a second
@@ -359,6 +421,7 @@ void Tick() {
     if (!pc || !pc->Is3DLoaded()) return;
     auto* cell = pc->GetParentCell();
     const bool outside = cell && !cell->IsInteriorCell();
+    ReadBound(dt);
     // The player's road.
     if (outside && (g_trailClock += dt) >= 2.0f) {
         g_trailClock = 0;

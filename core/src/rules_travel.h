@@ -24,7 +24,39 @@ constexpr float kWaitHours = 36;           // waiting in the player's hold for h
 constexpr float kGiveUpRestHours = 24;     // after giving up, he stays away this long
 constexpr float kAllyPatienceHours = 48;   // a debtor coming to help
 
-constexpr int kMaxJourneys = 3;            // on the road at once; the tension waits while full
+constexpr int kMaxJourneys = 3;
+
+// Word of the player: how fast news of a trail stop reaches a hunter (multiplies the courier's hours).
+constexpr float kWordSameHoldHours = 2;
+constexpr float kWordOwnGround = 0.5f;     // his outfit holds ground or a camp there: their men saw him
+constexpr float kWordNotorious = 0.7f;     // the player is notorious there
+constexpr float kWordCovert = 0.6f;        // a covert outfit's spies
+constexpr float kWordGossip = 1.5f;        // otherwise, gossip on the roads
+constexpr float kNotorious = 30;           // renown + infamy + fear in a hold for word to spread fast
+constexpr int kMaxTrail = 64;              // stops kept
+
+// Investigating where the player was.
+constexpr float kInvestigateHours = 6;
+constexpr float kInvestigateSharpHours = 4;  // wits > 0.3, or a covert outfit
+constexpr float kInvestigateBase = 0.4f;
+constexpr float kInvestigateWits = 0.25f;    // per point of wits (-1..1)
+constexpr float kInvestigateCovert = 0.15f;
+constexpr float kInvestigateGreedy = 0.1f;   // a greedy man pays for answers
+constexpr float kInvestigateFeared = 0.3f;   // at infamy + fear 100 there: folk give the player up
+constexpr float kInvestigateLiked = 0.25f;   // at renown 100 there: folk cover for him (and lie)
+constexpr float kInvestigateAgePerDay = 0.04f; // an old trail holds less
+constexpr int kInvestigateRounds = 3;        // failed rounds before he falls back on word or goes home
+constexpr float kInformantChance = 0.45f;    // he also learns where the player was bound (if anyone knew)
+constexpr float kInformantCovert = 0.2f;
+
+// Hiring a tracker after a failed round (his outfit pays).
+constexpr int kTrackerFee = 150;
+constexpr int kTrackerMinPurse = 400;      // the outfit must have this much
+constexpr float kHireTrackerChance = 0.5f;
+
+// Lying in wait.
+constexpr float kAmbushWaitHours = 72;
+constexpr float kWaylayNear = 12;          // map units off the line from the player to his destination            // on the road at once; the tension waits while full
 
 inline float patienceScale(Temper t) {
     switch (t) {

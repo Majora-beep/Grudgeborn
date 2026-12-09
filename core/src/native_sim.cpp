@@ -199,6 +199,8 @@ public:
         if (!world_) return;
         if (!st.hall.empty()) funeral(st.hall);
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
+        ctx.bound = st.bound;
+        world_->notePlayer(ctx);  // his trail: what hunters can come to know (world_travel.cpp)
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
         if (iv) {
@@ -224,12 +226,13 @@ public:
         std::optional<RepayAction> help = collecting ? std::nullopt : world_->ambushFavour(*req, st.hold);
         if (help) api_.log(std::format("favour: {} ({})", help->text, toString(help->kind)));
         if (help && help->cancelAmbush) {
-            world_->setOutAlly(help->debtor, ctx);  // he comes to tell you in person
+            world_->setOutAlly(help->debtor, ctx);  // he comes to tell you in person (he knows where: he heard them plan it)
             return;
         }
         // Nobody is placed now: they set out from where they are and travel to the player.
-        if (!world_->setOut(*req, ctx)) return;
-        if (help && help->bringIn) world_->setOutAlly(help->debtor, ctx);  // the sword at your side is on his way too
+        const Journey* hunt = world_->setOut(*req, ctx);
+        if (!hunt) return;
+        if (help && help->bringIn) world_->setOutAlly(help->debtor, ctx, hunt->toHold);  // the sword at your side goes where they go
     }
 
     std::vector<JourneyView> journeys() const override {
@@ -246,6 +249,7 @@ public:
             v.mounted = j.mounted;
             v.ally = j.ally;
             v.waiting = j.waitingSince != 0;
+            v.mode = toString(j.mode);
             v.setOut = j.setOut;
             v.arrives = j.arrives;
             v.givesUp = j.givesUp;
@@ -717,6 +721,7 @@ private:
             how.bearingKnown = arr.bearingKnown;
             how.lead = lead;
             how.hoursOnRoad = arr.hoursOnRoad;
+            how.ambush = arr.ambush;
             pending_[s.requestId] = id;
             api_.approach(s, how);
         };

@@ -115,6 +115,7 @@ struct PlayerState {
     bool outdoors = true;
     bool undeadNear = false;          // hostile undead within ~25 m
     std::string hall;                 // town of the Hall of the Dead the player stands in ("" = none): funerals
+    std::string bound;                // hold of his tracked quest's target ("" = unknown): informants may learn it
 };
 
 // The broadsheet on sale where the player is (news.h), ready for the game's book reader.
@@ -166,6 +167,7 @@ struct Approach {
     bool bearingKnown = false;
     bool lead = false;                // the one the party follows
     bool urgent = false;              // already close (a debtor present, a patrol joining a fight): nearest way in
+    bool ambush = false;              // he lay in wait: start him ahead of the player on his road, not behind
     float hoursOnRoad = 0;            // how long the sim's journey took (logs)
 };
 
@@ -174,6 +176,7 @@ struct JourneyView {
     std::uint32_t id = 0;
     std::string who, why, fromHold, toHold;
     bool mounted = false, ally = false, waiting = false;
+    std::string mode;                 // "chase", "track", "investigate", "ambush", "known"
     std::int64_t setOut = 0, arrives = 0, givesUp = 0;
     int people = 0;
 };

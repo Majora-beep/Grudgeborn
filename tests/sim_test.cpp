@@ -1140,9 +1140,22 @@ int main(int argc, char** argv) {
             r.lead = walker;
             r.outfit = tw.person(walker)->outfit;
             r.reason = "test walker";
+            // Nobody knows where the player is for free: word of him in the Rift has to reach Haafingar first.
+            tw.notePlayer(ctx);
+            check(tw.trail().size() == 1 && tw.trail().back().hold == "Rift", "travel: the player's trail starts where he is");
+            check(!tw.setOut(r, ctx) && tw.journeys().empty(), "travel: with no word of the player, nobody sets out");
+            const OutfitId theirs = tw.person(walker)->outfit;
+            const std::int64_t seenAt = tw.now();
+            while (!tw.wordOf(theirs, "Haafingar") && tw.now() < seenAt + 400) tw.advanceTo(tw.now() + 1);
+            std::cout << std::format("travel: word of the player in the Rift reached Haafingar after {} h (courier {} h)\n", tw.now() - seenAt,
+                                     tw.courierHours("Rift", "Haafingar"));
+            check(tw.wordOf(theirs, "Haafingar") != 0 && tw.now() - seenAt >= 2, "travel: word of him travels, and takes time");
+            check(tw.wordHours(theirs, "Rift", "Rift") < tw.wordHours(theirs, "Rift", "Haafingar"), "travel: word is quickest in the hold itself");
             const std::int64_t t0 = tw.now();
             const Journey* jw = tw.setOut(r, ctx);
             check(jw && jw->toHold == "Rift" && jw->fromHold == "Haafingar" && !jw->mounted, "travel: he sets out from where he was last seen");
+            check(jw && jw->clue == tw.trail().back().id && (jw->mode == JourneyMode::Chase || jw->mode == JourneyMode::Track),
+                  "travel: he goes on the word he has");
             const std::int64_t walkArrives = jw ? jw->arrives : 0;
             check(std::abs(static_cast<float>(walkArrives - t0) - far) <= 2.0f, std::format("travel: arrival matches the road ({} h vs {:.1f})", walkArrives - t0, far));
             check(jw && jw->givesUp >= jw->arrives + 36, "travel: patience outlasts the road and a wait");
@@ -1167,6 +1180,8 @@ int main(int argc, char** argv) {
                 auto old = nlohmann::json::parse(blob);
                 old.erase("journeys");
                 old.erase("nextJourney");
+                old.erase("trail");
+                old.erase("nextStop");
                 for (auto& pj : old["people"]) pj.erase("horse");
                 auto tw3 = World::fromJson(old.dump(), data);
                 check(tw3 && tw3->journeys().empty() && tw3->person(rider)->horseRank == -1, "travel: a save from before journeys loads");
@@ -1181,12 +1196,23 @@ int main(int argc, char** argv) {
             check(tw.person(rider)->lastSeenHold == "Rift", "travel: once there, he was last seen in the player's hold");
             check(tw.journeys().size() == 1, "travel: an arrived journey is over");
 
-            // The player rides on to Whiterun: the walker turns from wherever he has got to.
+            // The player rides on to Whiterun. The walker turns only once word of it reaches him, from wherever he has got to.
+            check(!tw.journeys().empty(), "travel: the walker is still on the road");
+            if (!tw.journeys().empty()) {
             const Journey before = tw.journeys().front();
             PlayerContext moved = ctx;
             moved.hold = "Whiterun";
-            check(!tw.pollArrival(moved), "travel: changing course is no arrival");
+            tw.notePlayer(moved);
+            check(tw.trail().size() == 2 && tw.trail().front().left == tw.now(), "travel: leaving a hold ends that stop on his trail");
+            check(!tw.pollArrival(moved) && tw.journeys().front().toHold == "Rift", "travel: the moment the player moves, nobody knows it");
+            const std::int64_t movedAt = tw.now();
+            while (tw.journeys().front().retargets == 0 && tw.now() < before.arrives) {
+                tw.advanceTo(tw.now() + 1);
+                check(!tw.pollArrival(moved), "travel: changing course is no arrival");
+            }
+            std::cout << std::format("travel: word of Whiterun turned the walker after {} h\n", tw.now() - movedAt);
             const Journey& after = tw.journeys().front();
+            check(tw.now() > movedAt, "travel: word of the move took time to reach him");
             const float t = std::clamp(static_cast<float>(tw.now() - before.legStart) / static_cast<float>(before.legEnd - before.legStart), 0.0f, 1.0f);
             const float px = before.x0 + (before.x1 - before.x0) * t, py = before.y0 + (before.y1 - before.y0) * t;
             const auto wr = data.holdMap.at("Whiterun");
@@ -1209,6 +1235,7 @@ int main(int argc, char** argv) {
             // A third waits too long and gives up; he stays away for a day.
             r.lead = men[2];
             r.reason = "test patience";
+            tw.person(men[2])->lastSeenHold = "Whiterun";  // already in the hold: word reaches him within hours
             tw.setOut(r, inside);
             const std::int64_t third = tw.journeys().back().arrives;
             tw.advanceTo(third);
@@ -1240,6 +1267,7 @@ int main(int argc, char** argv) {
             // Allies use the same road.
             const Journey* ja = tw.setOutAlly(men[3], ctx);
             check(ja && ja->ally && tw.hunting() == 3, "travel: a debtor coming to help travels too (not counted as a hunt)");
+            }  // the walker was on the road
         }
 
         // Mounts: never the Falmer, dragons or Rieklings; most army officers; few gang soldiers.
@@ -1316,6 +1344,184 @@ int main(int argc, char** argv) {
         check(cameAt - setOutAt >= 3, "travel: he was brought in hours after he set out, not at once");
         check(tg.spawns == 0, "travel: the seam never places anyone beside the player");
         check(!tg.hows.empty() && tg.hows.front().journey != 0 && !tg.hows.front().fromHold.empty(), "travel: the game is told where he came from");
+    }
+
+    // ---- 3f. what they know: word of the player, asking around, tracking, lying in wait -----------------------------
+    {
+        auto setUp = [](World& w, PersonId id) {
+            Person& p = *w.person(id);
+            p.nemesis = true;
+            p.hate = Hate::Vengeful;
+            p.temper = Temper::Proud;
+            p.traits.wits = 0;
+            p.injuries = 0;
+            p.lastSeenHold = "Whiterun";
+            p.horseRank = static_cast<int>(p.tier);
+            p.horse.clear();
+        };
+        auto pick = [](World& w, auto pred) -> PersonId {
+            for (const auto& o : w.outfits()) {
+                if (!pred(o)) continue;
+                for (PersonId id : w.roster(o.id)) {
+                    const Person* p = w.person(id);
+                    if (p->tier == Tier::Soldier && p->active() && !w.untouchable(*p) && !w.tracks(*p)) return id;
+                }
+            }
+            return kNoPerson;
+        };
+        // One trial: he comes to Whiterun, where the player sits in the inn, bound for Eastmarch. The player slips off to
+        // Solstheim (word of it is slow to cross the sea), so the hunter has to ask around.
+        struct Trial {
+            bool ran = false, investigated = false, learned = false, ambush = false, hired = false, sprang = false;
+        };
+        auto trial = [&](std::uint64_t seed, float renown, float dread) {
+            Trial t;
+            World w(seed, data);
+            w.genesis(start);
+            const PersonId a = pick(w, [&](const Outfit& o) {
+                return (o.kind == OutfitKind::Gang || o.kind == OutfitKind::Clan || o.kind == OutfitKind::Army || o.kind == OutfitKind::Cult) &&
+                       std::ranges::find(o.holds, std::string("Solstheim")) == o.holds.end();
+            });
+            if (a == kNoPerson) {
+                int gangs = 0, soldiers = 0, act = 0, untouch = 0, trk = 0;
+                for (const auto& o : w.outfits())
+                    if (o.kind == OutfitKind::Gang) {
+                        ++gangs;
+                        for (PersonId id : w.roster(o.id)) {
+                            const Person* p = w.person(id);
+                            if (p->tier != Tier::Soldier) continue;
+                            ++soldiers;
+                            act += p->active();
+                            untouch += w.untouchable(*p);
+                            trk += w.tracks(*p);
+                        }
+                    }
+                std::cout << std::format("know: no asker in seed {} ({} gangs, {} soldiers, {} active, {} untouchable, {} track)\n", seed, gangs, soldiers, act, untouch, trk);
+                return t;
+            }
+            setUp(w, a);
+            if (renown > 0 || dread > 0) w.player().places["Whiterun"] = Standing{ renown, dread * 0.5f, dread * 0.5f };
+            std::vector<std::string> notes;
+            w.onTravelNote = [&](const std::string& l) { notes.push_back(l); };
+            PlayerContext inn;
+            inn.hold = "Whiterun";
+            inn.outdoors = false;
+            inn.bound = "Eastmarch";
+            w.notePlayer(inn);
+            w.advanceTo(w.now() + 3);
+            EncounterRequest r{};
+            r.lead = a;
+            r.outfit = w.person(a)->outfit;
+            r.reason = "test asker";
+            const Journey* j = w.setOut(r, inn);
+            if (!j) {
+                std::cout << "know: the asker didn't set out in seed " << seed << (notes.empty() ? std::string{} : ": " + notes.back()) << '\n';
+                return t;
+            }
+            const std::uint32_t id = j->id;
+            for (int h = 0; h < 12; ++h) {
+                w.advanceTo(w.now() + 1);
+                w.notePlayer(inn);
+                w.pollArrival(inn);
+            }
+            t.ran = true;
+            PlayerContext sol;
+            sol.hold = "Solstheim";
+            sol.outdoors = false;
+            sol.bound = "Eastmarch";
+            std::string lair;
+            for (int h = 0; h < 30; ++h) {
+                w.advanceTo(w.now() + 1);
+                w.notePlayer(sol);
+                w.pollArrival(sol);
+                for (const auto& jj : w.journeys()) {
+                    if (jj.id != id) continue;
+                    t.investigated |= jj.mode == JourneyMode::Investigate;
+                    if (jj.mode == JourneyMode::Ambush) {
+                        t.ambush = true;
+                        lair = jj.toHold;
+                    }
+                }
+            }
+            for (const auto& l : notes) {
+                t.learned |= l.find("learned in") != std::string::npos || l.find(" told ") != std::string::npos;
+                t.hired |= l.find("hired a tracker") != std::string::npos;
+            }
+            if (t.ambush) {  // the player comes on to where the informant said: the ambush springs
+                PlayerContext there;
+                there.hold = lair;
+                there.outdoors = true;
+                for (int h = 0; h < 80 && !t.sprang; ++h) {
+                    w.advanceTo(w.now() + 1);
+                    w.notePlayer(there);
+                    if (auto arr = w.pollArrival(there); arr && arr->journey == id) t.sprang = arr->ambush;
+                }
+            }
+            return t;
+        };
+        int ran = 0, investigated = 0, learned = 0, ambushes = 0, sprang = 0, hired = 0;
+        for (std::uint64_t seed = 101; seed < 125; ++seed) {
+            const Trial t = trial(seed, 0, 0);
+            ran += t.ran;
+            investigated += t.investigated;
+            learned += t.learned;
+            ambushes += t.ambush;
+            sprang += t.sprang;
+            hired += t.hired;
+        }
+        std::cout << std::format("know: of {} hunters who lost the player: {} asked around, {} learned something, {} lay in wait ({} sprang), {} hired a tracker\n",
+                                 ran, investigated, learned, ambushes, sprang, hired);
+        check(ran >= 20, "know: the trials ran");
+        check(investigated == ran, "know: a hunter who finds the player gone asks around");
+        check(learned > 0 && learned < ran, "know: asking around sometimes works, not always");
+        check(ambushes > 0 && sprang == ambushes, "know: an informant sends some to lie in wait, and the ambush springs when the player comes");
+        int likedLearned = 0, fearedLearned = 0;
+        for (std::uint64_t seed = 201; seed < 225; ++seed) {
+            likedLearned += trial(seed, 100, 0).learned;
+            fearedLearned += trial(seed, 0, 100).learned;
+        }
+        std::cout << std::format("know: where he is liked {} of 24 learned anything; where he is feared, {}\n", likedLearned, fearedLearned);
+        check(fearedLearned > likedLearned, "know: folk who fear the player give him up; folk who like him cover for him");
+
+        // A tracker never asks: he follows the trail stop by stop.
+        {
+            World w(47, data);
+            w.genesis(start);
+            PersonId tr = kNoPerson;
+            for (const auto& o : w.outfits()) {
+                if (o.key != "forsworn" && o.key != "silverhand" && o.key != "companions") continue;
+                for (PersonId id : w.roster(o.id))
+                    if (w.person(id)->active() && !w.untouchable(*w.person(id))) tr = id;
+                if (tr != kNoPerson) break;
+            }
+            check(tr != kNoPerson && w.tracks(*w.person(tr)), "know: the Forsworn, the Silver Hand and the Companions read trails");
+            if (tr != kNoPerson) {
+                setUp(w, tr);
+                PlayerContext pc;
+                pc.hold = "Whiterun";
+                pc.outdoors = false;
+                w.notePlayer(pc);
+                w.advanceTo(w.now() + 3);
+                EncounterRequest r{};
+                r.lead = tr;
+                r.outfit = w.person(tr)->outfit;
+                r.reason = "test tracker";
+                const Journey* j = w.setOut(r, pc);
+                check(j && j->tracker && j->mode == JourneyMode::Track, "know: a tracker sets out tracking");
+                bool asked = false, found = false;
+                const char* route[]{ "Falkreath", "Haafingar", "Hjaalmarch" };
+                int leg = 0;
+                for (int h = 0; h < 24 * 8 && !found; ++h) {
+                    if (h % 6 == 0 && leg < 3) pc.hold = route[leg++];  // the player keeps moving, indoors
+                    pc.outdoors = leg >= 3 && h > 24 * 3;               // and at last shows himself
+                    w.advanceTo(w.now() + 1);
+                    w.notePlayer(pc);
+                    if (auto arr = w.pollArrival(pc); arr && arr->req.lead == tr) found = true;
+                    for (const auto& jj : w.journeys()) asked |= jj.req.lead == tr && jj.mode == JourneyMode::Investigate;
+                }
+                check(found && !asked, "know: the tracker ran the player down in Hjaalmarch without asking anyone");
+            }
+        }
     }
 
     // ---- 3d. the player's reputation: witnesses, deeds, kindness, his own page ---------

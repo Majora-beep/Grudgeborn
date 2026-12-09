@@ -842,7 +842,8 @@ Now he sets out from where he is and has to get there.
 
 - **An encounter is a journey.** When the tension fires (`pollEncounter`, an overdue loan's collectors, a follower's
   enemy, a hit squad, a debtor coming to warn or help), the sim does not place anyone. It calls `World::setOut`: the
-  lead and his crew set out together from where the world knows them to be, toward the hold the player is in.
+  lead and his crew set out together from where the world knows them to be, toward the place they **believe** the
+  player is (see "What they know" below). Nobody knows the player's position for free.
   - Where he starts: the lead's `lastSeenHold`. Without one he starts at his outfit's camp nearest the player, then
     his home hold, then his outfit's first hold. A crew with no named lead starts from the nearest camp of its outfit.
   - When he starts from a camp in the player's own hold, the camp's Location goes to the game, which brings him out of
@@ -862,9 +863,43 @@ Now he sets out from where he is and has to get there.
 - **The journey is saved** (world JSON `journeys`, `nextJourney`). It keeps who goes and why, the hold he set out
   from, the leg he is on (map points and hours), when he arrives, when he gives up, whether he rides, and how often he
   changed course. Old saves load with no journeys.
-- **Changing course.** While he is on the road, the sim checks the player's hold on every poll. When it changes, the
-  man works out where he is now (part of the way along his leg) and heads for the new hold from there. He does not
-  set out again, and his patience does not reset.
+- **What they know: the player's trail and the word that travels.** The sim keeps the player's trail
+  (`World::trail()`, saved as `trail`): one stop per hold he passes through, with when he came and left. If the game
+  knows where he is bound (the hold of his tracked quest's target), that goes on the stop too. A hunter knows a stop
+  only once word of it has reached him. Word travels at courier speed (`courierHours`) from the stop's hold to where
+  he is, faster or slower by who saw the player:
+  - His own outfit holds ground or a camp there (their men saw him): half the courier time.
+  - The player is notorious there (renown, infamy and fear add up to 30 or more): 0.7.
+  - A covert outfit's spy network (the Thalmor, the Thieves Guild, the Brotherhood...): 0.6.
+  - Otherwise it is gossip on the road: 1.5.
+  - In his own hold, 2 hours.
+  - At set-out he heads for the latest stop he has heard of. With no word of the player at all, nobody sets out.
+  - On the road, word that reaches him of a newer stop turns him toward it, from wherever he has got to. Turning does
+    not renew his patience.
+- **Investigating.** A hunter who reaches the place he heard of and does not find the player there asks around: the
+  innkeeper, the guards, the stable hand.
+  - A round takes 6 hours (4 for the sharp-witted or a covert outfit). Each round succeeds by chance: base 0.4, plus
+    wits, a covert outfit's network and a greedy man's coin. Where the player is feared or hated (infamy and fear),
+    folk give him up more readily; where he is liked (renown), they cover for him. The older the trail is, the less
+    it holds.
+  - When nobody talks and his outfit has the coin (400 gold or more), he may hire a tracker for 150: from then on the
+    party reads the trail from this place (see Tracking).
+  - Success tells him the stop after the player's last visit there, and he heads for it.
+  - An informant may also have heard where the player was bound (the stop's destination). Then the hunter goes to lie
+    in wait: at that hold, or at a hold on the way there (a seat near the line from where the player was to his
+    destination, the nearest to the hunter).
+  - Three failed rounds: he falls back on any newer word, else he goes home and stays away for a day.
+  - While he investigates, his `lastSeenHold` is that hold, so the innkeepers there tell the player that a
+    hard-faced man has been asking questions about him.
+- **Tracking.** Some men can read a trail: anyone whose trade is hunter, men of the Forsworn, the Silver Hand, the
+  Companions, the Skaal, the Dawnguard, the Alik'r and Hircine's cult, and every bounty hunter, collector and hit
+  squad.
+  - A tracker still starts from the latest word he has. From there he follows the trail stop by stop, at his travel
+    speed, without asking anyone. He catches up when the player lingers.
+  - The sea breaks a trail (Solstheim): there he investigates like anyone else.
+- **Lying in wait.** An ambusher waits in the hold he picked for up to 3 days. If the player comes there (outdoors),
+  the ambush springs (`Arrival::ambush`): the game puts him ahead of the player on his road, not behind. If the player
+  doesn't come, he starts asking around there.
 - **Patience.** He gives up when his patience runs out. Patience is 3 days, plus 2 days per step of hate, scaled by
   temper (cowards 0.6, hotheads and the proud 1.3, the loyal 1.2). It never runs out before he could have arrived and
   waited. When he gives up, the journey ends and he stays away for a day.
@@ -873,7 +908,7 @@ Now he sets out from where he is and has to get there.
     arrival per poll.
   - If the player is indoors (an inn, a dungeon) or in a scene, he waits in that hold for up to 36 hours, as if
     taking a room at the inn. He comes as soon as the player steps out.
-  - If the player leaves while he waits, he follows.
+  - If the player leaves while he waits, he does not know where the player went: he investigates or tracks again.
   - When he arrives, his `lastSeenHold` becomes the player's hold.
 - **No piling up.** At most three journeys are on the road at once. No one is on two journeys. While three are
   underway, the tension stays at its peak until one ends.
@@ -918,16 +953,22 @@ Now he sets out from where he is and has to get there.
      and he is put in the saddle (`PutActorOnMountQuick`). Once loaded, if he is out of the saddle and not fighting,
      he mounts again by activating the horse (three tries). Whether he dismounts to fight or fights from the saddle
      is left to Skyrim's own combat AI.
-  4. **Keeping him moving.** Skyrim moves unloaded actors on their packages only roughly. If an unloaded man gains
+  4. **An ambush** (`Approach::ambush`) starts ahead of the player instead. His heading is toward his tracked quest's
+     target when it is in this worldspace, else the way he has been moving (his recent trail), else the way he faces.
+     The anchor is a map marker along that heading, still unloaded (never a trail point: those are behind him). The
+     man comes down the road toward him.
+  - Where the player is bound (`PlayerState::bound`) is read every 10 s from the compass targets of his tracked
+    quests (`PlayerCharacter::questTargets`, alias -> reference -> hold): the first target in another hold.
+  5. **Keeping him moving.** Skyrim moves unloaded actors on their packages only roughly. If an unloaded man gains
      less than 1000 units in 30 s, the plugin hops him forward to another anchor: closer, still unloaded, never
      loaded, never in view. Once he is loaded he is only ever walking.
-  5. **Arrival** is within 50 m of the player while loaded, or in combat:
+  6. **Arrival** is within 50 m of the player while loaded, or in combat:
      - The package is dropped and his own AI resumes.
      - A hostile man starts combat with the player (or with the follower he came for). A follower who wants him dead
        goes for him.
      - His patron's blessing is cast and his patron's rescue is armed.
      - An ally joins the player's side.
-  6. **Giving up in game.** If he has not arrived after 8 minutes of real time with the player outdoors (6 for
+  7. **Giving up in game.** If he has not arrived after 8 minutes of real time with the player outdoors (6 for
      riders) and he is unloaded, he and his horse are removed: he lost the trail. While the player is indoors the
      clock stops. Trackers live only for the session. After a reload, a man still on his way is an ordinary NPC
      wherever he got to.
@@ -946,6 +987,8 @@ Camp guards and caravans keep the camps branch's placement. Neither of those com
 - Mounted combat.
 - Coming through a city gate door.
 - Editor IDs aren't needed: forms are looked up by verified form ID.
+- Where the player is bound: the plugin reads the targets of the player's displayed quest objectives (quest aliases to
+  references to holds). How reliably those resolve, unloaded aliases and radiant quests included, is untested.
 
 ## Next
 

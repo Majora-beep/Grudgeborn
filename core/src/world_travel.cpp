@@ -223,19 +223,19 @@ int World::hunting() const {
     return static_cast<int>(std::ranges::count_if(journeys_, [](const Journey& j) { return !j.ally; }));
 }
 
-const Journey* World::setOut(const EncounterRequest& req, const PlayerContext& ctx) { return depart(req, ctx, false); }
+const Journey* World::setOut(const EncounterRequest& req, const PlayerContext& ctx) { return depart(req, ctx, false, {}); }
 
-const Journey* World::setOutAlly(PersonId debtor, const PlayerContext& ctx) {
+const Journey* World::setOutAlly(PersonId debtor, const PlayerContext& ctx, const std::string& toward) {
     const Person* p = person(debtor);
     if (!p || !p->active()) return nullptr;
     EncounterRequest r{};
     r.lead = debtor;
     r.outfit = p->outfit;
     r.reason = std::format("{} comes to your side", p->displayName());
-    return depart(r, ctx, true);
+    return depart(r, ctx, true, toward);
 }
 
-const Journey* World::depart(const EncounterRequest& req, const PlayerContext& ctx, bool ally) {
+const Journey* World::depart(const EncounterRequest& req, const PlayerContext& ctx, bool ally, const std::string& toward) {
     Journey j;
     j.req = req;
     j.ally = ally;
@@ -243,6 +243,32 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
     if (!usable(j.req.lead)) j.req.lead = kNoPerson;
     std::erase_if(j.req.crew, [&](PersonId id) { return !usable(id) || id == j.req.lead; });
     if (j.req.lead == kNoPerson && j.req.crew.empty()) return nullptr;
+
+    const Person* lead = person(j.req.lead);
+    const PersonId first = lead ? lead->id : j.req.crew.front();
+    const Person* who = person(first);
+    const OutfitId of = who->outfit != kNoOutfit ? who->outfit : j.req.outfit;
+    j.tracker = j.req.kind == EncounterKind::BountyHunters || j.req.kind == EncounterKind::HitSquad || (lead && tracks(*lead)) ||
+                std::ranges::any_of(j.req.crew, [&](PersonId id) { return tracks(*person(id)); });
+    // Where does he think the player is? Only a meeting kept and a debtor told where to come know for sure.
+    std::string toHold;
+    if (j.req.here) {
+        toHold = !ctx.hold.empty() ? ctx.hold : who->lastSeenHold;
+        j.mode = JourneyMode::Known;
+    } else if (ally) {
+        toHold = !toward.empty() ? toward : ctx.hold;
+        j.mode = JourneyMode::Known;
+    } else {
+        const std::string at = lead ? startHold(*lead, {}) : outfitStart(j.req.outfit, {});
+        j.clue = wordOf(of, at);
+        if (!j.clue) {
+            if (onTravelNote) onTravelNote(std::format("{} wants you, but no word of where you are has reached {} yet", who->displayName(), at.empty() ? "him" : at));
+            return nullptr;
+        }
+        toHold = trailStop(j.clue)->hold;
+        j.mode = j.tracker ? JourneyMode::Track : JourneyMode::Chase;
+    }
+    if (toHold.empty()) return nullptr;
     // No one is on two journeys: he leaves the old one (a meeting kept beats an ambush on the way).
     auto leave = [&](PersonId id) {
         for (auto& o : journeys_) {
@@ -254,14 +280,11 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
     for (PersonId id : j.req.crew) leave(id);
     std::erase_if(journeys_, [](const Journey& o) { return o.req.lead == kNoPerson && o.req.crew.empty(); });
 
-    const Person* lead = person(j.req.lead);
-    const PersonId first = lead ? lead->id : j.req.crew.front();
-    const std::string toHold = !ctx.hold.empty() ? ctx.hold : person(first)->lastSeenHold;
     std::string location;
     std::string from = j.req.here ? toHold : lead ? startHold(*lead, toHold, &location) : outfitStart(j.req.outfit, toHold, &location);
     if (from.empty()) from = toHold;
     j.fromHold = from;
-    j.fromLocation = from == toHold ? location : std::string{};  // only a camp in the player's hold is any use to the game
+    j.fromLocation = from == toHold ? location : std::string{};  // only a camp in the hold he is going to is any use to the game
     bool all = true;
     if (j.req.lead) all &= !horseOf(j.req.lead, j.req.kind).empty();
     for (PersonId id : j.req.crew) all &= !horseOf(id, j.req.kind).empty();
@@ -283,21 +306,190 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
     }
     // Patience: hate and temper; never before he could have got there and waited.
     float patience = T::kAllyPatienceHours;
-    if (!ally) {
-        const Person* who = person(first);
-        patience = (T::kPatienceBaseHours + T::kPatiencePerHate * static_cast<float>(who->hate)) * T::patienceScale(who->temper);
-    }
+    if (!ally) patience = (T::kPatienceBaseHours + T::kPatiencePerHate * static_cast<float>(who->hate)) * T::patienceScale(who->temper);
     j.givesUp = std::max(now_ + ceilHours(patience), j.arrives + ceilHours(T::kWaitHours));
     journeys_.push_back(std::move(j));
     const Journey& out = journeys_.back();
     if (onTravelNote) {
-        const Person* who = person(first);
-        onTravelNote(std::format("{}{} set{} out from {} for {}{}: there {}", who ? who->displayName() : std::string("someone"),
+        onTravelNote(std::format("{}{} set{} out from {} for {}{} ({}): there {}", who->displayName(),
                                  out.req.crew.empty() ? std::string{} : std::format(" and {} men", out.req.crew.size()), out.req.crew.empty() ? "s" : "",
                                  out.fromHold.empty() ? std::string("somewhere") : out.fromHold, out.toHold, out.mounted ? " on horseback" : "",
-                                 formatDate(out.arrives)));
+                                 out.mode == JourneyMode::Known ? "knows where" : out.tracker ? "a tracker, on word of you" : "on word of you", formatDate(out.arrives)));
     }
     return &out;
+}
+
+// ---- what they know --------------------------------------------------------------------------------------------------
+
+const char* toString(JourneyMode m) {
+    static constexpr const char* n[]{ "chase", "track", "investigate", "ambush", "known" };
+    return n[static_cast<int>(m)];
+}
+
+void World::notePlayer(const PlayerContext& ctx) {
+    if (ctx.hold.empty()) return;
+    if (trail_.empty() || trail_.back().hold != ctx.hold) {
+        if (!trail_.empty()) trail_.back().left = now_;
+        trail_.push_back({ nextStopId_++, ctx.hold, now_, 0, {} });
+        if (static_cast<int>(trail_.size()) > T::kMaxTrail) trail_.erase(trail_.begin());
+    }
+    if (!ctx.bound.empty() && ctx.bound != ctx.hold) trail_.back().bound = ctx.bound;
+}
+
+const TrailStop* World::trailStop(std::uint32_t id) const {
+    for (const auto& s : trail_)
+        if (s.id == id) return &s;
+    return nullptr;
+}
+
+float World::notoriety(const std::string& hold) const {
+    float n = 0;
+    auto add = [&](const std::string& place) {
+        if (auto it = player_.places.find(place); it != player_.places.end()) n += it->second.renown + it->second.infamy + it->second.fear;
+    };
+    add(hold);
+    if (auto t = data_.holdTowns.find(hold); t != data_.holdTowns.end())
+        for (const auto& town : t->second) add(town);
+    return n;
+}
+
+float World::wordHours(OutfitId of, const std::string& stopHold, const std::string& listener) const {
+    if (stopHold == listener) return T::kWordSameHoldHours;
+    float factor = T::kWordGossip;
+    if (const Outfit* o = outfit(of)) {
+        bool ground = std::ranges::find(o->holds, stopHold) != o->holds.end();
+        for (const auto& c : camps_) ground |= c.holder == of && c.hold == stopHold;
+        if (ground) factor = std::min(factor, T::kWordOwnGround);
+        if (o->kind == OutfitKind::Covert) factor = std::min(factor, T::kWordCovert);
+    }
+    if (notoriety(stopHold) >= T::kNotorious) factor = std::min(factor, T::kWordNotorious);
+    return static_cast<float>(courierHours(stopHold, listener)) * factor;
+}
+
+std::uint32_t World::wordOf(OutfitId of, const std::string& listener) const {
+    for (auto it = trail_.rbegin(); it != trail_.rend(); ++it)
+        if (now_ >= it->arrived + ceilHours(wordHours(of, it->hold, listener))) return it->id;
+    return 0;
+}
+
+bool World::tracks(const Person& p) const {
+    if (p.trade == "hunter") return true;
+    const Outfit* o = outfit(p.outfit);
+    static constexpr std::string_view trackers[]{ "forsworn", "silverhand", "companions", "skaal", "dawnguard", "alikr", "hircine" };
+    return o && std::ranges::find(trackers, std::string_view(o->key)) != std::end(trackers);
+}
+
+// A hold to lie in wait at: one on the way from where the player was to where he is bound (nearest the hunter), else
+// the destination itself.
+std::string World::waylay(const std::string& fromHold, const std::string& bound, const std::string& hunterHold) const {
+    const auto a = seat(fromHold), b = seat(bound), h = seat(hunterHold);
+    if (!a || !b) return bound;
+    std::string best = bound;
+    float bestD = h ? std::hypot(b->first - h->first, b->second - h->second) : 0.0f;
+    for (const auto& [hold, xy] : data_.holdMap) {
+        if (hold == fromHold || hold == bound) continue;
+        const float vx = b->first - a->first, vy = b->second - a->second, len2 = vx * vx + vy * vy;
+        const float t = len2 > 0 ? std::clamp(((xy.first - a->first) * vx + (xy.second - a->second) * vy) / len2, 0.0f, 1.0f) : 0.0f;
+        if (t <= 0.05f || t >= 0.95f) continue;  // on the way, not behind him or past the end
+        const float off = std::hypot(a->first + vx * t - xy.first, a->second + vy * t - xy.second);
+        if (off > T::kWaylayNear) continue;
+        const float d = h ? std::hypot(xy.first - h->first, xy.second - h->second) : off;
+        if (d < bestD) {
+            bestD = d;
+            best = hold;
+        }
+    }
+    return best;
+}
+
+// From wherever he has got to, he heads for another hold (the set-out isn't done again, patience isn't renewed).
+void World::turnToward(Journey& j, const std::string& hold) {
+    const bool posKnown = j.mapped || (now_ >= j.legEnd && seat(j.toHold).has_value());
+    auto [x, y] = j.mapped ? whereNow(j) : std::pair{ j.x1, j.y1 };
+    const std::string here = now_ >= j.legEnd ? j.toHold : posKnown ? nearestHold(x, y) : j.fromHold;
+    if (!posKnown) {
+        if (auto s = seat(j.fromHold)) std::tie(x, y) = *s;
+    }
+    plotLeg(j, x, y, posKnown || seat(j.fromHold).has_value(), here, hold, std::max(now_, j.legStart), partyLimps(j));
+    j.waitingSince = 0;
+    ++j.retargets;
+}
+
+// One round of asking after the player where he was: the innkeeper, the guards, the stable hand.
+void World::investigate(Journey& j, std::vector<std::string>& notes) {
+    const Person* who = person(j.req.lead != kNoPerson ? j.req.lead : j.req.crew.front());
+    const Outfit* o = outfit(who->outfit != kNoOutfit ? who->outfit : j.req.outfit);
+    const bool covert = o && o->kind == OutfitKind::Covert;
+    const float roundHours = covert || who->traits.wits > 0.3f ? T::kInvestigateSharpHours : T::kInvestigateHours;
+    const TrailStop* last = nullptr;  // the player's latest visit here
+    for (const auto& s : trail_)
+        if (s.hold == j.toHold) last = &s;
+    if (!last) {
+        j.givesUp = now_;
+        return;
+    }
+    // Where the player is feared or hated, folk give him up; where he is liked, they cover for him.
+    float feared = 0, liked = 0;
+    auto standing = [&](const std::string& place) {
+        if (auto it = player_.places.find(place); it != player_.places.end()) {
+            feared += it->second.infamy + it->second.fear;
+            liked += it->second.renown;
+        }
+    };
+    standing(j.toHold);
+    if (auto t = data_.holdTowns.find(j.toHold); t != data_.holdTowns.end())
+        for (const auto& town : t->second) standing(town);
+    float c = T::kInvestigateBase + who->traits.wits * T::kInvestigateWits + (covert ? T::kInvestigateCovert : 0.0f) +
+              (who->temper == Temper::Greedy ? T::kInvestigateGreedy : 0.0f) + std::min(1.0f, feared / 100.0f) * T::kInvestigateFeared -
+              std::min(1.0f, liked / 100.0f) * T::kInvestigateLiked;
+    const float ageDays = last->left ? static_cast<float>(now_ - last->left) / 24.0f : 0.0f;
+    c = std::clamp(c - ageDays * T::kInvestigateAgePerDay, 0.05f, 0.9f);
+    const TrailStop* next = nullptr;
+    for (const auto& s : trail_)
+        if (s.id > last->id) {
+            next = &s;
+            break;
+        }
+    if (!next) {  // he is still about here (indoors, or the game can't say where): keep at it
+        j.busyUntil = now_ + ceilHours(roundHours);
+        return;
+    }
+    if (!rng_.chance(c)) {
+        // Nobody talks: an outfit with coin hires someone who can read the trail from here.
+        Outfit* purse = outfit(who->outfit != kNoOutfit ? who->outfit : j.req.outfit);
+        if (!j.tracker && purse && purse->money >= T::kTrackerMinPurse && rng_.chance(T::kHireTrackerChance)) {
+            purse->money -= T::kTrackerFee;
+            j.tracker = true;
+            j.mode = JourneyMode::Track;
+            j.clue = last->id;
+            j.rounds = 0;
+            notes.push_back(std::format("nobody in {} would talk, so {} hired a tracker", j.toHold, who->displayName()));
+            return;
+        }
+        if (++j.rounds >= T::kInvestigateRounds) {
+            notes.push_back(std::format("{} found nothing in {} and went home", who->displayName(), j.toHold));
+            j.givesUp = now_;
+        } else {
+            j.busyUntil = now_ + ceilHours(roundHours);
+        }
+        return;
+    }
+    j.rounds = 0;
+    j.clue = next->id;
+    const std::string asked = j.toHold;
+    if (!last->bound.empty() && last->bound != asked && rng_.chance(T::kInformantChance + (covert ? T::kInformantCovert : 0.0f))) {
+        const std::string at = waylay(next->hold, last->bound, asked);
+        j.mode = JourneyMode::Ambush;
+        turnToward(j, at);
+        j.busyUntil = j.arrives + ceilHours(T::kAmbushWaitHours);
+        j.givesUp = std::max(j.givesUp, j.busyUntil + 1);
+        notes.push_back(std::format("someone in {} told {} you were bound for {}: {} lies in wait in {}", asked, who->displayName(), last->bound,
+                                    who->female ? "she" : "he", at));
+        return;
+    }
+    j.mode = j.tracker ? JourneyMode::Track : JourneyMode::Chase;
+    turnToward(j, next->hold);
+    notes.push_back(std::format("{} learned in {} that you went on to {}", who->displayName(), asked, next->hold));
 }
 
 // ---- on the road ----------------------------------------------------------------------------------------------------
@@ -315,71 +507,144 @@ std::optional<Arrival> World::pollArrival(const PlayerContext& ctx) {
         const Person* p = person(j.req.lead != kNoPerson ? j.req.lead : j.req.crew.front());
         return p ? p->displayName() : std::string("someone");
     };
+    auto outfitOfJ = [&](const Journey& j) {
+        const Person* p = person(j.req.lead != kNoPerson ? j.req.lead : j.req.crew.front());
+        return p && p->outfit != kNoOutfit ? p->outfit : j.req.outfit;
+    };
+    auto currentHold = [&](const Journey& j) {
+        if (!j.mapped) return now_ >= j.legEnd ? j.toHold : j.fromHold;
+        const auto [x, y] = whereNow(j);
+        return now_ >= j.legEnd ? j.toHold : nearestHold(x, y);
+    };
+    auto island = [&](const std::string& h) { return std::ranges::find(data_.islandHolds, h) != data_.islandHolds.end(); };
+    // Where the player is: the game's word, else the last stop of his trail (indoors, the game may not say).
+    const std::string playerHold = !ctx.hold.empty() ? ctx.hold : trail_.empty() ? std::string{} : trail_.back().hold;
+    std::vector<std::string> notes;
     std::optional<Arrival> out;
     for (auto it = journeys_.begin(); it != journeys_.end();) {
         Journey& j = *it;
         if (now_ >= j.givesUp) {
             if (Person* p = person(j.req.lead); p && !j.ally) p->restUntil = std::max(p->restUntil, now_ + ceilHours(T::kGiveUpRestHours));
-            if (onTravelNote) onTravelNote(std::format("{} gave up looking for you{}", nameOf(j), j.waitingSince ? std::format(" in {}", j.toHold) : std::string{}));
+            notes.push_back(std::format("{} gave up looking for you{}", nameOf(j), now_ >= j.arrives ? std::format(" in {}", j.toHold) : std::string{}));
             it = journeys_.erase(it);
             continue;
         }
-        const bool known = !ctx.hold.empty();
-        if (known && ctx.hold != j.toHold) {
-            // The player moved on: from wherever he has got to, he heads for the new hold.
-            const bool posKnown = j.mapped || (now_ >= j.legEnd && seat(j.toHold).has_value());
-            auto [x, y] = j.mapped ? whereNow(j) : std::pair{ j.x1, j.y1 };
-            std::string here = now_ >= j.legEnd ? j.toHold : posKnown ? nearestHold(x, y) : j.fromHold;
-            if (!posKnown) {
-                if (auto s = seat(j.fromHold)) std::tie(x, y) = *s;
+        // Word that reaches him on the road (or while he asks around) of a newer stop turns him toward it.
+        if (!j.ally && j.mode != JourneyMode::Known && j.mode != JourneyMode::Ambush) {
+            if (const std::uint32_t id = wordOf(outfitOfJ(j), currentHold(j)); id > j.clue) {
+                j.clue = id;
+                const std::string& hold = trailStop(id)->hold;
+                if (hold != j.toHold) {
+                    turnToward(j, hold);
+                    notes.push_back(std::format("word reached {} that you were seen in {}: there {}", nameOf(j), hold, formatDate(j.arrives)));
+                }
+                j.mode = j.tracker ? JourneyMode::Track : JourneyMode::Chase;
+                j.rounds = 0;
             }
-            plotLeg(j, x, y, posKnown || seat(j.fromHold).has_value(), here, ctx.hold, std::max(now_, j.legStart), partyLimps(j));
-            j.waitingSince = 0;
-            ++j.retargets;
-            if (onTravelNote) onTravelNote(std::format("{} heard you went to {} and follows: there {}", nameOf(j), j.toHold, formatDate(j.arrives)));
-            ++it;
-            continue;
         }
         if (now_ < j.arrives) {
             ++it;
             continue;
         }
-        if (!out && known && ctx.outdoors && !ctx.inQuestScene) {
-            Arrival a;
-            a.req = j.req;
-            a.journey = j.id;
-            a.ally = j.ally;
-            a.mounted = j.mounted;
-            a.fromHold = j.fromHold;
-            a.fromLocation = j.fromLocation;
-            a.hoursOnRoad = hoursLeft(j.setOut, now_);
-            const float dx = j.x0 - j.x1, dyNorth = -(j.y0 - j.y1);  // map y runs south
-            if (j.mapped && std::hypot(dx, dyNorth) > 0.5f) {
-                a.bearing = std::atan2(dx, dyNorth);
-                a.bearingKnown = true;
+        if (!playerHold.empty() && j.toHold == playerHold) {
+            // He is in the player's hold: he finds him as soon as the player is outdoors.
+            if (!out && !ctx.hold.empty() && ctx.outdoors && !ctx.inQuestScene) {
+                Arrival a;
+                a.req = j.req;
+                a.journey = j.id;
+                a.ally = j.ally;
+                a.mounted = j.mounted;
+                a.ambush = j.mode == JourneyMode::Ambush;
+                a.fromHold = j.fromHold;
+                a.fromLocation = j.fromLocation;
+                a.hoursOnRoad = hoursLeft(j.setOut, now_);
+                const float dx = j.x0 - j.x1, dyNorth = -(j.y0 - j.y1);  // map y runs south
+                if (j.mapped && std::hypot(dx, dyNorth) > 0.5f) {
+                    a.bearing = std::atan2(dx, dyNorth);
+                    a.bearingKnown = true;
+                }
+                for (PersonId id : j.req.crew)
+                    if (Person* p = person(id)) p->lastSeenHold = j.toHold;
+                if (Person* p = person(j.req.lead)) p->lastSeenHold = j.toHold;
+                notes.push_back(std::format("{} {} {} after {:.0f} hours", nameOf(j), a.ambush ? "sprang an ambush in" : "found you in", j.toHold, a.hoursOnRoad));
+                out = std::move(a);
+                it = journeys_.erase(it);
+                continue;
             }
-            for (PersonId id : j.req.crew)
-                if (Person* p = person(id)) p->lastSeenHold = j.toHold;
-            if (Person* p = person(j.req.lead)) p->lastSeenHold = j.toHold;
-            if (onTravelNote) onTravelNote(std::format("{} reached {} after {:.0f} hours on the road", nameOf(j), j.toHold, a.hoursOnRoad));
-            out = std::move(a);
-            it = journeys_.erase(it);
+            if (!j.waitingSince) {
+                j.waitingSince = now_;
+                j.givesUp = std::min(j.givesUp, std::max(now_ + ceilHours(T::kWaitHours), j.mode == JourneyMode::Ambush ? j.busyUntil : 0));
+                notes.push_back(std::format("{} is in {} and waits for you to show yourself", nameOf(j), j.toHold));
+            }
+            ++it;
             continue;
         }
-        if (!j.waitingSince) {
-            // In the player's hold, but he is indoors (an inn, a cave) or busy: wait for him to step out.
-            j.waitingSince = now_;
-            j.givesUp = std::min(j.givesUp, now_ + ceilHours(T::kWaitHours));
-            if (onTravelNote) onTravelNote(std::format("{} is in {} and waits for you to show yourself", nameOf(j), j.toHold));
+        j.waitingSince = 0;
+        if (j.ally || j.mode == JourneyMode::Known) {  // came where he was told; the player isn't here: he waits a while
+            if (!j.busyUntil) {
+                j.busyUntil = now_;
+                j.givesUp = std::min(j.givesUp, now_ + ceilHours(T::kWaitHours));
+            }
+            ++it;
+            continue;
+        }
+        // Not where he thought: he is here asking (the innkeepers notice) or lying in wait.
+        for (PersonId id : j.req.crew)
+            if (Person* p = person(id)) p->lastSeenHold = j.toHold;
+        if (Person* p = person(j.req.lead)) p->lastSeenHold = j.toHold;
+        const float roundHours = T::kInvestigateHours;
+        switch (j.mode) {
+        case JourneyMode::Ambush:
+            if (now_ >= j.busyUntil) {
+                notes.push_back(std::format("{} waited for you in {} in vain and asks around", nameOf(j), j.toHold));
+                j.mode = JourneyMode::Investigate;
+                j.busyUntil = now_ + ceilHours(roundHours);
+            }
+            break;
+        case JourneyMode::Track: {
+            const TrailStop* next = nullptr;
+            for (const auto& s : trail_)
+                if (s.id > j.clue) {
+                    next = &s;
+                    break;
+                }
+            if (next && island(next->hold) == island(j.toHold)) {
+                j.clue = next->id;
+                turnToward(j, next->hold);
+                notes.push_back(std::format("{} picked up your trail in {} toward {}", nameOf(j), j.fromHold, next->hold));
+                break;
+            }
+            j.mode = JourneyMode::Investigate;  // the trail breaks (the sea): ask like anyone else
+            j.busyUntil = now_ + ceilHours(roundHours);
+            break;
+        }
+        case JourneyMode::Chase:
+            j.mode = JourneyMode::Investigate;
+            j.rounds = 0;
+            j.busyUntil = now_ + ceilHours(roundHours);
+            notes.push_back(std::format("{} reached {} and asks after you", nameOf(j), j.toHold));
+            break;
+        case JourneyMode::Investigate:
+            if (now_ >= j.busyUntil) investigate(j, notes);
+            break;
+        case JourneyMode::Known: break;
         }
         ++it;
     }
+    if (onTravelNote)
+        for (const auto& n : notes) onTravelNote(n);
     return out;
 }
 
 // ---- saving ----------------------------------------------------------------------------------------------------------
 
 void World::journeysToJson(json& root) const {
+    if (!trail_.empty()) {
+        json tr = json::array();
+        for (const auto& t : trail_) tr.push_back({ t.id, t.hold, t.arrived, t.left, t.bound });
+        root["trail"] = tr;
+        root["nextStop"] = nextStopId_;
+    }
     if (journeys_.empty() && nextJourneyId_ == 1) return;  // older saves simply lack the keys
     json js = json::array();
     for (const auto& j : journeys_) {
@@ -389,13 +654,17 @@ void World::journeysToJson(json& root) const {
                        { "ally", j.ally }, { "from", j.fromHold }, { "loc", j.fromLocation }, { "to", j.toHold },
                        { "leg", { j.x0, j.y0, j.x1, j.y1 } }, { "mapped", j.mapped }, { "setOut", j.setOut }, { "legStart", j.legStart },
                        { "legEnd", j.legEnd }, { "arrives", j.arrives }, { "givesUp", j.givesUp }, { "waiting", j.waitingSince },
-                       { "mounted", j.mounted }, { "retargets", j.retargets } });
+                       { "mounted", j.mounted }, { "retargets", j.retargets }, { "mode", static_cast<int>(j.mode) }, { "tracker", j.tracker },
+                       { "clue", j.clue }, { "busy", j.busyUntil }, { "rounds", j.rounds } });
     }
     root["journeys"] = js;
     root["nextJourney"] = nextJourneyId_;
 }
 
 void World::journeysFromJson(const json& root) {
+    for (const auto& t : root.value("trail", json::array()))
+        trail_.push_back({ t[0].get<std::uint32_t>(), t[1].get<std::string>(), t[2].get<std::int64_t>(), t[3].get<std::int64_t>(), t[4].get<std::string>() });
+    nextStopId_ = root.value("nextStop", std::uint32_t{ 1 });
     nextJourneyId_ = root.value("nextJourney", std::uint32_t{ 1 });
     for (const auto& jj : root.value("journeys", json::array())) {
         Journey j;
@@ -427,6 +696,11 @@ void World::journeysFromJson(const json& root) {
         j.waitingSince = jj.value("waiting", std::int64_t{ 0 });
         j.mounted = jj.value("mounted", false);
         j.retargets = jj.value("retargets", 0);
+        j.mode = static_cast<JourneyMode>(jj.value("mode", 0));
+        j.tracker = jj.value("tracker", false);
+        j.clue = jj.value("clue", std::uint32_t{ 0 });
+        j.busyUntil = jj.value("busy", std::int64_t{ 0 });
+        j.rounds = jj.value("rounds", 0);
         nextJourneyId_ = std::max(nextJourneyId_, j.id + 1);
         journeys_.push_back(std::move(j));
     }

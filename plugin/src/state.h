@@ -44,6 +44,7 @@ namespace travel {
 void Approach(const gb::SpawnRequest& req, const gb::Approach& how);
 void Tick();   // ticker, twice a second
 void Reset();  // a save loaded, reverted, or a new game
+std::string BoundHold();  // the hold of the player's tracked quest target ("" = none or unknown)
 }
 
 // events.cpp: Skyrim events -> queued GameEvents.
