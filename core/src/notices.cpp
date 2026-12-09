@@ -4,10 +4,12 @@
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/world.h"
+#include "rules.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace gb {
@@ -324,5 +326,31 @@ std::string noticesJson(const NoticeQueue& q, const NoticeCatalogue& c, const Se
 }
 
 }  // namespace ui
+
+std::optional<NoticeMsg> crushingDefeat(const Person& p, const std::string& name, bool wasNemesis, const MercyReport& r, MercyOutcome out) {
+    if (!wasNemesis || rules::closeness(r) >= rules::kAbandonCloseness) return std::nullopt;
+    const char* He = p.female ? "She" : "He";
+    const char* he = p.female ? "she" : "he";
+    const char* him = p.female ? "her" : "him";
+    const char* his = p.female ? "her" : "his";
+    const int secs = std::max(1, static_cast<int>(std::lround(r.fightSeconds)));
+    const int health = std::clamp(static_cast<int>(std::lround(r.playerHealth * 100)), 0, 100);
+    std::string text = std::format("You crushed your nemesis {}: it was over in {} second{}, and you kept {}% of your health.", name, secs, secs == 1 ? "" : "s", health);
+    switch (out) {
+    case MercyOutcome::Killed: text += std::format(" You finished {} where {} lay.", him, he); break;
+    case MercyOutcome::Broken: text += std::format(" {} has given up the sword.", He); break;
+    case MercyOutcome::GaveUp: text += std::format(" {} will not come after you again.", He); break;
+    case MercyOutcome::Devoted: text += std::format(" {} is in awe of you.", He); break;
+    case MercyOutcome::Schemer: text += std::format(" {} will not face you again, but {} may pay others to.", He, he); break;
+    case MercyOutcome::LifeDebt:
+    case MercyOutcome::ResentedDebt: text += std::format(" {} owes you {} life.", He, his); break;
+    case MercyOutcome::Softened:
+    case MercyOutcome::Forgiven: text += std::format(" {} has let the grudge go.", He); break;
+    case MercyOutcome::Humiliated:
+    case MercyOutcome::Enraged: text += std::format(" {} will hate you all the more for it.", He); break;
+    default: break;
+    }
+    return NoticeMsg{ .key = "nemesis.crushed", .text = std::move(text), .person = p.id };
+}
 
 }  // namespace gb

@@ -1341,7 +1341,9 @@ The world's daily life and the player's own kills stay in the Chronicle.
 | player-story | `story.added` (merged) |
 | letters, news, favours | `letter`, `rumour`, `debt.called`, `job.offered` |
 
-Already wired: `nemesis.near`, `nemesis.drinking`, `funeral`, the chronicle keys above, `camp.turned`, `camp.alert`,
+Already wired: `nemesis.near`, `nemesis.crushed` (a nemesis beaten in a fight `rules::closeness` calls utterly
+one-sided, under 0.25: most of the player's health kept and over quickly; a banner, whether he is finished or spared,
+with what became of him), `nemesis.drinking`, `funeral`, the chronicle keys above, `camp.turned`, `camp.alert`,
 `caravan`, `favor`, `betrayal`, `mercy`, `blessing`, `learned`, `xray`, `job.done` (the reward), `system`.
 
 *History.* The menu's Notices section lists the last 60 (newest first, with the game date), marks those that never

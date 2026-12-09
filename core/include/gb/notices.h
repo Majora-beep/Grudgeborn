@@ -20,6 +20,7 @@ namespace gb {
 
 class World;
 struct ChronicleEntry;
+struct Person;
 
 struct NoticeCategory {
     std::string key = "general", group = "Word", label, icon = "mark", accent = "#cdbf9e";
@@ -104,6 +105,11 @@ private:
 // his own grudges, nemeses, titles, jobs and defeats; deaths of people he knows; wars, alliances and new leaders of
 // outfits tied to him (heat 10+ or owing him); wipe-outs, last stands and omens always.
 std::optional<NoticeMsg> noticeFor(const World& w, const ChronicleEntry& e);
+
+// The player beat a nemesis in a one-sided fight (the closeness rules::kAbandonCloseness calls utterly one-sided:
+// most of his health kept, over quickly): "nemesis.crushed", a banner. `name` as he was called before the fight
+// (a new epithet may follow it); nullopt for anything closer, or a man who was not a nemesis.
+std::optional<NoticeMsg> crushingDefeat(const Person& p, const std::string& name, bool wasNemesis, const MercyReport& r, MercyOutcome out);
 
 std::string_view toString(ui::NoticeShow s);
 

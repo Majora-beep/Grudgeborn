@@ -154,7 +154,9 @@ public:
         case GameEvent::Kind::Rescue: break;
         case GameEvent::Kind::MercyResolved: {
             const std::string oldName = p->displayName();
+            const bool wasNemesis = p->nemesis;
             const MercyOutcome out = world_->resolveMercy(p->id, ev.mercy);
+            if (auto m = crushingDefeat(*p, oldName, wasNemesis, ev.mercy, out)) api_.notice(*m);  // a one-sided beating (notices.cpp)
             if (p->alive && p->displayName() != oldName) api_.setDisplayName(p->gameRef, p->displayName());  // a new epithet: "One-Eye"
             api_.log(std::format("mercy: {} -> {}", p->displayName(), toString(out)));
             break;

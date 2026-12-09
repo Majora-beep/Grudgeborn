@@ -4230,6 +4230,25 @@ int main(int argc, char** argv) {
             check(noticeFor(nw, e) && noticeFor(nw, e)->key == "war", "a war that touches the player is");
             e.kind = EventKind::WipedOut;
             check(noticeFor(nw, e)->key == "faction.wiped", "a wipe-out is always news");
+
+            // A crushing defeat: a nemesis beaten in an utterly one-sided fight.
+            const Person& foe = *nw.person(friendId);
+            MercyReport stomp;
+            stomp.playerHealth = 0.95f, stomp.fightSeconds = 10;
+            const auto cd = crushingDefeat(foe, "Grimvar", true, stomp, MercyOutcome::Killed);
+            check(cd && cd->key == "nemesis.crushed" && cd->person == friendId && cat.find(cd->key).level == Notice::Major && cat.find(cd->key).urgent,
+                  "beating a nemesis in a one-sided fight is a crushing defeat (a banner, shown even mid-fight)");
+            check(cd && cd->text.find("over in 10 seconds") != std::string::npos && cd->text.find("95%") != std::string::npos && cd->text.find("finished") != std::string::npos,
+                  "it says how short, how little it cost, and what became of him: " + (cd ? cd->text : std::string()));
+            const auto spared = crushingDefeat(foe, "Grimvar", true, stomp, MercyOutcome::Schemer);
+            check(spared && spared->text.find("pay others") != std::string::npos, "spared, it says what he does now");
+            check(!crushingDefeat(foe, "Grimvar", false, stomp, MercyOutcome::Killed), "a man who was not a nemesis: no crushing defeat");
+            MercyReport close = stomp;
+            close.playerHealth = 0.4f, close.fightSeconds = 60;
+            check(!crushingDefeat(foe, "Grimvar", true, close, MercyOutcome::Killed), "a close fight is no crushing defeat");
+            MercyReport longFight = stomp;
+            longFight.playerHealth = 0.75f, longFight.fightSeconds = 90;
+            check(!crushingDefeat(foe, "Grimvar", true, longFight, MercyOutcome::Killed), "nor a long, costly one");
         }
 
         // Phrasing what he remembers.
