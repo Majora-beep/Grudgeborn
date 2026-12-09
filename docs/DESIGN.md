@@ -1198,6 +1198,67 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## The Grudgeborn plugin file (branch action-layer, 2026-12-09)
+
+`Grudgeborn.esp`, an **ESPFE** (an .esp with the light flag): its records sit in the light range (local FormIDs
+0x800-0xFFF, at most 2048 records), it takes no full load-order slot, and it masters only Skyrim.esm (Update.esm or a DLC
+only if a record names one of their forms; the generator works out the masters from the references). Why not an ESM:
+nothing needs one yet. No other plugin has to master ours, there are no persistent references (actors are made at
+runtime, targets are the game's own references), and ~20 records are far under the light limit. If one of those
+changes (a record other plugins must override, persistent refs, more than 2048 records), flip it to a light ESM or a
+full ESM in `tools/build_plugin.py` (`light = 0x200` in the TES4 header; ESM is 0x1).
+
+**Never edited by hand.** `tools/build_plugin.py` writes it from the spec files `data/plugin/*.json` into
+`build/plugin/Grudgeborn.esp` (CMake target `GrudgebornEsp`, part of every build when Python 3 is found; or run
+`python -I tools/build_plugin.py --check` yourself). It also keeps:
+
+- `data/plugin/formids.json`, the ID map: editor ID -> local FormID. A record keeps its ID forever; a new record takes the
+  next free one; a removed record's ID is retired (and given back if the record returns), never reused. Commit it with
+  the spec. Two branches that both add records will both touch it: on merge, keep both sides' IDs (re-run the generator;
+  it never renumbers).
+- `plugin/src/plugin_forms.h`, generated: the local IDs as C++ constants (`grudge::forms::GB_LinkTarget`), package modes
+  (`kMode_GB_ActTravelWalk`) and quest alias ids (`GB_ActionsQuest_Actor03`). The DLL looks forms up with
+  `TESDataHandler::LookupForm<T>(forms::X, forms::kPlugin)`; never by editor ID (most types drop editor IDs at runtime).
+- `data/plugin/pack_templates.json`, generated once by `tools/extract_pack_templates.py` from Skyrim.esm: the layout of
+  20 vanilla package templates (Travel, Sandbox, Sleep, Follow, Escort, FleeFrom, HoldPosition, StayAtCurrentLocation,
+  Activate, UseMagic, UseWeapon, Patrol, ForceGreet...): each public data input's type, default, UNAM index and its name
+  in the template's procedure tree. A package built on a template repeats exactly that list (checked against vanilla
+  instances such as PlayerHorseWaitInPaddock and VigilantofStendarrSandboxLinkedRef).
+
+**Adding records from another branch:** add `data/plugin/<topic>.json` with `{"records": [...]}`; each record has `type`
+and `edid` (prefix `GB_`). Form references are a Grudgeborn editor ID or `"Skyrim.esm:0B91BF"` (master + local ID,
+checked against the masters with `tools/list_records.py`), `"Player"`, or empty. Writers:
+
+| type | fields |
+|------|--------|
+| KYWD | (none) |
+| GLOB | `valueType` short/long/float, `value` |
+| FLST | `forms` |
+| FACT | `name`, `flags` (HiddenFromPC, TrackCrime, CanBeOwner...), `ranks` (titles), `relations` [{faction, reaction}] |
+| MESG | `title`, `text`, `box`, `buttons` (text or {text, conditions}) |
+| PACK | `template` (a name in pack_templates.json), `inputs` {input name: value}, `flags` (AlwaysSneak, UnlockDoorsAtStart, IgnoreCombat, NoCombatAlert, WeaponDrawn...), `speed` walk/jog/run/fastWalk, `schedule`, `conditions`, `interruptFlags`, `mode` |
+| QUST | `name`, `flags` (StartGameEnabled, StartsEnabled, RunOnce, AllowRepeatedStages...), `priority`, `questType`, `filter`, `dialogueConditions`, `stages` [{index, startUp, shutDown, log: [{text, complete, fail, conditions}]}], `objectives` [{index, text, targets: [{alias, conditions}]}], `aliases` [{name, repeat, kind ref/location, flags (Optional, AllowReuse, AllowDead, AllowDisabled, QuestObject, Essential...), fill {type forced/uniqueActor/external, form/alias}, conditions, factions, packages}] |
+| anything else | `subrecords`: [[tag, hex], ...] after the EDID (an escape hatch; prefer adding a writer) |
+
+Package inputs by kind: Bool true/false, Float, Int, Location `{type: linkedRef|nearReference|refAlias|nearSelf|...,
+keyword|form|alias, radius}`, SingleRef/TargetSelector `{type: linkedRef|reference|refAlias|objectType|self, keyword|form|
+alias|objectType}`. Conditions: `{function, param1, param2, op, value (number or a GLOB), runOn, or}`; only functions in
+`CTDA_FUNCTIONS` (each index read off Skyrim.esm's own conditions as SSEDump decodes them); add more the same way.
+Quest scripts (VMAD) are not written: a quest that needs Papyrus fragments needs compiled scripts, which this repo does
+not build; drive quests from the DLL instead (`TESQuest::Start`/`Stop`, aliases via `BGSRefAlias::ForceRefTo`;
+CommonLibSSE-NG has no stage setter, so a stage would go through the Papyrus VM's native `Quest.SetCurrentStageID`).
+
+**Checking:** `python -I tools/check_plugin.py` runs xEdit's own Check for Errors (`SSEDump64 -check`, copied with the
+masters into %TEMP%, nothing written on X:); `--dump` prints xEdit's decoding of every record. Both pass on every
+build of this branch (a deliberately broken FLST was reported, so the check is real). `tools/dump_record.py` dumps raw
+subrecords of any record in any plugin, for copying vanilla layouts.
+
+**Installing it** (not done by this branch: no deploy, no LoreRim profile change): copy `build/plugin/Grudgeborn.esp` into
+the mod's folder next to the DLL and enable it; anywhere after Skyrim.esm (it overrides nothing, so its position is
+free; put it low so nothing it names is changed under it). As an ESPFE it uses one of the 4096 FE slots, not a full
+slot. Adding it to an existing save is fine: GB_ActionsQuest is Start Game Enabled and the DLL also starts it if it is
+not running. Removing it from a save leaves actors who were mid-action in their own AI again (the alias is gone).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor
