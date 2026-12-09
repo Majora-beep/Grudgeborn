@@ -22,14 +22,19 @@ void PollQuests() {
     auto& s = S();
     for (const auto& def : s.data.outfits)
         for (const auto& r : def.outfit.questRules) {
-            const std::string tag = std::format("{}:{}", r.quest, r.stage);
+            const std::string tag = std::format("{}:{}:{}", def.outfit.key, r.quest, r.stage);
             if (g_questsSent.contains(tag)) continue;
             auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(r.quest);
             if (!q || q->GetCurrentStageID() != r.stage) continue;
+            if (!r.global.empty()) {  // one ending of a quest shared by two sides (DLC1VQ08: DLC1PlayingVampireLine)
+                auto* g = RE::TESForm::LookupByEditorID<RE::TESGlobal>(r.global);
+                if (!g || g->value != r.globalValue) continue;
+            }
             g_questsSent.insert(tag);
             gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
             ev.quest = r.quest;
             ev.stage = r.stage;
+            ev.outfitKey = def.outfit.key;
             s.sim->handle(ev);
             spdlog::info("quest: {} reached stage {} ({})", r.quest, r.stage, def.outfit.key);
         }

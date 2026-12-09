@@ -22,13 +22,43 @@ struct PlayerContext {
 };
 
 // The sim asks the game layer to put someone in front of the player.
-enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath };
+enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath,
+                                          DesperateStrike,  // an outfit in its last stand throws its last men at the player
+                                          HitSquad };       // sent from abroad after a wipe-out (Thalmor Justiciars)
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
+};
+
+// A wipe-out by the player, kept for the systems that react to it: the broadsheet and tavern rumours (headline,
+// rumours), town reputation (holds, renown, fear), the Powers (prince). Saved; read with World::wipeouts().
+struct Wipeout {
+    OutfitId outfit = kNoOutfit;
+    std::string key, name;
+    std::int64_t hour = 0;
+    bool fled = false;                  // driven out of Skyrim rather than destroyed
+    std::string fledTo;
+    std::vector<std::string> holds;     // the ground it preyed on
+    std::string prince;
+    std::string headline;
+    std::vector<std::string> rumours;
+    int renown = 0, fear = 0;           // for town reputation: how loudly the holds talk of it, and how afraid they are
+    int fallen = 0;                     // members the player and his followers killed in all
+    std::vector<std::int64_t> nextAt;   // per aftermath entry: when it acts next (0 = done)
+    std::vector<int> left;              // per aftermath entry: how many more times
+};
+
+// Ground a wiped outfit left behind. Rivals move in; two who hate each other may fight over it; bandits fill what's left.
+struct Vacancy {
+    std::string hold;
+    int camp = -1;                      // index into camps(), -1 = open ground only
+    OutfitId from = kNoOutfit;
+    std::int64_t since = 0;
+    OutfitId takenBy = kNoOutfit;       // kNoOutfit while open
+    bool closed = false;
 };
 
 struct WorldSettings {
@@ -67,7 +97,31 @@ public:
     void recordDowned(PersonId victim, bool spine);  // shot down but lived: scars, maybe crippled
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
-    void questStage(const std::string& quest, int stage);
+    // onlyOutfit: apply just that outfit's rule (the game checked its condition). Rules with a condition ("global") are
+    // applied only that way, so a shared quest's two endings (DLC1VQ08) never both fire.
+    void questStage(const std::string& quest, int stage, std::string_view onlyOutfit = {});
+
+    // ---- wiped out by the player (world_wipeout.cpp) ----
+    // The player or a follower killed a member the sim has no name for: one man fewer. In a last stand with no men left,
+    // he stands in for one of the named remnant (never a lore leader, who must be killed himself).
+    void recordUnnamedKill(OutfitId outfit, const std::string& hold);
+    // Hook for camps and hideouts: a camp was cleared. By the player, its holder loses a share of its strength, and an
+    // outfit in its last stand dies with its last camp.
+    void campCleared(std::size_t camp, bool byPlayer);
+    // The game's own leader killed in game (a unique actor the sim knows only by name): his Person, if he leads an outfit.
+    Person* loreLeaderNamed(std::string_view gameName);
+    // A met stranger who belonged to a wiped outfit: unaffiliated, with a memory of who broke them.
+    void markRemnant(Person& p, OutfitId wiped);
+    // Encounters that come from wipe-outs: an outfit's desperate strike, hit squads from abroad. Call when
+    // pollEncounter brought no one.
+    std::optional<EncounterRequest> pollWipeout(const PlayerContext& ctx, float dtHours);
+    // The sim may not kill or retire this person: a locked lore leader, or one of a wipeable outfit's last seats.
+    bool shieldedFromSim(const Person& p) const;
+    int strength(const Outfit& o) const;  // men + active named members
+    const std::vector<Wipeout>& wipeouts() const { return wipeouts_; }
+    const std::vector<Vacancy>& vacancies() const { return vacancies_; }
+    std::function<void(const Wipeout&)> onWipeout;                        // after the world has responded
+    std::function<void(const std::string& global, float value)> onGameGlobal;  // aftermath SetGlobal (the plugin sets it)
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -115,6 +169,7 @@ private:
     void returns();  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
+    Person* questLeader(Outfit& o);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     // world_wars.cpp
@@ -126,6 +181,18 @@ private:
     void battle(War& w);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
     bool sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const;
+    // world_wipeout.cpp
+    void playerLoss(Outfit& o, int count);
+    void enterLastStand(Outfit& o, const std::string& why);
+    // fallShare: share of the remaining named who die in the final blow (a cleared last camp, a quest's massacre).
+    void wipeOut(Outfit& o, bool fled, const std::string& why, float fallShare = 0);
+    void worldResponds(Outfit& o, Wipeout& rec);
+    void wipeDaily();
+    void vacancyDaily();
+    void resurge(Outfit& o);
+    int lastStandAt(const Outfit& o) const;
+    PersonId pickAvenger(std::vector<PersonId>& survivors);
+    void swearVengeance(Person& p, const Outfit& o);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -141,6 +208,8 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    std::vector<Wipeout> wipeouts_;
+    std::vector<Vacancy> vacancies_;
 };
 
 }  // namespace gb

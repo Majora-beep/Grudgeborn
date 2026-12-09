@@ -34,7 +34,7 @@ void World::flashpoints() {
         for (std::size_t j = i + 1; j < outfits_.size(); ++j) {
             Outfit& a = outfits_[i];
             Outfit& b = outfits_[j];
-            if (!a.alive || !b.alive) continue;
+            if (!a.alive || !b.alive || a.lastStand() || b.lastStand()) continue;  // gone to ground: no feuds, no wars
             auto raiders = [](const Outfit& o) { return o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde; };
             if (raiders(a) || raiders(b)) continue;  // dragons and Falmer raid towns instead (World::raids)
             std::string hold;
@@ -105,18 +105,20 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
     Outfit& o = outfits_[oid];
     for (int k = 0; k < count; ++k) {
         if (rng_.chance(0.22f)) {
-            // A named man falls (never a locked lore leader).
+            // A named man falls (never a locked lore leader, nor one of a wipeable outfit's last seats).
             auto r = roster(oid);
-            std::erase_if(r, [&](PersonId id) { return id == o.leader && !o.loreLeader.empty() && o.loreLeaderLocked; });
+            std::erase_if(r, [&](PersonId id) { return shieldedFromSim(people_.at(id)); });
             if (!r.empty()) {
                 const PersonId victim = r[static_cast<std::size_t>(rng_.range(0, static_cast<int>(r.size()) - 1))];
                 if (named) named->push_back(victim);
                 recordDeath(victim, false, w ? w->hold : std::string{});
-                if (o.leader == victim) o.leader = kNoPerson;
+                if (o.leader == victim && !people_.at(victim).alive) o.leader = kNoPerson;
                 continue;
             }
         }
-        o.men = std::max(0, o.men - 1);
+        // A wipeable outfit always keeps a few men the sim can't take: only the player finishes it.
+        const int floor = o.wipeable ? std::min(o.men, o.wipe.floorMen) : 0;
+        o.men = std::max(floor, o.men - 1);
     }
     if (w) (oid == w->attacker ? w->deadAttacker : w->deadDefender) += count;
 }

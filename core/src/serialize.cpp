@@ -78,6 +78,30 @@ Person personFromJson(const json& j) {
     return p;
 }
 
+// Wipe-out state (world_wipeout.cpp). Every field optional on load: saves from before it load as Standing.
+json fateToJson(const Outfit& o) {
+    const WipeState& f = o.fate;
+    return { { "stage", static_cast<int>(f.stage) }, { "losses", f.playerLosses }, { "since", f.since }, { "strikeAt", f.strikeAt },
+             { "struck", f.struck }, { "fleeAt", f.fleeAt }, { "lastCamp", f.lastCamp }, { "wiped", f.wipedHour }, { "byPlayer", f.byPlayer },
+             { "fled", f.fled }, { "resurgeAt", f.resurgeAt }, { "resurgences", f.resurgences }, { "formerHolds", f.formerHolds } };
+}
+
+void fateFromJson(const json& j, WipeState& f) {
+    f.stage = static_cast<WipeStage>(j.value("stage", 0));
+    f.playerLosses = j.value("losses", 0);
+    f.since = j.value("since", std::int64_t{ 0 });
+    f.strikeAt = j.value("strikeAt", std::int64_t{ 0 });
+    f.struck = j.value("struck", false);
+    f.fleeAt = j.value("fleeAt", std::int64_t{ 0 });
+    f.lastCamp = j.value("lastCamp", "");
+    f.wipedHour = j.value("wiped", std::int64_t{ 0 });
+    f.byPlayer = j.value("byPlayer", false);
+    f.fled = j.value("fled", false);
+    f.resurgeAt = j.value("resurgeAt", std::int64_t{ 0 });
+    f.resurgences = j.value("resurgences", 0);
+    f.formerHolds = j.value("formerHolds", std::vector<std::string>{});
+}
+
 }  // namespace
 
 std::string World::toJson() const {
@@ -91,8 +115,19 @@ std::string World::toJson() const {
         outfits.push_back({ { "key", o.key }, { "leader", o.leader }, { "agenda", static_cast<int>(o.agenda) }, { "agendaTarget", o.agendaTarget },
                             { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat },
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
-                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds } });
+                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
+                            { "fate", fateToJson(o) }, { "regard", o.regard } });
     }
+    json wipeouts = json::array();
+    for (const auto& r : wipeouts_) {
+        wipeouts.push_back({ { "key", r.key }, { "name", r.name }, { "h", r.hour }, { "fled", r.fled }, { "fledTo", r.fledTo }, { "holds", r.holds },
+                             { "prince", r.prince }, { "headline", r.headline }, { "rumours", r.rumours }, { "renown", r.renown }, { "fear", r.fear },
+                             { "fallen", r.fallen }, { "nextAt", r.nextAt }, { "left", r.left } });
+    }
+    json vacancies = json::array();
+    for (const auto& v : vacancies_)
+        vacancies.push_back({ { "hold", v.hold }, { "camp", v.camp >= 0 ? camps_[static_cast<std::size_t>(v.camp)].name : std::string{} }, { "from", v.from },
+                              { "since", v.since }, { "takenBy", v.takenBy }, { "closed", v.closed } });
     json relations = json::array();
     for (const auto& [pair, r] : relations_) relations.push_back({ pair.first, pair.second, r.value, r.grievance, r.truceUntil });
     json wars = json::array();
@@ -110,7 +145,7 @@ std::string World::toJson() const {
     json root{
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
-        { "wars", wars }, { "camps", camps }, { "chronicle", chron },
+        { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "wipeouts", wipeouts }, { "vacancies", vacancies },
     };
     return root.dump();
 }
@@ -158,6 +193,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->awayUntil = oj.value("awayUntil", std::int64_t{ 0 });
         o->awayTo = oj.value("awayTo", std::string{});
         if (oj.contains("holds")) o->holds = oj["holds"].get<std::vector<std::string>>();  // ground can change (a return)
+        if (auto f = oj.find("fate"); f != oj.end()) fateFromJson(*f, o->fate);
+        o->regard = oj.value("regard", 0.0f);
     }
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
     for (auto& [id, p] : w->people_) {
@@ -199,6 +236,40 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (const auto& e : root.at("chronicle")) {
         w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
                                   map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
+    }
+    for (const auto& rj : root.value("wipeouts", json::array())) {
+        Wipeout r;
+        r.key = rj.value("key", "");
+        const Outfit* o = w->outfitByKey(r.key);
+        r.outfit = o ? o->id : kNoOutfit;  // an outfit no longer in the data keeps its record (headline, rumours)
+        r.name = rj.value("name", "");
+        r.hour = rj.value("h", std::int64_t{ 0 });
+        r.fled = rj.value("fled", false);
+        r.fledTo = rj.value("fledTo", "");
+        r.holds = rj.value("holds", std::vector<std::string>{});
+        r.prince = rj.value("prince", "");
+        r.headline = rj.value("headline", "");
+        r.rumours = rj.value("rumours", std::vector<std::string>{});
+        r.renown = rj.value("renown", 0);
+        r.fear = rj.value("fear", 0);
+        r.fallen = rj.value("fallen", 0);
+        r.nextAt = rj.value("nextAt", std::vector<std::int64_t>{});
+        r.left = rj.value("left", std::vector<int>{});
+        r.left.resize(r.nextAt.size(), 0);
+        w->wipeouts_.push_back(std::move(r));
+    }
+    for (const auto& vj : root.value("vacancies", json::array())) {
+        Vacancy v;
+        v.hold = vj.value("hold", "");
+        const std::string camp = vj.value("camp", "");
+        for (std::size_t c = 0; c < w->camps_.size() && !camp.empty(); ++c)
+            if (w->camps_[c].name == camp) v.camp = static_cast<int>(c);
+        if (!camp.empty() && v.camp < 0) continue;  // a camp no longer in the data
+        v.from = map(vj.value("from", kNoOutfit));
+        v.since = vj.value("since", std::int64_t{ 0 });
+        v.takenBy = map(vj.value("takenBy", kNoOutfit));
+        v.closed = vj.value("closed", false);
+        w->vacancies_.push_back(std::move(v));
     }
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {

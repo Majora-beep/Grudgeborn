@@ -46,13 +46,26 @@ public:
     void handle(const GameEvent& ev) override {
         if (!world_) return;
         if (ev.kind == GameEvent::Kind::QuestStage) {
-            world_->questStage(ev.quest, ev.stage);
+            world_->questStage(ev.quest, ev.stage, ev.outfitKey);
             return;
         }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
+        if (!p && ev.kind == GameEvent::Kind::Killed && ev.byPlayer) {
+            // Someone the sim never met, killed by the player or a follower. The game's own leader of an outfit (Madanach,
+            // Elenwen, Harkon) is a Person here by name; anyone else in an outfit's factions is one of its men.
+            if (ev.actor.unique) p = world_->loreLeaderNamed(ev.actor.gameName);
+            if (!p) {
+                world_->recordUnnamedKill(outfitFor(ev.actor), ev.actor.hold);
+                return;
+            }
+            p->gameRef = ev.actor.gameRef;
+        }
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
-            p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
+            const OutfitId remnant = remnantOf(ev.actor);
+            p = &world_->meetStranger(ev.actor.race, ev.actor.female, remnant != kNoOutfit ? kNoOutfit : outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef,
+                                      ev.actor.gameBase);
+            if (remnant != kNoOutfit) world_->markRemnant(*p, remnant);  // the outfit is gone: never revived by its leftovers
             api_.setDisplayName(p->gameRef, p->displayName());
         }
         if (!p) return;
@@ -71,6 +84,7 @@ public:
         if (!world_) return;
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
         auto req = world_->pollEncounter(ctx, dtHours);
+        if (!req) req = world_->pollWipeout(ctx, dtHours);  // last stands, hit squads from abroad
         if (!req) return;
         api_.log(std::format("encounter: {}", req->reason));
         auto spawn = [&](PersonId id, bool lead) {
@@ -81,6 +95,7 @@ public:
             s.person = id;
             s.gameBase = p->gameBase;
             const Outfit* o = world_->outfit(p->outfit);
+            if (!o) o = world_->outfit(req->outfit);  // outfitless people sent in an outfit's colours (hit squads)
             s.outfitKey = o ? o->key : std::string{};
             s.race = p->race;
             s.female = p->female;
@@ -125,26 +140,44 @@ public:
 
 private:
     void hook() {
+        world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));
-            if (e.player || e.kind == EventKind::WarDeclared || e.kind == EventKind::NewLeader) api_.notify(e.text);
+            if (e.player || e.kind == EventKind::WarDeclared || e.kind == EventKind::NewLeader || e.kind == EventKind::WipedOut) api_.notify(e.text);
         };
     }
 
+    static bool memberOf(const Outfit& o, const ActorInfo& a) {
+        bool member = false;
+        for (const auto& f : o.gameFactions)
+            for (const auto& af : a.factions)
+                member |= (f == af);
+        for (const auto& must : o.alsoFactions)
+            member &= std::ranges::find(a.factions, must) != a.factions.end();
+        return member;
+    }
+
+    // An actor the game keeps spawning for an outfit the player wiped out (leveled lists, respawning dungeons): a
+    // remnant, never put back into it. Outfits picked by name (the Reavers) only claim actors whose name says so.
+    OutfitId remnantOf(const ActorInfo& a) const {
+        for (const auto& o : world_->outfits()) {
+            if (o.alive || o.fate.stage != WipeStage::Wiped || !memberOf(o, a)) continue;
+            if (o.nameHints.empty()) return o.id;
+            for (const auto& hint : o.nameHints)
+                if (!hint.empty() && a.gameName.find(hint) != std::string::npos) return o.id;
+        }
+        return kNoOutfit;
+    }
+
     // Several outfits can share a game faction (bandit gangs): a name hint wins ("Reaver"), then the outfit holding
-    // the actor's hold, then the first member outfit.
+    // the actor's hold, then the first member outfit. Remnants of a wiped outfit belong to none.
     OutfitId outfitFor(const ActorInfo& a) const {
+        if (remnantOf(a) != kNoOutfit) return kNoOutfit;
         OutfitId byHold = kNoOutfit, any = kNoOutfit;
         for (const auto& o : world_->outfits()) {
             if (!o.alive) continue;
-            bool member = false;
-            for (const auto& f : o.gameFactions)
-                for (const auto& af : a.factions)
-                    member |= (f == af);
-            for (const auto& must : o.alsoFactions)
-                member &= std::ranges::find(a.factions, must) != a.factions.end();
-            if (!member) continue;
+            if (!memberOf(o, a)) continue;
             for (const auto& hint : o.nameHints)
                 if (!hint.empty() && a.gameName.find(hint) != std::string::npos) return o.id;
             const bool holds = std::ranges::find(o.holds, a.hold) != o.holds.end();

@@ -32,18 +32,18 @@ void World::daily() {
             o.money -= 40;
             o.supplies = std::min(100, o.supplies + 5);
         }
-        if (o.money > 150 && o.men < o.menCap && rng_.chance(0.25f)) {
+        if (o.money > 150 && o.men < o.menCap && !o.lastStand() && rng_.chance(0.25f)) {  // gone to ground: nobody joins
             o.money -= 150;
             o.men += 1;
         }
         o.playerHeat *= 0.985f;  // notoriety fades
         if (now_ - o.lastShakeup >= std::int64_t{ rules::kShakeupDays } * kHoursPerDay) shakeup(o);
-        // Wiped out?
-        if (o.men <= 0 && roster(o.id).empty()) {
-            o.alive = false;
-            log(EventKind::Peace, std::format("{} are no more.", o.name), {}, o.id);
-        }
+        // No outfit dies out on its own: the sim keeps wipeable ones above a floor (shieldedFromSim, killMembers) and
+        // everyone else regroups. Only the player wipes an outfit out (world_wipeout.cpp), or a quest's outcome.
+        if (!o.lastStand() && o.men <= 0 && roster(o.id).empty()) o.men = std::max(o.wipe.floorMen, 3);
     }
+    wipeDaily();
+    vacancyDaily();
 
     for (auto& c : camps_)
         if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
@@ -132,7 +132,7 @@ void World::lifeEvents() {
 
     const float roll = rng_.unit();
     if (p->stress > 0.85f && rng_.chance(0.4f)) {
-        if (p->temper == Temper::Coward || p->temper == Temper::Drifter || p->goal.kind == GoalKind::GetOut) {
+        if ((p->temper == Temper::Coward || p->temper == Temper::Drifter || p->goal.kind == GoalKind::GetOut) && !shieldedFromSim(*p)) {
             p->quit = true;
             p->stress = 0.2f;
             log(EventKind::QuitLife, std::format("{} has had enough and left the life for good.", p->displayName()), { p->id }, p->outfit, kNoOutfit, where);
@@ -160,7 +160,7 @@ void World::lifeEvents() {
             if (q.id == p->id || !q.active() || untouchable(q) || !q.civilized() || q.lastSeenHold != p->lastSeenHold) continue;
             p->bonds.push_back({ BondKind::Rival, q.id });
             q.bonds.push_back({ BondKind::Rival, p->id });
-            if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {
+            if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f) && !shieldedFromSim(*p) && !shieldedFromSim(q)) {
                 Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f) ? q : *p;
                 Person& winner = &loser == p ? q : *p;
                 log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
@@ -202,7 +202,7 @@ void World::lifeEvents() {
     if (roll < 0.62f && rng_.chance(0.3f)) {
         static const std::vector<std::string> ills{ "rockjoint", "brain rot", "the Witbane", "Ataxia", "a fever from a skeever bite" };
         const std::string ill = rng_.pick(ills);
-        if (rng_.chance(0.03f)) {
+        if (rng_.chance(0.03f) && !shieldedFromSim(*p)) {
             log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
             recordDeath(p->id, false, where);
         } else if (p->tier <= Tier::Lieutenant) {
@@ -225,6 +225,7 @@ void World::shakeup(Outfit& o) {
     // An empty leader seat is filled first (1-4 days after a death, by shake-up cadence).
     const Person* leader = person(o.leader);
     if (!leader || !leader->active()) fillSeat(o, Tier::Leader, o.leader);
+    if (o.lastStand()) return;  // gone to ground: the last of them close ranks, no new blood
 
     auto countTier = [&](Tier t) {
         int n = 0;
@@ -259,7 +260,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     Person* chosen = nullptr;
     if (!pool.empty()) {
         chosen = &people_.at(pool[rng_.weighted(w)]);
-    } else if (tier != Tier::Soldier) {
+    } else if (tier != Tier::Soldier && !o.lastStand()) {  // in a last stand nobody new steps up
         const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
         chosen = &createPerson(r, rng_.chance(0.2f), o.id, from, {});
     }

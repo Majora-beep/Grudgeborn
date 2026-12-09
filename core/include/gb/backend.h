@@ -52,6 +52,7 @@ struct GameEvent {
     OffenseContext ctx;
     std::string quest;                // QuestStage: quest editor ID
     int stage = 0;
+    std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
 };
 
 struct PlayerState {
@@ -84,6 +85,8 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
+    virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
