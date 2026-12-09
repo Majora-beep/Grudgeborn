@@ -13,6 +13,7 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/types.h"
+#include "gb/ui.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -152,6 +153,7 @@ struct SpawnRequest {
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    bool titleCard = false;           // a nemesis leading an encounter: the game shows his title card when he comes into view
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -191,6 +193,7 @@ struct CampView {
     int index = -1;
     std::string name, hold, location, form, strongbox;  // location: editor ID; form/strongbox: "Plugin.esm:01916F"
     std::string holderKey;            // "" = empty
+    std::string holderName;           // "the Forsworn" (the menu)
     bool outlaw = false;              // held by an outlaw outfit
     bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
     std::string dark;                 // "hive", "ruin" or "" (the surface)
@@ -237,6 +240,11 @@ class GameApi {
 public:
     virtual ~GameApi() = default;
     virtual void notify(const std::string& text) = 0;                       // top-left message
+    // A line with a loudness (gb/ui.h): the game layer rate-limits and filters by the player's settings. The default
+    // keeps a GameApi without a UI working: everything but Minor goes to notify.
+    virtual void notice(const std::string& text, Notice level) {
+        if (level != Notice::Minor) notify(text);
+    }
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
@@ -327,6 +335,17 @@ public:
     virtual void campEvent(const CampEvent& ev) { (void)ev; }
     virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
+
+    // Grudgeborn's own UI (gb/ui.h): read-only views. A backend without them shows an empty menu.
+    virtual std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }    // aiming at him
+    virtual std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // nemeses only
+    virtual std::vector<ui::NemesisRow> nemesisList() const { return {}; }         // worst first; companions' enemies after
+    virtual std::optional<ui::PersonPage> personPage(std::uint32_t person) const { (void)person; return std::nullopt; }
+    virtual std::vector<ui::FactionRow> factionList() const { return {}; }         // outfits that know the player, hottest first
+    virtual std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const { (void)max; return {}; }  // newest first, holds visited
+    virtual std::vector<ui::LedgerRow> ledgerRows() const { return {}; }           // debts the player is party to
+    virtual std::vector<ui::FollowerRow> followerRows() const { return {}; }
+    virtual ui::PlayerPage playerPage() const { return {}; }
 };
 
 struct WorldData;

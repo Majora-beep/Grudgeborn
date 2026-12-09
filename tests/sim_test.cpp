@@ -7,6 +7,8 @@
 #include "gb/world.h"
 #include "rules.h"
 #include "gb/xray.h"
+#include "gb/ui.h"
+#include "ui_views.h"
 
 #include <algorithm>
 
@@ -35,7 +37,7 @@ void check(bool ok, const std::string& what) {
 }
 
 struct FakeGame final : GameApi {
-    int notifies = 0, spawns = 0, renames = 0;
+    int notifies = 0, spawns = 0, renames = 0, titleCards = 0;
     std::vector<SpawnRequest> pending;
     void notify(const std::string& text) override {
         ++notifies;
@@ -44,6 +46,7 @@ struct FakeGame final : GameApi {
     void setDisplayName(std::uint32_t, const std::string&) override { ++renames; }
     void spawnNear(const SpawnRequest& req, float, float) override {
         ++spawns;
+        titleCards += req.titleCard ? 1 : 0;
         pending.push_back(req);
     }
     void log(const std::string& line) override { (void)line; }
@@ -2421,6 +2424,153 @@ int main(int argc, char** argv) {
             check(ns->broadsheet("Eastmarch")->owned, "a bought issue is owned");
         }
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
+    }
+
+
+    // ---- 10. the UI's views: name card, title card, the menu (gb/ui.h) ---------------------------------
+    {
+        std::cout << "\n-- the UI --\n";
+        // How loud a line is, and what the settings let through.
+        ChronicleEntry ce{ 0, EventKind::Nemesis, "x", {}, kNoOutfit, kNoOutfit, {}, true };
+        check(noticeLevel(ce) == Notice::Major, "a new nemesis is a major line");
+        ce.kind = EventKind::Killed;
+        check(noticeLevel(ce) == Notice::Minor, "the player's own kill is not announced");
+        ce.kind = EventKind::Grudge;
+        check(noticeLevel(ce) == Notice::Normal, "a deepening grudge is a normal line");
+        ce.kind = EventKind::Marriage;
+        ce.player = false;
+        check(noticeLevel(ce) == Notice::Minor, "the world's daily life stays off the screen");
+        ce.kind = EventKind::WarDeclared;
+        check(noticeLevel(ce) == Notice::Normal, "a war declared is news");
+        ui::Settings us;
+        check(us.shows(Notice::Normal) && us.shows(Notice::Major) && !us.shows(Notice::Minor), "minor lines are never shown");
+        us.quiet = true;
+        check(!us.shows(Notice::Major) && us.shows(Notice::Prompt) && us.showsTitleCard() && !us.showsNameCard(), "quiet keeps only the title card and prompts");
+        us = {};
+        us.titleCard = false;
+        check(!us.showsTitleCard() && us.showsNameCard(), "each element switches off on its own");
+        {
+            FakeGame g2;
+            g2.notice("small", Notice::Minor);
+            g2.notice("big", Notice::Major);
+            check(g2.notifies == 1, "a GameApi without a UI still gets every line but the minor ones");
+        }
+        check(game.titleCards > 0, std::format("a nemesis leading an encounter asks for his title card ({} of {} spawns)", game.titleCards, game.spawns));
+
+        // Phrasing what he remembers.
+        Person her;
+        her.female = true;
+        check(ui::memoryClause(her, "Robbery") == "you robbed her", "a memory phrased for her");
+        check(ui::memoryClause(her, "Robbery (Lydia)") == "Lydia robbed her", "a companion's deed is put on the companion");
+        check(ui::memoryClause(her, "KickedWhileDown") == "you kicked her while she was down", "pronouns fill in");
+        check(ui::memoryClause(her, "saw the player's Murder") == "seeing you kill", "a witness remembers what she saw");
+
+        // The name card: grudge-holders and debtors only; strangers keep the game's name. (The first bandit's actor was
+        // replaced when he came back in an encounter, so wrong a fresh one.)
+        const ActorInfo foe = actor({ "ForswornFaction" }, "Reach");
+        for (Offense o : { Offense::Robbery, Offense::Brawl, Offense::Assault, Offense::Robbery, Offense::Assault, Offense::Robbery }) {
+            GameEvent ev{ GameEvent::Kind::Offense, foe, o };
+            ev.ctx.hold = "Reach";
+            sim->handle(ev);
+        }
+        const ActorInfo victimNow = foe;
+        const auto card = sim->nameCard(victimNow.gameRef);
+        check(card && card->name == sim->nameFor(victimNow.gameRef) && card->line.starts_with("remembers you"),
+              std::format("the wronged bandit's card says what he remembers ({})", card ? card->line : "none"));
+        if (card) std::cout << std::format("name card: {} ({}) - {} [{}]\n", card->name, card->outfit, card->line, card->hate);
+        check(!sim->nameCard(masked.gameRef), "a stranger with no grudge gets no card");
+        check(!sim->nameCard(0xFEEDF00D), "someone the world never met gets no card");
+
+        // The title card: nemeses only.
+        if (sim->isNemesis(victimNow.gameRef)) {
+            const auto tc = sim->titleCard(victimNow.gameRef);
+            check(tc && tc->subtitle.starts_with("Nemesis") && !tc->line.empty() && tc->display == *sim->nameFor(victimNow.gameRef), "a nemesis has a title card");
+            if (tc) std::cout << std::format("title card: {} | {} | {}\n", tc->display, tc->subtitle, tc->line);
+        }
+        check(!sim->titleCard(masked.gameRef), "no title card for someone who isn't a nemesis");
+
+        // Nemeses tab: worst first, the companions' enemies after the player's own.
+        const auto nem = sim->nemesisList();
+        check(!nem.empty(), "the Nemeses tab lists who hates the player");
+        bool sorted = true, sane = true, victimListed = false;
+        for (std::size_t i = 0; i < nem.size(); ++i) {
+            sane &= !nem[i].name.empty() && nem[i].grudge >= 0 && nem[i].grudge <= 1 && !nem[i].status.empty();
+            if (i && nem[i - 1].against.empty() < nem[i].against.empty()) sorted = false;
+            if (i && nem[i - 1].against.empty() == nem[i].against.empty() && nem[i - 1].alive == nem[i].alive && nem[i - 1].nemesis == nem[i].nemesis &&
+                nem[i - 1].grudge < nem[i].grudge)
+                sorted = false;
+            victimListed |= nem[i].against.empty() && nem[i].name == sim->nameFor(victimNow.gameRef).value_or("?");
+        }
+        check(sane && sorted && victimListed, std::format("nemesis rows are filled and sorted ({} rows)", nem.size()));
+        for (std::size_t i = 0; i < nem.size() && i < 3; ++i)
+            std::cout << std::format("  {} ({}) {} {:.0f}% - {} - {}{}\n", nem[i].name, nem[i].outfit, nem[i].hate, nem[i].grudge * 100, nem[i].why, nem[i].status,
+                                     nem[i].against.empty() ? "" : " [vs " + nem[i].against + "]");
+        // His life story.
+        if (!nem.empty()) {
+            const auto pg = sim->personPage(nem[0].person);
+            check(pg && pg->name == nem[0].name && !pg->remembers.empty() && !pg->race.empty() && !pg->temper.empty(), "selecting a nemesis opens his life story");
+            if (pg) std::cout << std::format("  page: {}, {} {}, {} lines of story, remembers {}\n", pg->name, pg->temper, pg->race, pg->story.size(), pg->remembers[0]);
+        }
+        check(!sim->personPage(0xFFFFFFF0u), "no page for someone who doesn't exist");
+
+        // Factions tab: only outfits that know the player, Powers last.
+        const auto fac = sim->factionList();
+        bool facOk = !fac.empty(), powersLast = true;
+        for (std::size_t i = 0; i < fac.size(); ++i) {
+            const auto& f = fac[i];
+            if (!f.power) facOk &= f.heat >= 1 || f.owesYou > 0 || f.youOwe > 0 || f.members > 0;
+            if (i && fac[i - 1].power && !f.power) powersLast = false;
+        }
+        check(facOk && powersLast, std::format("the Factions tab lists the outfits that know the player ({})", fac.size()));
+        if (!fac.empty())
+            std::cout << std::format("  {}: {}, led by {}, {} named + {} men, {} wars, {} camps\n", fac[0].name, fac[0].standing, fac[0].leader, fac[0].named,
+                                     fac[0].men, fac[0].wars.size(), fac[0].camps.size());
+
+        // Chronicle tab: newest first, from holds the player has been to (or about him).
+        const auto pp = sim->playerPage();
+        check(!pp.visited.empty(), std::format("the holds ridden through are remembered ({})", pp.visited.size()));
+        const auto ch = sim->chronicleRows(120);
+        bool newestFirst = !ch.empty(), filtered = true;
+        std::set<std::string> visitedTitles(pp.visited.begin(), pp.visited.end());
+        for (std::size_t i = 0; i < ch.size(); ++i) {
+            if (i && ch[i].hour > ch[i - 1].hour) newestFirst = false;
+            if (!ch[i].player && !ch[i].hold.empty() && !visitedTitles.contains(ch[i].hold)) {
+                bool town = false;  // a town in a visited hold
+                for (const auto& [hold, towns] : data.holdTowns)
+                    if (std::ranges::find(towns, ch[i].hold) != towns.end() && visitedTitles.contains(holdTitle(hold))) town = true;
+                filtered &= town;
+            }
+        }
+        check(newestFirst && filtered && ch.size() <= 120, std::format("the Chronicle is newest first and from holds visited ({} rows)", ch.size()));
+        {
+            auto loaded = makeNativeSimulation(game, data, settings);
+            std::string e2;
+            loaded->load(sim->save(), &e2);
+            check(loaded->playerPage().visited == pp.visited, "the holds visited survive a save");
+        }
+
+        // Ledger, companions: every row names both sides.
+        bool ledOk = true;
+        for (const auto& l : sim->ledgerRows()) ledOk &= !l.debtor.empty() && !l.creditor.empty() && (l.debtor == "you" || l.creditor == "you");
+        check(ledOk, "the debt ledger shows only the player's debts");
+
+        // The whole menu as JSON, and the book without PrismaUI.
+        ui::Settings ms;
+        const std::string mj = ui::menuJson(*sim, ms);
+        try {
+            const auto j = nlohmann::json::parse(mj);
+            check(j.at("nemeses").size() == nem.size() && j.at("factions").size() == fac.size() && j.contains("letters") && j.contains("ledger") &&
+                      j.contains("xray") && j.at("settings").at("menuKey") == ms.menuKey && !j.at("date").get<std::string>().empty(),
+                  "the menu's JSON carries every tab");
+            std::cout << std::format("menu json: {:.1f} KB\n", mj.size() / 1024.0);
+        } catch (const std::exception& ex) {
+            check(false, std::string("the menu's JSON parses: ") + ex.what());
+        }
+        if (!nem.empty())
+            if (auto pg = sim->personPage(nem[0].person)) check(nlohmann::json::parse(ui::pageJson(*pg)).at("name") == pg->name, "a life story as JSON");
+        if (card) check(nlohmann::json::parse(ui::cardJson(*card)).at("line") == card->line, "a name card as JSON");
+        const std::string book = ui::menuBook(*sim).str(BookText::Format::Plain);
+        check(book.find("Who Hates You") != std::string::npos && book.find("Chronicle") != std::string::npos, "the menu as a book");
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

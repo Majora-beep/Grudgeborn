@@ -215,3 +215,12 @@ void World::mainQuestProgress(const std::string& quest, int stage, bool complete
 }
 
 }  // namespace gb
+
+namespace gb {
+
+void World::visit(const std::string& hold) {
+    if (hold.empty() || std::ranges::find(player_.visited, hold) != player_.visited.end()) return;
+    player_.visited.push_back(hold);
+}
+
+}  // namespace gb

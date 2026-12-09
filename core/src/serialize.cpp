@@ -212,11 +212,12 @@ std::string World::toJson() const {
     // The player's page and reports on their way: only when there is something (older saves lack both).
     const PlayerRecord blank;
     if (!player_.places.empty() || player_.mainQuestIndex != blank.mainQuestIndex || player_.crimesSeen || player_.kindnesses || player_.rescues ||
-        player_.charity || player_.heals || player_.campsCleared) {
+        player_.charity || player_.heals || player_.campsCleared || !player_.visited.empty()) {
         root["player"] = { { "places", placesToJson(player_.places) },
                            { "mq", { player_.mainQuestIndex, player_.mainQuestStage, player_.mainQuestDone } },
                            { "counts", { player_.crimesSeen, player_.reported, player_.silenced, player_.rescues, player_.charity, player_.heals,
                                          player_.campsCleared, player_.kindnesses } } };
+        if (!player_.visited.empty()) root["player"]["visited"] = player_.visited;
     }
     if (!reports_.empty()) {
         json rs = json::array();
@@ -264,6 +265,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
             r.crimesSeen = (*c)[0]; r.reported = (*c)[1]; r.silenced = (*c)[2]; r.rescues = (*c)[3];
             r.charity = (*c)[4]; r.heals = (*c)[5]; r.campsCleared = (*c)[6]; r.kindnesses = (*c)[7];
         }
+        w->player_.visited = pj->value("visited", std::vector<std::string>{});
     }
     for (const auto& rj : root.value("reports", json::array()))
         w->reports_.push_back({ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },

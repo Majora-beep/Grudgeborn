@@ -4,6 +4,7 @@
 #include "gb/calendar.h"
 #include "gb/news.h"
 #include "gb/world.h"
+#include "ui_views.h"
 
 #include <algorithm>
 #include <cmath>
@@ -114,7 +115,7 @@ public:
             auto& last = mentioned_[fid];
             if (last && world_->now() - last < 24) continue;
             last = world_->now();
-            api_.notify(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"));
+            api_.notice(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"), Notice::Normal);
         }
         switch (ev.kind) {
         case GameEvent::Kind::Met: break;
@@ -185,6 +186,7 @@ public:
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
         if (!st.hall.empty()) funeral(st.hall);
+        world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
@@ -238,6 +240,7 @@ public:
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
+            s.titleCard = lead && p->nemesis;  // his title card when he comes into view (gb/ui.h)
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -462,6 +465,19 @@ public:
         playerName_ = name;
         if (world_ && !name.empty()) world_->setPlayerName(name);
     }
+    // ---- the UI's views (ui_views.cpp) ----
+    std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const override { return world_ ? ui::nameCard(*world_, gameRef) : std::nullopt; }
+    std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const override { return world_ ? ui::titleCard(*world_, gameRef) : std::nullopt; }
+    std::vector<ui::NemesisRow> nemesisList() const override { return world_ ? ui::nemesisList(*world_) : std::vector<ui::NemesisRow>{}; }
+    std::optional<ui::PersonPage> personPage(std::uint32_t person) const override { return world_ ? ui::personPage(*world_, person) : std::nullopt; }
+    std::vector<ui::FactionRow> factionList() const override { return world_ ? ui::factionList(*world_) : std::vector<ui::FactionRow>{}; }
+    std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const override {
+        return world_ ? ui::chronicleRows(*world_, max) : std::vector<ui::ChronicleRow>{};
+    }
+    std::vector<ui::LedgerRow> ledgerRows() const override { return world_ ? ui::ledgerRows(*world_) : std::vector<ui::LedgerRow>{}; }
+    std::vector<ui::FollowerRow> followerRows() const override { return world_ ? ui::followerRows(*world_) : std::vector<ui::FollowerRow>{}; }
+    ui::PlayerPage playerPage() const override { return world_ ? ui::playerPage(*world_) : ui::PlayerPage{}; }
+
     std::string xrayText(std::size_t lastN) const override { return world_ ? xray::format(world_->xrayLog(), lastN) : std::string{}; }
 
     std::string summary() const override {
@@ -545,6 +561,7 @@ public:
             v.strongbox = c.strongbox;
             const Outfit* o = world_->outfit(c.holder);
             v.holderKey = o ? o->key : std::string{};
+            v.holderName = o ? o->name : std::string{};
             v.outlaw = o && world_->outlaw(o->id);
             v.dweller = o && world_->dweller(o->id);
             v.dark = c.dark;
@@ -651,7 +668,7 @@ private:
     void funeral(const std::string& hallTown) {
         auto g = attendFuneral(*world_, hallTown);
         if (!g) return;
-        api_.notify(std::format("Mourners have gathered for {}.", g->notice.name));
+        api_.notice(std::format("Mourners have gathered for {}.", g->notice.name), Notice::Normal);
         api_.log(std::format("funeral: {} in {}, {} mourners, {} softened{}", g->notice.name, g->notice.hall, g->mourners.size(), g->softened.size(),
                              g->nemesis ? ", a nemesis among them" : ""));
         for (PersonId id : g->mourners) {
@@ -714,7 +731,10 @@ private:
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));
-            if (e.player || e.kind == EventKind::WarDeclared || e.kind == EventKind::NewLeader) api_.notify(e.text);
+            Notice level = noticeLevel(e);  // the game layer drops Minor lines and rate-limits the rest (gb/ui.h)
+            if (level == Notice::Minor && e.kind == EventKind::NewLeader)  // a new leader is news if his outfit knows the player
+                if (const Outfit* o = world_->outfit(e.a); o && o->playerHeat >= 10) level = Notice::Normal;
+            api_.notice(e.text, level);
         };
     }
 

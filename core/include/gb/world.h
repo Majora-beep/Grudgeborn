@@ -203,6 +203,7 @@ public:
     // A small kindness (Drink, Coin, Gift): softens a grudge, warms a stranger, and the place notices a little.
     void kindness(PersonId who, Offense kind, const std::string& place);
     void mainQuestProgress(const std::string& quest, int stage, bool completed);
+    void visit(const std::string& hold);  // the player is in this hold (remembered once: the menu's Chronicle filter)
     // Called when a report reaches the guards (the plugin adds the bounty).
     std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
