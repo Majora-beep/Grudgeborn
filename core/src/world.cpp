@@ -193,7 +193,7 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
         if (rng_.chance(odds)) p.quirks |= q;
     p.needs = { rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f };
 
-    const auto n = generateName(rng_, data_, race, female);
+    const auto n = generateName(rng_, data_, race, female, {}, { tier, p.temper });
     p.first = n.first;
     p.last = n.last;
     p.epithet = n.epithet;

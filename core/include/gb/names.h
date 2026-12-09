@@ -2,14 +2,32 @@
 #include "gb/data.h"
 #include "gb/rng.h"
 
+#include <optional>
+#include <string>
+
 namespace gb {
 
 struct GeneratedName {
     std::string first, last, epithet;
 };
 
-// Names from data/names.json, with race rules: Nord patronymics (-son / -dottir),
-// Orsimer gro-/gra-, Argonian deed-names, Khajiit prefixes.
-GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst = {});
+// What the namer may know of the person: rank (Khajiit prefixes, how likely an epithet is) and temper (epithets).
+struct NameHints {
+    Tier tier = Tier::None;
+    std::optional<Temper> temper;
+};
+
+// Names from data/names.json, with race rules: patronymics ("Hakon-Son", "gro-Burzog"), surname formats ("gra-Bagol"),
+// Khajiit rank prefixes on stems ("Ri'zahjar"), Argonian deed-names ("Wades-In-Reeds"), epithets by race, deed and temper.
+// Dragons, Falmer and Rieklings get names made in code.
+GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst = {},
+                           const NameHints& hints = {});
+
+// The name a spared man gets for an injury (bit index of Injury): rules::kInjuryEpithet ("One-Eye") half the time,
+// otherwise a variant from names.json Common.injuries ("Patch-Eye").
+std::string injuryEpithet(Rng& rng, const WorldData& data, int injury);
+
+// names.json Common.injuries keys, in Injury bit order.
+inline constexpr const char* kInjuryKeys[kInjuryKinds]{ "scar", "eye", "limp", "hand", "jaw", "burn" };
 
 }  // namespace gb

@@ -1,4 +1,4 @@
-"""Assemble data/names.json from pools/*.txt: dedupe, drop vanilla NPC names and famous names, report counts."""
+"""Assemble data/names.json from tools/name_pools/*.txt (python -I tools/name_pools/build_names.py .): dedupe, drop vanilla NPC names and famous names, report counts."""
 import json
 import re
 import sys
@@ -8,7 +8,9 @@ HERE = Path(__file__).resolve().parent
 REPO = Path(sys.argv[1])
 VANILLA_WORDS = {w.strip().lower() for w in (REPO / "tests" / "vanilla_npc_names.txt").read_text().splitlines()
                  if w.strip() and not w.startswith("#")}
-VANILLA_FULL = {w.strip().lower() for w in (HERE / "vanilla_full.txt").read_text().splitlines() if w.strip()}
+# Optional: full names (tools/list_npc_names.py without --words) saved next to this script; the words file covers the rest.
+_full = HERE / "vanilla_full.txt"
+VANILLA_FULL = {w.strip().lower() for w in _full.read_text().splitlines() if w.strip()} if _full.exists() else set()
 
 # Real-world famous people, myth and fiction, and Elder Scrolls lore figures a stranger should not share a name with.
 FAMOUS = {w.lower() for w in """
@@ -112,7 +114,7 @@ def clean_epithets(items, what):
 
 
 def main():
-    pools = {p.stem: parse(p) for p in sorted((HERE / "pools").glob("*.txt"))}
+    pools = {p.stem: parse(p) for p in sorted(HERE.glob("*.txt"))}
     old = json.loads(re.sub(r"^\s*//.*$", "", (REPO / "data" / "names.json").read_text(), flags=re.M)) if (REPO / "data" / "names.json").exists() else {}
     races = ["Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian"]
     chances = {  # surnameChance, epithetChance

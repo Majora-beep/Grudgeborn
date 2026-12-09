@@ -6,10 +6,11 @@
 
 <Data dir> holds Skyrim.esm, Update.esm, Dawnguard.esm, HearthFires.esm and Dragonborn.esm (missing ones are skipped).
 <strings dir> holds <master>_English.STRINGS/.DLSTRINGS/.ILSTRINGS (inside "Skyrim - Interface.bsa"); each master's
-FULL fields index its own string tables. --words splits names on spaces only ("Brand-Shei" stays one word) and drops
+FULL fields index its own string tables. CamelCase placeholders of audio-template and test actors are skipped. --words splits names on spaces only ("Brand-Shei" stays one word) and drops
 words that are no name ("the", "Guard", "Bandit"...: anything in lower case or in the generic list below), so the test
 can check every pool name in data/names.json against it. Read-only.
 """
+import re
 import struct
 import sys
 from pathlib import Path
@@ -53,11 +54,15 @@ def npc_names(esm, text):
                 for t, d in subrecords(payload):
                     if t == b"FULL":
                         name = text.get(struct.unpack("<I", d)[0], "") if len(d) == 4 else d.rstrip(b"\0").decode("cp1252", "replace")
-                        if name.strip():
-                            yield name.strip()
+                        name = name.strip()
+                        if name and not PLACEHOLDER.search(name):
+                            yield name
                         break
         pos += size
 
+
+# Developer placeholders some NPC_ records carry instead of a name ("AudioTemplateBear", "TestJeremyBig"): CamelCase.
+PLACEHOLDER = re.compile(r"[a-z][A-Z]")
 
 # Words in NPC names that are titles, jobs or creatures, not names.
 GENERIC = set("""

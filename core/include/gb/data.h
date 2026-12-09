@@ -18,8 +18,28 @@ struct OutfitDef {
     std::vector<std::string> trades;    // jobs his men had before
 };
 
+// One race's names (names.json). Optional parts are empty when the race does not use them.
 struct NameSet {
     std::vector<std::string> male, female, surnames, epithets;
+    float surnameChance = 0.85f, epithetChance = 0.12f;
+    // Patronymic: "{f}" is the father's first name ("{f}-Son", "gro-{f}"); patronymicChance 0 = never.
+    float patronymicChance = 0;
+    std::string patronymicMale, patronymicFemale;
+    std::string surnameMale = "{s}", surnameFemale = "{s}";  // "{s}" is the surname ("gra-{s}")
+    // Khajiit: rank prefix (0 common, 1 officer, 2 leader) on a lower-case stem, sometimes a suffix ("Ri'zahjar-dar").
+    std::vector<std::string> maleStems, femaleStems, suffixes;
+    std::vector<std::string> prefixes[3];
+    float prefixChance = 0, suffixChance = 0;
+    // Argonian deed-names: go + where ("Wades-In-Reeds") or do + what ("Counts-Every-Debt").
+    std::vector<std::string> deedGo, deedWhere, deedDo, deedWhat;
+    float deedChance = 0;
+};
+
+// Epithets every race can get (names.json "Common").
+struct CommonNames {
+    std::vector<std::string> epithets;                   // earned by some deed
+    std::map<std::string, std::vector<std::string>> temper;    // by toString(Temper)
+    std::map<std::string, std::vector<std::string>> injuries;  // by injury key (scar, eye, limp, hand, jaw, burn)
 };
 
 // A title for wiping out several outfits (outfits.json "wipeTitles"): after `count` wipe-outs, or once every outfit in
@@ -38,6 +58,7 @@ struct WorldData {
     std::vector<std::string> outlaws;   // camps.json "outlaws": killing their men is no crime; lawful outfits raid their camps
     std::vector<std::pair<std::pair<std::string, std::string>, float>> relations;  // (keyA,keyB) -> value
     std::map<Race, NameSet> names;
+    CommonNames commonNames;
     std::vector<std::string> holds;
     std::map<std::string, std::vector<std::string>> holdTowns;  // hold -> towns in it
     std::vector<std::string> divines, princes;

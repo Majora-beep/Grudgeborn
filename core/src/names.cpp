@@ -1,5 +1,7 @@
 #include "gb/names.h"
 
+#include "rules.h"
+
 #include <array>
 
 namespace gb {
@@ -10,16 +12,6 @@ const NameSet* setFor(const WorldData& data, Race race) {
     if (it != data.names.end()) return &it->second;
     it = data.names.find(Race::Nord);
     return it != data.names.end() ? &it->second : nullptr;
-}
-
-// Argonian deed-names: "Swims-In-Mud", "Keeps-The-Dark".
-std::string argonianDeedName(Rng& rng) {
-    static const std::array<const char*, 18> verbs{ "Swims", "Walks", "Keeps", "Hides", "Wanders", "Sees", "Hears", "Waits", "Runs",
-                                                    "Sleeps", "Talks", "Strikes", "Drinks", "Counts", "Bites", "Seeks", "Climbs", "Tends" };
-    static const std::array<const char*, 18> tails{ "In-Mud", "The-Dark", "Many-Roads", "Under-Roots", "Beyond-Fog", "In-Reeds", "Through-Rain",
-                                                    "The-Hist", "By-Water", "Low-Tide", "The-Coin", "Quiet-Steps", "Two-Moons", "In-Ash",
-                                                    "Deep-Water", "Far-Shores", "The-Nets", "Old-Bones" };
-    return std::string(verbs[static_cast<std::size_t>(rng.range(0, 17))]) + "-" + tails[static_cast<std::size_t>(rng.range(0, 17))];
 }
 
 // Dragon names: three Dovahzul-sounding syllables run together ("Vuljotnaak").
@@ -44,9 +36,34 @@ std::string rieklingName(Rng& rng) {
     return std::string(a[static_cast<std::size_t>(rng.range(0, 9))]) + b[static_cast<std::size_t>(rng.range(0, 9))];
 }
 
+std::string fill(const std::string& format, std::string_view key, const std::string& value) {
+    std::string out = format;
+    if (const auto at = out.find(key); at != std::string::npos) out.replace(at, key.size(), value);
+    else out = value;
+    return out;
+}
+
+int rankOf(Tier t) { return t == Tier::Leader ? 2 : (t == Tier::Captain || t == Tier::Lieutenant) ? 1 : 0; }
+
+// An epithet: by temper, this race's own, or one earned anywhere (names.json Common), whichever lists exist.
+std::string pickEpithet(Rng& rng, const WorldData& data, const NameSet* set, const NameHints& hints) {
+    const std::vector<std::string>* temper = nullptr;
+    if (hints.temper) {
+        auto it = data.commonNames.temper.find(std::string(toString(*hints.temper)));
+        if (it != data.commonNames.temper.end() && !it->second.empty()) temper = &it->second;
+    }
+    const std::vector<std::string>* race = set && !set->epithets.empty() ? &set->epithets : nullptr;
+    const std::vector<std::string>* common = data.commonNames.epithets.empty() ? nullptr : &data.commonNames.epithets;
+    const float roll = rng.unit();
+    const std::vector<std::string>* first = roll < 0.35f ? temper : roll < 0.7f ? race : common;
+    for (const auto* list : { first, race, common, temper })
+        if (list) return rng.pick(*list);
+    return {};
+}
+
 }  // namespace
 
-GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst) {
+GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst, const NameHints& hints) {
     GeneratedName n;
     if (race == Race::Dragon) {
         n.first = dragonName(rng);
@@ -63,39 +80,40 @@ GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool fema
         return n;
     }
     const NameSet* set = setFor(data, race);
-    if (race == Race::Argonian && rng.chance(0.6f)) {
-        n.first = argonianDeedName(rng);
+    if (set && set->deedChance > 0 && !set->deedGo.empty() && !set->deedWhere.empty() && !set->deedDo.empty() && !set->deedWhat.empty() &&
+        rng.chance(set->deedChance)) {
+        if (rng.chance(0.5f)) n.first = rng.pick(set->deedGo) + "-" + rng.pick(set->deedWhere);
+        else n.first = rng.pick(set->deedDo) + "-" + rng.pick(set->deedWhat);
+    } else if (set && set->prefixChance > 0 && !(female ? set->femaleStems : set->maleStems).empty() &&
+               !set->prefixes[rankOf(hints.tier)].empty() && rng.chance(set->prefixChance)) {
+        n.first = rng.pick(set->prefixes[rankOf(hints.tier)]) + rng.pick(female ? set->femaleStems : set->maleStems);
+        if (!set->suffixes.empty() && rng.chance(set->suffixChance)) n.first += rng.pick(set->suffixes);
     } else if (set) {
         const auto& firsts = female ? set->female : set->male;
         if (!firsts.empty()) n.first = rng.pick(firsts);
     }
     if (n.first.empty()) n.first = female ? "Hilde" : "Jon";
 
-    switch (race) {
-    case Race::Nord:
-        // Half the Nords go by their father's name, the rest by a clan name.
-        if (!fatherFirst.empty() || rng.chance(0.5f)) {
+    if (set) {
+        if (set->patronymicChance > 0 && (!fatherFirst.empty() || rng.chance(set->patronymicChance))) {
             std::string father = fatherFirst;
-            if (father.empty() && set && !set->male.empty()) father = rng.pick(set->male);
-            n.last = father + (female ? "-Dottir" : "-Son");
-        } else if (set && !set->surnames.empty()) {
-            n.last = rng.pick(set->surnames);
+            if (father.empty() && !set->male.empty()) father = rng.pick(set->male);
+            if (!father.empty()) n.last = fill(female ? set->patronymicFemale : set->patronymicMale, "{f}", father);
+        } else if (!set->surnames.empty() && rng.chance(set->surnameChance)) {
+            n.last = fill(female ? set->surnameFemale : set->surnameMale, "{s}", rng.pick(set->surnames));
         }
-        break;
-    case Race::Orsimer:
-        if (set && !set->surnames.empty()) n.last = std::string(female ? "gra-" : "gro-") + rng.pick(set->surnames);
-        break;
-    case Race::Khajiit:
-    case Race::Argonian:
-        break;  // one name, maybe an epithet
-    default:
-        if (set && !set->surnames.empty() && rng.chance(0.85f)) n.last = rng.pick(set->surnames);
-        break;
-    }
-    if (set && !set->epithets.empty() && rng.chance(race == Race::Khajiit || race == Race::Argonian ? 0.25f : 0.12f)) {
-        n.epithet = rng.pick(set->epithets);
+        const float rankScale = hints.tier == Tier::Leader ? 2.5f : hints.tier == Tier::Captain ? 1.6f : 1.0f;
+        if (rng.chance(set->epithetChance * rankScale)) n.epithet = pickEpithet(rng, data, set, hints);
     }
     return n;
+}
+
+std::string injuryEpithet(Rng& rng, const WorldData& data, int injury) {
+    if (injury < 0 || injury >= kInjuryKinds) return {};
+    const std::string key = rules::kInjuryEpithet[injury];
+    auto it = data.commonNames.injuries.find(kInjuryKeys[injury]);
+    if (it == data.commonNames.injuries.end() || it->second.empty() || rng.chance(0.5f)) return key;
+    return rng.pick(it->second);
 }
 
 }  // namespace gb
