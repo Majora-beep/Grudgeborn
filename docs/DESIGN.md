@@ -110,8 +110,8 @@
   Kynareth's storm, Talos's blizzard. Arkay, Mara, Dibella, Stendarr, Akatosh and Meridia grant no vengeance.
   **Effect pools** (`pools` per Power): an intervention, curse or mortal intervention may name a pool instead of a
   fixed action, and one effect is drawn at random each time; an action may also be several joined with ";". Sheogorath
-  works this way, and is meant to be absurd: it rains cheese wheels or fish on you, you grow to twice your size or
-  shrink to half, your legs go very fast or turn to treacle, your gold turns into cheese or butterflies, your magicka
+  works this way, and is meant to be absurd: it rains cheese wheels, fish, sweetrolls or gold coins on you, you
+  shrink to half your size, your legs go very fast or turn to treacle, your gold turns into cheese or butterflies, your magicka
   leaks out as cabbages, chickens or giant mudcrabs fight for you (or giant mudcrabs come for you), thirty cheese
   wheels weigh down your pack, or Brain Rot. In fights he may frenzy, scare off or calm your enemies, or slow time.
   Hircine's "hunt" pool: a werewolf from the leveled list (scales with the player),

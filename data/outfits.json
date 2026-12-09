@@ -1514,8 +1514,8 @@
             "text": "It rained fish for a moment, just on you. Dinner is served."
           },
           {
-            "action": "size:2.0:60",
-            "text": "You grew to twice your size. Sheogorath wanted a better look at you."
+            "action": "rain:Gold001:60",
+            "text": "It rained gold coins. Sheogorath says finders keepers."
           },
           {
             "action": "av:SpeedMult:100:60",
@@ -1526,8 +1526,8 @@
             "text": "250 gold appeared in your pack, wrapped around a wheel of cheese."
           },
           {
-            "action": "spell:Invisibility;av:SpeedMult:50:30",
-            "text": "You turned invisible and very quick. Sheogorath wants to see where you go."
+            "action": "rain:FoodSweetroll:20",
+            "text": "Sweetrolls fell from the sky like hail. Warm ones."
           },
           {
             "action": "heal;restore:Magicka;restore:Stamina",
@@ -1564,8 +1564,8 @@
             "text": "Eight chickens appeared to fight for you. They are terrible at it."
           },
           {
-            "action": "size:2.5:45",
-            "text": "You swelled to giant size mid-fight. Sheogorath thought the fight needed some perspective."
+            "action": "rain:FoodCheeseWheel01A:15;spell:Fear@enemies",
+            "text": "Cheese wheels rained down in the middle of the fight, and your enemies fled in terror."
           },
           {
             "action": "spell:VoiceSlowTime3",
@@ -1616,16 +1616,16 @@
             "text": "{} was suddenly fine again. Sheogorath found it funnier that way."
           },
           {
-            "action": "spell:Invisibility",
-            "text": "{} vanished into thin air, giggling."
+            "action": "heal",
+            "text": "{} pulled a wheel of cheese from nowhere, ate it whole, and was fully healed."
           },
           {
             "action": "spell:Paralyze@player",
             "text": "You froze solid. Sheogorath likes {} better today."
           },
           {
-            "action": "size:2.0:60",
-            "text": "{} swelled to twice their size and laughed at you."
+            "action": "spell:Frenzy@enemies",
+            "text": "Everyone fighting {} suddenly lost their minds. Sheogorath likes {} better today."
           }
         ],
         "mortalBlessing": [
@@ -1638,8 +1638,8 @@
             "text": "{} pulled a Flame Atronach out of nowhere. Even they look surprised."
           },
           {
-            "action": "size:1.6:120",
-            "text": "{} suddenly grew half again their size. Sheogorath likes them big."
+            "action": "spell:ConjureFamiliar",
+            "text": "{} whistled, and a spectral wolf came running. Nobody, including {}, knows why."
           }
         ]
       },
