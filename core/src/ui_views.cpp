@@ -901,6 +901,8 @@ AlignPage alignPage(const World& w) {
     a.truth = static_cast<int>(std::lround(truth));
     a.rank = w.rankOf(truth).name;
     a.line = w.rankOf(truth).line;
+    a.stanceMale = w.rankOf(truth).stanceMale;
+    a.stanceFemale = w.rankOf(truth).stanceFemale;
     a.band = w.bandOf(truth);
     for (const auto& r : w.data().align.ranks) {
         a.ranks.push_back(r.name);

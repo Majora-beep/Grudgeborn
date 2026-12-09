@@ -219,6 +219,7 @@ struct AlignPage {
     bool on = false;                  // the system is loaded and switched on
     int truth = 0;                    // the slider: -1000 dark .. 1000 light
     std::string rank, line;           // his true rank and its sentence
+    std::string stanceMale, stanceFemale;  // his true rank's stance for the figure (AlignRank), "" his own idles
     int band = 0;                     // -3 .. 3
     std::string hereHold, hereRank;   // what the hold he stands in believes
     int here = 0;

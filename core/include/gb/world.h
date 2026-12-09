@@ -125,6 +125,7 @@ struct WorldSettings {
     float gearPace = 1.0f;
     // Light and dark (INI [Alignment]): the whole system, and the world's answers one by one.
     bool alignment = true, alignPrices = true, alignSpeech = true, alignRemarks = true;
+    bool alignStance = true;  // his figure on the Reputation page stands as his rank does (alignment.json ranks' stance)
 };
 
 class World {

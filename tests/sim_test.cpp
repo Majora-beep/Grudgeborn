@@ -4659,6 +4659,25 @@ int main(int argc, char** argv) {
                   "light and dark: the menu's JSON carries the slider, the holds and the deeds");
             const std::string abook = ui::menuBook(*as).str(BookText::Format::Plain);
             check(abook.find("Reputation") != std::string::npos, "light and dark: the menu book has the Reputation page");
+            // The figure's stance: each rank's files are .hkx under meshes, both sexes or neither, and the page hands
+            // over the stance of his true rank.
+            bool stancesOk = true;
+            int stanced = 0;
+            for (const auto& r : data.align.ranks) {
+                const auto hkx = [](const std::string& f) { return f.size() > 4 && f.find(':') == std::string::npos && f.find("..") == std::string::npos &&
+                                                                    _stricmp(f.c_str() + f.size() - 4, ".hkx") == 0; };
+                if (r.stanceMale.empty() != r.stanceFemale.empty()) stancesOk = false;
+                if (!r.stanceMale.empty()) {
+                    ++stanced;
+                    if (!hkx(r.stanceMale) || !hkx(r.stanceFemale)) stancesOk = false;
+                }
+            }
+            check(stancesOk && stanced >= 2 && !data.align.ranks.front().stanceMale.empty() && !data.align.ranks.back().stanceMale.empty(),
+                  "light and dark: the top and bottom ranks have a stance, every stance a man's and a woman's .hkx");
+            const auto ap = as->playerPage().align;
+            const auto& tr = w.rankOf(w.alignmentTruth());
+            check(ap.rank == tr.name && ap.stanceMale == tr.stanceMale && ap.stanceFemale == tr.stanceFemale,
+                  "light and dark: the page hands the figure his true rank's stance");
             if (const char* out = std::getenv("GB_MENU_JSON")) {
                 std::ofstream(out, std::ios::binary) << amj;
                 std::cout << "  menu json written to " << out << "\n";

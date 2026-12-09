@@ -28,7 +28,14 @@ AlignData loadAlignData(const std::filesystem::path& file) {
     } catch (const std::exception& e) {
         throw std::runtime_error(file.string() + ": " + e.what());
     }
-    for (const auto& r : j.value("ranks", json::array())) d.ranks.push_back({ r.value("min", 0.0f), r.value("name", ""), r.value("line", "") });
+    for (const auto& r : j.value("ranks", json::array())) {
+        AlignRank k{ r.value("min", 0.0f), r.value("name", ""), r.value("line", "") };
+        if (const auto s = r.find("stance"); s != r.end()) {
+            if (s->is_string()) k.stanceMale = k.stanceFemale = s->get<std::string>();
+            else if (s->is_object()) k.stanceMale = s->value("male", ""), k.stanceFemale = s->value("female", "");
+        }
+        d.ranks.push_back(std::move(k));
+    }
     std::ranges::sort(d.ranks, [](const AlignRank& a, const AlignRank& b) { return a.min > b.min; });
     for (const auto& [key, v] : j.value("deeds", json::object()).items()) {
         AlignDeedType t;

@@ -23,6 +23,9 @@ struct AlignRank {
     float min = 0;
     std::string name;   // "Paragon", "Dreaded"
     std::string line;   // one sentence for the menu ("Mothers name their sons after you.")
+    // How his figure stands on the Reputation page at this rank: an animation file under Data\meshes (Phantasm's
+    // idle hint, file:<path>), one for a man and one for a woman; "" stands him in his own idles.
+    std::string stanceMale, stanceFemale;
 };
 
 // A kind of deed and what it weighs.

@@ -3,14 +3,29 @@
 // HearthFires.esm, Dragonborn.esm and SkyrimSE.exe (LoreRim's Stock Game) on 2026-12-09.
 {
   // The slider, light (+1000) to dark (-1000). A score at or above `min` has that rank.
+  // stance: how his figure stands on the menu's Reputation page at that rank, an animation file under Data\meshes for
+  // a man and for a woman (played by Phantasm's idle hint; no stance, or a file not installed: his own idles). These
+  // are LoreRim's loose files, checked on disk on 2026-12-09 (Skyrim SE 64-bit packfiles, hk_2010.2.0-r1): Arm Movement
+  // Animations (OAR) for the folded and formal stances, [CATA] Leviathan Animations II's heavy-armour idle for the
+  // Dreaded. Their M / F files are the man's and the woman's (each set's config.json gives DefaultMale the M file).
   "ranks": [
-    { "min": 700,   "name": "Paragon",    "line": "Bards sing of you, and mothers name their sons after you." },
-    { "min": 400,   "name": "Honourable", "line": "Your word is good from Solitude to Riften." },
+    { "min": 700,   "name": "Paragon",    "line": "Bards sing of you, and mothers name their sons after you.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\144priestO\\_variants_offsetarmscrossed\\longformalM.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\144priestO\\_variants_offsetarmscrossed\\longformalF.hkx" } },
+    { "min": 400,   "name": "Honourable", "line": "Your word is good from Solitude to Riften.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\02oneoverO\\_variants_offsetarmscrossed\\longoneoverM.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\02oneoverO\\_variants_offsetarmscrossed\\longoneoverF.hkx" } },
     { "min": 150,   "name": "Decent",     "line": "Folk are glad to see you on the road." },
     { "min": -150,  "name": "Neutral",    "line": "Just another sellsword, as far as anyone can tell." },
-    { "min": -400,  "name": "Ruthless",   "line": "People count their coin twice after you've passed." },
-    { "min": -700,  "name": "Wicked",     "line": "Doors close when you walk into town." },
-    { "min": -1000, "name": "Dreaded",    "line": "They tell their children you will come for them if they misbehave." }
+    { "min": -400,  "name": "Ruthless",   "line": "People count their coin twice after you've passed.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\143hhipsO\\_variants_offsetarmscrossed\\longhonhipsM.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\143hhipsO\\_variants_offsetarmscrossed\\longhonhipsF.hkx" } },
+    { "min": -700,  "name": "Wicked",     "line": "Doors close when you walk into town.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\03crossedO\\_variants_offsetarmscrossed\\longtfoldedM.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\03crossedO\\_variants_offsetarmscrossed\\longtfoldedF.hkx" } },
+    { "min": -1000, "name": "Dreaded",    "line": "They tell their children you will come for them if they misbehave.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\Heavy Armor\\male\\mt_idle.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\Heavy Armor\\female\\mt_idle.hkx" } }
   ],
 
   // Deed kinds. weight: + light, - dark. discover: a day, the chance an unseen deed comes out (a body found, a witness

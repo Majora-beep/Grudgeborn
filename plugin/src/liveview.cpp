@@ -407,6 +407,25 @@ void Reset() {
     g_slots.clear();
 }
 
+// How the player stands on the Reputation page: his true rank's stance (alignment.json), as Phantasm's idle hint. A
+// file that is not under Data (its animation mod is not installed) stands him in his own idles, as does bStance=0.
+static std::string PlayerStance() {
+    auto& s = S();
+    if (!s.settings.alignStance || !s.sim) return "";
+    const auto a = s.sim->playerPage().align;
+    const auto* base = RE::PlayerCharacter::GetSingleton() ? RE::PlayerCharacter::GetSingleton()->GetActorBase() : nullptr;
+    const bool female = base && base->GetSex() == RE::SEX::kFemale;
+    const std::string& file = female ? a.stanceFemale : a.stanceMale;
+    if (file.empty()) return "";
+    std::error_code ec;
+    if (!std::filesystem::exists(std::filesystem::path("Data") / "meshes" / file, ec)) {
+        spdlog::info("liveview: {}'s stance {} is not installed; his own idles", a.rank, file);
+        return "";
+    }
+    spdlog::info("liveview: the player stands as the {} ({})", a.rank, file);
+    return "file:" + file;
+}
+
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
     auto& s = S();
     if (!Ready() || !s.sim) return false;
@@ -421,6 +440,7 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     vo.live = true;
     vo.floor = seen && opt.floor && !opt.glow;  // the silhouette and the glow key on a flat backdrop: no floor
     vo.lighting = seen && !opt.glow ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the backdrop
+    if (isPlayer) vo.idle = PlayerStance();
     const std::string name(slot);
     {
         std::lock_guard lock(g_mutex);

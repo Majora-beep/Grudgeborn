@@ -1382,7 +1382,16 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   slider beside him with the rank marks (gold arrow: the truth; grey: what this hold believes), what each hold believes
   (bars from the centre, "never heard"), the last deeds (the same deed the same day folded into one row, the unknown
   ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each outfit makes of him. Without PrismaUI the book has the same page.
-- **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks. Saves: root key `alignment`, round-trips exactly.
+  The slider's ends read Revered (top) and Reviled (bottom).
+- **His stance on the page**: each rank in alignment.json may name a `stance`, an animation file under Data\meshes for a
+  man and for a woman, which the figure loops through Phantasm's `idle` hint (`file:<path>`; it needs `pose` captured
+  and `motion` on, which live views have, and Phantasm drops it when the view closes, so his idles elsewhere are
+  untouched). Paragon: Arm Movement Animations' "priest or noble" (formal); Honourable: its "right hand on top folded
+  arms"; Decent and Neutral: his own idles; Ruthless: its hands on hips; Wicked: its arms crossed on the chest; Dreaded:
+  [CATA] Leviathan Animations II's heavy-armour standing idle. All are LoreRim's loose files (Phantasm reads loose files;
+  it does not promise BSAs), enabled in every LoreRim profile, checked as Skyrim SE 64-bit packfiles. A file missing
+  from Data (the mod not installed) falls back to his own idles, logged (`liveview::PlayerStance`).
+- **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks, bStance. Saves: root key `alignment`, round-trips exactly.
 
 Not built (notes): the darkening look at the extremes (paler skin, eyes: needs face tint work tested in game; would be
 an INI switch off by default); followers and spouses objecting or leaving; children fleeing a Dreaded player; guards
@@ -1393,7 +1402,9 @@ following the wicked and telling him to move on; a jarl refusing or stripping Th
 Only the game can verify: the GMST change taking effect before the barter list prices its items; the speech globals
 and the temporary Speech modifier reaching persuade/intimidate checks (and Requiem's SilverTongue on top); the
 condition-item GetStageDone; FaceHidden on LoreRim's helms and hoods; the HUD balloon showing over dialogue; the Necks
-Bitten bystander count; the temple gift detection; the player's live figure keyed over the glow.
+Bitten bystander count; the temple gift detection; the player's live figure keyed over the glow; each rank's stance
+(the Arm Movement files were made as OAR's arms-crossed offset: whether Phantasm plays them as a whole standing pose or
+only moves the arms, and how each one reads, needs a look in game).
 
 ## Next
 

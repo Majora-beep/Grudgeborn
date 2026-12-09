@@ -234,6 +234,9 @@ struct ViewOptions {
     bool hostless = false; // the menu draws the SRV itself (ImGui, PrismaUI underlay); false: a Magelight image
     bool floor = true;
     std::string lighting;  // studio, daylight, hearth, torchlight, moonlight, here; "" = Phantasm's default (hearth)
+    // Phantasm's idle hint (needs live): "file:<path under meshes>" loops that animation while the view is open, ""
+    // puts his own idles back; unset leaves whatever stands (another client's choice for the same actor).
+    std::optional<std::string> idle;
 };
 struct ViewState {
     enum class Kind { Shown, Waiting, Ended } kind = Kind::Waiting;
