@@ -1,0 +1,75 @@
+## epithets
+the Butcher, the Hangman, the Black, the Red, Bloodhand, Kinslayer, the Wolf, the Fox, the Snake, the Crow, the Raven, the Ox,
+the Boar, the Bull, the Hound, the Rat, the Weasel, the Viper, the Hawk, the Mule, the Goat, the Badger, the Stag, Ironjaw,
+Blackheart, Coldhand, Quickblade, Longknife, Redhand, Bonecrusher, Skullsplitter, Throatcutter, Gutripper, Headtaker, Ear-Taker,
+the Burner, Torchbearer, the Flayer, the Gravedigger, the Grave-Robber, the Smiler, the Laughing, the Whisperer, the Silent,
+the Mute, Twice-Hanged, the Unhanged, Gallows-Cheat, the Lucky, the Unlucky, Long-Shanks, the Tall, the Short, the Fat, the Thin,
+the Bald, the Hairy, the Pale, Greycloak, Blackcloak, Redcloak, the Hooded, the Masked, the Ragged, the Barefoot, the Toothless,
+Gap-Tooth, Broken-Nose, Flat-Nose, the Stammerer, the Mumbler, the Singer, the Piper, the Dicer, the Cheat, the Liar, the Pious,
+the Godless, Six-Fingers, Lefthand, the Bloody, Bloody-Axe, the Lost, the Drowned, the Unburied, Deathless, Never-Dies, Wolf-Bitten,
+Bear-Mauled, Snake-Eyes, the Stranger, the Hermit, the Orphan, the Bastard, the Widower, Widowmaker, the Collector, the Toll-Taker,
+the Ferryman, the Smuggler, the Poacher, the Horse-Thief, Goat-Thief, the Cattle-Lifter, the Brewer, the Cook, the Tanner,
+the Trapper, the Skinner, the Knife, Nail-Biter, the Bonesetter, Crow-Feeder, the Leech, the Tick, Rat-Catcher, the Kettle,
+the Anvil, Hammerhand, the Axe, Ten-Kills, Hundred-Kills, the Reaper, the Undertaker, the Mourner, the Weeping, the Sleeper,
+the Owl, the Night-Walker, Moonlight, the Dawn, Dusk, the Ghost, the Shade, the Shadow, the Candle, Ashes, the Spark, the Flint,
+the Splinter, Thorn, the Briar, the Nettle, Hemlock, Nightshade, Wolfsbane, the Hemp, Rope-Neck, the Chained, Iron-Collar,
+the Branded, Brand-Cheek, the Galley-Slave, the Convict, Mine-Rat, the Escaped, Jailbreaker, Lockpick, the Picklock, Quickfingers,
+Sixpence? , the Pickpocket, the Fence, the Forger, the Counterfeiter, the Bookburner, the Heretic, the Zealot, the Penitent,
+the Flagellant, the Saint, Sinner, the Devout, the Deacon, the Mendicant, the Barber, the Bloodletter, the Surgeon, Bone-Saw,
+the Drummer, the Bellows, the Trumpet, the Bell, Bell-Ringer, the Mountain, the Boulder, the Pebble, the Little, Half-Pint,
+the Giant, the Big, the Broad, Bull-Neck, Thick-Neck, Barrel, the Cask, Tankard, Mead-Breath, the Sober, Dry-Throat, the Thirsty,
+the Hungry, Bread-Thief, the Beggar-King, the Prince of Rags, the Kingmaker, Oath-Taker, the Tongueless, Many-Names, No-Name,
+the Nameless, the Forgotten, the Returned, Twice-Born, the Survivor, Last-Man-Standing, the Standard-Bearer, the Bannerman
+
+## temper.Hothead
+the Hothead, Quick-Fist, the Wrathful, the Furious, Hot-Blood, the Brawler, the Rager, Bad-Temper, the Angry, Red-Face, the Mad Dog,
+the Firebrand, Fire-Tongue, the Fierce, Ill-Temper, the Snarling, the Howler, Head-Butt, the Storm, the Wild, Broken-Chair,
+the Hammer, Table-Breaker, the Kettle-Boil
+
+## temper.Proud
+the Proud, the Peacock, High-Nose, the Vain, the Lordly, the Haughty, the Magnificent, the Bright, Gold-Helm, the Boastful,
+the Crowned, the Great, the Glorious, the Splendid, Fine-Cloak, the Unbending, the Peerless, the Golden, Silver-Buckle, the Handsome,
+the Fair-Spoken, Clean-Boots, the Grand
+
+## temper.Cold
+the Cold, Cold-Eye, the Cruel, Stone-Heart, the Patient, the Quiet, Ice-Heart, the Grave, the Merciless, the Still, Dead-Eye,
+the Calm, the Pitiless, the Hollow, Flat-Voice, the Frozen, the Careful, the Measured, the Unblinking, the Slow, Winter-Eyes,
+the Grey Man, Stillwater
+
+## temper.Coward
+the Rabbit, Hare-Heart, Milk-Liver, the Mouse, the Timid, Run-Away, Quick-Feet, the Nervous, the Shaking, White-Feather, the Jumpy,
+Chicken-Heart, the Hare, Back-Turned, the Fainting, the Quivering, Soft-Belly, the Skittish, Long-Legs, the Ducker, Weak-Knees,
+the Bolter
+
+## temper.Greedy
+the Greedy, Gold-Fingers, the Miser, Coin-Biter, the Grasping, Tight-Fist, the Magpie, Septim-Pincher, the Haggler, Deep-Pockets,
+the Hoarder, Sticky-Fingers, Fat-Purse, the Collector, Copper-Nose, the Usurer, Silver-Tooth, the Jackdaw, Gem-Eye, the Weigher,
+Two-Purses, Coin-Counter
+
+## temper.Loyal
+the Faithful, the Steadfast, Oath-Keeper, the True, the Loyal, Shield-Brother, the Constant, Iron-Word, the Staunch, the Sworn,
+True-Heart, the Trusty, the Unwavering, Shield-Bearer, the Devoted, Brother-Keeper, the Dutiful, Old-Faithful, the Anchor,
+the Rock, the Hearth-Hound
+
+## temper.Drifter
+the Wanderer, the Rover, Far-Walker, the Restless, the Stray, No-Home, the Vagrant, Road-Worn, the Footloose, Dust-Boots, the Unrooted,
+the Rambler, Many-Roads, the Traveller, Worn-Soles, the Tramp, the Passing, Long-Road, the Vagabond, Seven-Holds, the Pilgrim,
+Never-Stays
+
+## injuries.scar
+Scar-Face, Slash-Cheek, Cut-Face, the Marked, Seam-Face, Scarbrow, Split-Lip, Knife-Kissed
+
+## injuries.eye
+the Half-Blind, Patch-Eye, Squint, Blind-Side, the One-Eyed, Glass-Eye, Milk-Eye
+
+## injuries.limp
+Limping, Drag-Foot, Crook-Leg, the Hobbler, Stiff-Knee, the Halt, Peg-Leg, Stick
+
+## injuries.hand
+Stump, Half-Hand, the Maimed, Claw, Nine-Fingers, Crook-Hand, Two-Fingers, the Clawed
+
+## injuries.jaw
+Broken-Jaw, the Slurring, Twisted-Mouth, Wry-Mouth, Crookmouth, the Mumbling, Sideways
+
+## injuries.burn
+Ash-Face, Char, Smoke-Skin, the Scorched, Melted-Face, Cinder, Blister, the Singed

@@ -1,0 +1,41 @@
+## male
+Adaroth, Adrith, Aerandir, Aerin, Algoth, Andruin, Anglor, Arandor, Arenath, Baeldir, Belgarth, Beluin, Bralduin, Brandil, Caeldir,
+Caerith, Calenor, Cannath, Celuin, Daelir, Daerath, Dalegoth, Dareth, Dorandir, Duruin, Ealdir, Eandil, Edhrin, Eldruin, Elegoth,
+Elrath, Engalor, Engdil, Faelath, Falandir, Falgoth, Fandil, Fenuin, Galadhir, Galdruin, Garath, Gilath, Glarandil, Glenadir,
+Goldath, Gwaeron, Gwenuin, Gwilath, Gwindil, Haeldir, Haldruin, Hendil, Iaruin, Ilgoth, Ithandir, Ithruin, Laegoth, Laeldil,
+Lanadir, Lanruin, Larath, Lorgoth, Loruin, Maelath, Maeruin, Mandir, Manruin, Naeroth, Nardil, Narluin, Nendir, Nimdil, Nimrath,
+Nirath, Noruin, Raenath, Raeldir, Ralgoth, Ranuin, Rilath, Rindil, Ruinath, Saeroth, Saldir, Sannath, Taegoth, Taeldir, Talagor,
+Taluin, Tharuin, Thelandir, Thorath, Thrandil, Ulgath, Uluin, Vaeroth, Valdir, Valruin, Wendir, Wilath, Yaeloth, Adhrin, Arthuin,
+Baelath, Borath, Cadrith, Calruin, Dannath, Elgarth, Faendil, Gorath, Hadrith, Jaruin, Kaelath, Mordruin, Nethril, Orandil, Paelath,
+Quaeruin, Rogath, Seldir, Tirath, Unglath, Wythruin, Lorthil, Brenuin, Eldawyn, Gwilin, Aeroth, Baenuin, Caegoth, Daelath, Engruin,
+Faeldir, Gaeroth, Haenath, Iandil, Laeruin, Maegoth, Naeldir, Paeruin, Raegoth, Saelath, Taenuin, Vaeldir, Wenath, Ardruin,
+Bendil, Cormath, Delgoth, Erith, Feldruin, Gethin, Hollath, Indruin, Kelath, Lethruin, Merath, Nerdil, Ostruin, Pellath, Rendruin,
+Sorath, Teldil, Urgoth, Velath, Wiltruin, Aldath, Brannoc, Cirdruin, Duinath, Eglath, Firuin, Glinath, Harruin, Ildath, Jandil,
+Kilruin, Lathgoth, Mirruin, Nalath, Orruin, Pindath, Rothuin, Silath, Thinruin, Uldath, Vinruin, Yeruin
+
+## female
+Adalwen, Aelwyn, Algwen, Anariel, Andwen, Baelwen, Belariel, Brithiel, Caelwen, Calariel, Celwyn, Daelwen, Daeriel, Darwyn, Eadwyn,
+Eldiel, Elwen, Engwen, Faelwyn, Falariel, Fenwen, Galwyn, Gilwen, Glariel, Glenwyn, Gwaelin, Gweniel, Gwilwen, Haelwen, Hiriel,
+Iarwen, Ithwen, Laelwen, Lanwyn, Lariel, Lorwen, Maelwyn, Manariel, Merriel, Naewen, Narwyn, Nimriel, Ninwen, Norwyn, Raelwen,
+Rilwen, Rinriel, Saelwyn, Sanwen, Taelwyn, Taliel, Tharwen, Thelwen, Ulwen, Vaelwyn, Valwen, Wenriel, Wilwyn, Yaewen, Adariel,
+Bralwen, Dannwyn, Elsariel, Fiariel, Gwerwen, Haeriel, Ilwen, Kaelwen, Linwyn, Moriel, Nethwen, Paewen, Quiriel, Rathwen, Siriel,
+Teriel, Ufriel, Anuriel, Brithwen, Ellawyn, Gwendis, Mirwen, Niriel, Taarwen, Aeriel, Baenwyn, Caeriel, Daelwyn, Engriel, Faeriel,
+Gaelwen, Haenwyn, Iariel, Laerwen, Maeriel, Naelwyn, Paeriel, Raewen, Saeriel, Taenwyn, Vaeriel, Wenwyn, Ardwen, Bendiel, Cormwen,
+Delwyn, Eriwen, Feldiel, Gethwen, Hollwyn, Indiel, Kelwen, Lethiel, Merwyn, Nerwen, Ostriel, Pellwen, Rendiel, Sorwen, Teldiel,
+Urwen, Velwyn, Wiltiel, Aldwen, Brannwyn, Cirwen, Duiniel, Eglwen, Firiel, Glinwen, Harriel, Ildwen, Jandiel, Kilwen, Lathiel,
+Mirriel, Nalwen, Orriel, Pindwen, Rothiel, Silwen, Thinwen, Uldiel, Vinwen, Yeriel, Aelith, Bredith, Caelith, Dilith, Elith, Faenith,
+Gwenith, Ilith, Laelith, Mirith, Naelith, Raelith, Saelith, Thalith, Wenith
+
+## surnames
+of Falinesti, of Elden Root, of Haven, of Greenheart, of Arenthia, of Woodhearth, of Southpoint, of Grahtwood, of Greenshade,
+of Malabal Tor, of Reaper's March, of Marbruk, of Vulkwasten, of Cormount, of Velyn Harbor, of Silvenar's Grove? , of Brackenleaf,
+of Rawl'kha Road, of Dra'bul, of Moonmont, of Longhaven, of Hoarfrost Downs, of Tarlain Heights, of Sinkhole, of Willowgrove,
+of the Strid, of Xylo River, of Valenwood, of Eldenwood, of Deepwoods, of Jodewood, of the Root, of Elden Hollow,
+Treethane-Kin, Bark-Skin, Root-Kin, Green-Sworn, Leaf-Walker, Thorn-Kin, Fern-Born, Moss-Foot, Briar-Kin, Acorn-Born, Oak-Shade,
+Graht-Kin, Wild-Heart
+
+## epithets
+the Quick, Green-Pact, Meat-Eater, Tree-Singer, the Archer, Bone-Carver, Spriggan-Friend, Bark-Skin, Long-Bow, Keen-Eye,
+the Wild Hunt's Child, Root-Walker, the Treethane's Nephew, the Tattooed, Sap-Drinker, Rotmeth, the Bone-Flute, the Trickster,
+the Mimic, the Climber, Arrow-Fletcher, Shadow-Bow, Wolf-Eater, the Huntsman, Leaf-Light, the Small, Thorn-Tongue, the Stalker,
+the Nimble, Squirrel, Green-Teeth, the Prankster, Hundred-Arrows, Treetop

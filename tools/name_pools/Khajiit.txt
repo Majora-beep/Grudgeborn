@@ -1,0 +1,55 @@
+## male
+Abhir, Ahdrim, Ahjar, Ahnir, Akhazi, Arhavi, Ashiq, Aziharr, Daharr, Dahjin, Darhin, Dashan, Davharr, Hadirr, Hajjar, Harrad,
+Hassir, Hazhar, Idhrim, Inhazir, Jahdir, Jhakkar, Jhazir, Kaarim, Kahjir, Kahzirr, Khamar, Kharim, Khazirr, Kiradh, Mahdir, Majhar,
+Mazhar, Mirrhan, Mozhir, Nahrim, Najhir, Nazharr, Ojhar, Qahjir, Rahzim, Razhan, Rhajad, Rizhad, Sahdirr, Sajhan, Sarrim,
+Shadharr, Shajir, Sharrim, Shazir, Sirhad, Suhjar, Tabhir, Tahzirr, Tajhim, Tarrhan, Ujhar, Uzhir, Vashirr, Vazhad, Yahzir, Yajhar,
+Zahrim, Zajhir, Zarrhad, Zhadir, Zirhan, Zuhar, Abaharr, Ahjazir, Dahzarr, Hasharr, Jahrisi, Kahmarr, Mahzarr, Nahjirr, Rahjad,
+Sahzirr, Tahjirr, Zahjirr, Ahkhan, Bahrim, Dhakarr, Ehzir, Ghajad, Hirrim, Ishkar, Jirrhad, Khirrad, Mhazir, Nirrhad, Ohzan,
+Rhazim, Shirrad, Tahrr, Uhzad, Vhazir, Zhirrad, Ahdarr, Baharr, Dirrjah, Hazrim, Jhaddar, Kozhar, Mirrjah, Narrim, Rajhan,
+Sazharr, Tirrhim, Vazhirr, Zarrjah, Khajad, Rhazad, Akhirr, Dazhirr, Ihjar, Kharrad, Muzhar, Sarrhad, Tazhim
+
+## female
+Ahdasi, Ahjaza, Ahnara, Ahzira, Akhara, Anhisa, Ashira, Asirra, Ayasha, Azhani, Bahzasha, Daharri, Dahrisa, Dashani, Hajira,
+Hazhari, Idhasi, Inhara, Jahzara, Jhasha, Kahjira, Kahrisa, Khasirra, Khazisha, Kirasha, Mahzira, Majira, Mazhari, Mirrasha,
+Nahjira, Nazhari, Ohasi, Qahzira, Rahjisa, Razhira, Rhazasi, Sahdira, Sajhari, Sarrisa, Shahzira, Sharrisa, Shazirra, Sihasa,
+Suhrasi, Tahzara, Tajhira, Tarrisa, Uhjasi, Vashira, Yahzari, Yajira, Zahrisa, Zajhira, Zarrisa, Zhasira, Zuhari, Abhira, Ahzarri,
+Dahzira, Jahrisa, Kahmira, Mahzarri, Nahjisa, Rahjira, Sahzarri, Tahjira, Zahjira, Ahkhasi, Bahrisa, Dhakarri, Ehzira, Ghajasi,
+Hirrasa, Ishkara, Jirrasi, Khirrisa, Mhazira, Nirrasa, Ohzani, Rhazisa, Shirrasi, Tahrri, Uhzasi, Vhazira, Zhirrasi, Ahdarri,
+Baharri, Dirrjasa, Hazrisa, Jhaddari, Kozhari, Mirrjasa, Narrisa, Rajhani, Sazharri, Tirrhisa, Vazhirra, Zarrjasa, Khajasi,
+Rhazari, Akhirra, Dazhirra, Ihjari, Kharrasi, Muzhari, Sarrhasi, Tazhisa
+
+## stems.male
+abhir, adhan, ahzirr, akhir, arraj, ashar, bahrr, bazhad, dahkar, dahzir, dashan, dazhir, dhavarr, fahrim, hadjir, hakkar, harrad,
+hazir, inzar, irrad, jahzir, jakhar, jhamarr, jhirr, jirrad, kadhir, kahjir, kharr, khazar, khirr, kiraj, kozhar, mahrr, marrhad,
+mazhir, mirrad, mujhar, nahzir, najhad, nazhar, nirrash, ojharr, qadhir, rahjar, rashirr, razhad, rhazir, rizhar, sadhan, sahjar,
+sarrim, shadhar, shakhar, sharr, shazhir, sirrad, suhran, tadhar, tahjir, tarrash, thazir, tizhar, ujarr, uzhad, vadhir, vahzar,
+varrash, vazhirr, vizhan, yahzir, yarrad, yazhir, zabhir, zahjar, zakhar, zarr, zhadir, zharrim, zirhad, zuhjar, ahkhan, bhazir,
+dhakarr, ehzar, ghajad, hirrim, ishkar, khirrad, mhazir, nirrhad, ohzan, rhazim, shirrad, tahrr, uhzad, vhazir, zhirrad, darr,
+jaddo, kesh? , mirr, nazz, rakk, sadd, thurr, vash, zakk, bahrim, harrjo? , khaddar? , rizzo? , ahdirr, bazzir, durrim, hazzad
+
+## stems.female
+ahsha, ajhira, akhara, arrisa, ashani, bahzira, dahrisa, dashira, dazhara, hajira, hazhani, inzara, jahsha, jhasirra, jirra,
+kahzira, kharisa, khazira, kirrasha, mahzira, mazhira, mirrisa, nahjira, nazhari, nirrasha, ohzara, qahzira, rahjisa, rashira,
+razhisa, rhazira, risha, sahzari, sarrisa, shazira, sirrasha, suhjara, tahzira, tarrisa, thazira, uzhara, vahsira, vazhira, yahsira,
+yazhara, zahjira, zarrisa, zhasira, zirrasha, zuhjara, ahkhasi, bhazira, dhakarri, ehzara, ghajasi, hirrisa, ishkara, khirrasi,
+mhazira, nirrhasi, ohzani, rhazisa, shirrasi, tahrri, uhzasi, vhazira, zhirrasi, darra, jaddi, mirra, nazza, rakki, saddi, thurra,
+vasha, zakki, bahrisa, ahdirra, bazzira, durrisa, hazzari, khassi, mirrhi, sahdi, tizzi, zhassa
+
+## prefixes.common
+J', Ja', Ma', M', S'
+
+## prefixes.officer
+Do', Ra', S', Ja'
+
+## prefixes.leader
+Ri', Ra', Dro'
+
+## suffixes
+-dar, -jo, -ri
+
+## epithets
+the Clean, the Sugar-Tooth, Moon-Blessed, the Caravan-Cat, Skooma-Eyes, Sand-Paw, Silk-Tongue, Night-Claw, Soft-Paw, the Purring,
+Long-Tail, Bent-Tail, Ash-Fur, the Striped, Riddle-Cat, the Dune-Strider, of Riverhold, of Rimmen, of Senchal, of Dune, of Torval,
+of Corinthe, of Orcrest, of the Baandari, the Pedlar, Two-Moons, the Moon-Dancer, the Lunar Lattice, Sweet-Breath, the Sandstorm,
+the Cathay, the Pahmar, the Suthay, the Ohmes-raht, the Tojay, Whiskers, the Grinning, Claw-Dancer, the Sleek, Quick-Claws,
+the Lucky Cat, Nine-Lives, the Skooma-Seller, the Mane's Shadow, Gold-Eyes, the Prowler, Sugar-Fingers, Velvet-Paw

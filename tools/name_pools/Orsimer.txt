@@ -1,0 +1,43 @@
+## male
+Agrakh, Agrub, Argoth, Arguk, Bagrash, Bagdub, Balgor, Balshak, Barzog, Borbul, Borgash, Borzag, Brugak, Brugdush, Bulgrod,
+Bumbash, Burgak, Burkash, Dagrol, Dazgob, Dorgak, Dragash, Dugrak, Dulgob, Dumbag, Durgash, Durzol, Gakrul, Gamgrol, Garbuk,
+Garmol, Gashbur, Ghamash, Gharak, Ghorlag, Gholdush, Gloruk, Gnarlug, Golbash, Gordush, Gorzug, Grakhul, Grashnak, Grimbag, Grobul,
+Grulbash, Grumdak, Gubrak, Gulgob, Guldur, Gurzag, Hrodgash, Kagrol, Karbash, Kargul, Khagdul, Kharbag, Khazrug, Krugdash, Kurbag,
+Kurzol, Lagbur, Lazgar, Lorbag, Lugbash, Lugdum, Lurbuk, Magbul, Maggrol, Malbash, Malkur, Marbol, Mazgul, Mogdak, Morbash,
+Morgrum, Mugrash, Mulgrak, Nagrub, Narbol, Nargash, Nazbur, Ogbash, Ogdurz, Ogrush, Olbag, Olgrak, Orbug, Orgdul, Ragbash,
+Ragdush, Rakgul, Rogbur, Rugdash, Rukmal, Shagdub, Shakrum, Shalgor, Sharbag, Shazgul, Shelbag, Shogrum, Shugdar, Skagrul,
+Snagdub, Snarbash, Snorgul, Thragbur, Thrakul, Thugash, Ugbash, Ugdurz, Ugrum, Ulbash, Uldrak, Ulgob, Umbag, Urbul, Urdush,
+Urgrak, Urmog, Uzbash, Yagbul, Yagrum, Yargul, Yazbash, Zagbol, Zagrul, Zogdush, Zugbash, Burzog, Mogrul, Urzog, Dulag,
+Grushnag, Agdush, Akrum, Badgrol, Bashgar, Bogdul, Bolgrum, Brokgar, Bugrol, Bularz, Burdak, Dagbash, Dulmog, Durbag, Gadrum,
+Garzul, Ghorbul, Glurbag, Gorgrol, Grashbur, Gruzdak, Gulbash, Gurbul, Kashgul, Khagrum, Korbul, Krazgob, Kurgash, Lagrum, Lurgol,
+Magdur, Malgrum, Marbash, Mogbul, Morgdush, Mulbag, Murzgol, Nagdur, Nashgol, Ogrum, Olgdush, Orzbag, Ragbul, Rugbash, Shabgol,
+Shagrul, Sharmog, Shuzgob, Skulgar, Snakgul, Thakbur, Ugdash, Ulgrum, Umgash, Urgbash, Uzdrum, Yambash, Yarzgul, Zagdur, Zubgash
+
+## female
+Abash, Agla, Akhul, Arbura, Argakh, Badra, Bagula, Balbikh, Batula, Bolga, Borbakh, Borzha, Brokha, Bugdul, Bula, Burzula,
+Dagula, Dulga, Dumbura, Durakh, Durza, Gadba, Gashna, Ghamra, Gharza, Ghola, Glorbakh, Gorza, Grazakh, Grubna, Gulza, Gurakh,
+Gurbura, Kagra, Kharza, Khazula, Kurba, Lagra, Lazbura, Lorza, Lugra, Lurza, Magra, Malbura, Marzha, Mazga, Mogakh, Morbura,
+Mugra, Mulza, Nagra, Nargakh, Nazbura, Obura, Ogra, Olbikh, Olgra, Orba, Ragakh, Ragza, Rogba, Rukha, Shagra, Shalbura, Sharba,
+Shazra, Shelga, Shogra, Skagra, Snagra, Ubra, Ugla, Ulbura, Ulga, Umza, Urbikh, Urga, Urza, Uzbura, Yagra, Yarbikh, Yazga, Zagra,
+Zogba, Zubra, Batul, Bolgub, Dushub, Gharub, Lashub, Murub, Shagub, Urzub, Yatub, Bashul, Durul, Gashul, Murzul, Ogul, Shatul,
+Garamph, Lurmph, Shuramph, Agrikh, Dushikh, Gulikh, Mogikh, Urikh, Bolar, Gharol, Murzush, Yatul, Agdakh, Bagrikh, Borgul,
+Dazbura, Gashakh, Ghorza, Gruzha, Kashba, Lagdakh, Mazbikh, Nashba, Olgakh, Rugza, Shabra, Shugza, Ugdakh, Ulzha, Yazbikh,
+Zagbura, Atgra, Burgakh, Dulzha, Ghazba, Grashbikh, Lorbakh, Mulgra, Ogdakh, Sharzha, Umbikh, Yambura, Bagzha, Gulbura, Maglub,
+Orzhul, Shelbikh, Urgub, Azbul, Bumph, Dagrub, Gorumph, Lazul, Mogzub, Rogul, Shazub, Ulbub, Zogbikh
+
+## surnames
+Agadbu, Agdur, Agrol, Atgrub, Badbog, Bagdush, Balmug, Bargol, Bashuk, Batgrul, Bogrum, Bolmog, Borgub, Brokil, Bugdur, Burol,
+Burzob, Dulob, Dumag, Durbul, Durgob, Gadbur, Gamorz, Ghashul, Gholob, Glurkub, Gorgo, Grashbag, Grushub, Gulbag, Gunduk, Gurub,
+Kashtul, Khaglob, Kharzug, Korbag, Krugol, Kurdan, Larkul, Lazdush, Logrob, Lorzub, Lumdum, Luzgar, Magub, Malog, Marzul, Mauzgob,
+Mogrub, Morzgol, Mubarz, Murgak, Nagdub, Nargol, Nashbur, Ogdum, Ogruk, Olorz, Orbul, Ragbub, Ramash, Rogdul, Rugmar, Shabol,
+Shadbak, Shamub, Sharbul, Shatgul, Shugrol, Skulbag, Snakha, Snorbag, Thakdush, Thragul, Ugdumph, Ugrash, Ulmug, Urbag, Urgol,
+Ushnar, Uzgob, Yagdush, Yambul, Yargob, Yarnag, Yazbol, Zagdush, Zubrok, Bagol, Durga, Gash, Kharag, Lob, Mashul, Ogdub, Shatur,
+Ugdul, Yarzol, Burbog, Largakh, Abbas? , Bazrag, Bogakh, Dushgol, Ghakul, Glorzug, Gratmul, Khargol, Lugrub, Mugdul, Nagrol,
+Orgrum, Rugdub, Shakdum, Skargol, Ulgrub, Uzbag, Yagrol, Zugmar, Bolgar, Dragol, Gurmag, Lurzog, Morbul, Rakmag, Shargol, Ugbur
+
+## epithets
+the Tusked, Malacath's Blade, the Exile, Stronghold-Born, the Wall-Breaker, Iron-Tusk, the Forge-Born, Bone-Gnawer, the Code-Keeper,
+Blood-Kin, Chief-Killer, Mauler, Skull-Crusher, Troll-Fist, the Wife-Bitten, Stone-Gut, the Smith, Anvil-Head, the Bloodied,
+Ash-Pit, Boar-Rider, the Forsaken, Mother-Sworn, the Hearth-Guard, the Unchiefed, Orsinium-Born, the Hammer, Iron-Gut,
+the Ogre-Wrestler, the Charred Tusk, Grudge-Keeper, the Berserk, Gold-Tusk, Big-Hands, the Thick, Wolf-Mauler, Mountain-Mover,
+the Raider, Spine-Snapper

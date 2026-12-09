@@ -270,6 +270,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
 
     const json names = readJson(folder / "names.json");
     for (auto& [raceName, set] : names.items()) {
+        if (raceName == "Common") continue;  // shared epithets: not read yet (see names.json header)
         auto race = raceFromString(raceName);
         if (!race) throw std::runtime_error("names.json: unknown race '" + raceName + "'");
         NameSet& ns = d.names[*race];

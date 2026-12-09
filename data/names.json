@@ -1,73 +1,856 @@
 {
-  // Name pools per race. Nords also get patronymics (-Son / -Dottir) built from the male list;
-  // Orsimer surnames get gro- / gra-. Argonians often get deed-names generated in code.
+  // Name pools (core/src/names.cpp; docs/DESIGN.md "Names"). Written for Grudgeborn; checked by sim_test against every
+  // NPC name in Skyrim's masters (tests/vanilla_npc_names.txt, from tools/list_npc_names.py) so no stranger is "Ulfric".
+  //   male / female: first names. surnames: family or clan names, used with surnameChance unless a patronymic is rolled.
+  //   patronymic: {f} is the father's name ("Hakon-Son", "gro-Burzog"). surnameFormat: {s} is the surname ("gra-Bagol").
+  //   epithets: this race's own; "Common" adds deed epithets for everyone, temper epithets (by Temper) and the mercy
+  //   code's injury epithets ("injuries", variants of rules::kInjuryEpithet, kept in injury order).
+  //   Khajiit: a prefix by rank (common / officer / leader) on a lower-case stem ("Ri'zahjar"), sometimes a suffix ("-dar").
+  //   Argonian: Jel names, or with deedChance a deed-name: deeds.go + deeds.where ("Wades-In-Reeds") or deeds.do +
+  //   deeds.what ("Counts-Every-Debt").
+  "Common": {
+    "epithets": [
+      "the Butcher", "the Hangman", "the Black", "the Red", "Bloodhand", "Kinslayer", "the Wolf", "the Fox", "the Snake",
+      "the Crow", "the Raven", "the Ox", "the Boar", "the Bull", "the Hound", "the Rat", "the Weasel", "the Viper", "the Hawk",
+      "the Mule", "the Goat", "the Badger", "the Stag", "Ironjaw", "Blackheart", "Coldhand", "Quickblade", "Longknife",
+      "Redhand", "Bonecrusher", "Skullsplitter", "Throatcutter", "Gutripper", "Headtaker", "Ear-Taker", "the Burner",
+      "Torchbearer", "the Flayer", "the Gravedigger", "the Grave-Robber", "the Smiler", "the Laughing", "the Whisperer",
+      "the Silent", "the Mute", "Twice-Hanged", "the Unhanged", "Gallows-Cheat", "the Lucky", "the Unlucky", "Long-Shanks",
+      "the Tall", "the Short", "the Fat", "the Thin", "the Bald", "the Hairy", "the Pale", "Greycloak", "Blackcloak",
+      "Redcloak", "the Hooded", "the Masked", "the Ragged", "the Barefoot", "the Toothless", "Gap-Tooth", "Broken-Nose",
+      "Flat-Nose", "the Stammerer", "the Mumbler", "the Singer", "the Piper", "the Dicer", "the Cheat", "the Liar",
+      "the Pious", "the Godless", "Six-Fingers", "Lefthand", "the Bloody", "Bloody-Axe", "the Lost", "the Drowned",
+      "the Unburied", "Deathless", "Never-Dies", "Wolf-Bitten", "Bear-Mauled", "Snake-Eyes", "the Stranger", "the Hermit",
+      "the Orphan", "the Bastard", "the Widower", "Widowmaker", "the Collector", "the Toll-Taker", "the Ferryman",
+      "the Smuggler", "the Poacher", "the Horse-Thief", "Goat-Thief", "the Cattle-Lifter", "the Brewer", "the Cook",
+      "the Tanner", "the Trapper", "the Skinner", "the Knife", "Nail-Biter", "the Bonesetter", "Crow-Feeder", "the Leech",
+      "the Tick", "Rat-Catcher", "the Kettle", "the Anvil", "Hammerhand", "the Axe", "Ten-Kills", "Hundred-Kills",
+      "the Reaper", "the Undertaker", "the Mourner", "the Weeping", "the Sleeper", "the Owl", "the Night-Walker", "Moonlight",
+      "the Dawn", "Dusk", "the Ghost", "the Shade", "the Shadow", "the Candle", "Ashes", "the Spark", "the Flint",
+      "the Splinter", "Thorn", "the Briar", "the Nettle", "Hemlock", "Nightshade", "Wolfsbane", "the Hemp", "Rope-Neck",
+      "the Chained", "Iron-Collar", "the Branded", "Brand-Cheek", "the Galley-Slave", "the Convict", "Mine-Rat", "the Escaped",
+      "Jailbreaker", "Lockpick", "the Picklock", "Quickfingers", "the Pickpocket", "the Fence", "the Forger",
+      "the Counterfeiter", "the Bookburner", "the Heretic", "the Zealot", "the Penitent", "the Flagellant", "the Saint",
+      "Sinner", "the Devout", "the Deacon", "the Mendicant", "the Barber", "the Bloodletter", "the Surgeon", "Bone-Saw",
+      "the Drummer", "the Bellows", "the Trumpet", "the Bell", "Bell-Ringer", "the Mountain", "the Boulder", "the Pebble",
+      "the Little", "Half-Pint", "the Giant", "the Big", "the Broad", "Bull-Neck", "Thick-Neck", "Barrel", "the Cask",
+      "Tankard", "Mead-Breath", "the Sober", "Dry-Throat", "the Thirsty", "the Hungry", "Bread-Thief", "the Beggar-King",
+      "the Prince of Rags", "the Kingmaker", "Oath-Taker", "the Tongueless", "Many-Names", "No-Name", "the Nameless",
+      "the Forgotten", "the Returned", "Twice-Born", "the Survivor", "Last-Man-Standing", "the Standard-Bearer",
+      "the Bannerman"
+    ],
+    "temper": {
+      "Hothead": [
+        "the Hothead", "Quick-Fist", "the Wrathful", "the Furious", "Hot-Blood", "the Brawler", "the Rager", "Bad-Temper",
+        "the Angry", "Red-Face", "the Mad Dog", "the Firebrand", "Fire-Tongue", "the Fierce", "Ill-Temper", "the Snarling",
+        "the Howler", "Head-Butt", "the Storm", "the Wild", "Broken-Chair", "the Hammer", "Table-Breaker", "the Kettle-Boil"
+      ],
+      "Proud": [
+        "the Proud", "the Peacock", "High-Nose", "the Vain", "the Lordly", "the Haughty", "the Magnificent", "the Bright",
+        "Gold-Helm", "the Boastful", "the Crowned", "the Great", "the Glorious", "the Splendid", "Fine-Cloak", "the Unbending",
+        "the Peerless", "the Golden", "Silver-Buckle", "the Handsome", "the Fair-Spoken", "Clean-Boots", "the Grand"
+      ],
+      "Cold": [
+        "the Cold", "Cold-Eye", "the Cruel", "Stone-Heart", "the Patient", "the Quiet", "Ice-Heart", "the Grave",
+        "the Merciless", "the Still", "Dead-Eye", "the Calm", "the Pitiless", "the Hollow", "Flat-Voice", "the Frozen",
+        "the Careful", "the Measured", "the Unblinking", "the Slow", "Winter-Eyes", "the Grey Man", "Stillwater"
+      ],
+      "Coward": [
+        "the Rabbit", "Hare-Heart", "Milk-Liver", "the Mouse", "the Timid", "Run-Away", "Quick-Feet", "the Nervous",
+        "the Shaking", "White-Feather", "the Jumpy", "Chicken-Heart", "the Hare", "Back-Turned", "the Fainting",
+        "the Quivering", "Soft-Belly", "the Skittish", "Long-Legs", "the Ducker", "Weak-Knees", "the Bolter"
+      ],
+      "Greedy": [
+        "the Greedy", "Gold-Fingers", "the Miser", "Coin-Biter", "the Grasping", "Tight-Fist", "the Magpie", "Septim-Pincher",
+        "the Haggler", "Deep-Pockets", "the Hoarder", "Sticky-Fingers", "Fat-Purse", "the Collector", "Copper-Nose",
+        "the Usurer", "Silver-Tooth", "the Jackdaw", "Gem-Eye", "the Weigher", "Two-Purses", "Coin-Counter"
+      ],
+      "Loyal": [
+        "the Faithful", "the Steadfast", "Oath-Keeper", "the True", "the Loyal", "Shield-Brother", "the Constant", "Iron-Word",
+        "the Staunch", "the Sworn", "True-Heart", "the Trusty", "the Unwavering", "Shield-Bearer", "the Devoted",
+        "Brother-Keeper", "the Dutiful", "Old-Faithful", "the Anchor", "the Rock", "the Hearth-Hound"
+      ],
+      "Drifter": [
+        "the Wanderer", "the Rover", "Far-Walker", "the Restless", "the Stray", "No-Home", "the Vagrant", "Road-Worn",
+        "the Footloose", "Dust-Boots", "the Unrooted", "the Rambler", "Many-Roads", "the Traveller", "Worn-Soles", "the Tramp",
+        "the Passing", "Long-Road", "the Vagabond", "Seven-Holds", "the Pilgrim", "Never-Stays"
+      ]
+    },
+    "injuries": {
+      "scar": [
+        "Slash-Cheek", "Cut-Face", "the Marked", "Seam-Face", "Scarbrow", "Split-Lip", "Knife-Kissed"
+      ],
+      "eye": [
+        "the Half-Blind", "Patch-Eye", "Squint", "Blind-Side", "the One-Eyed", "Glass-Eye", "Milk-Eye"
+      ],
+      "limp": [
+        "Limping", "Drag-Foot", "Crook-Leg", "the Hobbler", "Stiff-Knee", "the Halt", "Peg-Leg", "Stick"
+      ],
+      "hand": [
+        "Half-Hand", "the Maimed", "Claw", "Nine-Fingers", "Crook-Hand", "Two-Fingers", "the Clawed"
+      ],
+      "jaw": [
+        "Broken-Jaw", "the Slurring", "Twisted-Mouth", "Wry-Mouth", "Crookmouth", "the Mumbling", "Sideways"
+      ],
+      "burn": [
+        "Ash-Face", "Char", "Smoke-Skin", "the Scorched", "Melted-Face", "Cinder", "Blister", "the Singed"
+      ]
+    }
+  },
   "Nord": {
-    "male": [ "Bjolfr", "Hrolmir", "Thorvald", "Ulfgar", "Sigvar", "Gunnulf", "Ingjald", "Vigmund", "Halvar", "Ragnulf", "Stenvar", "Falkir",
-              "Brandr", "Haldir", "Skjorvald", "Eyvind", "Arnbjorn", "Gerdolf", "Torsten", "Orvald", "Hjalmund", "Kjeld", "Svanulf", "Asgeir",
-              "Bolund", "Grimvar", "Leifr", "Njal", "Rorlund", "Yngvar", "Hakon", "Vulfgar", "Jorund", "Ottar", "Dagny", "Rolf" ],
-    "female": [ "Hildra", "Sigrun", "Astrid", "Gunnhild", "Ingrith", "Freydis", "Ragnhild", "Svana", "Thyra", "Eydis", "Brunhild", "Helga",
-                "Jorunn", "Valdis", "Asta", "Gerd", "Solveig", "Torunn", "Ylva", "Runa", "Haldora", "Kjersti", "Liv", "Ingunn" ],
-    "surnames": [ "Frost-Mane", "Iron-Hand", "Stone-Fist", "Snow-Shod", "Grey-Beard", "Cold-Blood", "Wolf-Born", "Bear-Hide", "Ice-Veins",
-                  "Storm-Shield", "Ash-Brow", "Hollow-Eye", "Black-Thorn", "Raven-Hair", "Tusk-Breaker", "Mead-Belly" ],
-    "epithets": [ "the Bold", "the Unbroken", "the Red", "the Grim", "Half-Ear", "the Loud", "One-Eye", "the Wolf", "the Drunk", "Bonebreaker" ]
+    "male": [
+      "Agnar", "Alfgeir", "Alrik", "Ambjorn", "Angvald", "Arnfinn", "Arngrim", "Arnkel", "Arnulf", "Arnvid", "Asbrand",
+      "Asgaut", "Asgrim", "Askell", "Asmund", "Asolf", "Asvald", "Atli", "Audun", "Bardi", "Baugi", "Bjarnulf", "Bjartmar",
+      "Bjolfr", "Bodvar", "Borgar", "Bork", "Botolf", "Brandulf", "Brodd", "Dagfinn", "Dagvar", "Drafn", "Eilif", "Eindridi",
+      "Einulf", "Eldgrim", "Erlend", "Eskil", "Eyjolf", "Eyulf", "Eyvald", "Eyvind", "Falgeir", "Falkir", "Finnbogi",
+      "Finngeir", "Fjolnir", "Flosi", "Fridgeir", "Fridmar", "Gardar", "Geirmund", "Geirolf", "Geirstein", "Gellir", "Gest",
+      "Glum", "Grani", "Grimkel", "Grimolf", "Gudbrand", "Gudmar", "Gunnbjorn", "Gunnstein", "Gunnulf", "Gunnvald", "Hafgrim",
+      "Hakvar", "Halfgeir", "Hallbjorn", "Halldor", "Hallgrim", "Hallstein", "Hallvard", "Halmund", "Halvar", "Hargrim",
+      "Harek", "Hastein", "Hauk", "Hedin", "Helgrim", "Herjolf", "Hjalmund", "Hjorleif", "Hjorvard", "Holmgeir", "Hrafnkel",
+      "Hraldur", "Hrapp", "Hreidar", "Hromund", "Hrorik", "Hrut", "Hunbogi", "Ingjald", "Ingolf", "Ingvar", "Isleif",
+      "Jarngrim", "Jokul", "Jorgrim", "Jorund", "Kalf", "Kari", "Ketil", "Ketilbjorn", "Kjallak", "Kjartan", "Klaeng",
+      "Kolbein", "Kolgrim", "Kollsvein", "Kormak", "Leidolf", "Ljot", "Lodmund", "Modolf", "Mord", "Oddgeir", "Oddmar",
+      "Ofeig", "Olvir", "Onund", "Orlyg", "Ormar", "Ormulf", "Orvald", "Osvif", "Ottar", "Ozur", "Ragnulf", "Randvar",
+      "Rannulf", "Reidar", "Rognvald", "Runolf", "Saemund", "Sighvat", "Sigtrygg", "Sigvaldi", "Sigvar", "Skafti", "Skeggi",
+      "Skjorvald", "Skorri", "Snaebjorn", "Solmund", "Solvar", "Starkad", "Steinar", "Steinolf", "Styr", "Svanulf",
+      "Sveinbjorn", "Sverrir", "Thangbrand", "Thidrek", "Thorbrand", "Thordar", "Thorgest", "Thorgils", "Thorgrim", "Thorkel",
+      "Thorleif", "Thormod", "Thorolf", "Thorstein", "Thorvald", "Thrain", "Thrand", "Tofi", "Torbrand", "Torgeir", "Tostig",
+      "Ulfar", "Ulfljot", "Uni", "Vagn", "Valbrand", "Vandil", "Vermund", "Vestein", "Vigfus", "Vigmund", "Vigulf", "Yngolf",
+      "Arnjolf", "Bergulf", "Berrik", "Bolvar", "Borvald", "Brakki", "Brunvald", "Durnar", "Durvald", "Eldvar", "Faldrin",
+      "Fjalgar", "Fjorn", "Galdur", "Garvald", "Gjukar", "Gorvald", "Grelfar", "Grimsvar", "Gruvald", "Gulfar", "Haddvar",
+      "Hagvald", "Hammar", "Hjorn", "Hrafvar", "Hrogvald", "Hrolfar", "Hrunvar", "Hrolgeir", "Jakvar", "Jarnulf", "Jorgvald",
+      "Jorlak", "Kaldvar", "Karvald", "Keldrin", "Kjornar", "Kolvar", "Korvald", "Kyrvald", "Mjolvar", "Mordvar", "Narvald",
+      "Njordulf", "Odvar", "Olgvar", "Ottvar", "Rolvar", "Runvald", "Saldrik", "Sarvald", "Skaldvar", "Skeggvald", "Snorvald",
+      "Solgar", "Sorvald", "Stigvar", "Sturlvar", "Svaldvar", "Svarnulf", "Thjorvald", "Throdvar", "Thrunvar", "Torgvar",
+      "Tryggvar", "Udvar", "Ulfrin", "Uthgar", "Valgrim", "Varnulf", "Vigrolf", "Viljar", "Vordar", "Vulfstan", "Wulfmar",
+      "Wulfrik", "Yrvald", "Asvar", "Bjarnvald", "Hjolvar", "Haldvar", "Ralgar", "Rennulf", "Skarn", "Brolf", "Erngar",
+      "Fastvar", "Geirvar", "Gisvar", "Hroald", "Hunvar", "Jorvar", "Ketvar", "Leifvar", "Magvar", "Ormvar", "Rakvar",
+      "Stenulf", "Thorvar", "Ulgrim", "Varg", "Vigvald", "Yngulf", "Bjornulf", "Bragvald", "Dagstan", "Eirvald", "Frostulf",
+      "Geirhard", "Grimstan", "Hallmar", "Hjaldur", "Hrafnar", "Ingmar", "Jorstan", "Kolfinn", "Kragnar", "Lodulf", "Morvald",
+      "Oddulf", "Rognar", "Skjold", "Sturlaug", "Svartulf", "Tormund", "Ulfhedin", "Vemund", "Bard", "Bergthor", "Brynjar",
+      "Egvald", "Fenrik", "Gaut", "Gunnlaug", "Hakmund", "Hrafnulf", "Ivald", "Ketilmund", "Kolskegg", "Lambi", "Mar",
+      "Ottulf", "Rafn", "Sigmar", "Skapti", "Snorvar", "Thorbjorn", "Thrym", "Ulfkel", "Vali", "Yngvi", "Atlvar", "Bodmar",
+      "Dagulf", "Eyvar", "Fridulf", "Grimm", "Hallgeir", "Hrolleif", "Isgrim", "Jokulvar", "Kalvar", "Lofgeir", "Mjolnar",
+      "Njalvar", "Oskar", "Rjorn", "Sigulf", "Skagvar", "Steingrim", "Thorulf", "Ulfstein", "Vragi"
+    ],
+    "female": [
+      "Alfrun", "Arnbjorg", "Arndis", "Arnora", "Asa", "Asdis", "Asgerd", "Ashild", "Asvor", "Audhild", "Bera", "Bergdis",
+      "Bergljot", "Bergthora", "Bjarnhild", "Bjorg", "Borghild", "Brynja", "Dagrun", "Dalla", "Eldrid", "Erna", "Eyja",
+      "Fjola", "Freygerd", "Fridgerd", "Gerd", "Geirhild", "Geirny", "Gisla", "Grima", "Groa", "Gudny", "Gudrid", "Gunnhild",
+      "Gunnvor", "Gyda", "Hallbera", "Halldis", "Hallgerd", "Hallveig", "Halla", "Hedda", "Herdis", "Hervor", "Hild",
+      "Hildigunn", "Hlif", "Hrafnhild", "Hrodny", "Ingibjorg", "Ingigerd", "Ingunn", "Inga", "Jofrid", "Jorunn", "Kadlin",
+      "Ketilrid", "Kolfinna", "Kjersti", "Liv", "Ljufa", "Oddny", "Olof", "Osk", "Ragna", "Ragnfrid", "Ragnhild", "Rannveig",
+      "Signy", "Sigrun", "Sigthrud", "Solveig", "Svala", "Thjodhild", "Thora", "Thordis", "Thorgerd", "Thorhild", "Thorunn",
+      "Thurid", "Thyra", "Torunn", "Tove", "Unn", "Valdis", "Valgerd", "Ylva", "Asvild", "Barvild", "Bergny", "Bjarna",
+      "Borvild", "Brenna", "Brunvor", "Dagmar", "Eldvi", "Eyrny", "Fastvild", "Fjora", "Freyra", "Frostrun", "Gerdis", "Gilda",
+      "Gjalla", "Grelda", "Grenna", "Gunnvi", "Gyrid", "Haldora", "Hallvi", "Haldis", "Hekka", "Hildra", "Hjalla", "Hjorga",
+      "Hrodvi", "Isvild", "Jarna", "Jorgrid", "Jorna", "Kaldra", "Karla", "Kelda", "Kjelvi", "Kolla", "Lofna", "Lydvi",
+      "Marvild", "Nilda", "Njorna", "Odvi", "Ragnvi", "Ranvild", "Runvi", "Saldis", "Sigvild", "Snjola", "Solvi", "Svenja",
+      "Thorvi", "Thrudvi", "Tilda", "Torvild", "Ulfhild", "Ulla", "Valka", "Vigny", "Vilda", "Alfdis", "Arnhild", "Asny",
+      "Bergrun", "Bjartey", "Dagbjort", "Eirny", "Eyvor", "Finnvi", "Fridny", "Geirrun", "Gjaflaug", "Gudlaug", "Gunnbjorg",
+      "Hallny", "Herja", "Hjalmvi", "Hrodlaug", "Ingvild", "Jorlaug", "Ketilny", "Kolbrun", "Ljotunn", "Mjallhvit", "Oddbjorg",
+      "Ragnlaug", "Rannvi", "Sigbjorg", "Sigurlin", "Skjaldvor", "Snaefrid", "Solbjorg", "Steinunn", "Svanhild", "Thorbjorg",
+      "Thordny", "Torgunn", "Ulfrun", "Valborg", "Vigrun", "Ylfa", "Yrsvi", "Aslog", "Bjorgvild", "Dagrid", "Eldbjorg",
+      "Frostvi", "Geirlaug", "Gnyrdis", "Halgerd", "Hjalmdis", "Hrafnvi", "Isrun", "Jodis", "Kaldvi", "Lidrun", "Mardis",
+      "Njoldis", "Olvor", "Ragnvor", "Runhild", "Skuldvi", "Stenvi", "Sturla", "Thorvor", "Tyrvi", "Ulfvor", "Valvi", "Vigdra",
+      "Yrdis", "Aldvi", "Bergvor", "Eyrun", "Fjolvi", "Grimhild", "Hallrun", "Hrodrun", "Ingvor", "Jarnvi", "Kolrun", "Marvi",
+      "Oddrun", "Ragnrid", "Saldrun", "Sigvor", "Steinvor", "Svanvor", "Thorrun", "Ulfdis", "Vigvor", "Eirdis", "Frostdis",
+      "Gyrdis", "Hjordvi", "Jorvi", "Lofrun", "Njolvi", "Skadvi", "Sunnvi", "Tordis"
+    ],
+    "surnames": [
+      "Frost-Mane", "Iron-Hand", "Grey-Beard", "Cold-Blood", "Wolf-Born", "Bear-Hide", "Ice-Veins", "Storm-Shield", "Ash-Brow",
+      "Hollow-Eye", "Black-Thorn", "Raven-Hair", "Tusk-Breaker", "Mead-Belly", "Axe-Hewer", "Bear-Arm", "Black-Fell",
+      "Blood-Oar", "Bone-Crest", "Bright-Helm", "Broad-Shield", "Cold-Hearth", "Crow-Caller", "Dawn-Brand", "Deep-Delver",
+      "Elk-Rider", "Ember-Brow", "Fair-Hair", "Fell-Hammer", "Fire-Beard", "Flint-Jaw", "Frost-Beard", "Frost-Hand",
+      "Ghost-Walker", "Glacier-Heart", "Gold-Mane", "Grey-Cloak", "Grim-Helm", "Hard-Hand", "Hawk-Eye", "Hearth-Ward",
+      "High-Crag", "Horn-Blower", "Ice-Mantle", "Iron-Brow", "Iron-Helm", "Long-Arm", "Long-Beard", "Mead-Song", "Moon-Shield",
+      "Mountain-Born", "Night-Wolf", "Oak-Arm", "Oath-Sworn", "Old-Axe", "Pine-Strider", "Raven-Wing", "Red-Beard",
+      "Red-Brand", "Rime-Brow", "Rock-Jaw", "Rune-Carver", "Salt-Sail", "Sea-Wolf", "Shield-Breaker", "Skald-Kin",
+      "Sky-Watcher", "Sleet-Cloak", "Snow-Mane", "Snow-Walker", "Spear-Shaker", "Star-Gazer", "Steel-Heart", "Stone-Brow",
+      "Stone-Hewer", "Storm-Caller", "Storm-Born", "Strong-Arm", "Sun-Hair", "Swift-Foot", "Thunder-Fist", "True-Hand",
+      "Tusk-Hide", "War-Hammer", "White-Brow", "White-Pelt", "Wind-Rider", "Winter-Born", "Winter-Mane", "Wolf-Pelt",
+      "Wolf-Tooth", "Wyrm-Bane", "Ash-Fell", "Axe-Arm", "Bear-Heart", "Black-Mane", "Blood-Axe", "Bone-Hand", "Brass-Horn",
+      "Cold-Water", "Crag-Born", "Deep-Water", "Elk-Horn", "Fair-Brow", "Fire-Hand", "Frost-Fang", "Frost-Vale",
+      "Glacier-Born", "Gold-Brow", "Grey-Horn", "Grim-Water", "Hammer-Hand", "Hard-Rock", "Hawk-Wing", "Helm-Breaker",
+      "High-Shield", "Horn-Hand", "Ice-Water", "Iron-Fang", "Iron-Oar", "Long-Oar", "Long-Shield", "Mead-Hand", "Moon-Brow",
+      "Night-Mane", "Oak-Heart", "Oath-Brand", "Pine-Heart", "Raven-Brow", "Red-Hand", "Rime-Mane", "Rock-Fist", "Rune-Hand",
+      "Salt-Beard", "Sea-Brow", "Shield-Arm", "Sky-Brand", "Sleet-Brow", "Snow-Brand", "Snow-Fang", "Spear-Arm", "Steel-Brow",
+      "Stone-Heart", "Storm-Brow", "Storm-Hammer", "Sun-Brand", "Thunder-Brow", "True-Shield", "Tusk-Fang", "War-Helm",
+      "White-Water", "Wind-Brow", "Winter-Hand", "Wolf-Heart", "Ash-Hewer", "Barrow-Born", "Birch-Arm", "Boar-Tusk",
+      "Coal-Brow", "Ember-Hand", "Fjord-Born", "Goat-Horn", "Hearth-Fire", "Horker-Hide", "Kettle-Brow", "Rune-Song",
+      "Seal-Skin", "Skull-Cleaver", "Thane-Kin", "Troll-Hide", "Whale-Road", "Wolf-Song", "Ashenwood", "Coldwater", "Hardrock",
+      "Frosthelm", "Stonebrook", "Ironwood", "Blackwater", "Greymoor", "Snowfall", "Wolfsbane", "Mistvale", "Highfell",
+      "Duskwater", "Ravenhill", "Stormwatch", "Elkwood", "Pinecrest", "Hornwall", "Coldhollow", "Icemoor", "Bearwood",
+      "Graywater", "Thornfell", "Ashcrag"
+    ],
+    "epithets": [
+      "the Skald", "the Shield-Biter", "Troll-Slayer", "Giant-Bane", "the Barrow-Robber", "Frost-Beard", "Bear-Wrestler",
+      "the Whale-Hunter", "Mead-Hall", "the Unbowed", "the Iron-Willed", "Horn-Blower", "the Berserker", "the Bear", "the Elk",
+      "Bone-Breaker", "the Grim", "the Loud", "the Red", "the Wolf", "Half-Ear", "the Bold", "the Unbroken", "Ice-Blooded",
+      "Snow-Born", "the Thu'um-Deaf", "Saga-Teller", "the Drowned", "Draugr-Bane", "the Barrow-Born", "Bjorn's-Bane",
+      "Axe-Kisser", "the Mammoth", "Sabre-Tooth", "the Ice-Fisher", "the Shipwright", "Oar-Breaker", "Ale-Belly", "the Horker",
+      "Kin-Sworn", "the Sea-Raider", "Wolf-Brother", "Hearth-Guard", "the Grey", "the White", "Storm-Sworn", "the Old Ways",
+      "Shor's-Own", "Rune-Reader", "the Frost-Bitten", "Snow-Blind", "the Cairn-Keeper", "Thrice-Drowned", "the Snowback",
+      "Bloody-Axe", "the Hoarfrost", "the Sleet", "Ysmir's-Man", "the Avalanche", "Goat-Herd", "the Winterborn",
+      "the Mead-Maker", "Troll-Fist", "Giant-Toes", "Thick-Skull"
+    ],
+    "surnameChance": 1.0,
+    "epithetChance": 0.15,
+    "patronymic": {
+      "chance": 0.5,
+      "male": "{f}-Son",
+      "female": "{f}-Dottir"
+    }
   },
   "Imperial": {
-    "male": [ "Marcus", "Gaius", "Lucan", "Septimus", "Titus", "Quintus", "Decimus", "Cassius", "Aurelius", "Varro", "Hadrian", "Flavius",
-              "Tertius", "Silvanus", "Corvus", "Livius", "Severus", "Vitellus", "Orrin", "Cicero" ],
-    "female": [ "Livia", "Aurelia", "Cassia", "Valeria", "Octavia", "Flavia", "Marcella", "Severa", "Junia", "Claudia", "Tullia", "Lucia" ],
-    "surnames": [ "Varus", "Antonius", "Calvus", "Dentatus", "Ennius", "Galerius", "Hortensius", "Lepidus", "Maecilius", "Novius", "Pullus",
-                  "Rufinus", "Sabinus", "Valerius", "Ventidius", "Cosades" ],
-    "epithets": [ "the Elder", "the Younger", "the Merchant", "the Lame" ]
+    "male": [
+      "Aelian", "Aemilius", "Afranius", "Agrippus", "Albanus", "Albinus", "Amatus", "Ambrosius", "Ancus", "Annaeus", "Antius",
+      "Appius", "Aquilus", "Arrius", "Arvinus", "Asellus", "Atilius", "Aulus", "Avitus", "Bassus", "Blandus", "Burrus",
+      "Caecilius", "Caelinus", "Caeso", "Calidus", "Calvinus", "Camillus", "Canidius", "Capito", "Carbo", "Carinus", "Castus",
+      "Catulus", "Celer", "Celsus", "Censorinus", "Cerialis", "Cilo", "Clarus", "Clemens", "Cominius", "Corvinus", "Cotta",
+      "Crassinus", "Crispus", "Curio", "Cyprian", "Decianus", "Dexter", "Durio", "Egnatius", "Emerentius", "Eprius",
+      "Fabianus", "Fabricius", "Falco", "Faustinus", "Faustus", "Felix", "Firmus", "Flaccus", "Florian", "Fronto", "Fulvius",
+      "Fuscus", "Gallus", "Gavius", "Gellius", "Geminus", "Herennius", "Hilarius", "Honorius", "Hostilius", "Iccius",
+      "Ingenuus", "Iovinus", "Justinus", "Juventius", "Laelius", "Laetus", "Lartius", "Laurentius", "Lentulus", "Licinius",
+      "Longinus", "Lucilius", "Lupercus", "Macer", "Macrinus", "Magnus", "Mamercus", "Mamilius", "Manius", "Marcellus",
+      "Marinus", "Martialis", "Maternus", "Melitus", "Mettius", "Minucius", "Modestus", "Mucius", "Mummius", "Naevius",
+      "Nasica", "Natalis", "Nonius", "Novatus", "Numerius", "Ofellius", "Opimius", "Oppius", "Orbilius", "Ovinius", "Paccius",
+      "Pacuvius", "Papirius", "Paulinus", "Pedius", "Perennis", "Pinarius", "Piso", "Plancus", "Plautius", "Pollio",
+      "Postumus", "Potitus", "Priscus", "Proculus", "Publius", "Pupius", "Quietus", "Quirinus", "Rabirius", "Regulus",
+      "Restitutus", "Roscius", "Rubrius", "Rufus", "Rusticus", "Saturninus", "Scaevola", "Secundus", "Sempronius", "Sentius",
+      "Servius", "Sextus", "Silius", "Spurius", "Statius", "Stertinius", "Sulpicius", "Tadius", "Taurus", "Terentius",
+      "Titianus", "Torquatus", "Trebius", "Tremellius", "Tullus", "Turpilius", "Ulpius", "Urbicus", "Ursus", "Valens",
+      "Varius", "Vatinius", "Vedius", "Velleius", "Venantius", "Verus", "Vettius", "Vibius", "Victor", "Vindex", "Vinicius",
+      "Vipsanius", "Virius", "Vitalis", "Volero", "Volusus", "Marcus", "Decimus", "Varro", "Flavius", "Tertius", "Silvanus",
+      "Corvus", "Livius", "Severus", "Vitellus", "Adelmo", "Amando", "Arrio", "Benedo", "Bruccio", "Caio", "Camillo",
+      "Carlotto", "Cesarin", "Corrado", "Dario", "Desidero", "Donato", "Elvio", "Emilio", "Enzo", "Evaldo", "Fausto", "Fedele",
+      "Ferro", "Flavio", "Fulco", "Gallo", "Gianno", "Giulo", "Grazio", "Ilario", "Ivo", "Lauro", "Leandro", "Lorenzo",
+      "Luccio", "Manlio", "Marzio", "Massimo", "Mauro", "Nello", "Olindo", "Orfeo", "Ottavio", "Pallio", "Piero", "Quinto",
+      "Remigio", "Renzo", "Sandro", "Savio", "Silvio", "Tancredo", "Tullio", "Ugo", "Valerio", "Vitale", "Zeno", "Amaundo",
+      "Ardavius", "Brutillus", "Daelus", "Faustillus", "Glabrio", "Hestrius", "Jauffrus", "Nevius", "Pellenus", "Quillus",
+      "Rasmus", "Sevrius", "Tavius", "Umbranus", "Varenius", "Vestrius", "Albericus", "Atrebus", "Caprenus", "Cassianus",
+      "Corbulus", "Draconus", "Eutropius", "Fenestrus", "Galvinus", "Hortalus", "Insulus", "Lucanus", "Malleus", "Nerellus",
+      "Octavus", "Patrinus", "Ramnus", "Tarvinius", "Vespillo", "Vulso", "Aquilinus", "Baldus", "Crescens", "Delmatius",
+      "Elpidius", "Fortunatus", "Galerius", "Iustus", "Mercator", "Nicanor", "Olybrius", "Prudens", "Quadratus", "Sabellius",
+      "Tertullus", "Urbanus", "Valentio", "Viator"
+    ],
+    "female": [
+      "Aelia", "Aemilia", "Afrania", "Albina", "Alfidia", "Amata", "Ancharia", "Annia", "Antistia", "Appia", "Aquilia",
+      "Arruntia", "Atilia", "Aurelia", "Avita", "Baebia", "Balbina", "Bassilla", "Caecilia", "Canidia", "Caria", "Cassia",
+      "Celsa", "Clara", "Claudia", "Cornelia", "Crispina", "Domitia", "Egnatia", "Ennia", "Fabia", "Fabiola", "Fadilla",
+      "Faustina", "Flaminia", "Flavia", "Floriana", "Fulvia", "Furia", "Gaia", "Galeria", "Gavia", "Gemella", "Helvia",
+      "Herennia", "Hilaria", "Honoria", "Hortensia", "Iunia", "Justina", "Laelia", "Laurentia", "Lepida", "Licinia", "Livia",
+      "Lollia", "Longina", "Lucilla", "Lutatia", "Maecia", "Mamilia", "Marcia", "Marcella", "Mariana", "Martina", "Maxima",
+      "Minucia", "Modesta", "Mucia", "Naevia", "Nonia", "Novella", "Ofilia", "Opimia", "Oppia", "Orbiana", "Paccia", "Papiria",
+      "Paulina", "Petronia", "Placidia", "Plancina", "Plautia", "Pollia", "Pomponia", "Popillia", "Porcia", "Postumia",
+      "Prisca", "Procula", "Publia", "Quinctia", "Quintilla", "Rabiria", "Regilla", "Roscia", "Rubria", "Rufina", "Rutilia",
+      "Sabina", "Salonina", "Salvia", "Scribonia", "Secunda", "Sempronia", "Sentia", "Servilia", "Sestia", "Severa",
+      "Sextilia", "Silvana", "Statilia", "Sulpicia", "Tadia", "Terentia", "Tertia", "Titia", "Trebia", "Tullia", "Ulpia",
+      "Urbica", "Ursina", "Valeria", "Varia", "Vedia", "Vergilia", "Verina", "Vesnia", "Vettia", "Vibia", "Vipsania",
+      "Vitalia", "Volumnia", "Junia", "Octavella", "Adelina", "Agata", "Alda", "Ambra", "Annunzia", "Arianna", "Bettina",
+      "Bianca", "Carina", "Cecilia", "Chiara", "Cinzia", "Clarice", "Concetta", "Costanza", "Dalia", "Elena", "Elvira",
+      "Emilia", "Fausta", "Fiamma", "Flora", "Gilda", "Giovanna", "Grazia", "Ilaria", "Isotta", "Laurana", "Liliana",
+      "Lisetta", "Loredana", "Marzia", "Mirella", "Nella", "Orsola", "Ottavia", "Paola", "Pia", "Rina", "Romilda", "Rosalba",
+      "Sabrina", "Serafina", "Simona", "Tecla", "Valentina", "Vanna", "Vittorina", "Zita", "Albia", "Aquilina", "Caprenia",
+      "Corbula", "Drusilla", "Fenestra", "Galvina", "Hortala", "Lucana", "Nerella", "Patrina", "Salviana", "Tarvinia",
+      "Vespilla", "Amaunda", "Ardavia", "Faustilla", "Hestria", "Jauffria", "Pellena", "Sevria", "Tavia", "Varenia", "Vestria",
+      "Aurelinda", "Benedetta", "Cassiana", "Domizia", "Eutropia", "Fortunata", "Ignazia", "Leontia", "Nicasia", "Olimpia",
+      "Prudenzia", "Quadrata", "Rogata", "Sabellia", "Urbana", "Viatrix", "Crescentia", "Elpidia", "Mercatrix", "Severina",
+      "Calvina", "Gratiana", "Ambrosia"
+    ],
+    "surnames": [
+      "Accius", "Aebutius", "Albucius", "Allienus", "Anicius", "Antistius", "Apronius", "Arruntius", "Asinius", "Aufidius",
+      "Avianus", "Betilienus", "Blossius", "Bruttius", "Caecina", "Caelius", "Calidius", "Canuleius", "Carvilius", "Catius",
+      "Cestius", "Cloelius", "Cluentius", "Considius", "Coponius", "Cornificius", "Cossutius", "Crepereius", "Curtius",
+      "Decius", "Didius", "Duilius", "Durmius", "Egnatuleius", "Equitius", "Fannius", "Flaminius", "Fonteius", "Fufius",
+      "Fundanius", "Furnius", "Gabinius", "Gargilius", "Granius", "Helvidius", "Hirtius", "Hosidius", "Insteius", "Lamponius",
+      "Livineius", "Lollius", "Luscius", "Maenius", "Mallius", "Marcius", "Matius", "Memmius", "Menenius", "Messius",
+      "Munatius", "Murrius", "Nautius", "Nigidius", "Novius", "Numicius", "Obultronius", "Ogulnius", "Orbius", "Otacilius",
+      "Pacilius", "Paconius", "Passienus", "Pescennius", "Petillius", "Plaetorius", "Plotius", "Poppaedius", "Precilius",
+      "Quinctilius", "Raecius", "Rammius", "Rupilius", "Rustius", "Salonius", "Satrius", "Scantius", "Scribonius", "Seius",
+      "Sicinius", "Sittius", "Staius", "Statilius", "Talarius", "Tampius", "Tettius", "Titinius", "Tuccius", "Tullienus",
+      "Umbrenus", "Ummidius", "Vagellius", "Valgius", "Varenus", "Vecilius", "Veianius", "Velius", "Ventidius", "Veranius",
+      "Verginius", "Vestorius", "Vettienus", "Vibienus", "Villius", "Visellius", "Voconius", "Volcacius", "Volteius", "Varus",
+      "Calvus", "Dentatus", "Ennius", "Galerius", "Hortensius", "Lepidus", "Maecilius", "Pullus", "Rufinus", "Sabinus",
+      "Albenzi", "Bellandi", "Benvoglio", "Bracciano", "Calvetti", "Caravello", "Carbone", "Castellano", "Cerasi", "Corvino",
+      "Dellacroce", "Ferrante", "Fiorelli", "Gallicano", "Graziani", "Lancetti", "Lombrosi", "Lorenzetti", "Malvani",
+      "Marchetti", "Montagno", "Morello", "Navarini", "Orsetti", "Pagani", "Pellegrini", "Petrucci", "Ravelli", "Ricciardi",
+      "Rossano", "Salviano", "Santoro", "Scarpelli", "Sforzini", "Ulivi", "Valenti", "Varrone", "Venturi", "Verucci",
+      "Vespani", "Vitelli", "Zanetti", "Bravilio", "Rumarelli", "Corbolo", "Sancrio", "Larennio", "Aurelianus", "Brindisio",
+      "Castellani", "Draconi", "Falcieri", "Imbrogno", "Lucchese", "Mancarelli", "Nardelli", "Ottaviani", "Pirello",
+      "Quattrone", "Rinaldi", "Sabatini", "Tornello", "Urbinati"
+    ],
+    "epithets": [
+      "the Elder", "the Younger", "the Merchant", "the Lame", "the Legionary", "Twice-Decorated", "the Tribune",
+      "the Centurion's Son", "the Tax-Farmer", "the Senator's Bastard", "the Colovian", "the Nibenese", "the Gladiator",
+      "Arena-Born", "the Scribe", "the Magistrate", "the Moneylender", "the Deserter", "the Veteran", "Gold-Ring",
+      "the Courtier", "the Smooth", "the Orator", "the Knife of Cheydinhal", "the Bruma Wolf", "Bravil-Born",
+      "the Wine-Seller", "the Auxiliary", "the Signifer", "Dragon-Sworn", "the Crier", "the Inquisitor", "the Quaestor",
+      "the Legate's Shadow", "the Pretty", "Silver-Tongue", "the Lawyer", "the Bookkeeper", "Eagle-Bearer", "Ruby-Throne",
+      "the Patrician", "the Plebeian"
+    ],
+    "surnameChance": 0.9,
+    "epithetChance": 0.12
   },
   "Breton": {
-    "male": [ "Alain", "Bernard", "Corin", "Davide", "Emile", "Gaston", "Henri", "Jules", "Lucien", "Mathieu", "Odilon", "Remy", "Theodric",
-              "Vaillant", "Arnaud", "Brennus", "Madoc", "Cathal", "Duach", "Eithne" ],
-    "female": [ "Adeline", "Brigitte", "Celeste", "Delphine", "Elise", "Genevieve", "Isolde", "Margot", "Noemie", "Rosalie", "Sabine", "Muiri",
-                "Nepos", "Brina", "Aela" ],
-    "surnames": [ "Aurmont", "Belmont", "Corvelle", "Dufresne", "Gautier", "Jardine", "Lavigne", "Marchand", "Ravenwood", "Sauveterre",
-                  "Vivienne", "Wayrest", "Dragonstar", "Cormier" ],
-    "epithets": [ "the Hag-Touched", "the Red Eagle's Child", "Briarheart", "the Witch" ]
+    "male": [
+      "Achille", "Adrien", "Aimeric", "Alban", "Alphonse", "Amaury", "Ambroise", "Anatole", "Anselme", "Antoine", "Aristide",
+      "Armand", "Arnaud", "Aubert", "Aubin", "Audric", "Augustin", "Aurele", "Baptiste", "Barnabe", "Basile", "Bastien",
+      "Baudouin", "Benoit", "Berenger", "Bertrand", "Brice", "Bruno", "Cesaire", "Clement", "Colin", "Constant", "Corentin",
+      "Cyprien", "Damien", "Denis", "Desire", "Didier", "Edmond", "Eloi", "Emilien", "Enguerrand", "Ernest", "Eudes",
+      "Eustache", "Evrard", "Fabien", "Faustin", "Felicien", "Ferdinand", "Fernand", "Firmin", "Florent", "Fortune", "Gaetan",
+      "Gaspard", "Gauthier", "Gervais", "Gilbert", "Gilles", "Godefroy", "Gonthier", "Gregoire", "Guerin", "Guillaume",
+      "Hamelin", "Hector", "Herve", "Hilaire", "Honore", "Hubert", "Hugues", "Ignace", "Isidore", "Jacquin", "Jasper",
+      "Josselin", "Julien", "Lambert", "Landry", "Laurent", "Leandre", "Leger", "Leonce", "Leopold", "Lionel", "Loic", "Luc",
+      "Marcel", "Maxence", "Medard", "Mederic", "Narcisse", "Nicolas", "Noel", "Octave", "Odon", "Olivier", "Onfroi", "Pascal",
+      "Paulin", "Philibert", "Pierrick", "Placide", "Prosper", "Raoul", "Raymond", "Regis", "Renaud", "Richard", "Robin",
+      "Roch", "Rodolphe", "Romain", "Sacha", "Sebastien", "Serge", "Sylvain", "Tanguy", "Thibault", "Thierry", "Urbain",
+      "Valentin", "Valery", "Victorin", "Vivien", "Xavier", "Yann", "Yves", "Zacharie", "Bernard", "Corin", "Davide", "Emile",
+      "Henri", "Jules", "Mathieu", "Odilon", "Remy", "Theodric", "Vaillant", "Brennus", "Madoc", "Cathal", "Alan", "Arzhel",
+      "Brieuc", "Cadoc", "Derrien", "Donnan", "Erwan", "Even", "Gael", "Gildas", "Goulven", "Gurvan", "Hoel", "Judikael",
+      "Kaourintin", "Malo", "Maodez", "Mael", "Morvan", "Neven", "Padrig", "Paol", "Riwal", "Ronan", "Tudal", "Tudwal",
+      "Yannick", "Gwenael", "Goneri", "Herle", "Jakez", "Tangi", "Tual", "Tugdual", "Aldous", "Corwen", "Dervan", "Elmoric",
+      "Fendric", "Gaudric", "Hennick", "Jorvic", "Lenard", "Marthen", "Odric", "Raulin", "Sarvic", "Tavic", "Vernaud",
+      "Wendric", "Aubrec", "Bastric", "Cendric", "Doniel", "Evrin", "Florian", "Galien", "Gerrick", "Harnaud", "Jehan",
+      "Kellan", "Lancel", "Merric", "Norbert", "Osric", "Perrin", "Quillon", "Reynaud", "Sevrin", "Thorne", "Ulrich", "Varnel",
+      "Wymond", "Yvain", "Aldric", "Bodric", "Caradoc", "Delrin", "Edric", "Fennick", "Garnier", "Hadric", "Ilbert", "Joubert",
+      "Kerrin", "Lowen", "Mabon", "Nevin", "Oswin", "Piran", "Rhodri", "Sulien", "Tegid", "Urien", "Vaughn", "Wendel",
+      "Aymeric", "Bellamy", "Cordell", "Dauphin", "Fulbert", "Grimaud", "Huon", "Josquin", "Lancelin", "Mauger", "Ogier",
+      "Rainier", "Savary", "Thibaud", "Vauquelin", "Gerard", "Jocelin", "Hamon", "Rigaud", "Sauveur", "Tancred", "Arnoul",
+      "Benedic", "Clovin", "Dreux", "Ermin"
+    ],
+    "female": [
+      "Adele", "Adeline", "Agathe", "Agnes", "Aimee", "Alix", "Amandine", "Ambre", "Anais", "Angelique", "Annette", "Apolline",
+      "Ariane", "Armelle", "Aude", "Aurore", "Avoye", "Benedicte", "Berthe", "Blanche", "Brigitte", "Capucine", "Celeste",
+      "Celine", "Chantal", "Clemence", "Clotilde", "Coralie", "Corinne", "Danielle", "Denise", "Doriane", "Eglantine",
+      "Eleonore", "Elodie", "Eloise", "Emeline", "Ermengarde", "Esmee", "Estelle", "Eugenie", "Eulalie", "Fabienne", "Fanchon",
+      "Felicie", "Fleur", "Florence", "Francine", "Gabrielle", "Gaelle", "Genevieve", "Germaine", "Gisele", "Hedwige",
+      "Helene", "Henriette", "Hermine", "Honorine", "Hortense", "Ines", "Irene", "Isaure", "Jacinthe", "Joelle", "Josette",
+      "Justine", "Laetitia", "Laure", "Leonie", "Lorraine", "Louise", "Lucienne", "Mabille", "Madeleine", "Mahaut", "Manon",
+      "Marguerite", "Marielle", "Mathilde", "Melisande", "Mireille", "Muriel", "Nadege", "Nicolette", "Ninon", "Odette",
+      "Odile", "Ophelie", "Oriane", "Pascale", "Pauline", "Perrine", "Philippine", "Rosalie", "Roseline", "Segolene",
+      "Sidonie", "Solange", "Sophie", "Suzanne", "Sylvie", "Thais", "Therese", "Valentine", "Verane", "Veronique", "Violette",
+      "Yolande", "Yvette", "Zelie", "Elise", "Margot", "Noemie", "Eithne", "Anna", "Bleuenn", "Enora", "Ewa", "Gwenaelle",
+      "Gwenn", "Gwenola", "Katell", "Klervi", "Maela", "Maiwenn", "Morgane", "Nolwenn", "Rozenn", "Soazig", "Tifenn", "Youna",
+      "Azenor", "Bertrade", "Muirenn", "Siobhan", "Aislinn", "Nesta", "Tegan", "Gwyneira", "Alienor", "Belisande", "Cerise",
+      "Dorette", "Elvire", "Faustine", "Gwendeline", "Heloane", "Ilse", "Jehanne", "Liesse", "Maelys", "Nerys", "Orlaith",
+      "Peronelle", "Quitterie", "Rosamonde", "Sevrine", "Tiphaine", "Ursule", "Wynne", "Ysabeau", "Arlette", "Brunelle",
+      "Carmeline", "Desiree", "Emmeline", "Floriane", "Hermance", "Isabeau", "Jeannette", "Lunette", "Mariette", "Nicoise",
+      "Oriel", "Paquette", "Rosette", "Sabeline", "Tiennette", "Avelaine", "Branwyn", "Clairmonde", "Dervla", "Elowen",
+      "Ffion", "Gwenllian", "Hafren", "Kerensa", "Lowenna", "Morwenna", "Ninnoc", "Rhoswen", "Senara", "Tamsin", "Wenna",
+      "Yseline", "Aveline", "Blanchefleur", "Clarisse", "Doucette", "Esclarmonde", "Fiere", "Grisel", "Huguette", "Iolande",
+      "Jolie", "Lisane", "Melusine", "Oudine", "Perrette", "Reine", "Sancie", "Thomasse", "Vierne", "Alais", "Berengere",
+      "Douce", "Ermessende", "Guillemette", "Hersende", "Ide", "Jacquette", "Marote", "Philippa"
+    ],
+    "surnames": [
+      "Aubertin", "Auclair", "Aumont", "Baillard", "Barbier", "Beaulieu", "Beaumanoir", "Belleau", "Benoist", "Berthier",
+      "Besnard", "Blanchard", "Boisvert", "Bonnefoy", "Bouchard", "Bourdin", "Brassard", "Brisebois", "Brunet", "Carrel",
+      "Chabert", "Chambord", "Charbonneau", "Chastel", "Chauvin", "Clairmont", "Corbin", "Courtois", "Crevier", "Daubigny",
+      "Delacour", "Delaunay", "Desmarais", "Devereux", "Dubois", "Duclos", "Dufour", "Dumont", "Duplessis", "Durand",
+      "Fauconnier", "Favreau", "Fontaine", "Fournier", "Galland", "Garnier", "Gaudin", "Girard", "Granger", "Guerard", "Hamon",
+      "Hardouin", "Jolivet", "Lacombe", "Lafleur", "Lambertin", "Langlois", "Larue", "Lebrun", "Leclerc", "Lefevre", "Legrand",
+      "Lemaire", "Lenoir", "Leroux", "Lesage", "Levasseur", "Lombard", "Lorrain", "Maillard", "Malet", "Marceau", "Martel",
+      "Mercier", "Meunier", "Montclair", "Moreau", "Morin", "Noiret", "Olivier", "Ombreval", "Pelletier", "Picard", "Poirier",
+      "Prevost", "Quesnel", "Renard", "Rigaud", "Rocheblanc", "Roussel", "Sabatier", "Saulnier", "Sauvage", "Tessier",
+      "Thibodeau", "Toussaint", "Tremblay", "Vachon", "Vasseur", "Verdier", "Vernier", "Villeneuve", "Voclain", "Aurmont",
+      "Belmont", "Corvelle", "Dufresne", "Gautier", "Jardine", "Lavigne", "Marchand", "Sauveterre", "Cormier", "Le Bihan",
+      "Le Goff", "Le Floch", "Kervella", "Le Gall", "Cadiou", "Quemener", "Le Roux", "Riou", "Guivarch", "Penhoat", "Kerbrat",
+      "Le Meur", "Abgrall", "Arcenaud", "Bellefleur", "Boisclair", "Chandelier", "Corbeau", "Dauphinois", "Escarde",
+      "Fleurmont", "Gravois", "Hautbois", "Jourdain", "Lancelle", "Malvoisin", "Montrose", "Northmoor", "Orlean", "Perrier",
+      "Ravelais", "Sombreval", "Tavernier", "Valcourt", "Wayrin", "Alcaire", "Beauchene", "Camloran", "Dragonet", "Evermont",
+      "Farrunel", "Hautemer", "Jehannel", "Kerdavid", "Lormont", "Merovan", "Ostrevent", "Pelleray", "Shornel", "Tamarel",
+      "Verdemont", "Wyrdlaine", "Aldcroft", "Blackwood", "Bramblecote", "Coldmoor", "Dunwyn", "Fairholt", "Greywick",
+      "Hollowell", "Kestrel", "Lindmoor", "Marrowby", "Nettlefield", "Oakhart", "Penrose", "Ravenmoor", "Stonewick",
+      "Thornbury", "Underhill", "Wyvernton", "Ashdown"
+    ],
+    "epithets": [
+      "the Hag-Touched", "the Witch", "Spellwright", "the Knight-Errant", "the Bastard of Wayrest", "the Courtly",
+      "the Duellist", "the Alchemist", "Silver-Spurs", "the Troubadour", "the Herbalist", "the Sorcerer", "the Conjurer",
+      "the Petty Lord", "the Pretender", "Reach-Born", "the Witchman", "the Wyrd", "the Poisoner", "the Fair", "the Gentle",
+      "the Penitent", "the Usurer", "the Glib", "Fox-Grin", "Raven-Lock", "the Squire", "the Heir", "the Disinherited",
+      "Crow-Speaker", "the Moth-Priest's Get", "the Spell-Scarred", "the Lace-Cuff", "the Gallant", "the Hedge-Knight",
+      "the Night-Mother's Own", "Iron-Glove", "the Seneschal", "the Chanter", "the Matriarch's Hound"
+    ],
+    "surnameChance": 0.85,
+    "epithetChance": 0.12
   },
   "Redguard": {
-    "male": [ "Amir", "Baakir", "Dajan", "Faraj", "Hadi", "Ihsan", "Jamal", "Kasim", "Malik", "Nazir", "Rashad", "Saadi", "Tahir", "Yusuf", "Zayn" ],
-    "female": [ "Amira", "Basra", "Dalila", "Farah", "Halima", "Iman", "Jamila", "Kalima", "Leyla", "Nadira", "Rania", "Samira", "Zahra" ],
-    "surnames": [ "al-Sentinel", "of Rihad", "of Taneth", "at-Sahr", "of Hegathe", "of Stros M'Kai", "al-Bergama" ],
-    "epithets": [ "the Sword-Singer", "the Crown", "the Forebear", "the Sand-Walker" ]
+    "male": [
+      "Abazar", "Abdarin", "Adeyem", "Aflaq", "Ahzadi", "Ajum", "Alazar", "Amadou", "Amirad", "Anwaar", "Arzad", "Asheem",
+      "Ashraj", "Azam", "Azhar", "Baadir", "Babak", "Badar", "Bahram", "Bakari", "Barzin", "Basim", "Bayo", "Behzar", "Burhan",
+      "Cassad", "Dariun", "Dawit", "Dhakir", "Djibar", "Dumaq", "Ebrim", "Efrem", "Emkar", "Fadil", "Fahim", "Fakhar",
+      "Faleed", "Fariq", "Farzan", "Fennar", "Ghazi", "Gorab", "Habib", "Hakeem", "Hamadi", "Hamzir", "Hazim", "Hesham",
+      "Hormaz", "Ibar", "Idriz", "Ikram", "Imaru", "Iqbar", "Isaam", "Ishkar", "Izan", "Jabari", "Jahar", "Jalil", "Jarrah",
+      "Jazir", "Jibrin", "Joraan", "Juma", "Kadar", "Kaleb", "Kamran", "Karim", "Kashif", "Kazeem", "Kedar", "Khalun",
+      "Khemir", "Labaan", "Lateef", "Lukmar", "Maahir", "Madu", "Makan", "Mamadu", "Mansur", "Marouf", "Masud", "Mazin",
+      "Mehrad", "Mirzan", "Mosi", "Mukhtar", "Munir", "Murad", "Nadeer", "Naeem", "Najib", "Nasar", "Navid", "Nizam", "Nuri",
+      "Obasi", "Omari", "Osaze", "Qadir", "Qasim", "Rafiq", "Rahim", "Ramin", "Rashan", "Rauf", "Reza", "Saaliq", "Sabir",
+      "Sadiq", "Safar", "Sahib", "Saif", "Salim", "Samir", "Sanjar", "Sarosh", "Shadid", "Shahram", "Shakir", "Sharif",
+      "Siamak", "Suhail", "Tahmir", "Tamir", "Tariq", "Tayyib", "Teymur", "Ubaid", "Usman", "Wahid", "Waleed", "Yahir",
+      "Yazdan", "Yemi", "Zafar", "Zahid", "Zakar", "Zamir", "Zarek", "Zubair", "Amir", "Baakir", "Dajan", "Faraj", "Hadi",
+      "Ihsan", "Jamal", "Kasim", "Malik", "Rashad", "Saadi", "Tahir", "Zayn", "Akhtar", "Ajaddan", "Bazrah", "Dhoran",
+      "Erakhim", "Gaafar", "Hadrun", "Ibnaz", "Jazeem", "Lazhir", "Mazrath", "Nabeer", "Orzan", "Qazim", "Raadi", "Sefrim",
+      "Tazrum", "Uzmar", "Vazeer", "Yazrin", "Zakkar", "Harazim", "Fazar", "Gharib", "Ahmun", "Bashran", "Dakhar", "Emzar",
+      "Farouz", "Ghadim", "Hazrad", "Imrah", "Jarim", "Kahzad", "Lahim", "Mahzir", "Nazrim", "Qaram", "Rahzad", "Sahzim",
+      "Tarim", "Umzad", "Wazir", "Yahram", "Zahrad", "Andaal", "Beshir", "Darhan", "Esmail", "Fahrad", "Ghaleb", "Hamdan",
+      "Iyad", "Jawad", "Kamal", "Lutfi", "Mahmud", "Nadim", "Raed", "Sami", "Tawfiq", "Wael", "Yasir", "Zuhayr", "Abeed",
+      "Anzar", "Barakah", "Daaruk", "Ebben", "Fasil", "Hazrun", "Irfan", "Jadun", "Khamal", "Lamek", "Mbaku", "Nassim",
+      "Oduya", "Ruhan", "Sefu", "Tebah", "Uzari", "Yaro", "Zuberi"
+    ],
+    "female": [
+      "Abeni", "Adaeze", "Adila", "Afsaneh", "Afua", "Akosua", "Almaz", "Amani", "Ameera", "Anisa", "Arezoo", "Arwa", "Asal",
+      "Asma", "Atiya", "Ayana", "Azadeh", "Azra", "Bahar", "Banafsheh", "Basma", "Bayan", "Bisa", "Chiamaka", "Darya", "Dunya",
+      "Ebun", "Efua", "Elham", "Esi", "Faiza", "Farida", "Fariha", "Farzaneh", "Fayola", "Fatin", "Firuza", "Gulnar", "Habiba",
+      "Hadiza", "Hafsa", "Hala", "Haleh", "Hana", "Hasina", "Hayat", "Ifeoma", "Ilham", "Imani", "Inaya", "Jaleh", "Jumana",
+      "Kadiya", "Kalila", "Kamaria", "Kanza", "Karima", "Kesi", "Laleh", "Lamya", "Latifa", "Lina", "Lubna", "Madiha", "Mahsa",
+      "Malak", "Manal", "Marjan", "Maysa", "Mehri", "Mina", "Mona", "Nabila", "Nadia", "Nafisa", "Nahid", "Naila", "Najma",
+      "Nasrin", "Nawal", "Nazanin", "Nia", "Nour", "Nuha", "Oluchi", "Parisa", "Parveen", "Rabia", "Rahela", "Rasha", "Raziya",
+      "Reem", "Roksana", "Ruqaya", "Saba", "Sabah", "Sadia", "Safiya", "Sahar", "Sanaa", "Shabnam", "Shadi", "Shirin", "Simin",
+      "Soraya", "Suha", "Sumaya", "Tahira", "Taraneh", "Thana", "Wafa", "Yara", "Yasmin", "Zainab", "Zarina", "Zeinab",
+      "Zubeida", "Zuri", "Amira", "Basra", "Dalila", "Farah", "Halima", "Jamila", "Kalima", "Leyla", "Nadira", "Rania",
+      "Samira", "Zahra", "Aazira", "Bahzara", "Dhalia", "Elzara", "Fazima", "Ghazara", "Haddira", "Ishana", "Jazira",
+      "Khaleena", "Lazaria", "Maziya", "Nazrah", "Orzala", "Qamira", "Sefra", "Tazira", "Uzmira", "Yazmeen", "Zahrin", "Kezia",
+      "Shazra", "Imzara", "Adeola", "Bahiya", "Dafina", "Eshe", "Faraha", "Gamila", "Hadiya", "Ishara", "Jendaya", "Kadira",
+      "Lulu", "Makena", "Nala", "Obioma", "Qadira", "Rashida", "Safira", "Tahani", "Uzma", "Waseema", "Yaminah", "Zalika",
+      "Ashira", "Bisharah", "Dahlia", "Emara", "Fahima", "Ghaliya", "Huda", "Jalila", "Khalida", "Lamees", "Mariam", "Nimah",
+      "Rafah", "Sadira", "Taslima", "Wardah", "Zakiya", "Anan", "Bushra", "Dima", "Fadwa", "Ghada", "Hiba", "Iqra", "Kawthar",
+      "Lujain", "Maram", "Nisrin", "Rihana", "Sawsan", "Tamara", "Widad", "Yusra", "Zinat", "Aminata", "Binta", "Dalanda",
+      "Fanta", "Hawa", "Mariama", "Nene", "Oumou", "Ramata", "Salimata", "Tenin", "Aysel", "Delara", "Golnar", "Mahin", "Pari",
+      "Roxana", "Shahla", "Tahmina", "Vida", "Zhaleh", "Ilara", "Sefira", "Mazhara"
+    ],
+    "surnames": [
+      "of Rihad", "of Taneth", "of Hegathe", "of Gilane", "of Skaven", "of Elinhir", "of Bergama", "of Satakalaam",
+      "of Kozanset", "of Stros M'Kai", "of Abah's Landing", "of Dragonstar", "of Hew's Bane", "of Sutch", "of Antiphyllos",
+      "of Lainlyn", "of Tava's Rest", "of Shornhelm Road", "at-Sahr", "al-Hazir", "al-Farran", "at-Tahmar", "al-Kazim",
+      "at-Zubair", "al-Rahzad", "at-Bashran", "al-Qadim", "at-Murad", "al-Nasr", "at-Hakeem", "al-Dhoran", "at-Rashan",
+      "al-Jazeem", "at-Faleed", "al-Imrah", "at-Sefrim", "al-Zakkar", "at-Mansur", "al-Gharib", "at-Ishkar", "al-Hamadi",
+      "at-Ziyad", "al-Sharif", "at-Khemir", "al-Bakari", "at-Jalil", "al-Raadi", "at-Tazrum", "Ahn-Zaal", "Ra-Kesh",
+      "Ansei-Haddar", "Sword-Hand", "Sand-Walker", "Dune-Born", "Hammerfell", "Crown-Kin", "Forebear", "Singer-Blood",
+      "Hammad", "Daruun", "Kazdar", "Mehrzad", "Yokudar", "Zaimar", "Badari", "Felhar", "Ghamal", "Hazzar", "Jebari",
+      "Khaleel", "Nazari", "Orwah", "Qassar", "Sabbar", "Tahrani", "Wahhab", "Zeyrek"
+    ],
+    "epithets": [
+      "the Sword-Singer", "the Crown", "the Forebear", "the Sand-Walker", "the Ansei", "Shehai-Born", "the Corsair",
+      "Dune-Strider", "the Camel-Thief", "Scimitar", "the Desert Wind", "the Yokudan", "Ra Gada", "Salt-Blood",
+      "the Caravaneer", "Sun-Scorched", "the Pearl-Diver", "the Horse-Lord", "the Sentinel Blade", "Two-Swords", "the Dancer",
+      "Crown-Sworn", "the Mercenary", "the Pit-Fighter", "the Snake-Charmer", "Sand-Eyes", "the Spice-Trader",
+      "the Water-Seller", "the Prophet's Son", "the Duelist", "Hundred-Cuts", "the Sirocco", "the Oasis", "the Dervish",
+      "Sword-Saint", "the Quiet Blade", "Tavern-Brawler", "the Hawk of Hegathe", "Shaper-of-Blades", "the Nomad"
+    ],
+    "surnameChance": 0.4,
+    "epithetChance": 0.12
   },
   "Dunmer": {
-    "male": [ "Athis", "Brelyn", "Dravin", "Faral", "Garyn", "Ilmeni", "Llevule", "Malyn", "Nelos", "Rilos", "Sadri", "Tolvis", "Vanus", "Dreveth" ],
-    "female": [ "Aduri", "Brelasa", "Dalvilu", "Erisa", "Galdrasi", "Indara", "Llirala", "Mavis", "Neria", "Ravila", "Sarethi", "Tirasa" ],
-    "surnames": [ "Andaren", "Berano", "Dren", "Indoril", "Llethan", "Moryn", "Neloren", "Othrelas", "Rethan", "Sarys", "Telvanni", "Uvayn", "Verano" ],
-    "epithets": [ "Ash-Born", "the Outlander", "the Exile" ]
+    "male": [
+      "Aldaro", "Aldren", "Alvos", "Andril", "Arilen", "Athalen", "Avron", "Balvos", "Banor", "Baradras", "Belnor", "Beradas",
+      "Bervyn", "Bolvyn", "Bralen", "Bralis", "Brelos", "Brerin", "Dalam", "Daldyn", "Dandras", "Daran", "Darvam", "Delvos",
+      "Denur", "Deren", "Dolvas", "Dranas", "Dravos", "Drerel", "Dreyn", "Dulor", "Dunel", "Edras", "Eldil", "Elvas", "Endar",
+      "Ennos", "Eradan", "Erns", "Fadren", "Falvel", "Faras", "Farvyn", "Fedris", "Felas", "Fenas", "Fevyn", "Folms", "Fothyn",
+      "Galos", "Galvyn", "Gavas", "Gilyn", "Golven", "Goras", "Gulvos", "Hlaren", "Hloval", "Hlenir", "Idros", "Ilvel",
+      "Inlos", "Irer", "Ivulen", "Jiron", "Lenas", "Llandras", "Llaren", "Llether", "Llevos", "Llorayn", "Lluvys", "Lorin",
+      "Lovor", "Madran", "Malvas", "Mandran", "Marvos", "Mathis", "Meder", "Melvor", "Mendyn", "Meril", "Mevel", "Milvos",
+      "Mivul", "Moroth", "Muldyn", "Nalvos", "Naryn", "Nedras", "Neldyn", "Nelvas", "Neth", "Nevil", "Nilas", "Nivos",
+      "Norvas", "Nuvel", "Odral", "Ondres", "Orven", "Othren", "Ovis", "Raldas", "Ralen", "Ranis", "Redas", "Relam", "Rendil",
+      "Reval", "Rivos", "Rovus", "Sadas", "Salyn", "Saren", "Selvil", "Sendus", "Sevil", "Sodrin", "Sulas", "Tadas", "Talam",
+      "Tanor", "Tedril", "Teris", "Thalen", "Theldyn", "Tholvas", "Tiras", "Tolas", "Travos", "Treras", "Tredyn", "Ulmon",
+      "Ulven", "Uvren", "Vadus", "Valdas", "Varon", "Vaval", "Velas", "Velyn", "Veros", "Vilas", "Vilyn", "Vonos", "Vudras",
+      "Aldyn", "Alenus", "Arethan", "Avrel", "Belvayn", "Brevas", "Dalin", "Darnis", "Drathas", "Dreloth", "Falso", "Felen",
+      "Galdal", "Garvs", "Hlodir", "Ilden", "Indrel", "Javam", "Kaveth", "Lladrin", "Llovyn", "Mavus", "Merlas", "Mulvys",
+      "Nalur", "Neldrin", "Ondrel", "Osvel", "Raston", "Rethis", "Rothyn", "Sarvos", "Seldyn", "Sevrin", "Taldyn", "Tervus",
+      "Trelan", "Uvos", "Vandril", "Velos", "Vethis", "Faral", "Llevule", "Nelos", "Rilos", "Tolvis", "Vanus", "Dreveth",
+      "Alvan", "Arsyn", "Bedal", "Belos", "Brathus", "Dalvor", "Delyn", "Dovyn", "Drarel", "Dravil", "Elvil", "Erenis",
+      "Fadas", "Falvis", "Fenrel", "Gadris", "Gilvas", "Hlavas", "Ildren", "Larrius", "Llarar", "Llemen", "Lluros", "Manos",
+      "Mervs", "Nalis", "Navil", "Nelyn", "Nervion", "Ondar", "Orvas", "Ralvas", "Ranel", "Relyn", "Rilvin", "Sadal", "Sarvil",
+      "Sedris", "Tadral", "Telvas", "Tevyn", "Thervam", "Tralas", "Ulvas", "Uryn", "Vadyn", "Varvur", "Velms", "Vilval",
+      "Vulnor", "Athyn", "Bradil", "Davur", "Drelos", "Elval", "Fervas", "Golvin", "Hlerel", "Ilvas", "Llerel", "Mavos",
+      "Nethril", "Oldram", "Ralvon", "Savil", "Tarvyn", "Uvil", "Velsyn"
+    ],
+    "female": [
+      "Adosi", "Aldyne", "Alvura", "Andasi", "Aralen", "Arvela", "Athira", "Avula", "Balyna", "Benessa", "Beraya", "Bervasi",
+      "Bralyna", "Brelsi", "Daldura", "Dalsa", "Danara", "Darasi", "Davela", "Delmene", "Deloria", "Denasi", "Dirara",
+      "Dovera", "Dralasa", "Dravasa", "Drelasa", "Drerana", "Dunsalu", "Eldrasea", "Elmera", "Enerele", "Erasi", "Ervesa",
+      "Faldrisa", "Falura", "Fanara", "Faralsi", "Fedura", "Felsa", "Fervasi", "Fevasa", "Galdora", "Galsa", "Gilvasa",
+      "Golena", "Guldrise", "Hlaalsa", "Hlerasi", "Idrenie", "Ilvara", "Indrasi", "Irara", "Ivela", "Jolda", "Lalura",
+      "Lledasi", "Llerisa", "Llivasa", "Lloryne", "Lorasa", "Lothsi", "Madrale", "Malvasi", "Mandari", "Mathra", "Melvasa",
+      "Mevasi", "Milara", "Milvela", "Mirisa", "Mivanu", "Mordasa", "Muldra", "Nalvyna", "Nedrasa", "Neldris", "Nelvene",
+      "Nerasa", "Nevena", "Nilera", "Nivera", "Nolvasa", "Odrasi", "Olvyia", "Ondrasa", "Orvasa", "Othrela", "Ralvasa",
+      "Ranosa", "Ravasi", "Redasa", "Relasi", "Rendasi", "Revyna", "Rilvasa", "Rovasa", "Sadrasa", "Salvela", "Sanasi",
+      "Sarvura", "Selmasa", "Sendasi", "Seryne", "Sevala", "Sodrasa", "Sulasi", "Tadera", "Talmeni", "Tanasa", "Tedrasi",
+      "Telisa", "Thalasi", "Theldra", "Tilvasa", "Tolera", "Tralsa", "Trevasi", "Ulvasi", "Uryne", "Uvasa", "Vadasa",
+      "Valvesa", "Varsi", "Vedrasa", "Velsa", "Vendasa", "Verasi", "Vilena", "Vilyne", "Vonasa", "Vudasa", "Aleri", "Areni",
+      "Bethra", "Dalvisa", "Elvasi", "Fathasa", "Gadrina", "Hlenisa", "Ildisa", "Jelasi", "Lledra", "Malesi", "Nalvisa",
+      "Orlesa", "Raleni", "Sereni", "Tarvasi", "Ulvina", "Vethra", "Brelasa", "Dalvilu", "Erisa", "Galdrasi", "Llirala",
+      "Neria", "Ravila", "Tirasa", "Adraya", "Alvela", "Andilu", "Belyne", "Bradasa", "Dalara", "Delvasa", "Dilvene",
+      "Drovasa", "Elmasi", "Eranu", "Fadila", "Felvura", "Ganasi", "Gilyne", "Hlavora", "Idalsi", "Ilmeni", "Lanasi",
+      "Lleraya", "Llivura", "Madasi", "Mervasa", "Mindasa", "Nadyne", "Nethra", "Novasa", "Orvela", "Ralyne", "Ravela",
+      "Selvura", "Sevasi", "Taldra", "Tevasa", "Thervura", "Travasa", "Ulvara", "Velasa", "Vilvasi", "Arelvi", "Bervani",
+      "Dalvesi", "Drenisa", "Elverni", "Felvasi", "Galvisa", "Hlervi", "Ilvasa", "Lladasi", "Maldrasa", "Neldasi", "Orvani",
+      "Relvasi", "Tolvasi", "Uvela", "Vadrasi", "Velnura"
+    ],
+    "surnames": [
+      "Adrys", "Alvel", "Andalen", "Andrano", "Aralor", "Arethi", "Arvelas", "Avani", "Balen", "Balvel", "Baram", "Belas",
+      "Beleran", "Benerys", "Berethi", "Bethrano", "Bolvel", "Brandas", "Bralas", "Brivani", "Dalothran", "Daren", "Darethi",
+      "Delvanu", "Dalvilo", "Dovor", "Draler", "Dralor", "Dreleth", "Drevayn", "Drethan", "Dulnea", "Eleth", "Ervyn",
+      "Falvayn", "Felothran", "Fendryn", "Fervas", "Folvayn", "Gadayn", "Galen", "Galthar", "Garil", "Gilnith", "Golvayn",
+      "Hlaren", "Hloran", "Idavel", "Ilvayn", "Indaren", "Irethi", "Lalor", "Llarys", "Llendo", "Llethri", "Lloran", "Llovyn",
+      "Lorvayn", "Mallam", "Malvys", "Mandas", "Marvayn", "Mathendis", "Meleth", "Mendas", "Mervayn", "Milvayn", "Mothril",
+      "Mulvayn", "Nalor", "Nedalor", "Nelvayn", "Nerano", "Nilvayn", "Norvayn", "Odaren", "Omani", "Ondaren", "Orethi",
+      "Orvayn", "Othrelas", "Raloran", "Ranoth", "Ravel", "Releth", "Rethandus", "Rilvayn", "Rothan", "Ralvel", "Salvani",
+      "Sarano", "Sendel", "Seran", "Sevarys", "Sobor", "Sulen", "Talvayn", "Tanor", "Telvayn", "Tharys", "Theleth", "Tholvayn",
+      "Tilvur", "Treloran", "Trevyn", "Ulvel", "Uvayn", "Vadrel", "Valas", "Vandas", "Varvur", "Velandas", "Verano", "Vilvayn",
+      "Vules", "Andaren", "Berano", "Llethan", "Moryn", "Rethan", "Sarys", "Alen", "Aryon", "Beloren", "Daryon", "Drals",
+      "Faven", "Gilvoth", "Hlavel", "Indalen", "Llerano", "Nedaren", "Ondrys", "Ravethi", "Saram", "Selvel", "Teleth",
+      "Ulvayn", "Vedran", "Vothryn", "Adarys", "Darvel", "Elvayn", "Fothas", "Golven", "Hleran", "Ilnith", "Llaro", "Mirvayn",
+      "Nilen", "Orvel", "Rathryon", "Senim", "Thalor", "Uvrel"
+    ],
+    "epithets": [
+      "Ash-Born", "the Exile", "the Ashlander", "Ash-Walker", "Ghost-Talker", "the Pilgrim", "Saint-Spurned", "Kwama-Eater",
+      "Netch-Herder", "Guar-Rider", "Red-Year", "the Refugee", "Mournhold-Born", "the Tong's Knife", "Writ-Bearer",
+      "the Hlaalu Coin", "Ancestor-Sworn", "Bone-Speaker", "the Nix-Hound", "Scuttle-Fingers", "the Mudcrab", "Cliff-Racer",
+      "the Hollow", "Sixth-House", "the Necromancer's Child", "the Telvanni Dog", "the Wise Woman's Son", "Fire-Eyes",
+      "Ember-Tongue", "the Unburied", "the Spore-Eater", "Greef-Drinker", "the Sload-Touched", "Ashfall", "the Indoril Debt",
+      "the Slaver", "Three-Saints", "the Sorrowful", "Sheogorad-Born", "Lava-Walker"
+    ],
+    "surnameChance": 0.8,
+    "epithetChance": 0.12
   },
   "Altmer": {
-    "male": [ "Aicantar", "Calindil", "Elendil", "Faendir", "Harrandil", "Lorcalin", "Mathragor", "Nerien", "Ondolemar", "Taarie", "Ancano", "Varaldo" ],
-    "female": [ "Aranya", "Calanya", "Elenwyr", "Faralda", "Indawen", "Lirenwe", "Nirya", "Sinmir", "Taarielle", "Vanyare" ],
-    "surnames": [ "of Alinor", "of Lillandril", "of Skywatch", "of Cloudrest", "of Firsthold" ],
-    "epithets": [ "the Justiciar", "the Unsmiling" ]
+    "male": [
+      "Aedrimo", "Aicil", "Alcantor", "Aldarmo", "Almaril", "Ancalmo", "Andarion", "Anvaril", "Arcalor", "Ardanir", "Arinamo",
+      "Ascandil", "Astormo", "Calandro", "Calarmo", "Caldorne", "Celenmar", "Cirantor", "Corinthil", "Elandor", "Elarmo",
+      "Elinamar", "Endaril", "Erantar", "Estarion", "Falcamo", "Faramil", "Faruvar", "Galenmar", "Halcandil", "Halorne",
+      "Henantier", "Ildarmo", "Ilmarion", "Imandil", "Indaril", "Irondil", "Isilmo", "Lanarmo", "Larandil", "Laurion",
+      "Lenarion", "Lorantar", "Lorimo", "Luthrand", "Maerandil", "Malthorne", "Mandiril", "Meldarion", "Merandor", "Mirondil",
+      "Nalandar", "Narimo", "Nelandor", "Nerimo", "Norandil", "Olandro", "Ondilmar", "Orantel", "Ormacil", "Pelanor",
+      "Quelindor", "Rulantir", "Saarimo", "Salandar", "Sarondil", "Silandor", "Silmaro", "Talarion", "Talcarmo", "Tanimar",
+      "Tarinmo", "Telandil", "Telmarion", "Thalandor", "Tirandil", "Ulandor", "Umbarmo", "Valandil", "Valcarmo", "Varimo",
+      "Velandor", "Vinarion", "Yaranir", "Yelanmo", "Aeradil", "Alorne", "Anarmo", "Cendaril", "Corimo", "Elanthir",
+      "Faeramil", "Hecantar", "Ilaromo", "Iralmo", "Lindarmo", "Merrimo", "Nantarion", "Nerendil", "Oranmo", "Rilmarion",
+      "Sarvarmo", "Sintaro", "Tauramil", "Urandil", "Varondil", "Ylarmo", "Eraldo", "Mathalcor", "Caldarmo", "Taarondil",
+      "Firandil", "Celimo", "Calindil", "Faendir", "Harrandil", "Mathragor", "Varaldo", "Aelandor", "Aranmo", "Calcorne",
+      "Eldaril", "Faranthil", "Hiranmo", "Ilvandor", "Larcamo", "Mirantar", "Nolarmo", "Ormarion", "Quilandor", "Sarcantar",
+      "Tilmarion", "Vanarmo", "Yldarion", "Ancarmo", "Cirandil", "Endimo", "Haldarmo", "Lunarion", "Merithil", "Narcandil",
+      "Orimo", "Pelarmo", "Saldarion", "Tarcantor", "Vilmarion", "Aldorne", "Carimo", "Elcantar", "Ferandil", "Ilcarmo",
+      "Lorandil", "Mernarion", "Nimarmo", "Quorandil", "Sindarmo", "Taurion", "Velarmo", "Arcantel", "Ceranmo", "Erimarion",
+      "Fildaril", "Halarmo", "Ingarmo", "Lanthorne", "Morimo", "Nirandil", "Olcantar", "Ralmarion", "Senthil", "Tolarmo",
+      "Ulmarion", "Ventarmo", "Yarandil", "Alcarion", "Belandil", "Calmaro", "Daranil", "Essimo", "Glandor", "Heramil",
+      "Istormo", "Kalandil", "Lerimo", "Melcantar", "Naarion", "Olorne", "Pirandil", "Raldarmo", "Serimo", "Thalmo", "Uranmo",
+      "Valdarion", "Elnaril", "Firimo", "Gaelandil", "Lothmar"
+    ],
+    "female": [
+      "Aelinwe", "Aldarwe", "Alinde", "Ancirwe", "Andarwen", "Arandiel", "Arcanwe", "Ardaline", "Calawen", "Calindre",
+      "Celandine", "Celenwe", "Cirelle", "Elanya", "Elarwe", "Elinde", "Elisse", "Endarwe", "Enirwe", "Estelwe", "Faelinde",
+      "Falarwe", "Faranya", "Halanwe", "Henyawe", "Ilarwe", "Ilinde", "Imaire", "Indarwe", "Irawen", "Isilwe", "Lanwe",
+      "Larawe", "Laurinde", "Lelanya", "Lirasse", "Lorawen", "Lorindel", "Maerinde", "Melawe", "Melindre", "Mirawe", "Mirelle",
+      "Nalawe", "Nelarwe", "Nerinde", "Nimawe", "Nirawen", "Olawe", "Ondarwe", "Orinde", "Quelanwe", "Rilawe", "Rulinde",
+      "Saralde", "Sarinwe", "Selwen", "Silanya", "Silwe", "Sorinde", "Talawe", "Tarawen", "Telinde", "Thalarwe", "Tirawe",
+      "Ulawe", "Umarwe", "Valanya", "Valinde", "Vanarwe", "Varawen", "Velinde", "Vinawe", "Yarawe", "Ylinde", "Aelanya",
+      "Caliarwe", "Elsinde", "Ferawe", "Galinwe", "Halinde", "Ilmawe", "Lisanwe", "Merawen", "Narawe", "Orawe", "Quarinde",
+      "Serinwe", "Tarinde", "Ulinde", "Vilawe", "Aranwe", "Carawe", "Elmawe", "Lethawe", "Moranwe", "Sinawe", "Telawe",
+      "Aldarya", "Carinya", "Faldarie", "Ilaldra", "Lorarie", "Marilda", "Narilda", "Senarie", "Tarilda", "Velarie", "Yarilda",
+      "Ancarya", "Coralde", "Ellarie", "Fenarya", "Imarya", "Larilde", "Quenarie", "Siralda", "Talrie", "Unarya", "Aranya",
+      "Calanya", "Indawen", "Lirenwe", "Taarielle", "Vanyare", "Aelirie", "Alcarwe", "Calirya", "Eldarwe", "Fanirie",
+      "Halcarwe", "Ilvanya", "Lanirie", "Mircarwe", "Nolanwe", "Orlinde", "Quilawe", "Saldarwe", "Tilvanya", "Vanirie",
+      "Yldarwe", "Ancirie", "Celirya", "Endawe", "Haldarwe", "Lunawe", "Merilda", "Narcawe", "Orilde", "Pelarwe", "Saldarie",
+      "Tarcawe", "Vilmarie", "Aldarie", "Carinwe", "Elcarwe", "Ferinde", "Ilcarya", "Lorandel", "Mernawe", "Nimarie",
+      "Quorinde", "Sindarwe", "Taurinde", "Velarya", "Arcarwe", "Cerinde", "Erimawe", "Fildarie", "Halarya", "Ingarwe",
+      "Lanthawe", "Morinde", "Nirarie", "Olcarwe", "Ralmawe", "Sentarie", "Tolarwe", "Ulmarya", "Ventawe", "Yarinde",
+      "Alcarya", "Belanwe", "Calmarie", "Daranwe", "Essinde", "Glarwe", "Heramie", "Istarwe", "Kalanya", "Lerinde", "Melcawe",
+      "Naariel", "Olorie", "Pirawe", "Raldarie", "Serinde", "Thalmawe", "Uranwe", "Valdarie", "Elnarwe", "Firinde"
+    ],
+    "surnames": [
+      "of Alinor", "of Lillandril", "of Skywatch", "of Cloudrest", "of Firsthold", "of Shimmerene", "of Sunhold", "of Dusk",
+      "of Errinorne", "of Rellenthil", "of Eton Nir", "of Auridon", "of Vulkhel Guard", "of Torinaan", "of Mathiisen",
+      "of Silsailen", "of Tava's Blessing", "of Ebon Stadmont", "of Kingshaven", "of Corgrad", "of Russafeld",
+      "of Sil-Var-Woad", "of the Crystal Tower", "of Archon's Grove", "of Wasten Coraldale", "of the Golden Coast",
+      "of Ealinor", "of Wavemark", "of Sunhaven", "of Firsthold Bay", "of Errinorne Isle", "Ancaril", "Mirandal", "Salcantar",
+      "Elsimor", "Lorandeth", "Calcantis", "Thalrion", "Valandor", "Aldariel", "Ascaril", "Corimonde", "Faerindel", "Ilmarith",
+      "Laurendil", "Merilthas", "Nalcarion", "Ondarith", "Quelmaris", "Sarethion", "Tilvandor", "Vinamar", "Yldarith",
+      "Aerandis", "Celmaris", "Elcarion", "Haldaril", "Isilmaris", "Lindaros", "Nerimaris", "Rilthandor", "Silvaris",
+      "Taurendil", "Valmaris"
+    ],
+    "epithets": [
+      "the Justiciar", "the Unsmiling", "the Proud-Blooded", "the Sapiarch's Pupil", "Dominion-Sworn", "the Purist",
+      "the Cold Star", "Sun-Gilded", "the Long-Lived", "Alinor-Born", "the Lecturer", "the Thalmor Dog", "the Exiled Scholar",
+      "the Eagle-Eyed", "Crystal-Tongue", "the Ascetic", "the Pale Hand", "Gold-Skinned", "the Patient", "the Measured",
+      "the Ancestor's Shadow", "the Sea-Elf", "the Courtesan", "the Disgraced", "the Orator of Firsthold",
+      "the Lineage-Keeper", "the Silent Judge", "Willow-Thin", "the Annealer", "the Archivist"
+    ],
+    "surnameChance": 0.35,
+    "epithetChance": 0.12
   },
   "Bosmer": {
-    "male": [ "Anoriath", "Elrindir", "Faendal", "Glarthir", "Niruin", "Teldryn", "Lorthil", "Brenuin", "Eldawyn", "Gwilin" ],
-    "female": [ "Anuriel", "Brithwen", "Ellawyn", "Gwendis", "Mirwen", "Niriel", "Taarwen", "Uriel" ],
-    "surnames": [ "of Falinesti", "of Elden Root", "of Haven", "of Greenheart" ],
-    "epithets": [ "the Quick", "Green-Pact" ]
+    "male": [
+      "Adaroth", "Adrith", "Aerandir", "Algoth", "Andruin", "Anglor", "Arandor", "Arenath", "Baeldir", "Belgarth", "Beluin",
+      "Bralduin", "Brandil", "Caeldir", "Caerith", "Calenor", "Cannath", "Celuin", "Daelir", "Daerath", "Dalegoth", "Dareth",
+      "Dorandir", "Duruin", "Ealdir", "Eandil", "Edhrin", "Eldruin", "Elegoth", "Elrath", "Engalor", "Engdil", "Faelath",
+      "Falandir", "Falgoth", "Fandil", "Fenuin", "Galadhir", "Galdruin", "Garath", "Gilath", "Glarandil", "Glenadir",
+      "Goldath", "Gwaeron", "Gwenuin", "Gwilath", "Gwindil", "Haeldir", "Haldruin", "Hendil", "Iaruin", "Ilgoth", "Ithandir",
+      "Ithruin", "Laegoth", "Laeldil", "Lanadir", "Lanruin", "Larath", "Lorgoth", "Loruin", "Maelath", "Maeruin", "Mandir",
+      "Manruin", "Naeroth", "Nardil", "Narluin", "Nendir", "Nimdil", "Nimrath", "Nirath", "Noruin", "Raenath", "Raeldir",
+      "Ralgoth", "Ranuin", "Rilath", "Rindil", "Ruinath", "Saeroth", "Saldir", "Sannath", "Taegoth", "Taeldir", "Talagor",
+      "Taluin", "Tharuin", "Thelandir", "Thorath", "Thrandil", "Ulgath", "Uluin", "Vaeroth", "Valdir", "Valruin", "Wendir",
+      "Wilath", "Yaeloth", "Adhrin", "Arthuin", "Baelath", "Borath", "Cadrith", "Calruin", "Dannath", "Elgarth", "Faendil",
+      "Gorath", "Hadrith", "Jaruin", "Kaelath", "Mordruin", "Nethril", "Orandil", "Paelath", "Quaeruin", "Rogath", "Seldir",
+      "Tirath", "Unglath", "Wythruin", "Lorthil", "Eldawyn", "Aeroth", "Baenuin", "Caegoth", "Daelath", "Engruin", "Faeldir",
+      "Gaeroth", "Haenath", "Iandil", "Laeruin", "Maegoth", "Naeldir", "Paeruin", "Raegoth", "Saelath", "Taenuin", "Vaeldir",
+      "Wenath", "Ardruin", "Bendil", "Cormath", "Delgoth", "Feldruin", "Gethin", "Hollath", "Indruin", "Kelath", "Lethruin",
+      "Merath", "Nerdil", "Ostruin", "Pellath", "Rendruin", "Sorath", "Teldil", "Urgoth", "Velath", "Wiltruin", "Aldath",
+      "Brannoc", "Cirdruin", "Duinath", "Eglath", "Firuin", "Glinath", "Harruin", "Ildath", "Jandil", "Kilruin", "Lathgoth",
+      "Mirruin", "Nalath", "Orruin", "Pindath", "Rothuin", "Silath", "Thinruin", "Uldath", "Vinruin", "Yeruin"
+    ],
+    "female": [
+      "Adalwen", "Aelwyn", "Algwen", "Anariel", "Andwen", "Baelwen", "Belariel", "Brithiel", "Caelwen", "Calariel", "Celwyn",
+      "Daelwen", "Daeriel", "Darwyn", "Eadwyn", "Eldiel", "Elwen", "Engwen", "Faelwyn", "Falariel", "Fenwen", "Galwyn",
+      "Gilwen", "Glariel", "Glenwyn", "Gwaelin", "Gweniel", "Gwilwen", "Haelwen", "Hiriel", "Iarwen", "Ithwen", "Laelwen",
+      "Lanwyn", "Lariel", "Lorwen", "Maelwyn", "Manariel", "Merriel", "Naewen", "Narwyn", "Ninwen", "Norwyn", "Raelwen",
+      "Rilwen", "Rinriel", "Saelwyn", "Sanwen", "Taelwyn", "Taliel", "Tharwen", "Thelwen", "Ulwen", "Vaelwyn", "Valwen",
+      "Wenriel", "Wilwyn", "Yaewen", "Adariel", "Bralwen", "Dannwyn", "Elsariel", "Fiariel", "Gwerwen", "Haeriel", "Ilwen",
+      "Kaelwen", "Linwyn", "Moriel", "Nethwen", "Paewen", "Quiriel", "Rathwen", "Siriel", "Teriel", "Ufriel", "Brithwen",
+      "Ellawyn", "Gwendis", "Mirwen", "Niriel", "Taarwen", "Aeriel", "Baenwyn", "Caeriel", "Daelwyn", "Engriel", "Faeriel",
+      "Gaelwen", "Haenwyn", "Iariel", "Laerwen", "Maeriel", "Naelwyn", "Paeriel", "Raewen", "Saeriel", "Taenwyn", "Vaeriel",
+      "Wenwyn", "Bendiel", "Cormwen", "Delwyn", "Eriwen", "Feldiel", "Gethwen", "Hollwyn", "Indiel", "Kelwen", "Lethiel",
+      "Merwyn", "Nerwen", "Ostriel", "Pellwen", "Rendiel", "Sorwen", "Teldiel", "Urwen", "Velwyn", "Wiltiel", "Aldwen",
+      "Brannwyn", "Cirwen", "Duiniel", "Eglwen", "Firiel", "Glinwen", "Harriel", "Ildwen", "Jandiel", "Kilwen", "Lathiel",
+      "Mirriel", "Nalwen", "Orriel", "Pindwen", "Rothiel", "Silwen", "Thinwen", "Uldiel", "Vinwen", "Yeriel", "Aelith",
+      "Bredith", "Caelith", "Dilith", "Elith", "Faenith", "Gwenith", "Ilith", "Laelith", "Mirith", "Naelith", "Raelith",
+      "Saelith", "Thalith", "Wenith"
+    ],
+    "surnames": [
+      "of Falinesti", "of Elden Root", "of Haven", "of Greenheart", "of Arenthia", "of Woodhearth", "of Southpoint",
+      "of Grahtwood", "of Greenshade", "of Malabal Tor", "of Reaper's March", "of Marbruk", "of Vulkwasten", "of Cormount",
+      "of Velyn Harbor", "of Brackenleaf", "of Rawl'kha Road", "of Dra'bul", "of Moonmont", "of Longhaven",
+      "of Hoarfrost Downs", "of Tarlain Heights", "of Sinkhole", "of Willowgrove", "of the Strid", "of Xylo River",
+      "of Valenwood", "of Eldenwood", "of Deepwoods", "of Jodewood", "of the Root", "of Elden Hollow", "Treethane-Kin",
+      "Bark-Skin", "Root-Kin", "Green-Sworn", "Leaf-Walker", "Thorn-Kin", "Fern-Born", "Moss-Foot", "Briar-Kin", "Acorn-Born",
+      "Oak-Shade", "Graht-Kin", "Wild-Heart"
+    ],
+    "epithets": [
+      "the Quick", "Green-Pact", "Meat-Eater", "Tree-Singer", "the Archer", "Bone-Carver", "Spriggan-Friend", "Bark-Skin",
+      "Long-Bow", "Keen-Eye", "the Wild Hunt's Child", "Root-Walker", "the Treethane's Nephew", "the Tattooed", "Sap-Drinker",
+      "Rotmeth", "the Bone-Flute", "the Trickster", "the Mimic", "the Climber", "Arrow-Fletcher", "Shadow-Bow", "Wolf-Eater",
+      "the Huntsman", "Leaf-Light", "the Small", "Thorn-Tongue", "the Stalker", "the Nimble", "Squirrel", "Green-Teeth",
+      "the Prankster", "Hundred-Arrows", "Treetop"
+    ],
+    "surnameChance": 0.3,
+    "epithetChance": 0.12
   },
   "Orsimer": {
-    "male": [ "Burzog", "Gashnak", "Mogrul", "Urzog", "Dulag", "Ghorbash", "Larak", "Shagrol", "Yamarz", "Borkul", "Grushnag", "Murbol" ],
-    "female": [ "Atub", "Bolar", "Dushna", "Gharol", "Murzush", "Sharamph", "Ugak", "Yatul", "Lash", "Mauhulakh" ],
-    "surnames": [ "Bagol", "Durga", "Gash", "Kharag", "Lob", "Mashul", "Ogdub", "Shatur", "Ugdul", "Yarzol", "Burbog", "Largakh" ],
-    "epithets": [ "the Tusked", "Malacath's Blade", "the Exile" ]
+    "male": [
+      "Agrakh", "Agrub", "Argoth", "Arguk", "Bagrash", "Bagdub", "Balgor", "Balshak", "Barzog", "Borbul", "Borgash", "Borzag",
+      "Brugak", "Brugdush", "Bulgrod", "Bumbash", "Burgak", "Burkash", "Dagrol", "Dazgob", "Dorgak", "Dragash", "Dugrak",
+      "Dulgob", "Dumbag", "Durgash", "Durzol", "Gakrul", "Gamgrol", "Garbuk", "Garmol", "Gashbur", "Ghamash", "Gharak",
+      "Ghorlag", "Gholdush", "Gloruk", "Gnarlug", "Golbash", "Gordush", "Gorzug", "Grakhul", "Grashnak", "Grimbag", "Grobul",
+      "Grulbash", "Grumdak", "Gubrak", "Gulgob", "Guldur", "Gurzag", "Hrodgash", "Kagrol", "Karbash", "Kargul", "Khagdul",
+      "Kharbag", "Khazrug", "Krugdash", "Kurbag", "Kurzol", "Lagbur", "Lazgar", "Lorbag", "Lugbash", "Lugdum", "Magbul",
+      "Maggrol", "Malbash", "Malkur", "Marbol", "Mazgul", "Mogdak", "Morbash", "Morgrum", "Mugrash", "Mulgrak", "Narbol",
+      "Nargash", "Nazbur", "Ogbash", "Ogdurz", "Ogrush", "Olbag", "Olgrak", "Orbug", "Orgdul", "Ragbash", "Ragdush", "Rakgul",
+      "Rogbur", "Rugdash", "Rukmal", "Shagdub", "Shakrum", "Shalgor", "Sharbag", "Shazgul", "Shelbag", "Shogrum", "Shugdar",
+      "Skagrul", "Snagdub", "Snarbash", "Snorgul", "Thragbur", "Thrakul", "Thugash", "Ugbash", "Ugdurz", "Ugrum", "Ulbash",
+      "Uldrak", "Ulgob", "Umbag", "Urbul", "Urdush", "Urgrak", "Urmog", "Uzbash", "Yagbul", "Yagrum", "Yargul", "Yazbash",
+      "Zagbol", "Zagrul", "Zogdush", "Zugbash", "Burzog", "Urzog", "Dulag", "Agdush", "Akrum", "Badgrol", "Bashgar", "Bogdul",
+      "Bolgrum", "Brokgar", "Bugrol", "Bularz", "Burdak", "Dagbash", "Dulmog", "Durbag", "Gadrum", "Garzul", "Ghorbul",
+      "Glurbag", "Gorgrol", "Grashbur", "Gruzdak", "Gulbash", "Gurbul", "Kashgul", "Khagrum", "Korbul", "Krazgob", "Kurgash",
+      "Lagrum", "Lurgol", "Magdur", "Malgrum", "Marbash", "Mogbul", "Morgdush", "Mulbag", "Murzgol", "Nagdur", "Nashgol",
+      "Ogrum", "Olgdush", "Orzbag", "Ragbul", "Rugbash", "Shabgol", "Shagrul", "Sharmog", "Shuzgob", "Skulgar", "Snakgul",
+      "Thakbur", "Ugdash", "Ulgrum", "Umgash", "Urgbash", "Uzdrum", "Yambash", "Yarzgul", "Zagdur", "Zubgash"
+    ],
+    "female": [
+      "Abash", "Agla", "Akhul", "Arbura", "Argakh", "Badra", "Bagula", "Balbikh", "Batula", "Bolga", "Borbakh", "Borzha",
+      "Brokha", "Bugdul", "Bula", "Burzula", "Dagula", "Dulga", "Dumbura", "Durakh", "Durza", "Gashna", "Ghamra", "Gharza",
+      "Ghola", "Glorbakh", "Gorza", "Grazakh", "Grubna", "Gulza", "Gurakh", "Gurbura", "Kagra", "Kharza", "Khazula", "Kurba",
+      "Lagra", "Lazbura", "Lorza", "Lugra", "Lurza", "Magra", "Malbura", "Marzha", "Mazga", "Mogakh", "Morbura", "Mugra",
+      "Mulza", "Nagra", "Nargakh", "Nazbura", "Obura", "Ogra", "Olbikh", "Olgra", "Orba", "Ragakh", "Ragza", "Rogba", "Rukha",
+      "Shagra", "Shalbura", "Sharba", "Shazra", "Shelga", "Shogra", "Skagra", "Snagra", "Ubra", "Ugla", "Ulbura", "Ulga",
+      "Umza", "Urbikh", "Urga", "Urza", "Uzbura", "Yagra", "Yarbikh", "Yazga", "Zagra", "Zogba", "Zubra", "Batul", "Bolgub",
+      "Dushub", "Gharub", "Lashub", "Murub", "Shagub", "Urzub", "Yatub", "Bashul", "Durul", "Gashul", "Murzul", "Ogul",
+      "Shatul", "Garamph", "Lurmph", "Shuramph", "Agrikh", "Dushikh", "Gulikh", "Mogikh", "Urikh", "Murzush", "Agdakh",
+      "Bagrikh", "Borgul", "Dazbura", "Gashakh", "Gruzha", "Kashba", "Lagdakh", "Mazbikh", "Nashba", "Olgakh", "Rugza",
+      "Shabra", "Shugza", "Ugdakh", "Ulzha", "Yazbikh", "Zagbura", "Atgra", "Burgakh", "Dulzha", "Ghazba", "Grashbikh",
+      "Lorbakh", "Mulgra", "Ogdakh", "Sharzha", "Umbikh", "Yambura", "Bagzha", "Gulbura", "Maglub", "Orzhul", "Shelbikh",
+      "Urgub", "Azbul", "Bumph", "Dagrub", "Gorumph", "Lazul", "Mogzub", "Rogul", "Shazub", "Ulbub", "Zogbikh"
+    ],
+    "surnames": [
+      "Agadbu", "Agdur", "Agrol", "Atgrub", "Badbog", "Bagdush", "Balmug", "Bargol", "Bashuk", "Batgrul", "Bogrum", "Bolmog",
+      "Borgub", "Brokil", "Bugdur", "Burol", "Burzob", "Dulob", "Dumag", "Durbul", "Durgob", "Gadbur", "Gamorz", "Ghashul",
+      "Gholob", "Glurkub", "Gorgo", "Grashbag", "Grushub", "Gulbag", "Gunduk", "Gurub", "Kashtul", "Khaglob", "Kharzug",
+      "Korbag", "Krugol", "Kurdan", "Larkul", "Lazdush", "Logrob", "Lorzub", "Lumdum", "Luzgar", "Magub", "Malog", "Marzul",
+      "Mauzgob", "Mogrub", "Morzgol", "Mubarz", "Murgak", "Nagdub", "Nargol", "Nashbur", "Ogdum", "Ogruk", "Olorz", "Orbul",
+      "Ragbub", "Ramash", "Rogdul", "Rugmar", "Shabol", "Shadbak", "Shamub", "Sharbul", "Shatgul", "Shugrol", "Skulbag",
+      "Snakha", "Snorbag", "Thakdush", "Thragul", "Ugdumph", "Ugrash", "Ulmug", "Urbag", "Urgol", "Ushnar", "Uzgob", "Yagdush",
+      "Yambul", "Yargob", "Yarnag", "Yazbol", "Zagdush", "Zubrok", "Bagol", "Durga", "Gash", "Mashul", "Ogdub", "Shatur",
+      "Ugdul", "Yarzol", "Burbog", "Largakh", "Bazrag", "Bogakh", "Dushgol", "Ghakul", "Glorzug", "Gratmul", "Khargol",
+      "Lugrub", "Mugdul", "Nagrol", "Orgrum", "Rugdub", "Shakdum", "Skargol", "Ulgrub", "Uzbag", "Yagrol", "Zugmar", "Bolgar",
+      "Dragol", "Gurmag", "Lurzog", "Morbul", "Rakmag", "Shargol", "Ugbur"
+    ],
+    "epithets": [
+      "the Tusked", "Malacath's Blade", "the Exile", "Stronghold-Born", "the Wall-Breaker", "Iron-Tusk", "the Forge-Born",
+      "Bone-Gnawer", "the Code-Keeper", "Blood-Kin", "Chief-Killer", "Mauler", "Skull-Crusher", "Troll-Fist",
+      "the Wife-Bitten", "Stone-Gut", "the Smith", "Anvil-Head", "the Bloodied", "Ash-Pit", "Boar-Rider", "the Forsaken",
+      "Mother-Sworn", "the Hearth-Guard", "the Unchiefed", "Orsinium-Born", "the Hammer", "Iron-Gut", "the Ogre-Wrestler",
+      "the Charred Tusk", "Grudge-Keeper", "the Berserk", "Gold-Tusk", "Big-Hands", "the Thick", "Wolf-Mauler",
+      "Mountain-Mover", "the Raider", "Spine-Snapper"
+    ],
+    "surnameChance": 1.0,
+    "epithetChance": 0.12,
+    "patronymic": {
+      "chance": 0.5,
+      "male": "gro-{f}",
+      "female": "gra-{f}"
+    },
+    "surnameFormat": {
+      "male": "gro-{s}",
+      "female": "gra-{s}"
+    }
   },
   "Khajiit": {
-    "male": [ "J'zargo", "Ri'saad", "Ma'dran", "Do'mar", "Kharjo", "Ahkari", "Zaynabi", "Ra'jirr", "Dro'marash", "Ma'jhad", "Kesh", "J'datharr" ],
-    "female": [ "Atahbah", "Ri'shara", "Ma'isha", "Shavari", "Zaynabi", "Kiseran", "Ahdahni", "Ra'ssa", "Khayla", "Ja'shira" ],
-    "surnames": [],
-    "epithets": [ "the Clean", "the Sugar-Tooth", "Moon-Blessed", "the Caravan-Cat" ]
+    "male": [
+      "Abhir", "Ahdrim", "Ahjar", "Ahnir", "Akhazi", "Arhavi", "Ashiq", "Aziharr", "Daharr", "Dahjin", "Darhin", "Dashan",
+      "Davharr", "Hadirr", "Hajjar", "Harrad", "Hassir", "Hazhar", "Idhrim", "Inhazir", "Jahdir", "Jhakkar", "Jhazir",
+      "Kaarim", "Kahjir", "Kahzirr", "Khamar", "Kharim", "Khazirr", "Kiradh", "Mahdir", "Majhar", "Mazhar", "Mirrhan",
+      "Mozhir", "Nahrim", "Najhir", "Nazharr", "Ojhar", "Qahjir", "Rahzim", "Razhan", "Rhajad", "Rizhad", "Sahdirr", "Sajhan",
+      "Sarrim", "Shadharr", "Shajir", "Sharrim", "Shazir", "Sirhad", "Suhjar", "Tabhir", "Tahzirr", "Tajhim", "Tarrhan",
+      "Ujhar", "Uzhir", "Vashirr", "Vazhad", "Yahzir", "Yajhar", "Zahrim", "Zajhir", "Zarrhad", "Zhadir", "Zirhan", "Zuhar",
+      "Abaharr", "Ahjazir", "Dahzarr", "Hasharr", "Jahrisi", "Kahmarr", "Mahzarr", "Nahjirr", "Rahjad", "Sahzirr", "Tahjirr",
+      "Zahjirr", "Ahkhan", "Bahrim", "Dhakarr", "Ehzir", "Ghajad", "Hirrim", "Ishkar", "Jirrhad", "Khirrad", "Mhazir",
+      "Nirrhad", "Ohzan", "Rhazim", "Shirrad", "Tahrr", "Uhzad", "Vhazir", "Zhirrad", "Ahdarr", "Baharr", "Dirrjah", "Hazrim",
+      "Jhaddar", "Kozhar", "Mirrjah", "Narrim", "Rajhan", "Sazharr", "Tirrhim", "Vazhirr", "Zarrjah", "Khajad", "Rhazad",
+      "Akhirr", "Dazhirr", "Ihjar", "Kharrad", "Muzhar", "Sarrhad", "Tazhim"
+    ],
+    "female": [
+      "Ahdasi", "Ahjaza", "Ahnara", "Ahzira", "Akhara", "Anhisa", "Ashira", "Asirra", "Ayasha", "Azhani", "Bahzasha",
+      "Daharri", "Dahrisa", "Dashani", "Hajira", "Hazhari", "Idhasi", "Inhara", "Jahzara", "Jhasha", "Kahjira", "Kahrisa",
+      "Khasirra", "Khazisha", "Kirasha", "Mahzira", "Majira", "Mazhari", "Mirrasha", "Nahjira", "Nazhari", "Ohasi", "Qahzira",
+      "Rahjisa", "Razhira", "Rhazasi", "Sahdira", "Sajhari", "Sarrisa", "Shahzira", "Sharrisa", "Shazirra", "Sihasa",
+      "Suhrasi", "Tahzara", "Tajhira", "Tarrisa", "Uhjasi", "Vashira", "Yahzari", "Yajira", "Zahrisa", "Zajhira", "Zarrisa",
+      "Zhasira", "Zuhari", "Abhira", "Ahzarri", "Dahzira", "Jahrisa", "Kahmira", "Mahzarri", "Nahjisa", "Rahjira", "Sahzarri",
+      "Tahjira", "Zahjira", "Ahkhasi", "Bahrisa", "Dhakarri", "Ehzira", "Ghajasi", "Hirrasa", "Ishkara", "Jirrasi", "Khirrisa",
+      "Mhazira", "Nirrasa", "Ohzani", "Rhazisa", "Shirrasi", "Tahrri", "Uhzasi", "Vhazira", "Zhirrasi", "Ahdarri", "Baharri",
+      "Dirrjasa", "Hazrisa", "Jhaddari", "Kozhari", "Mirrjasa", "Narrisa", "Rajhani", "Sazharri", "Tirrhisa", "Vazhirra",
+      "Zarrjasa", "Khajasi", "Rhazari", "Akhirra", "Dazhirra", "Ihjari", "Kharrasi", "Muzhari", "Sarrhasi", "Tazhisa"
+    ],
+    "epithets": [
+      "the Clean", "the Sugar-Tooth", "Moon-Blessed", "the Caravan-Cat", "Skooma-Eyes", "Sand-Paw", "Silk-Tongue",
+      "Night-Claw", "Soft-Paw", "the Purring", "Long-Tail", "Bent-Tail", "Ash-Fur", "the Striped", "Riddle-Cat",
+      "the Dune-Strider", "of Riverhold", "of Rimmen", "of Senchal", "of Dune", "of Torval", "of Corinthe", "of Orcrest",
+      "of the Baandari", "the Pedlar", "Two-Moons", "the Moon-Dancer", "the Lunar Lattice", "Sweet-Breath", "the Sandstorm",
+      "the Cathay", "the Pahmar", "the Suthay", "the Ohmes-raht", "the Tojay", "Whiskers", "the Grinning", "Claw-Dancer",
+      "the Sleek", "Quick-Claws", "the Lucky Cat", "Nine-Lives", "the Skooma-Seller", "the Mane's Shadow", "Gold-Eyes",
+      "the Prowler", "Sugar-Fingers", "Velvet-Paw"
+    ],
+    "epithetChance": 0.25,
+    "stems": {
+      "male": [
+        "abhir", "adhan", "ahzirr", "akhir", "arraj", "ashar", "bahrr", "bazhad", "dahkar", "dahzir", "dashan", "dazhir",
+        "dhavarr", "fahrim", "hadjir", "hakkar", "harrad", "hazir", "inzar", "irrad", "jahzir", "jakhar", "jhamarr", "jhirr",
+        "jirrad", "kadhir", "kahjir", "kharr", "khazar", "khirr", "kiraj", "kozhar", "mahrr", "marrhad", "mazhir", "mirrad",
+        "mujhar", "nahzir", "najhad", "nazhar", "nirrash", "ojharr", "qadhir", "rahjar", "rashirr", "razhad", "rhazir",
+        "rizhar", "sadhan", "sahjar", "sarrim", "shadhar", "shakhar", "sharr", "shazhir", "sirrad", "suhran", "tadhar",
+        "tahjir", "tarrash", "thazir", "tizhar", "ujarr", "uzhad", "vadhir", "vahzar", "varrash", "vazhirr", "vizhan",
+        "yahzir", "yarrad", "yazhir", "zabhir", "zahjar", "zakhar", "zarr", "zhadir", "zharrim", "zirhad", "zuhjar", "ahkhan",
+        "bhazir", "dhakarr", "ehzar", "ghajad", "hirrim", "ishkar", "khirrad", "mhazir", "nirrhad", "ohzan", "rhazim",
+        "shirrad", "tahrr", "uhzad", "vhazir", "zhirrad", "jaddo", "mirr", "nazz", "rakk", "sadd", "thurr", "vash", "zakk",
+        "bahrim", "ahdirr", "bazzir", "durrim", "hazzad"
+      ],
+      "female": [
+        "ahsha", "ajhira", "akhara", "arrisa", "ashani", "bahzira", "dahrisa", "dashira", "dazhara", "hajira", "hazhani",
+        "inzara", "jahsha", "jhasirra", "jirra", "kahzira", "kharisa", "khazira", "kirrasha", "mahzira", "mazhira", "mirrisa",
+        "nahjira", "nazhari", "nirrasha", "ohzara", "qahzira", "rahjisa", "rashira", "razhisa", "rhazira", "risha", "sahzari",
+        "sarrisa", "shazira", "sirrasha", "suhjara", "tahzira", "tarrisa", "thazira", "uzhara", "vahsira", "vazhira",
+        "yahsira", "yazhara", "zahjira", "zarrisa", "zhasira", "zirrasha", "zuhjara", "ahkhasi", "bhazira", "dhakarri",
+        "ehzara", "ghajasi", "hirrisa", "ishkara", "khirrasi", "mhazira", "nirrhasi", "ohzani", "rhazisa", "shirrasi",
+        "tahrri", "uhzasi", "vhazira", "zhirrasi", "darra", "jaddi", "mirra", "nazza", "rakki", "saddi", "thurra", "zakki",
+        "bahrisa", "ahdirra", "bazzira", "durrisa", "hazzari", "khassi", "mirrhi", "sahdi", "tizzi", "zhassa"
+      ]
+    },
+    "prefixes": {
+      "common": [
+        "J'", "Ja'", "Ma'", "M'", "S'"
+      ],
+      "officer": [
+        "Do'", "Ra'", "S'", "Ja'"
+      ],
+      "leader": [
+        "Ri'", "Ra'", "Dro'"
+      ]
+    },
+    "prefixChance": 0.5,
+    "suffixes": [
+      "-dar", "-jo", "-ri"
+    ],
+    "suffixChance": 0.1
   },
   "Argonian": {
-    "male": [ "Teeba-Ei", "Neetrenaza", "Scouts-Many-Marshes", "Derkeethus", "Talen-Jei", "Veezara", "Okaw-Jeeh", "Meerith", "Vushta" ],
-    "female": [ "Shahvee", "Deeja", "Wujeeta", "Keerava", "Neeshi", "Ulaw-Ei", "Saheeta", "Xeeta" ],
-    "surnames": [],
-    "epithets": [ "the Shadowscale", "Hist-Touched", "Marsh-Born" ]
+    "male": [
+      "Aleeh-Ei", "Akeel-Jas", "Azum-Tul", "Baleek", "Beekus", "Beel-Wan", "Bijeel", "Chaleez", "Dakee-Jas", "Dar-Ei",
+      "Deel-Tul", "Deeshus", "Ekalus", "Eleeh-Ja", "Gaheel", "Geeh-Lan", "Geem-Ja", "Gilm-Ei", "Gulshus", "Haj-Ei",
+      "Heeth-Lan", "Hulee-Jas", "Huzzik", "Ikath-Ei", "Ixtul", "Jaleez", "Jeel-Wan", "Jeerith", "Jush-Tul", "Kaleeth",
+      "Keem-Ja", "Keleshus", "Kiz-Ei", "Kuzeel", "Laheeth", "Leem-Jas", "Lukesh", "Maheel-Ei", "Meekus", "Meel-Tul", "Miz-Jas",
+      "Nakeel", "Neeth-Ja", "Nojeel", "Nuxus", "Okaz-Ei", "Oleeth", "Otumeel", "Pajeel", "Paxtul", "Razeel", "Reeh-Ja",
+      "Ruxith", "Seeth-Jas", "Shuxeel", "Tahleel", "Teeth-Wan", "Tulik-Ei", "Tuxeel", "Ukeel", "Utaleez", "Vakeeth",
+      "Veeth-Ja", "Vos-Ei", "Waleez", "Weeh-Tul", "Wuleem", "Xal-Jas", "Xeeth-Ei", "Xuleeth", "Yeel-Ja", "Zaheel", "Zeem-Tul",
+      "Zuleeth", "Azeekus", "Baxitus", "Deeleus", "Haxus", "Meeleus", "Nexius", "Ruxeeth", "Seekeus", "Tuleeth", "Uxith",
+      "Xikus", "Zuteelus", "Meerith", "Vushta", "Okaw-Jeeh", "Asum-Jas", "Bun-Tul", "Chee-Wan", "Dum-Ei", "Ee-Jas", "Gam-Tul",
+      "Heem-Lan", "Ix-Wan", "Jaz-Ei", "Kuz-Ja", "Lum-Tul", "Mah-Jas", "Noh-Ei", "Ota-Wan", "Pah-Tul", "Ruk-Ja", "Sah-Ei",
+      "Tum-Jas", "Uk-Tul", "Vee-Lan", "Wum-Ja", "Xum-Ei", "Yah-Tul", "Zum-Jas", "Aleeth", "Beeshus", "Cheekus", "Dooleeth",
+      "Eeshus", "Galeeth", "Hareekus", "Ijeelus", "Jukeeth", "Kaxus", "Leexus", "Mukeeth", "Naleeth", "Ozeekus", "Peeshus",
+      "Rakeeth", "Sulexus", "Teekus", "Uleekus", "Vaxeeth", "Wexus", "Xileeth", "Yukeeth", "Zexus", "Ajum-Kai", "Beel-Kai",
+      "Dosu-Kai", "Hul-Kai", "Tsona-Ei", "Xin-Tul", "Ukaspa", "Tsleeixth", "Mobareed", "Hixeeth", "Jilux", "Okeeth", "Raxeeth",
+      "Sakeepa", "Tikasa", "Wazeeh"
+    ],
+    "female": [
+      "Ajeeta", "Akeesha", "Beeleta", "Beesha", "Bejeeta", "Chee-Ra", "Chuleesa", "Dajeeta", "Daleeza", "Deesha", "Ehleeta",
+      "Gaheesa", "Geela", "Gulmeeta", "Haleesha", "Heeta-Ra", "Huleeta", "Ixeeta", "Jeesha", "Juxeeta", "Kaleesha", "Keeta",
+      "Kozeeta", "Leesha", "Luxeeta", "Maheesa", "Mixeeta", "Naleeza", "Neeshala", "Nuxeeta", "Okeeta", "Oleesa", "Paheeza",
+      "Raleeza", "Reesha", "Ruxeeta", "Saheeza", "Seesa-Ra", "Shuleeta", "Taleesa", "Teesha", "Tuxeeta", "Uleeza", "Ushaleet",
+      "Valeeza", "Veesha", "Waheeta", "Weeza", "Wuxeeta", "Xaleesha", "Xeeta", "Yaleeta", "Yeesha", "Zaheeta", "Zeesha",
+      "Zuleeta", "Asha-Ei", "Bura-Ra", "Dee-Neeka", "Huma-Ra", "Ixa-Lee", "Jaza-Ra", "Kesa-Ei", "Lumi-Ra", "Nesha-Ra",
+      "Ruma-Ei", "Sela-Ra", "Tasa-Ei", "Uma-Ra", "Vasa-Lee", "Wena-Ra", "Xula-Ei", "Zema-Ra", "Neeshi", "Ulaw-Ei", "Saheeta",
+      "Akaleeta", "Beexa", "Chalxa", "Deexa", "Eexa", "Gixa", "Haxeeta", "Ijeesa", "Jexa", "Kuxa", "Leexa", "Muxa", "Nixa",
+      "Oxeeta", "Paxa", "Ruxa", "Sixa", "Teexa", "Uxa", "Vixa", "Wixa", "Xixa", "Yuxa", "Zixa", "Aleena-Ra", "Beena-Ei",
+      "Cheena-Lee", "Deena-Ra", "Geena-Ei", "Heena-Lee", "Jeena-Ra", "Keena-Ei", "Leena-Lee", "Meena-Ra", "Neena-Ei",
+      "Reena-Lee", "Seena-Ra", "Teena-Ei", "Weena-Lee", "Xeena-Ra", "Zeena-Ei", "Ajaxa", "Bijaxa", "Gajeeta", "Hajeeta",
+      "Jajeeta", "Majeeta", "Najeeta", "Rajeeta", "Tajeeta", "Ukeesa", "Vajeeta", "Wajeeta", "Xajeeta", "Yajeeta", "Nam-Ra",
+      "Sei-Ra", "Tsla-Ei", "Xuxeeta", "Oshaleeta", "Mereeta", "Talesha", "Kaxeeta"
+    ],
+    "epithets": [
+      "the Shadowscale", "Hist-Touched", "Marsh-Born", "Egg-Brother", "the Saxhleel", "Blackmarsh-Born", "the Bog-Runner",
+      "Scale-Sworn", "the Lukiul", "the Naga", "the Sap-Drinker", "the Hist-Speaker", "Black-Scales", "Green-Scales",
+      "the Hatchling", "Tail-Biter", "Swamp-Lamp", "the Xanmeer", "the Riverhand", "the Unhatched", "Mud-Mother's Own",
+      "Reed-Crown", "the Slaver-Killer", "the Freed", "Water-Breath", "the Net-Caster", "the Wamasu", "Cold-Blooded",
+      "the Thorn of Lilmoth", "Deep-Diver"
+    ],
+    "epithetChance": 0.25,
+    "deeds": {
+      "go": [
+        "Swims", "Walks", "Hides", "Wanders", "Waits", "Runs", "Sleeps", "Climbs", "Dances", "Sings", "Dreams", "Hunts",
+        "Lurks", "Floats", "Wades", "Crawls", "Lives", "Sits", "Laughs", "Weeps", "Prays", "Drifts", "Basks", "Burrows",
+        "Fishes", "Glides", "Dives", "Lies", "Rests", "Watches", "Listens", "Fights", "Breathes", "Steps", "Roams", "Sails",
+        "Paddles", "Creeps", "Whistles", "Hums"
+      ],
+      "where": [
+        "In-Mud", "Under-Roots", "Beyond-Fog", "In-Reeds", "Through-Rain", "By-Water", "At-Low-Tide", "In-Ash",
+        "In-Deep-Water", "On-Far-Shores", "Among-Stones", "Under-Leaves", "In-Shadow", "Below-Bridges", "By-The-Hist",
+        "Under-Moons", "Through-Smoke", "Near-Fires", "In-Bogs", "Beneath-Lilies", "On-Black-Water", "In-Still-Pools",
+        "With-Eels", "Among-Crabs", "Under-Mangroves", "Past-Midnight", "In-Warm-Mud", "Along-Rivers", "In-Sunlight",
+        "Behind-Walls", "On-Rooftops", "Into-Storms", "In-Silence", "With-Strangers", "Among-Dead-Trees", "At-Dusk", "At-Dawn",
+        "Under-Docks", "Between-Roots", "In-High-Grass", "Under-Ice", "Through-Marsh"
+      ],
+      "do": [
+        "Keeps", "Sees", "Hears", "Counts", "Bites", "Seeks", "Tends", "Steals", "Carries", "Mends", "Breaks", "Finds",
+        "Holds", "Eats", "Takes", "Follows", "Gathers", "Brings", "Trusts", "Knows", "Fears", "Guards", "Hates", "Loves",
+        "Remembers", "Forgets", "Smells", "Cuts", "Sharpens", "Buries", "Owes", "Sells", "Wears", "Hoards", "Chases", "Tastes",
+        "Weaves", "Ties", "Pulls", "Lights", "Mocks", "Hunts"
+      ],
+      "what": [
+        "The-Dark", "Many-Roads", "Old-Bones", "The-Nets", "Two-Moons", "Quiet-Steps", "The-Coin", "Sharp-Stones",
+        "Bright-Scales", "Many-Eggs", "Small-Fish", "Dry-Leaves", "Red-Feathers", "Long-Knives", "Cold-Iron", "The-Tide",
+        "Every-Debt", "Black-Pearls", "Bitter-Roots", "Wet-Ropes", "Broken-Shells", "The-Fire", "Sweet-Water", "Hist-Sap",
+        "Hidden-Paths", "Old-Grudges", "Many-Secrets", "Stolen-Boats", "Warm-Stones", "Lost-Things", "Silver-Hooks",
+        "The-Stars", "Many-Skulls", "Bad-Luck", "Good-Luck", "The-Wind", "Two-Daggers", "Ashen-Feathers", "Cracked-Pots",
+        "Thunder", "Rumors", "Every-Face"
+      ]
+    },
+    "deedChance": 0.55
   }
 }

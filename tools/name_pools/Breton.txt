@@ -1,0 +1,63 @@
+## male
+Achille, Adrien, Aimeric, Alban, Alphonse, Amaury, Ambroise, Anatole, Anselme, Antoine, Aristide, Armand, Arnaud, Aubert, Aubin,
+Audric, Augustin, Aurele, Baptiste, Barnabe, Basile, Bastien, Baudouin, Benoit, Berenger, Bertrand, Blaise, Brice, Bruno, Cesaire,
+Clement, Colin, Constant, Corentin, Cyprien, Damien, Denis, Desire, Didier, Dorian, Edmond, Eloi, Emeric, Emilien, Enguerrand,
+Ernest, Etienne, Eudes, Eustache, Evrard, Fabien, Faustin, Felicien, Ferdinand, Fernand, Firmin, Florent, Fortune, Gaetan, Gaspard,
+Gauthier, Gervais, Gilbert, Gilles, Godefroy, Gonthier, Gregoire, Guerin, Guillaume, Guy, Hamelin, Hector, Herve, Hilaire, Honore,
+Hubert, Hugues, Ignace, Isidore, Jacquin, Jasper, Josselin, Julien, Lambert, Landry, Laurent, Leandre, Leger, Leonce, Leopold,
+Lionel, Loic, Lothaire, Luc, Marcel, Marius, Martin, Maxence, Medard, Mederic, Michel, Narcisse, Nicolas, Noel, Octave, Odon,
+Olivier, Onfroi, Pascal, Paulin, Philibert, Pierrick, Placide, Prosper, Quentin, Raoul, Raymond, Regis, Renaud, Richard, Robin,
+Roch, Rodolphe, Roland, Romain, Sacha, Sebastien, Serge, Severin, Sylvain, Tanguy, Thibault, Thierry, Urbain, Valentin, Valery,
+Victorin, Vivien, Xavier, Yann, Yves, Zacharie, Alain, Bernard, Corin, Davide, Emile, Gaston, Henri, Jules, Lucien, Mathieu, Odilon,
+Remy, Theodric, Vaillant, Brennus, Madoc, Cathal, Duach,
+Alan, Arzhel, Bran, Brieuc, Cadoc, Derrien, Donnan, Erwan, Even, Gael, Gildas, Goulven, Gurvan, Hoel, Judikael, Kaourintin, Malo,
+Maodez, Mael, Morvan, Neven, Padrig, Paol, Riwal, Ronan, Tudal, Tudwal, Yannick, Gwenael, Goneri, Herle, Jakez, Mikael, Tangi, Tual,
+Tugdual, Aldous, Cedran, Corwen, Dervan, Elmoric, Fendric, Gaudric, Hennick, Jorvic, Lenard, Marthen, Odric, Raulin, Sarvic,
+Tavic, Vernaud, Wendric, Aubrec, Bastric, Cendric, Doniel, Evrin, Florian, Galien, Gerrick, Harnaud, Jehan, Kellan, Lancel,
+Merric, Norbert, Osric, Perrin, Quillon, Reynaud, Sevrin, Thorne, Ulrich, Varnel, Wymond, Yvain, Aldric, Bodric, Caradoc,
+Delrin, Edric, Fennick, Garnier, Hadric, Ilbert, Joubert, Kerrin, Lowen, Mabon, Nevin, Oswin, Piran, Rhodri, Sulien, Tegid,
+Urien, Vaughn, Wendel, Aymeric, Bellamy, Cordell, Dauphin, Esmond, Fulbert, Grimaud, Huon, Josquin, Lancelin, Mauger, Ogier,
+Rainier, Savary, Thibaud, Vauquelin, Gerard, Jocelin, Hamon, Rigaud, Sauveur, Tancred, Arnoul, Benedic, Clovin, Dreux, Ermin
+
+## female
+Adele, Adeline, Agathe, Agnes, Aimee, Alix, Amandine, Ambre, Anais, Angelique, Annette, Apolline, Ariane, Armelle, Aude, Aurore,
+Avoye, Benedicte, Berthe, Blanche, Brigitte, Capucine, Celeste, Celine, Chantal, Clemence, Clotilde, Colette, Coralie, Corinne,
+Danielle, Delphine, Denise, Doriane, Edith, Eglantine, Eleonore, Elodie, Eloise, Emeline, Ermengarde, Esmee, Estelle, Eugenie,
+Eulalie, Fabienne, Fanchon, Felicie, Fleur, Florence, Francine, Gabrielle, Gaelle, Genevieve, Germaine, Gisele, Hedwige, Helene,
+Henriette, Hermine, Honorine, Hortense, Ines, Irene, Isaure, Jacinthe, Joelle, Josette, Justine, Laetitia, Laure, Leonie, Lisette,
+Lorraine, Louise, Lucienne, Mabille, Madeleine, Mahaut, Manon, Marguerite, Marielle, Mathilde, Melisande, Mireille, Muriel,
+Nadege, Nicolette, Ninon, Odette, Odile, Ophelie, Oriane, Pascale, Pauline, Perrine, Philippine, Rosalie, Roseline, Sabine,
+Segolene, Sidonie, Solange, Sophie, Suzanne, Sylvie, Thais, Therese, Valentine, Verane, Veronique, Violette, Yolande, Yvette,
+Zelie, Elise, Margot, Noemie, Eithne,
+Anna, Bleuenn, Enora, Ewa, Gwenaelle, Gwenn, Gwenola, Katell, Klervi, Maela, Maiwenn, Morgane, Nolwenn, Rozenn, Soazig, Tifenn,
+Youna, Azenor, Bertrade, Muirenn, Siobhan, Aislinn, Nesta, Tegan, Gwyneira, Alienor, Belisande, Cerise, Dorette, Elvire, Faustine,
+Gwendeline, Heloane, Ilse, Jehanne, Liesse, Maelys, Nerys, Orlaith, Peronelle, Quitterie, Rosamonde, Sevrine, Tiphaine, Ursule,
+Vivienne, Wynne, Ysabeau, Arlette, Brunelle, Carmeline, Desiree, Emmeline, Floriane, Guenievre? , Hermance, Isabeau, Jeannette,
+Lunette, Mariette, Nicoise, Oriel, Paquette, Rosette, Sabeline, Tiennette, Avelaine, Branwyn, Clairmonde, Dervla, Elowen, Ffion,
+Gwenllian, Hafren, Iseult? , Kerensa, Lowenna, Morwenna, Ninnoc, Rhoswen, Senara, Tamsin, Wenna, Yseline, Aveline, Blanchefleur,
+Clarisse, Doucette, Esclarmonde, Fiere, Grisel, Huguette, Iolande, Jolie, Lisane, Melusine, Oudine, Perrette, Reine, Sancie,
+Thomasse, Vierne, Alais, Berengere, Constance, Douce, Ermessende, Guillemette, Hersende, Ide, Jacquette, Marote, Philippa
+
+## surnames
+Aubertin, Auclair, Aumont, Baillard, Barbier, Beaulieu, Beaumanoir, Belleau, Benoist, Berthier, Besnard, Blanchard, Boisvert,
+Bonnefoy, Bouchard, Bourdin, Brassard, Brisebois, Brunet, Carrel, Chabert, Chambord, Charbonneau, Chastel, Chauvin, Clairmont,
+Corbin, Courtois, Crevier, Daubigny, Delacour, Delaunay, Desmarais, Devereux, Dubois, Duclos, Dufour, Dumont, Duplessis, Durand,
+Fauconnier, Favreau, Fontaine, Fournier, Galland, Garnier, Gaudin, Girard, Giraud, Granger, Guerard, Hamon, Hardouin, Jolivet,
+Lacombe, Lafleur, Lambertin, Langlois, Larue, Lebrun, Leclerc, Lefevre, Legrand, Lemaire, Lenoir, Leroux, Lesage, Levasseur,
+Lombard, Lorrain, Maillard, Malet, Marceau, Martel, Mercier, Meunier, Montclair, Moreau, Morin, Noiret, Olivier, Ombreval,
+Pelletier, Picard, Poirier, Prevost, Quesnel, Renard, Rigaud, Rocheblanc, Roussel, Sabatier, Saulnier, Sauvage, Tessier,
+Thibodeau, Toussaint, Tremblay, Vachon, Vasseur, Verdier, Vernier, Villeneuve, Voclain, Aurmont, Belmont, Corvelle, Dufresne,
+Gautier, Jardine, Lavigne, Marchand, Sauveterre, Cormier, Le Bihan, Le Goff, Le Floch, Kervella, Le Gall, Cadiou, Quemener,
+Le Roux, Riou, Guivarch, Penhoat, Kerbrat, Le Meur, Abgrall, Arcenaud, Bellefleur, Boisclair, Chandelier, Corbeau, Dauphinois,
+Escarde, Fleurmont, Gravois, Hautbois, Jourdain, Lancelle, Malvoisin, Montrose, Northmoor, Orlean, Perrier, Ravelais, Sombreval,
+Tavernier, Valcourt, Wayrin, Alcaire, Beauchene, Camloran, Dragonet, Evermont, Farrunel, Glenmoril? , Hautemer, Jehannel,
+Kerdavid, Lormont, Merovan, Ostrevent, Pelleray, Rivenspire? , Shornel, Tamarel, Verdemont, Wyrdlaine, Aldcroft, Blackwood,
+Bramblecote, Coldmoor, Dunwyn, Fairholt, Greywick, Hollowell, Kestrel, Lindmoor, Marrowby, Nettlefield, Oakhart, Penrose,
+Ravenmoor, Stonewick, Thornbury, Underhill, Wyvernton, Ashdown
+
+## epithets
+the Hag-Touched, the Witch, Spellwright, the Knight-Errant, the Bastard of Wayrest, the Courtly, the Duellist, the Alchemist,
+Silver-Spurs, the Troubadour, the Herbalist, the Sorcerer, the Conjurer, the Petty Lord, the Pretender, Reach-Born, the Witchman,
+the Wyrd, the Poisoner, the Fair, the Gentle, the Penitent, the Usurer, the Glib, Fox-Grin, Raven-Lock, the Squire, the Heir,
+the Disinherited, Crow-Speaker, the Moth-Priest's Get, the Spell-Scarred, the Lace-Cuff, the Gallant, the Hedge-Knight,
+the Night-Mother's Own, Iron-Glove, the Seneschal, the Chanter, the Matriarch's Hound
