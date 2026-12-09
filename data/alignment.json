@@ -1,0 +1,202 @@
+// Light and dark: what the player is known for (docs/DESIGN.md "Light and dark"). Our own design.
+// Every quest editor ID, stage and stat name below was checked against Skyrim.esm, Update.esm, Dawnguard.esm,
+// HearthFires.esm, Dragonborn.esm and SkyrimSE.exe (LoreRim's Stock Game) on 2026-12-09.
+{
+  // The slider, light (+1000) to dark (-1000). A score at or above `min` has that rank.
+  "ranks": [
+    { "min": 700,   "name": "Paragon",    "line": "Bards sing of you, and mothers name their sons after you." },
+    { "min": 400,   "name": "Honourable", "line": "Your word is good from Solitude to Riften." },
+    { "min": 150,   "name": "Decent",     "line": "Folk are glad to see you on the road." },
+    { "min": -150,  "name": "Neutral",    "line": "Just another sellsword, as far as anyone can tell." },
+    { "min": -400,  "name": "Ruthless",   "line": "People count their coin twice after you've passed." },
+    { "min": -700,  "name": "Wicked",     "line": "Doors close when you walk into town." },
+    { "min": -1000, "name": "Dreaded",    "line": "They tell their children you will come for them if they misbehave." }
+  ],
+
+  // Deed kinds. weight: + light, - dark. discover: a day, the chance an unseen deed comes out (a body found, a witness
+  // talks) for discoverDays. secret: starts hidden even when someone was there (contracts, cult rites). loud: the whole
+  // province hears of it at once. atonement: counts in full against a dark score.
+  "deeds": {
+    "murder":         { "weight": -60, "what": "murdered someone",              "discover": 0.08, "discoverDays": 20 },
+    "assault":        { "weight": -8,  "what": "attacked someone",              "discover": 0.05, "discoverDays": 3 },
+    "theft":          { "weight": -3,  "what": "stole",                         "discover": 0.02, "discoverDays": 5 },
+    "pickpocket":     { "weight": -4,  "what": "picked a pocket",               "discover": 0.03, "discoverDays": 5 },
+    "trespass":       { "weight": -1,  "what": "trespassed" },
+    "horse_theft":    { "weight": -6,  "what": "stole a horse",                 "discover": 0.05, "discoverDays": 7 },
+    "feed":           { "weight": -30, "what": "fed on someone like a vampire", "discover": 0.04, "discoverDays": 10 },
+    "cannibalism":    { "weight": -1,  "what": "ate the dead",                  "secret": true, "discover": 0.02, "discoverDays": 60 },
+    "contract":       { "weight": -1,  "what": "killed for the Dark Brotherhood", "secret": true, "discover": 0.03, "discoverDays": 30 },
+    "secret_dark":    { "weight": -1,  "what": "did something unspeakable",     "secret": true, "discover": 0.02, "discoverDays": 60 },
+    "bribe":          { "weight": -5,  "what": "bribed someone" },
+    "intimidate":     { "weight": -3,  "what": "threatened someone" },
+    "killed_beaten":  { "weight": -15, "what": "finished a beaten man where he lay", "discover": 0.04, "discoverDays": 10 },
+    "cruelty":        { "weight": -6,  "what": "kicked a man while he was down" },
+    "broke_word":     { "weight": -8,  "what": "broke your word on a job" },
+    "job_dark":       { "weight": -1,  "what": "did dirty work" },
+    "quest_dark":     { "weight": -1,  "what": "did something dark", "loud": true },
+    "spared":         { "weight": 12,  "what": "spared a beaten enemy" },
+    "rescue":         { "weight": 25,  "what": "saved someone's life" },
+    "charity":        { "weight": 6,   "what": "gave to a beggar" },
+    "healed":         { "weight": 8,   "what": "healed the hurt" },
+    "camp_cleared":   { "weight": 10,  "what": "cleared out a nest of outlaws" },
+    "kindness":       { "weight": 2,   "what": "stood someone a kindness" },
+    "freed_captives": { "weight": 15,  "what": "freed captives" },
+    "kept_word":      { "weight": 3,   "what": "kept your word on a job" },
+    "job_light":      { "weight": 1,   "what": "did honest work" },
+    "quest_light":    { "weight": 1,   "what": "did a great good", "loud": true },
+    "temple_gift":    { "weight": 10,  "what": "gave to the temple", "atonement": true },
+    "cured":          { "weight": 30,  "what": "cured yourself of vampirism", "atonement": true }
+  },
+
+  // Quest outcomes. exact: the stage itself must have run (choice outcomes are sibling stages; a later stage often
+  // follows the choice, so "current stage >= stage" would match both). stage 0: the quest's completion.
+  "quests": [
+    { "key": "boethiah_sacrifice",  "quest": "DA02", "stage": 15,  "deed": "secret_dark", "weight": -150, "what": "sacrificed a friend to Boethiah" },
+    { "key": "molagbal_horrors",    "quest": "DA10", "stage": 200, "deed": "secret_dark", "weight": -120, "what": "served Molag Bal in the House of Horrors" },
+    { "key": "mephala_blade",       "quest": "DA08", "stage": 80,  "deed": "secret_dark", "weight": -100, "what": "fed Mephala's blade with the blood of friends" },
+    { "key": "namira_feast",        "quest": "DA11", "stage": 100, "exact": true, "deed": "cannibalism", "weight": -120, "what": "feasted on Brother Verulus for Namira" },
+    { "key": "namira_killeola",     "quest": "DA11", "stage": 250, "exact": true, "weight": 40,   "what": "put an end to Eola's cannibals" },
+    { "key": "clavicus_killbarbas", "quest": "DA03", "stage": 155, "exact": true, "weight": -60,  "what": "killed Barbas to keep the Rueful Axe" },
+    { "key": "clavicus_masque",     "quest": "DA03", "stage": 200, "exact": true, "weight": 20,   "what": "brought the dog Barbas home" },
+    { "key": "hircine_killsinding", "quest": "DA05", "stage": 100, "exact": true, "weight": -50,  "what": "hunted Sinding down for Hircine" },
+    { "key": "hircine_sparesinding","quest": "DA05", "stage": 105, "exact": true, "weight": 50,   "what": "stood by Sinding against Hircine's hunters" },
+    { "key": "dagon_killsilus",     "quest": "DA07", "stage": 80,  "exact": true, "weight": -80,  "what": "murdered Silus Vesuius for Mehrunes Dagon" },
+    { "key": "dagon_refuse",        "quest": "DA07", "stage": 150, "exact": true, "weight": 60,   "what": "refused Mehrunes Dagon" },
+    { "key": "azura_star",          "quest": "DA01", "stage": 100, "exact": true, "weight": 30,   "what": "cleansed Azura's Star" },
+    { "key": "azura_blackstar",     "quest": "DA01", "stage": 110, "deed": "secret_dark", "weight": -40, "what": "made the Black Star" },
+    { "key": "meridia_dawn",        "quest": "DA09", "stage": 500, "weight": 60,  "what": "burned Malkoran's dead out of Kilkreath" },
+    { "key": "vaermina_erandur",    "quest": "DA16", "stage": 200, "global": "DA16ErandurDead", "globalValue": 1, "weight": -100, "what": "killed Erandur for Vaermina" },
+    { "key": "vaermina_spare",      "quest": "DA16", "stage": 200, "global": "DA16ErandurDead", "globalValue": 0, "weight": 60,   "what": "helped Erandur end Vaermina's curse on Dawnstar" },
+    { "key": "hermaeus_killseptimus","quest": "DA04", "stage": 105, "exact": true, "deed": "secret_dark", "weight": -40, "what": "killed the hermit Septimus Signus" },
+    { "key": "db_join",             "quest": "DB02", "stage": 40,  "deed": "contract", "weight": -100, "what": "killed a bound captive for the Dark Brotherhood" },
+    { "key": "db_killastrid",       "quest": "DB02", "stage": 220, "exact": true, "weight": 80,  "what": "killed Astrid rather than join her" },
+    { "key": "db_grelod",           "quest": "DB01", "stage": 200, "deed": "contract", "weight": -40,  "what": "murdered Grelod the Kind" },
+    { "key": "db_vittoria",         "quest": "DB05", "stage": 200, "weight": -80,  "what": "murdered Vittoria Vici at her own wedding" },
+    { "key": "db_hailsithis",       "quest": "DB11", "stage": 200, "weight": -150, "what": "assassinated the Emperor" },
+    { "key": "db_contract01", "quest": "DBSideContract01", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Narfi on a contract" },
+    { "key": "db_contract02", "quest": "DBSideContract02", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Ennodius Papius on a contract" },
+    { "key": "db_contract03", "quest": "DBSideContract03", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Beitild on a contract" },
+    { "key": "db_contract04", "quest": "DBSideContract04", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Hern on a contract" },
+    { "key": "db_contract05", "quest": "DBSideContract05", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Lurbuk on a contract" },
+    { "key": "db_contract06", "quest": "DBSideContract06", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Deekus on a contract" },
+    { "key": "db_contract07", "quest": "DBSideContract07", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Ma'randru-jo on a contract" },
+    { "key": "db_contract08", "quest": "DBSideContract08", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Anoriath on a contract" },
+    { "key": "db_contract09", "quest": "DBSideContract09", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Agnis on a contract" },
+    { "key": "db_contract10", "quest": "DBSideContract10", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Maluril on a contract" },
+    { "key": "db_contract11", "quest": "DBSideContract11", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Helvard on a contract" },
+    { "key": "db_contract12", "quest": "DBSideContract12", "stage": 200, "deed": "contract", "weight": -40, "what": "murdered Safia on a contract" },
+    { "key": "db_destroy",          "quest": "DBDestroy", "stage": 200, "weight": 120, "what": "wiped out the Dark Brotherhood" },
+    { "key": "paarthurnax_killed",  "quest": "MQPaarthurnax", "stage": 50, "weight": -40, "what": "killed Paarthurnax" },
+    { "key": "harkon_gift",   "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 40,  "exact": true, "weight": -80, "what": "took Harkon's blood and joined his court" },
+    { "key": "harkon_refuse", "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 190, "weight": 40,  "what": "refused Harkon's gift" },
+    { "key": "vampire_prophet","quest": "DLC1VQ03Vampire", "plugin": "Dawnguard.esm", "stage": 200, "weight": -30, "what": "enthralled the Moth Priest" },
+    { "key": "hunter_prophet", "quest": "DLC1VQ03Hunter",  "plugin": "Dawnguard.esm", "stage": 200, "weight": 30,  "what": "rescued the Moth Priest" },
+    { "key": "rv_deceive",    "quest": "DLC1RV03", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_dark", "weight": -60, "what": "murdered a citizen in a Dawnguard's guise" },
+    { "key": "rv_gift",       "quest": "DLC1RV06", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_dark", "weight": -60, "what": "turned your own spouse" },
+    { "key": "rv_hunt",       "quest": "DLC1RV01", "plugin": "Dawnguard.esm", "stage": 255, "weight": -15, "what": "hunted the Dawnguard for Harkon" },
+    { "key": "madanach_freed",  "quest": "MS02", "stage": 100, "exact": true, "weight": -80, "what": "set Madanach and his Forsworn loose on the Reach" },
+    { "key": "madanach_killed", "quest": "MS02", "stage": 250, "weight": 20,  "what": "killed Madanach" },
+    { "key": "butcher_caught",  "quest": "MS11", "stage": 250, "weight": 60,  "what": "caught the Butcher of Windhelm" },
+    { "key": "wolfskull",       "quest": "MS06Start", "weight": 40, "what": "stopped the necromancers at Wolfskull Cave" },
+    { "key": "potema",          "quest": "MS06", "weight": 60, "what": "put the Wolf Queen back in her grave" },
+    { "key": "east_empire",     "quest": "MS10", "weight": 15, "what": "cleared the pirates out of Japhet's Folly" },
+    { "key": "laid_to_rest",    "quest": "MS14", "weight": 60, "what": "freed Morthal from Movarth's vampires" },
+    { "key": "thorald_freed",   "quest": "MS09", "weight": 50, "what": "freed Thorald Gray-Mane from the Thalmor" },
+    { "key": "book_of_love",    "quest": "t02",  "weight": 40, "what": "did Mara's work across Skyrim" },
+    { "key": "dibella_sybil",   "quest": "T01", "stage": 200, "exact": true, "weight": 40, "what": "brought Dibella's new Sybil home" },
+    { "key": "dibella_statue",  "quest": "T01", "stage": 205, "exact": true, "weight": -20, "what": "robbed Dibella's temple" },
+    { "key": "lights_out",      "quest": "MS07", "stage": 100, "weight": -60, "what": "put out the Solitude lighthouse to wreck a ship" },
+    { "key": "darklight",       "quest": "dunDarklightQST", "weight": 40, "what": "stopped the Hagravens' sacrifice at Darklight Tower" }
+  ],
+
+  // Misc stats (Game.QueryStat; names exactly as in SkyrimSE.exe). The first count a save reports is the player's past
+  // (rumour, everywhere a little); live: later increments are deeds here (live false: the game's crime witnesses or the
+  // vampire scan record them as they happen).
+  "stats": [
+    { "stat": "Murders",          "deed": "murder",      "perCount": -50, "cap": 12,  "live": false },
+    { "stat": "Assaults",         "deed": "assault",     "perCount": -6,  "cap": 30,  "live": false },
+    { "stat": "Items Stolen",     "deed": "theft",       "perCount": -1,  "cap": 150, "live": false },
+    { "stat": "Pockets Picked",   "deed": "pickpocket",  "perCount": -2,  "cap": 60,  "live": false },
+    { "stat": "Horses Stolen",    "deed": "horse_theft", "perCount": -5,  "cap": 10,  "live": false },
+    { "stat": "Necks Bitten",     "deed": "feed",        "perCount": -8,  "cap": 40,  "live": false },
+    { "stat": "Bribes",           "deed": "bribe",       "perCount": -4,  "cap": 20 },
+    { "stat": "Intimidations",    "deed": "intimidate",  "perCount": -2,  "cap": 30 },
+    { "stat": "Vampirism Cures",  "deed": "cured",       "perCount": 25,  "cap": 2 }
+  ],
+
+  // Moral leaning of outfits, -1 wicked .. +1 good. Kinds give the rest. Powers judge for themselves (world_powers.cpp).
+  "leaning": {
+    "vigilants": 1.0, "dawnguard": 0.8, "companions": 0.4, "college": 0.1, "bards": 0.4, "blades": 0.5, "penitus": 0.3,
+    "legion": 0.4, "stormcloaks": 0.3, "graymane": 0.5, "battleborn": 0.3, "shattershield": 0.3, "caravans": 0.1,
+    "hold_haafingar": 0.5, "hold_hjaalmarch": 0.5, "hold_pale": 0.5, "hold_winterhold": 0.5, "hold_eastmarch": 0.5,
+    "hold_rift": 0.3, "hold_falkreath": 0.5, "hold_whiterun": 0.6, "hold_reach": 0.3, "redoran": 0.5, "skaal": 0.6,
+    "silverhand": -0.5, "thalmor": -0.4, "forsworn": -0.4, "blackbriar": -0.6, "cruelsea": -0.2,
+    "thievesguild": -0.5, "darkbrotherhood": -1.0, "moragtong": -0.8, "volkihar": -1.0, "vampires": -0.9,
+    "necromancers": -0.9, "warlocks": -0.7, "namira": -1.0, "hircine": -0.5, "afflicted": -0.8, "boethiahcult": -0.9,
+    "miraakcult": -0.7, "mythicdawn": -1.0, "reavers": -0.7, "blackblood": -0.7, "falmer": -0.6, "frostmoon": -0.3
+  },
+  "kindLeaning": { "Gang": -0.6, "Cult": -0.7, "Army": 0.3, "Order": 0.6, "Guild": 0.2, "Family": 0.2, "Clan": 0.0, "Covert": -0.2 },
+  "faithLeaning": {
+    "Akatosh": 0.4, "Arkay": 0.6, "Dibella": 0.3, "Julianos": 0.4, "Kynareth": 0.4, "Mara": 0.7, "Stendarr": 0.9, "Talos": 0.4, "Zenithar": 0.4,
+    "Azura": 0.2, "Meridia": 0.4, "Boethiah": -0.6, "Molag Bal": -1.0, "Namira": -0.9, "Mehrunes Dagon": -0.9, "Vaermina": -0.7,
+    "Peryite": -0.5, "Mephala": -0.6, "Clavicus Vile": -0.4, "Hircine": -0.3, "Sanguine": -0.2, "Hermaeus Mora": -0.3, "Nocturnal": -0.4,
+    "Sithis": -1.0, "Malacath": -0.1, "Sheogorath": -0.2
+  },
+  // The Night Mother's children hear of every murder, seen or not; the Thalmor's agents of much else.
+  "seesHidden": [ "darkbrotherhood", "thalmor" ],
+
+  // Work the player does for others (data/jobs.json types): + light, - dark.
+  "jobs": {
+    "contract": -40, "contract_player": -40, "dirty_work": -20, "shakedown": -12, "burglary": -10, "intimidation": -8, "raid_caravan": -25,
+    "raid_settlers": -40, "sacrifices": -80, "talos_purge": -30, "prisoner_talos": -20, "plant_evidence": -15, "plant_talos": -20,
+    "smuggling": -5, "smuggle_run": -5, "bribe": -6, "sabotage": -10, "intercept_courier": -10, "tribute": -8, "fencing": -5,
+    "monster_hunt": 15, "clear_camp": 12, "hunt_vampire": 20, "hunt_necro": 20, "hunt_daedric": 20, "hunt_werewolf": 10,
+    "hunt_brotherhood": 20, "dragon_bounty": 25, "giant_hunt": 5, "bounty": 10, "escort": 8, "safe_passage": 10, "family_errand": 10,
+    "heirloom": 10, "supply_run": 4, "mead_delivery": 2, "prisoner_outlaw": 6
+  },
+
+  // What people say. "<attitude>.<kind>[.dark|.light]": attitude admire, trust, fear, dislike, scorn; kind greet,
+  // threat (after an intimidation), persuade, barter. {rank} and {title} are filled in.
+  "remarks": {
+    "fear.threat.dark":     [ "I know who you are. I'd never cross you.", "All right, all right! Just... don't hurt me.", "Gods, it's you. Whatever you want, it's yours.", "I've heard what you did. I'm not going to be next." ],
+    "scorn.threat.dark":    [ "I'd never listen to scum like you.", "Threaten me all you like, murderer. I'm not afraid of you.", "You think your name scares me? Get out of my sight.", "I know what you are. Do your worst." ],
+    "dislike.threat.dark":  [ "Everyone knows what you are. Go threaten someone else.", "Just leave me be, will you?" ],
+    "admire.threat.dark":   [ "Ha! Heard you were hard. Fine, you win this one.", "Easy, friend. We're on the same side, you and I." ],
+    "scorn.threat.light":   [ "The hero of the hour, making threats? Spare me.", "Save the tough talk for the folk who think you're a saint." ],
+    "dislike.threat.light": [ "Big words from a do-gooder.", "Didn't think you had it in you. Fine." ],
+    "fear.threat.light":    [ "I didn't mean anything by it! Please!" ],
+    "trust.threat.light":   [ "You? Threatening people? I'd never have believed it." ],
+    "admire.threat.light":  [ "If you say it's that serious, I believe you." ],
+
+    "fear.greet.dark":      [ "W-what do you want?", "Please, I don't want any trouble.", "Keep your voice down... and your hands where I can see them.", "I've a family. Just so you know." ],
+    "scorn.greet.dark":     [ "You've a nerve showing your face here.", "Murderer. Walk on.", "We know what you are around here." ],
+    "dislike.greet.dark":   [ "Make it quick.", "Don't you have somewhere else to be?", "Folk say things about you. Bad things." ],
+    "admire.greet.dark":    [ "Heard about you. Respect.", "Well, if it isn't {title}. Good to see you.", "Folk like us have to stick together, eh?" ],
+    "trust.greet.light":    [ "Good to see you, friend.", "Safe travels. Skyrim needs more like you.", "You're welcome here." ],
+    "admire.greet.light":   [ "It's an honour. Truly.", "Talos guide you, {title}.", "My children will hear I spoke with you." ],
+    "scorn.greet.light":    [ "Here comes the saint. Mind you don't trip over your halo.", "Do-gooders. They always get somebody killed." ],
+    "dislike.greet.light":  [ "Hero, is it? Not around here.", "Keep your sermons to yourself." ],
+    "fear.greet.light":     [ "I haven't done anything! Honest!" ],
+
+    "trust.persuade":       [ "For you? All right. I believe you.", "I've heard you're a decent sort. Fine." ],
+    "admire.persuade":      [ "If anyone else asked, no. But you? Yes." ],
+    "dislike.persuade":     [ "Why would I take your word for anything?", "Nice try." ],
+    "scorn.persuade":       [ "Not a chance. Not from you." ],
+
+    "fear.barter.dark":     [ "For you, a special price. Very special.", "Take whatever you like. Just pay what you think is fair." ],
+    "scorn.barter.dark":    [ "Your coin's as dirty as you are. Costs extra.", "I'll take your gold. Doesn't mean I like it." ],
+    "dislike.barter.dark":  [ "Prices are what they are. For you, they're a bit more." ],
+    "admire.barter.dark":   [ "A discount for a fellow professional." ],
+    "trust.barter.light":   [ "For you, friend, a little off.", "After what you did? I'll not take full price." ],
+    "admire.barter.light":  [ "Your coin's no good here. Well, almost." ],
+    "scorn.barter.light":   [ "Saints pay full price. Plus a bit." ],
+    "dislike.barter.light": [ "Don't expect charity from me." ]
+  },
+
+  "rules": {
+    "darkScale": 1.0, "lightScale": 0.8, "atoneScale": 0.35, "atoneCapPerDay": 45,
+    "witnessReach": 0.75, "rumourReach": 0.35, "hopFalloff": 0.6, "spreadPerDay": 0.18, "minFame": 0.25,
+    "foldDays": 40, "keepRecent": 14, "neutralBand": 150,
+    "priceSwing": 0.3, "speechSwing": 25, "hunterHeatPerDay": 2.5, "repeatBounty": 1.0
+  }
+}

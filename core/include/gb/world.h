@@ -123,6 +123,8 @@ struct WorldSettings {
     // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
     bool gearEnabled = true;
     float gearPace = 1.0f;
+    // Light and dark (INI [Alignment]): the whole system, and the world's answers one by one.
+    bool alignment = true, alignPrices = true, alignSpeech = true, alignRemarks = true;
 };
 
 class World {
@@ -258,6 +260,32 @@ public:
     // Called when a report reaches the guards (the plugin adds the bounty).
     std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
+    // ---- light and dark (world_alignment.cpp, gb/alignment.h) ----
+    // The player's true alignment (-1000 dark .. 1000 light) and what a hold believes of him.
+    bool alignmentOn() const { return data_.align.loaded && settings_.alignment; }
+    float alignmentTruth() const { return align_.truth; }
+    float believedIn(const std::string& hold) const;
+    bool heardOfIn(const std::string& hold) const;             // anyone there knows anything of what he did
+    float outfitBelief(OutfitId id) const;                     // across its ground; the Brotherhood also knows the hidden
+    const AlignRank& rankOf(float score) const;
+    int bandOf(float score) const;                             // -3 Dreaded .. 0 .. 3 Paragon (ranks' order)
+    float leaningOf(OutfitId id) const;                        // -1 wicked .. +1 good (data)
+    // A deed the game saw (crime stats, feeding, a quest outcome) or the world worked out. Returns the deed id (0: none).
+    std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx);
+    // A hidden deed came out (a body found, a witness talked, an interrogated man named him): believed in `hold`.
+    bool alignmentFoundOut(std::uint32_t deedId, const std::string& hold, float firmness = 1.0f);
+    bool alignmentFoundOutVictim(PersonId victim, const std::string& hold, float firmness = 1.0f);
+    void alignmentFromRenown(const PlayerRenown& r);           // quest outcomes and stat counts from the game's poll
+    Nature natureOf(const Person& p) const;
+    // How someone of this nature answers what his hold believes. Non-const: the remark is a roll.
+    Reaction reaction(const Nature& n, RemarkKind kind);
+    float alignJobWeight(OutfitId id) const;                   // weight of its offers to the player; 0 = it won't offer work
+    float alignRewardScale(OutfitId id) const;                 // what it pays for a job
+    float alignBountyScale() const;                            // repeat offenders: the guards add more
+    bool alignAidRefused(OutfitId id) const;                   // a good outfit won't help a monster (and the wicked a saint)
+    const AlignmentState& alignment() const { return align_; }
+    std::vector<AlignView> alignHolds() const;
+    std::vector<AlignView> alignOutfits() const;               // outfits with an opinion, strongest first
     // ---- the X-ray (world_xray.cpp) ----
     // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
     const xray::Entry& recordShot(xray::Entry entry);
@@ -733,6 +761,17 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // world_alignment.cpp
+    void alignmentDaily();
+    void alignLog(const AlignDeed& d, bool known);
+    float alignFame() const;
+    float alignWeigh(float weight, bool atonement);
+    void alignTitles();
+    void alignToJson(void* root) const;
+    void alignFromJson(const void* root);
+    AlignmentState align_;
+    std::string alignHold_;                               // the player's hold at the last poll
+    Rng alignRng_{ 0x6c69676874ULL };                     // its own rolls (remarks, word getting out), so the world's draws stay as they were
 };
 
 }  // namespace gb

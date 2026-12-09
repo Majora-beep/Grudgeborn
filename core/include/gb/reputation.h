@@ -17,6 +17,7 @@ std::string_view describe(const Standing& s);  // "unknown", "liked", "a hero", 
 // Crimes someone can see the player commit (Skyrim's own crime kinds).
 enum class Crime : std::uint8_t { Assault, Murder, Theft, Pickpocket, Trespass, HorseTheft, Count };
 std::string_view toString(Crime c);
+std::string_view alignCrimeKey(Crime c);  // its deed in data/alignment.json ("murder", "theft"...)
 
 // What a witness does about it.
 enum class WitnessReaction : std::uint8_t { Report, Fear, Quiet };

@@ -1,5 +1,6 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/alignment.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/jobs.h"
@@ -55,6 +56,7 @@ struct WorldData {
     RenownData renown;                  // data/renown.json (optional)
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
     JobsData jobs;                      // jobs.json (optional)
+    AlignData align;                    // alignment.json (optional: no file, no light and dark)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.
@@ -65,6 +67,8 @@ DefeatData loadDefeatData(const std::filesystem::path& file);
 RenownData loadRenownData(const std::filesystem::path& file);
 // gear.json (+ gear_forms.json next to it) alone; missing file: an empty GearData (loaded = false).
 GearData loadGearData(const std::filesystem::path& file);
+// alignment.json alone; missing file: loaded = false.
+AlignData loadAlignData(const std::filesystem::path& file);
 
 std::optional<Race> raceFromString(std::string_view);
 

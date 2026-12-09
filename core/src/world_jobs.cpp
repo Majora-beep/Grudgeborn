@@ -852,7 +852,7 @@ std::optional<JobId> World::offerPlayerJob(OutfitId employer, const std::string&
         const Person* tp = person(probe.targetPerson);
         if (escortDest.empty() || !tp || heldIn(*tp) != escortDest || tries >= 8) break;
     }
-    const int reward = rng_.range(t->payMin, t->payMax);
+    const int reward = static_cast<int>(static_cast<float>(rng_.range(t->payMin, t->payMax)) * alignRewardScale(employer));  // they pay their own kind better
     if (e->money < reward) return std::nullopt;
     PlayerJob j;
     j.type = type;
@@ -1016,6 +1016,12 @@ void World::playerJobsDaily() {
             j.state = JobState::Expired;
         if (j.state == JobState::Active && j.deadline && now_ > j.deadline) {
             j.state = JobState::Failed;
+            {
+                AlignContext ac;  // light and dark: he gave his word and broke it
+                ac.hold = j.hold;
+                ac.witnesses = 1;
+                alignmentDeed("broke_word", ac);
+            }
             if (Outfit* e = outfit(j.employer)) {
                 if (jobHooks_.standingDelta) jobHooks_.standingDelta(j.employer, J::kFailStanding);
                 else e->playerHeat = std::min(100.0f, e->playerHeat + J::kFailHeat);
@@ -1057,8 +1063,11 @@ void World::playerJobsDaily() {
         const bool friendly = standing >= J::kFriendlyStanding;
         const bool neutral = o.playerHeat < J::kNeutralHeat && o.money >= J::kNeutralMinMoney && standing > -J::kFriendlyStanding;
         if (!friendly && !neutral) continue;
+        // Light and dark: the decent won't hire a monster; the wicked offer one of their own more work.
+        const float aw = alignJobWeight(o.id);
+        if (aw <= 0) continue;
         pool.push_back(o.id);
-        weight.push_back(friendly ? 3.0f : 1.0f);
+        weight.push_back((friendly ? 3.0f : 1.0f) * aw);
     }
     while (!pool.empty()) {
         const std::size_t k = rng_.weighted(weight);
@@ -1215,6 +1224,20 @@ void World::playerObjectiveDone(PlayerJob& j) {
 void World::completePlayerJob(PlayerJob& j) {
     j.state = JobState::Done;
     const JobType& t = *data_.jobs.type(j.type);
+    {
+        // Light and dark: the work itself (data/alignment.json "jobs"), and keeping his word.
+        AlignContext ac;
+        ac.hold = j.hold;
+        ac.witnesses = 1;
+        if (auto it = data_.align.jobs.find(j.type); it != data_.align.jobs.end() && it->second != 0) {
+            ac.scale = std::abs(it->second);
+            ac.what = std::format("did {} for {}", t.name, jobBoss(j));
+            alignmentDeed(it->second > 0 ? "job_light" : "job_dark", ac);
+        }
+        ac.scale = 1;
+        ac.what.clear();
+        alignmentDeed("kept_word", ac);
+    }
     Outfit* e = outfit(j.employer);
     Person* client = person(j.client);
     const std::string text = jobText(j);

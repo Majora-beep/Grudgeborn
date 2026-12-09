@@ -60,6 +60,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    alignmentDaily();  // light and dark: word travels, hidden deeds come out (world_alignment.cpp)
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

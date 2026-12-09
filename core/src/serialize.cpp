@@ -299,6 +299,7 @@ std::string World::toJson() const {
     defeatToJson(root);
     gearToJson(root);  // world_gear.cpp
     jobsToJson(root);  // world_jobs.cpp
+    alignToJson(&root);  // light and dark (world_alignment.cpp)
     return root.dump();
 }
 
@@ -479,6 +480,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
+    w->alignFromJson(&root);  // light and dark; absent in older saves (the catch-up comes from the game's stats)
     w->hideoutsFromJson(root, remap);
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves

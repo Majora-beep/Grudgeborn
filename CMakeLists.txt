@@ -45,6 +45,8 @@ add_library(gb_core STATIC
     core/src/gear_data.cpp
     core/src/world_gear.cpp
     core/src/jobs_load.cpp
+    core/src/alignment_load.cpp
+    core/src/world_alignment.cpp
     core/src/world_jobs.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)

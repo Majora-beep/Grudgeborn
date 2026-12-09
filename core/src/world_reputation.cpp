@@ -142,7 +142,14 @@ void World::reportsHourly() {
                     heard.push_back(q->id);
                 }
         }
-        if (onBounty && !r.hold.empty()) onBounty(r.hold, rules::reportBounty(r.crime), rules::violent(r.crime));
+        // Light and dark: the crime is out now, firmly, in that hold. Repeat offenders with a dark name pay more.
+        for (auto it = align_.deeds.rbegin(); it != align_.deeds.rend(); ++it)
+            if (it->hidden && it->key == alignCrimeKey(r.crime) && now_ - it->hour <= 48) {
+                alignmentFoundOut(it->id, r.hold.empty() ? r.place : r.hold, 1.0f);
+                break;
+            }
+        if (onBounty && !r.hold.empty())
+            onBounty(r.hold, static_cast<int>(std::lround(static_cast<float>(rules::reportBounty(r.crime)) * alignBountyScale())), rules::violent(r.crime));
         log(EventKind::PlayerDeed, std::format("{} told the guards of {} about your {}.", r.witness.name.empty() ? std::string("A witness") : r.witness.name, r.hold.empty() ? r.place : r.hold, toString(r.crime)),
             p ? std::vector<PersonId>{ p->id } : std::vector<PersonId>{}, p ? p->outfit : kNoOutfit, kNoOutfit, r.place, true);
     }
@@ -174,6 +181,15 @@ void World::deed(Deed d, const std::string& place, PersonId helped, const std::s
     case Deed::Mercy: break;
     default: break;
     }
+    {
+        // Light and dark: the one helped saw it (and the town will hear).
+        static constexpr std::array<const char*, 5> keys{ "rescue", "charity", "healed", "camp_cleared", "spared" };
+        AlignContext ctx;
+        ctx.place = place;
+        ctx.witnesses = 1;
+        ctx.victim = helped;
+        alignmentDeed(keys[static_cast<std::size_t>(d) % keys.size()], ctx);
+    }
     if (Person* p = person(helped)) {
         const Offense k = d == Deed::Charity ? Offense::Coin : d == Deed::Mercy ? Offense::Mercy : Offense::Help;
         OffenseContext ctx;
@@ -200,6 +216,12 @@ void World::deed(Deed d, const std::string& place, PersonId helped, const std::s
 
 void World::kindness(PersonId who, Offense kind, const std::string& place) {
     ++player_.kindnesses;
+    {
+        AlignContext ctx;
+        ctx.place = place;
+        ctx.witnesses = 1;
+        alignmentDeed("kindness", ctx);
+    }
     standing(place).renown += -rules::offenseWeight(kind) * 0.05f;
     Person* p = person(who);
     if (!p || !p->alive) return;
@@ -228,6 +250,7 @@ void World::mainQuestProgress(const std::string& quest, int stage, bool complete
 namespace gb {
 
 void World::visit(const std::string& hold) {
+    if (!hold.empty()) alignHold_ = hold;  // light and dark: deeds without a hold of their own happen here
     if (hold.empty() || std::ranges::find(player_.visited, hold) != player_.visited.end()) return;
     player_.visited.push_back(hold);
 }

@@ -4522,6 +4522,139 @@ int main(int argc, char** argv) {
                     check(w.known(*l) == Known::BySight, std::format("{} is known by sight without ever meeting him", l->first));
     }
 
+    // ---- 12. light and dark: the true score, what each hold believes, and the world's answer -----------------------
+    if (data.align.loaded) {
+        World w(777, data);
+        w.genesis(start);
+        w.visit("Whiterun");
+        auto seen = [](int n) { AlignContext c; c.hold = "Whiterun"; c.place = "Riverwood"; c.witnesses = n; return c; };
+        check(w.alignmentTruth() == 0 && w.believedIn("Whiterun") == 0, "light and dark: a new player is neutral and unknown");
+
+        // A murder nobody saw changes the truth, not the reputation.
+        AlignContext unseen = seen(0);
+        const std::uint32_t hiddenId = w.alignmentDeed("murder", unseen);
+        check(w.alignmentTruth() < -50, "light and dark: an unseen murder moves the true score");
+        check(w.believedIn("Whiterun") == 0 && !w.heardOfIn("Whiterun"), "light and dark: ...but nobody believes anything yet");
+        // It comes out (a body found, a witness talks).
+        check(w.alignmentFoundOut(hiddenId, "Whiterun"), "light and dark: a hidden deed can come out");
+        check(w.believedIn("Whiterun") < -30, "light and dark: ...and then Whiterun believes it");
+        // A masked killing stays hidden even with witnesses.
+        AlignContext masked = seen(3);
+        masked.faceHidden = true;
+        const float beforeMask = w.believedIn("Whiterun");
+        w.alignmentDeed("murder", masked);
+        check(w.believedIn("Whiterun") == beforeMask, "light and dark: a face hidden under a helmet keeps a seen murder off his name");
+
+        // Seen murders: firmly believed where they happened, unknown far away until word travels.
+        for (int i = 0; i < 4; ++i) w.alignmentDeed("murder", seen(2));
+        const float here = w.believedIn("Whiterun");
+        check(here < -150, std::format("light and dark: four seen murders make Whiterun think the worst ({:.0f})", here));
+        check(w.believedIn("Winterhold") == 0 && !w.heardOfIn("Winterhold"), "light and dark: Winterhold has heard nothing yet");
+        w.advanceTo(w.now() + 10 * kHoursPerDay);
+        const float pale = w.believedIn("Pale"), far = w.believedIn("Solstheim");
+        std::cout << std::format("  light and dark: after 10 days Whiterun {:.0f}, the Pale {:.0f}, Solstheim {:.0f}, truth {:.0f}\n", w.believedIn("Whiterun"), pale,
+                                 far, w.alignmentTruth());
+        check(pale < 0 && pale > w.believedIn("Whiterun"), "light and dark: word reaches a neighbouring hold, weaker");
+        check(far > pale, "light and dark: an island hold hears less than a neighbour");
+        check(w.alignmentTruth() < w.believedIn("Whiterun"), "light and dark: the truth is darker than any reputation (the masked kill)");
+        check(w.rankOf(w.alignmentTruth()).name != "Neutral" && w.bandOf(w.alignmentTruth()) < 0, "light and dark: the slider shows a dark rank");
+
+        // People answer by their nature.
+        Nature coward{ .moral = 0.7f, .courage = 0.1f, .hold = "Whiterun" };
+        Nature proud{ .moral = 0.7f, .courage = 0.9f, .proud = true, .hold = "Whiterun" };
+        Nature wicked{ .moral = -0.8f, .courage = 0.5f, .hold = "Whiterun" };
+        const Reaction rc = w.reaction(coward, RemarkKind::Threat), rp = w.reaction(proud, RemarkKind::Threat), rw = w.reaction(wicked, RemarkKind::Greet);
+        check(rc.attitude == Attitude::Fear && rc.price < 1 && rc.intimidate > 0, "light and dark: a decent coward fears a killer: cheaper, easier to threaten");
+        check(rp.attitude == Attitude::Scorn && rp.price > 1 && rp.intimidate < 0, "light and dark: a proud decent man scorns him: dearer, threats fail");
+        check(rw.attitude == Attitude::Admire && rw.price < 1, "light and dark: the wicked admire him");
+        check(!rc.remark.empty() && !rp.remark.empty(), "light and dark: they have something to say about the threat");
+        std::cout << std::format("  light and dark: coward \"{}\" / proud \"{}\" / wicked \"{}\"\n", rc.remark, rp.remark, rw.remark);
+        Nature stranger = coward;
+        stranger.hold = "Winterhold";
+        w.advanceTo(w.now());  // no time: Winterhold may still know little
+        if (!w.heardOfIn("Winterhold")) check(w.reaction(stranger, RemarkKind::Greet).attitude == Attitude::Neutral, "light and dark: strangers who heard nothing have no opinion");
+
+        // Outfits: the decent won't hire a monster or fight beside him; the Brotherhood likes what it hears.
+        for (int i = 0; i < 8; ++i) w.alignmentDeed("murder", seen(2));
+        w.advanceTo(w.now() + 20 * kHoursPerDay);
+        Outfit* vig = w.outfitByKey("vigilants");
+        Outfit* db = w.outfitByKey("darkbrotherhood");
+        const OutfitId hw = w.outfitByKey("hold_whiterun") ? w.outfitByKey("hold_whiterun")->id : kNoOutfit;
+        std::cout << std::format("  light and dark: Whiterun hold believes {:.0f}; vigilants {:.0f}, Brotherhood {:.0f}\n", w.outfitBelief(hw), vig ? w.outfitBelief(vig->id) : 0.0f,
+                                 db ? w.outfitBelief(db->id) : 0.0f);
+        check(w.alignJobWeight(hw) == 0 && w.alignAidRefused(hw), "light and dark: Whiterun's men won't hire or help a known killer");
+        if (db) check(w.alignJobWeight(db->id) > 1 && w.alignRewardScale(db->id) > 1, "light and dark: the Brotherhood offers a killer more work, and pays better");
+        check(w.alignBountyScale() > 1, "light and dark: a repeat offender with a dark name gets a bigger bounty");
+        if (vig && !vig->holds.empty()) check(vig->playerHeat > 0, "light and dark: the Vigilants take an interest in a monster");
+        bool butcher = false;
+        for (const auto& t : w.playerTitles()) butcher |= t == "the Butcher of Riverwood";
+        check(butcher, "light and dark: enough known murders in one place earn a name");
+
+        // Atonement is slow: a day of good deeds barely lifts a dark score.
+        const float darkBefore = w.alignmentTruth();
+        AlignContext good = seen(1);
+        for (int i = 0; i < 10; ++i) w.alignmentDeed("rescue", good);
+        const float climbed = w.alignmentTruth() - darkBefore;
+        check(climbed > 0 && climbed <= data.align.atoneCapPerDay + 0.01f, std::format("light and dark: ten rescues in a day lift a dark score only {:.0f}", climbed));
+        World fresh(778, data);
+        fresh.genesis(start);
+        fresh.visit("Whiterun");
+        for (int i = 0; i < 10; ++i) fresh.alignmentDeed("rescue", good);
+        check(fresh.alignmentTruth() > climbed * 3, "light and dark: the same deeds from a clean slate count far more");
+        // A hero: trusted by the decent, cheaper; scorned by the wicked.
+        for (int i = 0; i < 20; ++i) fresh.alignmentDeed("rescue", good);
+        const Reaction hc = fresh.reaction(coward, RemarkKind::Persuade), hw2 = fresh.reaction(proud, RemarkKind::Barter);
+        const Reaction hk = fresh.reaction(Nature{ .moral = -0.8f, .courage = 0.8f, .proud = true, .hold = "Whiterun" }, RemarkKind::Greet);
+        check((hc.attitude == Attitude::Trust || hc.attitude == Attitude::Admire) && hc.persuade > 0 && hc.price < 1, "light and dark: the decent trust a hero");
+        check(hw2.price < 1, "light and dark: a grateful merchant gives a hero a discount");
+        check(hk.attitude == Attitude::Scorn && hk.price > 1, "light and dark: the proud wicked scorn a saint");
+
+        // Catch-up from the game's stats, quest outcomes heard everywhere.
+        World c(779, data);
+        c.genesis(start);
+        c.visit("Rift");
+        PlayerRenown r;
+        r.stats["Murders"] = 5;
+        r.stats["Bribes"] = 2;
+        c.playerRenown(r);
+        const float caught = c.alignmentTruth();
+        check(caught < -150 && c.heardOfIn("Haafingar"), std::format("light and dark: an old save's murders count, by rumour everywhere ({:.0f})", caught));
+        r.stats["Murders"] = 6;  // the crime witnesses record new murders, not the stat
+        c.playerRenown(r);
+        check(c.alignmentTruth() == caught, "light and dark: a new murder in the stats isn't counted twice");
+        r.stats["Bribes"] = 3;
+        c.playerRenown(r);
+        check(c.alignmentTruth() < caught, "light and dark: a new bribe in the stats is a deed");
+        const float bribed = c.alignmentTruth();
+        r.alignQuests = { "db_hailsithis" };
+        c.playerRenown(r);
+        c.playerRenown(r);
+        check(c.alignmentTruth() < bribed - 100 && c.believedIn("Solstheim") < -30, "light and dark: the Emperor's murder is heard of everywhere, counted once");
+        r.alignQuests.push_back("db_contract01");
+        const float beforeContract = c.believedIn("Rift");
+        c.playerRenown(r);
+        check(c.believedIn("Rift") == beforeContract, "light and dark: a Brotherhood contract stays secret");
+        if (Outfit* cdb = c.outfitByKey("darkbrotherhood"); cdb && !cdb->holds.empty())
+            check(c.outfitBelief(cdb->id) < c.believedIn(cdb->holds.front()), "light and dark: ...but the Brotherhood itself knows");
+
+        // A Person's nature comes from his outfit, faith and temper.
+        if (db && db->leader != kNoPerson)
+            if (const Person* lp = w.person(db->leader)) check(w.natureOf(*lp).moral < 0, "light and dark: a Brotherhood leader is wicked by nature");
+
+        // Saves round-trip.
+        auto w2 = World::fromJson(w.toJson(), data);
+        check(w2 && w2->alignmentTruth() == w.alignmentTruth() && w2->believedIn("Pale") == w.believedIn("Pale") && w2->alignment().recent.size() == w.alignment().recent.size(),
+              "light and dark: the score, the beliefs and the deeds survive a save");
+        check(w2 && w2->toJson() == w.toJson(), "light and dark: a world with a reputation round-trips exactly");
+        // Off: nothing moves.
+        WorldSettings off;
+        off.alignment = false;
+        World o(780, data, off);
+        o.genesis(start);
+        o.alignmentDeed("murder", seen(3));
+        check(o.alignmentTruth() == 0, "light and dark: switched off, nothing moves");
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }
