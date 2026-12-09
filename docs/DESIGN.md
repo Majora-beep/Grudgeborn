@@ -81,6 +81,16 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   resettled only by the Falmer, lawful outfits never storm a hive, and a save where the Falmer held a camp in the open
   gives it up on load. In game the Falmer are never wary (they fall on anyone who comes down) and get no barrel and
   sack put by their strongbox.
+- **Places a questline seals** (`"gate"` on the camp). Closed until the quest that runs through them is done; the stage is
+  the quest's own "Complete Quest" stage, read from the masters by the resolver (quest name checked too):
+  Blackreach (MQ205 Elder Knowledge, 100: the Elder Scroll in the Tower of Mzark, the sphere-sealed way in), Sky Haven
+  Temple (MQ203 Alduin's Wall, 280), Thalmor Embassy (MQ201 Diplomatic Immunity, 250), Dawnstar Sanctuary (DB10 Death
+  Incarnate, 200), Castle Volkihar (Dawnguard DLC1VQ02 Bloodline, 180), Temple of Miraak (Dragonborn DLC2MQ02, 200).
+  The plugin asks the game (`TESQuest::IsCompleted` or the stage reached; a missing master keeps it closed) and leaves a
+  closed camp as the game made it: no coin, guards, barrels or wariness. `camps::CampOpen(view)` and
+  `camps::QuestDone(form, stage)` are for anything that takes the player to a camp: a defeat or capture must never
+  carry him into a closed one (he could be shut in, or break the quest). Irkngthand (TG08B Blindsighted, 200) is no
+  camp, but player-defeat's hive list has it and must gate it the same way.
 - **Outlaws** (`camps.json "outlaws"`): the Forsworn, the Silver Hand, the vampire covens, the necromancers, the
   Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
   plugin makes for them joins their factions and drops any crime faction. Lawful outfits (armies, orders) raid outlaw
