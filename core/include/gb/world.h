@@ -349,6 +349,10 @@ public:
     // crawl away from it. Call before recordDeath; it applies to that one death.
     void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
 
+    // ---- combat traits (world_traits.cpp): read from his record, applied by the game ----
+    std::vector<CombatTrait> combatTraits(const Person& p) const;
+    std::vector<std::string> combatTraitKeys(const Person& p) const;
+
     // ---- shame and madness (world_shame.cpp) ----
     void shamed(Person& p, const MercyReport& r);  // the player beat and spared him
     void shameDaily();                             // the shamed lose their seats

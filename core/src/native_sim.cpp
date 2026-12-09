@@ -404,6 +404,7 @@ public:
     void spawn(SpawnRequest s, float minDist, float maxDist) {
         if (Person* p = world_ ? world_->person(s.person) : nullptr) {
             world_->ensureKit(*p);
+            s.traits = world_->combatTraitKeys(*p);
             s.style = p->style;
             s.arm = p->arm;
             if (!p->heirloom.name.empty() && !p->heirloom.lost) {

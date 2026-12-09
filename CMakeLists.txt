@@ -40,6 +40,7 @@ add_library(gb_core STATIC
     core/src/world_comeback.cpp
     core/src/world_threats.cpp
     core/src/world_shame.cpp
+    core/src/world_traits.cpp
     core/src/world_camps.cpp
     core/src/world_wipeout.cpp
     core/src/ui.cpp
@@ -98,6 +99,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
+    plugin/src/traits.cpp
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp

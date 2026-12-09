@@ -173,6 +173,7 @@ struct SpawnRequest {
     std::string heirloomName;         // "" = none (or lost)
     std::uint32_t heirloomForm = 0;   // 0 = not resolved yet
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
+    std::vector<std::string> traits;  // combat traits (World::combatTraits keys), applied by the game (plugin/src/traits.cpp)
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |

@@ -296,6 +296,7 @@ public:
             if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
+        traits::Apply(actor, req.traits);  // what his life made of him (traits.cpp)
         kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
         gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
         if (req.ally) favors::MakeAlly(actor);

@@ -4870,6 +4870,34 @@ int main(int argc, char** argv) {
         check(sw2 && sw2->toJson() == blob, "shame and madness survive a save");
     }
 
+    // ---- combat traits (world_traits.cpp) -------------------------------------------------------------------------
+    {
+        World xw(99, data);
+        xw.genesis(start);
+        Person* m = nullptr;
+        for (const auto& [id, p] : xw.people())
+            if (p.active() && p.civilized() && (p.temper == Temper::Hothead || p.temper == Temper::Greedy) && p.fear != Fear::Frost && p.fear != Fear::Lightning) {
+                m = xw.person(id);
+                break;
+            }
+        check(m != nullptr, "a man to read traits from");
+        if (m) {
+            const auto has = [&](const char* k) { const auto keys = xw.combatTraitKeys(*m); return std::ranges::find(keys, k) != keys.end(); };
+            m->injuries |= IBurned;
+            check(has("fearFire") && !has("fireScarred"), "burned once, he fears fire");
+            m->returns = 1;
+            m->returnedAs = "turned";
+            check(has("fireScarred") && !has("fearFire") && has("weakFire"), "burned and back from the dead: fire-scarred (a vampire: and fire is his bane)");
+            m->mad = true;
+            check(has("mad"), "a madman fights like one");
+            int withTraits = 0, men = 0;
+            for (const auto& [id, p] : xw.people())
+                if (p.active() && p.civilized() && ++men <= 300) withTraits += !xw.combatTraits(p).empty();
+            std::cout << std::format("traits: {} of 300 men have at least one combat trait at genesis\n", withTraits);
+            check(withTraits > 30, "many men have something that makes them a different fight");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

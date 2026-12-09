@@ -138,6 +138,14 @@ void Tick();                                      // main thread, twice a second
 void Reset();
 }  // namespace intro
 
+namespace traits {
+void LoadSettings();                              // Grudgeborn.ini [Traits]
+void Install();                                   // the hit sink (fears)
+void Apply(RE::Actor* a, const std::vector<std::string>& traits);  // at spawn: World::combatTraits keys
+void Tick();                                      // main thread: frightened men get their nerve back
+void Reset();
+}  // namespace traits
+
 namespace ui {
 void LoadSettings();                              // Grudgeborn.ini [UI], then GrudgebornUI.json (what the player changed)
 void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks

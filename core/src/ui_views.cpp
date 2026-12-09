@@ -164,6 +164,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
         std::string t = "Nothing his blood gives him.";
         for (const auto& [r, text] : kRace)
             if (r == p.race) t = text;
+        for (const auto& c : w.combatTraits(p)) t += " " + c.text;  // what his life made of him (world_traits.cpp)
         add(Fact::Resist, "resist", "His blood", t, 1);
     }
     // Temper and vices.

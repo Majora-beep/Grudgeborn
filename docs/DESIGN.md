@@ -1599,3 +1599,46 @@ already had (`LetterKind::Threat`), so there is no new menu: the stakes come fro
   man of it gains 0.25 stress (the stressed snap, desert or quit by the rules already there).
 - **Not done:** a note pinned to his camp's door (needs an activator and a placed note), a better gear drop on his
   body (the game side of gear).
+
+## Shame and madness (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 9 (`core/src/world_shame.cpp`).
+
+- **Shame** (`Person::shame`, saved). Each time the player beats and spares a man: 1, +1 robbed, +1 kicked, +0.5
+  disarmed, all doubled when his own men saw it. It fades by 0.03 a day.
+- **Losing the seat.** An officer at 3 or more loses his seat at the next daily round: one rank down (a leader's seat
+  is left empty for the next shake-up), 3 shame spent, his grudge up 15, a story and a chronicle line. A man with 1.5
+  or more shame is never raised by a shake-up ("no one follows a man they saw shamed").
+- **Madness** (`Person::mad`, saved). Past 8 shame, each shaming has a 10% chance (20% for the proud) to break him: a
+  new epithet ("the Babbler", "the Laughing", "Moon-Touched"...), might +2, a chronicle line. In the fight he is
+  frenzied (combat traits). Taunt tags `mad` and `shamed`, with lines.
+- **Measured** (sim_test): 14 of 14 proud captains spared, robbed and kicked before their men lost their seats; after
+  five such shamings 10 of 14 went mad.
+
+## Combat traits (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 3, the first part (`core/src/world_traits.cpp`, `plugin/src/traits.cpp`).
+
+- **Read from the record, not stored**, so they grow with his history: `fearFire` (his fear, or burned once),
+  `fireScarred` (burned and back from the dead, or scarred twice: resists fire, no longer fears it), `fearFrost`,
+  `fearShock`, `unbending` (Proud or Loyal: never afraid), `briarheart` (+30% health), `bargain` (+25 magic
+  resistance), `weakFire` (turned), `weakPoison` (drunk or skooma), `rage` (the player killed his kin or friend: +25%
+  damage), `mad` (+20% damage, frenzied). At genesis 215 of 300 men have at least one.
+- **Shown** with his blood: the person page's Resist fact ("His blood") adds each trait's line, so they are learned the
+  way grudgeborn-menu's facts already are, with no new fact bit.
+- **In the game.** `SpawnRequest::traits` carries the keys; at spawn the plugin sets resistances and damage as actor
+  values (scaled by [Traits] fResistScale for Requiem-style load orders), Confidence 4 for the unbending, Aggression 3
+  for a madman (bMadFrenzy). A man with a fear gets a hit sink entry: a fire, frost or shock hit (the spell's, or the
+  weapon enchantment's, resist variable) drops his Confidence to Cowardly for fFearSeconds (5), then the ticker
+  restores it.
+- **Not done** (the second part of proposal 3): horn-caller, a word of power, arrow-proof, never sleeps, rage
+  triggers on sight (the player wearing his brother's armour), fear of the Voice, beasts or the dead.
+- **Unverified in game:** all of it. In particular whether a Confidence drop makes a man in combat run (it should; the
+  game re-evaluates his package), and how Requiem's resistances stack with these.
+
+## Power struggles: deferred (2026-12-09)
+
+Proposal 4 (power struggles you can see coming and meddle in) builds on the planned-events model and the action layer
+(branches `planned-model` and `action-layer`), neither on main yet. Building it here would mean writing a third,
+throwaway version of planned events. It waits until those land; the chain of command (`Person::under`, bodyguards)
+is the part of it this branch could already give.

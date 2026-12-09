@@ -396,6 +396,12 @@ enum class Fact : std::uint8_t { Look, Wounds, Resist, Temper, Faith, Haunt, Sec
 // What a man fears (world_kit.cpp): one thing, from his hash, his scars and his superstitions. Saved as a number: append only.
 enum class Fear : std::uint8_t { Unset, Fire, Frost, Lightning, TheDead, Daedra, Beasts, Dragons, Spiders, DeepWater, Count };
 
+// What makes a man a different fight (world_traits.cpp): read from his record, applied by the game.
+// Keys: fireScarred briarheart bargain unbending mad rage weakFire weakPoison fearFire fearFrost fearShock.
+struct CombatTrait {
+    std::string key, text;
+};
+
 // How he fights (world_kit.cpp): chosen once, from his race, trade and outfit; the game equips it when he is spawned.
 enum class Style : std::uint8_t { Unset, OneHandShield, TwoHanded, DualWield, Archer, Mage, Count };
 enum class Arm : std::uint8_t { None, Sword, WarAxe, Mace, Dagger, Greatsword, Battleaxe, Warhammer, Bow, Fire, Frost, Shock, Conjure, Count };
