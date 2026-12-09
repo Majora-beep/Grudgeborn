@@ -126,6 +126,21 @@
     { "a": "blackbriar", "b": "darkbrotherhood", "tier": "pact", "secret": true, "why": "Maven Black-Briar's standing contracts" }
   ],
 
+  // What the game's quests do to alliances. Stages read from Skyrim.esm with tools/list_quest_stages.py:
+  //   MQ302 (Season Unending) 300: "I persuaded General Tullius and Ulfric Stormcloak to agree to a truce in order to
+  //     defeat Alduin". MQ305 (Dragonslayer) 200: "We fought and defeated him."
+  // The armistice is held by the quest (incidents strain it, nothing in the sim ends it) until Alduin falls. Then, if
+  // the civil war is still undecided (Tullius and Ulfric both alive and leading), it resumes: the two turn on each other.
+  "questEvents": [
+    { "quest": "MQ302", "stage": 300, "effect": "pact", "a": "legion", "b": "stormcloaks", "against": "dragons",
+      "tier": "pact", "strength": 40, "holds": true,
+      "text": "Season Unending: at High Hrothgar, General Tullius and Ulfric Stormcloak agreed to a truce until Alduin is dealt with. Neither man trusts the other." },
+    { "quest": "MQ305", "stage": 200, "effect": "end", "a": "legion", "b": "stormcloaks", "turn": 1, "whileLoreLeaders": true,
+      "text": "Alduin is dead, and the armistice agreed at High Hrothgar died with him.",
+      "turnText": "The civil war resumes: the Imperial Legion and the Stormcloaks are at each other's throats again.",
+      "elseText": "Alduin is dead. The armistice agreed at High Hrothgar has lapsed; the war it paused was decided long ago." }
+  ],
+
   "rules": {
     "threshold": 28,
     "allianceAt": 45,

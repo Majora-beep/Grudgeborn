@@ -92,6 +92,7 @@ void PollQuests() {
         for (const auto& d : def.outfit.deeds)
             if (!d.quest.empty()) watch(d.quest, d.stage, def.outfit.key, d.orLater);
     }
+    for (const auto& e : s.data.alliances.questEvents) watch(e.quest, e.stage, "alliances", e.orLater);  // armistices (alliances.json)
     // Outfits' quest rules go one outfit at a time: a rule may hold only under a game global (DLC1VQ08's two endings).
     for (const auto& def : s.data.outfits)
         for (const auto& r : def.outfit.questRules) {

@@ -91,6 +91,7 @@ void World::raids() {
         std::vector<PersonId> fallen;
         const int losses = rng_.range(1, dragons ? 4 : 3);
         if (defender) killMembers(defender->id, losses, nullptr, &fallen);
+        if (defender && dragons) noteDefeat(defender->id, brood.id);  // holds the dragons burn may band together (world_alliances.cpp)
         const std::string loss = defender ? std::format("; {} lost {} men", defender->name, losses) : std::string{};
         log(EventKind::Battle,
             dragons ? std::format("The dragon {} fell on {}{}.", dragon.displayName(), town, loss)

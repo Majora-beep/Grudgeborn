@@ -896,6 +896,11 @@ hold.
 - **A common enemy.** The defender in a war, or an outfit sharing ground with a rising power (expanding, on three or
   more holds, 35+ men) that it hates, looks for a partner that also hates the threat.
 - **A shared defeat.** Two outfits beaten by the same victor within 120 days, by losing a camp or breaking in a war.
+  A hold's guard that loses men to a dragon raid counts as beaten by Alduin's dragons.
+- **Necessity.** A dire threat makes strange bedfellows: a foe half again as strong as the defender (`direRatio`), or
+  dragons burning two holds. It relaxes the relation, grievance and affinity limits by 40 (`necessityRelief`), so two
+  outfits that would never court each other make an uneasy pact against it (`AllianceOrigin::Necessity`). Hard vetoes
+  still hold.
 - **The player.** Two outfits the player has hit at least three times each in the last 30 days, both with heat 35 or
   more, may join against him (`againstPlayer`). This never happens during the six years of history.
 - **Lore pacts.** These are standing at genesis:
@@ -903,6 +908,11 @@ hold.
   - the Penitus Oculatus and the Legion (an alliance);
   - the Black-Briars with the Thieves Guild (a secret alliance);
   - the Black-Briars with the Dark Brotherhood (a secret pact).
+
+  These are canon at 4E 201. During the six years of history only a war or a fall ends them. From the player's
+  arrival every rule applies.
+- **Quests** (`questEvents` in alliances.json; the plugin polls each stage, "or later"). See "The Season Unending
+  armistice" below.
 
 **Tiers.**
 
@@ -915,6 +925,80 @@ alliance's `delta` and taken back when the alliance ends. A pair that starts fro
 truce.
 
 **Secret alliances.** These never reach the chronicle or the menu until one of them acts for the other (`revealed`).
+
+### Strength: how firmly it holds (`Alliance::strength`, 0..100)
+
+Strength is separate from trust. Trust is the record of deeds between the two: aid given raises it, refusals cost it.
+Strength is how firmly the alliance holds right now. Each day it moves 10% of the way toward a target:
+
+- **Trust.** Trust × 0.5.
+- **Affinity.** Affinity × 0.5.
+- **Tier.** +10 for a pact, +25 for an alliance, +40 for sworn.
+- **The threat.** +25 while the threat it was made against is still there (`allianceBound`): at war with one of them,
+  hated by both, or the player still hunted.
+- **A lore treaty.** +20.
+- **Age.** Up to +10 for years held.
+- **Uneasy.** -15.
+
+The strain of recent incidents comes off the result and fades 3% a day. In sim_test's six-year worlds, natural alliances
+sit at 85-100 and ordinary pacts at 40-50. Pacts of necessity are much lower once their threat is gone.
+
+**Uneasy** (`Alliance::uneasy`) is set when some cause divides them, when necessity or a quest made the pact, or
+when their affinity is under the courting threshold. An uneasy pact never grows past a pact.
+
+**Incidents** (`allianceStrains`, daily).
+- **How often.** `incidentChance` × (1 - strength/100)² × (1 + what divides them). What divides them: uneasy, old
+  grievance, the same ground.
+- **What one does.** A brawl, a knifing over dice, a sentry shot in the dark. It adds 10-25 strain and costs a
+  little relation.
+- **When one ends it.** Under strength 25 (`fragileBelow`), an incident may end the pact (FallingOut). A firm alliance
+  hardly ever has one, and shrugs it off when it does.
+- **The chronicle.** About half of the incidents get a Feud line: "…Their pact holds, for now."
+
+**Spent.** When the threat a pact was made against is gone (beaten, at peace with both, or the player no longer
+hunted), it dissolves within days. Weak pacts go fastest.
+
+**Turning on each other** (`turnOnEachOther`).
+- **The chance.** A break can leave the two worse than before they met: `turnOn[end]` × (1 - strength/100) ×
+  (1.5 if uneasy, else 0.5). By end: falling out .7, betrayal .8, spent .45, turned .35, refused .25, new leader .2,
+  drift .05.
+- **Turned.** Their relation drops to -55 or worse, they gain 25 grievance, and the cooldown becomes 730 days. The
+  line: "…are enemies now".
+- **War.** 20% of turned pairs go to war, attacked by the side that was wronged, if they share ground. Never in a war
+  the game's quests own.
+- **How often.** In the six-year sim_test worlds, about three alliances a year turn this way.
+
+### The Season Unending armistice, and the civil war resuming
+
+Stages verified in Skyrim.esm with `tools/list_quest_stages.py`:
+
+| Quest | Stage | Journal | Effect |
+|---|---|---|---|
+| MQ302 (Season Unending) | 300 | "persuaded General Tullius and Ulfric Stormcloak to agree to a truce in order to defeat Alduin" | The Legion and the Stormcloaks make an armistice. It is a quest pact against Alduin's dragons: forced past the "never" veto, uneasy, strength 40, and `held`. |
+| MQ305 (Dragonslayer) | 200 | "We fought and defeated him" | The armistice ends (Spent). |
+
+**While it lasts.** A held pact takes incidents and strain, but nothing in the sim ends it: no drift, falling out,
+spending or renouncing. Only the next quest event ends it, or the player's gold (`turnAlly`).
+
+**When Alduin falls**, the armistice ends. What follows depends on the civil war:
+- **Undecided** (`whileLoreLeaders`: General Tullius and Ulfric both alive and leading their sides). The two turn on
+  each other for certain. The chronicle line "The civil war resumes", with the headline "THE TRUCE IS OVER: WAR
+  RETURNS TO SKYRIM".
+- **Already decided.** The chronicle says the armistice lapsed and the war it paused was decided long ago. Nothing
+  turns.
+
+Why the lore leaders: no global in Skyrim.esm marks the civil war as finished (every `CW*` global was checked). The
+`CWFinale` stages carry no journal text. `CWSiegeObj` 9000 is shared with the Battle for Whiterun. The finale kills
+Tullius or Ulfric, and the death sink already matches lore leaders by name.
+
+**Game side, unresolved.** Season Unending may stop the civil war quests from being startable in game. The masters
+show no record-level gate: none of the 398 conditions on MQ302 in Skyrim.esm and Update.esm sits on a `CW*` quest
+(checked with a CTDA scan). Any gate must be in Papyrus (`CWScript`, MQ302's script). Those sources are not on disk:
+they come in the Creation Kit's Scripts.zip, and the compiled scripts are in `Skyrim - Misc.bsa`. Until those scripts
+are read, the plugin does nothing to the game's civil war quests when the sim says the war resumes.
+
+**Other quest events.** `questEvents` also takes `end` (by pair, by outfit, or every pact against an outfit), `strain`
+and `firm`. Each quest event applies once (`allianceQuestsDone_`, saved).
 
 ### What allies do
 
@@ -949,17 +1033,20 @@ truce.
 | Betrayal | A greedy chief sells a weak ally to a rich enemy: the victim loses 2-5 men in a trap and the chronicle names the dead. 730-day cooldown, a deep grievance |
 | NewLeader | A new chief renounces his predecessor's pact (likelier if proud, a hothead, or affinity is weak; less likely if loyal or sworn) |
 | Turned | The player bribed one side (`turnAlly`), or an outfit that thinks well of him (regard 40+) won't ride with one that hunts him (heat 60+) |
-| Feud | The two went to war, or their relation fell 45 below zero |
+| Feud | The two went to war, or their relation fell 15 below where it stood when they allied (or to -45, whichever is lower) |
 | Fell / Faded | One side was wiped out or left Skyrim for good (Fell isn't logged on its own: the mourning line is) |
+| Spent | The threat it was made against is gone, or a quest ended it (the armistice when Alduin falls) |
+| FallingOut | An incident between their men broke a weak pact |
 
 Breaks set a cooldown (180 days, 60 for a refusal, 730 for a betrayal) and take back the relation the alliance added.
 A betrayal or refusal also costs relation and grievance. The rumours and broadsheet pick both kinds up (`news.cpp`):
-Alliance is notability 0.55, AllianceBroken 0.65, and a betrayal has its own wording.
+Alliance is notability 0.55, AllianceBroken 0.65. A betrayal, a turn to enmity, the truce at High Hrothgar and the
+civil war resuming have their own wording.
 
 **Bribing one side** (`Simulation::turnAlly(target, ally, gold)`):
 
-- **The price.** 600 × (tier + 1) × (1 + trust/100). Greedy and drifter chiefs sell cheap; loyal and proud ones are
-  dear. The outfit's regard for the player takes some off.
+- **The price.** 600 × (tier + 1) × (0.5 + strength/100). A weak, uneasy pact comes cheap. Greedy and drifter chiefs
+  sell cheap; loyal and proud ones are dear. The outfit's regard for the player takes some off.
 - **Enough gold** breaks the alliance (Turned).
 - **Half the price or more** is kept and weakens trust.
 - **Less than half** comes back to the player.
@@ -967,8 +1054,8 @@ Alliance is notability 0.55, AllianceBroken 0.65, and a betrayal has its own wor
 
 ### The seam, the menu and the INI
 
-- **Views.** `Simulation::alliances()` returns `AllianceView` rows with tier, origin, bound, since, days, trust and
-  `againstPlayer`. Unrevealed secrets are skipped. `factionTies(key)` returns allies, up to 6 rivals (at war or at
+- **Views.** `Simulation::alliances()` returns `AllianceView` rows with tier, origin, bound, since, days, trust,
+  `strength` (strain already taken off), `uneasy` and `againstPlayer`. Unrevealed secrets are skipped. `factionTies(key)` returns allies, up to 6 rivals (at war or at
   relation -50 or below) and recent breaks. These are for the menu's factions tab.
 - **Spawns.** `SpawnRequest::bandFactions` lists the factions a spawned actor joins.
 - **Ini `[Alliances]`.**
@@ -981,7 +1068,10 @@ Alliance is notability 0.55, AllianceBroken 0.65, and a betrayal has its own wor
 
 ### Saves
 
-- **Format.** A root block `alliances {list, breaks, defeats, hits}`, keyed by outfit key.
+- **Format.** A root block `alliances {list, breaks, defeats, hits, rng, questsDone}`, keyed by outfit key. Each
+  alliance also carries `strength`, `strain`, `uneasy`, `feudBelow`, `quest` and `held`.
+- **Own RNG.** Alliances roll their own dice (`allyRng_`, saved in `rng`), so alliance rolls don't reshuffle the rest
+  of the sim.
 - **Missing outfits.** An alliance whose outfit isn't in this load order is dropped.
 - **Older saves.** A save without the block gets the lore pacts seeded. Format stays 1.
 
@@ -1003,6 +1093,9 @@ Built, and `sim_test` passes, but none of this has run in Skyrim:
   relations then keep a Forsworn and a Silver Hand man from fighting.
 - **Notifications.** How often Alliance and AllianceBroken lines reach the player as notifications.
 - **Joint spawns.** Joint nemesis and warband spawns depend on per-outfit actor bases, as with the hit squads.
+- **The civil war quests after Season Unending.** See the armistice section: the sim resumes the war, the game's own
+  quests are untouched until the Papyrus side is read.
+- **Quest polling.** The plugin's poll of MQ302 300 and MQ305 200 ("or later").
 - **The menu.** Nothing in game calls `turnAlly` yet. The menu (another branch) needs a "bribe them to break with…"
   action, and the factions tab needs to read `factionTies`.
 

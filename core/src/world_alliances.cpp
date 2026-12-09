@@ -303,14 +303,23 @@ Alliance* World::formAlliance(OutfitId of, OutfitId with, const AllianceTerms& t
     al.trust = t.tier == AllianceTier::Sworn ? 80.0f : t.tier == AllianceTier::Alliance ? 60.0f : 40.0f;
     al.leaderOf = a.leader;
     al.leaderWith = b.leader;
+    al.quest = t.quest;
+    al.held = t.held;
+    const Affinity f0 = affinity(of, with);
+    al.uneasy = t.uneasy || f0.uneasy || !f0.veto.empty() || f0.total < R.threshold || t.origin == AllianceOrigin::Necessity ||
+                t.origin == AllianceOrigin::Quest;
     Relation& r = relation(of, with);
     const float before = r.value;
+    // Blood is a relation well below where they started, or below where any pact could be made at all.
+    al.feudBelow = std::min(R.minRelation - R.commonEnemyRelief - 10, before - 15);
     r.value = std::min(100.0f, r.value + R.relationGain[tierIndex(t.tier)]);
     al.delta = r.value - before;
     if (before < 0) r.truceUntil = std::max(r.truceUntil, now_ + days(30));
     alliances_.push_back(al);
+    Alliance& made = alliances_.back();
+    made.strength = t.strength >= 0 ? std::clamp(t.strength, 0.0f, 100.0f) : allianceTarget(made);
 
-    if (t.secret) return &alliances_.back();  // nobody is told
+    if (t.secret) return &made;  // nobody is told
     std::string text = t.text;
     if (text.empty()) {
         // What binds them, in a few words.
@@ -344,13 +353,45 @@ Alliance* World::formAlliance(OutfitId of, OutfitId with, const AllianceTerms& t
         case AllianceOrigin::PlayerThreat: text = std::format("Bound by a common hatred of you, {} and {} {}: they will hunt you together.", a.name, b.name, what); break;
         case AllianceOrigin::Champion: text = std::format("{} and {} {}{}", a.name, b.name, what, tail); break;
         case AllianceOrigin::Lore: text = std::format("{} and {} stand together{}", a.name, b.name, tail); break;
+        case AllianceOrigin::Necessity: {
+            const Outfit* x = outfit(t.against);
+            text = std::format("{} and {} have no love for each other, but {} is a worse enemy: they have made an uneasy pact against {}.", a.name, b.name,
+                               x ? x->name : "something", x ? x->name : "it");
+            break;
+        }
+        case AllianceOrigin::Quest: text = std::format("{} and {} have made an uneasy pact{}", a.name, b.name, tail); break;
         }
     }
-    log(EventKind::Alliance, cap(text), {}, of, with, a.holds.empty() ? std::string{} : a.holds.front(), t.againstPlayer && !historyMode_);
-    return &alliances_.back();
+    log(EventKind::Alliance, cap(text), {}, of, with, a.holds.empty() ? std::string{} : a.holds.front(),
+        (t.againstPlayer || t.origin == AllianceOrigin::Quest) && !historyMode_);
+    return &made;
 }
 
-void World::breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit, std::string text, bool player) {
+// ---- strength: how firmly it holds -------------------------------------------------------------------------------------
+
+// The threat it was made against is still there: at war with one of them, or hated by both (or the player still hunted).
+bool World::allianceBound(const Alliance& al) const {
+    if (al.againstPlayer) return outfits_[al.of].playerHeat >= 30 || outfits_[al.with].playerHeat >= 30;
+    const Outfit* x = outfit(al.against);
+    if (!x || !x->present()) return false;
+    for (const auto& w : wars_)
+        if (w.running() && ((w.attacker == x->id && al.involves(w.defender)) || (w.defender == x->id && al.involves(w.attacker)))) return true;
+    return relationValue(al.of, x->id) <= -40 && relationValue(al.with, x->id) <= -40;
+}
+
+float World::allianceTarget(const Alliance& al) const {
+    const AllianceRules& R = data_.alliances.rules;
+    const Affinity f = affinity(al.of, al.with);
+    float s = al.trust * R.strengthTrust + std::clamp(f.veto.empty() ? f.total : 0.0f, 0.0f, 100.0f) * R.strengthAffinity + R.tierStrength[tierIndex(al.tier)];
+    if (allianceBound(al)) s += R.bindStrength;
+    if (al.origin == AllianceOrigin::Lore) s += R.loreStrength;
+    const float years = static_cast<float>(std::max<std::int64_t>(0, now_ - al.since)) / static_cast<float>(days(365));
+    s += std::min(R.ageStrength, years * R.ageStrength / 2.5f);
+    if (al.uneasy) s -= R.uneasyStrength;
+    return std::clamp(s, 0.0f, 100.0f);
+}
+
+void World::breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit, std::string text, bool player, float turn, std::string turnText) {
     if (index >= alliances_.size()) return;
     const Alliance al = alliances_[index];
     alliances_.erase(alliances_.begin() + static_cast<std::ptrdiff_t>(index));
@@ -378,7 +419,11 @@ void World::breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit, 
     r.value = std::clamp(r.value, -100.0f, 100.0f);
     if (cool > 0) allianceBreaks_.push_back({ al.of, al.with, now_ + days(cool), why });
     const bool quiet = al.secret && !al.revealed && why != AllianceEnd::Betrayal;
-    if (quiet || why == AllianceEnd::Fell) return;  // a fallen ally is mourned elsewhere
+    if (why == AllianceEnd::Fell) return;  // a fallen ally is mourned elsewhere
+    if (quiet) {
+        if (!historyMode_ || why != AllianceEnd::Drift) turnOnEachOther(al, why, culprit, true, turn);
+        return;
+    }
     if (text.empty()) {
         const Outfit* c = outfit(culprit);
         const Outfit* v = c == a ? b : a;
@@ -393,10 +438,55 @@ void World::breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit, 
         case AllianceEnd::Turned: text = std::format("{} have broken with {}.", c ? c->name : a->name, c ? v->name : b->name); break;
         case AllianceEnd::Feud: text = std::format("Blood between {} and {}: their alliance is over.", a->name, b->name); break;
         case AllianceEnd::Faded: text = std::format("The alliance between {} and {} has lapsed.", a->name, b->name); break;
+        case AllianceEnd::Spent: {
+            const Outfit* x = outfit(al.against);
+            text = al.againstPlayer ? std::format("{} and {} have stopped hunting you together; the pact has no more use.", a->name, b->name)
+                                    : std::format("With {} no longer a threat, {} and {} have no more use for each other.", x ? x->name : "their enemy", a->name, b->name);
+            break;
+        }
+        case AllianceEnd::FallingOut: text = std::format("The pact between {} and {} has fallen apart.", a->name, b->name); break;
         default: break;
         }
     }
     log(EventKind::AllianceBroken, cap(text), {}, al.of, al.with, {}, player && !historyMode_);
+    turnOnEachOther(al, why, culprit, false, turn, turnText);
+}
+
+// A weak pact that breaks may leave them worse than before they made it: old hatreds return, sometimes as a war.
+void World::turnOnEachOther(const Alliance& al, AllianceEnd why, OutfitId culprit, bool quiet, float chance, const std::string& text) {
+    const AllianceRules& R = data_.alliances.rules;
+    const std::size_t e = static_cast<std::size_t>(why);
+    Outfit* a = outfit(al.of);
+    Outfit* b = outfit(al.with);
+    if (!a || !b || !a->present() || !b->present()) return;
+    float p = chance;
+    if (p < 0) {
+        if (e >= std::size(R.turnOn) || R.turnOn[e] <= 0) return;
+        p = std::min(0.95f, R.turnOn[e] * (1.0f - std::clamp(al.strength - al.strain, 0.0f, 100.0f) / 100.0f) * (al.uneasy ? R.turnUneasy : R.turnEasy));
+    }
+    if (p <= 0 || (p < 1 && !allyRng_.chance(p))) return;
+    Relation& r = relation(al.of, al.with);
+    r.value = std::max(-100.0f, std::min(r.value - 25.0f, -55.0f));
+    r.grievance += 25;
+    r.truceUntil = 0;
+    for (auto& br : allianceBreaks_)
+        if ((br.a == al.of && br.b == al.with) || (br.a == al.with && br.b == al.of)) br.until = std::max(br.until, now_ + days(R.betrayalCooldownDays));
+    const Outfit* x = outfit(al.against);
+    if (!quiet && !text.empty()) log(EventKind::AllianceBroken, cap(text), {}, a->id, b->id, {}, !historyMode_);
+    else if (!quiet)
+        log(EventKind::AllianceBroken,
+            cap(x && why == AllianceEnd::Spent ? std::format("With {} gone, the old hatred between {} and {} is back, and worse: they are enemies now.", x->name, a->name, b->name)
+                                               : std::format("{} and {} are enemies now: whatever they shared is poisoned.", a->name, b->name)),
+            {}, a->id, b->id);
+    // To war, where the sim may make one: shared ground, supplies, not a war the game's quests own, not gone to ground.
+    std::string hold;
+    const bool locked = !a->storyWar.empty() && a->storyWar == b->storyWar;
+    if (locked || a->lastStand() || b->lastStand() || warBetween(a->id, b->id) || !sharesGround(*a, *b, &hold)) return;
+    if (a->kind == OutfitKind::Power || b->kind == OutfitKind::Power || !allyRng_.chance(R.turnWarChance)) return;
+    Outfit* att = culprit == b->id ? a : culprit == a->id ? b : (strength(*a) >= strength(*b) ? a : b);  // the wronged side strikes
+    Outfit* def = att == a ? b : a;
+    if (att->supplies < 25) return;
+    startWar(att->id, def->id, hold);
 }
 
 // ---- the daily round ---------------------------------------------------------------------------------------------------
@@ -425,6 +515,7 @@ void World::alliancesDaily() {
     for (auto it = playerHits_.begin(); it != playerHits_.end();)
         it = now_ - it->second.second > days(30) ? playerHits_.erase(it) : std::next(it);
     allianceUpkeep();
+    allianceStrains();
     allianceEnvoys();
     allianceCommonEnemies();
     allianceSharedDefeats();
@@ -443,11 +534,13 @@ void World::allianceUpkeep() {
         if (a.awayUntil < 0 || b.awayUntil < 0) { breakAlliance(i, AllianceEnd::Faded); continue; }
         if (a.away() || b.away()) continue;  // abroad for a while: the pact sleeps
         // Blood between them since: a war, or a relation fallen well below where any pact could be made.
-        if (warBetween(a.id, b.id) || relation(a.id, b.id).value < R.minRelation - R.commonEnemyRelief - 10) {
+        if (warBetween(a.id, b.id) || relation(a.id, b.id).value < al.feudBelow) {
             breakAlliance(i, AllianceEnd::Feud);
             continue;
         }
 
+        // The lore's pacts are what 4E 201 finds standing: in the years before the player, only a war or a fall ends them.
+        const bool canon = historyMode_ && al.origin == AllianceOrigin::Lore;
         // A new chief weighs his predecessor's word.
         bool renounced = false;
         for (int side = 0; side < 2 && !renounced; ++side) {
@@ -462,6 +555,8 @@ void World::allianceUpkeep() {
             if (nl && nl->temper == Temper::Loyal) p -= 0.2f;
             if (f.total < R.allianceAt) p += 0.2f;
             if (al.tier == AllianceTier::Sworn) p -= 0.15f;
+            if (al.origin == AllianceOrigin::Lore) p *= 0.5f;  // a treaty outlives the men who signed it, mostly
+            if (al.held || canon) p = 0;                       // the quest holds it, whoever leads
             known = o.leader;
             if (old && allyRng_.chance(std::clamp(p, 0.05f, 0.9f))) {
                 const Outfit& other = side ? a : b;
@@ -473,16 +568,26 @@ void World::allianceUpkeep() {
         }
         if (renounced) continue;
 
-        // Interests drift: trust grows while they still have much in common, and wears away when they don't.
+        // Interests drift: trust grows while they still have much in common, and wears away when they don't. A pact
+        // that necessity or a quest holds doesn't wear away while the threat lasts: the threat is the point.
         const Affinity f = affinity(a.id, b.id);
-        if (f.total < R.breakBelow || !f.veto.empty()) al.trust -= 1.0f;
+        const bool bound = allianceBound(al);
+        const bool heldByNeed = al.held || (bound && (al.origin == AllianceOrigin::Necessity || al.origin == AllianceOrigin::CommonEnemy ||
+                                                      al.origin == AllianceOrigin::SharedDefeat || al.origin == AllianceOrigin::PlayerThreat ||
+                                                      al.origin == AllianceOrigin::Quest));
+        if ((f.total < R.breakBelow || !f.veto.empty()) && !heldByNeed && al.origin != AllianceOrigin::Lore) al.trust -= 1.0f;
         else if (f.total >= R.allianceAt) al.trust = std::min(100.0f, al.trust + 0.25f);
+        // Strength follows trust, affinity, tier, the threat and age, slowly; incidents' strain comes off it and fades.
+        al.strain *= R.strainFade;
+        if (al.strain < 0.5f) al.strain = 0;
+        al.strength = std::clamp(al.strength + (allianceTarget(al) - al.strain - al.strength) * R.strengthPull, 0.0f, 100.0f);
         // The player turns one: an outfit that thinks well of the player cools on an ally that hunts him.
         for (int side = 0; side < 2; ++side) {
             const Outfit& fond = side ? b : a;
             const Outfit& hunter = side ? a : b;
             if (fond.regard >= 40 && hunter.playerHeat >= 60 && !al.againstPlayer) al.trust -= 1.5f;
         }
+        if (al.held || canon) al.trust = std::max(al.trust, 1.0f);
         if (al.trust <= 0) {
             const bool turned = (a.regard >= 40 && b.playerHeat >= 60) || (b.regard >= 40 && a.playerHeat >= 60);
             if (turned) {
@@ -498,7 +603,7 @@ void World::allianceUpkeep() {
 
         // An alliance that held grows firmer: a pact into an alliance, an alliance into blood.
         const std::int64_t held = now_ - al.since;
-        if (al.tier == AllianceTier::Pact && held >= days(120) && al.trust >= 75 && f.total >= R.allianceAt && !f.uneasy) {
+        if (al.tier == AllianceTier::Pact && held >= days(120) && al.trust >= 75 && f.total >= R.allianceAt && !f.uneasy && !al.uneasy) {
             al.tier = AllianceTier::Alliance;
             Relation& r = relation(a.id, b.id);
             const float before = r.value;
@@ -515,7 +620,7 @@ void World::allianceUpkeep() {
         }
 
         // Betrayal: a greedy or treacherous chief sells a weak ally to its enemies.
-        for (int side = 0; side < 2; ++side) {
+        for (int side = 0; side < 2 && !canon; ++side) {
             Outfit& traitor = side ? b : a;
             Outfit& victim = side ? a : b;
             float p = R.betrayalChance * temperBetrays(person(traitor.leader));
@@ -547,6 +652,136 @@ void World::allianceUpkeep() {
             breakAlliance(i, AllianceEnd::Betrayal, traitor.id, cap(text));
             if (!chronicle_.empty()) chronicle_.back().people = fallen;
             break;
+        }
+    }
+}
+
+// Incidents between allies' men, worst in weak and uneasy pacts; and pacts whose reason is gone.
+void World::allianceStrains() {
+    const AllianceRules& R = data_.alliances.rules;
+    for (std::size_t i = alliances_.size(); i-- > 0;) {
+        Alliance& al = alliances_[i];
+        Outfit& a = outfits_[al.of];
+        Outfit& b = outfits_[al.with];
+        if (!a.present() || !b.present()) continue;
+        if (historyMode_ && al.origin == AllianceOrigin::Lore) continue;  // canon until the player arrives
+        const float firm = std::clamp(al.strength - al.strain, 0.0f, 100.0f);
+        // Spent: made against a threat that is no longer there. A quest-held pact waits for its quest.
+        const bool againstSomething = al.againstPlayer || al.against != kNoOutfit;
+        if (againstSomething && !al.held && al.origin != AllianceOrigin::Lore && !allianceBound(al) &&
+            allyRng_.chance(R.spentChance * (2.0f - firm / 100.0f))) {
+            breakAlliance(i, AllianceEnd::Spent);
+            continue;
+        }
+        // An incident: a brawl, a killing, an insult. What divides them makes it likelier: an uneasy pact, old wrongs,
+        // the same ground.
+        const Relation& rel = relation(al.of, al.with);
+        std::string hold;
+        const bool sameGround = sharesGround(a, b, &hold);
+        const float divides = (al.uneasy ? 1.0f : 0.0f) + std::min(2.0f, rel.grievance / 50.0f) + (sameGround ? 0.5f : 0.0f);
+        const float weak = 1.0f - firm / 100.0f;
+        if (!allyRng_.chance(R.incidentChance * weak * weak * (1.0f + divides) * settings_.allianceChanceScale)) continue;
+        al.strain += allyRng_.range(R.incidentStrain[0], R.incidentStrain[1]);
+        Relation& r = relation(al.of, al.with);
+        r.value = std::max(-100.0f, r.value - 4.0f);
+        r.grievance += 3;
+        if (hold.empty() && !a.holds.empty()) hold = a.holds.front();
+        static const char* kSparks[]{ "a brawl over a woman", "a man knifed over dice", "an insult to a banner", "a dispute over spoils", "a sentry shot in the dark" };
+        const std::string spark = kSparks[allyRng_.range(0, static_cast<int>(std::size(kSparks)) - 1)];
+        const float left = al.strength - al.strain;
+        const bool known = !al.secret || al.revealed;
+        if (!al.held && left < R.fragileBelow && allyRng_.chance(1.0f - std::max(0.0f, left) / R.fragileBelow)) {
+            breakAlliance(i, AllianceEnd::FallingOut, kNoOutfit,
+                          known ? cap(std::format("{} between men of {} and {}{}: the pact between them is broken.", cap(spark), a.name, b.name,
+                                                  hold.empty() ? std::string{} : " in " + hold))
+                                : std::string{});
+            continue;
+        }
+        if (known && allyRng_.chance(historyMode_ ? 0.2f : 0.5f))
+            log(EventKind::Feud,
+                cap(std::format("{} between men of {} and {}{}. Their {} holds, for now.", cap(spark), a.name, b.name, hold.empty() ? std::string{} : " in " + hold,
+                                al.origin == AllianceOrigin::Quest ? "truce" : "pact")),
+                {}, a.id, b.id, hold);
+    }
+}
+
+// A game quest's stage (alliances.json questEvents), once each.
+void World::allianceQuestStage(const std::string& quest, int stage) {
+    if (!data_.alliances.loaded || !settings_.alliancesEnabled) return;
+    for (const auto& e : data_.alliances.questEvents) {
+        if (e.quest != quest || (e.orLater ? stage < e.stage : stage != e.stage)) continue;
+        const std::string tag = std::format("{}:{}", e.quest, e.stage);
+        if (std::ranges::find(allianceQuestsDone_, tag) != allianceQuestsDone_.end()) continue;
+        allianceQuestsDone_.push_back(tag);
+        Outfit* a = outfitByKey(e.a);
+        Outfit* b = outfitByKey(e.b);
+        Outfit* x = outfitByKey(e.against);
+        auto matches = [&](const Alliance& al) {
+            if (a && b) return al.involves(a->id) && al.involves(b->id);
+            if (a) return al.involves(a->id);
+            return x && al.against == x->id;
+        };
+        switch (e.effect) {
+        case AllianceQuestEvent::Effect::Pact: {
+            if (!a || !b || !a->present() || !b->present()) break;
+            if (Alliance* al = allianceBetween(a->id, b->id)) {  // already allied: the quest binds them tighter
+                al->strength = std::min(100.0f, al->strength + e.strength / 2);
+                al->held = al->held || e.holds;
+                break;
+            }
+            for (auto& w : wars_)
+                if (w.running() && ((w.attacker == a->id && w.defender == b->id) || (w.attacker == b->id && w.defender == a->id))) endWar(w, e.text.empty() ? tag : e.text);
+            std::erase_if(allianceBreaks_, [&](const AllianceBreak& br) { return (br.a == a->id && br.b == b->id) || (br.a == b->id && br.b == a->id); });
+            AllianceTerms t;
+            t.origin = AllianceOrigin::Quest;
+            t.tier = e.tier;
+            t.force = e.force;
+            t.against = x ? x->id : kNoOutfit;
+            t.cause = affinity(a->id, b->id).bestCause;
+            t.strength = e.strength;
+            t.uneasy = true;
+            t.held = e.holds;
+            t.quest = tag;
+            t.text = e.text;
+            formAlliance(a->id, b->id, t);
+            break;
+        }
+        case AllianceQuestEvent::Effect::End: {
+            bool first = true;
+            for (std::size_t i = alliances_.size(); i-- > 0;) {
+                if (!matches(alliances_[i])) continue;
+                const Alliance& al = alliances_[i];
+                // Both lore leaders alive: the war this pact paused isn't decided, and it starts again.
+                bool undecided = true;
+                if (e.whileLoreLeaders)
+                    for (OutfitId o : { al.of, al.with }) {
+                        const Outfit& side = outfits_[o];
+                        const Person* l = person(side.leader);
+                        if (side.loreLeader.empty() || !side.present() || !l || !l->alive || l->first != side.loreLeader) undecided = false;
+                    }
+                const std::string text = first ? (undecided || e.elseText.empty() ? e.text : e.elseText) : std::string{};
+                const float turn = !undecided ? 0.0f : e.turn;
+                breakAlliance(i, AllianceEnd::Spent, kNoOutfit, text, true, turn, undecided ? e.turnText : std::string{});
+                first = false;
+            }
+            break;
+        }
+        case AllianceQuestEvent::Effect::Strain:
+        case AllianceQuestEvent::Effect::Firm: {
+            const float sign = e.effect == AllianceQuestEvent::Effect::Strain ? 1.0f : -1.0f;
+            bool told = false;
+            for (auto& al : alliances_) {
+                if (!matches(al)) continue;
+                if (sign > 0) al.strain += e.strength;
+                else {
+                    al.strength = std::min(100.0f, al.strength + e.strength);
+                    al.trust = std::min(100.0f, al.trust + e.strength / 2);
+                }
+                if (!told && !e.text.empty()) log(EventKind::Alliance, e.text, {}, al.of, al.with, {}, true);
+                told = true;
+            }
+            break;
+        }
         }
     }
 }
@@ -607,20 +842,23 @@ void World::allianceCommonEnemies() {
         const Outfit& x = outfits_[xId];
         Outfit& d = outfits_[dId];
         if (!d.present() || d.lastStand() || maxAllies(d) == 0) continue;
+        // A dire threat (a foe half again as strong) makes stranger bedfellows still: necessity, not friendship.
+        const bool dire = static_cast<float>(strength(x)) >= R.direRatio * static_cast<float>(std::max(1, strength(d)));
+        const float relief = dire ? R.necessityRelief : R.commonEnemyRelief;
         std::vector<OutfitId> pool;
         for (const auto& b : outfits_) {
             if (b.id == xId || b.id == dId || relationValue(b.id, xId) > -40) continue;
-            if (allianceBlock(dId, b.id, R.commonEnemyRelief).empty()) pool.push_back(b.id);
+            if (allianceBlock(dId, b.id, relief).empty()) pool.push_back(b.id);
         }
         if (pool.empty()) continue;
         const OutfitId bId = allyRng_.pick(pool);
         const Affinity f = affinity(dId, bId);
         AllianceTerms t;
-        t.origin = AllianceOrigin::CommonEnemy;
-        t.tier = f.total >= R.allianceAt && !f.uneasy ? AllianceTier::Alliance : AllianceTier::Pact;
+        t.origin = dire && f.total < R.threshold ? AllianceOrigin::Necessity : AllianceOrigin::CommonEnemy;
+        t.tier = f.total >= R.allianceAt && !f.uneasy && t.origin != AllianceOrigin::Necessity ? AllianceTier::Alliance : AllianceTier::Pact;
         t.cause = f.bestCause;
         t.against = x.id;
-        t.relief = R.commonEnemyRelief;
+        t.relief = relief;
         formAlliance(dId, bId, t);
     }
 }
@@ -633,22 +871,30 @@ void World::noteDefeat(OutfitId loser, OutfitId winner) {
 
 void World::allianceSharedDefeats() {
     const AllianceRules& R = data_.alliances.rules;
-    for (std::size_t i = 0; i < defeats_.size(); ++i) {
-        for (std::size_t j = i + 1; j < defeats_.size(); ++j) {
-            const Defeat& p = defeats_[i];
-            const Defeat& q = defeats_[j];
-            if (p.winner != q.winner || p.winner == kNoOutfit || p.loser == q.loser) continue;
-            if (!allyRng_.chance(0.05f * settings_.allianceChanceScale)) continue;
-            if (!allianceBlock(p.loser, q.loser, R.commonEnemyRelief).empty()) continue;
-            const Affinity f = affinity(p.loser, q.loser);
-            AllianceTerms t;
-            t.origin = AllianceOrigin::SharedDefeat;
-            t.tier = f.total >= R.allianceAt && !f.uneasy ? AllianceTier::Alliance : AllianceTier::Pact;
-            t.cause = f.bestCause;
-            t.against = p.winner;
-            t.relief = R.commonEnemyRelief;
-            formAlliance(q.loser, p.loser, t);
-        }
+    // Each victor's distinct victims (a dragon raiding the same hold ten times is one defeat for this).
+    std::map<OutfitId, std::vector<OutfitId>> beaten;
+    for (const Defeat& d : defeats_) {
+        if (d.winner == kNoOutfit) continue;
+        auto& v = beaten[d.winner];
+        if (std::ranges::find(v, d.loser) == v.end()) v.push_back(d.loser);
+    }
+    for (const auto& [winner, losers] : beaten) {
+        const Outfit* w = outfit(winner);
+        const bool raiders = w && (w->kind == OutfitKind::Brood || w->kind == OutfitKind::Horde);  // dragons: a dire threat
+        const float relief = raiders ? R.necessityRelief : R.commonEnemyRelief;
+        for (std::size_t i = 0; i < losers.size(); ++i)
+            for (std::size_t j = i + 1; j < losers.size(); ++j) {
+                if (!allyRng_.chance(0.05f * settings_.allianceChanceScale)) continue;
+                if (!allianceBlock(losers[i], losers[j], relief).empty()) continue;
+                const Affinity f = affinity(losers[i], losers[j]);
+                AllianceTerms t;
+                t.origin = raiders && f.total < R.threshold ? AllianceOrigin::Necessity : AllianceOrigin::SharedDefeat;
+                t.tier = f.total >= R.allianceAt && !f.uneasy && t.origin != AllianceOrigin::Necessity ? AllianceTier::Alliance : AllianceTier::Pact;
+                t.cause = f.bestCause;
+                t.against = winner;
+                t.relief = relief;
+                formAlliance(losers[j], losers[i], t);
+            }
     }
 }
 
@@ -739,6 +985,7 @@ void World::allianceWarAid() {
                 } else {
                     al.trust -= al.tier == AllianceTier::Sworn ? 35.0f : 22.0f;
                     relation(sId, y.id).value -= 8;
+                    if (historyMode_ && al.origin == AllianceOrigin::Lore) al.trust = std::max(al.trust, 1.0f);  // canon until the player arrives
                     if (al.trust <= 0) {
                         breakAlliance(i, AllianceEnd::Refused, y.id);  // the break is the chronicle line
                     } else if ((!al.secret || al.revealed) && allyRng_.chance(historyMode_ ? 0.25f : 0.6f)) {
@@ -1009,7 +1256,8 @@ World::TurnResult World::turnAlly(OutfitId targetId, OutfitId allyId, int gold) 
         log(EventKind::Alliance, res.text, {}, targetId, allyId, {}, true);
         return res;
     }
-    float price = 600.0f * static_cast<float>(tierIndex(al->tier) + 1) * (1.0f + al->trust / 100.0f);
+    // A weak, uneasy pact comes cheap; a firm alliance costs a fortune.
+    float price = 600.0f * static_cast<float>(tierIndex(al->tier) + 1) * (0.5f + std::clamp(al->strength - al->strain, 0.0f, 100.0f) / 100.0f);
     switch (temper) {
     case Temper::Greedy: price *= 0.5f; break;
     case Temper::Drifter: price *= 0.7f; break;
@@ -1055,7 +1303,8 @@ void World::alliancesToJson(json& root) const {
                          { "tier", static_cast<int>(a.tier) }, { "origin", static_cast<int>(a.origin) }, { "cause", a.cause }, { "against", vs ? vs->key : std::string{} },
                          { "vsPlayer", a.againstPlayer }, { "secret", a.secret }, { "revealed", a.revealed }, { "trust", a.trust }, { "lOf", a.leaderOf },
                          { "lWith", a.leaderWith }, { "aidOf", a.aidOf }, { "aidWith", a.aidWith }, { "war", a.askedWar }, { "stand", a.aidedStand },
-                         { "coin", a.lastCoin }, { "word", a.lastWord } });
+                         { "coin", a.lastCoin }, { "word", a.lastWord }, { "strength", a.strength }, { "strain", a.strain }, { "uneasy", a.uneasy },
+                         { "feudBelow", a.feudBelow }, { "quest", a.quest }, { "held", a.held } });
     }
     json breaks = json::array();
     for (const auto& b : allianceBreaks_) {
@@ -1072,7 +1321,8 @@ void World::alliancesToJson(json& root) const {
     json hits = json::array();
     for (const auto& [o, h] : playerHits_)
         if (const Outfit* x = outfit(o)) hits.push_back({ x->key, h.first, h.second });
-    root["alliances"] = { { "list", list }, { "breaks", breaks }, { "defeats", defeats }, { "hits", hits }, { "rng", { allyRng_.state(), allyRng_.inc() } } };
+    root["alliances"] = { { "list", list }, { "breaks", breaks }, { "defeats", defeats }, { "hits", hits }, { "rng", { allyRng_.state(), allyRng_.inc() } },
+                           { "questsDone", allianceQuestsDone_ } };
 }
 
 void World::alliancesFromJson(const json& root) {
@@ -1080,6 +1330,7 @@ void World::alliancesFromJson(const json& root) {
     allianceBreaks_.clear();
     defeats_.clear();
     playerHits_.clear();
+    allianceQuestsDone_.clear();
     auto it = root.find("alliances");
     if (it == root.end() || !it->is_object()) {
         seedAlliances();  // a save from before alliances: the lore's pacts stand
@@ -1101,7 +1352,7 @@ void World::alliancesFromJson(const json& root) {
         al.since = a.value("since", std::int64_t{ 0 });
         al.outfitTied = a.value("tied", true);
         al.tier = static_cast<AllianceTier>(std::clamp(a.value("tier", 0), 0, 2));
-        al.origin = static_cast<AllianceOrigin>(std::clamp(a.value("origin", 0), 0, static_cast<int>(AllianceOrigin::Lore)));
+        al.origin = static_cast<AllianceOrigin>(std::clamp(a.value("origin", 0), 0, static_cast<int>(AllianceOrigin::Quest)));
         al.cause = a.value("cause", "");
         al.against = id(a.value("against", json{}));
         al.againstPlayer = a.value("vsPlayer", false);
@@ -1116,11 +1367,17 @@ void World::alliancesFromJson(const json& root) {
         al.aidedStand = a.value("stand", Alliance::kNever);
         al.lastCoin = a.value("coin", Alliance::kNever);
         al.lastWord = a.value("word", Alliance::kNever);
+        al.strength = a.value("strength", al.trust);
+        al.strain = a.value("strain", 0.0f);
+        al.uneasy = a.value("uneasy", false);
+        al.feudBelow = a.value("feudBelow", -45.0f);
+        al.quest = a.value("quest", "");
+        al.held = a.value("held", false);
         alliances_.push_back(std::move(al));
     }
     for (const auto& b : j.value("breaks", json::array())) {
         const OutfitId x = id(b.at(0)), y = id(b.at(1));
-        if (x != kNoOutfit && y != kNoOutfit) allianceBreaks_.push_back({ x, y, b.at(2).get<std::int64_t>(), static_cast<AllianceEnd>(b.at(3).get<int>()) });
+        if (x != kNoOutfit && y != kNoOutfit) allianceBreaks_.push_back({ x, y, b.at(2).get<std::int64_t>(), static_cast<AllianceEnd>(std::clamp(b.at(3).get<int>(), 0, static_cast<int>(AllianceEnd::FallingOut))) });
     }
     for (const auto& d : j.value("defeats", json::array())) {
         const OutfitId x = id(d.at(0));
@@ -1130,6 +1387,7 @@ void World::alliancesFromJson(const json& root) {
         const OutfitId x = id(h.at(0));
         if (x != kNoOutfit) playerHits_[x] = { h.at(1).get<int>(), h.at(2).get<std::int64_t>() };
     }
+    allianceQuestsDone_ = j.value("questsDone", std::vector<std::string>{});
 }
 
 }  // namespace gb

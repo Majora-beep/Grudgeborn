@@ -4,6 +4,7 @@
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <stdexcept>
 
 namespace gb {
@@ -30,9 +31,21 @@ std::optional<OutfitKind> kindFrom(const std::string& s) {
 
 void read(const json& j, const char* key, float& v) { v = j.value(key, v); }
 void read(const json& j, const char* key, int& v) { v = j.value(key, v); }
-void read3(const json& j, const char* key, float (&v)[3]) {
-    if (auto it = j.find(key); it != j.end() && it->is_array() && it->size() == 3)
-        for (std::size_t i = 0; i < 3; ++i) v[i] = (*it)[i].get<float>();
+template <std::size_t N>
+void readN(const json& j, const char* key, float (&v)[N]) {
+    auto it = j.find(key);
+    if (it == j.end()) return;
+    if (!it->is_array() || it->size() != N) throw std::runtime_error(std::format("alliances.json: rules.{} needs {} numbers", key, N));
+    for (std::size_t i = 0; i < N; ++i) v[i] = (*it)[i].get<float>();
+}
+void read3(const json& j, const char* key, float (&v)[3]) { readN(j, key, v); }
+
+AllianceQuestEvent::Effect effectFrom(const std::string& s) {
+    if (s == "pact") return AllianceQuestEvent::Effect::Pact;
+    if (s == "end") return AllianceQuestEvent::Effect::End;
+    if (s == "strain") return AllianceQuestEvent::Effect::Strain;
+    if (s == "firm") return AllianceQuestEvent::Effect::Firm;
+    throw std::runtime_error("alliances.json: unknown quest effect '" + s + "'");
 }
 }  // namespace
 
@@ -82,6 +95,29 @@ AllianceData loadAllianceData(const std::filesystem::path& folder) {
         s.why = p.value("why", "");
         d.pacts.push_back(std::move(s));
     }
+    for (const auto& q : j.value("questEvents", json::array())) {
+        AllianceQuestEvent e;
+        e.quest = q.at("quest").get<std::string>();
+        e.stage = q.at("stage").get<int>();
+        e.orLater = q.value("orLater", true);
+        e.effect = effectFrom(q.value("effect", "pact"));
+        e.a = q.value("a", "");
+        e.b = q.value("b", "");
+        e.against = q.value("against", "");
+        e.tier = tierFrom(q.value("tier", "pact"));
+        e.strength = q.value("strength", 25.0f);
+        e.force = q.value("force", true);
+        e.holds = q.value("holds", false);
+        e.turn = q.value("turn", -1.0f);
+        e.whileLoreLeaders = q.value("whileLoreLeaders", false);
+        e.text = q.value("text", "");
+        e.elseText = q.value("elseText", "");
+        e.turnText = q.value("turnText", "");
+        if (e.effect == AllianceQuestEvent::Effect::Pact && (e.a.empty() || e.b.empty()))
+            throw std::runtime_error(std::format("alliances.json: quest event {} {} makes a pact: it needs a and b", e.quest, e.stage));
+        if (e.a.empty() && e.against.empty()) throw std::runtime_error(std::format("alliances.json: quest event {} {} names no outfit", e.quest, e.stage));
+        d.questEvents.push_back(std::move(e));
+    }
     if (auto r = j.find("rules"); r != j.end() && r->is_object()) {
         AllianceRules& R = d.rules;
         read(*r, "threshold", R.threshold);
@@ -121,6 +157,25 @@ AllianceData loadAllianceData(const std::filesystem::path& folder) {
         read(*r, "betrayalCooldownDays", R.betrayalCooldownDays);
         read(*r, "refusedCooldownDays", R.refusedCooldownDays);
         read(*r, "sworeDays", R.sworeDays);
+        read(*r, "strengthTrust", R.strengthTrust);
+        read(*r, "strengthAffinity", R.strengthAffinity);
+        read3(*r, "tierStrength", R.tierStrength);
+        read(*r, "bindStrength", R.bindStrength);
+        read(*r, "loreStrength", R.loreStrength);
+        read(*r, "ageStrength", R.ageStrength);
+        read(*r, "uneasyStrength", R.uneasyStrength);
+        read(*r, "strengthPull", R.strengthPull);
+        read(*r, "strainFade", R.strainFade);
+        read(*r, "incidentChance", R.incidentChance);
+        readN(*r, "incidentStrain", R.incidentStrain);
+        read(*r, "fragileBelow", R.fragileBelow);
+        read(*r, "spentChance", R.spentChance);
+        readN(*r, "turnOn", R.turnOn);
+        read(*r, "turnUneasy", R.turnUneasy);
+        read(*r, "turnEasy", R.turnEasy);
+        read(*r, "turnWarChance", R.turnWarChance);
+        read(*r, "necessityRelief", R.necessityRelief);
+        read(*r, "direRatio", R.direRatio);
         for (auto& [kind, n] : r->value("maxAllies", json::object()).items()) {
             auto k = kindFrom(kind);
             if (!k) throw std::runtime_error("alliances.json: rules.maxAllies has unknown kind '" + kind + "'");
@@ -136,11 +191,11 @@ std::string_view toString(AllianceTier t) {
     return n[static_cast<int>(t)];
 }
 std::string_view toString(AllianceOrigin o) {
-    static constexpr std::string_view n[]{ "envoys", "common enemy", "shared defeat", "the player", "champion", "lore" };
+    static constexpr std::string_view n[]{ "envoys", "common enemy", "shared defeat", "the player", "champion", "lore", "necessity", "quest" };
     return n[static_cast<int>(o)];
 }
 std::string_view toString(AllianceEnd e) {
-    static constexpr std::string_view n[]{ "drift", "refused", "betrayal", "new leader", "turned", "feud", "fell", "faded" };
+    static constexpr std::string_view n[]{ "drift", "refused", "betrayal", "new leader", "turned", "feud", "fell", "faded", "spent", "falling out" };
     return n[static_cast<int>(e)];
 }
 

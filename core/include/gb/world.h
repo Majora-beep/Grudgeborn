@@ -336,10 +336,19 @@ public:
         float relief = 0;
         bool force = false;
         std::string text;
+        float strength = -1;            // how firm it starts (-1 = allianceTarget)
+        bool uneasy = false;            // whatever the numbers say
+        bool held = false;              // a quest holds it (Alliance::held)
+        std::string quest;              // the quest event that made it
     };
     Alliance* formAlliance(OutfitId of, OutfitId with, const AllianceTerms& terms);
     // End one (index into alliances()). culprit: who broke it (kNoOutfit = neither). text "" = the usual line.
-    void breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit = kNoOutfit, std::string text = {}, bool player = false);
+    // turn: the chance they turn on each other (-1 = by the rules); turnText: the line if they do ("" = the usual).
+    void breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit = kNoOutfit, std::string text = {}, bool player = false, float turn = -1,
+                       std::string turnText = {});
+    // How firm it is right now, toward which its strength drifts (trust, affinity, tier, the threat, a treaty, age).
+    float allianceTarget(const Alliance& al) const;
+    bool allianceBound(const Alliance& al) const;  // the threat it was made against is still there
     // The player tries to buy `target` out of its alliance with `ally` (gold already taken from him; refund = what
     // comes back). Proud and loyal men may take it as an insult.
     struct TurnResult {
@@ -504,6 +513,9 @@ private:
     void alliancePlayerThreat();                  // the player hit both
     void allianceWarAid();
     void allianceStandAid();                      // last stands, empty strongboxes, homeless friends
+    void allianceStrains();                       // incidents between allies' men; pacts whose threat is gone
+    void turnOnEachOther(const Alliance& al, AllianceEnd why, OutfitId culprit, bool quiet, float chance = -1, const std::string& text = {});
+    void allianceQuestStage(const std::string& quest, int stage);  // alliances.json questEvents
     void noteDefeat(OutfitId loser, OutfitId winner);  // a war lost or a camp taken (world_wars.cpp)
     void notePlayerHit(OutfitId o);               // the player killed one of theirs
     void alliesMournLeader(const Person& dead, const Outfit& o);  // the player killed their leader
@@ -607,6 +619,7 @@ private:
     // world_alliances.cpp
     std::vector<Alliance> alliances_;
     std::vector<AllianceBreak> allianceBreaks_;
+    std::vector<std::string> allianceQuestsDone_;  // "MQ302:300": quest events applied (saved)
     mutable std::vector<Affinity> affinityCache_;  // staticAffinity, by pair (not saved: the data decides it)
     mutable std::vector<bool> affinityKnown_;  // recent breaks and envoys turned away: no talks before `until`
     struct Defeat {

@@ -200,6 +200,8 @@ struct AllianceView {
     std::string since;                // date it was made
     int days = 0;                     // how long it has held
     float trust = 0;                  // 0..100
+    float strength = 0;               // 0..100: how firmly it holds now (incidents' strain already taken off)
+    bool uneasy = false;              // easily broken, and may turn them on each other
     bool againstPlayer = false;
 };
 

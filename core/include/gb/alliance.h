@@ -18,9 +18,11 @@ namespace gb {
 enum class AllianceTier : std::uint8_t { Pact, Alliance, Sworn };
 // Envoys: one leader courted the other. CommonEnemy: a war or a rising power pushed them together. SharedDefeat: both
 // lost to the same enemy. PlayerThreat: the player hit both. Champion: a titled victor's fame won it. Lore: it stood
-// when the world began.
-enum class AllianceOrigin : std::uint8_t { Envoys, CommonEnemy, SharedDefeat, PlayerThreat, Champion, Lore };
-enum class AllianceEnd : std::uint8_t { Drift, Refused, Betrayal, NewLeader, Turned, Feud, Fell, Faded };
+// when the world began. Necessity: a dire threat forced two who don't like each other together. Quest: a game quest
+// made it (Season Unending's armistice). Appended only: saved as numbers.
+enum class AllianceOrigin : std::uint8_t { Envoys, CommonEnemy, SharedDefeat, PlayerThreat, Champion, Lore, Necessity, Quest };
+// Spent: the threat that bound them is gone. FallingOut: an incident between their men broke a weak pact.
+enum class AllianceEnd : std::uint8_t { Drift, Refused, Betrayal, NewLeader, Turned, Feud, Fell, Faded, Spent, FallingOut };
 
 // ---- the table (data/alliances.json) -----------------------------------------------------------------------------------
 
@@ -54,6 +56,28 @@ struct StartPact {
     AllianceTier tier = AllianceTier::Pact;
     bool secret = false;
     std::string why;                    // "the White-Gold Concordat"
+};
+
+// A game quest's stage does something to alliances (alliances.json "questEvents"). The plugin polls these stages.
+struct AllianceQuestEvent {
+    enum class Effect : std::uint8_t { Pact, End, Strain, Firm };
+    std::string quest;                  // editor ID, checked against the masters
+    int stage = 0;
+    bool orLater = true;                // the stage or any later one (a quest the player is already past)
+    Effect effect = Effect::Pact;
+    std::string a, b;                   // outfit keys; End/Strain/Firm with b "" = every alliance of a (or against `against`)
+    std::string against;                // Pact: the common enemy; End: every alliance made against this one
+    AllianceTier tier = AllianceTier::Pact;
+    float strength = 25;                // Pact: how firm it starts; Strain/Firm: how much it loses or gains
+    bool force = true;                  // Pact: whatever the numbers and the vetoes (the quest says so)
+    bool holds = false;                 // Pact: held by the quest: incidents strain it but never end it; only a later event
+                                        // (or the player's gold) does
+    float turn = -1;                    // End: chance they turn on each other (-1 = by the usual rules)
+    bool whileLoreLeaders = false;      // End: `text` and `turn` only while both sides' lore leaders live (Tullius and
+                                        // Ulfric: the civil war isn't decided); otherwise `elseText` and no turning
+    std::string text;                   // the chronicle line
+    std::string elseText;
+    std::string turnText;               // End: the line when they do turn ("The civil war resumes...")
 };
 
 // The tuning. Everything here is optional in the json; these are the defaults.
@@ -90,6 +114,28 @@ struct AllianceRules {
     int betrayalCooldownDays = 730;
     int refusedCooldownDays = 60;       // envoys turned away
     int sworeDays = 90;                 // an alliance must hold this long before it can become sworn
+    // Strength (0..100): how firmly an alliance holds right now. It drifts toward
+    //   trust x strengthTrust + affinity x strengthAffinity + tierStrength + bindStrength (the threat that made it is
+    //   still there) + loreStrength (an old treaty) + up to ageStrength (years held) - uneasyStrength (some cause
+    //   divides them), less the strain of recent incidents.
+    float strengthTrust = 0.5f, strengthAffinity = 0.5f;
+    float tierStrength[3]{ 10, 25, 40 };
+    float bindStrength = 25, loreStrength = 20, ageStrength = 10, uneasyStrength = 15;
+    float strengthPull = 0.1f;          // a day, the share of the gap to that target it closes
+    float strainFade = 0.97f;           // a day, what is left of the strain of past incidents
+    // Incidents: men of the two come to blows. A day: incidentChance x (1 - strength/100)^2 x (1 + what divides them).
+    float incidentChance = 0.02f;
+    float incidentStrain[2]{ 10, 25 };
+    float fragileBelow = 25;            // under this, an incident may end it (FallingOut): chance 1 - strength/fragileBelow
+    float spentChance = 0.04f;          // a day, once the threat is gone: (spentChance + (1 - strength/100) x spentChance)
+    // Breaking can turn them on each other: turnOn[end] x (1 - strength/100) x (uneasy ? turnUneasy : turnEasy).
+    // Order: Drift, Refused, Betrayal, NewLeader, Turned, Feud, Fell, Faded, Spent, FallingOut.
+    float turnOn[10]{ 0.05f, 0.25f, 0.8f, 0.2f, 0.35f, 0, 0, 0, 0.45f, 0.7f };
+    float turnUneasy = 1.5f, turnEasy = 0.5f;
+    float turnWarChance = 0.2f;        // and, turned, go to war (never in a war the game's quests own)
+    // Necessity: a dire threat (a brood or horde, or a foe half again as strong) lets two who'd never court ally anyway.
+    float necessityRelief = 40;
+    float direRatio = 1.5f;
     std::map<OutfitKind, int> maxAllies{ { OutfitKind::Army, 3 }, { OutfitKind::Order, 3 }, { OutfitKind::Guild, 2 }, { OutfitKind::Covert, 2 },
                                          { OutfitKind::Family, 2 }, { OutfitKind::Clan, 2 },  { OutfitKind::Gang, 2 },   { OutfitKind::Cult, 2 } };
 };
@@ -101,6 +147,7 @@ struct AllianceData {
     std::vector<std::pair<std::string, std::string>> never;  // pairs that will never stand together, whatever the numbers
     std::vector<std::pair<std::string, std::string>> rivalPowers;  // Power keys: their followers never warm to each other
     std::vector<StartPact> pacts;
+    std::vector<AllianceQuestEvent> questEvents;
     AllianceRules rules;
     bool loaded = false;
 };
@@ -125,6 +172,12 @@ struct Alliance {
     bool secret = false;                // known only to the two (Black-Briar coin in the Ragged Flagon)
     bool revealed = false;              // a secret one that came out (allies seen fighting side by side)
     float trust = 50;                   // 0..100: help given raises it, refusals and drift wear it down; at 0 it ends
+    float strength = 50;                // 0..100: how firmly it holds now (trust, affinity, tier, the threat, age; World::allianceStrength)
+    float strain = 0;                   // incidents lately: taken off the strength, fading
+    bool uneasy = false;                // some cause divides them, or necessity made it: easily broken, and may turn ugly
+    float feudBelow = -45;              // a relation under this is blood: it ends (Feud). Set from where they started.
+    std::string quest;                  // "MQ302:300": the quest event that made it
+    bool held = false;                  // a quest holds it together: incidents strain it, never end it
     PersonId leaderOf = kNoPerson, leaderWith = kNoPerson;  // whose word it was: a new leader weighs it again
     int aidOf = 0, aidWith = 0;         // times each side came through
     WarId askedWar = 0;                 // the last war one side asked the other about

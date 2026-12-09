@@ -122,6 +122,10 @@ struct WorldAccess {
     static void upkeep(World& w) { w.allianceUpkeep(); }
     static void warAid(World& w) { w.allianceWarAid(); }
     static void standAid(World& w) { w.allianceStandAid(); }
+    static void strains(World& w) { w.allianceStrains(); }
+    static void sharedDefeats(World& w) { w.allianceSharedDefeats(); }
+    static void noteDefeat(World& w, OutfitId loser, OutfitId winner) { w.noteDefeat(loser, winner); }
+    static void day(World& w) { w.allianceUpkeep(); w.allianceStrains(); }
     static std::vector<Alliance>& alliances(World& w) { return w.alliances_; }
 };
 }  // namespace gb
@@ -1697,9 +1701,29 @@ int main(int argc, char** argv) {
             if (seed == 11) {
                 std::cout << std::format("alliances after six years (seed 11): {}\n", h.alliances().size());
                 for (const auto& al : h.alliances())
-                    std::cout << std::format("  {} + {}: {} ({}, {}{}), trust {:.0f}\n", h.outfit(al.of)->name, h.outfit(al.with)->name, toString(al.tier), toString(al.origin),
-                                             al.cause, al.secret ? ", secret" : "", al.trust);
+                    std::cout << std::format("  {} + {}: {} ({}, {}{}{}), trust {:.0f}, strength {:.0f}\n", h.outfit(al.of)->name, h.outfit(al.with)->name,
+                                             toString(al.tier), toString(al.origin), al.cause, al.secret ? ", secret" : "", al.uneasy ? ", uneasy" : "", al.trust,
+                                             al.strength);
             }
+            for (const auto& p : data.alliances.pacts) {  // canon at 4E 201: only a war or a fall ends them before the player
+                const Outfit* pa = h.outfitByKey(p.a);
+                const Outfit* pb = h.outfitByKey(p.b);
+                if (!pa || !pb || !pa->present() || !pb->present()) continue;
+                const bool fought = std::ranges::any_of(h.wars(), [&](const War& w) {
+                    return (w.attacker == pa->id && w.defender == pb->id) || (w.attacker == pb->id && w.defender == pa->id);
+                });
+                check(h.allied(pa->id, pb->id) || fought, std::format("seed {}: {} and {} still stand together when the player arrives", seed, p.a, p.b));
+            }
+            std::map<std::string, int> ends;
+            for (const auto& br : h.allianceBreaks()) ++ends[std::string(toString(br.why))];
+            int turnedLines = 0, made = 0;
+            for (const auto& e : h.chronicle()) {
+                turnedLines += e.kind == EventKind::AllianceBroken && contains(e.text, "enemies now");
+                made += e.kind == EventKind::Alliance;
+            }
+            std::cout << std::format("  seed {}: {} standing; alliance lines {}, turned enemies {}; recent ends:", seed, h.alliances().size(), made, turnedLines);
+            for (const auto& [k, n] : ends) std::cout << std::format(" {}={}", k, n);
+            std::cout << "\n";
         }
         check(formedTotal >= 9, std::format("alliances form over the years ({} standing across three worlds)", formedTotal));
         check(origins[AllianceOrigin::Envoys] + origins[AllianceOrigin::CommonEnemy] + origins[AllianceOrigin::SharedDefeat] > 0, "some came from envoys, wars or defeats");
@@ -1906,6 +1930,166 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 200 && dr.allied(a1, a2); ++k) WA::upkeep(dr);
             check(!dr.allied(a1, a2) && endedAs(dr, a1, a2, AllianceEnd::Drift),
                   std::format("an alliance with nothing behind it drifts apart (affinity {:.1f})", oddAffinity));
+        }
+
+        // Strength: how firmly an alliance holds. A natural alliance is firm; a pact of necessity is weak and uneasy.
+        {
+            World sw(21, ad, bare);
+            sw.genesis(start);
+            const OutfitId dg = id(sw, "dawnguard"), vg = id(sw, "vigilants"), sh = id(sw, "silverhand"), cg = id(sw, "college"), cp = id(sw, "companions");
+            World::AllianceTerms nat;
+            nat.tier = AllianceTier::Alliance;
+            nat.cause = "vampires";
+            World::AllianceTerms odd;
+            odd.force = true;
+            odd.origin = AllianceOrigin::Necessity;
+            odd.against = sh;
+            check(sw.formAlliance(dg, vg, nat) && sw.formAlliance(cg, cp, odd), "a natural alliance and a pact of necessity");
+            for (int k = 0; k < 30; ++k) WA::upkeep(sw);
+            const Alliance* firm = sw.allianceBetween(dg, vg);
+            const Alliance* weak = sw.allianceBetween(cg, cp);
+            check(firm && weak, "both still stand after a month");
+            if (firm && weak) {
+                std::cout << std::format("  strength: Dawnguard + Vigilants {:.0f}{}, College + Companions {:.0f}{}\n", firm->strength, firm->uneasy ? " (uneasy)" : "",
+                                         weak->strength, weak->uneasy ? " (uneasy)" : "");
+                check(firm->strength >= 60 && !firm->uneasy, "the Dawnguard and the Vigilants hold firmly");
+                check(weak->strength < 35 && weak->uneasy, "a pact of necessity is weak and uneasy");
+                const auto views = sw.alliances();
+                check(std::ranges::any_of(views, [&](const Alliance& al) { return al.involves(cg) && al.uneasy; }), "the view knows which pacts are uneasy");
+            }
+        }
+        // Incidents break the weak and leave the firm standing; a broken uneasy pact may turn them on each other.
+        {
+            WorldData inc = ad;
+            inc.alliances.rules.incidentChance = 1;
+            int fellOut = 0, turned = 0, firmHeld = 0;
+            for (int trial = 0; trial < 6; ++trial) {
+                World iw(30 + trial, inc, bare);
+                iw.genesis(start);
+                const OutfitId dg = id(iw, "dawnguard"), vg = id(iw, "vigilants"), cg = id(iw, "college"), cp = id(iw, "companions");
+                World::AllianceTerms nat;
+                nat.tier = AllianceTier::Sworn;
+                World::AllianceTerms odd;
+                odd.force = true;
+                odd.origin = AllianceOrigin::Necessity;
+                odd.strength = 15;
+                iw.formAlliance(dg, vg, nat);
+                iw.formAlliance(cg, cp, odd);
+                if (Alliance* f = iw.allianceBetween(dg, vg)) f->strength = 95;
+                for (int k = 0; k < 40; ++k) {
+                    if (Alliance* f = iw.allianceBetween(dg, vg)) f->trust = 100;
+                    WA::strains(iw);
+                }
+                if (!iw.allied(cg, cp) && endedAs(iw, cg, cp, AllianceEnd::FallingOut)) ++fellOut;
+                if (iw.relationValue(cg, cp) <= -55) ++turned;
+                if (iw.allied(dg, vg)) ++firmHeld;
+            }
+            std::cout << std::format("  incidents every day for 40 days, 6 worlds: weak pacts fell out {}, turned enemies {}, firm alliances held {}\n", fellOut, turned,
+                                     firmHeld);
+            check(fellOut == 6, "a weak pact does not survive a run of incidents");
+            check(turned >= 2, "and some turn on each other when it breaks");
+            check(firmHeld >= 5, "a firm alliance shrugs incidents off");
+        }
+        // Spent: a pact against an enemy that is no longer an enemy dissolves.
+        {
+            WorldData sp = ad;
+            sp.alliances.rules.spentChance = 1;
+            sp.alliances.rules.incidentChance = 0;
+            World pw(40, sp, bare);
+            pw.genesis(start);
+            const OutfitId dg = id(pw, "dawnguard"), vg = id(pw, "vigilants"), vk = id(pw, "volkihar");
+            World::AllianceTerms t;
+            t.origin = AllianceOrigin::CommonEnemy;
+            t.against = vk;
+            t.force = true;
+            check(pw.formAlliance(dg, vg, t) != nullptr && pw.allianceBound(*pw.allianceBetween(dg, vg)), "a pact against the Volkihar, who threaten both");
+            WA::strains(pw);
+            check(pw.allied(dg, vg), "while the Volkihar threaten both, it holds");
+            pw.relation(dg, vk).value = 10;
+            pw.relation(vg, vk).value = 10;
+            for (int k = 0; k < 5 && pw.allied(dg, vg); ++k) WA::strains(pw);
+            check(!pw.allied(dg, vg) && endedAs(pw, dg, vg, AllianceEnd::Spent), "with the Volkihar no threat, the pact is spent");
+        }
+        // Necessity: dragons burning two holds that would never court each other drive them into an uneasy pact.
+        {
+            World nw(41, ad, bare);
+            nw.genesis(start);
+            const OutfitId dr = id(nw, "dragons");
+            OutfitId h1 = kNoOutfit, h2 = kNoOutfit;
+            const AllianceRules& NR = ad.alliances.rules;
+            for (const auto& x : nw.outfits())
+                for (const auto& y : nw.outfits()) {
+                    if (h1 != kNoOutfit || x.id >= y.id || !x.key.starts_with("hold_") || !y.key.starts_with("hold_")) continue;
+                    if (!nw.allianceBlock(x.id, y.id).empty() && nw.allianceBlock(x.id, y.id, NR.necessityRelief).empty() &&
+                        nw.affinity(x.id, y.id).total < NR.threshold) {
+                        h1 = x.id;
+                        h2 = y.id;
+                    }
+                }
+            check(h1 != kNoOutfit, "two holds that wouldn't court each other, but might in need");
+            if (h1 != kNoOutfit) {
+                WA::noteDefeat(nw, h1, dr);
+                WA::noteDefeat(nw, h2, dr);
+                for (int k = 0; k < 300 && !nw.allied(h1, h2); ++k) WA::sharedDefeats(nw);
+                const Alliance* nal = nw.allianceBetween(h1, h2);
+                check(nal && nal->origin == AllianceOrigin::Necessity && nal->uneasy && nal->against == dr,
+                      std::format("{} and {}: an uneasy pact against the dragons", nw.outfit(h1)->name, nw.outfit(h2)->name));
+            }
+        }
+        // Season Unending: an armistice the quest holds together, until Alduin falls. Then the civil war resumes.
+        {
+            WorldData su = ad;
+            su.alliances.rules.incidentChance = 1;  // tempers flare every day; the truce holds anyway
+            World qw(42, su, bare);
+            qw.genesis(start);
+            const OutfitId lg = id(qw, "legion"), sc = id(qw, "stormcloaks"), dr = id(qw, "dragons");
+            check(!qw.allied(lg, sc) && !qw.allianceBlock(lg, sc, 100).empty(), "the Legion and the Stormcloaks never ally on their own");
+            qw.questStage("MQ302", 290);
+            check(!qw.allied(lg, sc), "not before the truce is agreed");
+            qw.questStage("MQ302", 300);
+            const Alliance* arm = qw.allianceBetween(lg, sc);
+            check(arm && arm->origin == AllianceOrigin::Quest && arm->held && arm->uneasy && arm->against == dr, "Season Unending: an armistice against Alduin");
+            check(std::ranges::any_of(qw.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && e.player && contains(e.text, "High Hrothgar"); }),
+                  "the chronicle tells of the truce");
+            for (int k = 0; k < 60; ++k) WA::day(qw);
+            arm = qw.allianceBetween(lg, sc);
+            check(arm != nullptr, "two months of incidents: the armistice holds");
+            if (arm) std::cout << std::format("  the armistice after 60 days of incidents: strength {:.0f}, strain {:.0f}\n", arm->strength, arm->strain);
+            const std::string saved = qw.toJson();
+            qw.questStage("MQ302", 300);
+            check(std::ranges::count_if(qw.alliances(), [&](const Alliance& al) { return al.involves(lg) && al.involves(sc); }) == 1, "a quest stage acts once");
+            qw.questStage("MQ305", 200);
+            check(!qw.allied(lg, sc) && qw.relationValue(lg, sc) <= -55, "Alduin dead: the armistice is over and they are enemies again");
+            check(std::ranges::any_of(qw.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::AllianceBroken && contains(e.text, "civil war resumes"); }),
+                  "the civil war resumes");
+            // The same, but the civil war was already decided (Ulfric fell): the armistice simply lapses.
+            auto decided = World::fromJson(saved, su);
+            check(decided != nullptr, "the world with the armistice reloads");
+            if (decided) {
+                check(decided->allied(lg, sc), "the armistice survives the save");
+                if (Person* ulfric = decided->person(decided->outfit(sc)->leader)) decided->recordDeath(ulfric->id, true, "Eastmarch");
+                decided->questStage("MQ302", 300);
+                check(decided->allied(lg, sc), "and remembers it was made (no second truce)");
+                decided->questStage("MQ305", 200);
+                check(!decided->allied(lg, sc) && std::ranges::none_of(decided->chronicle(), [&](const ChronicleEntry& e) { return contains(e.text, "civil war resumes"); }),
+                      "Ulfric dead: the armistice lapses, and nothing resumes");
+                check(std::ranges::any_of(decided->chronicle(), [&](const ChronicleEntry& e) { return contains(e.text, "decided long ago"); }),
+                      "the chronicle says the war it paused was decided long ago");
+            }
+        }
+        // The player's gold: a weak pact comes cheap.
+        {
+            World gw(43, ad, bare);
+            gw.genesis(start);
+            const OutfitId cg = id(gw, "college"), cp = id(gw, "companions");
+            World::AllianceTerms odd;
+            odd.force = true;
+            odd.origin = AllianceOrigin::Necessity;
+            odd.strength = 10;
+            gw.formAlliance(cg, cp, odd);
+            gw.outfit(cg)->regard = 0;
+            const auto cheap = gw.turnAlly(cg, cp, 1500);
+            check(cheap.broke, std::format("1500 septims buys out a weak pact: {}", cheap.text));
         }
 
         // Saves round-trip alliances by outfit key; a save from before alliances gets the lore's pacts.
@@ -2393,7 +2577,11 @@ int main(int argc, char** argv) {
                 c2.lastSeenHold = "Winterhold";
                 f.owe(Party::person(d1.id), Party::person(c1.id), FavourKind::Rescue, 150, "test");
                 f.owe(Party::person(d2.id), Party::person(c2.id), FavourKind::Rescue, 150, "test");
-                f.advanceTo(f.now() + std::int64_t{ 60 } * 24);
+                for (int day = 0; day < 60; ++day) {  // keep each pair where the check says they are (people wander off-screen)
+                    d1.lastSeenHold = c1.lastSeenHold = d2.lastSeenHold = "Whiterun";
+                    c2.lastSeenHold = "Winterhold";
+                    f.advanceTo(f.now() + 24);
+                }
                 int near = 0, apart = -1;
                 for (const auto& e : f.ledger()) {
                     if (e.debtor == Party::person(d1.id)) near = e.repaid;

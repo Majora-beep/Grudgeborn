@@ -380,6 +380,8 @@ struct Teller {
             if (e.b == kNoOutfit) return std::nullopt;
             if (e.text.find("sold out") != std::string::npos || e.text.find("betrayed") != std::string::npos)
                 return std::format("{} sold out their own friends {}; never trust a smiling ally", A, B);
+            if (e.text.find("civil war resumes") != std::string::npos) return "the truce is dead with the dragon; it's Legion against Stormcloak again";
+            if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {} were allies a season ago, and now they'd kill each other on sight", A, B);
             if (rng.chance(0.5f)) return std::format("{} and {} have fallen out, and it was ugly", A, B);
             return std::format("whatever was between {} and {} is finished", A, B);
         default: return std::nullopt;
@@ -600,8 +602,13 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::Grudge: return "An old grudge turns black";
     case EventKind::Forgiven: return "A grudge laid to rest";
     case EventKind::Funeral: return "A stranger among the mourners";
-    case EventKind::Alliance: return std::format("{} and {} join hands", cap(A), B);
-    case EventKind::AllianceBroken: return e.text.find("sold out") != std::string::npos ? std::format("Betrayal! {} sell out {}", cap(A), B) : std::format("{} and {} part ways", cap(A), B);
+    case EventKind::Alliance:
+        if (e.text.find("High Hrothgar") != std::string::npos) return "TRUCE AT HIGH HROTHGAR";
+        return std::format("{} and {} join hands", cap(A), B);
+    case EventKind::AllianceBroken:
+        if (e.text.find("civil war resumes") != std::string::npos) return "THE TRUCE IS OVER: WAR RETURNS TO SKYRIM";
+        if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {}: from allies to enemies", cap(A), B);
+        return e.text.find("sold out") != std::string::npos ? std::format("Betrayal! {} sell out {}", cap(A), B) : std::format("{} and {} part ways", cap(A), B);
     default: return "News from the holds";
     }
 }

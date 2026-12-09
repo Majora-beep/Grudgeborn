@@ -49,6 +49,7 @@ void World::questStage(const std::string& quest, int stage, std::string_view onl
         }
     }
     powersQuestStage(quest, stage);
+    if (onlyOutfit.empty()) allianceQuestStage(quest, stage);  // world_alliances.cpp: armistices and the like
 }
 
 // Sided with them: they go home with what they came for, owe the player nothing, and come back in time.

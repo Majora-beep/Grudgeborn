@@ -583,6 +583,8 @@ public:
             v.since = formatDate(a.since);
             v.days = static_cast<int>((world_->now() - a.since) / kHoursPerDay);
             v.trust = a.trust;
+            v.strength = std::clamp(a.strength - a.strain, 0.0f, 100.0f);
+            v.uneasy = a.uneasy;
             v.againstPlayer = a.againstPlayer;
             out.push_back(std::move(v));
         }
