@@ -532,6 +532,7 @@ public:
         auto r = tellRumour(*world_, hold);
         if (!r) return std::nullopt;
         api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
+        learnFromRumour(*world_, *r, hold);  // the player heard it: the officers in it become known to him
         return r->text;
     }
 
@@ -553,6 +554,7 @@ public:
     void broadsheetBought(const std::string& paper, int number) override {
         if (!world_ || world_->news().owns(paper, number)) return;
         world_->news().bought.push_back(std::format("{}:{}", paper, number));
+        if (const Issue* is = findIssue(*world_, paper, number)) learnFromIssue(*world_, *is);
         if (world_->news().bought.size() > 64) world_->news().bought.erase(world_->news().bought.begin());
     }
 

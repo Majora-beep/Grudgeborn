@@ -862,6 +862,33 @@ leveled spawns.
 - Everything that touches the sim runs on the main thread. Sinks only queue.
 - Tuning goes in `rules.h`. New systems get their own file and a `sim_test` check.
 
+## Leads: knowing people the player never met (`core/src/world_leads.cpp`, 2026-12-09)
+
+`World::known(p)`: **No**, **Named** (1 clue: the menu shows his name over a black figure) or **BySight** (met, a famous
+lore leader, or 2 clues). `Person::clues` and `Person::leads` (how he came to be known, at most 4, shown on his page
+under "How you know of him") are saved. Numbers in `rules.h` (kTalk*, kClues*).
+
+- **A spared man may give up who he answers to** (`World::betrayal`, from every mercy outcome): a sworn man names a
+  lieutenant (or higher), a lieutenant a captain, a captain the leader; never his own kin or friend, and one the player
+  doesn't know by sight yet. Whether he talks (`talkChance`, at most 90%):
+  - temper first: Coward 50%, Drifter 45%, Greedy 35%, Cold 25%, Hothead 15%, Proud 5%, Loyal 3%;
+  - how the mercy landed: softened or forgiven x1.3, a life debt x1.6, broken (leaving the life) x1.8, rested x0.8, a
+    resented debt x0.3; humiliated, enraged, devoted or scheming: never;
+  - fear of his own: a Cold or Hothead leader x0.7, and x0.4 for a coward, who fears retaliation more than he fears
+    the player; cults and covert outfits x0.6; an outfit in its last stand x1.5 (no one left to punish him);
+  - loyalty: x0.75 for each brother, cousin or friend he has in the outfit; a traitor x2, a braggart x1.3.
+  He describes him (2 clues: known by sight), unless he is a coward under a hard leader, who whispers only a name (1).
+  A coward who keeps quiet under a hard leader says why ("he fears them more than you"). Told in the mercy line.
+  Measured (sim_test): a spared coward in a test outfit talks in a share of trials, never all.
+- **Papers** (`papersFound`): clearing a camp turns up orders naming the officers who kept it (its treasury's
+  `knowers`, at most two; else one officer of the outfit); the first coin taken from a strongbox, its ledger naming the
+  leader and its keepers. 1 clue each; a chronicle line ("Among the papers at...").
+- **Rumours and broadsheets** (`heardOf`, via `news::learnFromRumour` / `learnFromIssue`): the officers in a rumour
+  the player hears, or in an issue he buys (front page, the fronts, the taverns, Wanted), get 1 clue each; one
+  chronicle line per rumour or issue. `tellRumour` and `makeIssue` stay pure (asking for news never changes the world):
+  the clues are given by `NativeSimulation::rumour` and `broadsheetBought`, when the player actually hears or buys it.
+  Articles now keep their entry's people (saved as "pp").
+
 ## The UI
 
 The layout the user agreed to: nothing on the HUD that doesn't need to be there, and everything else in one menu.
@@ -938,10 +965,10 @@ keyboard switches view; the tree and the Nemeses list stay as they were:
 - *Nemeses*: everyone who hates you or your companions, four at a time, the sworn nemeses and the most dangerous
   first, the dead last ("Defeated" in red, the figure darkened); a diamond per page, Previous / Next on LT/RT or Z/C (the
   arrows also turn the page at the edges).
-- *Undiscovered*: someone the player never met stands blacked out under "Undiscovered" - except the famous, whom
-  everyone knows by sight: outfits.json `loreLeaderFamous` on the civil war's leaders, the jarls, Elenwen, Madanach,
-  Maven Black-Briar, Kodlak Whitemane and Alduin (`known` in the menu's data, and `known` to the figure and portrait
-  sources).
+- *Undiscovered, heard of, known*: someone the player knows nothing of stands blacked out under "Undiscovered" (and his
+  page doesn't open); a man he knows by name only stands black under his name ("Heard of"); known by sight, he stands
+  as himself. The famous are known by sight from the start: outfits.json `loreLeaderFamous` on the civil war's
+  leaders, the jarls, Elenwen, Madanach, Maven Black-Briar, Kodlak Whitemane and Alduin. See "Leads" below for the rest.
 - A stands on a person's page, which then carries his figure large on the right (drag to turn, wheel to zoom).
 Grudgeborn draws no figures of its own (the user):
 - *Where figures come from*: `ui::SetFigureSource` (state.h; the wiring for mod-197470-compat is written there, a few

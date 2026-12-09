@@ -601,4 +601,26 @@ inline bool runsCaravans(OutfitKind k) { return k != OutfitKind::Brood && k != O
 // Who raids outlaw camps: the armies and orders on that ground.
 inline bool raidsOutlaws(OutfitKind k) { return k == OutfitKind::Army || k == OutfitKind::Order; }
 
+// ---- a spared man giving up the man above him (world_leads.cpp) ----
+// By temper (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter): the chance he talks, before anything else.
+inline constexpr std::array<float, 7> kTalkBase{ 0.15f, 0.05f, 0.25f, 0.5f, 0.35f, 0.03f, 0.45f };
+inline constexpr float kTalkSoftened = 1.3f;     // Softened, Forgiven
+inline constexpr float kTalkLifeDebt = 1.6f;
+inline constexpr float kTalkBroken = 1.8f;       // leaving the life: what's left to lose
+inline constexpr float kTalkRested = 0.8f;
+inline constexpr float kTalkResented = 0.3f;     // honour-bound but bitter
+inline constexpr float kTalkHardLeader = 0.7f;   // the leader is Cold or a Hothead: what happens to men who talk
+inline constexpr float kTalkHardLeaderCoward = 0.4f;  // a coward fears that more than he fears you
+inline constexpr float kTalkSecretive = 0.6f;    // cults and covert outfits (the Dark Brotherhood, the Thalmor)
+inline constexpr float kTalkLastStand = 1.5f;    // the outfit is finished: no one left to punish him
+inline constexpr float kTalkPerTie = 0.75f;      // each brother, cousin or friend he has in the outfit
+inline constexpr float kTalkTraitor = 2.0f;
+inline constexpr float kTalkBraggart = 1.3f;
+inline constexpr float kTalkMax = 0.9f;
+inline constexpr int kCluesSpared = 2;           // a spared man describes him: known by sight
+inline constexpr int kCluesSparedScared = 1;     // a frightened coward whispers only a name
+inline constexpr int kCluesPapers = 1;
+inline constexpr int kCluesRumour = 1;
+inline constexpr int kCluesBySight = 2;
+
 }  // namespace gb::rules

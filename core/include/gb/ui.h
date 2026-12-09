@@ -62,6 +62,7 @@ struct NemesisRow {
     bool nemesis = false, alive = true;
     bool met = false;                 // the player has met him (a companion's enemy may be only a name to him)
     bool known = false;               // met, or known by sight (a famous lore leader): his figure is never blacked out
+    bool named = false;               // the player knows his name (clues: World::known Named or better)
     int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
     std::string against;              // "" = the player; else the companion he hates ("Lydia")
 };
@@ -78,7 +79,9 @@ struct PersonPage {
     int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
     float grudge = 0;                 // 0..1 of the way to his worst
     bool nemesis = false, alive = true, met = false;
-    bool known = false;               // met, or known by sight (a famous lore leader)
+    bool known = false;               // met, or known by sight (a famous lore leader, clues)
+    bool named = false;
+    std::vector<std::string> leads;   // how the player came to know of him without meeting him
     std::string why;                  // "you robbed him" ("" = nothing)
 };
 
@@ -93,7 +96,8 @@ struct ChainLink {
     std::string line;                 // one line about him and the player: "remembers you robbed him" ("" = none)
     int threat = 1;                   // 1..5 stars: rank, his might from fights with the player, scars, nemesis
     bool nemesis = false, met = false, vacant = false, owes = false;
-    bool known = false;  // met, or known by sight (Ulfric, the jarls): never "Undiscovered"
+    bool known = false;  // known by sight (met, Ulfric and the jarls, or clues enough): his figure, never blacked out
+    bool named = false;  // his name at least (a spared man, papers, a rumour): never "Undiscovered"
 };
 
 // Someone of the outfit who is dead.

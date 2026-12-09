@@ -72,6 +72,7 @@ struct Article {
     std::string hold;
     bool aboutPlayer = false;
     bool namesPlayer = false;
+    std::vector<PersonId> people;     // who the story is about (the chronicle entry's people)
 };
 
 struct WantedNotice {
@@ -112,6 +113,11 @@ Issue makeIssue(const World& w, const Paper& paper, int number);
 const Issue& currentIssue(World& w, const std::string& hold);
 const Issue* findIssue(const World& w, const std::string& paper, int number);
 BookText renderIssue(const Issue& issue, const World& w);
+
+// The player heard a rumour / bought an issue: the officers named in it become known to him (World::heardOf). Kept
+// apart from tellRumour and makeIssue, which never change the world.
+void learnFromRumour(World& w, const Rumour& r, const std::string& hold);
+void learnFromIssue(World& w, const Issue& issue);
 
 // ---- funerals the player can attend ---------------------------------------------------------
 

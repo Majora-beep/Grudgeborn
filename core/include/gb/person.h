@@ -45,6 +45,9 @@ struct Person {
 
     // toward the player
     bool metPlayer = false;             // knows the player's face and name
+    // what the player knows of him without meeting him (world_leads.cpp): 1 clue = his name, 2 = known by sight
+    std::uint8_t clues = 0;
+    std::vector<std::string> leads;     // how the player came to know of him, oldest first (at most 4)
     float grudge = 0;                   // the quiet score
     Hate hate = Hate::None;
     bool nemesis = false;

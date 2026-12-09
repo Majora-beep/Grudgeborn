@@ -2879,6 +2879,128 @@ int main(int argc, char** argv) {
         check(book.find("Who Hates You") != std::string::npos && book.find("Chronicle") != std::string::npos, "the menu as a book");
     }
 
+    // ---- 11. knowing people the player never met: a spared man talks, papers, rumours ---------------------------
+    {
+        std::cout << "\n-- leads --\n";
+        World w(4242, data);
+        w.genesis(start);
+        w.advanceTo(start + 9 * 24);
+        // An outfit with a leader, officers and sworn men, none of whom the player has met.
+        const Outfit* gang = nullptr;
+        for (const auto& o : w.outfits()) {
+            if (o.kind == OutfitKind::Power || !o.alive || o.loreLeaderFamous) continue;
+            int officers = 0, sworn = 0;
+            for (PersonId id : w.roster(o.id)) {
+                const Person* q = w.person(id);
+                (q->tier == Tier::Captain || q->tier == Tier::Lieutenant ? officers : sworn) += q->tier != Tier::Leader;
+            }
+            if (o.leader != kNoPerson && officers >= 2 && sworn >= 3) { gang = &o; break; }
+        }
+        check(gang != nullptr, "an outfit with officers and sworn men to test leads on");
+        if (gang) {
+            Person* soldier = nullptr;
+            Person* officerP = nullptr;
+            for (PersonId id : w.roster(gang->id)) {
+                Person* q = w.person(id);
+                q->metPlayer = false;
+                q->clues = 0;
+                q->leads.clear();
+                if (!soldier && (q->tier == Tier::Soldier || q->tier == Tier::None)) soldier = q;
+                if (!officerP && (q->tier == Tier::Captain || q->tier == Tier::Lieutenant)) officerP = q;
+            }
+            check(soldier && officerP && w.known(*officerP) == Known::No, "a stranger is unknown");
+            check(w.learnOf(officerP->id, 1, "a rumour in the Pale") && w.known(*officerP) == Known::Named, "one clue gives his name");
+            check(!w.learnOf(officerP->id, 0, "nothing") && officerP->leads.size() == 1, "no clue, no change");
+            check(w.learnOf(officerP->id, 1, "orders found at a camp") && w.known(*officerP) == Known::BySight && officerP->leads.size() == 2,
+                  "two clues and the player would know him on sight");
+            check(!w.learnOf(officerP->id, 1, "more"), "nothing more to learn of a man known by sight");
+
+            // Who talks: by temper, how the mercy landed, fear of his own, his ties in the outfit.
+            Person probe = *soldier;
+            probe.bonds.clear();
+            probe.quirks = 0;
+            auto chance = [&](Temper t, MercyOutcome out) { probe.temper = t; return w.talkChance(probe, out); };
+            check(chance(Temper::Coward, MercyOutcome::Softened) > chance(Temper::Proud, MercyOutcome::Softened) &&
+                      chance(Temper::Drifter, MercyOutcome::Softened) > chance(Temper::Loyal, MercyOutcome::Softened),
+                  "cowards and drifters talk more than the proud and the loyal");
+            check(chance(Temper::Coward, MercyOutcome::Enraged) == 0 && chance(Temper::Coward, MercyOutcome::Humiliated) == 0,
+                  "an enraged or humiliated man tells you nothing");
+            check(chance(Temper::Coward, MercyOutcome::LifeDebt) > chance(Temper::Coward, MercyOutcome::Rested), "a life debt loosens his tongue");
+            check(chance(Temper::Coward, MercyOutcome::LifeDebt) < 1.0f, "even a grateful coward doesn't always talk");
+            Person* leader = w.person(gang->leader);
+            const Temper was = leader->temper;
+            leader->temper = Temper::Drifter;
+            const float easy = chance(Temper::Coward, MercyOutcome::Softened);
+            leader->temper = Temper::Cold;
+            const float hard = chance(Temper::Coward, MercyOutcome::Softened);
+            const float hardDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
+            leader->temper = Temper::Drifter;
+            const float easyDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
+            leader->temper = was;
+            check(hard < easy, std::format("a coward fears a hard leader's retaliation ({:.2f} under a cold leader, {:.2f} otherwise)", hard, easy));
+            check(hard / easy < hardDrifter / easyDrifter, "a coward fears retaliation more than a drifter does");
+            probe.temper = Temper::Drifter;
+            const float loose = w.talkChance(probe, MercyOutcome::Softened);
+            probe.bonds.push_back({ BondKind::Sibling, officerP->id });
+            check(w.talkChance(probe, MercyOutcome::Softened) < loose, "a man with a brother in the outfit keeps quiet more");
+            probe.bonds.clear();
+            probe.quirks = QTraitor;
+            check(w.talkChance(probe, MercyOutcome::Softened) > loose, "a traitor talks more");
+
+            // A spared man gives up someone above him, never below, and not always.
+            int talked = 0, trials = 0;
+            for (int i = 0; i < 400; ++i) {
+                for (PersonId id : w.roster(gang->id)) {
+                    Person* q = w.person(id);
+                    if (q->id != soldier->id) { q->clues = 0; q->leads.clear(); }
+                }
+                soldier->temper = Temper::Coward;
+                ++trials;
+                const std::string line = w.betrayal(*soldier, MercyOutcome::Softened);
+                bool any = false;
+                for (PersonId id : w.roster(gang->id)) {
+                    const Person* q = w.person(id);
+                    if (q->clues == 0) continue;
+                    any = true;
+                    check(q->tier == Tier::Leader || q->tier == Tier::Captain || q->tier == Tier::Lieutenant, "he gives up an officer, not a sworn brother");
+                }
+                if (any) {
+                    ++talked;
+                    check(!line.empty(), "his betrayal is told in the mercy line");
+                }
+            }
+            std::cout << std::format("  a spared coward talked {} of {} times\n", talked, trials);
+            check(talked > 0 && talked < trials, "a spared coward sometimes gives up who he answers to, but not always");
+
+            // Papers in a cleared camp name an officer; a rumour names officers but not sworn men.
+            int camp = -1;
+            for (std::size_t i = 0; i < w.camps().size(); ++i)
+                if (w.camps()[i].holder == gang->id) camp = static_cast<int>(i);
+            for (PersonId id : w.roster(gang->id)) { w.person(id)->clues = 0; w.person(id)->leads.clear(); }
+            if (camp >= 0) {
+                w.campCleared(camp, true);
+                int named = 0;
+                for (PersonId id : w.roster(gang->id)) named += w.person(id)->clues > 0;
+                check(named > 0, "clearing a camp turns up orders that name who ran it");
+            }
+            for (PersonId id : w.roster(gang->id)) { w.person(id)->clues = 0; w.person(id)->leads.clear(); }
+            w.heardOf({ officerP->id, soldier->id }, "a rumour in the Pale", "From a rumour in the Pale");
+            check(w.known(*officerP) == Known::Named && w.known(*soldier) == Known::No, "a rumour names the officer in it, not the sworn man");
+            check(!w.chronicle().empty() && w.chronicle().back().player && w.chronicle().back().text.find(officerP->displayName()) != std::string::npos,
+                  "the player is told whom he heard of");
+
+            // The save keeps what he knows.
+            auto w2 = World::fromJson(w.toJson(), data);
+            const Person* again = w2 ? w2->person(officerP->id) : nullptr;
+            check(again && again->clues == officerP->clues && again->leads == officerP->leads, "what the player knows survives a save");
+        }
+        // The famous are known by sight from the start.
+        for (const auto& o : w.outfits())
+            if (o.loreLeaderFamous)
+                if (const Person* l = w.person(o.leader); l && l->first == o.loreLeader)
+                    check(w.known(*l) == Known::BySight, std::format("{} is known by sight without ever meeting him", l->first));
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

@@ -198,6 +198,7 @@
   .slot .sn { font-family:var(--head); font-weight:700; font-size:1.8vh; letter-spacing:.04em; text-shadow:0 0 .8vh #000; }
   .slot .ss { font-family:var(--serif); font-size:1.35vh; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
   .slot.undisc .sn { color:var(--dim); font-weight:600; }
+  .slot.heard .ss { color:var(--tan); }
   .slot.defeated .sn, .slot.defeated .ss { color:var(--red); }
   .slot .fig { position:absolute; left:0; right:0; bottom:0; top:9.5vh; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
   .slot .fig img { display:block; max-width:none; }
@@ -348,15 +349,19 @@ function hierarchy() {
 const RANKS = ["Leader", "Captain", "Lieutenant", ""];
 function stageSlot(c, i) {
   if (!c) return `<div class="slot empty" data-slot="card${i}"></div>`;
-  const undisc = !c.known && !c.defeated;
-  const sub = c.defeated ? "Defeated" : undisc ? c.rank || "Sworn" : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
-  return `<div class="slot ${undisc ? "undisc" : ""} ${c.defeated ? "defeated" : ""}" data-nav data-slot="card${i}" ${c.person ? `data-p="${c.person}"` : ""} data-known="${c.known ? 1 : 0}">
+  // Undiscovered: nothing known. Heard of: the name, the figure still black. Known: both.
+  const undisc = !c.known && !c.named && !c.defeated, heard = !c.known && c.named && !c.defeated;
+  const sub = c.defeated ? "Defeated" : undisc ? c.rank || "Sworn" : heard ? "Heard of" : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
+  return `<div class="slot ${undisc ? "undisc" : ""} ${heard ? "heard" : ""} ${c.defeated ? "defeated" : ""}" data-nav data-slot="card${i}" ${c.person ? `data-p="${c.person}"` : ""} data-known="${c.known ? 1 : 0}" data-named="${c.named || c.known ? 1 : 0}">
     <div class="slab">${c.defeated ? `<div class="badge" style="border-color:var(--redb)"><span style="color:var(--red)">&#10005;</span></div>` : `<div class="badge"><span>${c.threat || 1}</span></div>`}
       <div class="sn">${undisc ? "Undiscovered" : esc(c.fullName || c.name)}</div><div class="ss">${esc(sub)}</div></div>
     <div class="fig"></div></div>`;
 }
 function wireStage() {
-  $("body").querySelectorAll(".slot[data-p]").forEach((e) => { e.onclick = () => openPerson(+e.dataset.p); e.onmouseenter = () => focusEl(e, true); });
+  $("body").querySelectorAll(".slot[data-p]").forEach((e) => {
+    e.onclick = () => { if (!e.classList.contains("undisc")) openPerson(+e.dataset.p); };  // nothing to read about a man you know nothing of
+    e.onmouseenter = () => focusEl(e, true);
+  });
 }
 function lineup(f) {
   const top = RANKS.flatMap((r) => (f.chain || []).filter((c) => c.rank === r && !c.vacant)).slice(0, 4);
@@ -372,7 +377,7 @@ function nemesisLineup(rows) {
   rows.slice().sort((a, b) => (b.alive - a.alive) || (b.nemesis - a.nemesis) || ((b.threat || 1) - (a.threat || 1)) || (b.grudge - a.grudge)).forEach((n) => {
     if (seen.has(n.person)) return;  // a man who hates you and a companion stands once
     seen.add(n.person);
-    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met,
+    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met, named: n.named || n.met,
       epithet: n.hate || "Grudge", defeated: !n.alive });
   });
   const pages = [];
@@ -466,7 +471,7 @@ window.gbFigureState = (s) => {
   }
 };
 function markUndiscovered(el) {
-  if (el.classList.contains("defeated")) return;
+  if (el.classList.contains("defeated") || el.dataset.named === "1") return;  // a name he knows stays over the black figure
   el.classList.add("undisc");
   el.querySelector(".sn").textContent = "Undiscovered";
 }
@@ -489,7 +494,7 @@ window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
 function card(c, isLead, f) {
   if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
   const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
-  const said = c.line ? "Remembers " + c.line + "." : !c.met ? "Has never met you." : "";
+  const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know him on sight." : c.named ? "Never met you; you know his name." : "Has never met you.") : "";
   const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", said].filter(Boolean).join(" ");
   return `<div class="${cls}" data-nav ${c.person ? `data-p="${c.person}"` : ""} data-blurb="${esc(blurb)}"><div class="cn">${esc(c.fullName || c.name)}</div>
     <div class="ce">${esc(c.epithet)}</div><div class="cs">${esc(c.nemesis ? "Nemesis" : c.state)}</div>${stars(c.threat || 1)}</div>`;
@@ -660,6 +665,7 @@ function personScreen(p) {
       <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
         <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
         <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div></div>
+      ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
       ${story ? `<h3>His story</h3>${story}` : ""}
     </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
       <div class="hint">Drag to turn - wheel to zoom</div></div></div></div>` : ""}`;

@@ -236,6 +236,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
 
     auto finish = [&](MercyOutcome out, std::string text, std::string story) {
         text += marks;
+        text += betrayal(*p, out);  // he may give up who he answers to (world_leads.cpp)
         if (!story.empty()) p->story.push_back({ year, std::move(story) });
         log(out == MercyOutcome::Softened || out == MercyOutcome::LifeDebt || out == MercyOutcome::Forgiven ? EventKind::Forgiven
             : out == MercyOutcome::Broken                                                                 ? EventKind::QuitLife

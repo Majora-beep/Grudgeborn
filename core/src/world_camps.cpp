@@ -225,6 +225,7 @@ void World::campCleared(int camp, bool byPlayer) {
         ensureCampDuties();
         return;
     }
+    if (byPlayer) papersFound(camp, false);  // orders left behind name who ran it (world_leads.cpp)
     c.holder = kNoOutfit;
     const bool hadTreasury = c.treasury, hadSupplies = c.supplies;
     c.treasury = c.supplies = false;
@@ -378,7 +379,7 @@ int World::robTreasury(int camp, int coinTaken) {
     const int before = c.stocked;
     c.stocked = std::max(0, c.stocked - coinTaken);
     c.taken += coinTaken;
-    // Robbed once a real share is gone: they move it and come looking.
+    if (c.taken == coinTaken) papersFound(camp, true);  // the first look inside: the ledger    // Robbed once a real share is gone: they move it and come looking.
     if (c.treasury && c.holder == o->id && c.taken >= std::min(100, std::max(1, (c.taken + c.stocked) / 2))) {
         o->playerHeat = std::min(100.0f, o->playerHeat + rules::kTreasuryRobbedHeat);
         if (const Person* l = person(o->leader); l && (l->temper == Temper::Greedy || l->temper == Temper::Proud))

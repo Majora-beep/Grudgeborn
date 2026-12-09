@@ -382,6 +382,9 @@ enum class EventKind : std::uint8_t {
     LastStand, WipedOut  // world_wipeout.cpp (appended: saved as numbers)
 };
 
+// What the player knows of someone (World::known).
+enum class Known : std::uint8_t { No, Named, BySight };
+
 struct ChronicleEntry {
     std::int64_t hour;
     EventKind kind;

@@ -48,6 +48,8 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.clues) out["clues"] = p.clues;
+    if (!p.leads.empty()) out["leads"] = p.leads;
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -148,6 +150,8 @@ Person personFromJson(const json& j) {
     p.scars = j.value("scars", 0u);
     if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
+    p.clues = j.value("clues", std::uint8_t{ 0 });
+    p.leads = j.value("leads", std::vector<std::string>{});
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));
     p.nemesis = j.value("nemesis", false);

@@ -23,6 +23,7 @@ add_library(gb_core STATIC
     core/src/native_sim.cpp
     core/src/world_quests.cpp
     core/src/world_mercy.cpp
+    core/src/world_leads.cpp
     core/src/world_favors.cpp
     core/src/world_followers.cpp
     core/src/world_reputation.cpp

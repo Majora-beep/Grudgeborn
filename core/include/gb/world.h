@@ -359,6 +359,20 @@ public:
     float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
     std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
 
+    // ---- what the player knows of people he never met (world_leads.cpp) ----
+    // Named: he knows the name (the menu shows it, the figure stays black). BySight: he'd know him anywhere (met, a
+    // famous lore leader, or clues enough: a spared man's description, papers and rumours that add up).
+    Known known(const Person& p) const;
+    bool learnOf(PersonId id, int clues, const std::string& how);  // true if the player now knows him better
+    // A spared man may give up the man above him, by his temper, his ties to his outfit and his fear of it. The
+    // sentence for the mercy line ("" = he kept quiet and there's nothing to say).
+    std::string betrayal(Person& p, MercyOutcome out);
+    float talkChance(const Person& p, MercyOutcome out) const;
+    PersonId superiorOf(const Person& p, bool forBetrayal = true);  // someone above him; prefers men not known by sight
+    void papersFound(int camp, bool strongbox);  // the player cleared a camp or opened its strongbox
+    // Rumours and broadsheets the player heard or read: named officers become known by name (and by sight, in time).
+    void heardOf(const std::vector<PersonId>& people, const std::string& how, const std::string& source);
+
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
     void log(EventKind kind, std::string text, std::vector<PersonId> people = {}, OutfitId a = kNoOutfit, OutfitId b = kNoOutfit,
