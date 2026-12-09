@@ -458,7 +458,7 @@
     {
       "key": "rieklings", "name": "the Rieklings", "kind": "horde", "requires": "Dragonborn.esm",
       "factions": [ "DLC2RieklingFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Riekling" ],
       "agenda": "hold",
       "men": 30, "money": 0, "supplies": 60, "officers": 4, "soldiers": 8
@@ -466,7 +466,7 @@
     {
       "key": "thirsk", "name": "the Thirsk tribe", "kind": "clan", "requires": "Dragonborn.esm",
       "factions": [ "DLC2ThirskRieklingFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Riekling" ],
       "provokedOnly": true, "agenda": "hold",
       "men": 10, "money": 100, "supplies": 60, "officers": 2, "soldiers": 5
@@ -476,7 +476,7 @@
       // and Rakel are the game's own named Nords and never renamed). Hircine's own, as the Hunters are.
       "key": "frostmoon", "name": "the Frostmoon pack", "kind": "clan", "requires": "Dragonborn.esm",
       "factions": [ "DLC2dunFrostmoonWerewolvesFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord" ],
       "loreLeader": "Majni", "provokedOnly": true, "agenda": "hold",
       "men": 4, "money": 150, "supplies": 50, "officers": 1, "soldiers": 3
@@ -598,7 +598,7 @@
     {
       "key": "redoran", "name": "House Redoran", "kind": "army", "requires": "Dragonborn.esm",
       "factions": [ "DLC2RavenRockGuardFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Dunmer" ],
       "loreLeader": "Lleril Morvayn", "provokedOnly": true, "agenda": "hold",
       "men": 16, "money": 1200, "supplies": 55, "officers": 4, "soldiers": 6
@@ -606,7 +606,7 @@
     {
       "key": "skaal", "name": "the Skaal", "kind": "clan", "requires": "Dragonborn.esm",
       "factions": [ "DLC2SkaalVillageCitizenFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord" ],
       "loreLeader": "Storn Crag-Strider", "provokedOnly": true, "agenda": "hold",
       "men": 12, "money": 200, "supplies": 60, "officers": 3, "soldiers": 5
@@ -628,7 +628,7 @@
         {"quest": "DLC2MQ06", "stage": 1000, "effect": "lastStand", "leaderDies": true, "text": "Miraak is dead in Apocrypha. His cultists on Solstheim have lost their master and gone to ground."}
       ],
       "factions": [ "DLC2CultistFaction" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord", "Dunmer", "Imperial", "Breton", "Redguard" ],
       "loreLeader": "Miraak", "agenda": "hunt",
       "men": 18, "money": 300, "supplies": 50, "officers": 4, "soldiers": 6
@@ -640,7 +640,7 @@
         "headline": "REAVERS CLEARED FROM SOLSTHEIM"
       },
       "factions": [ "BanditFaction" ], "nameHints": [ "Reaver" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord", "Nord", "Dunmer", "Dunmer", "Imperial", "Redguard", "Orsimer" ],
       "agenda": "riches",
       "men": 22, "money": 500, "supplies": 50, "officers": 5, "soldiers": 8
@@ -654,7 +654,7 @@
         "fledText": "What was left of the Blackblood Marauders put out from Solstheim and didn't come back. You drove them off."
       },
       "factions": [ "BanditFaction" ], "nameHints": [ "Blackblood" ],
-      "holds": [ "Solstheim" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord", "Dunmer", "Dunmer", "Argonian", "Imperial", "Redguard" ],
       "agenda": "expand",
       "men": 16, "money": 600, "supplies": 50, "officers": 4, "soldiers": 6
@@ -669,7 +669,10 @@
         "fledText": "The Morag Tong pulled its last writ-bearers back to Morrowind. Skyrim is no longer worth the Tong's while."
       },
       "factions": [ "DLC2MoragTongFaction" ],
-      "holds": [ "Solstheim", "Eastmarch" ],
+      "holds": [ "Solstheim" ], "island": "Solstheim",
+      // Every Solstheim outfit keeps to the island. The one exception: the Tong takes writs and contracts on marks in
+      // Skyrim, rarely (World::abroadAllows, rules::kAbroadContract).
+      "abroad": [ "contracts" ],
       "races": [ "Dunmer" ],
       "agenda": "riches",
       "men": 8, "money": 2500, "supplies": 70, "officers": 3, "soldiers": 4

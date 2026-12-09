@@ -274,7 +274,7 @@ void World::resettle(Camp& c, bool now) {
     std::vector<OutfitId> pool;
     std::vector<float> weights;
     for (const auto& o : outfits_) {
-        if (!o.present() || o.kind == OutfitKind::Brood || outlaw(o.id) != wantOutlaw || !canHold(o.id, c)) continue;
+        if (!o.present() || o.kind == OutfitKind::Brood || outlaw(o.id) != wantOutlaw || !canHold(o.id, c) || !onGround(o, c.hold)) continue;
         const bool isFormer = former && o.id == former->id;
         if (!isFormer) {
             if (std::ranges::find(o.holds, c.hold) == o.holds.end()) continue;

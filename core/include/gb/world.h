@@ -464,6 +464,9 @@ public:
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
     // ---- recruitment (world_recruit.cpp): people joining, leaving and being turned ----
+    // An island outfit (Solstheim's) acts only on its island; abroadAllows names its rare exceptions ("contracts").
+    bool onGround(const Outfit& o, std::string_view hold) const { return o.island.empty() || hold.empty() || hold == o.island; }
+    bool abroadAllows(const Outfit& o, std::string_view what) const;
     const RecruitDef& recruitDef(OutfitId id) const;        // the outfit's own entry, else its kind's
     // The hard rule: would outfit o take p at all? why: the rule that refused him. approached: its recruiter asked him
     // (a recruiter's eye counts as a sponsor for the light-fingered).

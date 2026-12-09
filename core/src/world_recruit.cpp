@@ -135,6 +135,12 @@ bool World::admits(const Person& p, OutfitId o, std::string* why, bool approache
         if (why) *why = "not in Skyrim";
         return false;
     }
+    // Solstheim's outfits take only those on the island.
+    const std::string& here = p.lastSeenHold.empty() ? p.homeHold : p.lastSeenHold;
+    if (!onGround(*to, here)) {
+        if (why) *why = std::format("{} keeps to {}", to->name, to->island);
+        return false;
+    }
     return passes(*this, recruitDef(o).admit, p, o, approached, why);
 }
 
@@ -381,6 +387,7 @@ bool World::join(PersonId pid, OutfitId oid, const std::string& how, PersonId sp
     }
     p->outfit = oid;
     p->tier = Tier::Soldier;  // rank resets on joining
+    to->men = std::min(to->menCap, to->men + 1);  // he fills one of its places (as an admirer does, world_title.cpp)
     if (how == "pardon") {
         p->jailed = false;
         p->story.push_back({ year, std::format("Was offered service in {} instead of the block, and took it.", to->name) });

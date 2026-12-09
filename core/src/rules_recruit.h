@@ -30,7 +30,7 @@ inline constexpr float kFortuneSwing = 0.25f;        // a battle won or lost
 inline constexpr float kFortuneFade = 0.02f;         // share of fortune that fades a day
 inline constexpr float kFortuneAccept = 0.6f;        // acceptance x (1 + fortune x this): the losing side struggles
 inline constexpr int kDriveMoney = 120;              // below this, an outfit can't pay for recruits
-inline constexpr float kAttrition = 0.04f;           // x men/menCap: a man lost to age, wounds or drink, a day (room for new blood)
+inline constexpr float kAttrition = 0.015f;           // x men/menCap: a man lost to age, wounds or drink, a day (room for new blood)
 inline constexpr float kWarToll = 0.15f;             // an army fighting a story war loses a man in the field, a day
 inline constexpr int kBattleLossMin = 2, kBattleLossMax = 5;  // a battle the game decided: the loser's men
 
@@ -50,7 +50,7 @@ inline constexpr float kFamilyWeds = 0.04f;          // a family or clan marries
 inline constexpr float kTurnSeen = 0.01f;            // a werewolf turns where someone sees it, a day
 inline constexpr float kSilverHandHunt = 0.02f;      // the Silver Hand goes after a known werewolf, a day
 inline constexpr float kHuntKills = 0.3f;            // ...and kills him (else he tears through them)
-inline constexpr float kHuntNamedFall = 0.25f;       // a failed hunt costs one of the hunters\' named men
+inline constexpr float kHuntNamedFall = 0.25f;       // a failed hunt costs one of the hunters' named men
 inline constexpr float kCircleCure = 0.002f;         // a Circle werewolf seeks the cure, a day, once Kodlak is cleansed
 inline constexpr float kHircineFavour = 15.0f;       // Hircine's notice of a new werewolf
 

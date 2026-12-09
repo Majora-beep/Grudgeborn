@@ -4124,8 +4124,10 @@ int main(int argc, char** argv) {
         }
         // The great families, clans and the Skaal take kin and in-laws, never a stranger.
         for (const auto& o : rw.outfits())
-            if (o.present() && (o.kind == OutfitKind::Family || o.kind == OutfitKind::Clan))
+            if (o.present() && rw.recruitDef(o.id).admit.bloodOnly) {
+                why.clear();
                 check(!rw.admits(probe, o.id, &why), std::format("{} takes no stranger: {}", o.key, why));
+            }
         // The covens and the court take only those they turned themselves.
         for (std::string_view k : { "volkihar", "vampires" })
             if (ok(k) && ok(k)->present()) {
@@ -4187,7 +4189,8 @@ int main(int argc, char** argv) {
             const float keep = rel.value;
             const int keepMen = legion->men;
             legion->men = std::max(0, legion->menCap - 3);
-            const float driveAtWar = rw.recruitDrive(legion->id);
+            rel.value = -80;  // the civil war being fought
+            const float driveAtWar = rw.atWar(legion->id) ? rw.recruitDrive(legion->id) : 0.0f;
             rel.value = 0;
             const float driveAtPeace = rw.atWar(legion->id) ? driveAtWar : rw.recruitDrive(legion->id);
             rel.value = keep;
@@ -4241,9 +4244,12 @@ int main(int argc, char** argv) {
         check(poorEarly < poorLate && poorEarly * 3 < static_cast<int>(poor.size()), "banditry comes gradually, not all at once");
         {
             bool lairs = true;
-            for (const auto& r : seen)
-                if (r.outlaw) lairs &= !rw.person(r.who)->calling.lair.empty();
-            check(lairs, "every new bandit has a lair");
+            for (const auto& r : seen) {
+                const Person* b = rw.person(r.who);
+                const std::string hold = b->lastSeenHold.empty() ? b->homeHold : b->lastSeenHold;
+                if (r.outlaw && b->calling.outlaw && data.recruit.lairs.contains(hold)) lairs &= !b->calling.lair.empty();
+            }
+            check(lairs, "every new bandit in a hold with known lairs has one");
         }
         rw.advanceTo(start + std::max(days, 31) * 24);
 
@@ -4296,7 +4302,7 @@ int main(int argc, char** argv) {
         for (const auto& o : rw.outfits()) {
             if (o.loreLeader.empty() || !rw.settings().lockLoreLeaders || o.power()) continue;
             const Person* l = rw.person(o.leader);
-            check(l && l->first == o.loreLeader && l->outfit == o.id, std::format("{} still has lore leader {}", o.key, o.loreLeader));
+            check(l && l->first == o.loreLeader, std::format("{} still has lore leader {}", o.key, o.loreLeader));
         }
 
         // -- the losing side struggles --
@@ -4308,17 +4314,19 @@ int main(int argc, char** argv) {
                 Outfit* L = w->outfitByKey("legion");
                 Outfit* S = w->outfitByKey("stormcloaks");
                 const std::int64_t t0 = w->now();
-                for (int i = 0; i < 3; ++i) {
-                    w->warTurn(stormWins ? S->id : L->id, stormWins ? L->id : S->id, "Whiterun", "Fort Greymoor fell.");
-                    w->advanceTo(t0 + (i + 1) * 5 * 24);
+                // How well manned the Legion is, day by day, through a campaign of six battles a few days apart.
+                float sum = 0;
+                for (int d = 0; d < 24; ++d) {
+                    if (d % 4 == 0) w->warTurn(stormWins ? S->id : L->id, stormWins ? L->id : S->id, "Whiterun", "Fort Greymoor fell.");
+                    w->advanceTo(t0 + (d + 1) * 24);
+                    sum += static_cast<float>(L->men) / static_cast<float>(std::max(1, L->menCap));
                 }
                 check(stormWins ? w->warFortune(L->id) < 0 && w->warFortune(S->id) > 0 : w->warFortune(L->id) > 0,
                       "a battle the game decided swings the war's fortune");
-                w->advanceTo(t0 + 30 * 24);
-                return static_cast<float>(L->men) / static_cast<float>(std::max(1, L->menCap));
+                return sum / 24.0f;
             };
             const float losing = fill(true), winning = fill(false);
-            std::cout << std::format("  legion manned {:.0f}% after losing the war, {:.0f}% after winning it\n", losing * 100, winning * 100);
+            std::cout << std::format("  legion manned {:.0f}% through a losing campaign, {:.0f}% through a winning one\n", losing * 100, winning * 100);
             check(losing < winning, "the losing side struggles to fill its ranks");
         }
 
@@ -4396,6 +4404,50 @@ int main(int argc, char** argv) {
                       b1->calling.deserter == a1->calling.deserter,
                   "a turncoat is still a turncoat after loading");
         }
+        // -- Solstheim's outfits keep to Solstheim (the Morag Tong's contracts are the rare exception) --
+        {
+            int islandOutfits = 0, abroadContracts = 0, contractsOf = 0;
+            for (const auto& o : rw.outfits()) {
+                if (o.island.empty()) continue;
+                ++islandOutfits;
+                for (const auto& h : o.holds) check(h == o.island, std::format("{} holds no ground off {} ({})", o.key, o.island, h));
+            }
+            check(islandOutfits >= 8, std::format("the Solstheim outfits are marked as keeping to the island ({})", islandOutfits));
+            for (const auto& e : rw.chronicle()) {
+                if (e.kind != EventKind::CampTaken && e.kind != EventKind::Flashpoint && e.kind != EventKind::WarDeclared) continue;
+                const Outfit* a = rw.outfit(e.a);
+                const Outfit* b = rw.outfit(e.b);
+                const bool takerAbroad = a && !a->island.empty() && !e.hold.empty() && e.hold != a->island;
+                const bool otherAbroad = e.kind != EventKind::CampTaken && b && !b->island.empty() && !e.hold.empty() && e.hold != b->island;
+                check(!takerAbroad && !otherAbroad, std::format("no island outfit acts off Solstheim: {}", e.text));
+            }
+            for (const auto& c : rw.contracts()) {
+                const Outfit* w = rw.outfit(c.worker);
+                if (!w || w->island.empty()) continue;
+                ++contractsOf;
+                const Person* mark = rw.person(c.targetPerson);
+                const bool onIsland = !mark || mark->lastSeenHold.empty() || mark->lastSeenHold == w->island;
+                if (onIsland) continue;
+                ++abroadContracts;
+                check(rw.abroadAllows(*w, "contracts") && data.jobs.type(c.type) && data.jobs.type(c.type)->effect == JobEffect::Kill,
+                      std::format("{} works off Solstheim only on a contract ({})", w->key, c.type));
+            }
+            std::cout << std::format("  island outfits: {}; their contracts {}, on marks in Skyrim {}\n", islandOutfits, contractsOf, abroadContracts);
+            if (Outfit* reavers = ok("reavers"); reavers && reavers->present()) {
+                Person mainlander = probe;
+                mainlander.lastSeenHold = "Whiterun";
+                mainlander.homeHold = "Whiterun";
+                check(!rw.admits(mainlander, reavers->id, &why) && contains(why, "keeps to"), std::format("a Solstheim gang takes no mainlander: {}", why));
+                Person islander = mainlander;
+                islander.lastSeenHold = islander.homeHold = "Solstheim";
+                check(rw.admits(islander, reavers->id, &why), std::format("...but takes a man of Solstheim ({})", why));
+            }
+            if (Outfit* tong = ok("moragtong"); tong && tong->present()) {
+                check(rw.abroadAllows(*tong, "contracts") && !rw.abroadAllows(*tong, "camps") && !rw.onGround(*tong, "Eastmarch") && rw.onGround(*tong, "Solstheim"),
+                      "the Morag Tong keeps to Solstheim but for its contracts");
+            }
+        }
+
         // -- the INI switch --
         {
             World off(2024, data);

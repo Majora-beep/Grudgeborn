@@ -498,8 +498,11 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     std::vector<float> weights;
     for (const auto& [id, p] : people_) {
         if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p)) continue;
+        // A man of Solstheim's outfits crosses the sea after the player only rarely, and alone.
+        const Outfit* po = outfit(p.outfit);
+        const float abroad = po && !onGround(*po, ctx.hold) ? rules::kAbroadNemesis : 1.0f;
         candidates.push_back(id);
-        weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
+        weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f)) * abroad);
     }
     EncounterRequest req{};
     if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {
@@ -518,7 +521,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         // The most notorious grudge-holding outfit sends a crew.
         const Outfit* hunter = nullptr;
         for (const auto& o : outfits_)
-            if (o.present() && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
+            if (o.present() && onGround(o, ctx.hold) && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
         if (!hunter || hunter->playerHeat < 30) return std::nullopt;
         req.outfit = hunter->id;
         req.kind = ctx.inTown ? EncounterKind::TownGrudge : EncounterKind::Warband;
@@ -528,7 +531,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             if (people_.at(id).tier == Tier::Lieutenant) { req.lead = id; break; }
     }
     // Crew: men of the same outfit, more the higher the notoriety.
-    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood) {
+    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood && onGround(outfits_[req.outfit], ctx.hold)) {
         const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
         for (PersonId id : roster(req.outfit)) {
             if (static_cast<int>(req.crew.size()) >= crewSize) break;
