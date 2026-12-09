@@ -766,6 +766,7 @@ void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) {
     for (const auto& h : items)
         if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(h.form)) ref->AddObjectToContainer(obj, nullptr, h.count, nullptr);
     spdlog::info("defeat: {} of the player's things put on {:08X}", items.size(), gameRef);
+    gear::EquipTrophies(gameRef, items);  // the ones he wears for all to see
 }
 
 }  // namespace grudge::defeat
