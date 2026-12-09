@@ -565,6 +565,10 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     pg.named = w.known(*p) != Known::No;
     pg.leads = p->leads;
     pg.facts = factsOf(w, *p);
+    pg.beatPlayer = p->beatPlayer;
+    for (const auto& it : p->held) pg.took.push_back(it.count > 1 ? std::format("{} ({})", it.name, it.count) : it.name);
+    if (w.title().holder == p->id) pg.title = w.title().epithet.empty() ? std::string("the one who beat the Dragonborn") : w.title().epithet;
+    pg.fame = static_cast<int>(std::lround(w.fameOf(p->id)));
     pg.factsKnown = w.factsKnown(*p);
     // What the page shows elsewhere follows what he knows: a stranger's race, temper, faith and kin are facts to learn.
     if (!w.knowsFact(*p, Fact::Look)) pg.race.clear(), pg.age.clear(), pg.marks.clear();
@@ -771,6 +775,80 @@ std::vector<FollowerRow> followerRows(const World& w) {
 
 PlayerPage playerPage(const World& w) {
     PlayerPage pg;
+    // Jobs (world_jobs.cpp): what he was offered and took, then the latest he finished.
+    auto row = [&](const PlayerJob& j) {
+        const JobView v = w.viewOf(j);
+        JobRow r;
+        r.id = v.id;
+        r.state = std::string(toString(j.state));
+        for (auto& c : r.state) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        r.kind = v.typeName;
+        r.employer = v.employer;
+        r.giver = v.giver;
+        r.giverPerson = j.giver;
+        r.text = v.text;
+        r.why = v.why;
+        r.hold = holdName(v.hold);
+        r.item = v.item;
+        r.reward = v.reward;
+        r.personal = v.personal;
+        if (j.state == JobState::Offered || j.state == JobState::Active) r.deadline = v.deadline > 0 ? formatDate(v.deadline) : std::string{};
+        if (j.state == JobState::Active && v.stage == 1) r.note = "Done: bring back what you found.";
+        else if (j.state == JobState::Active && !v.carryName.empty()) r.note = "You carry " + v.carryName + ".";
+        else if (j.state == JobState::Active && !v.dest.empty()) r.note = "Bring him to " + v.dest + ".";
+        return r;
+    };
+    std::vector<const PlayerJob*> finished;
+    for (const auto& j : w.playerJobs()) {
+        if (j.state == JobState::Offered && !j.presented) continue;  // not put to him yet
+        if (j.state == JobState::Offered || j.state == JobState::Active) pg.jobs.push_back(row(j));
+        else if (j.state == JobState::Done || j.state == JobState::Failed || j.state == JobState::Betrayed) finished.push_back(&j);
+        pg.jobsDone += j.state == JobState::Done;
+        pg.jobsFailed += j.state == JobState::Failed || j.state == JobState::Betrayed;
+    }
+    std::ranges::stable_sort(pg.jobs, [](const JobRow& a, const JobRow& b) { return a.state == "active" && b.state != "active"; });
+    std::ranges::sort(finished, [](const PlayerJob* a, const PlayerJob* b) { return a->deadline > b->deadline; });
+    for (std::size_t i = 0; i < finished.size() && i < 6; ++i) pg.jobs.push_back(row(*finished[i]));
+    for (const auto& c : w.contracts()) {
+        if (!c.againstPlayer || c.state != JobState::Active) continue;
+        std::string by = c.client != kNoPerson && w.person(c.client) ? "paid by " + w.person(c.client)->displayName()
+                       : c.employer != kNoOutfit ? "for " + outfitName(w, c.employer) : std::string("for someone");
+        pg.bounties.push_back(std::format("{} has your name, {}{}{}", outfitName(w, c.worker), by, c.fee > 0 ? std::format(" ({} septims)", c.fee) : std::string{},
+                                          c.attempts > 0 ? std::format("; {} sent after you so far", c.attempts == 1 ? std::string("one crew") : std::format("{} crews", c.attempts)) : std::string{}));
+    }
+    // Defeats (world_defeat.cpp), newest first; a captivity under way.
+    for (auto it = w.defeats().rbegin(); it != w.defeats().rend(); ++it) {
+        if (it->outcome == DefeatOutcome::PassOn) continue;
+        ++pg.defeatCount;
+        if (pg.defeats.size() >= 8) continue;
+        static constexpr const char* kWhat[]{ "died", "robbed and left for dead", "taken captive", "thrown in a cell", "carried to safety", "woke where you fell", "" };
+        DefeatRow d{ formatDate(it->hour), kWhat[static_cast<int>(it->outcome)], {}, holdName(it->hold), it->victor };
+        if (const Person* v = w.person(it->victor)) d.victor = v->displayName();
+        pg.defeats.push_back(std::move(d));
+    }
+    if (const Captivity& c = w.captivity(); c.active) {
+        pg.captive = std::format("Held by {} at {} since {}{}", outfitName(w, c.captor), c.camp.empty() ? std::string("their camp") : c.camp, formatDate(c.since),
+                                 c.ransom > 0 ? std::format("; they want {} septims", c.ransom) : std::string{});
+        if (c.rescuer != kNoPerson)
+            if (const Person* r = w.person(c.rescuer)) pg.captive += std::format(". {} is coming for you", r->displayName());
+    }
+    // The title of the one who beat the Dragonborn (world_title.cpp).
+    {
+        const TitleState& t = w.title();
+        pg.title.gateOpen = w.titleGate();
+        if (const Person* h = w.person(t.holder)) {
+            pg.title.holder = h->id;
+            pg.title.name = h->displayName();
+            pg.title.epithet = t.epithet;
+            pg.title.outfit = outfitName(w, h->outfit);
+            pg.title.since = formatDate(t.since);
+            pg.title.fame = static_cast<int>(std::lround(w.fameOf(h->id)));
+            pg.title.passes = t.passes;
+            pg.title.admirers = static_cast<int>(t.admirers.size());
+            pg.title.band = t.band;
+            for (const auto& k : t.knownIn) pg.title.knownIn.push_back(holdName(k));
+        }
+    }
     pg.titles = w.playerTitles();
     for (const auto& t : w.earnedTitles())  // the wipe-out titles join the list of what he is called
         if (std::ranges::find(pg.titles, t.title) == pg.titles.end()) pg.titles.push_back(t.title);

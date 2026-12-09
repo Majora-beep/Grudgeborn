@@ -122,6 +122,22 @@ json settingsJson(const Settings& s) {
              { "noticeGap", s.noticeGap }, { "menuKey", s.menuKey }, { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds } };
 }
 
+json jobsJson(const std::vector<JobRow>& rows) {
+    json a = json::array();
+    for (const auto& r : rows)
+        a.push_back({ { "id", r.id }, { "state", r.state }, { "kind", r.kind }, { "employer", r.employer }, { "giver", r.giver }, { "giverPerson", r.giverPerson },
+                      { "text", r.text }, { "why", r.why }, { "hold", r.hold }, { "item", r.item }, { "deadline", r.deadline }, { "note", r.note },
+                      { "reward", r.reward }, { "personal", r.personal } });
+    return a;
+}
+
+json defeatsJson(const std::vector<DefeatRow>& rows) {
+    json a = json::array();
+    for (const auto& d : rows)
+        a.push_back({ { "date", d.date }, { "what", d.what }, { "victor", d.victor }, { "victorPerson", d.victorPerson }, { "hold", d.hold } });
+    return a;
+}
+
 }  // namespace
 
 std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chronicleMax, std::size_t xrayLines) {
@@ -142,7 +158,17 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "ledger", list(sim.ledgerRows()) },
         { "followers", list(sim.followerRows()) },
         { "player",
-          { { "titles", pp.titles },
+          { { "jobs", jobsJson(pp.jobs) },
+            { "bounties", pp.bounties },
+            { "jobsDone", pp.jobsDone },
+            { "jobsFailed", pp.jobsFailed },
+            { "defeats", defeatsJson(pp.defeats) },
+            { "defeatCount", pp.defeatCount },
+            { "captive", pp.captive },
+            { "title", { { "holder", pp.title.holder }, { "name", pp.title.name }, { "epithet", pp.title.epithet }, { "outfit", pp.title.outfit },
+                         { "since", pp.title.since }, { "fame", pp.title.fame }, { "passes", pp.title.passes }, { "admirers", pp.title.admirers },
+                         { "band", pp.title.band }, { "gateOpen", pp.title.gateOpen }, { "knownIn", pp.title.knownIn } } },
+            { "titles", pp.titles },
             { "earned", pp.earned },
             { "wipedOut", pp.wipedOut },
             { "openGround", pp.openGround },
@@ -162,7 +188,8 @@ std::string pageJson(const PersonPage& p) {
                   { "home", p.home },       { "age", p.age },     { "hate", p.hate },       { "status", p.status },   { "debt", p.debt },
                   { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
                   { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
-                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "factsKnown", p.factsKnown }, { "why", p.why } };
+                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "factsKnown", p.factsKnown }, { "why", p.why },
+                  { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame } };
     json jj = j;
     jj["facts"] = json::array();
     for (const auto& f : p.facts)

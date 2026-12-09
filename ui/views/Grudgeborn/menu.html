@@ -218,6 +218,12 @@
   .track .grp b { position:absolute; left:0; right:0; top:2.6vh; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
   .track .pn { display:flex; justify-content:center; gap:3vw; margin-top:2.6vh; font-family:var(--head); font-weight:600; font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; }
   .track .pn span { cursor:pointer; display:flex; align-items:center; gap:.6vw; }
+  /* jobs and the title */
+  .box.job, .box.title { margin-bottom:1vh; cursor:pointer; }
+  .box .why { color:var(--dim); font-size:1.2vh; margin-top:.5vh; line-height:1.45; }
+  .box.title { border-color:var(--gold); border-left-color:var(--gold); background:rgba(201,164,92,.08); }
+  .box.title .big { color:var(--gold); } .box.title .lbl2 { color:var(--gold); } .box.job > div:first-child, .box.title > div:first-child { text-align:left; }
+  .story.link { cursor:pointer; }
   /* what the player knows of a man: one row per fact, ??? until learned */
   h3 .count { float:right; font-family:var(--head); font-size:1.2vh; letter-spacing:.1em; color:var(--dim); }
   .facts { display:flex; flex-direction:column; gap:.5vh; }
@@ -251,7 +257,7 @@
   <footer id="foot"></footer>
 </div>
 <script>
-const LEFT = ["Hierarchy", "Nemeses", "World", "Letters", "X-ray Log"], RIGHT = ["You", "Settings"], SECTIONS = LEFT.concat(RIGHT);
+const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
@@ -297,7 +303,7 @@ function render() {
   document.documentElement.classList.remove("holes");
   if (!D) { frame("Grudgeborn", ""); return; }
   if (person) { personScreen(person); return afterLayout(); }
-  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Letters: letters, "X-ray Log": xray, You: you, Settings: settings })[sec]();
+  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: you, Settings: settings })[sec]();
   focusFirst();
   afterLayout();
 }
@@ -568,6 +574,36 @@ function world() {
   footer([["nav", "Navigate"], ["lr", "Chronicle / Camps"], ["view", "Section"], ["b", "Close"]]);
 }
 
+// Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head.
+function jobs() {
+  const p = D.player, js = p.jobs || [], open = js.filter((j) => j.state === "offered" || j.state === "active");
+  frame("Jobs", open.length ? `${open.filter((j) => j.state === "active").length} under way - ${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`
+                            : `${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`);
+  const card = (j) => {
+    const live = j.state === "active", offer = j.state === "offered", ok = j.state === "done";
+    const cls = live ? "" : offer ? "blue" : ok ? "grey" : "grey";
+    return `<div class="box job ${cls}" ${j.giverPerson ? `data-nav data-p="${j.giverPerson}"` : ""}><div>
+        <div class="lbl2">${esc(cap(j.kind))}${j.personal ? "" : " - " + esc(j.employer)}</div>
+        <div style="font-size:1.35vh;margin-top:.5vh">${esc(cap(j.text))}</div>
+        ${j.why ? `<div class="why">${esc(cap(j.why))}</div>` : ""}
+        ${j.note ? `<div style="margin-top:.5vh;color:var(--tan)">${esc(j.note)}</div>` : ""}</div>
+      <div class="big">${j.reward ? j.reward + " g" : ""}</div>
+      <div style="text-align:right"><span class="tag ${live ? "tan" : offer ? "" : ok ? "" : "red"}">${esc(cap(j.state))}</span>
+        ${j.giver ? `<div style="font-size:1.2vh;margin-top:.6vh">${esc(j.giver)}</div>` : ""}
+        ${j.hold ? `<div style="color:var(--dim);font-size:1.2vh">${esc(j.hold)}</div>` : ""}
+        ${j.deadline ? `<div style="color:var(--dim);font-size:1.2vh">by ${esc(j.deadline.replace(/^\w+, /, ""))}</div>` : ""}</div></div>`;
+  };
+  $("body").innerHTML = `<div class="cols"><div>
+      <h3>Under way</h3>${js.filter((j) => j.state === "active").map(card).join("") || `<p class="empty">You are working for no one.</p>`}
+      <h3>Offered</h3>${js.filter((j) => j.state === "offered").map(card).join("") || `<p class="empty">No one has asked anything of you.</p>`}
+    </div><div>
+      <h3>A price on your head</h3>${(p.bounties || []).map((b) => `<div class="box"><div>${esc(cap(b))}.</div><div></div><div></div></div>`).join("") || `<p class="empty">No one has paid for your death.</p>`}
+      <h3>Done and failed</h3>${js.filter((j) => !open.includes(j)).map(card).join("") || `<p class="empty">Nothing finished yet.</p>`}
+    </div></div>`;
+  $("body").querySelectorAll(".job[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  footer([["nav", "Navigate"], ["a", "Who asked"], ["view", "Section"], ["b", "Close"]]);
+}
+
 function letters() {
   frame("Letters", D.mailWaiting ? `${D.mailWaiting} waiting for a courier` : "Couriers find you on the road");
   $("body").innerHTML = `<div class="split"><div class="list"><p><span class="btn" data-nav id="write">Write a letter</span></p><h3>Letters</h3>
@@ -599,6 +635,7 @@ function you() {
       <h3>What they call you</h3>${p.titles.length ? `<div class="chips">${p.titles.map((t) => `<span class="tag tan">${esc(t)}</span>`).join("")}</div>` : `<p class="empty">Nothing yet.</p>`}
       ${p.earned.map((t) => `<p style="color:var(--dim)">${esc(t)}</p>`).join("")}${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
       <h3>Standing</h3>${D.standings.length ? `<div class="kv">${D.standings.map((s) => `<div class="k">${esc(s.place)}</div><div>${esc(cap(s.word))}${s.fear >= 1 ? " - feared" : ""}</div>`).join("")}</div>` : `<p class="empty">No one knows you.</p>`}
+      <h3>The one who beat the Dragonborn</h3>${titleBlock(p.title || {})}
       <h3>Companions</h3>${D.followers.length ? D.followers.map((f) => `<div class="tie ${f.nemesis ? "foe" : ""}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
         <span>${esc(f.display)} &nbsp;-&nbsp; ${f.kills} kills, ${f.scars} scars${f.nemesis ? " - wants " + esc(f.nemesis) + " dead" : ""}</span></div>`).join("") : `<p class="empty">You ride alone.</p>`}
     </div><div>
@@ -608,10 +645,28 @@ function you() {
       <h3>On record</h3><div class="tiles">${tile(nem.filter((n) => n.nemesis).length, "Nemeses", "red")}${tile(nem.length, "Grudges", "red")}${tile(c.campsCleared || 0, "Camps cleared")}
         ${tile(c.rescues || 0, "Rescues")}${tile(c.kindnesses || 0, "Kindnesses")}${tile(c.charity || 0, "Charity")}${tile(c.heals || 0, "Healed")}${tile(c.crimesSeen || 0, "Crimes seen", "red")}
         ${tile(c.reported || 0, "Reported")}${tile(c.silenced || 0, "Witnesses silenced", "red")}</div>
+      ${p.captive ? `<h3>Captive</h3><div class="box"><div>${esc(p.captive)}.</div><div></div><div></div></div>` : ""}
+      <h3>Beaten ${p.defeatCount ? `<span class="count">${p.defeatCount} time${p.defeatCount === 1 ? "" : "s"}</span>` : ""}</h3>
+      ${(p.defeats || []).map((d) => `<div class="story ${d.victorPerson ? "link" : ""}" ${d.victorPerson ? `data-nav data-p="${d.victorPerson}"` : ""}>
+        <span class="tag red">${esc(d.date.replace(/^\w+, /, "").replace(/, 4E \d+$/, ""))}</span>
+        <span>${esc(cap(d.what))}${d.victor ? " by " + esc(d.victor) : ""}${d.hold ? ", " + esc(d.hold) : ""}</span><span></span></div>`).join("") || `<p class="empty">No one has put you down yet.</p>`}
       ${p.wipedOut.length ? `<h3>Wiped out</h3><div class="chips">${p.wipedOut.map((x) => `<span class="tag red">${esc(x)}</span>`).join("")}</div>` : ""}
       ${p.openGround.length ? `<h3>The ground they left</h3>${p.openGround.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
     </div></div>`;
-  footer([["view", "Section"], ["b", "Close"]]);
+  $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// The title: who holds it, how famous it has made him, where they speak of him; or why no one can hold it yet.
+function titleBlock(t) {
+  if (!t.holder) return `<p class="empty">${t.gateOpen ? "No one has beaten you since the Greybeards named you. Whoever does takes the title."
+                                                       : "No one can claim it until the Greybeards have trained you."}</p>`;
+  return `<div class="box title" data-nav data-p="${t.holder}"><div><div class="lbl2">${esc(t.epithet || "The Dragonborn-Breaker")}</div>
+      <div style="font-size:1.35vh;margin-top:.5vh">${esc(t.name)}${t.outfit ? " of " + esc(t.outfit) : ""}</div>
+      <div class="why">${t.since ? "Since " + esc(t.since.replace(/^\w+, /, "")) : ""}${t.passes ? ` - changed hands ${t.passes} time${t.passes === 1 ? "" : "s"}` : ""}
+        ${t.knownIn && t.knownIn.length ? "<br>They speak of him in " + esc(t.knownIn.join(", ")) : ""}
+        ${t.admirers ? `<br>${t.admirers} admirer${t.admirers === 1 ? "" : "s"}${t.band ? ", who ride with him" : ""}` : ""}</div></div>
+    <div class="big">${t.fame}</div><div><span class="lbl">Fame</span></div></div>`;
 }
 
 function settings() {
@@ -676,7 +731,12 @@ function personScreen(p) {
       ${p.remembers && p.remembers.length ? `<h3>He remembers</h3>${p.remembers.map((r) => `<div class="story"><span class="tag ${p.hate ? "red" : ""}">Memory</span><span>${esc(cap(r))}</span><span></span></div>`).join("")}` : ""}
       <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
         <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
-        <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div></div>
+        <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div>
+        ${p.beatPlayer ? `<div class="tile"><div class="n red">${p.beatPlayer}</div><div class="t">Beat you</div></div>` : ""}</div>
+      ${p.title ? `<h3>His title</h3><div class="box title"><div><div class="lbl2">${esc(p.title)}</div><div class="why">He beat the Dragonborn, and Skyrim knows it.</div></div>
+        <div class="big">${p.fame || 0}</div><div><span class="lbl">Fame</span></div></div>` : ""}
+      ${(p.took || []).length ? `<h3>He took from you</h3><div class="chips">${p.took.map((t) => `<span class="tag red">${esc(t)}</span>`).join("")}</div>
+        <p style="color:var(--dim)">Kill him and it is yours again.</p>` : ""}
       ${(p.facts || []).length ? `<h3>What you know of him <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
         <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
           <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}

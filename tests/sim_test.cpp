@@ -1698,6 +1698,20 @@ int main(int argc, char** argv) {
             check(dw2 && dw2->toJson() == dblob, "defeat state: save -> load -> save is identical");
             check(dw2 && dw2->captivity().active == dw.captivity().active && dw2->captivity().camp == dw.captivity().camp, "a captive stays a captive across a save");
             check(dw2 && dw2->defeats().size() == dw.defeats().size(), "defeat records survive a save");
+            {  // The menu: the You page lists the defeats, newest first, the captivity and the title; his page shows it too.
+                const auto pg = ui::playerPage(dw);
+                check(pg.defeatCount >= 2 && !pg.defeats.empty() && pg.defeats.front().victorPerson == robber2->id, "the You page lists your defeats, newest first");
+                check(!pg.captive.empty() && pg.captive.find(dw.outfit(fo)->name) != std::string::npos, "...and the captivity under way");
+                // The robber beat him last, so the title passed to him (it goes to whoever beats the holder's prize).
+                check(pg.title.holder == dw.title().holder && pg.title.holder != kNoPerson && pg.title.gateOpen && pg.title.passes == dw.title().passes,
+                      "...and who holds the title now");
+                const auto vp = ui::personPage(dw, dw.title().holder);
+                check(vp && !vp->title.empty() && vp->beatPlayer >= 1, "the holder's page shows his title and that he beat you");
+                const auto fp = ui::personPage(dw, fid);
+                check(fp && fp->beatPlayer >= 1 && (dw.title().holder == fid) == !fp->title.empty(), "the Forsworn victor's page shows he beat you, and the title only if he still holds it");
+                const auto rp = ui::personPage(dw, robber2->id);
+                check(rp && rp->took.size() == robber2->held.size(), "a robber's page lists what he took from you");
+            }
             check(dw2 && dw2->person(robber2->id)->held.size() == dw.person(robber2->id)->held.size(), "a robber keeps the loot across a save");
             nlohmann::json old = nlohmann::json::parse(dblob);
             old.erase("defeat");
@@ -2381,6 +2395,12 @@ int main(int argc, char** argv) {
                 check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
                       "the shakedown names a living merchant of a family or guild");
                 check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                {
+                    const auto pg = ui::playerPage(g);
+                    const auto it = std::ranges::find_if(pg.jobs, [&](const ui::JobRow& r) { return r.id == *shake; });
+                    check(it != pg.jobs.end() && it->state == "active" && !it->text.empty() && it->reward == find(*shake)->reward,
+                          "the menu's Jobs section shows the job under way, with its reward");
+                }
                 PersonId other = kNoPerson;
                 for (PersonId pid : everyone) if (pid != markId && g.person(pid)->active()) { other = pid; break; }
                 g.jobMet(other);
@@ -2389,6 +2409,11 @@ int main(int argc, char** argv) {
                 check(find(*shake)->state == JobState::Done, "talking to the mark finishes the shakedown");
                 auto pay = g.takeJobPayouts();
                 check(pay.size() == 1 && pay[0].gold == find(*shake)->reward, "the Guild pays what it promised");
+                {
+                    const auto pg = ui::playerPage(g);
+                    const auto it = std::ranges::find_if(pg.jobs, [&](const ui::JobRow& r) { return r.id == *shake; });
+                    check(it != pg.jobs.end() && it->state == "done" && pg.jobsDone >= 1, "...and among the jobs done once it is finished");
+                }
                 std::cout << std::format("player job: {} -> {}\n", g.viewOf(*find(*shake)).text, pay.empty() ? "" : pay[0].text);
             }
             auto clear = g.offerPlayerJob(cm, "clear_camp");

@@ -93,6 +93,10 @@ struct PersonPage {
     bool named = false;
     std::vector<std::string> leads;   // how the player came to know of him without meeting him
     std::vector<FactRow> facts;       // everything there is to learn, known or not
+    int beatPlayer = 0;               // times he left the player beaten
+    std::vector<std::string> took;    // what he took from the player and still holds: "Ebony Sword", "312 gold"
+    std::string title;                // the title he holds ("" = none), and its fame
+    int fame = 0;
     int factsKnown = 0;
     std::string why;                  // "you robbed him" ("" = nothing)
 };
@@ -170,7 +174,42 @@ struct FollowerRow {
     int kills = 0, namedKills = 0, scars = 0, days = 0, downs = 0;
 };
 
+// A job the player was offered or took (world_jobs.cpp), as the Jobs section shows it.
+struct JobRow {
+    std::uint32_t id = 0;
+    std::string state;                // "offered", "active", "done", "failed", "refused", "expired", "betrayed"
+    std::string kind;                 // "contract", "escort"... (the type's name)
+    std::string employer;             // the outfit, or "" for a personal job
+    std::string giver;                // who brought it
+    std::uint32_t giverPerson = 0;
+    std::string text, why, hold, item, deadline, note;  // note: "bring back what you found", "you carry six bottles..."
+    int reward = 0;
+    bool personal = false;
+};
+
+// A time the player went down (world_defeat.cpp).
+struct DefeatRow {
+    std::string date, what, victor, hold;  // what: "robbed and left", "taken captive"...
+    std::uint32_t victorPerson = 0;
+};
+
+// Who holds the title of the one who beat the Dragonborn (world_title.cpp).
+struct TitleRow {
+    std::uint32_t holder = 0;         // 0 = no one
+    std::string name, epithet, outfit, since;
+    int fame = 0, passes = 0, admirers = 0;
+    bool band = false, gateOpen = false;  // gateOpen: the Greybeards have trained the player; the title can be taken
+    std::vector<std::string> knownIn;
+};
+
 struct PlayerPage {
+    std::vector<JobRow> jobs;         // offered and active first, then the latest finished
+    std::vector<std::string> bounties;   // contracts on the player: "the Dark Brotherhood, paid by ..., 2 crews sent"
+    int jobsDone = 0, jobsFailed = 0;
+    std::vector<DefeatRow> defeats;   // newest first
+    int defeatCount = 0;
+    std::string captive;              // "" or "Held by the Forsworn at Bard's Leap Summit since ...; ransom 500"
+    TitleRow title;
     std::vector<std::string> titles;  // what the world calls the player (favours, oaths: "Oathbreaker")
     std::vector<std::string> earned;  // titles earned by wiping outfits out: "Shield of the Reach (in the Reach; ...)"
     std::vector<std::string> wipedOut;   // "the Forsworn, wiped out 17th of Last Seed, 4E 201 (42 fallen)"

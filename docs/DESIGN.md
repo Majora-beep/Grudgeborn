@@ -1226,7 +1226,7 @@ main, so not covered: player-defeat (captivity, the Dragonborn-Breaker title) an
 
 **The layout** (the user's choice, after screenshots of another mod's menu: its arrangement, drawn from scratch here
 in CSS, with Skyrim's colours; no files, art or code of that mod). A bar of sections at the top (Hierarchy, Nemeses,
-World, Letters, X-ray Log; You and Settings on the right) with the page's title in the middle; under it a strip to
+World, Jobs, Letters, X-ray Log; You and Settings on the right) with the page's title in the middle; under it a strip to
 switch between outfits (or a section's parts); a footer of button hints that follow the device last used.
 - **Hierarchy**: one outfit at a time. Notoriety as a bar with a mark at each threshold (10/30/55/80) and its
   number, plus the favour owed, a war or a last stand beside it; strength (men and named against what it started
@@ -1241,7 +1241,17 @@ switch between outfits (or a section's parts); a footer of button hints that fol
   marks, then what he holds against the player (hatred, grudge, threat), what he remembers, meetings / beaten /
   spared / scars as number tiles, and his story by year. B or Back returns to the card it came from.
 - **Nemeses**: a list on the left, the chosen one's face, grudge and record on the right. **World**: the chronicle
-  and the camps. **You**: titles, standing per place, companions, debts, and the player's record as tiles.
+  and the camps. **You**: titles, standing per place, companions, debts, and the player's record as tiles; who holds
+  the title of the one who beat the Dragonborn (his epithet, fame, since when, how often it changed hands, the holds
+  that speak of him, his admirers), or why no one can yet (the Greybeards haven't trained the player); a captivity
+  under way (captors, camp, ransom, a rescuer on his way); every time the player was beaten, newest first, each
+  opening the victor's page.
+- **Jobs** (`PlayerPage::jobs`, `JobRow`, from `World::playerJobs` / `viewOf`): jobs under way and offered as cards
+  (kind and employer, what to do, why they ask, what he carries or must bring back, reward, giver, hold, deadline),
+  each opening the giver's page; the prices on the player's head (contracts against him: who has his name, who paid,
+  how many crews so far); the latest six done or failed, with the counts in the title line.
+- **A man's page** also shows how many times he beat the player, what he took and still holds ("kill him and it is
+  yours again"), and his title and fame if he holds it.
 - Data: `FactionRow::chain` (`ChainLink`: state, line, threat), `strength`/`ground`/`menShare`/`money`/
   `supplyShare`/`strengthWord`, `fallen`/`fallenCount`; `PersonPage` gained the counts, threat, grudge and `why`.
 
