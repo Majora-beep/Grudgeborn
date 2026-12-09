@@ -112,6 +112,7 @@ std::string World::toJson() const {
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
+    defeatToJson(root);
     return root.dump();
 }
 
@@ -209,6 +210,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
             if (w->data_.campHolders[c] == w->outfits_[id].key && w->camps_[c].holder == kNoOutfit) w->camps_[c].holder = id;
         w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
+    w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     return w;
 }
 

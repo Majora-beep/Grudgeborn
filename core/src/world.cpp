@@ -46,7 +46,8 @@ std::string_view toString(Offense o) {
 std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
-                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife" };
+                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
+                                           "PlayerDefeated" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {

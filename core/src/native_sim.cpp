@@ -59,7 +59,11 @@ public:
         switch (ev.kind) {
         case GameEvent::Kind::Met: break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, ev.offense, ev.ctx); break;
-        case GameEvent::Kind::Killed: world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold); break;
+        case GameEvent::Kind::Killed:
+            if (ev.byPlayer)  // a robber's loot is on his corpse again
+                if (auto back = world_->reclaimHeld(p->id, ev.actor.gameRef); !back.empty()) api_.giveItems(ev.actor.gameRef, back);
+            world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
+            break;
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
@@ -100,8 +104,45 @@ public:
         if (Person* p = world_->person(it->second)) {
             p->gameRef = gameRef;
             api_.setDisplayName(gameRef, p->displayName());
+            if (auto held = world_->heldToPlace(p->id, gameRef); !held.empty()) api_.giveItems(gameRef, held);  // he still has the player's things
         }
         pending_.erase(it);
+    }
+
+    DefeatPlan playerDefeated(const DefeatContext& ctx) override {
+        if (!world_) return {};
+        // A stranger who beat the player is someone now: a name, a life, and the fame of it.
+        OutfitId killerOutfit = kNoOutfit;
+        if (ctx.hasKiller && ctx.killerRef) {
+            ActorInfo ai;
+            ai.gameRef = ctx.killerRef;
+            ai.gameBase = ctx.killerBase;
+            ai.gameName = ctx.killerName;
+            ai.factions = ctx.killerFactions;
+            ai.race = ctx.killerRace;
+            ai.female = ctx.killerFemale;
+            ai.unique = ctx.killerUnique;
+            ai.hold = ctx.hold;
+            Person* p = world_->personByGameRef(ctx.killerRef);
+            killerOutfit = p ? p->outfit : outfitFor(ai);
+            if (!p && !ai.unique && ctx.kind == KillerKind::Person) {
+                p = &world_->meetStranger(ai.race, ai.female, killerOutfit, ai.hold, ai.gameRef, ai.gameBase);
+                api_.setDisplayName(p->gameRef, p->displayName());
+            }
+        }
+        DefeatPlan plan = world_->playerDefeated(ctx, killerOutfit);
+        api_.log(std::format("defeat: {} by {} ({}) - {}", toString(plan.outcome), plan.victorName.empty() ? std::string(toString(ctx.kind)) : plan.victorName,
+                             plan.why, plan.text));
+        return plan;
+    }
+
+    std::optional<Captivity> captivity() const override {
+        if (!world_ || !world_->captivity().active) return std::nullopt;
+        return world_->captivity();
+    }
+
+    void endCaptivity(CaptivityEnd how) override {
+        if (world_) world_->endCaptivity(how);
     }
 
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {

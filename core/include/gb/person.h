@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/defeat.h"
 #include "gb/types.h"
 
 namespace gb {
@@ -47,6 +48,10 @@ struct Person {
     std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)
     std::uint32_t gameBase = 0;         // actor base FormID used to spawn him again
     std::string lastSeenHold;
+
+    // the player's defeats (world_defeat.cpp)
+    int beatPlayer = 0;                 // times he left the player beaten
+    std::vector<HeldItem> held;         // what he took from the player; the player can take it back
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

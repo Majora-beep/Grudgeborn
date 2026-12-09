@@ -11,6 +11,7 @@
 //
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
+#include "gb/defeat.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -84,6 +85,8 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    // Put things the player lost into this reference's inventory (a robber who was spawned again, a robber's corpse).
+    virtual void giveItems(std::uint32_t gameRef, const std::vector<HeldItem>& items) { (void)gameRef, (void)items; }
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -106,6 +109,11 @@ public:
     // queries the game UI needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
+
+    // the player's defeat (gb/defeat.h). The default backend answers with the real death.
+    virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
+    virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress
+    virtual void endCaptivity(CaptivityEnd how) { (void)how; }
 };
 
 struct WorldData;

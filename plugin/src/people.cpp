@@ -117,6 +117,8 @@ public:
     }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+
+    void giveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) override { defeat::GiveItems(gameRef, items); }
 };
 
 }  // namespace

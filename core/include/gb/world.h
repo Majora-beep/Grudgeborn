@@ -5,6 +5,7 @@
 #include "gb/rng.h"
 
 #include <functional>
+#include <nlohmann/json_fwd.hpp>
 #include <map>
 #include <memory>
 #include <optional>
@@ -69,6 +70,18 @@ public:
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
     void questStage(const std::string& quest, int stage);
 
+    // ---- the player's defeat (world_defeat.cpp) ----
+    // The player went down. killerOutfit: the killer's outfit if he isn't a person the world knows yet.
+    DefeatPlan playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit = kNoOutfit);
+    const Captivity& captivity() const { return captivity_; }
+    void endCaptivity(CaptivityEnd how);
+    // The robber died at the player's hand: what he held comes back. Returns the items not already on corpseRef.
+    std::vector<HeldItem> reclaimHeld(PersonId robber, std::uint32_t corpseRef);
+    // He was placed in the game again as ref: what he holds that isn't on that reference yet (now marked as on it).
+    std::vector<HeldItem> heldToPlace(PersonId who, std::uint32_t ref);
+    const std::vector<DefeatRecord>& defeats() const { return defeats_; }
+    DefeatHooks& defeatHooks() { return defeatHooks_; }
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -126,6 +139,12 @@ private:
     void battle(War& w);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
     bool sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const;
+    // world_defeat.cpp
+    void captivityHourly();
+    void victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx);
+    bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
+    void defeatToJson(nlohmann::json& root) const;
+    void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -141,6 +160,9 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    std::vector<DefeatRecord> defeats_;
+    Captivity captivity_;
+    DefeatHooks defeatHooks_;
 };
 
 }  // namespace gb

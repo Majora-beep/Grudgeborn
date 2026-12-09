@@ -54,6 +54,7 @@ struct Outfit {
     std::vector<std::string> questsDone;  // "MS08:201" once applied (saved)
     std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
     std::string awayTo;
+    int beatPlayer = 0;                 // times its people left the player beaten (renown; saved in the defeat block)
     bool away() const { return awayUntil != 0; }
     bool present() const { return alive && !away(); }
 
