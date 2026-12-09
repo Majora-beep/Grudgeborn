@@ -167,6 +167,7 @@ void World::battle(War& w) {
         for (auto& c : camps_) {
             if (c.holder == d.id && c.hold == w.hold && canHold(a.id, c)) {  // the Falmer take no camp in the open
                 campTaken(c, d.id, a.id);
+                noteDefeat(d.id, a.id);  // world_alliances.cpp: those who lost to the same hand may band together
                 c.holder = a.id;
                 log(EventKind::CampTaken, std::format("{} took {} from {}.", a.name, c.name, d.name), {}, a.id, d.id, c.hold);
                 ensureCampDuties();
@@ -188,8 +189,8 @@ void World::warStep(War& w) {
     if (rng_.chance(w.heat / 100.0f * 0.6f)) battle(w);
     if (!w.running()) return;
 
-    if (a.men + static_cast<int>(roster(a.id).size()) < 6) { endWar(w, std::format("{} broke", a.name)); return; }
-    if (d.men + static_cast<int>(roster(d.id).size()) < 6) { endWar(w, std::format("{} broke", d.name)); return; }
+    if (a.men + static_cast<int>(roster(a.id).size()) < 6) { noteDefeat(a.id, d.id); endWar(w, std::format("{} broke", a.name)); return; }
+    if (d.men + static_cast<int>(roster(d.id).size()) < 6) { noteDefeat(d.id, a.id); endWar(w, std::format("{} broke", d.name)); return; }
     if (w.heat < 4) { endWar(w, "it burned out"); return; }
 
     const std::int64_t days = (now_ - w.started) / kHoursPerDay;

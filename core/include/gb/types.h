@@ -379,7 +379,8 @@ enum class EventKind : std::uint8_t {
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     Rescue, Favour,
     Omen,  // a Power stirs
-    LastStand, WipedOut  // world_wipeout.cpp (appended: saved as numbers)
+    LastStand, WipedOut,  // world_wipeout.cpp (appended: saved as numbers)
+    Alliance, AllianceBroken  // world_alliances.cpp: made, kept, called on / ended
 };
 
 struct ChronicleEntry {

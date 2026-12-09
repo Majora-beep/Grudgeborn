@@ -87,7 +87,10 @@ int World::baseOf(const Outfit& o) const {
 void World::recordUnnamedKill(OutfitId oid, const std::string& hold) {
     Outfit* o = outfit(oid);
     if (!o || !o->alive || o->away()) return;  // a remnant of a dead outfit, or one gone from Skyrim
+    const float heatBefore = o->playerHeat;
     o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(Tier::Soldier) * 0.5f);
+    alliesHearOfPlayer(oid, o->playerHeat - heatBefore);  // world_alliances.cpp
+    notePlayerHit(oid);
     if (o->men > 0) {
         --o->men;
         playerLoss(*o, 1);
@@ -269,6 +272,7 @@ void World::wipeOut(Outfit& o, bool fled, const std::string& why, float fallShar
         p.quit = true;
         if (fled) p.lastSeenHold = o.wipe.fleeTo;
     }
+    alliesAvengeWipeout(o, survivors, fled);  // allies mourn, swear, and take in a few (world_alliances.cpp)
 
     // Its ground and camps open up.
     for (std::size_t c = 0; c < camps_.size(); ++c) {

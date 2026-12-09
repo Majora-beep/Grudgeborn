@@ -2666,6 +2666,8 @@
     [ "moragtong", "redoran", 0 ],
     [ "mythicdawn", "vigilants", -80 ],
     [ "mythicdawn", "dawnguard", -40 ],
-    [ "boethiahcult", "vigilants", -80 ]
+    [ "boethiahcult", "vigilants", -80 ],
+    [ "warlocks", "vigilants", -80 ],
+    [ "silverhand", "dawnguard", -10 ]
   ]
 }

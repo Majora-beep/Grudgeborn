@@ -1,5 +1,6 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/alliance.h"
 #include "gb/outfit.h"
 
 #include <filesystem>
@@ -47,6 +48,7 @@ struct WorldData {
     std::map<std::string, std::pair<float, float>> holdMap;
     std::vector<std::string> islandHolds;
     std::vector<WipeTitleRule> wipeTitles;
+    AllianceData alliances;             // alliances.json (docs/DESIGN.md "Alliances")
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

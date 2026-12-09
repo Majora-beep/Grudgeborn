@@ -222,6 +222,13 @@ public:
             bringIn(help->debtor);  // he came to tell you in person
             return;
         }
+        std::vector<OutfitId> crewOutfits;  // allied outfits riding together (world_alliances.cpp)
+        for (PersonId id : req->crew)
+            if (const Person* p = world_->person(id); p && p->outfit != kNoOutfit && std::ranges::find(crewOutfits, p->outfit) == crewOutfits.end())
+                crewOutfits.push_back(p->outfit);
+        if (const Person* p = world_->person(req->lead); p && p->outfit != kNoOutfit && std::ranges::find(crewOutfits, p->outfit) == crewOutfits.end())
+            crewOutfits.push_back(p->outfit);
+        if (crewOutfits.size() < 2) crewOutfits.clear();
         auto spawn = [&](PersonId id, bool lead) {
             const Person* p = world_->person(id);
             if (!p) return;
@@ -253,6 +260,10 @@ public:
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
+            // A joint crew: he joins the other outfits' game factions so allies don't fall on each other (guards never).
+            for (OutfitId other : crewOutfits)
+                if (const Outfit* x = world_->outfit(other); x && other != p->outfit && x->alsoFactions.empty() && !x->gameFactions.empty())
+                    s.bandFactions.push_back(x->gameFactions.front());
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -541,6 +552,81 @@ public:
     }
 
     // ---- camps ----
+    // ---- alliances ----
+    std::string allianceBound(const Alliance& a) const {
+        if (a.againstPlayer) return "against you";
+        if (const Outfit* x = world_->outfit(a.against)) return std::format("against {}", x->name);
+        const auto& d = world_->data().alliances;
+        auto c = d.causes.find(a.cause);
+        if (c == d.causes.end()) return {};
+        const Outfit* of = world_->outfit(a.of);
+        auto st = of ? d.outfits.find(of->key) : d.outfits.end();
+        const int stance = st != d.outfits.end() && st->second.causes.contains(a.cause) ? st->second.causes.at(a.cause) : 1;
+        return std::format("bound by {}", stance < 0 ? c->second.againstText : c->second.forText);
+    }
+    std::vector<AllianceView> alliances() const override {
+        std::vector<AllianceView> out;
+        if (!world_) return out;
+        for (const auto& a : world_->alliances()) {
+            if (a.secret && !a.revealed) continue;
+            const Outfit* x = world_->outfit(a.of);
+            const Outfit* y = world_->outfit(a.with);
+            if (!x || !y) continue;
+            AllianceView v;
+            v.a = x->key;
+            v.b = y->key;
+            v.aName = x->name;
+            v.bName = y->name;
+            v.tier = std::string(toString(a.tier));
+            v.origin = std::string(toString(a.origin));
+            v.bound = allianceBound(a);
+            v.since = formatDate(a.since);
+            v.days = static_cast<int>((world_->now() - a.since) / kHoursPerDay);
+            v.trust = a.trust;
+            v.againstPlayer = a.againstPlayer;
+            out.push_back(std::move(v));
+        }
+        return out;
+    }
+    FactionTies factionTies(const std::string& key) const override {
+        FactionTies t;
+        if (!world_) return t;
+        auto it = std::ranges::find(world_->outfits(), key, &Outfit::key);
+        if (it == world_->outfits().end()) return t;
+        const Outfit* o = &*it;
+        for (const auto& a : world_->alliances()) {
+            if (!a.involves(o->id) || (a.secret && !a.revealed)) continue;
+            const Outfit* y = world_->outfit(a.other(o->id));
+            if (!y) continue;
+            const std::string bound = allianceBound(a);
+            t.allies.push_back(std::format("{} ({}{})", y->name, toString(a.tier), bound.empty() ? "" : ", " + bound));
+        }
+        std::vector<std::pair<float, std::string>> rivals;
+        for (const auto& y : world_->outfits()) {
+            if (y.id == o->id || !y.present()) continue;
+            const bool war = std::ranges::any_of(world_->wars(), [&](const War& w) {
+                return w.running() && ((w.attacker == o->id && w.defender == y.id) || (w.attacker == y.id && w.defender == o->id));
+            });
+            const float r = world_->relationValue(o->id, y.id);
+            if (!war && r > -50) continue;
+            rivals.emplace_back(war ? -1000.0f : r, std::format("{} ({})", y.name, war ? "at war" : r <= -80 ? "blood feud" : "bad blood"));
+        }
+        std::ranges::sort(rivals, {}, &std::pair<float, std::string>::first);
+        for (std::size_t i = 0; i < rivals.size() && i < 6; ++i) t.rivals.push_back(rivals[i].second);
+        for (const auto& b : world_->allianceBreaks()) {
+            if ((b.a != o->id && b.b != o->id) || b.why == AllianceEnd::Refused) continue;
+            if (const Outfit* y = world_->outfit(b.a == o->id ? b.b : b.a)) t.broken.push_back(std::format("{} ({})", y->name, toString(b.why)));
+        }
+        return t;
+    }
+    TurnAllyResult turnAlly(const std::string& target, const std::string& ally, int gold) override {
+        Outfit* t = world_ ? world_->outfitByKey(target) : nullptr;
+        Outfit* y = world_ ? world_->outfitByKey(ally) : nullptr;
+        if (!t || !y) return { false, gold, "There is no such alliance to break." };
+        const auto r = world_->turnAlly(t->id, y->id, gold);
+        return { r.broke, r.refund, r.text };
+    }
+
     std::vector<CampView> camps() const override {
         std::vector<CampView> out;
         if (!world_) return out;

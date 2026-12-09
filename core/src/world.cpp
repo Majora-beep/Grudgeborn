@@ -54,7 +54,8 @@ std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
-                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut" };
+                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut", "Alliance", "AllianceBroken" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::AllianceBroken) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -91,7 +92,7 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), allyRng_(seed ^ 0xa11e5ULL, 0x5eed0fa11a9ce5ULL), data_(std::move(data)), settings_(settings), seed_(seed) {}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);
@@ -324,6 +325,7 @@ void World::genesis(std::int64_t nowHour) {
     ensureCampDuties();
 
     for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
+    seedAlliances();  // the pacts that stand when the world begins (world_alliances.cpp)
 
     log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
 
@@ -368,8 +370,11 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     onPlayerDeed(*p, what);  // debts both ways (world_favors.cpp)
 
     // An outfit that thinks well of the player (one whose enemies he wiped out) is slower to take offence.
-    if (Outfit* o = outfit(p->outfit); o && !kindness)
+    if (Outfit* o = outfit(p->outfit); o && !kindness) {
+        const float heatBefore = o->playerHeat;
         o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f * std::clamp(1.0f - o->regard / 200.0f, 0.5f, 1.5f));
+        alliesHearOfPlayer(o->id, o->playerHeat - heatBefore);  // a wrong to one is a wrong to its allies
+    }
     if (ctx.witnessed && !kindness) {
         for (const auto& b : p->bonds)
             if (Person* q = person(b.other); q && q->active() && b.kind != BondKind::Rival) q->grudge += base * 0.25f;
@@ -457,8 +462,14 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
         // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
         const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
+        const float heatBefore = o->playerHeat;
         o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier) * (traitor ? rules::kTurncoatHeatShare : 1.0f));
-        if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
+        alliesHearOfPlayer(o->id, o->playerHeat - heatBefore);  // world_alliances.cpp
+        notePlayerHit(o->id);
+        if (o->leader == p->id) {
+            alliesMournLeader(*p, *o);  // allies may swear an avenger
+            o->leader = kNoPerson;      // the seat is filled at the next shake-up
+        }
     }
     kinHearOfDeath(*p, byPlayer);
     if (byPlayer) powersNoteKill(p->outfit);
@@ -528,6 +539,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             if (id != req.lead && people_.at(id).tier == Tier::Soldier) req.crew.push_back(id);
         }
     }
+    shapeAlliedEncounter(req);  // allies ride together (world_alliances.cpp)
     if (req.lead) ++people_.at(req.lead).encounters;
     return req;
 }

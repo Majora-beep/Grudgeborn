@@ -18,6 +18,8 @@ add_library(gb_core STATIC
     core/src/world.cpp
     core/src/world_sim.cpp
     core/src/world_wars.cpp
+    core/src/world_alliances.cpp
+    core/src/alliance_load.cpp
     core/src/serialize.cpp
     core/src/data_load.cpp
     core/src/native_sim.cpp

@@ -835,6 +835,177 @@ fire hits on containers (TESHitEvent for non-actors), caravan placement on the p
 from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
 
+## Alliances between outfits (`core/src/world_alliances.cpp`, `data/alliances.json`, branch faction-alliances, 2026-12-09)
+
+Outfits make common cause, within reason: the closer their interests, the likelier the pact and the firmer it gets. The
+Dawnguard and the Vigilants of Stendarr find each other quickly. The Silver Hand join them only against the vampires
+and the werebeasts, and the pact is uneasy. The Forsworn never treat with Nords. Inspired by the faction diplomacy in
+RDR2's enRAGE, but written from scratch: no enRAGE code, files or data.
+
+### Affinity: what two outfits have in common (`World::affinity`)
+
+`alliances.json` lists **causes** (vampires, necromancy, werebeasts, daedra, empire, talos, dominion, nords, reach,
+law, coin, dragons, magic, orcs, solstheim, miraak), each with a weight. Each outfit takes a **stance** on each
+cause, from -3 (sworn against) to +3 (its whole reason to exist). For each cause, the two stances are multiplied and
+scaled by the cause's weight:
+
+- **Both for, or both against, the same thing.** This is the common interest. The Dawnguard and the Vigilants both
+  stand at -3 on vampires.
+- **On opposite sides, even mildly.** The pact is marked **uneasy**: it stays a pact and never grows firmer.
+- **A product of -6 or worse.** This is a **veto**: no pact, ever.
+
+Static parts (cached per pair):
+
+- **Bonds.** Hand-written lore links in the data, positive or negative: the Concordat, Maven's coin, Harkon buying a
+  conjurer's services, the Battle-Born/Gray-Mane feud.
+- **Powers.** Shared Powers (Stendarr for the Vigilants and the Dawnguard) add `samePowerBonus`. Rival Powers
+  (Stendarr, Akatosh or Talos against Molag Bal) subtract `powerClash`.
+- **Race.** A shared main race adds a little. A race on an outfit's `hatesRaces` list makes up a third or more of the
+  other outfit and vetoes the pair. This is how the Forsworn never ally with the Nords, the Legion or the holds.
+- **Never pairs.** These are vetoes: Brotherhood–Morag Tong, Brotherhood–Penitus Oculatus, Thalmor–Blades,
+  Thalmor–Stormcloaks, Legion–Stormcloaks, Dawnguard–Volkihar, Companions–Silver Hand, Skaal–Miraak's cult.
+
+Live parts (each day):
+
+- **Enemies.** Each shared enemy, whether in a running war or at a relation of -50 or below, adds `sharedEnemyBonus`
+  (capped). Being friends with the other's enemy subtracts.
+- **Relation and grievance.** The pair's relation counts at 30%, minus whatever the alliance itself added, so a pact
+  doesn't feed itself. Half the grievance between them is subtracted.
+
+### Within reason
+
+`allianceBlock` refuses a pair when any of these holds:
+
+- Either outfit is absent, away or in a last stand.
+- The two are at war, or already allied.
+- A recent break is still cooling down.
+- Either outfit is out of ally slots. An outfit takes at most `maxAllies` allies. The default comes from its kind
+  (Army/Order 3, others 2, Brood/Horde/Power none) and can be set per outfit. The holds and the Forsworn take 1. The
+  INI `MaxAllies` caps all of them.
+- Their relation is below -15, or their grievance is above 45.
+- Their affinity is under the threshold (28), or the pair is vetoed.
+
+A common enemy or the player's threat relaxes the relation, grievance and threshold limits by 20. Hard vetoes always
+hold.
+
+### How they form
+
+- **Envoys.** Each day an outfit with free slots may send envoys (`envoyChance` × the outfit's `diplomacy` × its
+  leader's temper × `ChanceScale`). It picks a partner weighted by affinity. The partner accepts more readily the
+  higher the affinity. A refusal starts a 60-day cooldown and sometimes a chronicle line ("…were turned away").
+- **A common enemy.** The defender in a war, or an outfit sharing ground with a rising power (expanding, on three or
+  more holds, 35+ men) that it hates, looks for a partner that also hates the threat.
+- **A shared defeat.** Two outfits beaten by the same victor within 120 days, by losing a camp or breaking in a war.
+- **The player.** Two outfits the player has hit at least three times each in the last 30 days, both with heat 35 or
+  more, may join against him (`againstPlayer`). This never happens during the six years of history.
+- **Lore pacts.** These are standing at genesis:
+  - the Thalmor and the Legion (the White-Gold Concordat, an uneasy pact);
+  - the Penitus Oculatus and the Legion (an alliance);
+  - the Black-Briars with the Thieves Guild (a secret alliance);
+  - the Black-Briars with the Dark Brotherhood (a secret pact).
+
+**Tiers.**
+
+- **Pact.** One enemy or one cause. Uneasy pairs never get past this.
+- **Alliance.** A pact becomes an alliance after 120 days with trust 75+ and affinity 45+.
+- **Sworn.** An alliance becomes sworn after 90 more days with trust 85+ and affinity 65+.
+
+Forming an alliance raises the pair's relation by 8, 18 or 28 depending on the tier. The rise is recorded as the
+alliance's `delta` and taken back when the alliance ends. A pair that starts from a negative relation also gets a
+truce.
+
+**Secret alliances.** These never reach the chronicle or the menu until one of them acts for the other (`revealed`).
+
+### What allies do
+
+- **Intel.** A wrong done to one outfit (an offence, a killing, an unnamed kill) passes 12%, 30% or 45% of its heat to
+  each ally, by tier, and 1.5× if they are allied against the player. The `HeatShare` setting scales this. The
+  chronicle says "…passed word of you" at most every 5 days per alliance.
+- **War aid.** Allies in a war are asked once per war per alliance. A pact helps only against its own enemy or cause.
+  - Willingness depends on tier and temper. It drops when the asked outfit likes the enemy, is low on supplies or men,
+    or is in a last stand.
+  - Help means men moving across. A sworn ally that hates the enemy may join the war outright, unless that war belongs
+    to a quest.
+  - A refusal costs trust. Enough refusals end the alliance (Refused).
+- **Last stands.** A cornered ally gets men and coin, with the line "whoever means to finish them will have to go
+  through them too". A pact doesn't stretch that far: refusing costs a little trust.
+- **Strongboxes and camps.** A rich ally (not a pact) opens its strongbox to a broke one. A sworn ally gives a camp
+  to one that has none. Never its treasury or its stores.
+- **Joint hit squads** (`JointCrews`):
+  - When a nemesis rides out, an allied nemesis who hates the player as much may ride with him.
+  - A warband may bring one or two soldiers from an ally that also wants the player.
+  - The plugin puts every actor in such a mixed crew into the other outfits' factions, so they don't fight each
+    other.
+- **Avengers.** When the player kills an outfit's leader, each ally (not a pact) gains 15 heat and may swear an
+  avenger. A wiped-out outfit's allies mourn it: heat, lost regard, maybe an avenger, and up to two of its survivors
+  taken in. Then the alliance ends (Fell).
+
+### How they end (`AllianceEnd`, chronicle `AllianceBroken`)
+
+| End | When |
+|---|---|
+| Drift | Trust wears down while affinity sits below 15 (`breakBelow`) |
+| Refused | One would not come when needed |
+| Betrayal | A greedy chief sells a weak ally to a rich enemy: the victim loses 2-5 men in a trap and the chronicle names the dead. 730-day cooldown, a deep grievance |
+| NewLeader | A new chief renounces his predecessor's pact (likelier if proud, a hothead, or affinity is weak; less likely if loyal or sworn) |
+| Turned | The player bribed one side (`turnAlly`), or an outfit that thinks well of him (regard 40+) won't ride with one that hunts him (heat 60+) |
+| Feud | The two went to war, or their relation fell 45 below zero |
+| Fell / Faded | One side was wiped out or left Skyrim for good (Fell isn't logged on its own: the mourning line is) |
+
+Breaks set a cooldown (180 days, 60 for a refusal, 730 for a betrayal) and take back the relation the alliance added.
+A betrayal or refusal also costs relation and grievance. The rumours and broadsheet pick both kinds up (`news.cpp`):
+Alliance is notability 0.55, AllianceBroken 0.65, and a betrayal has its own wording.
+
+**Bribing one side** (`Simulation::turnAlly(target, ally, gold)`):
+
+- **The price.** 600 × (tier + 1) × (1 + trust/100). Greedy and drifter chiefs sell cheap; loyal and proud ones are
+  dear. The outfit's regard for the player takes some off.
+- **Enough gold** breaks the alliance (Turned).
+- **Half the price or more** is kept and weakens trust.
+- **Less than half** comes back to the player.
+- **A sworn alliance under a proud or loyal chief** sends the gold back with a curse (and a little heat).
+
+### The seam, the menu and the INI
+
+- **Views.** `Simulation::alliances()` returns `AllianceView` rows with tier, origin, bound, since, days, trust and
+  `againstPlayer`. Unrevealed secrets are skipped. `factionTies(key)` returns allies, up to 6 rivals (at war or at
+  relation -50 or below) and recent breaks. These are for the menu's factions tab.
+- **Spawns.** `SpawnRequest::bandFactions` lists the factions a spawned actor joins.
+- **Ini `[Alliances]`.**
+  - `Enabled`
+  - `ChanceScale` (formation)
+  - `MaxAllies` (cap)
+  - `HeatShare`
+  - `JointCrews`
+  - `WarAid`
+
+### Saves
+
+- **Format.** A root block `alliances {list, breaks, defeats, hits}`, keyed by outfit key.
+- **Missing outfits.** An alliance whose outfit isn't in this load order is dropped.
+- **Older saves.** A save without the block gets the lore pacts seeded. Format stays 1.
+
+### Merging with player-defeat and faction-jobs
+
+- **One struct.** `Alliance`'s first six fields (`of, with, by, delta, since, outfitTied`) mirror player-defeat's
+  titled-victor alliance. When main has both branches:
+  - `courtAlliance` becomes `formAlliance` with `AllianceOrigin::Champion`.
+  - The old `defeat` save block's alliances are read into `alliances_`.
+  - The EventKind order stays main-first, with `AllianceBroken` appended.
+- **Faction-jobs.** Faction-jobs' contracts can call `formAlliance` / `breakAlliance` (Betrayal) instead of keeping
+  their own list.
+
+### Unverified in game
+
+Built, and `sim_test` passes, but none of this has run in Skyrim:
+
+- **Mixed crews.** `AddToFaction` on spawned actors in a mixed crew. It is unverified whether LoreRim's faction
+  relations then keep a Forsworn and a Silver Hand man from fighting.
+- **Notifications.** How often Alliance and AllianceBroken lines reach the player as notifications.
+- **Joint spawns.** Joint nemesis and warband spawns depend on per-outfit actor bases, as with the hit squads.
+- **The menu.** Nothing in game calls `turnAlly` yet. The menu (another branch) needs a "bribe them to break with…"
+  action, and the factions tab needs to read `factionTies`.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

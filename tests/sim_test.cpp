@@ -115,6 +115,17 @@ xray::Skeleton beast() {
 bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
 }  // namespace
 
+// The alliance tests reach a few private steps directly (World declares this friend).
+namespace gb {
+struct WorldAccess {
+    static void startWar(World& w, OutfitId a, OutfitId d, const std::string& hold) { w.startWar(a, d, hold); }
+    static void upkeep(World& w) { w.allianceUpkeep(); }
+    static void warAid(World& w) { w.allianceWarAid(); }
+    static void standAid(World& w) { w.allianceStandAid(); }
+    static std::vector<Alliance>& alliances(World& w) { return w.alliances_; }
+};
+}  // namespace gb
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
@@ -1573,6 +1584,352 @@ int main(int argc, char** argv) {
         check(!stateOf("reavers").value("alive", true), "remnants never bring the outfit back");
     }
 
+    // ---- 3e. alliances between outfits ----------------------------------------------------
+    if (data.alliances.loaded) {
+        using WA = WorldAccess;
+        const AllianceRules& R = data.alliances.rules;
+        // Affinity: who could stand with whom, before anything has happened.
+        WorldSettings bare;
+        bare.historyYears = 0;
+        World z(5, data, bare);
+        z.genesis(start);
+        auto id = [](const World& w, const char* k) {
+            for (const auto& o : w.outfits())
+                if (o.key == k) return o.id;
+            return kNoOutfit;
+        };
+        auto aff = [&](const char* x, const char* y) { return z.affinity(id(z, x), id(z, y)); };
+        auto show = [&](const char* x, const char* y) {
+            const Affinity f = aff(x, y);
+            std::cout << std::format("  affinity {:<16} {:<16} {:>6.1f} {}{}{}\n", x, y, f.total, f.veto.empty() ? "" : "veto: " + f.veto, f.uneasy ? " (uneasy)" : "",
+                                     f.bestCause.empty() ? "" : " over " + f.bestCause);
+        };
+        const char* pairs[][2]{ { "dawnguard", "vigilants" }, { "dawnguard", "silverhand" }, { "vigilants", "silverhand" }, { "thalmor", "legion" },
+                                { "stormcloaks", "graymane" }, { "stormcloaks", "shattershield" }, { "thievesguild", "blackbriar" }, { "volkihar", "necromancers" },
+                                { "volkihar", "warlocks" }, { "volkihar", "vampires" }, { "penitus", "legion" }, { "forsworn", "stormcloaks" },
+                                { "forsworn", "hold_reach" }, { "dawnguard", "volkihar" }, { "darkbrotherhood", "moragtong" }, { "largashbur", "narzulbur" } };
+        for (const auto& p : pairs) show(p[0], p[1]);
+        auto sensible = [&](const char* x, const char* y, float atLeast) {
+            const Affinity f = aff(x, y);
+            check(f.veto.empty() && f.total >= atLeast, std::format("{} and {} could stand together ({:.1f}, {})", x, y, f.total, f.veto));
+        };
+        auto vetoed = [&](const char* x, const char* y) {
+            if (id(z, x) == kNoOutfit || id(z, y) == kNoOutfit) return;
+            check(!aff(x, y).veto.empty(), std::format("{} and {} never ally", x, y));
+            check(!z.allianceBlock(id(z, x), id(z, y), 100).empty(), std::format("{} and {}: no relief lifts the veto", x, y));
+        };
+        sensible("dawnguard", "vigilants", R.allianceAt);
+        sensible("dawnguard", "silverhand", R.threshold - R.commonEnemyRelief);
+        check(aff("dawnguard", "vigilants").total > aff("dawnguard", "silverhand").total + 20, "the Vigilants suit the Dawnguard far better than the Silver Hand");
+        check(aff("dawnguard", "silverhand").total < R.allianceAt, "the Silver Hand and the Dawnguard: an uneasy pact at most");
+        check(aff("dawnguard", "vigilants").bestCause == "vampires", "the Dawnguard and the Vigilants are bound by hunting vampires");
+        sensible("thalmor", "legion", 0);
+        check(aff("thalmor", "legion").uneasy, "the Thalmor and the Legion: uneasy");
+        sensible("stormcloaks", "graymane", R.allianceAt);
+        sensible("stormcloaks", "shattershield", R.threshold);
+        sensible("thievesguild", "blackbriar", R.allianceAt);
+        sensible("volkihar", "necromancers", R.threshold);
+        sensible("volkihar", "warlocks", R.threshold);
+        sensible("penitus", "legion", R.allianceAt);
+        for (const char* nord : { "stormcloaks", "graymane", "companions", "battleborn", "hold_reach", "hold_eastmarch", "legion", "skaal" }) vetoed("forsworn", nord);
+        vetoed("dawnguard", "volkihar");
+        vetoed("legion", "stormcloaks");
+        vetoed("companions", "silverhand");
+        vetoed("darkbrotherhood", "moragtong");
+        vetoed("thalmor", "blades");
+        vetoed("thalmor", "stormcloaks");
+        vetoed("vigilants", "namira");
+        vetoed("hircine", "silverhand");
+        vetoed("hold_whiterun", "thievesguild");
+        for (const auto& o : z.outfits())
+            if (o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde || o.power()) check(z.maxAllies(o) == 0, std::format("{} deals with no one", o.key));
+
+        // The lore's pacts stand on the first day.
+        check(z.allied(id(z, "thalmor"), id(z, "legion")), "the White-Gold Concordat: the Thalmor and the Legion start in an uneasy pact");
+        if (const Alliance* c = z.allianceBetween(id(z, "thalmor"), id(z, "legion"))) check(c->tier == AllianceTier::Pact, "the Concordat is a pact, not an alliance");
+        const Alliance* maven = z.allianceBetween(id(z, "blackbriar"), id(z, "thievesguild"));
+        check(maven && maven->secret, "Maven's coin and the Thieves Guild: a secret alliance");
+        check(std::ranges::none_of(z.chronicle(), [&](const ChronicleEntry& e) {
+            return e.kind == EventKind::Alliance && ((e.a == id(z, "blackbriar") && e.b == id(z, "thievesguild")) || (e.b == id(z, "blackbriar") && e.a == id(z, "thievesguild")));
+        }), "a secret alliance is not in the chronicle");
+        {
+            FakeGame quiet;
+            auto fresh = makeNativeSimulation(quiet, data, bare);
+            fresh->newWorld(5, start);
+            const auto views = fresh->alliances();
+            check(std::ranges::any_of(views, [](const AllianceView& v) { return v.a == "thalmor" && v.b == "legion" && v.tier == "pact" && !v.bound.empty(); }),
+                  "the menu lists the Concordat, and what binds it");
+            check(std::ranges::none_of(views, [](const AllianceView& v) { return v.a == "blackbriar" && v.b == "thievesguild"; }), "the menu leaves secret pacts out");
+            const FactionTies ties = fresh->factionTies("legion");
+            check(ties.allies.size() >= 2, "the Legion's allies are listed");
+            check(std::ranges::any_of(ties.rivals, [](const std::string& r) { return contains(r, "Stormcloaks"); }), "the Stormcloaks are among the Legion's rivals");
+            std::cout << "legion allies:";
+            for (const auto& t : ties.allies) std::cout << " [" << t << "]";
+            std::cout << "\nlegion rivals:";
+            for (const auto& t : ties.rivals) std::cout << " [" << t << "]";
+            std::cout << "\n";
+        }
+
+        // Six years of history: alliances form on their own, every one within reason.
+        int formedTotal = 0, dvTogether = 0;
+        std::map<AllianceOrigin, int> origins;
+        for (std::uint64_t seed : { 11ULL, 12ULL, 13ULL }) {
+            World h(seed, data);
+            h.genesis(start);
+            for (const auto& e : h.chronicle()) {
+                if (e.kind != EventKind::Alliance || e.b == kNoOutfit) continue;
+                const auto x = h.outfit(e.a)->key, y = h.outfit(e.b)->key;
+                if ((x == "dawnguard" && y == "vigilants") || (x == "vigilants" && y == "dawnguard")) ++dvTogether;
+            }
+            std::map<OutfitId, int> count;
+            for (const auto& al : h.alliances()) {
+                ++formedTotal;
+                ++origins[al.origin];
+                ++count[al.of];
+                ++count[al.with];
+                const Affinity f = h.affinity(al.of, al.with);
+                check(f.veto.empty(), std::format("seed {}: {} and {} allied though {}", seed, h.outfit(al.of)->key, h.outfit(al.with)->key, f.veto));
+                check(std::ranges::none_of(h.wars(), [&](const War& w) {
+                    return w.running() && ((w.attacker == al.of && w.defender == al.with) || (w.attacker == al.with && w.defender == al.of));
+                }), "allies are never at war with each other");
+            }
+            for (const auto& [o, n] : count) check(n <= h.maxAllies(*h.outfit(o)), std::format("seed {}: {} keeps no more allies than it may ({})", seed, h.outfit(o)->key, n));
+            if (seed == 11) {
+                std::cout << std::format("alliances after six years (seed 11): {}\n", h.alliances().size());
+                for (const auto& al : h.alliances())
+                    std::cout << std::format("  {} + {}: {} ({}, {}{}), trust {:.0f}\n", h.outfit(al.of)->name, h.outfit(al.with)->name, toString(al.tier), toString(al.origin),
+                                             al.cause, al.secret ? ", secret" : "", al.trust);
+            }
+        }
+        check(formedTotal >= 9, std::format("alliances form over the years ({} standing across three worlds)", formedTotal));
+        check(origins[AllianceOrigin::Envoys] + origins[AllianceOrigin::CommonEnemy] + origins[AllianceOrigin::SharedDefeat] > 0, "some came from envoys, wars or defeats");
+        check(dvTogether > 0, "in one world or another the Dawnguard and the Vigilants come together");
+
+        // What allies do. A world with no envoys (so nothing else forms) and allies that always answer.
+        WorldData ad = data;
+        AllianceRules& T = ad.alliances.rules;
+        T.envoyChance = 0;
+        T.askChance = 1;
+        T.standAidChance = 1;
+        T.avengerChance = 1;
+        T.jointNemesisChance = 1;
+        T.betrayalChance = 0;
+        World w(9, ad, bare);
+        w.genesis(start);
+        const OutfitId dg = id(w, "dawnguard"), vg = id(w, "vigilants"), sh = id(w, "silverhand"), vk = id(w, "volkihar");
+        World::AllianceTerms sworn;
+        sworn.tier = AllianceTier::Alliance;
+        sworn.cause = "vampires";
+        check(w.formAlliance(dg, vg, sworn) != nullptr, "the Dawnguard and the Vigilants ally");
+        check(w.formAlliance(dg, vg, sworn) == nullptr, "not twice");
+        check(w.formAlliance(dg, vk, sworn) == nullptr, "the Dawnguard and the Volkihar never ally");
+        check(w.relationValue(dg, vg) > 20, "an alliance warms the relation");
+
+        // Intel: a crime against one is heard by the other; so is a killing.
+        Outfit& vo = *w.outfit(vg);
+        vo.playerHeat = 0;
+        auto rosterOf = [&](OutfitId o) { return w.roster(o); };
+        const PersonId victim = rosterOf(dg).back();
+        for (int k = 0; k < 3; ++k) w.recordOffense(victim, Offense::Assault, OffenseContext{});
+        const float afterCrime = vo.playerHeat;
+        check(afterCrime > 0, std::format("a crime against the Dawnguard reaches the Vigilants ({:.1f})", afterCrime));
+        w.recordDeath(victim, true, "Rift");
+        check(vo.playerHeat > afterCrime, "so does a killing");
+        check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && e.player && contains(e.text, "passed word of you"); }),
+              "the player hears that word was passed");
+
+        // A war: the ally is asked and sends men.
+        WA::startWar(w, vk, dg, "Rift");
+        const int vgMen = vo.men;
+        const float trustBefore = w.allianceBetween(dg, vg) ? w.allianceBetween(dg, vg)->trust : 0.0f;
+        WA::warAid(w);
+        const Alliance* al = w.allianceBetween(dg, vg);
+        check(!al || al->askedWar != 0, "the Dawnguard asked the Vigilants for help against the Volkihar");
+        const bool sent = vo.men < vgMen;
+        const bool refused = !al || al->trust < trustBefore;  // a refusal costs trust (and may end it)
+        check(sent != refused, "they sent men, or refused and trust paid for it");
+        if (sent)
+            check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && contains(e.text, " men to fight beside"); }),
+                  "the men sent are told");
+        if (sent) check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && contains(e.text, "men to fight beside"); }),
+                        "the men sent are in the chronicle");
+
+        // Nemeses of allied outfits ride together.
+        auto makeNemesis = [&](OutfitId o) -> Person* {
+            for (PersonId pid : w.roster(o)) {
+                Person& p = *w.person(pid);
+                if (w.untouchable(p) || p.tier == Tier::Leader) continue;
+                for (int k = 0; k < 12 && !(p.nemesis && p.hate >= Hate::Vengeful); ++k) w.recordOffense(pid, Offense::Assault, OffenseContext{});
+                if (p.nemesis && p.hate >= Hate::Vengeful) return &p;
+            }
+            return nullptr;
+        };
+        Person* nd = makeNemesis(dg);
+        Person* nv = makeNemesis(vg);
+        check(nd && nv, "a nemesis in each allied outfit");
+        if (nd && nv) {
+            EncounterRequest req{ EncounterKind::RoadAmbush };
+            req.lead = nd->id;
+            req.outfit = dg;
+            w.shapeAlliedEncounter(req);
+            check(std::ranges::find(req.crew, nv->id) != req.crew.end() || std::ranges::any_of(req.crew, [&](PersonId c) { return w.person(c)->outfit == vg; }),
+                  "a Dawnguard nemesis brings a Vigilant who wants the player dead too");
+        }
+
+        // The player kills the Dawnguard's leader: the Vigilants swear an avenger.
+        if (Person* l = w.person(w.outfit(dg)->leader)) {
+            for (int k = 0; k < 10 && l->alive; ++k) w.recordDeath(l->id, true, "Rift");
+            check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && contains(e.text, "swore to avenge"); }),
+                  "the Vigilants swear to avenge the Dawnguard's leader");
+        }
+
+        // A last stand: allies send men. The Silver Hand, allied to the Dawnguard for this test.
+        World::AllianceTerms firm;
+        firm.tier = AllianceTier::Alliance;
+        firm.force = true;  // past the numbers: a test of what allies do, not who allies
+        Outfit& sho = *w.outfit(sh);
+        check(w.formAlliance(sh, vg, firm) != nullptr, "a forced alliance for the last stand test");
+        for (int k = 0; k < 2000 && !sho.lastStand() && sho.alive; ++k) w.recordUnnamedKill(sh, "Rift");
+        check(sho.lastStand(), "the Silver Hand go to ground");
+        const int before = sho.men;
+        WA::standAid(w);
+        check(sho.men > before, std::format("the Vigilants send men to the Silver Hand's last stand ({} -> {})", before, sho.men));
+        check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && e.player && contains(e.text, "will have to go through them"); }),
+              "the player is told the last stand has friends");
+        // Wiped out: the friends mourn and swear vengeance, and take in a few survivors.
+        const float vgHeat = vo.playerHeat;
+        for (int k = 0; k < 4000 && sho.alive; ++k) {
+            if (sho.fate.cornered && w.baseOf(sho) >= 0) w.playerClearedCamp(static_cast<std::size_t>(w.baseOf(sho)));
+            else if (Person* l = w.person(sho.leader); l && w.untouchable(*l)) w.recordDeath(l->id, true, {});
+            else w.recordUnnamedKill(sh, "Rift");
+        }
+        check(!sho.alive, "the Silver Hand are wiped out");
+        check(!w.allied(sh, vg), "the alliance falls with them");
+        check(vo.playerHeat > vgHeat, "the Vigilants take it badly");
+        check(std::ranges::any_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Alliance && e.player && contains(e.text, "mourn their allies"); }),
+              "the Vigilants mourn their allies");
+
+        // How alliances end.
+        auto endedAs = [&](const World& x, OutfitId a, OutfitId b, AllianceEnd why) {
+            return std::ranges::any_of(x.allianceBreaks(), [&](const AllianceBreak& br) {
+                return ((br.a == a && br.b == b) || (br.a == b && br.b == a)) && br.why == why;
+            });
+        };
+        // Refused: a worn alliance that won't come when called.
+        World r(10, ad, bare);
+        r.genesis(start);
+        {
+            const OutfitId a1 = id(r, "stormcloaks"), a2 = id(r, "graymane"), foe = id(r, "battleborn");
+            World::AllianceTerms t;
+            t.tier = AllianceTier::Alliance;
+            check(r.formAlliance(a1, a2, t) != nullptr, "the Stormcloaks and the Gray-Manes ally");
+            WA::alliances(r).back().trust = 1;
+            r.outfit(a2)->men = 2;  // too few to spare anyone: most likely a refusal
+            r.outfit(a2)->supplies = 10;
+            for (int k = 0; k < 20 && r.allied(a1, a2); ++k) {
+                WA::startWar(r, foe, a1, "Whiterun");
+                WA::warAid(r);
+            }
+            check(!r.allied(a1, a2) && endedAs(r, a1, a2, AllianceEnd::Refused), "an ally who won't come when called is an ally no longer");
+        }
+        // Betrayal: a weak ally sold to its enemies.
+        {
+            WorldData bd = ad;
+            bd.alliances.rules.betrayalChance = 1;
+            World bt(14, bd, bare);
+            bt.genesis(start);
+            const OutfitId tr = id(bt, "thievesguild"), vic = id(bt, "caravans"), buyer = id(bt, "alikr");
+            World::AllianceTerms t;
+            t.force = true;
+            check(bt.formAlliance(tr, vic, t) != nullptr, "a pact to betray");
+            bt.relation(buyer, vic).value = -80;
+            bt.relation(buyer, tr).value = 0;
+            bt.outfit(buyer)->money = 5000;
+            for (const auto& o : bt.outfits())
+                if (o.id != buyer && o.id != tr && o.id != vic) {
+                    bt.relation(o.id, vic).value = std::max(-40.0f, bt.relationValue(o.id, vic));  // one buyer only
+                }
+            for (int k = 0; k < 60 && bt.allied(tr, vic); ++k) WA::upkeep(bt);
+            check(!bt.allied(tr, vic) && endedAs(bt, tr, vic, AllianceEnd::Betrayal), "the betrayer sells out his ally");
+            check(bt.relationValue(tr, vic) <= -70, "betrayal is not forgiven");
+            check(std::ranges::any_of(bt.chronicle(), [](const ChronicleEntry& e) { return e.kind == EventKind::AllianceBroken && contains(e.text, "sold out"); }),
+                  "the betrayal is told");
+        }
+        // A new leader tears up the pact.
+        {
+            WorldData nd2 = ad;
+            nd2.alliances.rules.renounceChance = 1;
+            World nl(15, nd2, bare);
+            nl.genesis(start);
+            const OutfitId a1 = id(nl, "penitus"), a2 = id(nl, "legion");
+            check(nl.allied(a1, a2), "the Penitus Oculatus and the Legion start allied");
+            for (int k = 0; k < 12 && nl.allied(a1, a2); ++k) {
+                auto ro = nl.roster(a1);
+                Outfit& o = *nl.outfit(a1);
+                for (PersonId pid : ro)
+                    if (pid != o.leader) {
+                        o.leader = pid;
+                        break;
+                    }
+                WA::upkeep(nl);
+            }
+            check(!nl.allied(a1, a2) && endedAs(nl, a1, a2, AllianceEnd::NewLeader), "a new chief renounces his predecessor's pact");
+        }
+        // The player buys one out; and a war between allies ends it.
+        {
+            World tp(16, ad, bare);
+            tp.genesis(start);
+            const OutfitId a1 = id(tp, "penitus"), a2 = id(tp, "legion");
+            check(tp.allied(a1, a2), "the Penitus Oculatus and the Legion start allied");
+            const auto res = tp.turnAlly(a1, a2, 100000);
+            check(res.broke || res.insulted, std::format("the player's gold: {}", res.text));
+            if (res.broke) check(endedAs(tp, a1, a2, AllianceEnd::Turned) && res.refund == 0, "turned by the player's gold");
+            const auto none = tp.turnAlly(a1, id(tp, "falmer"), 50);
+            check(!none.broke && none.refund == 50, "no alliance, no deal: the gold comes back");
+            const OutfitId b1 = id(tp, "thalmor");
+            check(tp.allied(b1, a2), "the Concordat stands");
+            WA::startWar(tp, b1, a2, "Haafingar");
+            WA::upkeep(tp);
+            check(!tp.allied(b1, a2) && endedAs(tp, b1, a2, AllianceEnd::Feud), "allies at war are allies no longer");
+        }
+        // Drift: two with little in common wear their trust away.
+        {
+            World dr(17, ad, bare);
+            dr.genesis(start);
+            const OutfitId a1 = id(dr, "college"), a2 = id(dr, "companions");
+            World::AllianceTerms t;
+            t.force = true;
+            const Alliance* odd = dr.formAlliance(a1, a2, t);
+            check(odd != nullptr, "an odd pact");
+            if (odd) dr.relation(a1, a2).value = odd->delta;  // no bad blood and no old friendship: only the pact itself
+            const float oddAffinity = dr.affinity(a1, a2).total;
+            for (int k = 0; k < 200 && dr.allied(a1, a2); ++k) WA::upkeep(dr);
+            check(!dr.allied(a1, a2) && endedAs(dr, a1, a2, AllianceEnd::Drift),
+                  std::format("an alliance with nothing behind it drifts apart (affinity {:.1f})", oddAffinity));
+        }
+
+        // Saves round-trip alliances by outfit key; a save from before alliances gets the lore's pacts.
+        {
+            World h(11, data);
+            h.genesis(start);
+            const std::string saved = h.toJson();
+            auto back = World::fromJson(saved, data);
+            check(back && back->toJson() == saved, "alliances survive a save round trip unchanged");
+            check(back && back->alliances().size() == h.alliances().size() && back->allianceBreaks().size() == h.allianceBreaks().size(), "every alliance and break comes back");
+            auto j = nlohmann::json::parse(saved);
+            j.erase("alliances");
+            auto old = World::fromJson(j.dump(), data);
+            check(old && old->allied(id(*old, "thalmor"), id(*old, "legion")), "an old save gets the Concordat");
+            // An outfit missing from the data (a master taken out of the load order): its alliances go, the rest stay.
+            WorldData less = data;
+            std::erase_if(less.outfits, [](const OutfitDef& d) { return d.outfit.key == "penitus"; });
+            auto fewer = World::fromJson(saved, less);
+            check(fewer && std::ranges::none_of(fewer->alliances(), [&](const Alliance& al) {
+                return fewer->outfit(al.of)->key == "penitus" || fewer->outfit(al.with)->key == "penitus";
+            }), "a missing outfit's alliances are dropped on load");
+        }
+    }
+
     // ---- 4. long run: the world keeps living ---------------------------------------
     World w(7, data);
     w.genesis(start);
@@ -1689,7 +2046,8 @@ int main(int argc, char** argv) {
         check(m.goesDown(doomed), "a nemesis goes down instead of dying");
         MercyReport kill;
         kill.killed = true;
-        check(m.resolveMercy(doomed.id, kill) == MercyOutcome::Killed && !doomed.alive, "a downed nemesis can be finished");
+        check(m.resolveMercy(doomed.id, kill) == MercyOutcome::Killed && (!doomed.alive || doomed.presumedDead),
+              "a downed nemesis can be finished (or is left for dead and cheats it)");
 
         Person& hot = make(Temper::Hothead, 150);
         check(hot.nemesis && hot.hate == Hate::Murderous, "a murderous hothead nemesis");

@@ -60,6 +60,7 @@ void World::daily() {
     flashpoints();
     for (auto& w : wars_)
         if (w.running()) warStep(w);
+    alliancesDaily();  // world_alliances.cpp
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

@@ -296,6 +296,12 @@ public:
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
+        // A joint crew of allied outfits: in each other's factions too, so they don't fall on each other.
+        // (Unverified in game: whether AddToFaction on a freshly placed actor settles their aggression at once.)
+        for (const auto& edid : req.bandFactions) {
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(edid)) actor->AddToFaction(f, 0);
+            else spdlog::warn("spawn: band faction {} not found", edid);
+        }
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         // He came for a follower: go for him. A follower who wants him dead goes for him too.
         // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)

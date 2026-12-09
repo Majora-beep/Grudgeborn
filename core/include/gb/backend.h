@@ -153,6 +153,9 @@ struct SpawnRequest {
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    // A joint crew (allied outfits riding together): the game factions of the other outfits in it. The game puts him in
+    // them too, so the crew doesn't turn on itself. Empty for a crew of one outfit.
+    std::vector<std::string> bandFactions;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -183,6 +186,35 @@ struct Correspondent {
     std::uint32_t person = 0;
     std::string name, outfit, hold;
     std::string standing;             // "nemesis (Vengeful)", "pen pal", "acquaintance"
+};
+
+// ---- alliances (world_alliances.cpp) --------------------------------------------
+
+// One alliance as the menu shows it. Secret pacts stay out until they come to light.
+struct AllianceView {
+    std::string a, b;                 // outfit keys
+    std::string aName, bName;
+    std::string tier;                 // "pact" (uneasy) | "alliance" | "sworn"
+    std::string origin;               // "envoys", "common enemy", "shared defeat", "the player", "champion", "lore"
+    std::string bound;                // "bound by hunting vampires", "against the Stormcloaks", "against you", ""
+    std::string since;                // date it was made
+    int days = 0;                     // how long it has held
+    float trust = 0;                  // 0..100
+    bool againstPlayer = false;
+};
+
+// One outfit's friends and foes, for the factions tab.
+struct FactionTies {
+    std::vector<std::string> allies;  // "the Vigilants of Stendarr (sworn, bound by hunting vampires)"
+    std::vector<std::string> rivals;  // "the Volkihar Clan (at war)", "the vampire covens (blood feud)"
+    std::vector<std::string> broken;  // "the Silver Hand (betrayal)": alliances that ended lately
+};
+
+// The player paid one outfit to break with another (Simulation::turnAlly).
+struct TurnAllyResult {
+    bool broke = false;
+    int refund = 0;                   // gold the courier brings back
+    std::string text;
 };
 
 // ---- camps (world_camps.cpp) ---------------------------------------------------
@@ -332,6 +364,12 @@ public:
     virtual void campEvent(const CampEvent& ev) { (void)ev; }
     virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
+
+    // alliances between outfits (a backend without them returns nothing)
+    virtual std::vector<AllianceView> alliances() const { return {}; }
+    virtual FactionTies factionTies(const std::string& outfitKey) const { (void)outfitKey; return {}; }
+    // gold is already out of the player's purse; refund comes back to him
+    virtual TurnAllyResult turnAlly(const std::string& target, const std::string& ally, int gold) { (void)target, (void)ally; return { false, gold, {} }; }
 };
 
 struct WorldData;
