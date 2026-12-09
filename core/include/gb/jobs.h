@@ -55,6 +55,7 @@ struct OutfitJobs {
     std::optional<bool> lawful, outlaw;             // unset: by kind
     HiresOutlaws hiresOutlaws = HiresOutlaws::Never;
     bool isolated = false;                          // deals with nobody
+    bool spies = false;                             // eyes everywhere: learns who killed its agents, sooner or later
     std::map<std::string, std::string> playerOffers;  // type -> lore reason
     QuestGate playerGate, playerBlock;
     std::vector<std::string> items;                 // reward item editor IDs
@@ -106,7 +107,28 @@ struct Contract {
     int fee = 0;
     std::int64_t started = 0, due = 0;
     int attempts = 0;                    // against the player: crews sent so far
+    std::vector<PersonId> agents;        // the worker's men carrying it out, while it runs
     JobState state = JobState::Active;
+};
+
+// The player killed a man carrying out someone's job. Whether the employer learns who did it is rolled each day.
+enum class AgentKillState : std::uint8_t { Pending, FoundOut, Unsolved };
+
+struct AgentKill {
+    PersonId agent = kNoPerson;
+    JobId job = 0;
+    std::string type;
+    OutfitId employer = kNoOutfit;       // kNoOutfit when a person commissioned it
+    PersonId client = kNoPerson;
+    OutfitId worker = kNoOutfit;
+    std::vector<PersonId> comrades;      // the other agents on the job when he died
+    std::string hold;                    // where he died
+    std::int64_t killed = 0, resolved = 0;
+    int fee = 0;                         // what the job was worth to the employer
+    bool faceSeen = true, witnessed = false, nearTarget = false;
+    int checks = 0;                      // daily rolls made so far
+    OutfitId blamed = kNoOutfit;         // Unsolved: the rival the employer suspects instead
+    AgentKillState state = AgentKillState::Pending;
 };
 
 // Work offered to (and taken by) the player.

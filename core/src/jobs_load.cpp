@@ -48,6 +48,7 @@ OutfitJobs outfitJobsFrom(const json& j, const std::string& who, const std::map<
     if (j.contains("outlaw")) o.outlaw = j["outlaw"].get<bool>();
     o.hiresOutlaws = j.value("hiresOutlaws", "never") == "secretly" ? HiresOutlaws::Secretly : HiresOutlaws::Never;
     o.isolated = j.value("isolated", false);
+    o.spies = j.value("spies", false);
     if (auto po = j.find("playerOffers"); po != j.end()) {
         if (po->is_array()) {
             for (const auto& t : *po) {

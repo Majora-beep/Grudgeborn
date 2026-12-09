@@ -37,4 +37,28 @@ constexpr float kFoundOutChance = 0.35f;          // the target outfit learns wh
 constexpr float kFoundOutHeat = 12;
 constexpr float kItemChance = 0.25f;
 
+// Agents: the men carrying out a job. The player killing one may come out.
+constexpr int kAgentsQuiet = 1, kAgentsViolent = 3;   // up to this many agents per job
+constexpr float kAgentFirstBase = 0.08f;          // the first roll (the day after): the body is found, word goes home
+constexpr float kAgentWitnessed = 0.45f;          // someone saw it
+constexpr float kAgentSurvivor = 0.2f;            // per fellow agent who lived to report it...
+constexpr float kAgentSurvivorCap = 0.4f;
+constexpr float kAgentNearTarget = 0.1f;          // the body lay near the job's target: easy to guess who stood in the way
+constexpr float kAgentSpies = 0.1f;               // the Guild, the Brotherhood, the Thalmor
+constexpr float kAgentDailyBase = 0.01f;          // later days: rumours...
+constexpr float kAgentDailyWitness = 0.03f;       // ...a witness talks...
+constexpr float kAgentDailySurvivor = 0.01f;      // ...a survivor keeps telling it...
+constexpr float kAgentDailySpies = 0.03f;         // ...an informant sells it
+constexpr float kAgentRumourGrowth = 0.1f;        // each day the story has spread a little further
+constexpr float kAgentUnseen = 0.25f;             // masked or unseen: odds times this
+constexpr float kAgentSpyFloor = 0.03f;           // ...but spies always have a chance
+constexpr int kAgentWindowDays = 20;              // after this nobody will ever know
+constexpr float kAgentStanding = 12;              // standing lost by the employer (times the job's stake)
+constexpr float kAgentStakeFee = 500;             // a job of this fee has stake 1
+constexpr float kAgentRehireChance = 0.5f;        // found out: the employer hires someone else to finish it
+constexpr float kAgentBlameChance = 0.5f;         // unsolved: the employer suspects a rival
+constexpr float kAgentBlameRelation = 20, kAgentBlameGrievance = 15;
+constexpr float kAgentComradeGrudge = 0.5f;       // fellow agents: this share of a friend's killing
+constexpr float kAgentClientGrudge = 30;          // a commissioning client whose man the player killed
+
 }  // namespace gb::rules::jobs

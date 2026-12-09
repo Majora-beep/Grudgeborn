@@ -57,6 +57,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
         gb::GameEvent ev{ gb::GameEvent::Kind::Killed, people::Describe(dying) };
         ev.byPlayer = IsPlayerSide(killer);
+        ev.ctx.faceSeen = FaceSeen(dying);
         ev.ctx.hold = ev.actor.hold;
         Push(std::move(ev));
         return RE::BSEventNotifyControl::kContinue;

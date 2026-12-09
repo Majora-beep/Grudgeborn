@@ -122,6 +122,11 @@ public:
     void jobMet(PersonId who);                              // the player spoke with someone
     void locationCleared(const std::string& location);      // the game says a Location was cleared
     std::vector<JobPayout> takeJobPayouts();
+    // Agents: who carries out a job, and what came of the player killing one.
+    std::optional<JobId> agentJob(PersonId who) const;      // the running job he is an agent of, if any
+    bool markAgent(JobId job, PersonId who);                // other systems may put a man on a job
+    void noteKillContext(PersonId victim, const OffenseContext& ctx);  // before recordDeath: masked? witnessed?
+    const std::vector<AgentKill>& agentKills() const { return agentKills_; }
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
@@ -163,6 +168,10 @@ private:
     bool storyLocked(OutfitId a, OutfitId b) const;
     void noteQuestStage(const std::string& quest, int stage);
     void jobsOnDeath(PersonId victim, bool byPlayer);
+    void pickAgents(Contract& c, const JobType& t);
+    void agentKillsDaily();
+    void agentFoundOut(AgentKill& k, const std::string& how);
+    void agentUnsolved(AgentKill& k);
     void completePlayerJob(PlayerJob& j);
     std::optional<EncounterRequest> jobEncounter(const PlayerContext& ctx, float dtHours);
     std::string jobTargetName(const Contract& c) const;
@@ -201,6 +210,8 @@ private:
     std::map<OutfitId, std::int64_t> offerCooldown_;      // employer -> no new player offer before this hour
     float contractTension_ = 0;
     JobHooks jobHooks_;
+    std::vector<AgentKill> agentKills_;
+    std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
 };
 
 }  // namespace gb

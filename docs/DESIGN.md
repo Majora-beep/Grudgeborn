@@ -121,6 +121,20 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Refusing costs a little standing; ten days undone is a failure and costs more; a mark killed by someone else ends the
   job without blame. Kill and meet marks must have a known actor base (`World::jobsNeedPlaceable`) until spawning uses
   per-outfit bases (camps-hideouts' SpawnBaseFor), so most early offers are clearings and artifacts.
+- **Agents.** Every hired or commissioned job puts some of the worker's men on it (one for quiet work, two or three
+  for violent work; never the chief or a lore leader): `Contract::agents`, `World::agentJob`, and `markAgent` for other
+  systems. If the player kills one, the job dies with him and an `AgentKill` is rolled once a day for up to 20 days: does
+  the employer learn who did it? The first roll (the day after) counts witnesses (`OffenseContext.witnessed`), fellow
+  agents who lived to report it, a body found near the job's target, and spies (`"spies": true` in jobs.json: the Thieves
+  Guild, the Brotherhood, the Thalmor). Later rolls are rumours, informants and a witness who talks at last, more likely
+  as the story spreads. Masked or unseen kills (`OffenseContext.faceSeen`, sent with the death event) cut the odds to a
+  quarter, but spies always keep a small chance. Found out: the employer loses standing scaled by the job's fee (hook or
+  heat), may hire someone else to finish it, the agent's comrades take a grudge, and the chronicle says "<employer>
+  learned who killed their man <name> (a survivor's report)". A commissioning client takes the grudge himself. Never
+  found out: the employer may put the death down to a rival it already dislikes (relation and grievance, the road to a
+  feud or war), which is how the player frames one outfit for another's loss. His own outfit takes the kill's heat at
+  once, as before. In sim_test, unseen kills come out about 15% of the time and witnessed ones about 90%; a third
+  of those are found out days later.
 - **Lore gates** (verified from the masters with tools/list_quest_stages.py): the Thieves Guild after TG02 stage 20
   (welcomed by Mercer Frey); the Brotherhood on DB02 stage 200 (welcomed by Astrid), shut for good on DB02 220 (killed
   Astrid); the Companions after C00 100; the College after MG01 40; the Bards College after MS05 300; the Legion on CW01A

@@ -324,6 +324,7 @@ std::optional<JobId> World::hire(OutfitId employer, OutfitId worker, const std::
     const int advance = c.fee / 2;
     e.money -= advance;
     w.money += advance;
+    if (!t.againstPlayer) pickAgents(c, t);
     const std::string target = jobTargetName(c);
     if (t.againstPlayer)
         log(EventKind::Hired, std::format("{} paid {} {} septims to kill you.", e.name, w.name, c.fee), {}, employer, worker);
@@ -375,6 +376,7 @@ std::optional<JobId> World::commission(PersonId clientId, OutfitId worker, const
     c.started = now_;
     c.due = t->againstPlayer ? 0 : now_ + std::int64_t{ t->days } * kHoursPerDay + rng_.range(0, 23);
     w->money += c.fee;
+    if (!t->againstPlayer) pickAgents(c, *t);
     const std::string how = jw.fromPeople.at(type);
     if (t->againstPlayer)
         log(EventKind::Hired, std::format("{} named you to {} ({}).", client->displayName(), w->name, how), { clientId }, client->outfit, worker, where);
@@ -390,6 +392,7 @@ std::optional<JobId> World::commission(PersonId clientId, OutfitId worker, const
 void World::jobsDaily() {
     if (!data_.jobs.loaded || historyMode_) return;  // the job trade starts when the player arrives
     resolveDue();
+    agentKillsDaily();
     hireDaily();
     peopleCommissions();
     contractsOnPlayer();
@@ -609,6 +612,12 @@ void World::resolveContract(Contract& c) {
             c.state = JobState::Expired;
             return;  // someone got there first
         }
+    }
+    if (!c.agents.empty() && std::ranges::none_of(c.agents, [&](PersonId a) { const Person* p = person(a); return p && p->active(); })) {
+        c.state = JobState::Failed;  // every man on it is dead or gone
+        log(EventKind::JobFailed, std::format("{} never finished the {} for {}: the men on it never came back.", w.name, t.name, boss), {}, c.worker,
+            c.employer, hold);
+        return;
     }
     if (target && !target->alive) { c.state = JobState::Expired; return; }
 
@@ -1006,6 +1015,49 @@ void World::locationCleared(const std::string& location) {
 }
 
 void World::jobsOnDeath(PersonId victim, bool byPlayer) {
+    // A man on someone's job. The player killing him may come out (agentKillsDaily); the job dies with him.
+    const OffenseContext ctx = [&] {
+        auto it = killContext_.find(victim);
+        OffenseContext c = it != killContext_.end() ? it->second : OffenseContext{};
+        if (it != killContext_.end()) killContext_.erase(it);
+        return c;
+    }();
+    for (auto& c : contracts_) {
+        if (c.state != JobState::Active || std::ranges::find(c.agents, victim) == c.agents.end()) continue;
+        std::erase(c.agents, victim);
+        if (!byPlayer) continue;
+        const JobType* t = data_.jobs.type(c.type);
+        const Person* dead = person(victim);
+        AgentKill k;
+        k.agent = victim;
+        k.job = c.id;
+        k.type = c.type;
+        k.employer = c.employer;
+        k.client = c.client;
+        k.worker = c.worker;
+        for (PersonId a : c.agents)
+            if (const Person* q = person(a); q && q->active()) k.comrades.push_back(a);
+        k.hold = !ctx.hold.empty() ? ctx.hold : dead ? dead->lastSeenHold : std::string{};
+        k.killed = now_;
+        k.fee = c.fee;
+        k.faceSeen = ctx.faceSeen;
+        k.witnessed = ctx.witnessed;
+        std::string targetHold;
+        if (const Person* tp = person(c.targetPerson)) targetHold = tp->lastSeenHold;
+        else if (c.targetCamp >= 0) targetHold = camps_[c.targetCamp].hold;
+        else if (c.targetPlace >= 0) targetHold = data_.jobs.places[c.targetPlace].hold;
+        else if (const Outfit* to = outfit(c.targetOutfit); to && !k.hold.empty()) k.nearTarget = std::ranges::find(to->holds, k.hold) != to->holds.end();
+        if (!targetHold.empty()) k.nearTarget = targetHold == k.hold;
+        agentKills_.push_back(std::move(k));
+        // The job dies with him, though nobody yet knows how.
+        c.state = JobState::Failed;
+        const Outfit* e = outfit(c.employer);
+        const Person* client = person(c.client);
+        const std::string boss = e ? e->name : client ? client->displayName() : std::string("someone");
+        if (dead && t)
+            log(EventKind::JobFailed, std::format("The {} for {} came to nothing: {} of {} turned up dead.", t->name, boss, dead->displayName(), outfits_[c.worker].name),
+                { victim }, c.worker, c.employer, agentKills_.back().hold);
+    }
     for (auto& j : playerJobs_) {
         if (j.targetPerson != victim) continue;
         if (j.state == JobState::Offered) { j.state = JobState::Expired; continue; }
@@ -1020,6 +1072,156 @@ void World::jobsOnDeath(PersonId victim, bool byPlayer) {
                     j.employer, kNoOutfit, j.hold, true);
         }
     }
+}
+
+// ---- agents: the men on a job, and the player killing one ---------------------------------------
+
+std::optional<JobId> World::agentJob(PersonId who) const {
+    for (const auto& c : contracts_)
+        if (c.state == JobState::Active && std::ranges::find(c.agents, who) != c.agents.end()) return c.id;
+    return std::nullopt;
+}
+
+bool World::markAgent(JobId job, PersonId who) {
+    const Person* p = person(who);
+    if (!p || !p->active() || agentJob(who)) return false;
+    for (auto& c : contracts_) {
+        if (c.id != job || c.state != JobState::Active || c.againstPlayer) continue;
+        c.agents.push_back(who);
+        return true;
+    }
+    return false;
+}
+
+void World::noteKillContext(PersonId victim, const OffenseContext& ctx) { killContext_[victim] = ctx; }
+
+// The worker's men who carry the job out: one for quiet work, a few for violent work. Never the chief, never a lore
+// leader, never a man already on another job.
+void World::pickAgents(Contract& c, const JobType& t) {
+    const Outfit* w = outfit(c.worker);
+    if (!w) return;
+    std::vector<PersonId> pool;
+    for (PersonId id : roster(c.worker)) {
+        const Person& p = people_.at(id);
+        if (id == w->leader || untouchable(p) || id == c.targetPerson || id == c.client || agentJob(id)) continue;
+        pool.push_back(id);
+    }
+    int n = violent(t) ? rng_.range(2, J::kAgentsViolent) : J::kAgentsQuiet;
+    while (n-- > 0 && !pool.empty()) {
+        const auto i = static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1));
+        c.agents.push_back(pool[i]);
+        pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+}
+
+// Each day, for each of the player's kills of a job's agent: does the employer learn who did it? The first roll is the
+// day after (the body, a witness, the men who got away); later ones are rumours and informants, more likely as the story
+// spreads. Masked or unseen kills are hard to pin on anyone, but spies always have a chance.
+void World::agentKillsDaily() {
+    for (auto& k : agentKills_) {
+        if (k.state != AgentKillState::Pending) continue;
+        const bool spies = k.employer != kNoOutfit && jobsOf(k.employer).spies;
+        const int survivors =
+            static_cast<int>(std::ranges::count_if(k.comrades, [&](PersonId a) { const Person* q = person(a); return q && q->active(); }));
+        float odds;
+        if (k.checks == 0) {
+            odds = J::kAgentFirstBase + (k.witnessed ? J::kAgentWitnessed : 0.0f) + std::min(J::kAgentSurvivorCap, survivors * J::kAgentSurvivor) +
+                   (k.nearTarget ? J::kAgentNearTarget : 0.0f) + (spies ? J::kAgentSpies : 0.0f);
+        } else {
+            odds = (J::kAgentDailyBase + (k.witnessed ? J::kAgentDailyWitness : 0.0f) + survivors * J::kAgentDailySurvivor +
+                    (spies ? J::kAgentDailySpies : 0.0f)) *
+                   (1.0f + J::kAgentRumourGrowth * static_cast<float>(k.checks));
+        }
+        if (!k.faceSeen) odds *= J::kAgentUnseen;
+        if (spies) odds = std::max(odds, J::kAgentSpyFloor);
+        const int day = k.checks++;
+        if (rng_.chance(std::min(odds, 0.95f))) {
+            std::string how = day == 0 ? (survivors > 0 ? "a survivor's report" : k.witnessed ? "a witness" : "what lay near the body")
+                              : spies       ? "an informant"
+                              : k.witnessed ? "a witness who talked at last"
+                                            : "rumours";
+            agentFoundOut(k, how);
+        } else if (k.checks >= J::kAgentWindowDays) {
+            agentUnsolved(k);
+        }
+    }
+    std::erase_if(agentKills_, [&](const AgentKill& k) {
+        return k.state != AgentKillState::Pending && now_ - k.resolved > std::int64_t{ 60 } * kHoursPerDay;
+    });
+}
+
+void World::agentFoundOut(AgentKill& k, const std::string& how) {
+    k.state = AgentKillState::FoundOut;
+    k.resolved = now_;
+    const Person* dead = person(k.agent);
+    const std::string name = dead ? dead->displayName() : std::string("one of their men");
+    const char* man = dead && dead->female ? "woman" : "man";
+    if (Outfit* e = outfit(k.employer); e && e->present()) {
+        // The employer: standing lost by how much the job mattered to it.
+        const float stake = std::clamp(static_cast<float>(k.fee) / J::kAgentStakeFee, 0.5f, 2.0f);
+        const float drop = J::kAgentStanding * stake;
+        if (jobHooks_.standingDelta) jobHooks_.standingDelta(e->id, -drop);
+        else e->playerHeat = std::min(100.0f, e->playerHeat + drop);
+        log(EventKind::Grudge, std::format("{} learned who killed their {} {} ({}).", e->name, man, name, how), { k.agent }, e->id, k.worker, k.hold, true);
+        // ...and hires someone else to finish the work.
+        if (rng_.chance(J::kAgentRehireChance)) {
+            std::vector<OutfitId> others;
+            for (const auto& o : outfits_)
+                if (o.id != k.worker && canHire(e->id, o.id, k.type)) others.push_back(o.id);
+            if (!others.empty()) hire(e->id, others[static_cast<std::size_t>(rng_.range(0, static_cast<int>(others.size()) - 1))], k.type);
+        }
+    } else if (Person* client = person(k.client); client && client->active()) {
+        // A commission: the man who paid for it.
+        client->metPlayer = true;
+        client->grudge += J::kAgentClientGrudge * settings_.grudgeScale;
+        client->memories.push_back({ now_, std::format("you killed {}, who was doing his work", name), 1.0f });
+        log(EventKind::Grudge, std::format("{} learned that you killed {}, who was doing his work ({}).", client->displayName(), name, how), { client->id, k.agent },
+            client->outfit, k.worker, k.hold, true);
+        updateHate(*client);
+    }
+    // The men who were with him.
+    for (PersonId a : k.comrades) {
+        Person* q = person(a);
+        if (!q || !q->active()) continue;
+        q->metPlayer = true;
+        q->grudge += rules::offenseWeight(Offense::KilledComrade) * J::kAgentComradeGrudge * settings_.grudgeScale;
+        q->memories.push_back({ now_, std::format("you killed {}", name), 1.0f });
+        updateHate(*q);
+    }
+}
+
+// Nobody ever learns who did it. The job failed for no reason anyone can see, and the employer may suspect a rival:
+// a way to set two outfits at each other's throats.
+void World::agentUnsolved(AgentKill& k) {
+    k.state = AgentKillState::Unsolved;
+    k.resolved = now_;
+    Outfit* e = outfit(k.employer);
+    if (!e || !e->present() || !rng_.chance(J::kAgentBlameChance)) return;
+    const Outfit* suspect = nullptr;
+    float worst = J::kRivalRelation;
+    bool near = false;
+    for (const auto& o : outfits_) {
+        if (o.id == e->id || o.id == k.worker || !o.present() || o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde) continue;
+        const float f = jobFeeling(e->id, o.id);
+        if (f >= J::kRivalRelation) continue;
+        const bool here = sharesGround(*e, o, nullptr);
+        if ((here && !near) || (here == near && f < worst)) {
+            suspect = &o;
+            worst = f;
+            near = here;
+        }
+    }
+    if (!suspect) return;
+    k.blamed = suspect->id;
+    Relation& r = relation(e->id, suspect->id);
+    r.value -= J::kAgentBlameRelation;
+    r.grievance += J::kAgentBlameGrievance;
+    const Person* dead = person(k.agent);
+    const JobType* t = data_.jobs.type(k.type);
+    log(EventKind::Feud,
+        std::format("{} put the death of {}, who was on their {}, down to {}.", e->name, dead ? dead->displayName() : std::string("their man"),
+                    t ? t->name : k.type, suspect->name),
+        { k.agent }, e->id, suspect->id, k.hold);
 }
 
 std::vector<JobPayout> World::takeJobPayouts() { return std::exchange(payouts_, {}); }
@@ -1094,7 +1296,7 @@ void World::jobsToJson(nlohmann::json& root) const {
         contracts.push_back({ { "id", c.id }, { "type", c.type }, { "e", c.employer }, { "cl", c.client }, { "w", c.worker }, { "tp", c.targetPerson },
                               { "to", c.targetOutfit }, { "camp", campName(c.targetCamp) }, { "place", placeName(c.targetPlace) }, { "ap", c.againstPlayer },
                               { "secret", c.secret }, { "fee", c.fee }, { "start", c.started }, { "due", c.due }, { "att", c.attempts },
-                              { "state", static_cast<int>(c.state) } });
+                              { "ag", c.agents }, { "state", static_cast<int>(c.state) } });
     }
     json player = json::array();
     for (const auto& j : playerJobs_) {
@@ -1107,8 +1309,15 @@ void World::jobsToJson(nlohmann::json& root) const {
     for (const auto& p : payouts_) payouts.push_back({ { "id", p.id }, { "gold", p.gold }, { "item", p.item }, { "text", p.text } });
     json cooldown = json::array();
     for (const auto& [o, h] : offerCooldown_) cooldown.push_back({ o, h });
+    json kills = json::array();
+    for (const auto& k : agentKills_) {
+        kills.push_back({ { "agent", k.agent }, { "job", k.job }, { "type", k.type }, { "e", k.employer }, { "cl", k.client }, { "w", k.worker },
+                          { "comrades", k.comrades }, { "hold", k.hold }, { "at", k.killed }, { "res", k.resolved }, { "fee", k.fee },
+                          { "face", k.faceSeen }, { "wit", k.witnessed }, { "near", k.nearTarget }, { "checks", k.checks }, { "blamed", k.blamed },
+                          { "state", static_cast<int>(k.state) } });
+    }
     root["jobs"] = { { "next", nextJobId_ }, { "seen", questSeen_ }, { "contracts", contracts }, { "player", player }, { "payouts", payouts },
-                     { "cooldown", cooldown }, { "tension", contractTension_ } };
+                     { "cooldown", cooldown }, { "tension", contractTension_ }, { "agentKills", kills } };
 }
 
 void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap) {
@@ -1146,6 +1355,7 @@ void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>
         c.started = cj.value("start", std::int64_t{ 0 });
         c.due = cj.value("due", std::int64_t{ 0 });
         c.attempts = cj.value("att", 0);
+        c.agents = cj.value("ag", std::vector<PersonId>{});
         c.state = static_cast<JobState>(cj.value("state", 0));
         if (c.worker == kNoOutfit || !data_.jobs.type(c.type)) continue;  // its outfit or its job type is gone from the data
         contracts_.push_back(std::move(c));
@@ -1178,6 +1388,28 @@ void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>
     for (const auto& c : jj.value("cooldown", nlohmann::json::array())) {
         const OutfitId o = map(c[0].get<OutfitId>());
         if (o != kNoOutfit) offerCooldown_[o] = c[1].get<std::int64_t>();
+    }
+    for (const auto& kj : jj.value("agentKills", nlohmann::json::array())) {
+        AgentKill k;
+        k.agent = kj.value("agent", kNoPerson);
+        k.job = kj.value("job", JobId{ 0 });
+        k.type = kj.value("type", "");
+        k.employer = map(kj.value("e", kNoOutfit));
+        k.client = kj.value("cl", kNoPerson);
+        k.worker = map(kj.value("w", kNoOutfit));
+        k.comrades = kj.value("comrades", std::vector<PersonId>{});
+        k.hold = kj.value("hold", "");
+        k.killed = kj.value("at", std::int64_t{ 0 });
+        k.resolved = kj.value("res", std::int64_t{ 0 });
+        k.fee = kj.value("fee", 0);
+        k.faceSeen = kj.value("face", true);
+        k.witnessed = kj.value("wit", false);
+        k.nearTarget = kj.value("near", false);
+        k.checks = kj.value("checks", 0);
+        k.blamed = map(kj.value("blamed", kNoOutfit));
+        k.state = static_cast<AgentKillState>(kj.value("state", 0));
+        if (k.agent == kNoPerson || !data_.jobs.type(k.type)) continue;
+        agentKills_.push_back(std::move(k));
     }
 }
 

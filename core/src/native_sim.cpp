@@ -63,7 +63,10 @@ public:
         switch (ev.kind) {
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, ev.offense, ev.ctx); break;
-        case GameEvent::Kind::Killed: world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold); break;
+        case GameEvent::Kind::Killed:
+            if (ev.byPlayer) world_->noteKillContext(p->id, ev.ctx);  // masked or seen, witnessed: for job agents
+            world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
+            break;
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;

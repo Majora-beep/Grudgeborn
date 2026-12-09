@@ -13,6 +13,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <set>
 #include <nlohmann/json.hpp>
 
 using namespace gb;
@@ -412,6 +413,81 @@ int main(int argc, char** argv) {
             check(g3 && g3->contracts().empty() && g3->playerJobs().empty(), "a save from before jobs loads with none");
             if (g3) g3->advanceTo(g3->now() + 10 * 24);
             check(g3 != nullptr, "an old save keeps running with jobs");
+        }
+
+        // Agents: killing a man on someone's job. The employer loses standing only if it finds out, which is a roll:
+        // rare for an unseen kill, likely for a witnessed one, sometimes days later. Unsolved, it may blame a rival.
+        {
+            World aw(23, data);
+            aw.genesis(start);
+            std::map<OutfitId, float> deltas;
+            aw.jobHooks().standingDelta = [&](OutfitId o, float d) { deltas[o] += d; };
+            std::vector<std::pair<JobId, PersonId>> jobs;
+            bool agentsOk = true;
+            for (const auto& e : aw.outfits())
+                for (const auto& w : aw.outfits())
+                    for (const auto& [type, jt] : data.jobs.types) {
+                        if (jobs.size() >= 70 || jt.againstPlayer || !aw.canHire(e.id, w.id, type)) continue;
+                        auto jid = aw.hire(e.id, w.id, type);
+                        if (!jid) continue;
+                        const Contract* c = nullptr;
+                        for (const auto& k : aw.contracts()) if (k.id == *jid) c = &k;
+                        if (!c || c->agents.empty()) continue;
+                        for (PersonId a : c->agents) {
+                            const Person* ap = aw.person(a);
+                            agentsOk = agentsOk && ap && ap->outfit == w.id && a != w.leader && aw.agentJob(a) == *jid;
+                        }
+                        jobs.push_back({ *jid, c->agents.front() });
+                    }
+            check(jobs.size() >= 30, std::format("enough jobs with agents to test ({})", jobs.size()));
+            check(agentsOk, "a job's agents are the worker's own men, never its chief");
+            for (std::size_t i = 0; i < jobs.size(); ++i) {
+                const Person* ap = aw.person(jobs[i].second);
+                OffenseContext ctx;
+                ctx.faceSeen = i % 2 == 1;   // even: masked and unseen; odd: seen and witnessed
+                ctx.witnessed = i % 2 == 1;
+                ctx.hold = ap ? ap->lastSeenHold : std::string{};
+                aw.noteKillContext(jobs[i].second, ctx);
+                aw.recordDeath(jobs[i].second, true, ctx.hold);
+            }
+            bool failed = true;
+            for (const auto& [jid, a] : jobs)
+                for (const auto& k : aw.contracts()) if (k.id == jid) failed = failed && k.state == JobState::Failed;
+            check(failed, "a job dies with the agent the player killed");
+            check(aw.agentKills().size() == jobs.size(), "every killed agent is remembered for the discovery roll");
+            check(deltas.empty(), "no employer loses standing before it finds out");
+            aw.advanceTo(aw.now() + 25 * 24);
+            int unseen = 0, unseenFound = 0, seen = 0, seenFound = 0, late = 0, blamed = 0;
+            bool standingOk = true;
+            std::set<OutfitId> foundBy;
+            for (const auto& k : aw.agentKills()) {
+                const bool found = k.state == AgentKillState::FoundOut;
+                (k.witnessed ? seen : unseen) += 1;
+                (k.witnessed ? seenFound : unseenFound) += found;
+                if (found && k.resolved - k.killed > 2 * 24) ++late;
+                if (k.state == AgentKillState::Unsolved && k.blamed != kNoOutfit) ++blamed;
+                if (found) {
+                    foundBy.insert(k.employer);
+                    standingOk = standingOk && deltas[k.employer] <= -6;
+                }
+                check(k.state != AgentKillState::Pending, "every agent kill is settled within the window");
+            }
+            for (const auto& [o, d] : deltas) standingOk = standingOk && (d == 0 || foundBy.contains(o));
+            std::cout << std::format("agents: unseen kills found out {}/{}, witnessed {}/{}, {} found out days later, {} unsolved blamed on a rival\n",
+                                     unseenFound, unseen, seenFound, seen, late, blamed);
+            check(unseen > 0 && unseenFound * 10 <= unseen * 4, "a masked, unseen kill is rarely found out");
+            check(seen > 0 && seenFound * 10 >= seen * 7, "a witnessed kill usually is");
+            check(late > 0, "the truth can come out days later");
+            check(standingOk, "the employer loses standing only when it finds out");
+            check(blamed > 0, "an unsolved killing can turn the employer on a rival");
+            int learned = 0, blames = 0;
+            for (const auto& e : aw.chronicle())
+                if ((e.kind == EventKind::Grudge && e.text.find("learned who killed") != std::string::npos && ++learned <= 3) ||
+                    (e.kind == EventKind::Feud && e.text.find("down to") != std::string::npos && ++blames <= 3))
+                    std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+            const std::string js = aw.toJson();
+            auto aw2 = World::fromJson(js, data);
+            check(aw2 && aw2->toJson() == js && aw2->agentKills().size() == aw.agentKills().size(), "agent kills survive a save");
         }
 
         // Sample: the job trade over a few months.
