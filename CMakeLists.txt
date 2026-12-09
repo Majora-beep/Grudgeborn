@@ -55,6 +55,24 @@ if (MSVC)
 endif ()
 
 # ---------------------------------------------------------------------------
+# Grudgeborn.esp: generated from data/plugin/*.json by tools/build_plugin.py into build/plugin/ (an ESPFE). Needs
+# Python 3; without it the DLL still builds (plugin/src/plugin_forms.h is checked in) and the .esp is simply not made.
+# ---------------------------------------------------------------------------
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND)
+    file(GLOB GB_PLUGIN_SPECS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/data/plugin/*.json)
+    set(GB_ESP ${CMAKE_BINARY_DIR}/plugin/Grudgeborn.esp)
+    add_custom_command(OUTPUT ${GB_ESP}
+        COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tools/build_plugin.py --out ${GB_ESP} --check
+        DEPENDS ${GB_PLUGIN_SPECS} ${CMAKE_SOURCE_DIR}/tools/build_plugin.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Writing Grudgeborn.esp from data/plugin")
+    add_custom_target(GrudgebornEsp ALL DEPENDS ${GB_ESP})
+else ()
+    message(STATUS "Python 3 not found: Grudgeborn.esp will not be generated (tools/build_plugin.py)")
+endif ()
+
+# ---------------------------------------------------------------------------
 # plugin: the SKSE side (Skyrim AE 1.6.1170, LoreRim).
 # ---------------------------------------------------------------------------
 option(GB_BUILD_PLUGIN "Build the SKSE plugin (needs CommonLibSSE-NG)" ON)

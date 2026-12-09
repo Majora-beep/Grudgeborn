@@ -1,0 +1,63 @@
+{
+ "_comment": [
+  "The action layer (docs/DESIGN.md 'The action layer'): template packages the DLL points at targets at runtime.",
+  "An actor doing an action is forced into one of GB_ActionsQuest's Actor slots (alias packages outrank his own AI);",
+  "his rank in GB_ActionFaction picks the package (each is conditioned on it: 'mode'), and his linked references",
+  "(ExtraLinkedRef) under GB_LinkTarget / GB_LinkHome / GB_LinkLeader say where and whom. plugin/src/actions.cpp."
+ ],
+ "records": [
+  { "type": "KYWD", "edid": "GB_LinkTarget", "_comment": "linked ref: where the action goes (a door, a marker, a bed, a container, an interior ref)" },
+  { "type": "KYWD", "edid": "GB_LinkHome", "_comment": "linked ref: where he goes back to (his camp, a marker where he came from)" },
+  { "type": "KYWD", "edid": "GB_LinkLeader", "_comment": "linked ref: the one he follows (a captive's captor, a stalker's quarry)" },
+
+  { "type": "FACT", "edid": "GB_ActionFaction", "name": "Grudgeborn action", "flags": ["HiddenFromPC"],
+    "_comment": "rank = action mode (the packages' 'mode'); rank 0 / not in it = no action: his own AI" },
+
+  { "type": "PACK", "edid": "GB_ActTravelWalk", "mode": 1, "template": "Travel", "speed": "walk",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 1 } ],
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 128 }, "Ride Horse if possible?": true } },
+  { "type": "PACK", "edid": "GB_ActTravelRun", "mode": 2, "template": "Travel", "speed": "run",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 2 } ],
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 128 }, "Ride Horse if possible?": true } },
+  { "type": "PACK", "edid": "GB_ActSneakTo", "mode": 3, "template": "Travel", "speed": "walk", "flags": ["AlwaysSneak", "NoCombatAlert"], "interruptFlags": 64852,
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 3 } ],
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 96 } } },
+  { "type": "PACK", "edid": "GB_ActWaitAt", "mode": 4, "template": "HoldPosition",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 4 } ],
+    "inputs": { "Hold Position Location": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 256 } } },
+  { "type": "PACK", "edid": "GB_ActSandbox", "mode": 5, "template": "Sandbox",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 5 } ],
+    "inputs": { "Location": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 1024 }, "Allow Sleeping": false, "Allow Wandering": true } },
+  { "type": "PACK", "edid": "GB_ActSleep", "mode": 6, "template": "Sleep",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 6 } ],
+    "inputs": { "Sleep Location": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 512 }, "Lock Doors?": false, "Warn Before Locking?": false } },
+  { "type": "PACK", "edid": "GB_ActFollow", "mode": 7, "template": "Follow",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 7 } ],
+    "inputs": { "Target to Follow": { "type": "linkedRef", "keyword": "GB_LinkLeader" }, "Min Radius:": 96, "Max Radius:": 256, "Accompany?": true } },
+  { "type": "PACK", "edid": "GB_ActStalk", "mode": 8, "template": "Follow", "flags": ["AlwaysSneak", "NoCombatAlert"], "interruptFlags": 64852,
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 8 } ],
+    "inputs": { "Target to Follow": { "type": "linkedRef", "keyword": "GB_LinkLeader" }, "Min Radius:": 512, "Max Radius:": 1024, "Accompany?": false } },
+  { "type": "PACK", "edid": "GB_ActFlee", "mode": 9, "template": "Travel", "speed": "run", "flags": ["IgnoreCombat", "NoCombatAlert"],
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 9 } ],
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkHome", "radius": 256 }, "Ride Horse if possible?": true } },
+  { "type": "PACK", "edid": "GB_ActReturnHome", "mode": 10, "template": "Travel", "speed": "walk",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 10 } ],
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkHome", "radius": 256 }, "Ride Horse if possible?": true } },
+  { "type": "PACK", "edid": "GB_ActHold", "mode": 11, "template": "StayAtCurrentLocation",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 11 } ],
+    "_comment": "stand still where he is: idles, spells, kill moves, a lock being picked" },
+  { "type": "PACK", "edid": "GB_ActActivate", "mode": 12, "template": "Activate",
+    "conditions": [ { "function": "GetFactionRank", "param1": "GB_ActionFaction", "op": "==", "value": 12 } ],
+    "inputs": { "Target": { "type": "linkedRef", "keyword": "GB_LinkTarget" } },
+    "_comment": "walk up to the target and use it: a load door (through it), a container, a bed" },
+
+  { "type": "QUST", "edid": "GB_ActionsQuest", "name": "Grudgeborn actions",
+    "flags": ["StartGameEnabled", "StartsEnabled"], "priority": 90, "filter": "Grudgeborn\\",
+    "stages": [ { "index": 0 } ],
+    "aliases": [
+     { "name": "Actor", "repeat": 16, "flags": ["Optional", "AllowReuse", "AllowDisabled", "AllowReserved"],
+       "packages": ["GB_ActTravelWalk", "GB_ActTravelRun", "GB_ActSneakTo", "GB_ActWaitAt", "GB_ActSandbox", "GB_ActSleep",
+                    "GB_ActFollow", "GB_ActStalk", "GB_ActFlee", "GB_ActReturnHome", "GB_ActHold", "GB_ActActivate"] }
+    ] }
+ ]
+}
