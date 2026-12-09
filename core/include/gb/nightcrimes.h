@@ -22,6 +22,17 @@
 
 namespace gb {
 
+// What came of a night crime, beside the shared PlannedResult bits (gb/planned.h): the bits the night crimes took when
+// they were in planned.h, kept so older saves read the same.
+enum NightResult : std::uint32_t {
+    RMarked = 1u << 3,       // a house marked for later
+    RRaised = 1u << 4,       // a dead man raised as a thrall
+    RRobbedGrave = 1u << 5,
+    RPaid = 1u << 6,         // protection money paid
+    RSmashed = 1u << 7,      // a shop smashed for refusing
+    RAccused = 1u << 9,      // a false accusation
+};
+
 // One behaviour's settings in nightcrimes.json "behaviours".
 struct NightBehaviour {
     std::string key, outfit;            // behaviour key, outfit key

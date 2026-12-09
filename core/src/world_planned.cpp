@@ -1,9 +1,9 @@
 // Planned events: the shared model (gb/planned.h). A behaviour plans an event at a place and a time window; each hour,
 // events whose window passed are resolved by their kind's handler, live ones when the game reports how they ended.
-// Nothing here knows what an event means: world_nightcrimes.cpp (and other branches) register the kinds.
+// Nothing here knows what an event means: each behaviour registers its kinds (World::addPlannedHandler).
 #include "gb/calendar.h"
 #include "gb/world.h"
-#include "rules_night.h"
+#include "rules_planned.h"
 
 #include <algorithm>
 #include <format>
@@ -12,7 +12,7 @@
 namespace gb {
 
 using json = nlohmann::json;
-namespace rn = rules::night;
+namespace rn = rules::planned;
 
 std::string_view toString(SpotKind k) {
     static constexpr std::string_view n[]{ "road", "home", "shop", "inn", "farm", "hall", "field", "town", "keep" };

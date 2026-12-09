@@ -1312,9 +1312,16 @@ player is there inside the window (or arrives part-way), it plays out live with 
 waiting, sleeping or travelling, the sim resolves it when the window passes and leaves evidence he can find. Events are
 plain data, so they can be known (patterns in the menu, rumours, informants' leads) before they happen.
 
-- **The shared model** (`core/include/gb/planned.h`, `core/src/world_planned.cpp`). One model for every behaviour
-  branch: the vampires' night hunts (vampire-hunger, merged into this branch) and the night crimes run on it, and
-  interrogation leads are to read it.
+- **The shared model** (`core/include/gb/planned.h`, `core/src/world_planned.cpp`, `core/src/rules_planned.h`). The
+  one model for every behaviour branch (the coordinator's decision, 2026-12-09). The vampires' night hunts
+  (vampire-hunger, merged into this branch) and the night crimes run on it, and interrogation leads are to read it.
+  - It stands alone in commit 31a9376 (branch planned-model, off main 5e50c46): the model, World's planned block, the
+    "planned" save block, the seam, a sim_test section with a test kind. Other branches merge that commit.
+  - faction-night-crimes owns the header. Other branches only append, marked with their branch name: new fields at
+    the end of a struct, new enumerators just before Count.
+  - Nothing in it is a behaviour's: the shared result bits are Killed, Taken, Stolen, Caught and Hurt, and a
+    behaviour's own bits live in its header (the night crimes' in gb/nightcrimes.h, same values as before; new ones
+    from bit 16). EvidenceKind and SpotKind are one vocabulary for every kind.
   - A `PlannedEvent` has a `Spot` (road, home, shop, inn, farm, Hall of the Dead, battlefield, town, keep: its Location
     editor ID and form), a window, the outfit, named actors plus unnamed men, a target (named, or described: "a
     pilgrim on the road"), a state (Planned / Live / Done / Foiled / Void), result bits and an outcome line.

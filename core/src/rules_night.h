@@ -1,17 +1,10 @@
 #pragma once
-// Tuning for planned events and the night crimes (world_planned.cpp, world_nightcrimes.cpp). Each behaviour's rate,
-// window and odds are in data/nightcrimes.json; these are the shared knobs. Gradual by design: an outfit strikes every
-// week or two, kills now and then, and never empties a town.
+// Tuning for the night crimes (world_nightcrimes.cpp; the planned-event model's own is in rules_planned.h). Each
+// behaviour's rate, window and odds are in data/nightcrimes.json; these are the shared knobs. Gradual by design: an
+// outfit strikes every week or two, kills now and then, and never empties a town.
 #include <cstdint>
 
 namespace gb::rules::night {
-
-// ---- the event model ----
-constexpr std::int64_t kLiveGrace = 3;      // hours past its window a live event may run before the sim settles it
-constexpr std::int64_t kKeepEnded = 24 * 40;  // finished events are kept this long (rumours, the menu, leads)
-constexpr int kKeepEndedMax = 160;
-constexpr int kEvidenceMax = 120;
-constexpr float kPlanHistoryScale = 0.35f;  // the years before the player: fewer events (the chronicle isn't all crime)
 
 // ---- the watch ----
 constexpr float kGuardDefault = 0.35f;      // a hold nightcrimes.json doesn't name
@@ -62,8 +55,5 @@ constexpr float kArrestFear = 0.12f;
 constexpr float kFearKilled = 0.12f, kFearTaken = 0.09f, kFearRobbed = 0.04f, kFearGrave = 0.06f;
 constexpr float kFearFade = 0.02f;          // per day
 constexpr float kAlarmAt = 0.3f;            // fear past this: guards doubled on the doors
-
-// ---- live scenes ----
-constexpr std::int64_t kHintCooldown = 6;   // hours between "something is afoot" words
 
 }  // namespace gb::rules::night

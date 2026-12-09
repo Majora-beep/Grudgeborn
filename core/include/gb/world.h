@@ -10,6 +10,7 @@
 #include "gb/outfit.h"
 #include "gb/planned.h"
 #include "gb/person.h"
+#include "gb/planned.h"
 #include "gb/rng.h"
 #include "gb/nightcrimes.h"
 
