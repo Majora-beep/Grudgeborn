@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <set>
 
 namespace grudge::ui {
 namespace {
@@ -52,6 +53,8 @@ struct Watch {
 std::vector<Watch> g_watch;
 
 std::atomic<RE::FormID> g_aimRef{ 0 };
+PortraitUrlFn g_portraitUrl = nullptr;   // SetPortraitSource
+PortraitSeenFn g_portraitSeen = nullptr;
 std::string g_cardShown;  // the name card JSON on screen ("" = none)
 
 bool Prisma() { return g_usePrisma && g_prisma; }
@@ -244,7 +247,16 @@ void JsPage(const char* arg) {
     Task([id] {
         if (!S().sim) return;
         auto page = S().sim->personPage(id);
-        Call(g_menu, "gbPage", page ? gb::ui::pageJson(*page) : std::string("{}"));
+        if (!page) {
+            Call(g_menu, "gbPage", "{}");
+            return;
+        }
+        auto j = nlohmann::json::parse(gb::ui::pageJson(*page));
+        if (g_portraitUrl) {  // his face: seen, or a black silhouette (one URL, cached by the portrait source)
+            j["portrait"] = g_portraitUrl(id, page->status != "never met you");
+            j["seen"] = g_portraitSeen ? g_portraitSeen(id) : false;
+        }
+        Call(g_menu, "gbPage", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     });
 }
 
@@ -259,6 +271,28 @@ void JsSetting(const char* arg) {
             spdlog::info("ui: settings {}", SettingsJson().dump());
         } catch (const std::exception& e) {
             spdlog::warn("ui: bad setting from the menu: {}", e.what());
+        }
+    });
+}
+
+// The Nemeses rows ask for their faces once drawn: [{"id":12,"known":true},...]. One answer per face, so a long list
+// never travels as one multi-megabyte call.
+void JsPortraits(const char* arg) {
+    std::string text = arg ? arg : "";
+    Task([text] {
+        if (!g_portraitUrl) return;
+        try {
+            std::set<std::uint32_t> sent;
+            for (const auto& e : nlohmann::json::parse(text)) {
+                const std::uint32_t id = e.value("id", 0u);
+                if (!id || sent.contains(id) || sent.size() >= 80) continue;
+                sent.insert(id);
+                const nlohmann::json out{ { "person", id }, { "url", g_portraitUrl(id, e.value("known", false)) },
+                                          { "seen", g_portraitSeen ? g_portraitSeen(id) : false } };
+                Call(g_menu, "gbPortrait", out.dump());
+            }
+        } catch (const std::exception& ex) {
+            spdlog::warn("ui: bad portrait request: {}", ex.what());
         }
     });
 }
@@ -364,6 +398,7 @@ void Install() {
         g_prisma->RegisterJSListener(g_menu, "gbPage", JsPage);
         g_prisma->RegisterJSListener(g_menu, "gbSetting", JsSetting);
         g_prisma->RegisterJSListener(g_menu, "gbMarkRead", JsMarkRead);
+        g_prisma->RegisterJSListener(g_menu, "gbPortraits", JsPortraits);
         g_prisma->RegisterJSListener(g_menu, "gbWrite", JsWrite);
         g_prisma->Hide(g_menu);
         g_prisma->SetOrder(g_menu, g_prisma->GetOrder(g_hud) + 1);
@@ -430,5 +465,11 @@ void WatchTitle(RE::Actor* nemesis) {
 }
 
 bool MenuOpen() { return g_menuOpen; }
+
+void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen) {
+    g_portraitUrl = url;
+    g_portraitSeen = seen;
+    spdlog::info("ui: portraits {}", url ? "on" : "off");
+}
 
 }  // namespace grudge::ui

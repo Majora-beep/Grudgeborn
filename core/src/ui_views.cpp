@@ -270,6 +270,7 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             r.status = statusOf(w, p);
             r.nemesis = p.nemesis;
             r.alive = p.alive;
+            r.met = true;
             r.encounters = p.encounters;
             r.defeats = p.defeats;
             r.mercies = p.mercies;
@@ -290,6 +291,7 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             r.grudge = std::clamp(g.grudge / 100.0f, 0.0f, 1.0f);
             r.lastSeen = holdName(p.lastSeenHold);
             r.nemesis = g.nemesis;
+            r.met = p.metPlayer;
             r.encounters = g.encounters;
             r.against = f->displayName();
             r.status = g.nemesis ? "hunting " + f->name : "hates " + f->name;

@@ -60,6 +60,7 @@ struct NemesisRow {
     std::string lastSeen;             // hold or town ("" = unknown)
     std::string status;               // "hunting you", "mending", "honour-bound", "gave up", "schemes", "presumed dead", "dead", "jailed"
     bool nemesis = false, alive = true;
+    bool met = false;                 // the player has met him (a companion's enemy may be only a name to him)
     int encounters = 0, defeats = 0, mercies = 0, scars = 0;
     std::string against;              // "" = the player; else the companion he hates ("Lydia")
 };

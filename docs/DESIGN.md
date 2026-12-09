@@ -910,9 +910,12 @@ chain. Its header is vendored as `plugin/src/PrismaUI_API.h`. It is a soft depen
 card use the game's notifications and the menu opens in the Book Menu (the broadsheet's reader). A tab in the vanilla
 Journal would need the Journal SWF edited; not done.
 
-**Phantasm (mod-197470-compat's adapter): not used, for now.** The user asked for a portrait-free Nemeses list, so
-the only place a face would go is the life-story page. Phantasm is not installed in LoreRim (Tailor's bundled licence
-is not a working copy), and with PrismaUI as the host a live view would need the hostless SRV drawn under the HTML,
-which PrismaUI has no hook for. When the user installs Phantasm and wants faces, the cheap path is a Portrait still
-(`RequestPortrait`) taken while the man is near, written as a PNG beside the co-save and shown as an `<img>` on his
-page: one optional field on `PersonPage` and a few lines in menu.html, no live views, no frame-time cost during play.
+**Faces (Phantasm portraits, mod-197470-compat).** The user decided: portraits are taken during play with Phantasm and
+kept per save, and people the player has only heard of show black, like locked characters. The menu shows them on the
+Nemeses rows and on the life-story page, 4:5 (the source is 256x320); no live 3D views. The menu doesn't know where
+faces come from: `ui::SetPortraitSource(url, seen)` takes two functions, and until something sets them every face is
+black. Rows ask for their faces once drawn (`gbPortraits`, one `gbPortrait` answer per face, so a long list never
+travels as one multi-megabyte call); the page carries its own (`portrait`, `seen`; "Unknown face" when he was
+photographed but never seen). Rows pass `known` = the player met him (`NemesisRow::met`; a companion's enemy may be
+only a name). When mod-197470-compat is merged, one line wires it: `ui::SetPortraitSource(portraits::ImageUrl,
+portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replaces the earlier "portrait-free" list.

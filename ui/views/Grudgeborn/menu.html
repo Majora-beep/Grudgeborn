@@ -27,6 +27,14 @@
   pre { white-space:pre-wrap; font-size:1.3vh; color:var(--dim); }
   label { display:block; font-size:1.6vh; margin:1vh 0; cursor:pointer; }
   button { background:none; color:var(--ink); border:1px solid var(--line); font-family:var(--font); padding:.5vh 1vw; cursor:pointer; }
+  /* faces: 256x320 sources shown at 4:5; black (a locked character) until a portrait arrives */
+  .face { aspect-ratio:4/5; background:#050505 radial-gradient(ellipse 34% 30% at 50% 38%, #111 98%, transparent 100%);
+          border:1px solid var(--line); overflow:hidden; flex:none; }
+  .face img { width:100%; height:100%; object-fit:cover; display:block; }
+  .face img:not([src]) { visibility:hidden; }
+  .row.nem { display:flex; gap:.9vw; align-items:flex-start; } .row.nem .face { width:4.8vh; } .row.nem .body { flex:1; min-width:0; }
+  .pagehead { display:flex; gap:1.2vw; align-items:flex-start; } .pagehead .face { width:16vh; }
+  .caption { color:var(--dim); font-size:1.2vh; text-align:center; margin-top:.3vh; }
   footer { border-top:1px solid var(--line); padding-top:.8vh; color:var(--dim); font-size:1.3vh; }
 </style>
 </head>
@@ -57,14 +65,15 @@ function render() {
   const L = $("list");
   if (tab === "Nemeses") {
     const own = D.nemeses.filter((n) => !n.against), theirs = D.nemeses.filter((n) => n.against);
-    const row = (n) => `<div class="row" data-p="${n.person}"><span class="hate">${esc(n.hate)}</span> ${esc(n.name)}
+    const row = (n) => `<div class="row nem" data-p="${n.person}"><div class="face"><img data-face="${n.person}" alt=""></div><div class="body"><span class="hate">${esc(n.hate)}</span> ${esc(n.name)}
       <div class="sub">${esc([n.outfit, n.status, n.lastSeen && "last seen in " + n.lastSeen].filter(Boolean).join(" - "))}</div>
       <div class="sub">${n.why ? "remembers " + esc(n.why) : ""}${n.against ? " (against " + esc(n.against) + ")" : ""}</div>
-      <div class="bar"><i style="width:${Math.round(n.grudge * 100)}%"></i></div></div>`;
+      <div class="bar"><i style="width:${Math.round(n.grudge * 100)}%"></i></div></div></div>`;
     L.innerHTML = `<h2>Who hates you</h2>${list(own, row)}${theirs.length ? "<h2>Your companions' enemies</h2>" + theirs.map(row).join("") : ""}`;
     L.querySelectorAll("[data-p]").forEach((e) => e.onclick = () => {
       L.querySelectorAll(".row").forEach((r) => r.classList.remove("sel")); e.classList.add("sel"); call("gbPage", e.dataset.p);
     });
+    askFaces(D.nemeses.map((n) => ({ id: n.person, known: !!n.met })));
   } else if (tab === "Factions") {
     L.innerHTML = "<h2>Outfits that know you</h2>" + list(D.factions, (f, i) =>
       `<div class="row" data-i="${i}">${esc(f.name)} <span class="hate">${esc(f.standing)}</span>
@@ -112,16 +121,32 @@ function render() {
   }
 }
 
-window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } render(); };
+// Faces come one per call (gbPortrait), asked for once per menu opening and kept until the next.
+let faces = {};
+function askFaces(list) {
+  const want = list.filter((f) => !(f.id in faces));
+  if (want.length) call("gbPortraits", JSON.stringify(want));
+  document.querySelectorAll("img[data-face]").forEach(paintFace);
+}
+function paintFace(img) { const f = faces[img.dataset.face]; if (f && f.url) img.src = f.url; }
+window.gbPortrait = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  faces[f.person] = f;
+  document.querySelectorAll(`img[data-face="${f.person}"]`).forEach(paintFace);
+};
+window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (tab === "Settings") render(); };
 window.gbPage = (s) => {
   let p; try { p = JSON.parse(s); } catch (e) { return; }
   if (!p.name) return;
   const sec = (t, a) => a && a.length ? `<h2>${t}</h2>` + a.map((x) => `<p>${esc(x)}</p>`).join("") : "";
-  $("detail").innerHTML = `<h2>${esc(p.name)}</h2><p>${esc([p.rank && p.rank + " of " + p.outfit || p.outfit, p.race, p.temper, p.age && "age " + p.age, p.trade].filter(Boolean).join(", "))}</p>
+  if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen };
+  $("detail").innerHTML = `<div class="pagehead"><div><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div>
+    ${p.portrait && !p.seen ? `<div class="caption">Unknown face</div>` : ""}</div><div><h2>${esc(p.name)}</h2><p>${esc([p.rank && p.rank + " of " + p.outfit || p.outfit, p.race, p.temper, p.age && "age " + p.age, p.trade].filter(Boolean).join(", "))}</p>
     <p>${esc([p.home && "from " + p.home, p.faith && "follows " + p.faith, p.patron && "favoured by " + p.patron].filter(Boolean).join(", "))}</p>
-    <p><span class="hate">${esc(p.hate)}</span> ${esc(p.status)}${p.debt ? " - " + esc(p.debt) : ""}</p>
+    <p><span class="hate">${esc(p.hate)}</span> ${esc(p.status)}${p.debt ? " - " + esc(p.debt) : ""}</p></div></div>
     ${sec("Remembers", p.remembers)}${sec("Marks", p.marks)}${sec("Kin and friends", p.kin)}${sec("His life", p.story)}`;
+  document.querySelectorAll(`img[data-face="${p.person}"]`).forEach(paintFace);
 };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); call("gbClose"); } });
 render();

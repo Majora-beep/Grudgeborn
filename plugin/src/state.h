@@ -131,6 +131,12 @@ void Tick();                                      // main thread, from the ticke
 void Notice(const std::string& text, gb::Notice level);  // every line Grudgeborn shows goes through here
 void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
 bool MenuOpen();
+// Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen
+// him. Set by whatever takes portraits (mod-197470-compat's portraits::ImageUrl / portraits::Seen); unset, the menu
+// shows black silhouettes.
+using PortraitUrlFn = std::string (*)(std::uint32_t person, bool known);
+using PortraitSeenFn = bool (*)(std::uint32_t person);
+void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
 }
 
 // ticker.cpp: game time and the player, a few times a second on the main thread.
