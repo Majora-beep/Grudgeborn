@@ -6,7 +6,10 @@
                         stay until gbNoticeDone(key) or their seconds run out.
        gbNoticeDone(key) a prompt was answered
        gbNameCard(json) a small card under the crosshair ("" hides it)
-       gbTitle(json)    a nemesis's title card, like the game's location-discovered card -->
+       gbTitle(json)    a nemesis's title card, like the game's location-discovered card; style "cinematic" (centred,
+                        during a camera shot, with his line under it) or "compact" (small, top centre: he joins a fight)
+       gbBars("1"|"0")  the black bars of a camera shot (plugin/src/intro.cpp)
+       gbSay(json)      a line he speaks: {who, text, cinematic}, as a subtitle low in the middle -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -85,12 +88,36 @@
   #title .name { font-family: var(--serif); font-size: 4.6vh; letter-spacing: 0.08em; text-transform: uppercase; margin: 0.6vh 0; }
   #title .rule { height: 1px; margin: 0.4vh auto; width: 46%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.7), transparent); }
   #title .line { font-size: 1.7vh; font-style: italic; color: var(--ink); margin-top: 0.8vh; }
+  /* during a camera shot: lower, between the bars, over his shoulder */
+  #title.cinematic { top: auto; bottom: 22vh; transition: opacity 0.5s ease; }
+  #title.cinematic .name { font-size: 5.4vh; }
+  /* he joins a fight under way: small, top centre, out of the way */
+  #title.compact { top: 6vh; width: 40vw; transition: opacity 0.4s ease; }
+  #title.compact .sub { font-size: 1.15vh; }
+  #title.compact .name { font-size: 2.6vh; margin: 0.3vh 0; }
+  #title.compact .line { display: none; }
+
+  /* the bars of a camera shot */
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height 0.45s cubic-bezier(.3,.7,.3,1); }
+  #barTop { top: 0; }  #barBottom { bottom: 0; }
+  body.bars .bar { height: 11.5vh; }
+  body.bars #notices, body.bars #banner, body.bars #card { opacity: 0; }
+
+  /* a spoken line */
+  #say { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); width: 56vw; text-align: center;
+         opacity: 0; transition: opacity 0.35s ease; font-size: 2vh; line-height: 1.35; }
+  #say.on { opacity: 1; }
+  #say .who { font-family: var(--head); font-size: 1.3vh; letter-spacing: 0.2em; text-transform: uppercase; color: var(--blood); margin-bottom: 0.3vh; }
+  #say .tx { font-family: var(--serif); font-style: italic; }
+  body.bars #say { bottom: 3.5vh; font-size: 2.3vh; }  /* inside the lower bar, like film subtitles */
 </style>
 </head>
 <body>
   <div id="notices" data-pos="topleft"></div>
   <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
   <div id="card"><div class="name"></div><div class="outfit"></div><div class="rule"></div><div class="line"></div><div class="hate"></div></div>
+  <div class="bar" id="barTop"></div><div class="bar" id="barBottom"></div>
+  <div id="say"><div class="who"></div><div class="tx"></div></div>
   <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
 <script src="icons.js"></script>
 <script>
@@ -167,9 +194,23 @@
     el.querySelector(".sub").textContent = t.subtitle;
     el.querySelector(".name").textContent = t.display;
     el.querySelector(".line").textContent = t.line;
+    el.classList.remove("cinematic", "compact");
+    if (t.style) el.classList.add(t.style);
     el.classList.add("on");
     clearTimeout(titleTimer);
-    titleTimer = setTimeout(() => el.classList.remove("on"), 5500);
+    titleTimer = setTimeout(() => el.classList.remove("on"), t.style === "compact" ? 4000 : t.style === "cinematic" ? 3600 : 5500);
+  };
+  window.gbBars = (on) => { document.body.classList.toggle("bars", on === "1" || on === 1 || on === true); };
+  let sayTimer = 0;
+  window.gbSay = (s) => {
+    const t = parse(s); if (!t || !t.text) return;
+    const el = $("#say");
+    el.querySelector(".who").textContent = t.who || "";
+    el.querySelector(".tx").textContent = "“" + t.text + "”";
+    el.classList.add("on");
+    clearTimeout(sayTimer);
+    // long enough to read: about 14 characters a second, at least 2.5 s
+    sayTimer = setTimeout(() => el.classList.remove("on"), Math.max(2500, t.text.length * 70) + (t.cinematic ? 600 : 0));
   };
 </script>
 </body>

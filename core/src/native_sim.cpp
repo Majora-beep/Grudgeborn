@@ -213,6 +213,7 @@ public:
         if (st.inn >= 0) evening(st.inn);
         world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
+        lateArrivals(st, dtHours);  // shield-brothers and rival nemeses coming into a fight (world_chain.cpp)
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
         if (iv) {
@@ -225,6 +226,7 @@ public:
         if (!req) {
             req = world_->pollEncounter(ctx, dtHours);
             if (req) world_->shapeEncounter(*req);  // a great man sends others, or brings his best
+            if (req) world_->bringSworn(*req);      // his bodyguards ride with him; a shield-brother or a rival may follow
         }
         if (!req) req = world_->pollWipeout(ctx, dtHours);  // last stands, hit squads from abroad
         if (!req) return;
@@ -276,6 +278,7 @@ public:
         };
         if (req->lead) spawn(req->lead, true);
         for (PersonId id : req->crew) spawn(id, false);
+        for (const auto& l : req->late) late_.push_back({ l, req->lead, l.afterHours });
         if (help && help->bringIn) bringIn(help->debtor);  // the warner or the sword at your side, in person
     }
 
@@ -574,6 +577,10 @@ public:
     // ---- the UI's views (ui_views.cpp) ----
     std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const override { return world_ ? ui::nameCard(*world_, gameRef) : std::nullopt; }
     std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const override { return world_ ? ui::titleCard(*world_, gameRef) : std::nullopt; }
+    std::string taunt(std::uint32_t gameRef, TauntMoment m) const override {
+        const Person* p = world_ && gameRef ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p ? world_->taunt(p->id, m) : std::string{};
+    }
     std::vector<ui::NemesisRow> nemesisList() const override { return world_ ? ui::nemesisList(*world_) : std::vector<ui::NemesisRow>{}; }
     std::optional<ui::PersonPage> personPage(std::uint32_t person) const override { return world_ ? ui::personPage(*world_, person) : std::nullopt; }
     std::vector<ui::FactionRow> factionList() const override { return world_ ? ui::factionList(*world_) : std::vector<ui::FactionRow>{}; }
@@ -960,6 +967,56 @@ private:
     WorldSettings settings_;
     std::unique_ptr<World> world_;
     std::unordered_map<std::uint32_t, PersonId> pending_;
+
+    // Those who come into a fight later (EncounterRequest::late): counted down in game hours, sent once the fight is
+    // on (or after a while anyway, if the player hasn't been found yet). Not saved: a reload ends the fight.
+    struct LateArrival {
+        EncounterRequest::Late late;
+        PersonId lead = kNoPerson;
+        float dueIn = 0;
+    };
+    std::vector<LateArrival> late_;
+
+    void lateArrivals(const PlayerState& st, float dtHours) {
+        if (late_.empty() || !world_) return;
+        std::erase_if(late_, [&](LateArrival& a) {
+            a.dueIn -= dtHours;
+            if (a.dueIn > 0) return false;
+            const Person* lead = world_->person(a.lead);
+            const bool fightOn = st.inCombat;
+            if (!fightOn && a.dueIn > -0.4f) return false;               // not found the player yet: wait a little longer
+            if (!fightOn && (!lead || !lead->alive)) return true;         // it's over
+            const Person* p = world_->person(a.late.who);
+            if (!p || !p->active()) return true;
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.person = p->id;
+            s.gameBase = p->gameBase;
+            const Outfit* o = world_->outfit(p->outfit);
+            s.outfitKey = o ? o->key : std::string{};
+            s.race = p->race;
+            s.female = p->female;
+            s.displayName = p->displayName();
+            s.hate = p->hate;
+            s.injuries = p->injuries;
+            s.might = p->might;
+            s.gear = world_->loadout(*p);
+            s.hostile = true;
+            const MortalAid aid = world_->aidFor(p->id);
+            s.blessing = aid.blessing;
+            s.blessingText = aid.blessingText;
+            s.rescue = aid.rescue;
+            s.rescueText = aid.rescueText;
+            s.outlaw = world_->outlaw(p->outfit);
+            s.titleCard = p->nemesis;  // a nemesis joining a fight: the small card and his shout (plugin intro.cpp)
+            if (a.late.rival && lead && lead->alive && lead->gameRef) s.targetRef = lead->gameRef;  // he came for the lead too
+            pending_[s.requestId] = p->id;
+            api_.log(std::format("late arrival: {}", a.late.why));
+            if (!a.late.why.empty()) api_.notice(a.late.why, Notice::Major);
+            this->spawn(s, 40.0f, 70.0f);
+            return true;
+        });
+    }
     std::unordered_map<PersonId, std::int64_t> drankOn_;  // the day each man last kept his evening where the player was
     std::unordered_map<FollowerId, std::int64_t> mentioned_;  // last hour a follower called out his nemesis
     std::uint32_t nextRequest_ = 1;

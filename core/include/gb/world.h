@@ -49,6 +49,14 @@ struct EncounterRequest {
     OutfitId outfit = kNoOutfit;
     std::string reason;
     FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
+    // Those who come later, into the fight (world_chain.cpp): a shield-brother, a rival nemesis after the same prey.
+    struct Late {
+        PersonId who = kNoPerson;
+        float afterHours = 0.2f;  // game hours after the encounter starts (about a minute of real time at 20x)
+        bool rival = false;       // he hates the lead too: he goes for him, not only the player
+        std::string why;          // shown when he arrives
+    };
+    std::vector<Late> late;
 };
 
 // A Power asks the game to act (heal the player, cast a spell, change the weather...). See PowerIntervention.
@@ -320,6 +328,22 @@ public:
     float fameOf(PersonId p) const;
     const std::vector<Alliance>& alliances() const { return alliances_; }
     RenownHooks& renownHooks() { return renownHooks_; }
+
+    // ---- what a nemesis says to the player's face (world_taunts.cpp, data/taunts.json) ----
+    // The tags his record gives him ("beatPlayer", "spared", "cameBack", "burned", "hothead", "nord"...), and a line
+    // for the moment, chosen from the matching ones (the most specific first) and filled in. "" = nothing fits.
+    // Pure: the same meeting gives the same line; the next meeting may give another.
+    std::vector<std::string> tauntTags(const Person& p) const;
+
+    // ---- the chain of command (world_chain.cpp) ----
+    // Who answers to whom, bodyguards, shield-brothers. Kept after every shake-up and checked daily (old saves too).
+    void chainOfCommand(Outfit& o);
+    void chainDaily();
+    std::vector<PersonId> bodyguardsOf(PersonId master) const;
+    PersonId swornOf(PersonId p) const;  // his living shield-brother, if any
+    // An encounter takes shape: his bodyguards ride with him; his shield-brother and a rival nemesis may come later.
+    void bringSworn(EncounterRequest& req);
+    std::string taunt(PersonId id, TauntMoment m) const;
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
     std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);

@@ -39,7 +39,7 @@ json personToJson(const Person& p) {
         { "memories", mem }, { "story", story }, { "bonds", bonds },
         { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour }, { "invoked", p.lastInvoked },
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
-        { "death", p.deathHour }, { "scars", p.scars },
+        { "death", p.deathHour }, { "scars", p.scars }, { "under", p.under }, { "guard", p.guardOf },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
         { "defeats", p.defeats }, { "mercies", p.mercies }, { "debt", static_cast<int>(p.debt) }, { "debtUntil", p.debtUntil }, { "restUntil", p.restUntil }, { "framedAt", p.framedAt }, { "turnedOn", p.turnedOn },
         { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
@@ -155,6 +155,8 @@ Person personFromJson(const json& j) {
     p.quit = j.value("quit", false);
     p.deathHour = j.value("death", std::int64_t{ -1 });
     p.scars = j.value("scars", 0u);
+    p.under = j.value("under", kNoPerson);   // older saves: filled in at the next chain pass
+    p.guardOf = j.value("guard", kNoPerson);
     if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
     p.intel = j.value("intel", 0u);

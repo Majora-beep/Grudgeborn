@@ -200,7 +200,7 @@ std::string cardJson(const NameCard& c) {
 }
 
 std::string cardJson(const TitleCard& c) {
-    const json j{ { "name", c.name }, { "epithet", c.epithet }, { "display", c.display }, { "subtitle", c.subtitle }, { "line", c.line } };
+    const json j{ { "name", c.name }, { "epithet", c.epithet }, { "display", c.display }, { "subtitle", c.subtitle }, { "line", c.line }, { "taunt", c.taunt }, { "join", c.join }, { "person", c.person } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

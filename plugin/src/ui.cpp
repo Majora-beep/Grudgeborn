@@ -188,6 +188,7 @@ void ShowTitle(RE::FormID ref) {
     auto card = S().sim->titleCard(ref);
     if (!card) return;
     spdlog::info("ui: title card {} ({})", card->display, card->subtitle);
+    if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref); a && intro::Begin(a, *card)) return;
     if (Prisma() && g_hudReady) {
         Call(g_hud, "gbTitle", gb::ui::cardJson(*card));
         return;
@@ -605,6 +606,7 @@ void LoadSettings() {
     }
     spdlog::info("ui: {} notice categories, show {}, at {}, {}s, {} off", g_cat.all().size(), gb::toString(g_set.noticeShow), g_set.noticePos,
                  g_set.noticeSeconds, g_set.noticeOff.size());
+    intro::LoadSettings();
     spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s)", g_set.nameCard, gb::toString(g_set.noticeShow),
                  g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds);
 }
@@ -632,6 +634,7 @@ void Install() {
         spdlog::info("ui: {} - lines in the game's notifications, the menu in the Book Menu",
                      g_usePrisma ? "PrismaUI not installed" : "PrismaUI switched off ([UI] bUsePrismaUI=0)");
     }
+    intro::Install();
     StartHold::Install();  // always hooked; bGamepadHold=0 (or the menu's switch) passes every Start straight through
     static InputSink input;
     static CrosshairSink crosshair;
@@ -642,6 +645,7 @@ void Install() {
 }
 
 void Reset() {
+    intro::Reset();
     {
         std::scoped_lock lock(g_lineLock);
         g_queue.clear();  // a different game: its history too
@@ -659,6 +663,7 @@ void Tick() {
     SyncHudVisibility();
     PumpLines();
     PumpTitles();
+    intro::Tick();
     RefreshCard();  // he died, the settings changed, the menu closed
 }
 
@@ -697,6 +702,31 @@ void WatchTitle(RE::Actor* nemesis) {
 }
 
 bool MenuOpen() { return g_menuOpen; }
+
+void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style) {
+    if (Prisma() && g_hudReady) {
+        nlohmann::json j = nlohmann::json::parse(gb::ui::cardJson(card), nullptr, false);
+        if (j.is_discarded()) return;
+        j["style"] = style == TitleStyle::Cinematic ? "cinematic" : "compact";
+        Call(g_hud, "gbTitle", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return;
+    }
+    RE::SendHUDMessage::ShowHUDMessage(std::format("{} - {}", card.display, card.subtitle).c_str());
+    if (style == TitleStyle::Cinematic) RE::SendHUDMessage::ShowHUDMessage(card.line.c_str());
+}
+
+void Bars(bool on) { Call(g_hud, "gbBars", on ? "1" : "0"); }
+
+void Say(const std::string& who, const std::string& text, bool cinematic) {
+    if (text.empty()) return;
+    spdlog::info("say: {}: {}", who, text);
+    if (Prisma() && g_hudReady) {
+        const nlohmann::json j{ { "who", who }, { "text", text }, { "cinematic", cinematic } };
+        Call(g_hud, "gbSay", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        return;
+    }
+    RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", who, text).c_str());
+}
 
 void SetFigureSource(const FigureSource& src) {
     g_fig = src;

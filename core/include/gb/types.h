@@ -42,7 +42,7 @@ enum Quirk : std::uint32_t {
     QSkoomaFiend = 1u << 8,
 };
 
-enum class BondKind : std::uint8_t { Sibling, Parent, Child, Cousin, Spouse, Friend, Rival };
+enum class BondKind : std::uint8_t { Sibling, Parent, Child, Cousin, Spouse, Friend, Rival, Sworn };  // Sworn: shield-brothers (world_chain.cpp). Saved as a number: append only
 struct Bond {
     BondKind kind;
     PersonId other;

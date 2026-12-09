@@ -66,6 +66,7 @@ std::string relationWord(BondKind k, const Person& other) {
     case BondKind::Cousin: return "cousin";
     case BondKind::Spouse: return other.female ? "wife" : "husband";
     case BondKind::Friend: return "friend";
+    case BondKind::Sworn: return other.female ? "shield-sister" : "shield-brother";
     default: return "old rival";
     }
 }

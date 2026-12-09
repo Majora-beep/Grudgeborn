@@ -128,6 +128,16 @@ void Revert();
 
 // ui.cpp: Grudgeborn's own UI (docs/DESIGN.md "The UI"): notices, the name card, the nemesis title card, the menu.
 // PrismaUI views when PrismaUI is installed; the game's notifications and Book Menu otherwise.
+namespace intro {
+void LoadSettings();                              // Grudgeborn.ini [Intro]
+void Install();                                   // hooks the free camera's update (only while a shot runs does it act)
+// His title card is due (in sight, leading an encounter): the camera shot out of combat, the small card and a shout when
+// the player is already fighting. False = not handled (switched off): show the plain card.
+bool Begin(RE::Actor* nemesis, const gb::ui::TitleCard& card);
+void Tick();                                      // main thread, twice a second: the shot's watchdog, lines in the fight
+void Reset();
+}  // namespace intro
+
 namespace ui {
 void LoadSettings();                              // Grudgeborn.ini [UI], then GrudgebornUI.json (what the player changed)
 void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks
@@ -140,6 +150,12 @@ void Notice(const std::string& key, const std::string& text, std::uint32_t perso
 void Notice(const std::string& text, gb::Notice level);
 void NoticeDone(const std::string& key);  // a prompt was answered: take it off the screen
 void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
+// The meeting (intro.cpp paints through these). Cinematic: big and centred, with the bars; Compact: small at the top,
+// for a nemesis joining a fight already under way.
+enum class TitleStyle { Cinematic, Compact };
+void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style);
+void Bars(bool on);                               // the black bars of a camera shot
+void Say(const std::string& who, const std::string& text, bool cinematic);  // a spoken line, as a subtitle
 bool MenuOpen();
 // Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen
 // him. Set by whatever takes portraits (mod-197470-compat's portraits::ImageUrl / portraits::Seen); unset, the menu

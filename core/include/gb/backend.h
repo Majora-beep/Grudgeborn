@@ -15,6 +15,7 @@
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/renown.h"
+#include "gb/taunts.h"
 #include "gb/jobs.h"
 #include "gb/notices.h"
 #include "gb/types.h"
@@ -368,6 +369,8 @@ public:
     // Grudgeborn's own UI (gb/ui.h): read-only views. A backend without them shows an empty menu.
     virtual std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }    // aiming at him
     virtual std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // nemeses only
+    // A line for him to say now (gb/taunts.h): hurt, beaten down, dying. "" = none, or not one of ours.
+    virtual std::string taunt(std::uint32_t gameRef, TauntMoment m) const { (void)gameRef; (void)m; return {}; }
     virtual std::vector<ui::NemesisRow> nemesisList() const { return {}; }         // worst first; companions' enemies after
     virtual std::optional<ui::PersonPage> personPage(std::uint32_t person) const { (void)person; return std::nullopt; }
     virtual std::vector<ui::FactionRow> factionList() const { return {}; }         // outfits that know the player, hottest first

@@ -211,7 +211,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
     {
         std::vector<std::string> v;
         static constexpr std::string_view kKin[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" },
-                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" } };
+                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" }, { "shield-brother", "shield-sister" } };
         for (const auto& b : p.bonds)
             if (const Person* q = w.person(b.other); q && b.kind != BondKind::Rival)
                 v.push_back(std::format("{} {}{}{}", kKin[static_cast<int>(b.kind)][q->female ? 1 : 0], q->displayName(),
@@ -442,6 +442,10 @@ std::optional<TitleCard> titleCard(const World& w, std::uint32_t gameRef) {
     if (p->female) {
         for (auto at = t.line.find(" him"); at != std::string::npos; at = t.line.find(" him", at + 4)) t.line.replace(at, 4, " her");
     }
+    t.taunt = w.taunt(p->id, TauntMoment::Intro);
+    t.join = w.taunt(p->id, TauntMoment::Join);
+    if (t.join.empty()) t.join = t.taunt;
+    t.person = p->id;
     return t;
 }
 
@@ -548,7 +552,7 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
         const Person* q = w.person(b.other);
         if (!q) continue;
         static constexpr std::string_view kKin[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" },
-                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" } };
+                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" }, { "shield-brother", "shield-sister" } };
         const auto& word = kKin[static_cast<int>(b.kind)][q->female ? 1 : 0];
         pg.kin.push_back(std::format("{} {}{}", word, q->displayName(), q->alive ? "" : " (dead)"));
     }

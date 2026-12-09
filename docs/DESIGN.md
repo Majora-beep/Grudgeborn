@@ -1480,3 +1480,50 @@ tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Star
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
 closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, the lineup's holes lining up with the live views (and LT/RT arriving as button events), any figure at all until mod-197470-compat is wired, PrismaUI loading and focusing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).
+
+## The meeting: a nemesis comes for the player (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 1. Built on grudgeborn-menu (merged into this branch): its title card is the
+moment.
+
+**What he says** (`core/src/world_taunts.cpp`, `gb/taunts.h`, `data/taunts.json`). Lines in the data, our own words,
+by moment: `intro` (he has come for the player), `join` (the same, while the player is already fighting), `hurt`
+(first below a third of his health), `yield` (beaten down), `lastWords`. A line may ask for tags; `World::tauntTags`
+reads them off his record: meetings (`first`, `again`, `often`), what passed between them (`beatPlayer`,
+`beatPlayerOften`, `beaten`, `beatenOften`, `spared`, `robbed`, `kicked`, `insulted`, `shotAt`, `horse`, `kinKilled`,
+`resentedDebt`, `holds` something he took), his marks (`scarredFace`, `oneEye`, `limp`, `maimedHand`, `brokenJaw`,
+`burned`, `scarred`), `cameBack` from being left for dead, `title` (he holds the Dragonborn-Breaker's title), and who he
+is (temper, race, hate, rank, quirks, `faith:<god>`, `outfit:<key>`, `kind:<kind>`). History tags count double against
+who-he-is tags; the most specific lines win (the two top tiers are kept, the top one weighing three times), so a man
+the player burned talks about the fire, not about being a Nord. Placeholders fill in the player's name, his scar, the
+kin the player killed, the thing he took, the meeting count...; a line whose placeholder has nothing to say is skipped.
+The pick is a hash of the world seed, the man and his meeting count: the same meeting gives the same line, the next one
+may not. `ui::TitleCard` carries `taunt` and `join`; `Simulation::taunt(gameRef, moment)` gives the fight lines.
+
+**In game** (`plugin/src/intro.cpp`, `[Intro]` in Grudgeborn.ini). When the menu's title watch sees him (leading the
+encounter, in sight, within 60 m), `intro::Begin` decides:
+- **Out of combat: the camera shot.** Controls locked (movement, looking, fighting, POV, jump...; menus stay), time at
+  0.3x, the game's free camera (`PlayerCamera::ToggleFreeCameraMode`) glides 0.9 s from the player's view to a point
+  in front of his face, a little to one side and below his eyes, holds 2.8 s, and glides back 0.6 s (real seconds).
+  A hook on `FreeCameraState::Update` (vtable 3) moves it every frame and only acts while a shot runs. The HUD view
+  closes black bars, shows his card low between them and his line as a film subtitle in the lower bar. Then
+  everything is given back as it was (control state, the time multiplier as it was before, the camera). At most one
+  shot per 30 s; none when mounted, in dialogue, past 50 m, or if the free camera is already up. A watchdog in the
+  half-second tick ends a shot that overruns, or one a dialogue interrupts.
+- **Already fighting: no interruption.** No camera, no slowed time, no lost control: his card comes in small at the
+  top, his `join` line as a subtitle, and a sting (`UIQuestNew`).
+- **In the fight:** his `hurt`, `yield` and `lastWords` lines, fetched when he arrived, as subtitles when the moment
+  comes (checked twice a second).
+Without PrismaUI the card and lines go to the game's notifications and there are no bars.
+
+**External mods considered.** BossCinematicIntro (in LoreRim) does a similar shot, but only for actors its boss lists
+name (TrueHUD/TDM INIs: races, base NPCs, location ref types; LoreRim's curated list removes the Boss ref type), and it
+offers no way for another plugin to start one, so Grudgeborn drives its own camera. TrueHUD boss bars for nemeses need
+TrueHUD's plugin API header (not vendored yet): a follow-up.
+
+**Not done:** voiced lines (lines are subtitles only; a vanilla bark per voice type is a follow-up), an idle for him
+during the hold, Phantasm's live portrait in the corner for the in-combat case (when mod-197470-compat is merged).
+
+**Unverified in game:** the free camera's angle order and pitch sign (`bSwapRotation`, `bInvertPitch` if it looks the
+wrong way), that toggling the free camera keeps the HUD view drawn, that `SetControlsState` restores exactly, the
+time multiplier restore when Slow Time was active, and whether `GetLookingAtLocation` gives his eyes on spawned actors.

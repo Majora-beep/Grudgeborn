@@ -4645,6 +4645,129 @@ int main(int argc, char** argv) {
                     check(w.known(*l) == Known::BySight, std::format("{} is known by sight without ever meeting him", l->first));
     }
 
+    // ---- the meeting: what nemeses say (world_taunts.cpp, data/taunts.json) -----------------------------
+    check(!data.taunts.empty(), "taunts.json loads");
+    {
+        static const std::set<std::string> kTags{ "first", "again", "often", "beatPlayer", "beatPlayerOften", "beaten", "beatenOften", "spared", "robbed",
+                                                  "kicked", "insulted", "shotAt", "horse", "kinKilled", "scarredFace", "oneEye", "limp", "maimedHand",
+                                                  "brokenJaw", "burned", "scarred", "cameBack", "title", "holds", "resentedDebt", "male", "female",
+                                                  "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
+                                                  "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
+                                                  "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn" };
+        static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
+                                                   "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
+        World tw(77, data);
+        tw.genesis(start);
+        for (const TauntLine& l : data.taunts.lines) {
+            for (std::string tag : l.when) {
+                if (tag.starts_with('!')) tag = tag.substr(1);
+                const bool prefixed = tag.starts_with("faith:") || tag.starts_with("kind:");
+                const bool outfitTag = tag.starts_with("outfit:") && tw.outfitByKey(tag.substr(7)) != nullptr;
+                check(prefixed || outfitTag || kTags.contains(tag), std::format("taunts.json: known tag '{}' ({})", tag, l.text));
+            }
+            for (auto at = l.text.find('{'); at != std::string::npos; at = l.text.find('{', at + 1)) {
+                const auto end = l.text.find('}', at);
+                check(end != std::string::npos && kFills.contains(l.text.substr(at, end - at + 1)), std::format("taunts.json: known placeholder in '{}'", l.text));
+            }
+        }
+        // Every nemesis-to-be gets an intro line, filled in completely, and the same one when asked again.
+        int asked = 0, unfilled = 0, none = 0;
+        for (const auto& [id, p] : tw.people()) {
+            if (!p.active() || !p.civilized() || ++asked > 300) continue;
+            for (int m = 0; m < static_cast<int>(TauntMoment::Count); ++m) {
+                const std::string line = tw.taunt(id, static_cast<TauntMoment>(m));
+                if (line.empty()) ++none;
+                if (line.find('{') != std::string::npos) ++unfilled;
+            }
+            check(tw.taunt(id, TauntMoment::Intro) == tw.taunt(id, TauntMoment::Intro), "a taunt is the same when asked twice");
+        }
+        check(unfilled == 0, std::format("every taunt is filled in ({} were not)", unfilled));
+        check(none == 0, std::format("every moment has a line for everyone ({} had none)", none));
+        // His record decides: burned and beaten twice by him, the line is about that, not his temper.
+        Person* v = nullptr;
+        for (auto& [id, p] : tw.people())
+            if (p.active() && p.civilized() && p.outfit != kNoOutfit && !v) v = tw.person(id);
+        if (v) {
+            v->injuries |= IBurned;
+            v->beatPlayer = 2;
+            v->encounters = 1;
+            const auto tags = tw.tauntTags(*v);
+            check(std::ranges::find(tags, "burned") != tags.end() && std::ranges::find(tags, "beatPlayerOften") != tags.end(), "his tags come from his record");
+            int specific = 0;
+            for (int e = 1; e <= 40; ++e) {
+                v->encounters = e;
+                const std::string line = tw.taunt(v->id, TauntMoment::Intro);
+                if (line.find("burn") != std::string::npos || line.find("beaten you") != std::string::npos || line.find("face-down") != std::string::npos ||
+                    line.find("bruises") != std::string::npos || line.find("gave me") != std::string::npos || line.find("scar") != std::string::npos)
+                    ++specific;
+            }
+            std::cout << std::format("taunts: {} of 40 meetings with a burned man who beat the player twice spoke of it; e.g. \"{}\"\n", specific,
+                                     tw.taunt(v->id, TauntMoment::Intro));
+            check(specific >= 30, "a man's own history comes first in what he says");
+        }
+    }
+
+    // ---- the chain of command (world_chain.cpp) ------------------------------------------------------------
+    {
+        World cw(88, data);
+        cw.genesis(start);
+        cw.advanceTo(start + 8 * kHoursPerDay);  // a shake-up or two
+        int members = 0, linked = 0, guardedLeaders = 0, leaders = 0, sworn = 0;
+        for (const auto& o : cw.outfits()) {
+            if (!o.alive || o.power()) continue;
+            for (PersonId id : cw.roster(o.id)) {
+                const Person& p = *cw.person(id);
+                if (p.tier == Tier::Leader) {
+                    ++leaders;
+                    if (!cw.bodyguardsOf(id).empty()) ++guardedLeaders;
+                    continue;
+                }
+                ++members;
+                const Person* b = cw.person(p.under);
+                if (b && b->active() && b->outfit == o.id && static_cast<int>(b->tier) < static_cast<int>(p.tier)) ++linked;
+                if (cw.swornOf(id) != kNoPerson) ++sworn;
+            }
+        }
+        std::cout << std::format("chain: {} of {} men answer to someone above them; {} of {} leaders have bodyguards; {} shield-brothers\n", linked, members,
+                                 guardedLeaders, leaders, sworn);
+        check(members > 0 && linked * 100 >= members * 95, "nearly everyone answers to an officer above him");
+        check(guardedLeaders * 2 >= leaders, "most leaders keep bodyguards");
+        check(sworn > 0, "some men are sworn shield-brothers");
+        const std::string cs = cw.toJson();
+        auto cback = World::fromJson(cs, data);
+        check(cback && cback->toJson() == cs, "the chain survives a save");
+
+        // A leader's bodyguards ride with him; his shield-brother may follow.
+        for (const auto& o : cw.outfits()) {
+            Person* l = cw.person(o.leader);
+            if (!o.alive || !l || cw.bodyguardsOf(l->id).empty()) continue;
+            EncounterRequest req{};
+            req.lead = l->id;
+            req.outfit = o.id;
+            cw.bringSworn(req);
+            const auto guards = cw.bodyguardsOf(l->id);
+            check(std::ranges::all_of(guards, [&](PersonId g) { return std::ranges::find(req.crew, g) != req.crew.end(); }), "his bodyguards ride with him");
+            break;
+        }
+        // A shield-brother killed by the player: the other takes it up at once, past his breaking point.
+        PersonId a = kNoPerson, b = kNoPerson;
+        for (const auto& [id, p] : cw.people())
+            if (p.active() && cw.swornOf(id) != kNoPerson && !p.nemesis) {
+                a = id;
+                b = cw.swornOf(id);
+                break;
+            }
+        if (a && b) {
+            cw.person(a)->metPlayer = true;
+            cw.recordDeath(a, true, cw.person(a)->lastSeenHold);
+            const Person* q = cw.person(b);
+            check(q && q->grudge >= rules::breakingPoint(q->temper), "a shield-brother takes up the grudge at once");
+            const auto tags = cw.tauntTags(*q);
+            check(std::ranges::find(tags, "kinKilled") != tags.end(), "...and speaks of it");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

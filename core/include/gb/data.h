@@ -5,6 +5,7 @@
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/renown.h"
+#include "gb/taunts.h"
 
 #include <filesystem>
 #include <map>
@@ -55,6 +56,7 @@ struct WorldData {
     RenownData renown;                  // data/renown.json (optional)
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
     JobsData jobs;                      // jobs.json (optional)
+    TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

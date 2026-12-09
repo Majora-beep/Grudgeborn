@@ -37,6 +37,8 @@ struct Person {
     // place in the world
     OutfitId outfit = kNoOutfit;
     Tier tier = Tier::None;
+    PersonId under = kNoPerson;         // the officer he answers to (world_chain.cpp); none for a leader or the outfitless
+    PersonId guardOf = kNoPerson;       // he is this man's bodyguard: goes where his master goes
     bool alive = true;
     bool crippled = false;
     bool jailed = false;

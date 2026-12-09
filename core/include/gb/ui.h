@@ -50,6 +50,9 @@ struct TitleCard {
     std::string display;              // "Grimvar Mead-Belly": how the game names him
     std::string subtitle;             // "Nemesis - Captain of the Forsworn"
     std::string line;                 // "You robbed him on the road. Third meeting."
+    std::string taunt;                // what he says as he comes (data/taunts.json "intro"; "" = nothing fits)
+    std::string join;                 // the same when the player is already fighting ("join")
+    std::uint32_t person = 0;         // who he is (for his portrait)
 };
 
 // One row of the Nemeses tab: someone who holds something against the player (or one of his companions).
