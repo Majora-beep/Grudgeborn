@@ -13,9 +13,11 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
 #include "gb/intel.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -158,7 +160,9 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -353,6 +357,10 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
+    virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // what the menu shows of a person's gear (by person id)
+    virtual std::optional<GearView> gearView(std::uint32_t person) const { (void)person; return std::nullopt; }
     // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
     virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
@@ -369,6 +377,14 @@ public:
     // The player is at a lead's place inside its window: the plan's men (or a liar's friends) come through spawnNear.
     virtual void leadReached(std::uint32_t lead) { (void)lead; }
     virtual void leadFightOver(std::uint32_t lead, bool won) { (void)lead, (void)won; }  // all of them dead or gone (won), or he fled
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
 };
 
 struct WorldData;

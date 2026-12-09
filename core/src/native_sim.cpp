@@ -247,6 +247,7 @@ public:
             s.hate = p->hate;
             s.injuries = p->injuries;
             s.might = p->might;
+            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
             s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
             if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
             if (req->kind == EncounterKind::HiredBlades || req->kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
@@ -335,6 +336,7 @@ public:
             s.female = p->female;
             s.aid = true;
             s.existingRef = p->gameRef;
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = m;
             api_.spawnNear(s, 25.0f, 40.0f);
         }
@@ -684,6 +686,22 @@ public:
         return enc;
     }
 
+    std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive) return std::nullopt;
+        Loadout l = world_->loadout(*p);
+        if (l.tier < 0) return std::nullopt;
+        return l;
+    }
+
+    std::optional<GearView> gearView(std::uint32_t person) const override {
+        const Person* p = world_ ? world_->person(static_cast<PersonId>(person)) : nullptr;
+        if (!p) return std::nullopt;
+        GearView v = world_->gearView(*p);
+        if (v.tierIndex < 0) return std::nullopt;
+        return v;
+    }
+
     std::vector<SpawnRequest> campGuards(int camp, int count) override {
         std::vector<SpawnRequest> out;
         if (!world_) return out;
@@ -729,6 +747,7 @@ private:
         s.female = p->female;
         s.ally = true;
         s.existingRef = p->gameRef;
+        s.gear = world_->loadout(*p);
         pending_[s.requestId] = id;
         api_.spawnNear(s, 8.0f, 15.0f);
     }
@@ -754,6 +773,7 @@ private:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = id;
             api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
@@ -826,6 +846,33 @@ private:
     void leadFightOver(std::uint32_t lead, bool won) override {
         if (world_) world_->leadFightOver(lead, won);
     }
+    // ---- planned events (gb/planned.h) ----
+    // The named actors of an event going live are placed here (role "planned"); a behaviour's own part of the scene
+    // (unnamed men, spells, a body) is the plugin's. Evidence comes back for the plugin to show or lay out.
+    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> who;
+        auto scene = world_->plannedScene(ctx, &who);
+        if (!scene) return std::nullopt;
+        if (scene->hint) {
+            if (!scene->text.empty()) api_.notify(scene->text);
+            return scene;
+        }
+        for (std::size_t i = 0; i < who.size(); ++i) {
+            const Person* p = world_->person(who[i]);
+            if (!p || !p->active()) continue;
+            SpawnRequest s = request(*p, "planned", scene->hostile);
+            s.planned = scene->id;
+            api_.spawnNear(s, i == 0 ? 45.0f : 50.0f, i == 0 ? 75.0f : 85.0f);
+        }
+        if (!scene->text.empty()) api_.notify(scene->text);
+        return scene;
+    }
+    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
+        if (world_) world_->plannedEnded(id, r);
+    }
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<Evidence>{}; }
+    std::vector<PlannedEvent> plannedEvents() const override { return world_ ? world_->plannedEvents() : std::vector<PlannedEvent>{}; }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
@@ -858,6 +905,7 @@ private:
         s.hostile = hostile || p.hate >= Hate::Vengeful;
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
+        s.gear = world_->loadout(p);
         pending_[s.requestId] = p.id;
         return s;
     }

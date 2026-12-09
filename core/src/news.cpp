@@ -143,6 +143,7 @@ float notability(EventKind k) {
     case EventKind::Forgiven: return 0.4f;
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
+    case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); none from nowhere (rumourScore)
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -353,6 +354,28 @@ struct Teller {
         case EventKind::Forgiven:
             if (!p) return std::nullopt;
             return std::format("{} has let go of an old grudge against {}; wonders never cease", name(p), player());
+        case EventKind::Gear: {
+            if (!p) {  // an outfit re-armed or gone short
+                if (e.a == kNoOutfit) return std::nullopt;
+                if (e.text.find("buying arms") != std::string::npos)
+                    return rng.chance(0.5f) ? std::format("{} have been buying arms; their men are better kitted than last season", cap(A))
+                                            : std::format("the smiths can't keep up with what {} are paying for steel", A);
+                return std::format("{} can't keep their men in kit; half of them are making do", A);
+            }
+            if (e.player) {  // the player's own thing, worn as a trophy
+                const HeldItem* worn = nullptr;
+                for (const auto& h : p->held)
+                    if (h.worn) worn = &h;
+                if (!worn) return std::nullopt;
+                const std::string pl = player();
+                if (rng.chance(0.5f)) return std::format("{}{} is walking about in {}'s own {}, and makes sure everyone sees it", name(p), of(p), pl, worn->name);
+                return std::format("{} wears a {} taken off {}; says {}'ll give it back when {} comes for it", name(p), worn->name, pl, he(p), pl);
+            }
+            if (e.text.find("off the body") != std::string::npos && !p->gear.spoils.empty())
+                return std::format("{}{} wears {} taken off a dead man, and doesn't care who knows", name(p), of(p), p->gear.spoils.back().look);
+            if (e.text.find(" is down to ") != std::string::npos) return std::format("{}{} has come down in the world; robbed bare, they say", name(p), of(p));
+            return std::format("{}{} has been seen in new armour {}; someone's been paid well", name(p), of(p), wn);
+        }
         case EventKind::PlayerDeed: {
             if (!p) return std::nullopt;
             const std::string pl = player();
@@ -461,7 +484,9 @@ float rumourScore(const World& w, const ChronicleEntry& e, const std::string& ho
     const float ageDays = std::max(0.0f, static_cast<float>(now - e.hour) / kHoursPerDay);
     if (ageDays > 30 || e.hour > now) return 0;
     const float recency = std::exp(-ageDays / 6.0f);
-    const float near = closeness(holdDistance(placeOf(w, e), hold));
+    const int dist = holdDistance(placeOf(w, e), hold);
+    if (e.kind == EventKind::Gear && !e.player && dist >= 9) return 0;  // who wears what is talked of where he's seen, not anywhere
+    const float near = closeness(dist);
     return notable * (1.0f + tierBonus(w, e)) * recency * near * (e.player ? 1.3f : 1.0f);
 }
 

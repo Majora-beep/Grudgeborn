@@ -4,6 +4,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_gear.h"
 
 #include <algorithm>
 #include <format>
@@ -376,6 +377,7 @@ int World::robTreasury(int camp, int coinTaken) {
     if (c.treasury) leadsOnCamp(camp, PlanKind::Treasury);  // world_intel.cpp: before they move it
     const int drained = rules::treasuryDrain(coinTaken, o->money);
     o->money -= drained;
+    o->gear.fund = std::min(o->gear.fund, o->money);
     const int before = c.stocked;
     c.stocked = std::max(0, c.stocked - coinTaken);
     c.taken += coinTaken;
@@ -385,6 +387,7 @@ int World::robTreasury(int camp, int coinTaken) {
         if (const Person* l = person(o->leader); l && (l->temper == Temper::Greedy || l->temper == Temper::Proud))
             o->playerHeat = std::min(100.0f, o->playerHeat + 10);
         log(EventKind::PlayerDeed, std::format("You robbed {}'s strongbox at {} ({} septims).", o->name, c.name, c.taken), {}, o->id, kNoOutfit, c.hold, true);
+        gearArmouryLoss(*o, rules::kTreasuryRobbed, " since their strongbox was robbed");
         moveTreasury(*o, camp, true);
     } else if (before > 0 && c.stocked == 0 && !c.treasury) {
         log(EventKind::PlayerDeed, std::format("You took the last of {}'s coin from {}.", o->name, c.name), {}, o->id, kNoOutfit, c.hold, true);
@@ -400,6 +403,7 @@ void World::destroySupplies(int camp, float share) {
     share = std::min(share, 1.0f - c.suppliesLost);
     if (share <= 0) return;
     c.suppliesLost += share;
+    gearArmouryLoss(*o, rules::kSuppliesBurned * share, " since their stores were burned");
     o->supplies = std::max(0, o->supplies - static_cast<int>(rules::kSupplyLoss * share + 0.5f));
     o->playerHeat = std::min(100.0f, o->playerHeat + rules::kSuppliesBurnedHeat * share);
     if (c.suppliesLost >= 0.5f) {
@@ -492,6 +496,7 @@ void World::caravansHourly() {
         k.state = Caravan::State::Arrived;
         o.supplies = std::min(suppliesBurned(o.id) ? rules::kBurnedSupplyCap : 100, o.supplies + k.cargo);
         leadsOnCaravan(k, true);  // world_intel.cpp: met on the road, its ambushers never struck
+        if (o.gear.armoury >= 0) o.gear.armoury += rules::kCaravanArrived * settings_.gearPace;  // arms came with the food (capped daily)
     }
 }
 
@@ -503,6 +508,7 @@ void World::raidCaravan(std::uint32_t id, bool byPlayer) {
         leadsOnCaravan(k, false);  // world_intel.cpp
         Outfit& o = outfits_[k.outfit];
         if (byPlayer) o.playerHeat = std::min(100.0f, o.playerHeat + rules::kCaravanRaidedHeat);
+        gearArmouryLoss(o, rules::kCaravanRaided, " since a caravan of theirs was raided");
         log(EventKind::PlayerDeed,
             byPlayer ? std::format("You raided a supply caravan of {} bound for {}.", o.name, k.to) : std::format("A supply caravan of {} never reached {}.", o.name, k.to),
             k.guards, o.id, kNoOutfit, k.toHold, byPlayer);

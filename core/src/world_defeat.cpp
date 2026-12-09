@@ -351,14 +351,14 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     plan.outcome = out;
 
     // ---- what is taken, how long he lies there ----
-    auto takeFromPlayer = [&](const DefeatItem& it, int count) { plan.taken.push_back({ it.form, it.name, count, it.value, ctx.killerRef }); };
+    auto takeFromPlayer = [&](const DefeatItem& it, int count) { plan.taken.push_back({ it.form, it.name, count, it.value, ctx.killerRef, it.kind }); };
     switch (out) {
     case DefeatOutcome::Robbed: {
         plan.hours = rng_.range(d.wakeHoursMin, d.wakeHoursMax);
         plan.health = d.wakeHealth;
         const int gold = static_cast<int>(static_cast<float>(ctx.gold) * rng_.range(d.goldMin, d.goldMax) + 0.5f);
         if (gold > 0) {
-            plan.taken.push_back({ 0x0000000F, "Gold", gold, 1, ctx.killerRef });  // Gold001
+            plan.taken.push_back({ 0x0000000F, "Gold", gold, 1, ctx.killerRef, ItemKind::Gold });  // Gold001
             plan.goldTaken = gold;
         }
         std::vector<const DefeatItem*> pool;
@@ -431,9 +431,10 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     }
 
     // ---- the world remembers ----
-    if (victor) victorWins(*victor, plan, ctx);
     if (victor && out == DefeatOutcome::Robbed)
         for (const auto& it : plan.taken) addHeld(victor->held, it);
+    if (victor) gearTookFromPlayer(*victor, out == DefeatOutcome::Robbed ? plan.taken : std::vector<HeldItem>{});  // trophies, and the means to re-arm
+    if (victor) victorWins(*victor, plan, ctx);  // after: his boast is the newest line of his story
 
     const std::string title = ctx.dragonborn ? "the Dragonborn" : "the stranger";
     const std::string who = !plan.victorName.empty() ? plan.victorName : out == DefeatOutcome::Wake && ctx.kind == KillerKind::Fall ? "a fall" : "something";
@@ -582,7 +583,7 @@ void World::defeatToJson(json& root) const {
     json people = json::array();
     for (const Person* p : sorted) {
         json items = json::array();
-        for (const auto& h : p->held) items.push_back({ h.form, h.name, h.count, h.value, h.onRef });
+        for (const auto& h : p->held) items.push_back({ h.form, h.name, h.count, h.value, h.onRef, static_cast<int>(h.kind), h.worn });
         people.push_back({ { "p", p->id }, { "beat", p->beatPlayer }, { "held", items } });
     }
     json outfits = json::array();
@@ -609,7 +610,8 @@ void World::defeatFromJson(const json& root, const std::vector<OutfitId>& remap)
         if (!p) continue;
         p->beatPlayer = pj.value("beat", 0);
         for (const auto& h : pj.value("held", json::array()))
-            p->held.push_back({ h[0].get<std::uint32_t>(), h[1].get<std::string>(), h[2].get<int>(), h[3].get<int>(), h[4].get<std::uint32_t>() });
+            p->held.push_back({ h[0].get<std::uint32_t>(), h[1].get<std::string>(), h[2].get<int>(), h[3].get<int>(), h[4].get<std::uint32_t>(),
+                                h.size() > 5 ? static_cast<ItemKind>(h[5].get<int>()) : ItemKind::Other, h.size() > 6 && h[6].get<bool>() });
     }
     for (const auto& oj : j.value("outfits", json::array()))
         if (Outfit* o = outfitByKey(oj[0].get<std::string>())) o->beatPlayer = oj[1].get<int>();
