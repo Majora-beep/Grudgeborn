@@ -1,6 +1,7 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/recruit.h"
@@ -53,6 +54,7 @@ struct WorldData {
     std::vector<WipeTitleRule> wipeTitles;
     DefeatData defeat;                  // data/defeat.json (optional)
     RenownData renown;                  // data/renown.json (optional)
+    GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
     JobsData jobs;                      // jobs.json (optional)
     RecruitData recruit;                // recruitment.json (optional)
 };
@@ -63,6 +65,8 @@ WorldData loadWorldData(const std::filesystem::path& folder);
 DefeatData loadDefeatData(const std::filesystem::path& file);
 // renown.json alone; missing file or fields keep the defaults (gb/renown.h).
 RenownData loadRenownData(const std::filesystem::path& file);
+// gear.json (+ gear_forms.json next to it) alone; missing file: an empty GearData (loaded = false).
+GearData loadGearData(const std::filesystem::path& file);
 
 std::optional<Race> raceFromString(std::string_view);
 

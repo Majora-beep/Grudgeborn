@@ -38,6 +38,8 @@ add_library(gb_core STATIC
     core/src/defeat_data.cpp
     core/src/world_title.cpp
     core/src/renown_data.cpp
+    core/src/gear_data.cpp
+    core/src/world_gear.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
     core/src/recruit_load.cpp
@@ -86,6 +88,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/xray.cpp
             plugin/src/camps.cpp
             plugin/src/defeat.cpp
+            plugin/src/gear.cpp
             plugin/src/jobs.cpp
             plugin/src/recruit.cpp
     )

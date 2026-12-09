@@ -471,6 +471,16 @@
       "provokedOnly": true, "agenda": "hold",
       "men": 10, "money": 100, "supplies": 60, "officers": 2, "soldiers": 5
     },
+    {
+      // Majni's werewolves at Frostmoon Crag (Dragonborn.esm: DLC2dunFrostmoonWerewolvesFaction; Majni, Akar, Hjordis
+      // and Rakel are the game's own named Nords and never renamed). Hircine's own, as the Hunters are.
+      "key": "frostmoon", "name": "the Frostmoon pack", "kind": "clan", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2dunFrostmoonWerewolvesFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Majni", "provokedOnly": true, "agenda": "hold",
+      "men": 4, "money": 150, "supplies": 50, "officers": 1, "soldiers": 3
+    },
 
     // ---- Guilds ----
     {
@@ -663,16 +673,6 @@
       "races": [ "Dunmer" ],
       "agenda": "riches",
       "men": 8, "money": 2500, "supplies": 70, "officers": 3, "soldiers": 4
-    },
-    {
-      // Majni's pack at Frostmoon Crag: Hircine's werewolves of Solstheim. Every member carries the beast blood; the
-      // pack always turns its recruits, werewolf or werebear (data/recruitment.json "frostmoon").
-      "key": "frostmoon", "name": "the Frostmoon pack", "kind": "cult", "requires": "Dragonborn.esm",
-      "factions": [ "DLC2dunFrostmoonWerewolvesFaction" ],
-      "holds": [ "Solstheim" ],
-      "races": [ "Nord" ],
-      "loreLeader": "Majni", "provokedOnly": true, "agenda": "hold",
-      "men": 4, "money": 200, "supplies": 50, "officers": 2, "soldiers": 3
     },
 
     // ---- Creation Club (Anniversary Edition) ----
@@ -1072,7 +1072,8 @@
       "kind": "power",
       "deity": "Hircine",
       "followers": [
-        "hircine", "frostmoon"
+        "hircine",
+        "frostmoon"
       ],
       "wakeText": "Hircine has caught your scent.",
       "deeds": [
@@ -1090,7 +1091,8 @@
         },
         {
           "kills": [
-            "hircine"
+            "hircine",
+            "frostmoon"
           ],
           "favour": -2,
           "wakes": false

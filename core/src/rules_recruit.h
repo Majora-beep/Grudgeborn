@@ -48,8 +48,9 @@ inline constexpr float kFamilyWeds = 0.04f;          // a family or clan marries
 
 // The blood.
 inline constexpr float kTurnSeen = 0.01f;            // a werewolf turns where someone sees it, a day
-inline constexpr float kSilverHandHunt = 0.05f;      // the Silver Hand goes after a known werewolf, a day
-inline constexpr float kHuntKills = 0.15f;           // ...and kills him (else he tears through them)
+inline constexpr float kSilverHandHunt = 0.02f;      // the Silver Hand goes after a known werewolf, a day
+inline constexpr float kHuntKills = 0.3f;            // ...and kills him (else he tears through them)
+inline constexpr float kHuntNamedFall = 0.25f;       // a failed hunt costs one of the hunters\' named men
 inline constexpr float kCircleCure = 0.002f;         // a Circle werewolf seeks the cure, a day, once Kodlak is cleansed
 inline constexpr float kHircineFavour = 15.0f;       // Hircine's notice of a new werewolf
 

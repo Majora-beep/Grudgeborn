@@ -1,5 +1,6 @@
 #pragma once
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/recruit.h"
 #include "gb/types.h"
 #include "gb/xray.h"
@@ -77,6 +78,8 @@ struct Person {
     int beatPlayer = 0;                 // times he left the player beaten
     std::vector<HeldItem> held;         // what he took from the player; the player can take it back
 
+    // gear progression (world_gear.cpp): his own steps above or below his outfit's standard, spoils of rivals
+    PersonGear gear;
     // recruitment (world_recruit.cpp): the blood he carries, his poverty, where he came from
     Calling calling;
 

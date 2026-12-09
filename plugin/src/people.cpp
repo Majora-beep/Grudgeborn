@@ -255,6 +255,7 @@ public:
                 pos.x += std::sin(angle) * minDist * 70.0f;
                 pos.y += std::cos(angle) * minDist * 70.0f;
                 existing->SetPosition(pos, true);
+                gear::Apply(existing, req.gear);
                 if (req.ally) favors::MakeAlly(existing);
                 else if (req.aid) favors::JoinAid(existing, true);
                 spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
@@ -293,10 +294,11 @@ public:
             if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
+        recruit::Dress(actor, req);  // a new outfit's factions and look; the beast blood (before his gear, which it would undo)
+        gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
-        recruit::Dress(actor, req);  // a new outfit's factions and look; the beast blood
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         // He came for a follower: go for him. A follower who wants him dead goes for him too.
         // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)

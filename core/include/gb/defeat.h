@@ -46,6 +46,8 @@ struct HeldItem {
     int count = 1;
     int value = 0;
     std::uint32_t onRef = 0;            // the game reference that physically carries it now (0 = none yet)
+    ItemKind kind = ItemKind::Other;    // what it is (a weapon or armour can be worn: a trophy)
+    bool worn = false;                  // he wears it where the player can see it (gear: a trophy); the game equips it
 };
 
 // Someone else the captors keep at the same place (Falmer hives): found there, and freed when he gets out.

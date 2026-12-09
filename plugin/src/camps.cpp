@@ -227,6 +227,7 @@ RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const
     a->SetDisplayName(req.displayName.c_str(), true);
     if (req.outlaw) ApplyOutlaw(a, req.outfitKey);
     recruit::Dress(a, req);
+    gear::Apply(a, req.gear);
     if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
     spdlog::info("camps: {} {} ({}) as {:08X}", req.role, req.displayName, req.outfitKey, a->GetFormID());
     return a;

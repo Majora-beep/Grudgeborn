@@ -967,7 +967,7 @@ void World::bloodDaily() {
             cureBlood(id, "a Glenmoril witch's head in the fire at Ysgramor's Tomb, as Kodlak wished");
             continue;
         }
-        if (!c.bloodKnown || untouchable(p) || shieldedFromSim(p)) continue;
+        if (historyMode_ || !c.bloodKnown || untouchable(p) || shieldedFromSim(p)) continue;  // hunts are today's news, not genesis
         // The hunters come for the known.
         Outfit* hunter = nullptr;
         if (beast && silver && silver->present() && rng_.chance(R::kSilverHandHunt)) hunter = silver;
@@ -978,8 +978,10 @@ void World::bloodDaily() {
             log(EventKind::Battle, std::format("{} ran {} down and took {} head.", hunter->name, p.displayName(), his(p)), { id }, hunter->id, p.outfit, hold);
             recordDeath(id, false, hold);
         } else {
+            // Mostly hired blades die; now and then one of the hunters' own names.
             std::vector<PersonId> fallen;
-            killMembers(hunter->id, rng_.range(1, 2), nullptr, &fallen);
+            hunter->men = std::max(0, hunter->men - rng_.range(1, 3));
+            if (rng_.chance(R::kHuntNamedFall)) killMembers(hunter->id, 1, nullptr, &fallen);
             log(EventKind::Battle, std::format("{} came for {} by name; the {} tore through them.", hunter->name, p.displayName(), beastName(c.blood)), fallen, hunter->id,
                 p.outfit, hold);
         }

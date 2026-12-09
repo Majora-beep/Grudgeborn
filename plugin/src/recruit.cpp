@@ -78,8 +78,8 @@ void Dress(RE::Actor* a, const gb::SpawnRequest& req) {
         if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) a->RemoveFromFaction(f);
     for (const auto& key : req.joinFactions)
         if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) a->AddToFaction(f, 0);
-    if (!req.gear.empty()) {
-        if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(req.gear)) a->SetDefaultOutfit(outfit, true);
+    if (!req.look.empty()) {
+        if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(req.look)) a->SetDefaultOutfit(outfit, true);
         else spdlog::warn("recruit: outfit {} not found for {}", req.gear, req.displayName);
     }
     if (!req.joinFactions.empty() || !req.leaveFactions.empty() || !req.gear.empty())
