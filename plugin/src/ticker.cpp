@@ -77,6 +77,12 @@ void Tick() {
     // Stay out of the game's own scenes: dialogue, combat already under way, interiors for now.
     auto* cell = player->GetParentCell();
     st.inQuestScene = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || player->IsInCombat() || (cell && cell->IsInteriorCell());
+    st.inDialogue = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME);
+    st.inCombat = player->IsInCombat();
+    st.outdoors = !(cell && cell->IsInteriorCell());
+    auto* av = player->AsActorValueOwner();
+    const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    st.health = maxHealth > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / maxHealth, 0.0f, 1.0f) : 1.0f;
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
 }
 

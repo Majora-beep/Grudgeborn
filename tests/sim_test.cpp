@@ -207,6 +207,39 @@ int main(int argc, char** argv) {
         for (const auto& war : pw.wars()) noPowerWars &= !pw.outfit(war.attacker)->power() && !pw.outfit(war.defender)->power();
         check(noPowerWars, "the Powers never go to war");
         check(pw.outfitByKey("psijics")->alive && pw.outfitByKey("prince_molagbal")->alive, "Powers don't die out for lack of men");
+        // Interventions: a hundred days of fights. Awake Powers with strong feelings step in, rarely; sleeping ones never.
+        std::map<std::string, std::vector<std::int64_t>> acted;
+        std::vector<std::int64_t> anyActed;
+        const std::int64_t t0 = pw.now();
+        for (std::int64_t h = 1; h <= 100 * 24; ++h) {
+            pw.advanceTo(t0 + h);
+            PlayerContext fight{ "Falkreath", false, true, (h % 24) < 5, 0, 1.0f, true, false, true };
+            PlayerContext hurt = fight;
+            hurt.health = 0.1f;
+            PlayerContext calm{ "Falkreath", false, false, (h % 24) < 5, 0, 1.0f, false, false, true };
+            for (const PlayerContext& c : { fight, hurt, calm })
+                if (auto iv = pw.pollIntervention(c, 1.0f)) {
+                    acted[pw.outfit(iv->power)->key].push_back(pw.now());
+                    anyActed.push_back(pw.now());
+                }
+        }
+        bool gapsOk = true, onlyAwake = true;
+        for (std::size_t i = 1; i < anyActed.size(); ++i) gapsOk &= anyActed[i] - anyActed[i - 1] >= 24;
+        for (const auto& [key, times] : acted) {
+            onlyAwake &= pw.outfitByKey(key)->awake;
+            for (std::size_t i = 1; i < times.size(); ++i) gapsOk &= times[i] - times[i - 1] >= 7 * 24;
+        }
+        check(!anyActed.empty(), "awake Powers step in now and then");
+        check(gapsOk, "interventions keep their cooldowns (a day for all, a week each)");
+        check(onlyAwake, "sleeping Powers never step in");
+        check(!acted.contains("prince_sheogorath"), "a Power you never met leaves you alone");
+        std::cout << std::format("interventions in 100 days of constant fighting: {}", anyActed.size());
+        for (const auto& [key, times] : acted) std::cout << std::format(" {}={}", key, times.size());
+        std::cout << "\n";
+        PlayerContext talking{ "Falkreath", false, true, false, 0, 0.1f, true, true, true };
+        pw.advanceTo(pw.now() + 30 * 24);
+        check(!pw.pollIntervention(talking, 1.0f), "no intervention in the middle of a conversation");
+
         int omens = 0;
         for (const auto& e : pw.chronicle()) omens += e.kind == EventKind::Omen;
         std::cout << std::format("powers: {} omen entries after 200 days (wakings and deeds included)\n", omens);

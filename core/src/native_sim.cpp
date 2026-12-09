@@ -69,7 +69,12 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
-        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
+        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors };
+        if (auto iv = world_->pollIntervention(ctx, dtHours)) {
+            const Outfit* power = world_->outfit(iv->power);
+            api_.log(std::format("intervention: {} -> {}", power ? power->key : std::string{ "?" }, iv->action));
+            api_.intervene({ power ? power->key : std::string{}, iv->action, iv->text });
+        }
         auto req = world_->pollEncounter(ctx, dtHours);
         if (!req) return;
         api_.log(std::format("encounter: {}", req->reason));

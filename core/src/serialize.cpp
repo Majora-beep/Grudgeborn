@@ -92,7 +92,7 @@ std::string World::toJson() const {
                             { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat },
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
                             { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
-                            { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts } });
+                            { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts }, { "lastIntervention", o.lastIntervention } });
     }
     json relations = json::array();
     for (const auto& [pair, r] : relations_) relations.push_back({ pair.first, pair.second, r.value, r.grievance, r.truceUntil });
@@ -109,7 +109,7 @@ std::string World::toJson() const {
         chron.push_back({ { "h", e.hour }, { "k", static_cast<int>(e.kind) }, { "t", e.text }, { "p", e.people }, { "a", e.a }, { "b", e.b }, { "hold", e.hold }, { "pl", e.player } });
     }
     json root{
-        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
+        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
@@ -122,6 +122,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     auto w = std::make_unique<World>(0, std::move(data), settings);
     w->now_ = root.at("now");
     w->tension_ = root.value("tension", 0.0f);
+    w->lastIntervention_ = root.value("lastIntervention", std::int64_t{ -100000 });
     w->nextPersonId_ = root.at("nextPerson");
     w->nextWarId_ = root.at("nextWar");
     w->rng_.restore(root.at("rng")[0], root.at("rng")[1]);
@@ -160,6 +161,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->awayTo = oj.value("awayTo", std::string{});
         o->awake = oj.value("awake", false);
         o->favour = oj.value("favour", 0.0f);
+        o->lastIntervention = oj.value("lastIntervention", std::int64_t{ -100000 });
         if (auto counts = oj.value("deedCounts", std::vector<int>{}); counts.size() == o->deeds.size()) o->deedCounts = counts;  // deeds edited: start over
         if (oj.contains("holds")) o->holds = oj["holds"].get<std::vector<std::string>>();  // ground can change (a return)
     }

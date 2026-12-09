@@ -20,6 +20,9 @@ constexpr float kOmenMood = 20;         // |favour| needed before omens come
 constexpr float kEnvoyChance = 0.01f;   // per day, deep wrath: it turns a follower outfit on the player
 constexpr float kEnvoyWrath = -50;
 constexpr float kFavourFade = 0.999f;   // per day: the gods' memory is long
+constexpr int kPowerCooldownDays = 7;   // one Power acts at most once a week
+constexpr int kAnyCooldownDays = 1;     // all of them together at most once a day
+constexpr float kLowHealth = 0.25f, kHealthyAgain = 0.5f;
 }  // namespace
 
 void World::powersQuestStage(const std::string& quest, int stage) {
@@ -78,6 +81,49 @@ void World::changeFavour(Outfit& o, float delta) {
         o.questsDone.push_back(tag);
         log(EventKind::Omen, mark.text, {}, o.id, kNoOutfit, {}, true);
     }
+}
+
+std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& ctx, float dtHours) {
+    // Edges: health dropping low in a fight, and a fight starting, each count once.
+    const bool lowNow = ctx.inCombat && ctx.health < kLowHealth && !lowLatch_;
+    if (lowNow) lowLatch_ = true;
+    if (ctx.health > kHealthyAgain || !ctx.inCombat) lowLatch_ = false;
+    const bool combatStarted = ctx.inCombat && !wasInCombat_;
+    wasInCombat_ = ctx.inCombat;
+
+    if (ctx.inDialogue || dtHours <= 0 || now_ - lastIntervention_ < std::int64_t{ kAnyCooldownDays } * kHoursPerDay) return std::nullopt;
+    const bool road = ctx.outdoors && !ctx.inCombat && !ctx.inTown;
+
+    struct Candidate { Outfit* power; const PowerIntervention* iv; };
+    std::vector<Candidate> ready;
+    for (auto& o : outfits_) {
+        if (!o.power() || !o.alive || !o.awake || o.interventions.empty()) continue;
+        if (now_ - o.lastIntervention < std::int64_t{ kPowerCooldownDays } * kHoursPerDay) continue;
+        for (const auto& iv : o.interventions) {
+            const bool moodOk = iv.mood > 0 ? o.favour >= iv.mood : o.favour <= iv.mood;
+            bool now = false;
+            switch (iv.when) {
+            case PowerIntervention::When::LowHealth: now = lowNow; break;
+            case PowerIntervention::When::CombatStart: now = combatStarted; break;
+            case PowerIntervention::When::Road: now = road && !ctx.night; break;
+            case PowerIntervention::When::Night: now = road && ctx.night; break;
+            }
+            if (moodOk && now) ready.push_back({ &o, &iv });
+        }
+    }
+    if (ready.empty()) return std::nullopt;
+    // The strongest feelings get the first chance; ties broken by the dice.
+    for (std::size_t i = ready.size(); i > 1; --i) std::swap(ready[i - 1], ready[static_cast<std::size_t>(rng_.range(0, static_cast<int>(i) - 1))]);
+    std::ranges::stable_sort(ready, [](const Candidate& a, const Candidate& b) { return std::abs(a.power->favour) > std::abs(b.power->favour); });
+    for (const auto& c : ready) {
+        const bool perHour = c.iv->when == PowerIntervention::When::Road || c.iv->when == PowerIntervention::When::Night;
+        if (!rng_.chance(perHour ? c.iv->chance * dtHours : c.iv->chance)) continue;
+        c.power->lastIntervention = now_;
+        lastIntervention_ = now_;
+        if (!c.iv->text.empty()) log(EventKind::Omen, c.iv->text, {}, c.power->id, kNoOutfit, ctx.hold, true);
+        return InterventionRequest{ c.power->id, c.iv->action, c.iv->text };
+    }
+    return std::nullopt;
 }
 
 void World::powersDaily() {

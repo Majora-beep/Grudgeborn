@@ -72,9 +72,21 @@
   Dibella T01 200/205 (Sybil / stolen statue); Kynareth T03 100/105; Mara t02 10+.
   By kills: Arkay (10 necromancers), Stendarr (15 Daedra-servants and undead; killing Vigilants angers him),
   Talos (10 Thalmor), plus favour or wrath for killing a Power's own followers or enemies.
+  **Interventions** (`interventions` per Power): with strong enough favour or wrath, an awake Power steps in when the
+  player's health drops low in a fight, when a fight starts, or on the open road by day or night. One Power acts at
+  most once a week and all of them together at most once a day, never during a conversation. The plugin carries out
+  the action, looking every form up by editor ID (all checked in the masters with tools/list_records.py):
+  - Psijics: freeze your enemies (Paralyze) when you're about to fall; restore or drain your magicka.
+  - Princes: Hircine's spectral wolf, Dagon's Dremora Lord, Boethiah's Ebonyflesh, Mephala's and Nocturnal's
+    invisibility, Malacath's and Molag Bal's second wind, Meridia turning the undead, Azura's twilight magicka,
+    Clavicus Vile's purse (found or taken), Sanguine's wine, Sheogorath's cheese and rain. In wrath: Dagon's and Molag
+    Bal's Dremora, Hircine's werewolf, Peryite's Ataxia, Namira's Rockjoint, stolen gold, drained magicka, fog.
+  - Divines: Akatosh slows time, Arkay, Mara and Stendarr close your wounds, Talos Shouts through you, and their
+    altar blessings now and then; Kynareth clears the sky, or storms when angry.
+  Unverified in game: casting shout and disease spells through CastSpellImmediate, and spawned Dremora/werewolves'
+  placement. Form lookups by editor ID need powerofthree's Tweaks (as faction lookups already do).
   Ideas, not wired: Vaermina's favour by Erandur's fate (needs an actor check, not a stage); Julianos and Zenithar
-  (no quest of their own); Talos through Diplomatic Immunity (MQ201) or the civil war; Psijic interventions beyond
-  omens; shrines and blessings as deeds; Dawnguard and Dragonborn Powers (Auri-El, Miraak's Hermaeus Mora).
+  (no quest of their own); Talos through Diplomatic Immunity (MQ201) or the civil war; shrines and blessings as deeds; Dawnguard and Dragonborn Powers (Auri-El, Miraak's Hermaeus Mora).
 - Named seats scale with each outfit (officers / soldiers in outfits.json), so the Blades stay a handful.
 - Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
 - Plain bandits have no outfit: they still get names and grudges.

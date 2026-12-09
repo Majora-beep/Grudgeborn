@@ -60,6 +60,10 @@ struct PlayerState {
     bool inQuestScene = false;
     bool night = false;
     float speed = 0;
+    float health = 1;                 // 0..1
+    bool inCombat = false;
+    bool inDialogue = false;
+    bool outdoors = true;
 };
 
 // ---- simulation -> game ------------------------------------------------------
@@ -76,6 +80,14 @@ struct SpawnRequest {
     bool hostile = false;
 };
 
+// A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
+// spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID> | gold:<+n|-n> | item:<EditorID>:<n> | spawn:<EditorID>:<n>
+struct Intervention {
+    std::string power;                // outfit key ("prince_hircine")
+    std::string action;
+    std::string text;                 // already shown through the chronicle
+};
+
 // What a backend may ask of the game. The plugin implements this.
 class GameApi {
 public:
@@ -84,6 +96,7 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.

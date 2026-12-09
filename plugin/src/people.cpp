@@ -117,6 +117,84 @@ public:
     }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+
+    // A Power steps in. Every form is looked up by editor ID (checked against the masters with tools/list_records.py);
+    // a missing one is logged and skipped, never guessed.
+    void intervene(const gb::Intervention& iv) override {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        const auto colon = iv.action.find(':');
+        const std::string verb = iv.action.substr(0, colon);
+        std::string arg = colon == std::string::npos ? std::string{} : iv.action.substr(colon + 1);
+        auto avOf = [](const std::string& n) {
+            return n == "Magicka" ? RE::ActorValue::kMagicka : n == "Stamina" ? RE::ActorValue::kStamina : RE::ActorValue::kHealth;
+        };
+        auto* av = player->AsActorValueOwner();
+        if (verb == "heal") {
+            av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth));
+        } else if (verb == "restore") {
+            av->RestoreActorValue(avOf(arg), av->GetPermanentActorValue(avOf(arg)));
+        } else if (verb == "drain") {
+            av->DamageActorValue(avOf(arg), av->GetActorValue(avOf(arg)) * 0.9f);
+        } else if (verb == "spell") {
+            const bool atEnemies = arg.ends_with("@enemies");
+            if (atEnemies) arg.resize(arg.size() - 8);
+            auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(arg);
+            auto* caster = player->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant);
+            if (!spell || !caster) {
+                spdlog::warn("intervene: spell {} not found ({})", arg, iv.power);
+                return;
+            }
+            if (!atEnemies) {
+                caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, player);
+            } else if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                int hit = 0;
+                for (auto& handle : lists->highActorHandles) {
+                    auto actor = handle.get();
+                    if (!actor || actor.get() == player || actor->IsDead() || !actor->IsHostileToActor(player)) continue;
+                    if (actor->GetPosition().GetDistance(player->GetPosition()) > 2500.0f) continue;  // ~35 m
+                    caster->CastSpellImmediate(spell, false, actor.get(), 1.0f, false, 0.0f, player);
+                    ++hit;
+                }
+                spdlog::info("intervene: {} on {} enemies", arg, hit);
+            }
+        } else if (verb == "weather") {
+            if (auto* w = RE::TESForm::LookupByEditorID<RE::TESWeather>(arg); w && RE::Sky::GetSingleton()) RE::Sky::GetSingleton()->SetWeather(w, false, true);
+            else spdlog::warn("intervene: weather {} not found", arg);
+        } else if (verb == "gold") {
+            auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
+            const int n = std::atoi(arg.c_str());
+            if (gold && n > 0) player->AddObjectToContainer(gold, nullptr, n, nullptr);
+            if (gold && n < 0) player->RemoveItem(gold, std::min(-n, player->GetGoldAmount()), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        } else if (verb == "item" || verb == "spawn") {
+            const auto c2 = arg.find(':');
+            const std::string id = arg.substr(0, c2);
+            const int n = c2 == std::string::npos ? 1 : std::max(1, std::atoi(arg.c_str() + c2 + 1));
+            auto* form = RE::TESForm::LookupByEditorID<RE::TESBoundObject>(id);
+            if (!form) {
+                spdlog::warn("intervene: {} {} not found ({})", verb, id, iv.power);
+                return;
+            }
+            if (verb == "item") {
+                player->AddObjectToContainer(form, nullptr, n, nullptr);
+            } else {
+                for (int k = 0; k < n; ++k) {
+                    auto placed = player->PlaceObjectAtMe(form, false);
+                    if (!placed) continue;
+                    const float angle = player->GetAngleZ() + static_cast<float>(k) * 2.1f;  // around the player, a few metres out
+                    auto pos = player->GetPosition();
+                    pos.x += std::sin(angle) * 500.0f;
+                    pos.y += std::cos(angle) * 500.0f;
+                    if (auto* a = placed->As<RE::Actor>()) a->SetPosition(pos, true);
+                    else placed->SetPosition(pos);
+                }
+            }
+        } else {
+            spdlog::warn("intervene: unknown action '{}' ({})", iv.action, iv.power);
+            return;
+        }
+        spdlog::info("intervene: {} did {}", iv.power, iv.action);
+    }
 };
 
 }  // namespace

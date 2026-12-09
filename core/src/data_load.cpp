@@ -132,6 +132,23 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             o.deeds.push_back(std::move(deed));
         }
         o.deedCounts.assign(o.deeds.size(), 0);
+        for (const auto& ij : oj.value("interventions", nlohmann::json::array())) {
+            PowerIntervention iv;
+            const std::string when = ij.at("when").get<std::string>();
+            if (when == "lowHealth") iv.when = PowerIntervention::When::LowHealth;
+            else if (when == "combat") iv.when = PowerIntervention::When::CombatStart;
+            else if (when == "road") iv.when = PowerIntervention::When::Road;
+            else if (when == "night") iv.when = PowerIntervention::When::Night;
+            else throw std::runtime_error(std::format("outfits.json: {}: unknown intervention trigger '{}'", o.key, when));
+            iv.mood = ij.value("mood", 30.0f);
+            iv.chance = ij.value("chance", 0.2f);
+            iv.action = ij.at("action").get<std::string>();
+            static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn" };
+            if (std::ranges::find(verbs, iv.action.substr(0, iv.action.find(':'))) == verbs.end())
+                throw std::runtime_error(std::format("outfits.json: {}: unknown intervention action '{}'", o.key, iv.action));
+            iv.text = ij.value("text", "");
+            o.interventions.push_back(std::move(iv));
+        }
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);

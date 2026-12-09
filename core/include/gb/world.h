@@ -19,6 +19,10 @@ struct PlayerContext {
     bool inQuestScene = false;          // a story quest is running a scene: stay out of the way
     bool night = false;
     float speed = 0;                    // riding raises tension faster
+    float health = 1;                   // player health, 0..1
+    bool inCombat = false;
+    bool inDialogue = false;
+    bool outdoors = true;
 };
 
 // The sim asks the game layer to put someone in front of the player.
@@ -29,6 +33,13 @@ struct EncounterRequest {
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
+};
+
+// A Power asks the game to act (heal the player, cast a spell, change the weather...). See PowerIntervention.
+struct InterventionRequest {
+    OutfitId power = kNoOutfit;
+    std::string action;
+    std::string text;
 };
 
 struct WorldSettings {
@@ -70,6 +81,8 @@ public:
     void questStage(const std::string& quest, int stage);
     // The Powers (world_powers.cpp): quest deeds, kills, favour and wrath.
     void powersNoteKill(OutfitId victimOutfit);
+    // Called with every player poll: a Power may step in (low health in a fight, a fight starting, the open road).
+    std::optional<InterventionRequest> pollIntervention(const PlayerContext& ctx, float dtHours);
     void changeFavour(Outfit& power, float delta);
 
     // ---- outfits / wars ----
@@ -137,6 +150,8 @@ private:
     WarId nextWarId_ = 1;
     std::int64_t now_ = 0;
     float tension_ = 0;
+    std::int64_t lastIntervention_ = -100000;  // any Power (saved)
+    bool lowLatch_ = false, wasInCombat_ = false;  // trigger edges (not saved)
     bool historyMode_ = false;  // genesis: only notable events go in the chronicle
     Rng rng_;
     WorldData data_;

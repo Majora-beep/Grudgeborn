@@ -32,6 +32,19 @@ struct PowerDeed {
     std::string text;                   // chronicle line (quest deeds)
 };
 
+// A Power reaching into the player's life (outfits.json "interventions"). Rare by design: each Power acts at most once
+// a week and all of them together at most once a day. The action is carried out by the game layer:
+//   heal | restore:<Health|Magicka|Stamina> | drain:<...> | spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID>
+//   gold:<+n|-n> | item:<EditorID>:<n> | spawn:<ActorOrLeveledEditorID>:<n>
+struct PowerIntervention {
+    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night };
+    When when = When::LowHealth;
+    float mood = 30;                    // > 0: favour at least this; < 0: favour at most this (wrath)
+    float chance = 0.2f;                // per trigger (Road/Night: per game hour)
+    std::string action;
+    std::string text;                   // what the player is told (chronicle + notification)
+};
+
 // A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
 struct PowerMark {
     float at = 0;                       // > 0: favour at least this; < 0: favour at most this
@@ -85,6 +98,8 @@ struct Outfit {
     bool awake = false;                 // dormant until a deed wakes it (saved)
     float favour = 0;                   // -100 wrath .. +100 favour toward the player (saved)
     std::vector<int> deedCounts;        // per deed (saved)
+    std::vector<PowerIntervention> interventions;
+    std::int64_t lastIntervention = -100000;  // saved
     bool power() const { return kind == OutfitKind::Power; }
     bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit
 
