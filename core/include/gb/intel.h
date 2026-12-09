@@ -2,7 +2,7 @@
 // Interrogation and leads (core/src/world_intel.cpp, rules in core/src/rules_intel.h).
 //
 // A man the player has at his mercy can be made to talk. What he gives up is a real plan the world has scheduled (a
-// contract his outfit is carrying out, a supply caravan, a rival's ambush on one, a hunt another system planned), or
+// contract his outfit is carrying out, a supply caravan, a rival's ambush on one, a planned event of gb/planned.h), or
 // something his outfit keeps (where its coin is kept, where its supplies are, where its leader beds down). It becomes a
 // lead: a quest in the journal with a place and a deadline. Stop it in time and the plan fails; miss the window and the
 // plan happens as the sim had it. He may lie: a false lead goes nowhere, or into an ambush his friends set.
@@ -24,15 +24,17 @@ using LeadId = std::uint32_t;
 //   caravan (stop it: be with that caravan on the road).
 //   Treasury / Supplies: the camp where the outfit keeps its coin or its stores (until they are moved).
 //   Leader: where the leader beds down for the next few nights.
-//   External: an event another system scheduled (vampire hunts, the action layer's planned events), via PlanSource.
-enum class PlanKind : std::uint8_t { Contract, Caravan, CaravanAmbush, Treasury, Supplies, Leader, External, Count };
+//   Event: a planned event (gb/planned.h): any faction behaviour planned at a place and a window (the night crimes,
+//   the vampires' hunts...). The game stages it live when the player is there (Simulation::pollPlanned); the lead
+//   reads how it ended from the event.
+enum class PlanKind : std::uint8_t { Contract, Caravan, CaravanAmbush, Treasury, Supplies, Leader, Event, Count };
 std::string_view toString(PlanKind);
 
 // One scheduled thing, as an informant can tell it: who, what, where, when.
 struct Plan {
     PlanKind kind = PlanKind::Contract;
-    std::uint32_t source = 0;           // contract id, caravan id, camp index, person id, or the source's own id
-    std::string provider;               // External: the PlanSource name
+    std::uint32_t source = 0;           // contract id, caravan id, camp index, person id, or the PlannedEvent id
+    std::string provider;               // Event: the event's kind ("burglary", "night_hunt"...)
     OutfitId outfit = kNoOutfit;        // whose plan it is
     OutfitId against = kNoOutfit;       // whose people or goods it falls on (kNoOutfit: none, or a person alone)
     PersonId target = kNoPerson;        // the person it falls on
@@ -45,18 +47,6 @@ struct Plan {
     std::string form;                   // the Location as "Plugin.esm|FormID" or "Plugin.esm:FormID" ("" = unknown)
     bool road = false;                  // on the roads of `hold`: no single spot (a caravan)
     std::int64_t from = 0, until = 0;   // the window: the plan can be stopped between these hours
-};
-
-// Another system's scheduled events (vampire-hunger's night hunts, the action layer's planned events). Register with
-// World::addPlanSource; unset functions are skipped.
-struct PlanSource {
-    std::string name;
-    // Its upcoming events for an outfit, from the world's point of view now. Plan::provider and Plan::source are its own.
-    std::function<std::vector<Plan>(OutfitId outfit)> upcoming;
-    // How one of its events stands: 0 still to come, 1 it happened, 2 it fell through (no lead outcome for the player).
-    std::function<int(std::uint32_t id)> state;
-    std::function<void(std::uint32_t id)> foil;     // the player stopped it in time
-    std::function<void(std::uint32_t id)> moved;    // its outfit learned the plan was given away: it moves or delays it
 };
 
 // How the player presses him.

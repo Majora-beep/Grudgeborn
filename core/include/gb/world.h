@@ -497,7 +497,7 @@ public:
     InterrogationResult interrogate(PersonId who, const InterrogationContext& ctx);
     float talkChance(const Person& p, const InterrogationContext& ctx, int press = 0) const;
     float lieChance(const Person& p, const InterrogationContext& ctx) const;
-    std::vector<Plan> plansOf(OutfitId outfit) const;        // what the outfit has scheduled now (all kinds, sources too)
+    std::vector<Plan> plansOf(OutfitId outfit) const;        // what the outfit has scheduled now (all kinds, planned events too)
     std::vector<Plan> plansKnownBy(const Person& p) const;   // ...of which he knows these, best lead first
     bool planPending(const Plan& plan) const;               // still to come (not happened, not fallen through)
     std::string planText(const Plan& plan) const;           // "The Dark Brotherhood mean to kill X at Y before dawn on Z"
@@ -507,8 +507,6 @@ public:
     // The player is at a lead's place: inside the window, the plan's men (or a liar's friends) are put in front of him.
     std::optional<EncounterRequest> reachLead(LeadId id);
     void leadFightOver(LeadId id, bool playerWon);          // the game: everyone put there is dead or gone (won) / he fled
-    void addPlanSource(PlanSource src) { planSources_.push_back(std::move(src)); }
-    const std::vector<PlanSource>& planSources() const { return planSources_; }
     const std::vector<Informant>& informants() const { return informants_; }
     IntelHooks& intelHooks() { return intelHooks_; }
 
@@ -787,7 +785,6 @@ private:
         bool done = false;                                // talked, lied, spat or knew nothing
     };
     std::map<PersonId, Pressing> pressed_;                // not saved: lasts while he lies there
-    std::vector<PlanSource> planSources_;                 // not saved: registered by other systems at start
     IntelHooks intelHooks_;
     // planned events (world_planned.cpp)
     std::vector<PlannedEvent> planned_;

@@ -4321,6 +4321,88 @@ int main(int argc, char** argv) {
             check(cw2 && cw2->toJson() == blob && cw2->leads().size() == cw.leads().size(), "interrogations and leads survive a save");
         }
 
+        // A planned event (gb/planned.h) he is part of: the lead follows the event, staged live by the event model.
+        {
+            PlannedHandler raid;
+            raid.resolve = [](PlannedEvent& e, const PlannedReport* r) {
+                if (r && r->interrupted) {
+                    e.state = PlannedState::Foiled;
+                    e.foiledByPlayer = r->byPlayer;
+                    e.outcome = "They were stopped at the door.";
+                } else {
+                    e.outcome = "They took the takings and left.";
+                }
+            };
+            auto setup = [&](World& w) {
+                w.addPlannedHandler("test_raid", raid);
+                w.settings().intel.lieScale = 0;
+                w.settings().intel.talkScale = 100;
+            };
+            World ew(91, data);
+            ew.genesis(start);
+            ew.advanceTo(start + 24);
+            setup(ew);
+            PersonId man = kNoPerson;
+            for (const auto& [pid, p] : ew.people())
+                if (man == kNoPerson && ew.interrogable(p) && p.tier == Tier::Soldier) man = pid;
+            check(man != kNoPerson, "a soldier to press about a planned event");
+            if (man != kNoPerson) {
+                PlannedEvent pe;
+                pe.kind = "test_raid";
+                pe.outfit = ew.person(man)->outfit;
+                pe.actors = { man };
+                pe.unnamed = 2;
+                pe.verb = "rob the Bannered Mare";
+                pe.spot.kind = SpotKind::Inn;
+                pe.spot.name = "the Bannered Mare";
+                pe.spot.hold = pe.spot.town = "Whiterun";
+                pe.from = ew.now() + 2;
+                pe.until = ew.now() + 6;
+                const PlannedId eid = ew.planEvent(pe).id;
+                const InterrogationResult r = press(ew, man, Pressure::Threaten);
+                const Lead* l = r.lead ? ew.lead(r.lead) : nullptr;
+                check(l && l->real && l->plan.kind == PlanKind::Event && l->plan.source == eid && l->plan.until == pe.until && l->plan.place == "the Bannered Mare",
+                      std::format("he gives up the planned event ({}{})", toString(r.outcome), l ? std::format(", {} lead: {}", toString(l->plan.kind), l->objective) : ""));
+                if (l) {
+                    std::cout << "event lead: " << l->title << " / " << l->objective << "\n";
+                    const LeadId lid = l->id;
+                    const std::string blob = ew.toJson();
+                    check(!ew.reachLead(lid), "the event model stages a planned event, not the lead");
+                    // Stopped in front of him: the game plays it live and reports the player stopped it.
+                    PlanContext here;
+                    here.hold = here.town = "Whiterun";
+                    ew.advanceTo(pe.from);
+                    auto sc = ew.plannedScene(here, nullptr);
+                    check(sc && sc->id == eid, "at the inn inside the window, the event goes live");
+                    PlannedReport stop;
+                    stop.interrupted = stop.byPlayer = true;
+                    stop.actorsKilledByPlayer = 1;
+                    ew.plannedEnded(eid, stop);
+                    ew.advanceTo(ew.now() + 1);
+                    check(ew.lead(lid)->state == LeadState::Foiled && ew.plannedEvent(eid)->state == PlannedState::Foiled,
+                          std::format("stopped live, the lead succeeds ({})", toString(ew.lead(lid)->state)));
+                    // Missed: the window passes, the event happens off-screen, the lead fails with how it went.
+                    auto mw = World::fromJson(blob, data);
+                    check(mw && mw->toJson() == blob, "a lead on a planned event survives a save round trip");
+                    if (mw) {
+                        setup(*mw);
+                        mw->advanceTo(pe.until + 2);
+                        const Lead* m = mw->lead(lid);
+                        check(m && m->state == LeadState::Missed && mw->plannedEvent(eid)->state == PlannedState::Done && m->outcome.find("took the takings") != std::string::npos,
+                              std::format("missed, the event happens and the lead fails ({})", m ? m->outcome : "?"));
+                    }
+                    // Called off (word got back he talked): the event is void, and so is the lead.
+                    auto vw = World::fromJson(blob, data);
+                    if (vw) {
+                        setup(*vw);
+                        vw->callOffPlanned(eid, "They called it off.");
+                        vw->advanceTo(vw->now() + 1);
+                        check(vw->lead(lid)->state == LeadState::Void, std::format("a called-off event voids the lead ({})", toString(vw->lead(lid)->state)));
+                    }
+                }
+            }
+        }
+
         // Through the seam: a downed man the game asks about, and the journal views.
         {
             FakeGame g;

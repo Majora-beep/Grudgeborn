@@ -1331,17 +1331,24 @@ the people in it:
 | Treasury | where the strongbox is (and who knows) | `fFactDays` days | the player robs it |
 | Supplies | a supply cache | `fFactDays` days | the player destroys half or more |
 | Leader | where the leader sleeps, with his guards | `fFactDays` days | the leader goes down there |
-| External | another system's plan (`PlanSource`) | its own | its `foil` |
+| Event | a planned event of `gb/planned.h` (any faction behaviour: the night crimes, the vampires' hunts...) | the event's own | the event is stopped live in front of him (`Foiled` by the player, or while it played) |
 
 He knows a plan he has a part in; otherwise by rank (a leader always, a captain 95%, a lieutenant 60%, a soldier 25%,
 stable per man and plan), and only plans 3 hours to 6 days away. He gives the most useful he knows: contracts and
-external plans, then ambushes, caravans, the leader, the treasury, the supplies; soonest first.
+planned events, then ambushes, caravans, the leader, the treasury, the supplies; soonest first.
 
-**The plan model.** Neither `vampire-hunger` nor `action-layer` had a general planned-event model when this was built,
-so `gb/intel.h` has a thin interface over what exists plus a hook for later systems: `PlanSource {name, upcoming(outfit),
-state(id), foil(id), moved(id)}`, registered with `World::addPlanSource`. A system with its own schedule (the vampire
-hunts, a Justiciar arrest, a meeting of leaders) registers one and its plans become leads with no change here. A lead
-never changes when a plan happens; foiling only makes it fail.
+**The plan model.** Every faction behaviour planned at a place and a window is a planned event (`gb/planned.h`,
+`world_planned.cpp`, merged from `planned-model`), and those are leads with no change here: `plansOf` reads
+`World::upcomingPlanned(outfit)` into `PlanKind::Event` plans (place from the event's `Spot`, the first of several
+Locations for the marker; a road or a field has no single spot). A contract an event carries out (`PlannedEvent::contract`)
+is given up as the event, not as the job. The lead never stages anything itself: when the player is at the spot inside
+the window the event model goes live (`pollPlanned`, its men and its scene), and the lead reads how the event ended:
+`Done` is a miss (the event's outcome goes into the journal), `Foiled` by the player or while it played live is a
+success, `Foiled` by someone else or `Void` makes the lead come to nothing. An outfit that learns the plan was given away
+calls the event off (`callOffPlanned`). Only an event the game could not stage (`unstageable`) falls back to the lead's
+own intercept. `fWindowScale` does not touch an event's window. The other kinds (contracts, caravans, camps, the
+leader's bed) are the sim's own schedule, read directly. A lead never changes when a plan happens; foiling only makes it
+fail. No field was added to `planned.h`.
 
 **Other knowledge** (where the leader sleeps, the treasury, the supplies) are leads too. The menu's facts system
 (`grudgeborn-menu`, `world_leads.cpp`, `gb::Fact`) isn't on main: `IntelHooks::learned(informant, about, fact)` is where
@@ -1407,6 +1414,8 @@ anyway). The quests' own state is in the game's save; the DLL's slot bookkeeping
 Who talks depends on the factors (temper, pressure, kin, rank, traitor, fear, followers, debt; measured: 149/150
 cowards against 35/150 proud men); the lead given is a real scheduled contract with its window and journal text;
 intercepting it foils the plan and fails the job; a copy that misses the window ends Missed and the job then resolves;
+a man on a planned event gives that event up (title, objective, its window), the lead stages nothing itself, the event
+stopped live makes it Foiled, missed it ends Missed with the event's outcome, called off it ends Void, and it round-trips;
 rank limits what a man knows; lies come mostly from trained outfits (about 37% there against 3% from plain cowards), traps
 spring and empty leads end Empty; talking leaves memories, a grudge, fear in the place and informants, who are
 punished (51/60) or have their plans moved; the save round-trips.
@@ -1422,9 +1431,12 @@ punished (51/60) or have their plans moved; the save round-trips.
 - **Reaching** the place in time: the location test, the intercept men and the trap's men spawning there, and the
   foil when they go down.
 - The text reverting on load and being set again; a lead whose location form doesn't resolve (logged, no marker).
+- A lead on a **planned event**: no plugin yet calls `pollPlanned` (the behaviour branches bring their kinds and their
+  staging), so the event going live at its spot with the lead open, and the lead closing from the event's end, are
+  checked only in sim_test.
 
-**Follow-ups:** the vampire hunts (`vampire-hunger`) can register as a `PlanSource` once merged; the menu's facts can
-take `IntelHooks::learned`. Known quirk, not from this branch: robbing the treasury of an outfit with a single camp
+**Follow-ups:** the vampire hunts and the night crimes become leads as soon as they plan `gb/planned.h` events; the
+menu's facts can take `IntelHooks::learned`. Known quirk, not from this branch: robbing the treasury of an outfit with a single camp
 leaves it "on the road", and on load `ensureCampDuties` reassigns it, so such a save doesn't round-trip byte for byte.
 
 ## Next

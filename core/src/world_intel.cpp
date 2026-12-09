@@ -3,7 +3,7 @@
 //
 // The plans are the sim's own scheduled things, read where they live: contracts his outfit carries out (world_jobs.cpp,
 // resolved at their due hour), supply caravans and the rivals waiting for them (world_camps.cpp), the camp that keeps the
-// outfit's coin or stores, the leader's bed for the next nights, and any other system's events through PlanSource. A
+// outfit's coin or stores, the leader's bed for the next nights, and any planned event of gb/planned.h (its own kind of lead). A
 // lead never changes when a plan happens: miss the window and the sim resolves it as it would have. Stop it in time and
 // the plan fails there and then.
 #include "gb/world.h"
@@ -94,7 +94,7 @@ constexpr std::string_view kNothingLine = "I'm nobody! They tell me nothing, I s
 }  // namespace
 
 std::string_view toString(PlanKind k) {
-    static constexpr std::string_view n[]{ "Contract", "Caravan", "CaravanAmbush", "Treasury", "Supplies", "Leader", "External" };
+    static constexpr std::string_view n[]{ "Contract", "Caravan", "CaravanAmbush", "Treasury", "Supplies", "Leader", "Event" };
     return k < PlanKind::Count ? n[static_cast<int>(k)] : "?";
 }
 std::string_view toString(Pressure p) {
@@ -190,9 +190,12 @@ std::vector<Plan> World::plansOf(OutfitId oid) const {
         pl.location = c.location;
         pl.form = c.form;
     };
+    // Planned events carrying out a contract: the event is the lead, not the job behind it.
+    const auto events = upcomingPlanned(oid);
+    auto byEvent = [&](std::uint32_t job) { return std::ranges::any_of(events, [&](const PlannedEvent* e) { return e->contract == job; }); };
     // Contracts his outfit is carrying out.
     for (const auto& c : contracts_) {
-        if (c.state != JobState::Active || c.againstPlayer || c.worker != oid || c.due <= now_) continue;
+        if (c.state != JobState::Active || c.againstPlayer || c.worker != oid || c.due <= now_ || byEvent(c.id)) continue;
         const JobType* t = data_.jobs.type(c.type);
         if (!t) continue;
         Plan pl;
@@ -311,16 +314,27 @@ std::vector<Plan> World::plansOf(OutfitId oid) const {
             out.push_back(std::move(pl));
         }
     }
-    // Other systems' events (vampire hunts, the action layer's planned events).
-    for (const auto& src : planSources_) {
-        if (!src.upcoming) continue;
-        for (Plan pl : src.upcoming(oid)) {
-            if (pl.until <= now_ || pl.hold.empty()) continue;
-            pl.kind = PlanKind::External;
-            pl.provider = src.name;
-            pl.outfit = oid;
-            out.push_back(std::move(pl));
-        }
+    // Planned events (gb/planned.h): their place and window are the event's own (windowScale does not touch them).
+    for (const PlannedEvent* e : events) {
+        if (e->spot.hold.empty() || e->verb.empty()) continue;
+        Plan pl;
+        pl.kind = PlanKind::Event;
+        pl.source = e->id;
+        pl.provider = e->kind;
+        pl.outfit = oid;
+        pl.against = e->against;
+        pl.target = e->target;
+        pl.party = e->actors;
+        pl.unnamed = e->unnamed;
+        pl.verb = e->verb;
+        pl.place = e->spot.name.empty() ? (e->spot.town.empty() ? std::format("the roads of {}", e->spot.hold) : e->spot.town) : e->spot.name;
+        pl.hold = e->spot.hold;
+        pl.location = e->spot.location.substr(0, e->spot.location.find('|'));  // "a|b": the first marks the place
+        pl.form = e->spot.form;
+        pl.road = e->spot.kind == SpotKind::Road || e->spot.kind == SpotKind::Field;
+        pl.from = e->from;
+        pl.until = e->until;
+        out.push_back(std::move(pl));
     }
     return out;
 }
@@ -343,10 +357,10 @@ bool World::planPending(const Plan& pl) const {
         const Person* l = person(pl.target);
         return o && l && l->active() && o->leader == l->id;
     }
-    case PlanKind::External:
-        for (const auto& src : planSources_)
-            if (src.name == pl.provider) return src.state ? src.state(pl.source) == 0 : true;
-        return false;
+    case PlanKind::Event: {
+        const PlannedEvent* e = plannedEvent(pl.source);
+        return e && (e->state == PlannedState::Planned || e->state == PlannedState::Live);
+    }
     default: return false;
     }
 }
@@ -382,7 +396,7 @@ std::vector<Plan> World::plansKnownBy(const Person& p) const {
     auto rank = [](PlanKind k) {
         switch (k) {
         case PlanKind::Contract:
-        case PlanKind::External: return 0;
+        case PlanKind::Event: return 0;
         case PlanKind::CaravanAmbush: return 1;
         case PlanKind::Caravan: return 2;
         case PlanKind::Leader: return 3;
@@ -408,7 +422,7 @@ std::string World::planText(const Plan& pl) const {
     const std::string by = deadlineText(pl.until);
     switch (pl.kind) {
     case PlanKind::Contract:
-    case PlanKind::External: return std::format("{} mean to {} at {}, {}.", who, pl.verb, pl.place, by);
+    case PlanKind::Event: return std::format("{} mean to {} at {}, {}.", who, pl.verb, pl.place, by);
     case PlanKind::Caravan: return std::format("A supply caravan of {} is on {} in {}, {}.", o ? o->name : "theirs", pl.place, pl.hold, by);
     case PlanKind::CaravanAmbush: return std::format("{} mean to {} on {} in {}, {}.", who, pl.verb, pl.place, pl.hold, by);
     case PlanKind::Treasury: return std::format("{} keep their coin at {} in {}.", who, pl.place, pl.hold);
@@ -424,7 +438,7 @@ std::string World::leadTitle(const Lead& l) const {
     const std::string who = o ? capital(o->name) : std::string("Them");
     switch (pl.kind) {
     case PlanKind::Contract:
-    case PlanKind::External: return std::format("{} at {}", who, pl.place);
+    case PlanKind::Event: return std::format("{} at {}", who, pl.place);
     case PlanKind::Caravan: return std::format("A Caravan for {}", pl.place.starts_with("the road to ") ? pl.place.substr(12) : pl.place);
     case PlanKind::CaravanAmbush: return std::format("An Ambush on {}", capital(pl.place));
     case PlanKind::Treasury: return std::format("The Coin of {}", who);
@@ -613,7 +627,7 @@ Lead& World::newLead(Plan plan, PersonId informant, bool real, bool ambush) {
     const std::string by = deadlineText(pl.until);
     switch (pl.kind) {
     case PlanKind::Contract:
-    case PlanKind::External: l.objective = std::format("Stop {} at {} in {} before they {}: they strike {}.", who, pl.place, pl.hold, pl.verb, by); break;
+    case PlanKind::Event: l.objective = std::format("Stop {} at {} in {} before they {}: they strike {}.", who, pl.place, pl.hold, pl.verb, by); break;
     case PlanKind::Caravan: l.objective = std::format("Waylay the supply caravan of {} on {} in {}, {}.", who, pl.place, pl.hold, by); break;
     case PlanKind::CaravanAmbush:
         l.objective = std::format("{} mean to {}. Meet the caravan on {} in {} {}.", capital(who), pl.verb, pl.place, pl.hold, by);
@@ -679,7 +693,7 @@ std::vector<LeadView> World::leadViews() const {
         v.from = l.plan.from;
         v.until = l.plan.until;
         v.deadline = deadlineText(l.plan.until);
-        if (l.plan.kind == PlanKind::Contract && l.plan.location.empty())
+        if ((l.plan.kind == PlanKind::Contract || l.plan.kind == PlanKind::Event) && l.plan.location.empty() && !l.plan.road)
             if (const Person* t = person(l.plan.target); t && t->alive) v.targetRef = t->gameRef;
         out.push_back(std::move(v));
     }
@@ -720,7 +734,11 @@ std::optional<EncounterRequest> World::reachLead(LeadId id) {
         if (Outfit* oo = outfit(o->id)) oo->playerHeat = std::min(100.0f, oo->playerHeat + R::kTrapHeat);
         return req;
     }
-    if (l.plan.kind != PlanKind::Contract && l.plan.kind != PlanKind::External && l.plan.kind != PlanKind::Leader) return std::nullopt;  // the camps' own encounters
+    if (l.plan.kind != PlanKind::Contract && l.plan.kind != PlanKind::Event && l.plan.kind != PlanKind::Leader) return std::nullopt;  // the camps' own encounters
+    // A planned event is staged by the event model itself (pollPlanned, its men and its scene) when the player is at its
+    // spot; only one the game could not stage falls back to putting its men in front of him here.
+    if (l.plan.kind == PlanKind::Event)
+        if (const PlannedEvent* e = plannedEvent(l.plan.source); !e || !e->unstageable) return std::nullopt;
     if (!o || !o->present()) return std::nullopt;
     EncounterRequest req{};
     req.kind = EncounterKind::Intercept;
@@ -789,10 +807,9 @@ void World::foilLead(Lead& l) {
         text = std::format("You were waiting for {} at {}. They will not {}.", who, where, l.plan.verb);
         protective = true;
         break;
-    case PlanKind::External:
-        for (const auto& src : planSources_)
-            if (src.name == l.plan.provider && src.foil) src.foil(l.plan.source);
-        text = std::format("You stopped {} at {}.", who, where);
+    case PlanKind::Event:
+        text = std::format("You stopped {} at {}. They will not {}.", who, where, l.plan.verb);
+        foilPlanned(l.plan.source, text);  // already Foiled when it played live: nothing changes
         protective = true;
         break;
     case PlanKind::Caravan: text = std::format("You fell on the supply caravan of {} on {}.", who, where); break;
@@ -851,10 +868,7 @@ void World::moveLead(Lead& l, const Person& informant) {
         if (elsewhere) moveTreasury(*o, static_cast<int>(l.plan.source), false);
         break;
     }
-    case PlanKind::External:
-        for (const auto& src : planSources_)
-            if (src.name == l.plan.provider && src.moved) src.moved(l.plan.source);
-        break;
+    case PlanKind::Event: callOffPlanned(l.plan.source, std::format("{} called it off: word came that {} had talked.", o ? capital(o->name) : std::string("They"), informant.displayName())); break;
     default: break;
     }
     endLead(l, LeadState::Moved,
@@ -884,7 +898,7 @@ void World::leadsHourly() {
         const std::string who = o ? o->name : std::string("they");
         const bool pending = planPending(l.plan);
         if (pending) {
-            if (now_ > l.plan.until + (l.plan.kind == PlanKind::Contract || l.plan.kind == PlanKind::External ? R::kEndGraceHours : 0)) {
+            if (now_ > l.plan.until + (l.plan.kind == PlanKind::Contract || l.plan.kind == PlanKind::Event ? R::kEndGraceHours : 0)) {
                 switch (l.plan.kind) {
                 case PlanKind::Treasury: endLead(l, LeadState::Missed, std::format("You never came for the coin at {}. They will have moved it by now.", l.plan.place)); break;
                 case PlanKind::Supplies: endLead(l, LeadState::Missed, std::format("The stores at {} have gone where they were needed.", l.plan.place)); break;
@@ -941,12 +955,14 @@ void World::leadsHourly() {
             endLead(l, LeadState::Void, t && !t->alive ? std::format("{} is dead; someone found {} before you.", t->displayName(), him(*t)) : std::format("{} no longer leads {}.", t ? t->displayName() : "He", who));
             break;
         }
-        case PlanKind::External: {
-            int st = 1;
-            for (const auto& src : planSources_)
-                if (src.name == l.plan.provider && src.state) st = src.state(l.plan.source);
-            endLead(l, st == 1 ? LeadState::Missed : LeadState::Void,
-                    st == 1 ? std::format("You were too late: {} did what they meant to at {}.", who, l.plan.place) : std::format("Whatever {} meant to do at {}, it came to nothing.", who, l.plan.place));
+        case PlanKind::Event: {
+            const PlannedEvent* e = plannedEvent(l.plan.source);
+            const std::string how = e && !e->outcome.empty() ? " " + e->outcome : std::string{};
+            if (!e) endLead(l, LeadState::Void, std::format("Whatever {} meant to do at {}, it came to nothing.", who, l.plan.place));
+            else if (e->state == PlannedState::Done) endLead(l, LeadState::Missed, std::format("You were too late: {} went to {} at {}.{}", who, l.plan.verb, l.plan.place, how));
+            else if (e->state == PlannedState::Foiled && (e->foiledByPlayer || e->live)) foilLead(l);  // stopped in front of him
+            else if (e->state == PlannedState::Foiled) endLead(l, LeadState::Void, std::format("Someone stopped {} at {} before you could.{}", who, l.plan.place, how));
+            else endLead(l, LeadState::Void, std::format("{} never went to {}: it came to nothing.{}", capital(who), l.plan.verb, how));
             break;
         }
         default: break;
