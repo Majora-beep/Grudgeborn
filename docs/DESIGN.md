@@ -844,10 +844,8 @@ shots) as RGBA pixels. It does nothing on its own: no ESP, nothing in the save, 
 `RequestPluginAPI(kInterface1)` exported from `Phantasm.dll`, append-only with sized structs. Clients so far:
 SeverActions (which ships its own copy) and its Showcase.
 
-**In LoreRim today.** No `Phantasm.dll` in `X:\Modlists\LoreRim\mods`. Tailor 4.0.9 ships Phantasm's MIT licence, but
-its `Tailor.dll` exports only Tailor's own API and names no Phantasm module, so Grudgeborn sees Phantasm as missing
-until the standalone mod is installed. Its live views need Magelight UI 1.5.0+ for images; LoreRim already has
-MagelightUI 1.10.0, Prisma UI and SKSE Menu Framework, so any of the three can host the pictures.
+**In LoreRim.** Phantasm 1.3.0 is installed (`mods/Phantasm 1.3.0`; off in the OOT BRIDGE ULTRA profile). Tailor
+4.0.9 ships only Phantasm's licence, not the DLL. MagelightUI 1.10.0, Prisma UI 1.5.1 and SKSE Menu Framework are there.
 
 **What it gives Grudgeborn.** Faces. Grudgeborn has no menu yet (Next, 4), and that menu is where this pays off:
 - *A person's page*: the nemesis live, face on (`aim=face`), in what he wears now, scars and all once scars change his
@@ -882,15 +880,36 @@ of theirs): at kDataLoaded it looks for `Phantasm.dll`, asks for interface 1, ch
 `OpenActorView` (slot, actor, size, face-on/figure, live/classic pose, Magelight image or hostless SRV, lighting,
 floor) with a callback carrying Shown / Waiting / Ended, `CloseView`, `CloseAll`, `Orbit`, `Zoom`, `RefreshActor`, and
 `RequestPortrait` (RGBA, needs Phantasm 1.1.0+ for face-on aim). Views are matched by id, never by slot, and forgotten
-on a load. Nothing calls them yet, so the only change in game is one log line. Unverified in game: needs Phantasm
-installed.
+on a load. The live-view calls have no caller yet; `RequestPortrait` is used by the portraits below.
 
-**For the user to decide** (before the menu uses it):
-1. The menu's host: a Magelight UI page (Phantasm's own path, images by URL), PrismaUI, or SKSE Menu Framework's ImGui
-   (hostless views, the SRV drawn by Grudgeborn). This is the menu's choice too.
-2. Installing standalone Phantasm 1.3.0 in LoreRim (Tailor's bundled licence is not a usable Phantasm).
-3. Portraits kept per save: whether to take them during play, when (first meeting, promotion, scars), and where to
-   keep them (PNGs beside the co-save, or compressed in the save), and whether the broadsheet prints wanted posters.
+**The user decided (2026-12-09).** The menu is PrismaUI (as the menu branch already built it). Portraits are taken
+during play and kept per save. People the player has only heard of show black, like locked characters in a game.
+
+**Portraits** (`plugin/src/portraits.cpp`, `[Phantasm] bPortraits`, `fPortraitRange`, `fSeenRange`):
+- *Taken*: twice a second the ticker looks at loaded actors. One the sim knows (`Simulation::portraitKey(gameRef)`:
+  person id, tier, outfit, scars, met), alive and within 40 m, gets a Portrait still from Phantasm (256x320, face on,
+  Phantasm's hearth light). One shot at a time, nearest first. A refused or failed shot waits 60 s for that person.
+  A new portrait replaces his old one when his tier, outfit or scars change, or after 30 game days.
+- *Kept*: two PNGs per shot under `My Games/Skyrim Special Edition/SKSE/Grudgeborn/Portraits/<world seed>/`: the
+  picture (`<person>-<hour>.png`, premultiplied alpha divided out in linear light) and his silhouette
+  (`-s.png`, black, same alpha). Encoded with Windows' WIC off the game thread. The co-save record `PORT` holds, per
+  person, the file, what he looked like (tier, outfit, scars), when it was taken and whether the player has seen him,
+  so each save shows the portraits taken by the time it was made. Files are never deleted (an older save still
+  points at them). A file deleted by hand falls back to the generic silhouette.
+- *Seen*: the player has seen someone once the sim says they met (`metPlayer` or an encounter) or he was in the
+  player's line of sight within 25 m. A loaded person near but out of sight is still photographed, so the menu shows
+  his own shape in black until the player sees him.
+- *For the menu*: `portraits::ImageUrl(person, known)` gives a `data:` URL for an `<img>` in the PrismaUI page. It
+  returns his portrait if seen (or `known`), his black silhouette if not, or a generic black head-and-shoulders
+  silhouette when no picture exists (never near the player while loaded, only heard of through rumours, letters, the
+  broadsheet). `portraits::Seen`, `portraits::HasPicture` for captions ("Unknown face").
+- *Not done*: the menu branch (`grudgeborn-menu`) still has to put the URL on the Nemeses rows and the person page:
+  a small change in `ui::menuJson` (a `portrait` field per row) and an `<img>` in `menu.html`. Live views inside a
+  PrismaUI page need the texture drawn under the page by Grudgeborn (Phantasm's hostless SRV); not built, stills
+  cover the menu. Wanted posters in the broadsheet: not asked yet.
+
+Unverified in game: the shot itself (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
+Games, outside the VFS), the line-of-sight call. The PNG encoder was checked outside the game on a synthetic image.
 
 ## Next
 

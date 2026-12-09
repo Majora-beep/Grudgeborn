@@ -178,6 +178,11 @@ int main(int argc, char** argv) {
     std::cout << std::format("wronged one bandit {} times: {}\n", offenses, sim->summary());
     check(sim->summary().find(" 1 nemeses") != std::string::npos, "a wronged stranger becomes a nemesis");
     check(sim->nameFor(victim.gameRef).has_value(), "a wronged stranger gets a name");
+    {
+        const auto key = sim->portraitKey(victim.gameRef);
+        check(key && key->person != 0 && key->met, "a nemesis has a portrait key, and the player has seen him");
+        check(!sim->portraitKey(0xDEADBEEF) && sim->worldSeed() != 0, "no portrait key for an actor the sim doesn't know; the world has a seed");
+    }
     // A masked robbery leaves no grudge.
     ActorInfo masked = actor({ "BanditFaction" }, "Whiterun");
     {

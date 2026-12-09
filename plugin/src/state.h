@@ -157,7 +157,14 @@ struct Portrait {
 };
 using PortraitFn = std::function<void(const Portrait&)>;
 
+struct Settings {
+    bool enabled = true;        // bEnabled: talk to Phantasm at all
+    bool portraits = true;      // bPortraits: take portraits of known people during play
+    float portraitRange = 40;   // fPortraitRange, metres: how near a loaded person must be for his portrait
+    float seenRange = 25;       // fSeenRange, metres: in line of sight this near, the player has seen him
+};
 void LoadSettings();  // Grudgeborn.ini [Phantasm]
+const Settings& GetSettings();
 void Connect();       // kDataLoaded: find Phantasm.dll, register client "grudgeborn"
 void OnGameLoad();    // kNewGame / kPostLoadGame: Phantasm ended our views; forget them
 bool Available();
@@ -174,6 +181,22 @@ void RefreshActor(RE::FormID actor);  // their look changed: our open views take
 // One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
 // loaded (near the player); a far one answers "not-loaded".
 bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
+}
+
+// portraits.cpp: portraits of known people taken with Phantasm during play, kept per save (co-save names the PNGs under
+// My Games/.../SKSE/Grudgeborn/Portraits/<world>/). People the player hasn't seen show as black silhouettes.
+namespace portraits {
+constexpr std::uint32_t kRecord = 'PORT';
+void Tick();  // from the ticker
+// For the menu's <img src>: a data: URL. His portrait once the player has seen him (or `known`: the caller knows he
+// has, e.g. the person page says he met the player); his black silhouette until then; a generic black silhouette when
+// no picture of him exists.
+std::string ImageUrl(std::uint32_t person, bool known = false);
+bool Seen(std::uint32_t person);
+bool HasPicture(std::uint32_t person);
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
 }
 
 }  // namespace grudge

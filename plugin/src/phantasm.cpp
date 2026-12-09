@@ -13,9 +13,6 @@ namespace {
 
 namespace abi = ::grudge::phantasm::abi;
 
-struct Settings {
-    bool enabled = true;
-};
 Settings g_set;
 
 const abi::Interface1* g_api = nullptr;
@@ -115,9 +112,22 @@ void LoadSettings() {
         const auto eq = line.find('=');
         if (section != "Phantasm" || eq == std::string::npos) continue;
         const std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
-        if (k == "bEnabled") g_set.enabled = v == "1" || v == "true";
+        const bool on = v == "1" || v == "true";
+        auto num = [&](float def) {
+            try {
+                return std::stof(v);
+            } catch (const std::exception&) {
+                return def;
+            }
+        };
+        if (k == "bEnabled") g_set.enabled = on;
+        else if (k == "bPortraits") g_set.portraits = on;
+        else if (k == "fPortraitRange") g_set.portraitRange = std::clamp(num(40.0f), 5.0f, 150.0f);
+        else if (k == "fSeenRange") g_set.seenRange = std::clamp(num(25.0f), 2.0f, 150.0f);
     }
 }
+
+const Settings& GetSettings() { return g_set; }
 
 void Connect() {
     if (g_api) return;
