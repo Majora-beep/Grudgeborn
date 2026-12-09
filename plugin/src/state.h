@@ -119,10 +119,37 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
 void Revert();
 }
 
+// defeat.cpp: the player's defeat (gb/defeat.h): catching the death, staging the outcome, a captive in progress.
+namespace defeat {
+void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the simulation is made
+void Install();                         // kDataLoaded: other death mods, sinks
+void OnGameLoaded();                    // new game / save loaded
+void Tick();                            // every ticker pass
+void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
+}
+
+// gear.cpp: what a known person wears (gb/gear.h): tiers, spoils, trophies; the load order's own items by material.
+namespace gear {
+void LoadSettings();                    // Grudgeborn.ini [Gear], before the simulation is made
+void PrepareData(gb::GearData& gear);   // kDataLoaded, before the world: cut lines at missing masters, runtime form ids
+void Install();                         // kDataLoaded: the material pools, the actor-loaded sink
+void Apply(RE::Actor* a, const gb::Loadout& l);
+void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);  // after they were put in his pack
+void Tick();                            // actors that loaded in: dress the ones we know
+void Reset();                           // new game / load
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();
 void ResetClock();
+}
+
+// jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
+namespace jobs {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
 }
 
 }  // namespace grudge

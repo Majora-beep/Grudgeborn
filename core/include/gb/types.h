@@ -380,7 +380,12 @@ enum class EventKind : std::uint8_t {
     Rescue, Favour,
     Omen,  // a Power stirs
     LastStand, WipedOut,  // world_wipeout.cpp (appended: saved as numbers)
-    Alliance, AllianceBroken  // world_alliances.cpp: made, kept, called on / ended
+    PlayerDefeated,  // the player was beaten and lived (gb/defeat.h)
+    Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
+    Alliance,        // a titled victor won his outfit a friend; world_alliances.cpp: any alliance made, kept, called on
+    Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
+    Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
+    AllianceBroken   // world_alliances.cpp: an alliance ended
 };
 
 struct ChronicleEntry {

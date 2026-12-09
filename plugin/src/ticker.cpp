@@ -116,6 +116,8 @@ void PollQuests() {
 
 void Tick() {
     g_queued = false;
+    defeat::Tick();
+    gear::Tick();
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* cal = RE::Calendar::GetSingleton();
@@ -175,15 +177,18 @@ void Tick() {
     st.health = maxHealth > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / maxHealth, 0.0f, 1.0f) : 1.0f;
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
     camps::Tick(st);
+    jobs::Tick(st);
 }
 
 }  // namespace
 
 void ResetClock() {
+    gear::Reset();
     g_lastHours = -1;
     g_questsSent.clear();
     g_followers.clear();
     g_mqSent.clear();
+    jobs::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

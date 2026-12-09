@@ -517,7 +517,7 @@ void World::vacancyDaily() {
             if (!taker.storyWar.empty() && taker.storyWar == rival.storyWar) continue;
             Relation& r = relation(taker.id, rival.id);
             if (r.value > -30 || warBetween(taker.id, rival.id) || r.truceUntil > now_ || rival.supplies < 25) continue;
-            if (!rng_.chance(0.4f)) continue;
+            if (!rng_.chance(0.4f * warWeariness(rival.id))) continue;
             r.grievance += 10;
             startWar(rival.id, taker.id, v.hold);
             log(EventKind::Flashpoint, cap(std::format("{} won't stand for {} in {}: war over the ground {} left.", rival.name, taker.name, v.hold, fromName)), {},

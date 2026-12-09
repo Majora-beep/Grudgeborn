@@ -5,6 +5,7 @@
 #include "gb/reputation.h"
 #include "gb/letters.h"
 #include "gb/news.h"
+#include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -14,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <nlohmann/json_fwd.hpp>
 #include <unordered_map>
 
 namespace gb {
@@ -36,7 +38,9 @@ struct PlayerContext {
 enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath,
                                           Meeting,          // an honest meeting agreed by letter
                                           DesperateStrike,  // an outfit in its last stand throws its last men at the player
-                                          HitSquad };       // sent from abroad after a wipe-out (Thalmor Justiciars)
+                                          HitSquad,       // sent from abroad after a wipe-out (Thalmor Justiciars)
+                                          HiredBlades, JobMark,    // jobs: a contract on the player; the mark of a player job
+                                          JobAmbush };             // ...and those who come to free the man he escorts
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
@@ -123,6 +127,9 @@ struct WorldSettings {
     float allianceHeatScale = 1.0f;
     bool allianceJointCrews = true;
     bool allianceWarAid = true;
+    // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
+    bool gearEnabled = true;
+    float gearPace = 1.0f;
 };
 
 class World {
@@ -296,6 +303,50 @@ public:
     std::function<void(const Wipeout&)> onWipeout;                        // after the world has responded
     std::function<void(const std::string& global, float value)> onGameGlobal;  // aftermath SetGlobal (the plugin sets it)
 
+    // ---- the player's defeat (world_defeat.cpp) ----
+    // The player went down. killerOutfit: the killer's outfit if he isn't a person the world knows yet.
+    DefeatPlan playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit = kNoOutfit);
+    const Captivity& captivity() const { return captivity_; }
+    void endCaptivity(CaptivityEnd how);
+    // The robber died at the player's hand: what he held comes back. Returns the items not already on corpseRef.
+    std::vector<HeldItem> reclaimHeld(PersonId robber, std::uint32_t corpseRef);
+    // He was placed in the game again as ref: what he holds that isn't on that reference yet (now marked as on it).
+    std::vector<HeldItem> heldToPlace(PersonId who, std::uint32_t ref);
+    const std::vector<DefeatRecord>& defeats() const { return defeats_; }
+    DefeatHooks& defeatHooks() { return defeatHooks_; }
+
+    // ---- the player's renown and the title of the one who beat him (world_title.cpp) ----
+    // What the game reports of the player: the gate (MQ104, MQ105), quest counters, specific quests done.
+    void playerRenown(const PlayerRenown& r);
+    const PlayerRenown& renown() const { return playerRenown_; }
+    bool titleGate() const { return playerRenown_.dragonborn && playerRenown_.greybeards; }
+    float renownFactor() const;         // 1 + weighted counters (capped) + specific quests, capped
+    float winWorth() const;             // fame for beating the player now: base x renownFactor, capped
+    const TitleState& title() const { return title_; }
+    float fameOf(PersonId p) const;
+    RenownHooks& renownHooks() { return renownHooks_; }
+    // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
+    const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
+    std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
+
+    // ---- gear (world_gear.cpp): outfits and people re-arm through work, loot and coin, and lose it again ----
+    const GearRule* gearRule(const Person& p) const;  // nullptr: his gear never changes (dragons, the Powers...)
+    const GearLine* gearLine(const Person& p) const;
+    int gearCap(const Person& p) const;               // highest tier his rank may wear
+    int gearTier(const Person& p) const;              // the tier he wears now, -1 = none
+    int gearStandard(const Outfit& o) const;          // what its soldiers wear, -1 = none
+    Loadout loadout(const Person& p) const;
+    GearView gearView(const Person& p) const;
+    // A job paid off (faction-jobs: call with the worker's share). loot: he came home with spoils besides.
+    void gearJobPaid(PersonId worker, int pay, bool loot = false);
+    // Coin that reached an outfit's chest from contracts: some of it is set aside for arms.
+    void gearContractPaid(OutfitId o, int coin);
+    void gearGain(Person& p, float xp, const std::string& why);   // toward a step up (gradual: rules_gear.h)
+    void gearLoss(Person& p, int steps, const std::string& why);  // robbed or stripped: down at once
+    void gearSpoils(Person& killer, const Person& dead, const std::string& hold);  // a kill's loot
+    void gearArmouryLoss(Outfit& o, float tiers, const std::string& why);         // stores burned, a battle lost
+    void gearTookFromPlayer(Person& victor, const std::vector<HeldItem>& taken); // the player robbed: trophies
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -430,6 +481,43 @@ public:
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
     std::uint64_t seed() const { return seed_; }
+    // ---- jobs (world_jobs.cpp) ----
+    // Factions hire each other (and ordinary people commission them) for work from data/jobs.json, carried out
+    // off-screen; outfits offer work to the player. Quest gates come in through questStage().
+    const OutfitJobs& jobsOf(OutfitId id) const;            // the outfit's own entry, else its kind's
+    bool lawfulOutfit(OutfitId id) const;
+    bool outlawOutfit(OutfitId id) const;
+    bool neverDeal(OutfitId a, OutfitId b) const;           // neverWith either way, noDeals, isolated
+    // Lore rules for employer hiring worker for a job type. secret: allowed only quietly (lawful hiring outlaws).
+    bool canHire(OutfitId employer, OutfitId worker, const std::string& type, bool* secret = nullptr) const;
+    bool questReached(const QuestGate& g) const;
+    std::optional<float> loreRelation(OutfitId a, OutfitId b) const;  // outfits.json's starting value, if it names the pair
+    float jobFeeling(OutfitId a, OutfitId b) const;         // today's relation, never warmer than the lore
+    bool playerGateOpen(OutfitId id) const;                 // playerGate reached and playerBlock not
+    const std::vector<Contract>& contracts() const { return contracts_; }
+    const std::vector<PlayerJob>& playerJobs() const { return playerJobs_; }
+    JobHooks& jobHooks() { return jobHooks_; }
+    // Start a job now (the daily tick does this by itself; tests and other systems may too). Target picked from the world.
+    std::optional<JobId> hire(OutfitId employer, OutfitId worker, const std::string& type);
+    std::optional<JobId> commission(PersonId client, OutfitId worker, const std::string& type, PersonId target = kNoPerson);
+    std::optional<JobId> offerPlayerJob(OutfitId employer, const std::string& type);
+    std::optional<JobId> offerPersonalJob(PersonId who, const std::string& name);  // data/jobs.json "personal"
+    std::optional<JobId> personalOffer(PersonId who);       // whatever this person might ask, if anything
+    void resolveDue();                                      // resolve contracts whose time is up (daily)
+    std::optional<JobView> nextJobOffer(const PlayerContext& ctx);  // an offer to put in front of the player now (once)
+    bool answerJob(JobId id, bool accept);
+    std::vector<JobView> jobViews() const;                  // the player's offered and active jobs
+    std::vector<JobWatch> jobWatches() const;               // what the game must watch for them
+    void jobMet(PersonId who);                              // the player spoke with someone
+    void locationCleared(const std::string& location);      // the game says a Location was cleared
+    std::vector<JobPayout> takeJobPayouts();
+    // Agents: who carries out a job, and what came of the player killing one.
+    std::optional<JobId> agentJob(PersonId who) const;      // the running job he is an agent of, if any
+    bool markAgent(JobId job, PersonId who);                // other systems may put a man on a job
+    void noteKillContext(PersonId victim, const OffenseContext& ctx);  // before recordDeath: masked? witnessed?
+    const std::vector<AgentKill>& agentKills() const { return agentKills_; }
+    JobView viewOf(const PlayerJob& j) const;
+    bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
@@ -523,11 +611,38 @@ private:
     void revealAlliance(Alliance& a);
     void alliancesToJson(nlohmann::json& root) const;
     void alliancesFromJson(const nlohmann::json& root);
+    // world_jobs.cpp
+    void jobsDaily();
+    void hireDaily();
+    void peopleCommissions();
+    void contractsOnPlayer();
+    void playerJobsDaily();
+    void resolveContract(Contract& c);
+    bool pickTarget(Contract& c, const JobType& t, bool forPlayer);
+    float outfitStrength(OutfitId id) const;
+    bool storyLocked(OutfitId a, OutfitId b) const;
+    void noteQuestStage(const std::string& quest, int stage);
+    void jobsOnDeath(PersonId victim, bool byPlayer);
+    void pickAgents(Contract& c, const JobType& t);
+    void agentKillsDaily();
+    void agentFoundOut(AgentKill& k, const std::string& how);
+    void agentUnsolved(AgentKill& k);
+    void completePlayerJob(PlayerJob& j);
+    void playerObjectiveDone(PlayerJob& j);             // the objective is met: done, or bring back what was found
+    bool askable(const Person& p) const;                // would ask the player a favour
+    std::string jobBoss(const PlayerJob& j) const;      // who the job is for
+    std::string jobText(const PlayerJob& j) const;
+    std::string jobDestName(const PlayerJob& j) const;
+    std::optional<EncounterRequest> jobEncounter(const PlayerContext& ctx, float dtHours);
+    std::string jobTargetName(const Contract& c) const;
+    void jobsToJson(nlohmann::json& root) const;
+    void jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
     void warStep(War& w);
     void startWar(OutfitId attacker, OutfitId defender, const std::string& hold);
+    float warWeariness(OutfitId o) const;  // 1 = fresh; less for a war running elsewhere or each one fought lately (rules.h)
     void endWar(War& w, std::string outcome);
     void battle(War& w);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
@@ -561,6 +676,34 @@ private:
     int lastStandAt(const Outfit& o) const;
     PersonId pickAvenger(std::vector<PersonId>& survivors);
     void swearVengeance(Person& p, const Outfit& o);
+    // world_defeat.cpp
+    void captivityHourly();
+    void victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx);
+    bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
+    void defeatToJson(nlohmann::json& root) const;
+    void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_gear.cpp
+    void gearGenesis();
+    void gearDaily();
+    void gearShow(Person& p, const std::string& why);  // tell of a notable change in what he wears
+    void gearToJson(nlohmann::json& root) const;
+    void gearFromJson(const nlohmann::json& root);
+    // world_title.cpp
+    void titleWon(Person& v, float gained, const Person* from);  // from: the holder he beat for it
+    void endTitle(const std::string& why);
+    void titleDaily();
+    void titleHolderDied(const Person& p, bool byPlayer);
+    void updateEpithet();
+    bool duel(Person& hunter, Person& holder, const std::string& why);
+    void reactions(Person& holder);
+    void leaderSeesRival(Person& holder, Outfit& o, const std::string& why);
+    void courtAlliance(Person& holder);
+    bool mayCourt(const Person& holder, const Outfit& his, const Outfit& other) const;
+    void fadeAlliances(PersonId by);
+    void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
+    void hiveDaily();
+    void titleToJson(nlohmann::json& block) const;
+    void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -577,6 +720,9 @@ private:
     std::unordered_map<PersonId, Person> people_;
     std::vector<Outfit> outfits_;
     std::map<std::pair<OutfitId, OutfitId>, Relation> relations_;
+    // The deep enmities outfits.json starts pairs at (rules::kOldHatredBelow or worse): relations settle back toward a
+    // share of them (rules::kOldHatred). Not saved: the data decides it.
+    mutable std::map<std::pair<OutfitId, OutfitId>, float> naturalRelation_;
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
@@ -622,12 +768,34 @@ private:
     std::vector<std::string> allianceQuestsDone_;  // "MQ302:300": quest events applied (saved)
     mutable std::vector<Affinity> affinityCache_;  // staticAffinity, by pair (not saved: the data decides it)
     mutable std::vector<bool> affinityKnown_;  // recent breaks and envoys turned away: no talks before `until`
-    struct Defeat {
+    struct OutfitDefeat {
         OutfitId loser = kNoOutfit, winner = kNoOutfit;
         std::int64_t hour = 0;
     };
-    std::vector<Defeat> defeats_;                // the last few months' lost wars and camps
+    std::vector<OutfitDefeat> outfitDefeats_;    // the last few months' lost wars and camps
     std::map<OutfitId, std::pair<int, std::int64_t>> playerHits_;  // the player's kills per outfit lately: count, last hour
+    std::vector<DefeatRecord> defeats_;
+    Captivity captivity_;
+    DefeatHooks defeatHooks_;
+    PlayerRenown playerRenown_;
+    TitleState title_;
+    std::map<PersonId, float> fame_;
+    std::vector<HiveCaptive> hiveCaptives_;
+    RenownHooks renownHooks_;
+    Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
+    // jobs (world_jobs.cpp)
+    JobId nextJobId_ = 1;
+    std::vector<Contract> contracts_;
+    std::vector<PlayerJob> playerJobs_;
+    std::vector<JobPayout> payouts_;
+    std::map<std::string, std::vector<int>> questSeen_;   // quest -> stages the game reported
+    std::map<OutfitId, std::int64_t> offerCooldown_;      // employer -> no new player offer before this hour
+    float contractTension_ = 0;
+    JobHooks jobHooks_;
+    std::vector<AgentKill> agentKills_;
+    std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
+    std::string jobPlayerHold_;                           // where the player was at the last encounter poll
+    std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
 };
 
 }  // namespace gb

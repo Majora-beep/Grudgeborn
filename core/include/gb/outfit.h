@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/gear.h"
 #include "gb/types.h"
 
 #include <map>
@@ -197,6 +198,7 @@ struct Outfit {
     std::vector<std::string> questsDone;  // "MS08:201" once applied (saved)
     std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
     std::string awayTo;
+    int beatPlayer = 0;                 // times its people left the player beaten (renown; saved in the defeat block)
     bool away() const { return awayUntil != 0; }
 
     // ---- Powers only (kind Power): the Psijic Order, the Daedric Princes, the Divines ----
@@ -223,6 +225,7 @@ struct Outfit {
     WipeRule wipe;                      // from the data
     WipeState fate;                     // saved
     float regard = 0;                   // -100..100: how it feels about the player beyond notoriety (saved)
+    OutfitGear gear;                    // world_gear.cpp: the standard its men wear (saved)
     bool lastStand() const { return fate.stage == WipeStage::LastStand; }
     bool wipedByPlayer() const { return fate.stage == WipeStage::Wiped && fate.byPlayer; }
 

@@ -3,6 +3,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_gear.h"
 
 #include <algorithm>
 #include <format>
@@ -21,10 +22,21 @@ bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) co
 }
 
 void World::relationsDrift() {
+    if (naturalRelation_.empty()) {  // the deep enmities outfits.json sets (seedRelations); a sentinel when there are none
+        naturalRelation_[{ kNoOutfit, kNoOutfit }] = 0;
+        for (const auto& [keys, value] : data_.relations) {
+            const Outfit* a = outfitByKey(keys.first);
+            const Outfit* b = outfitByKey(keys.second);
+            if (a && b && value <= rules::kOldHatredBelow) naturalRelation_[{ std::min(a->id, b->id), std::max(a->id, b->id) }] = value;
+        }
+    }
     for (auto& [pair, r] : relations_) {
         r.grievance *= 0.99f;
-        // Without fresh wrongs, relations creep back toward neutral; grievance holds them down.
-        const float target = -r.grievance;
+        // Without fresh wrongs, relations creep back toward neutral, or toward a share of a deep old enmity; grievance
+        // holds them down further.
+        const auto nat = naturalRelation_.find(pair);
+        const float old = nat == naturalRelation_.end() ? 0.0f : nat->second * rules::kOldHatred;
+        const float target = old - r.grievance;
         r.value += (target - r.value) * 0.004f;
         r.value = std::clamp(r.value, -100.0f, 100.0f);
     }
@@ -66,15 +78,26 @@ void World::flashpoints() {
                     if (l->temper == Temper::Coward) h *= 0.3f;
                 }
                 if (o.supplies < 25) h = 0;  // can't start a war without supplies
-                return h;
+                return h * warWeariness(o.id);
             };
             const float ha = hunger(a), hb = hunger(b);
             if (ha + hb <= 0) continue;
-            if (!rng_.chance(0.35f * std::max(ha, hb) / 2.0f)) continue;
+            if (!rng_.chance(rules::kWarStartChance * std::max(ha, hb) / 2.0f)) continue;
             if (ha >= hb) startWar(a.id, b.id, hold);
             else startWar(b.id, a.id, hold);
         }
     }
+}
+
+float World::warWeariness(OutfitId o) const {
+    // Every war fought lately, and any still running, takes the appetite for another.
+    float m = 1.0f;
+    for (const War& w : wars_) {
+        if (w.attacker != o && w.defender != o) continue;
+        if (w.running()) m *= rules::kWarSecondFront;
+        else if (now_ - w.ended < std::int64_t{ rules::kWarWearyDays } * kHoursPerDay) m *= rules::kWarWeary;
+    }
+    return m;
 }
 
 void World::startWar(OutfitId attacker, OutfitId defender, const std::string& hold) {
@@ -98,7 +121,11 @@ void World::endWar(War& w, std::string outcome) {
     w.ended = now_;
     w.outcome = outcome;
     Relation& r = relation(w.attacker, w.defender);
-    r.truceUntil = now_ + std::int64_t{ rng_.range(3, 6) } * kHoursPerDay;
+    // Both sides are spent: a long peace (longer when they agreed one), and some of the bitterness bled out.
+    std::int64_t peace = rng_.range(rules::kPeaceDaysMin, rules::kPeaceDaysMax);
+    if (outcome == "a truce") peace = peace * 3 / 2;
+    r.truceUntil = std::max(r.truceUntil, now_ + peace * kHoursPerDay);
+    r.grievance *= rules::kWarSpentGrievance;
     log(EventKind::Peace, std::format("The war between {} and {} is over: {}.", outfits_[w.attacker].name, outfits_[w.defender].name, outcome), {},
         w.attacker, w.defender, w.hold);
 }
@@ -161,6 +188,21 @@ void World::battle(War& w) {
         std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
                     names.empty() ? "" : std::format(" ({} among the dead)", names)),
         fallen, a.id, d.id, w.hold);
+
+    // The beaten leave their kit on the field; the winners strip their dead (world_gear.cpp).
+    {
+        Outfit& winner = attackerWins ? a : d;
+        Outfit& loser = attackerWins ? d : a;
+        gearArmouryLoss(loser, rules::kBattleLost, std::format(" after the fighting in {}", w.hold));
+        const auto victors = roster(winner.id);
+        int stripped = 0;
+        for (PersonId f : fallen) {
+            const Person* dead = person(f);
+            if (!dead || dead->outfit != loser.id || victors.empty() || stripped >= 2) continue;
+            gearSpoils(people_.at(victors[gearRng_.next() % victors.size()]), *dead, w.hold);
+            ++stripped;
+        }
+    }
 
     // Take a camp in the contested hold.
     if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {

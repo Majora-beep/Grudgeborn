@@ -274,6 +274,9 @@ std::string World::toJson() const {
     lettersToJson(root);
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     alliancesToJson(root);  // world_alliances.cpp
+    defeatToJson(root);
+    gearToJson(root);  // world_gear.cpp
+    jobsToJson(root);  // world_jobs.cpp
     return root.dump();
 }
 
@@ -442,6 +445,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (const auto& tj : root.value("wipeTitles", json::array()))
         w->earnedTitles_.push_back({ tj.value("title", ""), tj.value("foeTitle", ""), tj.value("outfit", ""), tj.value("holds", std::vector<std::string>{}),
                                      tj.value("foes", std::vector<std::string>{}), tj.value("h", std::int64_t{ 0 }) });
+    w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;
@@ -454,6 +458,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->hideoutsFromJson(root, remap);
     w->alliancesFromJson(root);  // by outfit key; a save from before alliances gets the lore's pacts
+    w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
+    w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves
     return w;
 }
 

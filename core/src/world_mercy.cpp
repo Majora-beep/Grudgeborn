@@ -206,6 +206,8 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     p->memories.push_back({ now_, what.empty() ? std::string("spared by the player") : "spared by the player, who " + what, std::abs(delta) / 20.0f + 1.0f });
     if (r.robbed) {
         if (Outfit* o = outfit(p->outfit)) o->playerHeat = std::min(100.0f, o->playerHeat + cruelty * 0.1f);
+        // Stripped of his weapon or a real purse: he'll be worse armed until he earns it back (world_gear.cpp).
+        if (r.tookWeapon || r.robbedValue >= 120) gearLoss(*p, 1, r.tookWeapon ? std::format(" since you took {} weapon", his(*p)) : std::format(" since you robbed {}", him(*p)));
     }
     const std::string you = what.empty() ? std::string("You let ") + p->displayName() + " live" : "You " + what + " and let " + std::string(him(*p)) + " live";
 
@@ -383,7 +385,21 @@ void World::wakeBiding() {
         if (!p.alive || p.quit) continue;
         if (p.resolve == Resolve::Schemer && p.hate != Hate::None && now_ >= p.schemeAt) {
             p.schemeAt = now_ + std::int64_t{ rng_.range(rules::kSchemeDaysMin, rules::kSchemeDaysMax) } * kHoursPerDay;
-            // Blades for hire: gangs and assassins who don't need provoking, present in Skyrim, not his own people.
+            // A real contract first (data/jobs.json "contract_player": hired blades come for the player), once at a time.
+            bool contracted = false;
+            for (const auto& c : contracts_) contracted |= c.state == JobState::Active && c.againstPlayer && c.client == p.id;
+            if (!contracted && p.active() && p.civilized()) {
+                std::vector<OutfitId> takers;
+                for (const auto& o : outfits_)
+                    if (o.present() && o.id != p.outfit && jobsOf(o.id).takes.contains("contract_player")) takers.push_back(o.id);
+                while (!takers.empty() && !contracted) {
+                    const std::size_t k = static_cast<std::size_t>(rng_.range(0, static_cast<int>(takers.size()) - 1));
+                    contracted = commission(p.id, takers[k], "contract_player").has_value();
+                    takers.erase(takers.begin() + static_cast<std::ptrdiff_t>(k));
+                }
+            }
+            if (contracted) continue;
+            // Else blades for hire: gangs and assassins who don't need provoking, present in Skyrim, not his own people.
             std::vector<Outfit*> hire;
             for (auto& o : outfits_)
                 if (o.alive && !o.provokedOnly && o.id != p.outfit && (o.kind == OutfitKind::Gang || o.kind == OutfitKind::Covert || o.kind == OutfitKind::Clan))

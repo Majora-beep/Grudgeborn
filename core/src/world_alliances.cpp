@@ -482,10 +482,11 @@ void World::turnOnEachOther(const Alliance& al, AllianceEnd why, OutfitId culpri
     std::string hold;
     const bool locked = !a->storyWar.empty() && a->storyWar == b->storyWar;
     if (locked || a->lastStand() || b->lastStand() || warBetween(a->id, b->id) || !sharesGround(*a, *b, &hold)) return;
+    if (al.origin == AllianceOrigin::Lore) return;  // a broken treaty (the Concordat) sours them; the lore's own wars are the quests'
     if (a->kind == OutfitKind::Power || b->kind == OutfitKind::Power || !allyRng_.chance(R.turnWarChance)) return;
     Outfit* att = culprit == b->id ? a : culprit == a->id ? b : (strength(*a) >= strength(*b) ? a : b);  // the wronged side strikes
     Outfit* def = att == a ? b : a;
-    if (att->supplies < 25) return;
+    if (att->supplies < 25 || !allyRng_.chance(warWeariness(att->id))) return;  // fresh from a war, a grudge waits
     startWar(att->id, def->id, hold);
 }
 
@@ -511,7 +512,7 @@ void World::seedAlliances() {
 void World::alliancesDaily() {
     if (!data_.alliances.loaded || !settings_.alliancesEnabled) return;
     std::erase_if(allianceBreaks_, [&](const AllianceBreak& b) { return b.until <= now_; });
-    std::erase_if(defeats_, [&](const Defeat& d) { return now_ - d.hour > days(120); });
+    std::erase_if(outfitDefeats_, [&](const OutfitDefeat& d) { return now_ - d.hour > days(120); });
     for (auto it = playerHits_.begin(); it != playerHits_.end();)
         it = now_ - it->second.second > days(30) ? playerHits_.erase(it) : std::next(it);
     allianceUpkeep();
@@ -865,15 +866,15 @@ void World::allianceCommonEnemies() {
 
 void World::noteDefeat(OutfitId loser, OutfitId winner) {
     if (loser == kNoOutfit || loser == winner) return;
-    defeats_.push_back({ loser, winner, now_ });
-    if (defeats_.size() > 64) defeats_.erase(defeats_.begin());
+    outfitDefeats_.push_back({ loser, winner, now_ });
+    if (outfitDefeats_.size() > 64) outfitDefeats_.erase(outfitDefeats_.begin());
 }
 
 void World::allianceSharedDefeats() {
     const AllianceRules& R = data_.alliances.rules;
     // Each victor's distinct victims (a dragon raiding the same hold ten times is one defeat for this).
     std::map<OutfitId, std::vector<OutfitId>> beaten;
-    for (const Defeat& d : defeats_) {
+    for (const OutfitDefeat& d : outfitDefeats_) {
         if (d.winner == kNoOutfit) continue;
         auto& v = beaten[d.winner];
         if (std::ranges::find(v, d.loser) == v.end()) v.push_back(d.loser);
@@ -978,7 +979,7 @@ void World::allianceWarAid() {
                     log(EventKind::Alliance, cap(std::format("{} sent {} men to fight beside their allies {} against {} in {}.", y.name, men, s.name, e.name, hold)), {},
                         y.id, sId, hold);
                     const bool locked = !y.storyWar.empty() && y.storyWar == e.storyWar;
-                    if (al.tier == AllianceTier::Sworn && !locked && ye.value <= -40 && y.supplies >= 25 && allyRng_.chance(R.joinWarChance)) {
+                    if (al.tier == AllianceTier::Sworn && !locked && ye.value <= -40 && y.supplies >= 25 && allyRng_.chance(R.joinWarChance * warWeariness(y.id))) {
                         startWar(y.id, eId, hold);
                         log(EventKind::Alliance, cap(std::format("{} are at war with {} now too: an oath is an oath.", y.name, e.name)), {}, y.id, eId, hold);
                     }
@@ -1313,7 +1314,7 @@ void World::alliancesToJson(json& root) const {
         if (x && y) breaks.push_back({ x->key, y->key, b.until, static_cast<int>(b.why) });
     }
     json defeats = json::array();
-    for (const auto& d : defeats_) {
+    for (const auto& d : outfitDefeats_) {
         const Outfit* x = outfit(d.loser);
         const Outfit* y = outfit(d.winner);
         if (x) defeats.push_back({ x->key, y ? y->key : std::string{}, d.hour });
@@ -1328,7 +1329,7 @@ void World::alliancesToJson(json& root) const {
 void World::alliancesFromJson(const json& root) {
     alliances_.clear();
     allianceBreaks_.clear();
-    defeats_.clear();
+    outfitDefeats_.clear();
     playerHits_.clear();
     allianceQuestsDone_.clear();
     auto it = root.find("alliances");
@@ -1381,7 +1382,7 @@ void World::alliancesFromJson(const json& root) {
     }
     for (const auto& d : j.value("defeats", json::array())) {
         const OutfitId x = id(d.at(0));
-        if (x != kNoOutfit) defeats_.push_back({ x, id(d.at(1)), d.at(2).get<std::int64_t>() });
+        if (x != kNoOutfit) outfitDefeats_.push_back({ x, id(d.at(1)), d.at(2).get<std::int64_t>() });
     }
     for (const auto& h : j.value("hits", json::array())) {
         const OutfitId x = id(h.at(0));

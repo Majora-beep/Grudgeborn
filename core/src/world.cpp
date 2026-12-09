@@ -54,7 +54,9 @@ std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
-                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut", "Alliance", "AllianceBroken" };
+                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
+                                           "PlayerDefeated", "Title", "Alliance",
+                                           "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken" };
     static_assert(std::size(n) == static_cast<std::size_t>(EventKind::AllianceBroken) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
@@ -338,6 +340,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     historyMode_ = false;
     now_ = nowHour;
+    gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
 }
 
@@ -475,6 +478,8 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (byPlayer) powersNoteKill(p->outfit);
     if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
     if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
+    titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
+    jobsOnDeath(p->id, byPlayer);
 }
 
 // ---- encounters ----------------------------------------------------------------------------
@@ -483,6 +488,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
     if (auto m = meetingEncounter(ctx)) return m;  // a meeting agreed by letter (world_letters.cpp)
     if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
+    if (auto j = jobEncounter(ctx, dtHours)) return j;  // hired blades, a job's mark (world_jobs.cpp)
     float worst = 0;
     for (const auto& o : outfits_)
         if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);

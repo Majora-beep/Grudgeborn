@@ -100,6 +100,10 @@ public:
             recordShot(ev);
             return;
         }
+        if (ev.kind == GameEvent::Kind::LocationCleared) {
+            world_->locationCleared(ev.location);
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && ev.kind == GameEvent::Kind::Killed && ev.byPlayer) {
@@ -130,9 +134,13 @@ public:
             api_.notify(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"));
         }
         switch (ev.kind) {
-        case GameEvent::Kind::Met: break;
+        case GameEvent::Kind::Met: world_->jobMet(p->id); break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
         case GameEvent::Kind::Killed:
+            if (ev.byPlayer) {
+                world_->noteKillContext(p->id, ev.ctx);  // masked or seen, witnessed: for job agents
+                if (auto back = world_->reclaimHeld(p->id, ev.actor.gameRef); !back.empty()) api_.giveItems(ev.actor.gameRef, back);  // a robber's loot is on his corpse again
+            }
             if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
             else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
             break;
@@ -150,6 +158,7 @@ public:
             api_.log(std::format("mercy: {} -> {}", p->displayName(), toString(out)));
             break;
         }
+        case GameEvent::Kind::LocationCleared: break;
         case GameEvent::Kind::Shot: break;
         case GameEvent::Kind::FollowerStatus: break;
         case GameEvent::Kind::FollowerHurt:
@@ -245,7 +254,10 @@ public:
             s.hate = p->hate;
             s.injuries = p->injuries;
             s.might = p->might;
+            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
             s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
+            if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
+            if (req->kind == EncounterKind::HiredBlades || req->kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
             if (const Follower* target = world_->followerById(req->targetFollower)) {
                 s.targetRef = target->gameRef;
                 const FollowerGrudge* g = world_->grudgeAgainst(*p, target->id);
@@ -335,6 +347,7 @@ public:
             s.female = p->female;
             s.aid = true;
             s.existingRef = p->gameRef;
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = m;
             api_.spawnNear(s, 25.0f, 40.0f);
         }
@@ -390,8 +403,65 @@ public:
         if (Person* p = world_->person(it->second)) {
             p->gameRef = gameRef;
             api_.setDisplayName(gameRef, p->displayName());
+            if (auto held = world_->heldToPlace(p->id, gameRef); !held.empty()) api_.giveItems(gameRef, held);  // he still has the player's things
         }
         pending_.erase(it);
+    }
+
+    DefeatPlan playerDefeated(const DefeatContext& ctx) override {
+        if (!world_) return {};
+        // A stranger who beat the player is someone now: a name, a life, and the fame of it.
+        OutfitId killerOutfit = kNoOutfit;
+        if (ctx.hasKiller && ctx.killerRef) {
+            ActorInfo ai;
+            ai.gameRef = ctx.killerRef;
+            ai.gameBase = ctx.killerBase;
+            ai.gameName = ctx.killerName;
+            ai.factions = ctx.killerFactions;
+            ai.race = ctx.killerRace;
+            ai.female = ctx.killerFemale;
+            ai.unique = ctx.killerUnique;
+            ai.hold = ctx.hold;
+            Person* p = world_->personByGameRef(ctx.killerRef);
+            killerOutfit = p ? p->outfit : outfitFor(ai);
+            if (!p && !ai.unique && ctx.kind == KillerKind::Person) {
+                p = &world_->meetStranger(ai.race, ai.female, killerOutfit, ai.hold, ai.gameRef, ai.gameBase);
+                api_.setDisplayName(p->gameRef, p->displayName());
+            }
+        }
+        DefeatPlan plan = world_->playerDefeated(ctx, killerOutfit);
+        api_.log(std::format("defeat: {} by {} ({}) - {}", toString(plan.outcome), plan.victorName.empty() ? std::string(toString(ctx.kind)) : plan.victorName,
+                             plan.why, plan.text));
+        return plan;
+    }
+
+    std::optional<Captivity> captivity() const override {
+        if (!world_ || !world_->captivity().active) return std::nullopt;
+        return world_->captivity();
+    }
+
+    void endCaptivity(CaptivityEnd how) override {
+        if (world_) world_->endCaptivity(how);
+    }
+
+    void playerRenown(const PlayerRenown& r) override {
+        if (!world_) return;
+        const bool gate = world_->titleGate();
+        world_->playerRenown(r);
+        if (gate != world_->titleGate()) api_.log(std::format("renown: the title's gate is {} (renown x{:.2f})", world_->titleGate() ? "open" : "closed", world_->renownFactor()));
+    }
+
+    std::vector<FellowCaptive> captivesAt(const std::string& location) const override {
+        std::vector<FellowCaptive> out;
+        if (!world_) return out;
+        for (const auto& h : world_->hiveCaptives())
+            if (h.location == location)
+                if (const Person* p = world_->person(h.who)) out.push_back({ p->id, p->displayName(), p->gameBase, p->female });
+        return out;
+    }
+
+    void freeCaptivesAt(const std::string& location) override {
+        if (world_) world_->freeCaptivesAt(location, false);
     }
 
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {
@@ -704,6 +774,22 @@ public:
         return enc;
     }
 
+    std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive) return std::nullopt;
+        Loadout l = world_->loadout(*p);
+        if (l.tier < 0) return std::nullopt;
+        return l;
+    }
+
+    std::optional<GearView> gearView(std::uint32_t person) const override {
+        const Person* p = world_ ? world_->person(static_cast<PersonId>(person)) : nullptr;
+        if (!p) return std::nullopt;
+        GearView v = world_->gearView(*p);
+        if (v.tierIndex < 0) return std::nullopt;
+        return v;
+    }
+
     std::vector<SpawnRequest> campGuards(int camp, int count) override {
         std::vector<SpawnRequest> out;
         if (!world_) return out;
@@ -749,6 +835,7 @@ private:
         s.female = p->female;
         s.ally = true;
         s.existingRef = p->gameRef;
+        s.gear = world_->loadout(*p);
         pending_[s.requestId] = id;
         api_.spawnNear(s, 8.0f, 15.0f);
     }
@@ -774,10 +861,43 @@ private:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = id;
             api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
     }
+
+    std::optional<JobView> pollJobOffer(const PlayerState& st) override {
+        if (!world_) return std::nullopt;
+        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
+        auto offer = world_->nextJobOffer(ctx);
+        if (!offer) return std::nullopt;
+        // The member who brings it walks up, if the game can place him; otherwise a runner brings word.
+        if (offer->giverBase && !offer->giverPresent) {
+            for (const auto& j : world_->playerJobs())
+                if (j.id == offer->id)
+                    if (const Person* g = world_->person(j.giver)) {
+                        SpawnRequest s;
+                        s.requestId = nextRequest_++;
+                        s.person = g->id;
+                        s.gameBase = g->gameBase;
+                        s.outfitKey = offer->employerKey;
+                        s.race = g->race;
+                        s.female = g->female;
+                        s.displayName = g->displayName();
+                        s.hostile = false;
+                        pending_[s.requestId] = g->id;
+                        api_.spawnNear(s, 6.0f, 12.0f);
+                    }
+        }
+        api_.log(std::format("job offer {}: {} ({}) {}", offer->id, offer->employer, offer->typeName, offer->text));
+        return offer;
+    }
+    bool answerJob(std::uint32_t id, bool accept) override { return world_ && world_->answerJob(id, accept); }
+    std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
+    std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
+    std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
+    std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
@@ -810,6 +930,7 @@ private:
         s.hostile = hostile || p.hate >= Hate::Vengeful;
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
+        s.gear = world_->loadout(p);
         pending_[s.requestId] = p.id;
         return s;
     }
