@@ -341,7 +341,7 @@ void Process(const Pending& p) {
                  t.bone >= 0 ? snap.skel.bones[static_cast<std::size_t>(t.bone)].name : std::string("?"), p.healthAtEvent, healthNow, after, hd != nullptr,
                  hd ? hd->totalDamage : 0.0f, d.wound, d.verdict);
 
-    if (animal && killed && g_set.notify) ui::Notice(d.verdict, gb::Notice::Normal);
+    if (animal && killed && g_set.notify) ui::Notice("xray", d.verdict);
 
     gb::GameEvent ev{ gb::GameEvent::Kind::Shot, people::Describe(target) };
     ev.byPlayer = e.byPlayer;

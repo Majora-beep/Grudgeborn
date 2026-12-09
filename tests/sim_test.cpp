@@ -8,6 +8,7 @@
 #include "rules.h"
 #include "gb/xray.h"
 #include "gb/ui.h"
+#include "gb/notices.h"
 #include "ui_views.h"
 
 #include <algorithm>
@@ -4121,6 +4122,115 @@ int main(int argc, char** argv) {
             check(g2.notifies == 1, "a GameApi without a UI still gets every line but the minor ones");
         }
         check(game.titleCards > 0, std::format("a nemesis leading an encounter asks for his title card ({} of {} spawns)", game.titleCards, game.spawns));
+
+        // Notices (gb/notices.h): the catalogue in data, the rules, the queue, the settings.
+        {
+            NoticeCatalogue cat;
+            std::string err;
+            std::ifstream nf(dataDir / "notices.json", std::ios::binary);
+            const std::string ntext((std::istreambuf_iterator<char>(nf)), std::istreambuf_iterator<char>());
+            check(cat.load(ntext, &err), "data/notices.json loads: " + err);
+            check(cat.all().size() >= 40, std::format("the catalogue has the categories ({})", cat.all().size()));
+            for (const char* k : { "nemesis.near", "grudge.made", "title.earned", "lead.added", "lead.deadline", "lead.foiled", "lead.failed", "raid.planned",
+                                   "checkpoint.ahead", "rep.shift", "rep.band", "rank.gained", "rank.lost", "leader.job", "job.offered", "job.done",
+                                   "job.failed", "known.recruited", "known.turned", "known.killed", "story.added", "letter", "rumour", "debt.called",
+                                   "alliance", "war" })
+                check(cat.has(k), std::string("the catalogue has ") + k);
+            std::set<std::string> keys;
+            for (const auto& c : cat.all()) {
+                check(keys.insert(c.key).second, "one entry per key: " + c.key);
+                check(c.accent.size() == 7 && c.accent[0] == '#', "an accent colour #rrggbb: " + c.key);
+            }
+            check(cat.find("lead.added.twice").key == "lead.added" && cat.find("nothing.like.it").key == "general", "unknown keys fall back to their prefix, then general");
+
+            ui::Settings ns;
+            NoticeQueue q;
+            const NoticeContext calm{}, fight{ true, true }, talking{ false, false };
+            using P = NoticeQueue::Push;
+            check(q.push(cat, { .key = "rumour", .text = "A rumour" }, ns, 0) == P::Queued, "a rumour is queued");
+            check(q.push(cat, { .key = "rumour", .text = "Another rumour" }, ns, 0.5) == P::Merged, "a second waiting rumour is merged");
+            check(q.push(cat, { .key = "rumour", .text = "Third" }, ns, 0.6) == P::Merged && q.waiting() == 1, "and a third: one line waits");
+            check(q.push(cat, { .key = "grudge.made", .text = "A rumour" }, ns, 0.7) == P::Dropped, "the same text twice is dropped");
+            check(q.push(cat, { .key = "lead.fact", .text = "Learned his look" }, ns, 0.8) == P::Dropped, "a minor category never reaches the screen or the history");
+            check(!q.next(ns, talking, 1).has_value(), "nothing during dialogue or menus");
+            auto first = q.next(ns, calm, 1);
+            check(first && first->cat.key == "rumour" && first->moreText() == "and 2 more rumours", "merged repeats: 'and 2 more rumours'");
+            check(q.push(cat, { .key = "job.done", .text = "Paid" }, ns, 1.1) == P::Queued, "a job done is queued");
+            check(!q.next(ns, calm, 2).has_value(), "the gap holds the next line back");
+            check(q.push(cat, { .key = "nemesis.near", .text = "He is here", .person = 7 }, ns, 2.5) == P::Queued, "a nemesis near is queued");
+            auto urgent = q.next(ns, fight, 6);
+            check(urgent && urgent->cat.key == "nemesis.near" && urgent->level == Notice::Major, "in a fight only urgent notices show (and banners jump the queue)");
+            check(!q.next(ns, fight, 11).has_value() && q.waiting() == 1, "a job done waits out the fight");
+            auto after = q.next(ns, calm, 16);
+            check(after && after->cat.key == "job.done", "and shows when it is over");
+            check(q.push(cat, { .key = "rumour", .text = "Old news" }, ns, 20) == P::Queued && !q.next(ns, calm, 20 + NoticeQueue::kStaleSeconds + 1) && q.waiting() == 0,
+                  "a line that waited too long is old news");
+            check(q.push(cat, { .key = "mercy", .text = "He is beaten" }, ns, 30) == P::Now && q.prompt().msg.text == "He is beaten", "a prompt shows at once");
+
+            ns.noticeShow = ui::NoticeShow::Important;
+            check(q.push(cat, { .key = "rumour", .text = "Minor gossip" }, ns, 40) == P::Hidden, "important only: a rumour goes to the history only");
+            check(q.push(cat, { .key = "job.failed", .text = "Too late" }, ns, 40) == P::Queued, "important only: a failed job still shows");
+            ns.noticeShow = ui::NoticeShow::Off;
+            check(q.push(cat, { .key = "faction.wiped", .text = "Gone" }, ns, 41) == P::Hidden, "off: even a banner is history only");
+            check(q.push(cat, { .key = "system", .text = "100 gold added" }, ns, 41) == P::Now, "off: what the player must answer still shows");
+            ns.noticeShow = ui::NoticeShow::All;
+            ns.noticeOff.insert("xray");
+            check(q.push(cat, { .key = "xray", .text = "Dead on the spot" }, ns, 42) == P::Dropped, "a category switched off is dropped");
+            const auto& hist = q.history();
+            check(hist.size() >= 8 && hist.front().msg.text == "100 gold added" && std::ranges::none_of(hist, [](const NoticeShown& n) { return n.msg.text == "Dead on the spot"; }),
+                  std::format("the history keeps the last notices, newest first ({} rows)", hist.size()));
+            check(std::ranges::any_of(hist, [](const NoticeShown& n) { return n.msg.text == "Minor gossip" && !n.shown; }), "the history marks what never reached the screen");
+            check(std::ranges::any_of(hist, [](const NoticeShown& n) { return n.msg.person == 7 && n.shown && n.section() == "Nemeses"; }), "a history row knows the page it opens");
+            for (int i = 0; i < 100; ++i) q.push(cat, { .key = "deed", .text = std::format("deed {}", i) }, ns, 100 + i * 10);
+            check(q.history().size() == NoticeQueue::kHistory, "the history is capped");
+
+            // The settings round trip, the menu's one-category switch, and the old switch.
+            ui::Settings a;
+            a.noticeShow = ui::NoticeShow::Important, a.noticePos = "bottomright", a.noticeSeconds = 7, a.noticeOff = { "rumour", "war" };
+            ui::Settings b2;
+            ui::applySettings(b2, ui::settingsText(a));
+            check(b2.noticeShow == a.noticeShow && b2.noticePos == "bottomright" && b2.noticeSeconds == 7 && b2.noticeOff == a.noticeOff, "notice settings round-trip");
+            ui::applySettings(b2, R"({"notice": {"key": "war", "on": true}, "noticePos": "middle", "noticeSeconds": 99})");
+            check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
+            ui::applySettings(b2, R"({"notices": false})");
+            check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
+            const auto hj = nlohmann::json::parse(ui::noticesJson(q, cat, a));
+            check(hj["history"].size() == NoticeQueue::kHistory && hj["categories"].size() >= 30, "the menu gets the history and the switches");
+            const auto nj = nlohmann::json::parse(ui::noticeJson(*first, a));
+            check(nj["icon"] == "ear" && nj["pos"] == "bottomright" && nj["more"] == "and 2 more rumours" && nj["seconds"].get<float>() == 7.0f, "the HUD gets icon, place and time");
+
+            // Which chronicle entries touch the player.
+            World nw(31, data);
+            nw.genesis(start);
+            ChronicleEntry e{ 0, EventKind::Marriage, "wed", {}, kNoOutfit, kNoOutfit, {}, false };
+            check(!noticeFor(nw, e), "the world's daily life stays in the Chronicle");
+            e.player = true, e.kind = EventKind::Grudge;
+            check(noticeFor(nw, e) && noticeFor(nw, e)->key == "grudge.made", "the player's grudge is a notice");
+            e.kind = EventKind::Killed;
+            check(!noticeFor(nw, e), "the player's own kill is not announced");
+            e.kind = EventKind::JobFailed;
+            check(noticeFor(nw, e)->key == "job.failed", "a failed job is a notice");
+            e.player = false, e.kind = EventKind::Death;
+            PersonId stranger = 0, friendId = 0;
+            for (auto& [id, p] : nw.people())
+                if (p.alive && !p.metPlayer && nw.known(p) == Known::No) (stranger ? friendId : stranger) = id;
+            check(stranger && friendId, "two strangers to test with");
+            e.people = { stranger };
+            check(!noticeFor(nw, e), "a stranger's death is not news");
+            nw.person(friendId)->metPlayer = true;
+            e.people = { stranger, friendId };
+            const auto kd = noticeFor(nw, e);
+            check(kd && kd->key == "known.killed" && kd->person == friendId, "the death of someone the player knows is");
+            e.people = {}, e.kind = EventKind::WarDeclared;
+            OutfitId o1 = nw.outfits().front().id, o2 = nw.outfits().back().id;
+            e.a = o1, e.b = o2;
+            nw.outfit(o1)->playerHeat = 0, nw.outfit(o2)->playerHeat = 0;
+            check(!noticeFor(nw, e) || nw.standing(o1, Party::player()) > 0.5f || nw.standing(o2, Party::player()) > 0.5f, "a war far from the player is not");
+            nw.outfit(o2)->playerHeat = 30;
+            check(noticeFor(nw, e) && noticeFor(nw, e)->key == "war", "a war that touches the player is");
+            e.kind = EventKind::WipedOut;
+            check(noticeFor(nw, e)->key == "faction.wiped", "a wipe-out is always news");
+        }
 
         // Phrasing what he remembers.
         Person her;

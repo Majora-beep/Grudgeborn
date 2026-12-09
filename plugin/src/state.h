@@ -133,7 +133,12 @@ void LoadSettings();                              // Grudgeborn.ini [UI], then G
 void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks
 void Reset();                                     // new world / loaded save
 void Tick();                                      // main thread, from the ticker (also while paused)
-void Notice(const std::string& text, gb::Notice level);  // every line Grudgeborn shows goes through here
+// Every line Grudgeborn shows goes through here: a category key from data/notices.json (gb/notices.h), the text, and
+// the man it is about. The level-only form is for lines without a category ("general", or "system" for prompts).
+void Notice(gb::NoticeMsg m);
+void Notice(const std::string& key, const std::string& text, std::uint32_t person = 0);
+void Notice(const std::string& text, gb::Notice level);
+void NoticeDone(const std::string& key);  // a prompt was answered: take it off the screen
 void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
 bool MenuOpen();
 // Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen

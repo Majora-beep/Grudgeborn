@@ -132,7 +132,7 @@ public:
             auto& last = mentioned_[fid];
             if (last && world_->now() - last < 24) continue;
             last = world_->now();
-            api_.notice(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"), Notice::Normal);
+            api_.notice(NoticeMsg{ .key = "nemesis.near", .text = std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"), .person = p->id });
         }
         switch (ev.kind) {
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
@@ -803,7 +803,7 @@ private:
             s.hostile = p->hate >= Hate::Murderous;
             api_.log(std::format("evening: {} at {}", p->displayName(), kInns[static_cast<std::size_t>(inn)].name));
             if (world_->knowsFact(*p, Fact::Routine) || p->metPlayer)
-                api_.notice(std::format("{} is drinking at {}, as you were told.", p->displayName(), kInns[static_cast<std::size_t>(inn)].name), Notice::Normal);
+                api_.notice(NoticeMsg{ .key = "nemesis.drinking", .text = std::format("{} is drinking at {}, as you were told.", p->displayName(), kInns[static_cast<std::size_t>(inn)].name), .person = p->id });
             spawn(s, 3.0f, 8.0f);
         }
     }
@@ -811,7 +811,7 @@ private:
     void funeral(const std::string& hallTown) {
         auto g = attendFuneral(*world_, hallTown);
         if (!g) return;
-        api_.notice(std::format("Mourners have gathered for {}.", g->notice.name), Notice::Normal);
+        api_.notice(NoticeMsg{ .key = "funeral", .text = std::format("Mourners have gathered for {}.", g->notice.name) });
         api_.log(std::format("funeral: {} in {}, {} mourners, {} softened{}", g->notice.name, g->notice.hall, g->mourners.size(), g->softened.size(),
                              g->nemesis ? ", a nemesis among them" : ""));
         for (PersonId id : g->mourners) {
@@ -909,10 +909,7 @@ private:
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));
-            Notice level = noticeLevel(e);  // the game layer drops Minor lines and rate-limits the rest (gb/ui.h)
-            if (level == Notice::Minor && e.kind == EventKind::NewLeader)  // a new leader is news if his outfit knows the player
-                if (const Outfit* o = world_->outfit(e.a); o && o->playerHeat >= 10) level = Notice::Normal;
-            api_.notice(e.text, level);
+            if (auto m = noticeFor(*world_, e)) api_.notice(*m);  // only what touches the player (notices.cpp)
         };
     }
 

@@ -1301,13 +1301,51 @@ The layout the user agreed to: nothing on the HUD that doesn't need to be there,
 CrosshairRefEvent), a small card appears under it: name, outfit, one line ("remembers you robbed him", "owes you his
 life", "wants Lydia dead"). Strangers get nothing; the game's own prompt already shows the name Grudgeborn gave them.
 
-**When something happens.** One line top-left, at most one every `fNoticeGapSeconds` (4 s), a queue of five, stale
-lines (45 s) dropped. Every line has a loudness (`gb::Notice`): Minor goes only to the log, Normal queues, Major jumps
-the queue, Prompt (a beaten man at your feet, a letter just sent) is shown at once through the game's own
-notifications. Chronicle entries get theirs from `noticeLevel`: the player's grudges and deeds are heard, a new
-nemesis or a Power stirring is Major, the world's daily life (and the player's own kills) are Minor. Every
-`ShowHUDMessage` in the plugin and every `GameApi::notify` from the core now go through `ui::Notice`; only the
-innkeeper's rumour lines stay direct, since they are speech the player asked for.
+**When something happens: notices.** Only what touches the player reaches the screen, as a styled notice that slides
+in, has a small icon and an accent colour by category, a title and one line, and fades after `fSeconds` (5 s). Up to
+three stack in the corner the player picked; a Major notice is a banner up top instead (half as long again); a Prompt
+(a beaten man at your feet, a reward in hand, a letter just sent) shows at once with a pulsing edge and stays until it
+is answered (`ui::NoticeDone`, `gbNoticeDone`) or 8 s pass. Without PrismaUI, or with a menu up, the same line goes to
+the game's own notifications.
+
+*Categories, in data.* Every notice has a key; `data/notices.json` is the catalogue: label, group, icon, accent, level
+(minor = history only, normal, major, prompt), `important` (kept by "important only"), `urgent` (may show in combat),
+`more` (how repeats merge: "and 2 more rumours"), `section` (what a history row opens) and `when` (who sends it). A
+key not listed falls back to its prefix (`lead.x` -> `lead`), then to `general`. Adding a category is one line there.
+
+*Rules* (`gb::NoticeQueue`, core, pure, tested): at most one line every `fNoticeGapSeconds` (4 s); five waiting at
+most, the oldest normal one dropped past that; Major lines jump the queue; lines that waited 45 s (banners 120 s) are
+old news; repeats of a category with `more` merge into the line already waiting; the same text twice is dropped.
+Nothing during dialogue, menus or loading; in combat only `urgent` categories (the rest wait out the fight). The
+player's settings decide the rest: a category switched off is dropped; "important only" and "off" (and `bQuiet`)
+send lines to the history only; prompts always show.
+
+*Relevance* (`gb::noticeFor`, for chronicle entries): the player's own grudges, nemeses, jobs, defeats, deeds and the
+gear taken from him; the title when someone beats him; deaths of people he has met or knows of; wars, truces,
+alliances and new leaders of outfits tied to him (heat 10+, or owing him); wipe-outs, last stands and omens always.
+The world's daily life and the player's own kills stay in the Chronicle.
+
+*One entry point.* Core code calls `GameApi::notice(NoticeMsg{ .key, .text, .person })`; plugin code calls
+`ui::Notice(key, text, person)` (the old `ui::Notice(text, level)` still works and becomes `general`/`system`).
+`person` makes the history row open his page. Keys for the branches not merged here, to use when they are:
+
+| Branch | Keys |
+|---|---|
+| interrogation-leads | `lead.added`, `lead.deadline`, `lead.foiled`, `lead.failed` |
+| faction-raids | `raid.planned` (only raids on outfits the player is tied to) |
+| war-checkpoints | `checkpoint.ahead` (urgent: shows on the road in a fight) |
+| player-reputation | `rep.shift` (merged), `rep.band` |
+| player-membership | `rank.gained`, `rank.lost`, `leader.job` |
+| npc-recruitment | `known.recruited`, `known.turned` (someone the player knows) |
+| vampire-hunger | `known.turned`, `known.killed` |
+| player-story | `story.added` (merged) |
+| letters, news, favours | `letter`, `rumour`, `debt.called`, `job.offered` |
+
+Already wired: `nemesis.near`, `nemesis.drinking`, `funeral`, the chronicle keys above, `camp.turned`, `camp.alert`,
+`caravan`, `favor`, `betrayal`, `mercy`, `blessing`, `learned`, `xray`, `job.done` (the reward), `system`.
+
+*History.* The menu's Notices section lists the last 60 (newest first, with the game date), marks those that never
+reached the screen, and opens the man's page or the category's section. It is kept for the session, not in the save.
 
 **When a nemesis turns up.** A title card like the location-discovered card: subtitle ("Nemesis - Captain of the
 Forsworn"), his name, one line of history ("You robbed him. Third meeting."). The core marks the encounter's lead
@@ -1357,7 +1395,9 @@ switch between outfits (or a section's parts); a footer of button hints that fol
   `supplyShare`/`strengthWord`, `fallen`/`fallenCount`; `PersonPage` gained the counts, threat, grudge and `why`.
 
 **Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
-the nemesis title card (and prompts). The menu's Settings tab writes `GrudgebornUI.json` next to the data.
+the nemesis title card (and prompts). Notices have their own section, `[Notices]`: `sShow` (all | important | off),
+`sPosition` (topleft | top | topright | bottomleft | bottomright), `fSeconds`, and `<key>=0` for any category. The
+menu's Settings tab sets all of it, a switch per category included, and writes `GrudgebornUI.json` next to the data.
 
 **Opening it.** Keyboard: `iMenuKey`, a DirectInput scan code, default 0x16 (U). U is bound by no vanilla control,
 and a scan of the LoreRim list's mod configs found no mod using it; K, the first choice, is taken by two (Dragonborn's

@@ -16,6 +16,7 @@
 #include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/notices.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/xray.h"
@@ -263,6 +264,10 @@ public:
     virtual void notice(const std::string& text, Notice level) {
         if (level != Notice::Minor) notify(text);
     }
+    // THE entry point for anything worth telling the player (gb/notices.h): a category key from data/notices.json,
+    // the text, and optionally the man it is about (his page opens from the history). The game layer applies the
+    // catalogue, the player's settings and the queue rules. The default keeps a GameApi without a UI working.
+    virtual void notice(const NoticeMsg& m) { notice(m.text, m.level.value_or(Notice::Normal)); }
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;

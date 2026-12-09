@@ -219,7 +219,7 @@ void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     d.report.heal = how;
     Send(d);
     LetUp(a, true);
-    ui::Notice(std::format("You healed {}.", NameOf(a)), gb::Notice::Prompt);
+    ui::Notice("mercy", std::format("You healed {}.", NameOf(a)));
 }
 
 // What he says on his knees (by temper and hate: the sim picks it). Shown as a line on the HUD for now.
@@ -227,7 +227,7 @@ void Say(RE::Actor* a, int kick) {
     auto& s = S();
     if (!s.sim) return;
     if (auto line = s.sim->downedLine(a->GetFormID(), kick))
-        ui::Notice(std::format("{}: \"{}\"", NameOf(a), *line), gb::Notice::Prompt);
+        ui::Notice("mercy", std::format("{}: \"{}\"", NameOf(a), *line));
 }
 
 void Begin(RE::Actor* a, Clock::time_point now) {
@@ -257,7 +257,7 @@ void Begin(RE::Actor* a, Clock::time_point now) {
     }
     events::Push(gb::GameEvent{ gb::GameEvent::Kind::Defeated, d.info });
     Say(a, 0);
-    ui::Notice(std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)), gb::Notice::Prompt);
+    ui::Notice("mercy", std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)));
     spdlog::info("mercy: {} down (by {}, player at {:.0f}%, {:.0f}s fight{})", NameOf(a), static_cast<int>(d.report.beatenBy), d.report.playerHealth * 100,
                  d.report.fightSeconds, d.report.witnessed ? ", witnessed" : "");
     g_down[id] = std::move(d);
@@ -504,6 +504,9 @@ void Tick() {
         }
         ++it;
     }
+    static bool anyDown = false;  // the last one dealt with: the prompt leaves the screen
+    if (anyDown && g_down.empty()) grudge::ui::NoticeDone("mercy");
+    anyDown = !g_down.empty();
 }
 
 void Install() {

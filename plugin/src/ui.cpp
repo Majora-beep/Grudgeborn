@@ -2,7 +2,8 @@
 // decides when and where it is painted.
 //
 //   * Nothing stays on the HUD. Aiming at someone close who knows the player: a small name card under the crosshair.
-//   * One line top-left when something happens, one every few seconds; minor lines never (ui::Notice).
+//   * A styled notice when something touches the player, one every few seconds (ui::Notice; the rules are in the core,
+//     gb/notices.h, and what each category looks like in data/notices.json).
 //   * A nemesis leading an encounter: his title card once, when he comes into view (like the location-discovered card).
 //   * Everything else in one menu, opened with the menu key (Grudgeborn.ini [UI] iMenuKey, default K).
 //
@@ -12,6 +13,8 @@
 #include "state.h"
 
 #include "PrismaUI_API.h"
+
+#include "gb/notices.h"
 
 #include <nlohmann/json.hpp>
 
@@ -23,8 +26,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 constexpr const char* kOverrides = "Data/SKSE/Plugins/Grudgeborn/GrudgebornUI.json";
-constexpr std::size_t kMaxQueued = 5;      // lines waiting; past this the oldest normal one is dropped
-constexpr float kStaleSeconds = 45;        // a line that waited this long is old news
+constexpr const char* kNoticeCatalogue = "Data/SKSE/Plugins/Grudgeborn/notices.json";
 constexpr float kTitleWatchSeconds = 600;  // an encounter's nemesis who never came into view
 constexpr float kTitleRange = 4200;        // units (~60 m)
 
@@ -37,14 +39,11 @@ std::atomic_bool g_hudReady{ false }, g_menuReady{ false };
 bool g_menuOpen = false;
 bool g_hudShown = true;
 
-struct Line {
-    std::string text;
-    gb::Notice level;
-    Clock::time_point at;
-};
-std::mutex g_lineLock;
-std::deque<Line> g_lines;
-Clock::time_point g_lastLine{};
+std::mutex g_lineLock;          // Notice() comes from any thread
+gb::NoticeCatalogue g_cat;
+gb::NoticeQueue g_queue;
+const Clock::time_point g_t0 = Clock::now();
+double Seconds() { return std::chrono::duration<double>(Clock::now() - g_t0).count(); }
 
 struct Watch {
     RE::ActorHandle actor;
@@ -70,11 +69,7 @@ std::string Trim(std::string v) {
 
 // ---- settings ------------------------------------------------------------------------------------
 
-nlohmann::json SettingsJson() {
-    return { { "nameCard", g_set.nameCard }, { "notices", g_set.notices }, { "titleCard", g_set.titleCard },
-             { "quiet", g_set.quiet },       { "noticeGap", g_set.noticeGap }, { "menuKey", g_set.menuKey },
-             { "gamepadHold", g_set.gamepadHold }, { "holdSeconds", g_set.holdSeconds } };
-}
+nlohmann::json SettingsJson() { return nlohmann::json::parse(gb::ui::settingsText(g_set)); }
 
 void SaveOverrides() {
     std::ofstream out(kOverrides, std::ios::trunc);
@@ -85,17 +80,7 @@ void SaveOverrides() {
     out << SettingsJson().dump(2);
 }
 
-void ApplySettingsJson(const nlohmann::json& j) {
-    g_set.nameCard = j.value("nameCard", g_set.nameCard);
-    g_set.notices = j.value("notices", g_set.notices);
-    g_set.titleCard = j.value("titleCard", g_set.titleCard);
-    g_set.quiet = j.value("quiet", g_set.quiet);
-    g_set.noticeGap = std::clamp(j.value("noticeGap", g_set.noticeGap), 1.0f, 30.0f);
-    g_set.gamepadHold = j.value("gamepadHold", g_set.gamepadHold);
-    g_set.holdSeconds = std::clamp(j.value("holdSeconds", g_set.holdSeconds), 0.2f, 3.0f);
-    const std::uint32_t key = j.value("menuKey", g_set.menuKey);
-    if (key > 0 && key < 0xEE && key != 0x01 && key != 0x0F) g_set.menuKey = key;  // never Esc or Tab (they close the menu)
-}
+void ApplySettingsJson(const nlohmann::json& j) { gb::ui::applySettings(g_set, j.dump()); }
 
 // ---- where things can be painted ---------------------------------------------------------------------
 
@@ -122,33 +107,52 @@ void SyncHudVisibility() {
 
 // ---- lines ------------------------------------------------------------------------------------------
 
-void ShowLine(const Line& l) {
-    if (Prisma() && g_hudReady) {
-        Call(g_hud, "gbNotice", nlohmann::json{ { "text", l.text }, { "level", std::string(gb::toString(l.level)) } }.dump());
+// Styled in the HUD view; without PrismaUI (or with a menu up) in the game's own notifications.
+void ShowLine(const gb::NoticeShown& n, bool styled) {
+    if (styled && Prisma() && g_hudReady) {
+        Call(g_hud, "gbNotice", gb::ui::noticeJson(n, g_set));
         return;
     }
-    RE::SendHUDMessage::ShowHUDMessage(l.text.c_str());
+    std::string text = n.msg.text;
+    if (const auto more = n.moreText(); !more.empty()) text += " (" + more + ")";
+    RE::SendHUDMessage::ShowHUDMessage(text.c_str());
+}
+
+bool InCombat() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    return player && player->IsInCombat();
 }
 
 void PumpLines() {
-    if (!WorldOnScreen()) return;
-    const auto now = Clock::now();
-    if (std::chrono::duration<float>(now - g_lastLine).count() < g_set.noticeGap) return;
-    std::optional<Line> next;
+    const gb::NoticeContext ctx{ .world = WorldOnScreen(), .combat = InCombat() };
+    std::optional<gb::NoticeShown> next;
     {
         std::scoped_lock lock(g_lineLock);
-        while (!g_lines.empty()) {
-            Line l = std::move(g_lines.front());
-            g_lines.pop_front();
-            if (std::chrono::duration<float>(now - l.at).count() <= kStaleSeconds || l.level == gb::Notice::Major) {
-                next = std::move(l);
-                break;
-            }
-        }
+        next = g_queue.next(g_set, ctx, Seconds());
     }
-    if (!next) return;
-    ShowLine(*next);
-    g_lastLine = now;
+    if (next) ShowLine(*next, true);
+}
+
+// The game date for the history: "17 Last Seed, 20:00".
+std::string GameStamp() {
+    static constexpr const char* kMonths[] = { "Morning Star", "Sun's Dawn", "First Seed", "Rain's Hand", "Second Seed", "Midyear",
+                                               "Sun's Height", "Last Seed", "Hearthfire", "Frostfall", "Sun's Dusk", "Evening Star" };
+    auto* cal = RE::Calendar::GetSingleton();
+    if (!cal || !cal->gameDay || !cal->gameMonth || !cal->gameHour) return {};
+    const auto month = std::clamp(static_cast<int>(cal->gameMonth->value), 0, 11);
+    const auto hour = static_cast<int>(cal->gameHour->value);
+    const auto minute = static_cast<int>((cal->gameHour->value - static_cast<float>(hour)) * 60.0f);
+    return std::format("{} {}, {:02}:{:02}", static_cast<int>(cal->gameDay->value), kMonths[month], hour, minute);
+}
+
+void SendNotices() {
+    if (!g_menuOpen) return;
+    std::string j;
+    {
+        std::scoped_lock lock(g_lineLock);
+        j = gb::ui::noticesJson(g_queue, g_cat, g_set);
+    }
+    Call(g_menu, "gbNotices", j);
 }
 
 // ---- the name card -------------------------------------------------------------------------------------
@@ -246,6 +250,7 @@ void OpenMenu() {
     if (g_fig.show) g_fig.show(true);
     Call(g_menu, "gbFigures", HasFigures() ? "1" : "0");
     Call(g_menu, "gbOpen", gb::ui::menuJson(*s.sim, g_set));
+    SendNotices();
     g_prisma->Show(g_menu);
     if (!g_prisma->Focus(g_menu, true)) spdlog::warn("ui: the menu didn't take focus");
     spdlog::info("ui: menu opened");
@@ -273,6 +278,7 @@ void JsClose(const char*) { Task(CloseMenu); }
 void JsRefresh(const char*) {
     Task([] {
         if (g_menuOpen && S().sim) Call(g_menu, "gbOpen", gb::ui::menuJson(*S().sim, g_set));
+        SendNotices();
     });
 }
 
@@ -302,6 +308,7 @@ void JsSetting(const char* arg) {
             SaveOverrides();
             RefreshCard();
             Call(g_menu, "gbSettings", SettingsJson().dump());
+            SendNotices();
             spdlog::info("ui: settings {}", SettingsJson().dump());
         } catch (const std::exception& e) {
             spdlog::warn("ui: bad setting from the menu: {}", e.what());
@@ -559,11 +566,19 @@ void LoadSettings() {
                 continue;
             }
             const auto eq = line.find('=');
-            if (eq == std::string::npos || section != "UI") continue;
+            if (eq == std::string::npos || (section != "UI" && section != "Notices")) continue;
             const std::string key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
             try {
+                if (section == "Notices") {  // sShow, sPosition, fSeconds, and <category key>=0 to switch one off
+                    if (key == "sShow") gb::ui::applySettings(g_set, nlohmann::json{ { "noticeShow", value } }.dump());
+                    else if (key == "sPosition") gb::ui::applySettings(g_set, nlohmann::json{ { "noticePos", value } }.dump());
+                    else if (key == "fSeconds") g_set.noticeSeconds = std::clamp(std::stof(value), 2.0f, 20.0f);
+                    else if (std::stoi(value) == 0) g_set.noticeOff.insert(key);
+                    else g_set.noticeOff.erase(key);
+                    continue;
+                }
                 if (key == "bNameCard") g_set.nameCard = std::stoi(value) != 0;
-                else if (key == "bNotices") g_set.notices = std::stoi(value) != 0;
+                else if (key == "bNotices") g_set.noticeShow = std::stoi(value) != 0 ? g_set.noticeShow : gb::ui::NoticeShow::Off;
                 else if (key == "bTitleCard") g_set.titleCard = std::stoi(value) != 0;
                 else if (key == "bQuiet") g_set.quiet = std::stoi(value) != 0;
                 else if (key == "fNoticeGapSeconds") g_set.noticeGap = std::clamp(std::stof(value), 1.0f, 30.0f);
@@ -581,7 +596,16 @@ void LoadSettings() {
     } catch (const std::exception& e) {
         spdlog::warn("ui: {}: {}", kOverrides, e.what());
     }
-    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s)", g_set.nameCard, g_set.notices,
+    if (std::ifstream f(kNoticeCatalogue, std::ios::binary); f) {
+        const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::string err;
+        if (!g_cat.load(text, &err)) spdlog::warn("ui: {}: {}", kNoticeCatalogue, err);
+    } else {
+        spdlog::warn("ui: {} missing - every notice looks the same", kNoticeCatalogue);
+    }
+    spdlog::info("ui: {} notice categories, show {}, at {}, {}s, {} off", g_cat.all().size(), gb::toString(g_set.noticeShow), g_set.noticePos,
+                 g_set.noticeSeconds, g_set.noticeOff.size());
+    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s)", g_set.nameCard, gb::toString(g_set.noticeShow),
                  g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds);
 }
 
@@ -620,7 +644,7 @@ void Install() {
 void Reset() {
     {
         std::scoped_lock lock(g_lineLock);
-        g_lines.clear();
+        g_queue.clear();  // a different game: its history too
     }
     g_watch.clear();
     g_aimRef = 0;
@@ -638,27 +662,33 @@ void Tick() {
     RefreshCard();  // he died, the settings changed, the menu closed
 }
 
+void Notice(gb::NoticeMsg m) {
+    if (m.text.empty()) return;
+    spdlog::info("notice ({}): {}", m.key, m.text);
+    const std::string when = GameStamp();
+    gb::NoticeQueue::Push r;
+    gb::NoticeShown prompt;
+    {
+        std::scoped_lock lock(g_lineLock);
+        r = g_queue.push(g_cat, std::move(m), g_set, Seconds(), when);
+        if (r == gb::NoticeQueue::Push::Now) prompt = g_queue.prompt();
+    }
+    if (r != gb::NoticeQueue::Push::Now) return;
+    // The player must act on it: at once. Styled when the world is on screen, else the game's own line (a reply to
+    // what he just did in a menu).
+    Task([prompt] { ShowLine(prompt, WorldOnScreen()); });
+}
+
+void Notice(const std::string& key, const std::string& text, std::uint32_t person) {
+    Notice(gb::NoticeMsg{ .key = key, .text = text, .person = person });
+}
+
 void Notice(const std::string& text, gb::Notice level) {
-    if (text.empty()) return;
-    spdlog::info("notice ({}): {}", gb::toString(level), text);
-    if (!g_set.shows(level)) return;
-    if (level == gb::Notice::Prompt) {  // the player must act on it: at once, in the game's own notifications
-        RE::SendHUDMessage::ShowHUDMessage(text.c_str());
-        return;
-    }
-    std::scoped_lock lock(g_lineLock);
-    if (std::ranges::any_of(g_lines, [&](const Line& l) { return l.text == text; })) return;
-    Line line{ text, level, Clock::now() };
-    if (level == gb::Notice::Major) {
-        auto at = std::ranges::find_if(g_lines, [](const Line& l) { return l.level != gb::Notice::Major; });
-        g_lines.insert(at, std::move(line));
-    } else {
-        g_lines.push_back(std::move(line));
-    }
-    while (g_lines.size() > kMaxQueued) {
-        auto oldest = std::ranges::find_if(g_lines, [](const Line& l) { return l.level == gb::Notice::Normal; });
-        g_lines.erase(oldest != g_lines.end() ? oldest : g_lines.begin());
-    }
+    Notice(gb::NoticeMsg{ .key = level == gb::Notice::Prompt ? "system" : "general", .text = text, .level = level });
+}
+
+void NoticeDone(const std::string& key) {
+    Task([key] { Call(g_hud, "gbNoticeDone", nlohmann::json(key).dump()); });
 }
 
 void WatchTitle(RE::Actor* nemesis) {

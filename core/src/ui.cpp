@@ -117,10 +117,7 @@ json list(const std::vector<T>& v) {
     return a;
 }
 
-json settingsJson(const Settings& s) {
-    return { { "nameCard", s.nameCard }, { "notices", s.notices }, { "titleCard", s.titleCard }, { "quiet", s.quiet },
-             { "noticeGap", s.noticeGap }, { "menuKey", s.menuKey }, { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds } };
-}
+json settingsJson(const Settings& s) { return json::parse(settingsText(s)); }  // notices.cpp
 
 json jobsJson(const std::vector<JobRow>& rows) {
     json a = json::array();

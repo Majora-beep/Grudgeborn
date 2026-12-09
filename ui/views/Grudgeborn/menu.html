@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
      plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id), gbSetting(json),
-     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
+     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbNotices(json), gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets. -->
 <html lang="en">
@@ -184,6 +184,26 @@
   .opt.on .bx { background:var(--gold); box-shadow:0 0 .8vh rgba(201,164,92,.6); }
   .keycap { display:inline-block; min-width:3vh; text-align:center; border:1px solid var(--gold); padding:.3vh .6vw; font-family:var(--head); font-weight:700; }
   .keycap.wait { color:var(--orange); border-color:var(--orange); }
+  .opt.sm { margin:.2vh 0; padding:.45vh .5vw; font-size:1.4vh; gap:.9vw; }
+  .seg { display:flex; gap:.5vw; flex-wrap:wrap; margin:.6vh 0 1.2vh; }
+  .seg span { font-family:var(--head); font-weight:600; font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); border:1px solid var(--faint);
+              padding:.45vh .8vw; cursor:pointer; }
+  .seg span.on { color:var(--ink); border-color:var(--gold); background:rgba(201,164,92,.12); }
+  .ncats { display:grid; grid-template-columns:1fr 1fr; column-gap:1.4vw; }
+  .ncats .grp { grid-column:1 / -1; font-family:var(--head); font-size:1.2vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin:1vh 0 .2vh; }
+
+  /* notices: the history page, and the small diamond icon each category has (icons.js) */
+  .ni { flex:none; width:2.3vh; height:2.3vh; transform:rotate(45deg); border:1px solid var(--acc, var(--gold)); background:rgba(12,14,16,.7);
+        display:inline-flex; align-items:center; justify-content:center; }
+  .ni svg { width:1.5vh; height:1.5vh; transform:rotate(-45deg); stroke:var(--acc, var(--gold)); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .nrow { display:grid; grid-template-columns:8.5vw 3vh 1fr auto; gap:1vw; align-items:center; padding:.8vh .6vw; border-bottom:1px solid rgba(201,164,92,.1); }
+  .nrow.link { cursor:pointer; }
+  .nrow .d { color:var(--dim); font-size:1.2vh; white-space:nowrap; }
+  .nrow .t { font-family:var(--head); font-weight:700; font-size:1.2vh; letter-spacing:.14em; text-transform:uppercase; color:var(--acc, var(--gold)); }
+  .nrow .x { font-size:1.6vh; line-height:1.35; }
+  .nrow .m { color:var(--dim); font-style:italic; font-size:1.25vh; }
+  .nrow .go { font-family:var(--head); font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
+  .nrow.missed .x { color:#cfc7b2; }
 
   /* the lineup: four people on a dark stage, a rank track under it */
   #stage { position:relative; display:flex; height:48vh; margin:0 1vw; }
@@ -256,8 +276,10 @@
   <div class="hr"></div>
   <footer id="foot"></footer>
 </div>
+<script src="icons.js"></script>
 <script>
-const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Settings"], SECTIONS = LEFT.concat(RIGHT);
+const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
+let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
@@ -303,7 +325,7 @@ function render() {
   document.documentElement.classList.remove("holes");
   if (!D) { frame("Grudgeborn", ""); return; }
   if (person) { personScreen(person); return afterLayout(); }
-  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: you, Settings: settings })[sec]();
+  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: you, Notices: notices, Settings: settings })[sec]();
   focusFirst();
   afterLayout();
 }
@@ -669,19 +691,61 @@ function titleBlock(t) {
     <div class="big">${t.fame}</div><div><span class="lbl">Fame</span></div></div>`;
 }
 
+// The last notices, newest first. A row opens the man it is about, or the section it belongs to.
+const nicon = (k) => `<span class="ni">${typeof gbIcon === "function" ? gbIcon(k) : ""}</span>`;
+function notices() {
+  const h = N.history || [];
+  frame("Notices", h.length ? `The last ${h.length} things worth telling you` : "Nothing to tell you yet");
+  const row = (n, i) => {
+    const link = n.person || n.section;
+    return `<div class="nrow ${link ? "link" : ""} ${n.shown ? "" : "missed"}" style="--acc:${esc(n.accent)}" ${link ? `data-nav data-n="${i}"` : ""}>
+      <span class="d">${esc(n.when)}</span>${nicon(n.icon)}
+      <div>${n.title ? `<div class="t">${esc(n.title)}</div>` : ""}<div class="x">${esc(n.text)}</div>${n.more ? `<div class="m">${esc(cap(n.more))}</div>` : ""}</div>
+      <span class="go">${n.person ? "His page" : n.section ? esc(n.section) : ""}${n.shown ? "" : "<br>not shown"}</span></div>`;
+  };
+  $("body").innerHTML = `<div class="grid" style="max-width:70vw;margin:0 auto">${h.map(row).join("") || `<p class="empty">When something touches you - a grudge, a lead, a job, a letter - it is kept here.</p>`}</div>`;
+  $("body").querySelectorAll("[data-n]").forEach((e) => e.onclick = () => {
+    const n = h[+e.dataset.n];
+    if (n.person) openPerson(n.person);
+    else if (SECTIONS.includes(n.section)) go(n.section);
+  });
+  footer([["nav", "Navigate"], ["a", "Open"], ["view", "Section"], ["b", "Close"]]);
+}
+
 function settings() {
   const s = D.settings;
   frame("Settings", "What Grudgeborn shows you, and how you open it");
   const opt = (k, t) => `<div class="opt ${s[k] ? "on" : ""}" data-nav data-k="${k}"><span class="bx"></span>${t}</div>`;
+  const seg = (k, opts) => `<div class="seg">${opts.map(([v, t]) => `<span class="${s[k] === v ? "on" : ""}" data-nav data-seg="${k}" data-v="${v}">${t}</span>`).join("")}</div>`;
+  let grp = "";
+  const cats = (N.categories || []).map((c) => {
+    const head = c.group !== grp ? `<div class="grp">${esc(grp = c.group)}</div>` : "";
+    return head + `<div class="opt sm ${c.on ? "on" : ""}" data-nav data-cat="${esc(c.key)}" style="--acc:${esc(c.accent)}"><span class="bx"></span>${nicon(c.icon)}${esc(c.label)}</div>`;
+  }).join("");
   $("body").innerHTML = `<div class="cols"><div><h3>On screen</h3>${opt("nameCard", "Name card when you aim at someone who knows you")}
-      ${opt("notices", "One line top-left when something happens")}${opt("titleCard", "Title card when a nemesis turns up")}
-      ${opt("quiet", "Quiet: only the nemesis title card")}</div>
-    <div><h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
+      ${opt("titleCard", "Title card when a nemesis turns up")}${opt("quiet", "Quiet: only the nemesis title card and what you must answer")}
+      <h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
       &nbsp;<span style="color:var(--dim)">${capturing ? "Esc cancels" : "select to change"}</span></div>
       ${opt("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
-      <p style="color:var(--dim);margin-top:2vh">Hold time and spacing between lines: Grudgeborn.ini [UI].</p></div></div>`;
+      <p style="color:var(--dim);margin-top:2vh">Hold time and spacing between notices: Grudgeborn.ini [UI]; everything here also in [Notices].</p></div>
+    <div><h3>Notices</h3>
+      <div class="lbl" style="color:var(--dim)">Show</div>${seg("noticeShow", [["all", "Everything"], ["important", "Important only"], ["off", "Nothing"]])}
+      <div class="lbl" style="color:var(--dim)">Where</div>${seg("noticePos", [["topleft", "Top left"], ["top", "Top"], ["topright", "Top right"], ["bottomleft", "Bottom left"], ["bottomright", "Bottom right"]])}
+      <div class="lbl" style="color:var(--dim)">How long</div><div class="seg"><span data-nav data-secs="-1">&minus;</span><span class="on">${Number(s.noticeSeconds).toFixed(0)} s</span><span data-nav data-secs="1">+</span></div>
+      <div class="ncats">${cats}</div></div></div>`;
   $("body").querySelectorAll("[data-k]").forEach((e) => e.onclick = () => {
     const k = e.dataset.k; s[k] = !s[k]; e.classList.toggle("on", s[k]); call("gbSetting", JSON.stringify({ [k]: s[k] }));
+  });
+  $("body").querySelectorAll("[data-seg]").forEach((e) => e.onclick = () => {
+    s[e.dataset.seg] = e.dataset.v; call("gbSetting", JSON.stringify({ [e.dataset.seg]: e.dataset.v })); render();
+  });
+  $("body").querySelectorAll("[data-secs]").forEach((e) => e.onclick = () => {
+    s.noticeSeconds = Math.max(2, Math.min(20, Math.round(+s.noticeSeconds + +e.dataset.secs)));
+    call("gbSetting", JSON.stringify({ noticeSeconds: s.noticeSeconds })); render();
+  });
+  $("body").querySelectorAll("[data-cat]").forEach((e) => e.onclick = () => {
+    const c = N.categories.find((x) => x.key === e.dataset.cat); if (!c) return;
+    c.on = !c.on; e.classList.toggle("on", c.on); call("gbSetting", JSON.stringify({ notice: { key: c.key, on: c.on } }));
   });
   $("rebind").onclick = () => { capturing = !capturing; render(); focusEl($("rebind"), true); };
   footer([["nav", "Navigate"], ["a", "Change"], ["view", "Section"], ["b", "Close"]]);
@@ -887,6 +951,7 @@ window.gbPortrait = (s) => {
 };
 
 window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };
 render();
 </script>

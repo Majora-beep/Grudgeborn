@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@ namespace gb {
 
 class Simulation;
 struct ChronicleEntry;
+struct NoticeCategory;
 
 // How loud a line is. Minor: the log only. Normal: queued, one every few seconds. Major: jumps the queue.
 // Prompt: the player must act on it now (a beaten man at his feet, a letter just sent): shown at once, never dropped.
@@ -220,14 +222,20 @@ struct PlayerPage {
 };
 
 // The menu's settings (Grudgeborn.ini [UI], overridden by what the player changes in the menu).
+enum class NoticeShow : std::uint8_t { All, Important, Off };
 struct Settings {
-    bool nameCard = true, notices = true, titleCard = true;
+    bool nameCard = true, titleCard = true;
     bool quiet = false;               // only the nemesis title card (and prompts the player must act on)
+    NoticeShow noticeShow = NoticeShow::All;  // [Notices] sShow: all | important | off (prompts always show)
+    std::string noticePos = "topleft";        // [Notices] sPosition: topleft | topright | top | bottomleft | bottomright
+    float noticeSeconds = 5.0f;               // [Notices] fSeconds: how long a line stays (a banner half as long again)
+    std::set<std::string> noticeOff;          // categories switched off ([Notices] <key>=0, or the menu)
     float noticeGap = 4.0f;           // seconds between two lines
     std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
     bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
     float holdSeconds = 0.5f;
-    bool shows(Notice n) const { return n == Notice::Prompt || (notices && !quiet && n != Notice::Minor); }
+    bool shows(Notice n) const { return n == Notice::Prompt || (noticeShow != NoticeShow::Off && !quiet && n != Notice::Minor); }
+    bool shows(const NoticeCategory& c, Notice n) const;  // notices.cpp: the category on, and loud enough for sShow
     bool showsNameCard() const { return nameCard && !quiet; }
     bool showsTitleCard() const { return titleCard; }  // quiet keeps it
 };
