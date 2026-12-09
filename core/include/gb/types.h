@@ -383,7 +383,8 @@ enum class EventKind : std::uint8_t {
     PlayerDefeated,  // the player was beaten and lived (gb/defeat.h)
     Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
     Alliance,        // a titled victor won his outfit a friend
-    Hired, JobDone, JobFailed, Betrayal  // jobs (world_jobs.cpp)
+    Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
+    Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

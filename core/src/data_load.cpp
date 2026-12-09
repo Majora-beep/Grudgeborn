@@ -373,6 +373,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     }
     d.defeat = loadDefeatData(folder / "defeat.json");
     d.renown = loadRenownData(folder / "renown.json");
+    d.gear = loadGearData(folder / "gear.json");
     d.jobs = loadJobsData(folder);
     return d;
 }

@@ -84,14 +84,14 @@
     "groups": {
       "outlaw": [ "forsworn", "silverhand", "reavers", "blackblood" ],
       "shady": [ "thievesguild", "blackbriar", "darkbrotherhood", "moragtong" ],
-      "cult": [ "vampires", "volkihar", "namira", "hircine", "afflicted", "miraakcult", "mythicdawn", "boethiahcult", "necromancers" ],
+      "cult": [ "vampires", "volkihar", "namira", "hircine", "afflicted", "miraakcult", "mythicdawn", "boethiahcult", "necromancers", "warlocks", "frostmoon" ],
       "imperial": [ "legion", "penitus", "thalmor", "hold_haafingar", "hold_hjaalmarch", "hold_reach", "hold_falkreath", "battleborn" ],
       "stormcloak": [ "stormcloaks", "hold_eastmarch", "hold_pale", "hold_winterhold", "hold_rift", "graymane", "shattershield", "cruelsea" ],
       "lawful": [ "companions", "college", "vigilants", "dawnguard", "bards", "caravans", "hold_whiterun", "largashbur", "dushnikhyal",
                   "morkhazgur", "narzulbur", "skaal", "thirsk", "redoran", "blades", "alikr" ],
       "never": [ "dragons", "falmer", "rieklings" ]
     },
-    "princes": { "vampires": "Molag Bal", "volkihar": "Molag Bal", "namira": "Namira", "hircine": "Hircine", "afflicted": "Peryite",
+    "princes": { "vampires": "Molag Bal", "volkihar": "Molag Bal", "namira": "Namira", "hircine": "Hircine", "frostmoon": "Hircine", "afflicted": "Peryite",
                  "miraakcult": "Hermaeus Mora", "mythicdawn": "Mehrunes Dagon", "boethiahcult": "Boethiah" },
     // the House of Troubles
     "friendlyPrinces": [ [ "Molag Bal", "Mehrunes Dagon" ], [ "Molag Bal", "Malacath" ], [ "Mehrunes Dagon", "Malacath" ] ],
