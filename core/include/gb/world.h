@@ -4,6 +4,7 @@
 #include "gb/reputation.h"
 #include "gb/letters.h"
 #include "gb/news.h"
+#include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -13,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <nlohmann/json_fwd.hpp>
 #include <unordered_map>
 
 namespace gb {
@@ -35,7 +37,9 @@ struct PlayerContext {
 enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath,
                                           Meeting,          // an honest meeting agreed by letter
                                           DesperateStrike,  // an outfit in its last stand throws its last men at the player
-                                          HitSquad };       // sent from abroad after a wipe-out (Thalmor Justiciars)
+                                          HitSquad,       // sent from abroad after a wipe-out (Thalmor Justiciars)
+                                          HiredBlades, JobMark,    // jobs: a contract on the player; the mark of a player job
+                                          JobAmbush };             // ...and those who come to free the man he escorts
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
@@ -417,6 +421,43 @@ public:
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
     std::uint64_t seed() const { return seed_; }
+    // ---- jobs (world_jobs.cpp) ----
+    // Factions hire each other (and ordinary people commission them) for work from data/jobs.json, carried out
+    // off-screen; outfits offer work to the player. Quest gates come in through questStage().
+    const OutfitJobs& jobsOf(OutfitId id) const;            // the outfit's own entry, else its kind's
+    bool lawfulOutfit(OutfitId id) const;
+    bool outlawOutfit(OutfitId id) const;
+    bool neverDeal(OutfitId a, OutfitId b) const;           // neverWith either way, noDeals, isolated
+    // Lore rules for employer hiring worker for a job type. secret: allowed only quietly (lawful hiring outlaws).
+    bool canHire(OutfitId employer, OutfitId worker, const std::string& type, bool* secret = nullptr) const;
+    bool questReached(const QuestGate& g) const;
+    std::optional<float> loreRelation(OutfitId a, OutfitId b) const;  // outfits.json's starting value, if it names the pair
+    float jobFeeling(OutfitId a, OutfitId b) const;         // today's relation, never warmer than the lore
+    bool playerGateOpen(OutfitId id) const;                 // playerGate reached and playerBlock not
+    const std::vector<Contract>& contracts() const { return contracts_; }
+    const std::vector<PlayerJob>& playerJobs() const { return playerJobs_; }
+    JobHooks& jobHooks() { return jobHooks_; }
+    // Start a job now (the daily tick does this by itself; tests and other systems may too). Target picked from the world.
+    std::optional<JobId> hire(OutfitId employer, OutfitId worker, const std::string& type);
+    std::optional<JobId> commission(PersonId client, OutfitId worker, const std::string& type, PersonId target = kNoPerson);
+    std::optional<JobId> offerPlayerJob(OutfitId employer, const std::string& type);
+    std::optional<JobId> offerPersonalJob(PersonId who, const std::string& name);  // data/jobs.json "personal"
+    std::optional<JobId> personalOffer(PersonId who);       // whatever this person might ask, if anything
+    void resolveDue();                                      // resolve contracts whose time is up (daily)
+    std::optional<JobView> nextJobOffer(const PlayerContext& ctx);  // an offer to put in front of the player now (once)
+    bool answerJob(JobId id, bool accept);
+    std::vector<JobView> jobViews() const;                  // the player's offered and active jobs
+    std::vector<JobWatch> jobWatches() const;               // what the game must watch for them
+    void jobMet(PersonId who);                              // the player spoke with someone
+    void locationCleared(const std::string& location);      // the game says a Location was cleared
+    std::vector<JobPayout> takeJobPayouts();
+    // Agents: who carries out a job, and what came of the player killing one.
+    std::optional<JobId> agentJob(PersonId who) const;      // the running job he is an agent of, if any
+    bool markAgent(JobId job, PersonId who);                // other systems may put a man on a job
+    void noteKillContext(PersonId victim, const OffenseContext& ctx);  // before recordDeath: masked? witnessed?
+    const std::vector<AgentKill>& agentKills() const { return agentKills_; }
+    JobView viewOf(const PlayerJob& j) const;
+    bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
@@ -489,6 +530,32 @@ private:
     std::string personHold(const Person& p) const;
     void lettersToJson(nlohmann::json& root) const;
     void lettersFromJson(const nlohmann::json& root);
+    // world_jobs.cpp
+    void jobsDaily();
+    void hireDaily();
+    void peopleCommissions();
+    void contractsOnPlayer();
+    void playerJobsDaily();
+    void resolveContract(Contract& c);
+    bool pickTarget(Contract& c, const JobType& t, bool forPlayer);
+    float outfitStrength(OutfitId id) const;
+    bool storyLocked(OutfitId a, OutfitId b) const;
+    void noteQuestStage(const std::string& quest, int stage);
+    void jobsOnDeath(PersonId victim, bool byPlayer);
+    void pickAgents(Contract& c, const JobType& t);
+    void agentKillsDaily();
+    void agentFoundOut(AgentKill& k, const std::string& how);
+    void agentUnsolved(AgentKill& k);
+    void completePlayerJob(PlayerJob& j);
+    void playerObjectiveDone(PlayerJob& j);             // the objective is met: done, or bring back what was found
+    bool askable(const Person& p) const;                // would ask the player a favour
+    std::string jobBoss(const PlayerJob& j) const;      // who the job is for
+    std::string jobText(const PlayerJob& j) const;
+    std::string jobDestName(const PlayerJob& j) const;
+    std::optional<EncounterRequest> jobEncounter(const PlayerContext& ctx, float dtHours);
+    std::string jobTargetName(const Contract& c) const;
+    void jobsToJson(nlohmann::json& root) const;
+    void jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -619,6 +686,19 @@ private:
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
     Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
+    // jobs (world_jobs.cpp)
+    JobId nextJobId_ = 1;
+    std::vector<Contract> contracts_;
+    std::vector<PlayerJob> playerJobs_;
+    std::vector<JobPayout> payouts_;
+    std::map<std::string, std::vector<int>> questSeen_;   // quest -> stages the game reported
+    std::map<OutfitId, std::int64_t> offerCooldown_;      // employer -> no new player offer before this hour
+    float contractTension_ = 0;
+    JobHooks jobHooks_;
+    std::vector<AgentKill> agentKills_;
+    std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
+    std::string jobPlayerHold_;                           // where the player was at the last encounter poll
+    std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
 };
 
 }  // namespace gb

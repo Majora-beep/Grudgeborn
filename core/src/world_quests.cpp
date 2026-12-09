@@ -19,6 +19,7 @@ Person* World::questLeader(Outfit& o) {
 }
 
 void World::questStage(const std::string& quest, int stage, std::string_view onlyOutfit) {
+    noteQuestStage(quest, stage);  // job gates (world_jobs.cpp)
     const std::string tag = std::format("{}:{}", quest, stage);
     for (auto& o : outfits_) {
         if (!onlyOutfit.empty() && o.key != onlyOutfit) continue;

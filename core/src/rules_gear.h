@@ -9,8 +9,8 @@ namespace gb::rules {
 inline constexpr int kRefitDays = 3;                 // days between purchases of arms
 inline constexpr float kRefitStep = 0.08f;           // tiers bought per refit (~1 tier per 37 days at best)
 inline constexpr int kRefitCostPerHead = 3;          // septims per head (men + named) per tier step... x (tier + 1)
-inline constexpr int kRefitReserve = 400;            // coin an outfit keeps back before spending on arms
-inline constexpr int kRefitReservePerHead = 8;
+inline constexpr int kRefitReserve = 1000;           // coin an outfit keeps back before spending on arms (jobs and wars need it)
+inline constexpr int kRefitReservePerHead = 15;
 inline constexpr float kWearPerDay = 0.004f;         // kit wears out and is lost (~1 tier in 8 months unpaid)
 inline constexpr int kPoorMoney = 80;                // below this: poverty, they sell what they can
 inline constexpr float kPovertyPerDay = 0.012f;

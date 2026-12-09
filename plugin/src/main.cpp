@@ -131,6 +131,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             camps::Install();
             defeat::Install();
             gear::Install();
+            jobs::Install();
             ticker::Start();
         }
         break;

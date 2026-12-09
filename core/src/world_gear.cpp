@@ -338,13 +338,15 @@ void World::gearGenesis() {
     for (PersonId id : ids) {
         Person& p = people_.at(id);
         if (!gearRule(p)) continue;
-        if (gearRng_.chance(0.1f)) p.gear.edge = 1;  // a veteran with better kit than most
+        if (gearRng_.chance(0.1f)) p.gear.edge = std::max(p.gear.edge, 1);  // a veteran with better kit than most
         p.gear.shown = gearTier(p);
     }
 }
 
 void World::gearDaily() {
-    if (!data_.gear.loaded || !settings_.gearEnabled) return;
+    // The years before the player don't buy or wear kit (gearGenesis arms everyone when he arrives), so the world's
+    // purses come out of history as they always did.
+    if (!data_.gear.loaded || !settings_.gearEnabled || historyMode_) return;
     for (auto& o : outfits_) {
         if (!o.present()) continue;
         const GearRule* r = ruleForOutfit(data_.gear, &o);
@@ -360,7 +362,7 @@ void World::gearDaily() {
             const int fromFund = std::min(g.fund, cost);
             const int fromChest = cost - fromFund;
             if (o.money - fromChest >= rules::kRefitReserve + heads * rules::kRefitReservePerHead) {
-                o.money -= fromChest;
+                o.money = std::max(0, o.money - cost);  // the earmarked fund is coin in the chest too
                 g.fund -= fromFund;
                 g.spent += cost;
                 g.armoury += rules::kRefitStep * settings_.gearPace;

@@ -103,6 +103,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
             ev.follower = people::DescribeFollower(killer);
             ev.alsoPlayer = PlayerHitRecently(dying->GetFormID());
         }
+        ev.ctx.faceSeen = FaceSeen(dying);
         ev.ctx.hold = ev.actor.hold;
         Push(std::move(ev));
         return RE::BSEventNotifyControl::kContinue;

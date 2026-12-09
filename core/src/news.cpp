@@ -143,7 +143,7 @@ float notability(EventKind k) {
     case EventKind::Forgiven: return 0.4f;
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
-    case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); the rest stays local (rumourScore)
+    case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); none from nowhere (rumourScore)
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -485,7 +485,7 @@ float rumourScore(const World& w, const ChronicleEntry& e, const std::string& ho
     if (ageDays > 30 || e.hour > now) return 0;
     const float recency = std::exp(-ageDays / 6.0f);
     const int dist = holdDistance(placeOf(w, e), hold);
-    if (e.kind == EventKind::Gear && !e.player && dist > 1) return 0;  // who wears what is talked of where he's seen; the player's things travel
+    if (e.kind == EventKind::Gear && !e.player && dist >= 9) return 0;  // who wears what is talked of where he's seen, not anywhere
     const float near = closeness(dist);
     return notable * (1.0f + tierBonus(w, e)) * recency * near * (e.player ? 1.3f : 1.0f);
 }
