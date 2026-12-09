@@ -42,7 +42,9 @@
 - Story wars (fought only in the game's quests): civilwar (Legion, Stormcloaks, the holds), dawnguard, companions
   (Companions and Silver Hand), darkbrotherhood (Brotherhood and Penitus Oculatus), mainquest (Blades and dragons).
 - Orc strongholds (Largashbur, Dushnikh Yal, Mor Khazgur, Narzulbur) under their chiefs; the great families
-  (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers (with the warlocks); the cannibals
+  (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers; the warlocks under the Caller
+  (Fellglow Keep is theirs; conjurers and elemental mages in `WarlockFaction`, while anyone also in `NecromancerFaction`
+  stays a necromancer); the cannibals
   of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (see below); the Rieklings and the Thirsk tribe.
 - Quest outcomes (`questRules` in outfits.json; the plugin watches the quest's current stage every 2 s, and the world
   applies each outcome once). The Alik'r and "In My Time of Need" (MS08): kill Kematu (stage 200) and the band breaks,
@@ -151,7 +153,7 @@ and commanded actors as the player's side). Every other outfit is endless: hit a
 |---|---|
 | the Forsworn | A movement with a finite number of redoubts and one king; the Reach can be pacified. MS02 250 (Thonar's pardon for killing Madanach) counts as killing him. |
 | the Silver Hand | A band of hunters with a few forts; the Companions questline already guts them. |
-| the vampire covens, the necromancers | Scattered covens and cells, not a people: hunt every one down and they're gone. |
+| the vampire covens, the necromancers, the warlocks | Scattered covens and cells, not a people: hunt every one down and they're gone. |
 | the cannibals of Namira, the Hunters of Hircine, the Afflicted, Miraak's cult, the Mythic Dawn, the cult of Boethiah | Small Daedric cults. Their Prince notices (Namira, Hircine, Peryite, Hermaeus Mora, Mehrunes Dagon, Boethiah). Miraak's death (DLC2MQ06 550, or 1000 if the poll misses it) sends his cult into its last stand. |
 | the Reavers, the Blackblood Marauders | Solstheim gangs, picked out of the bandit faction by name; a gang can be ended. |
 | the Thalmor | Their *presence in Skyrim*: the embassy, the justiciars, the patrols. The Dominion itself lives on, so it answers with Justiciar hit squads. They may flee to Alinor instead of dying. |
@@ -793,7 +795,7 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   carry him into a closed one (he could be shut in, or break the quest). Irkngthand (TG08B Blindsighted, 200) is no
   camp, but player-defeat's hive list has it and must gate it the same way.
 - **Outlaws** (`camps.json "outlaws"`): the Forsworn, the Silver Hand, the vampire covens, the necromancers, the
-  Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
+  warlocks, the Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
   plugin makes for them joins their factions and drops any crime faction. Lawful outfits (armies, orders) raid outlaw
   camps on their own ground, about once in three weeks across Skyrim.
 - **Clearing.** The plugin watches each camp Location's cleared flag. Cleared with the player there: the outfit loses
@@ -832,6 +834,268 @@ Unverified in game (built, `sim_test` passes): the cleared-flag polling and rese
 fire hits on containers (TESHitEvent for non-actors), caravan placement on the player's trail (ground height comes
 from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
+
+## Defeat: when the player would die (branch player-defeat, 2026-12-08)
+
+Our own design. When the player goes down, who did it, where, and who stands near decide one of: **robbed and left**,
+**taken prisoner** to the captors' camp, **jailed** by the hold, **carried to safety**, **waking where he fell** hours
+later and hurt, or the **real death**.
+
+- **Catching the death** (`plugin/src/defeat.cpp`). The player is made essential (the actor base flag Papyrus'
+  `SetEssential` sets, as Respawn - Soulslike Edition does), so at 0 health he bleeds out instead of dying.
+  `TESEnterBleedoutEvent` starts it; the killer is whoever hit him in the last 6 s. With no one: swimming = drowning
+  (`hazard`), a drop of 1500+ units in the last 4 s (heights sampled each tick, cleared on a cell change) = a long
+  `fall`, else `unknown` (a trap, the cold; lava is not told apart yet). `ActorTypeDaedra` is checked before
+  `ActorTypeNPC`, so dremora count as daedra.
+  Then: controls off, `Game.FadeOutGame` to black, health back to the plan's share (which ends the bleedout), the
+  outcome staged, time passed (Calendar GameHour and GameDaysPassed), fade in, the note in a message box. No hooks, no
+  offsets: Papyrus functions through the VM (`KillEssential`, `FadeOutGame`, `Faction.ModCrimeGold` /
+  `SendPlayerToJail`, `RemoveFromFaction`).
+- **The real death** still happens when: DefeatMode is 0; a scripted scene runs on the player (`GetCurrentScene`);
+  he falls in Sovngarde (`noDefeatLocations`); he was already beaten `maxDefeats` times inside `windowHours` (3 in
+  72 h); `RealDeathChance` rolls; or the table's death chance rolls (below). A brawl (DGIntimidateQuest) is left alone.
+- **Death as an outcome of the table** (`"death"` on each rule, killer and stranger; `death` block for the rest).
+  Dragons and daedra 0.95, drowning or lava 1, a long fall 0.8 (whoever lives always wakes injured), the Dark
+  Brotherhood and the Morag Tong on a contract 0.95, a Murderous nemesis who doesn't gloat 0.85; vampires 0.6
+  (otherwise cattle), necromancers 0.5, undead 0.35, creatures 0.3, beasts 0.25; Falmer 0.15 (otherwise a hive),
+  strangers 0.1, bandits 0.05 (robbing is the norm), guards 0.02 (jail is), a gloating nemesis 0.05. The situation
+  moves it in log-odds (so 1 stays 1): the victor Murderous +1.2, Vengeful +0.5, Greedy -0.8; followers or a debtor
+  near -1.2; in town -1.5, near a town -0.8; in a dungeon +0.5; in the wilds with nobody near +0.6; +0.4 per defeat
+  inside the repeat window. When death is chosen the victor's promotion, title and chronicle line are recorded first,
+  then the game's own death. `situational: false` turns it off (DefeatMode and the compatibility handling unchanged).
+- **Other death mods.** In every LoreRim profile: Respawn - Soulslike Edition (+ its LoreRim patch "Save our Souls -
+  Death Alternative", + Essential Stay Down and Requiem Knockdown, which are not death alternatives). In the OoT bridge
+  profiles also Trick Death. `tools/death_mods.py` lists them per profile; the plugin logs what is loaded.
+  `Grudgeborn.ini [Defeat] DefeatMode`: -1 auto (2 with another death mod, else 1); 0 off; 1 every death (Respawn's
+  PlayerRef alias is emptied while it lasts, filled again on 0 / 2); 2 only deaths to Grudgeborn's outfits and nemeses.
+  In mode 2 both mods see the bleedout: Respawn waits `fRespawndelays` (LoreRim: 10 s) and acts only if the player is
+  still down; Grudgeborn has him up within 2 s for its own deaths, and does nothing for the rest. With Trick Death
+  loaded Grudgeborn stays out (DefeatMode forced to 0). LoreRim's load order is never touched.
+- **Choosing the outcome** (`core/src/world_defeat.cpp`, table in `data/defeat.json`, numbers in
+  `core/src/rules_defeat.h`):
+  - By the victor's outfit: its own rule (Forsworn captive, Thalmor interrogation at Northwatch Keep or the Embassy,
+    necromancers / Namira / Boethiah / Miraak / the Afflicted sacrifice, vampires and Volkihar cattle, Falmer slaves,
+    Orc strongholds throw you out, the Dark Brotherhood leave a warning...) else its kind (army jail, gang / clan /
+    covert robbed, order / guild / family safety, brood wake, cult and horde captured). People in no outfit: bandits
+    rob, guards jail, others leave you. Beasts, the undead, dragons, daedra and falls who don't kill: wake.
+  - **Falmer hives.** Captured by the Falmer, he wakes stripped in the nearest hive of his hold (12 Locations:
+    `LocTypeFalmerHive` in Skyrim.esm plus Alftand; `campHolds` from each Location's parent), gear in the hive's
+    chest, chaurus and Falmer about. The sim's Falmer raids drag people below (`hives`, a person of that hold or a new
+    face, 4 per hive at most); they are out of the world's affairs (`Person::captive`) and die after `captiveDays` (20).
+    Captured into the same hive, he finds them there (`DefeatPlan::fellows`; those met in the game are placed beside
+    him); breaking out or being rescued frees them with him, and clearing a hive (`BGSLocation::IsCleared`) frees them
+    too. Each freed captive fires the `rescued` hook (favours ledger) and forgets his grudges.
+  - **Quest-sealed places** (camps: `camps.json "gate"`, the one table camps-hideouts uses too; `defeat.json
+    "campGates"` only for his places that are no camp, Irkngthand): no captor takes him where a quest must open the way first, or he could wake
+    with no way out: Blackreach before Elder Knowledge (MQ205:100), Irkngthand before Blindsighted (TG08B:200), the
+    Thalmor Embassy before Diplomatic Immunity (MQ201:250), Castle Volkihar before Bloodline (DLC1VQ02:180), the
+    Temple of Miraak before its quest (DLC2MQ02:200). The renown poll reports which are open (a missing master keeps
+    one closed; none reported = all closed). A closed place is skipped for the next open camp; with none, robbed or
+    waking where he fell. camps-hideouts carries the same gates on its camps (`camps::QuestDone`); after the merge one
+    table can feed both.
+  - A nemesis whose outfit holds a camp takes him alive to gloat (`nemesisCapture`).
+  - Place and relations: waking near a town, with a follower near (`followerChance`) or a debtor near (hook) becomes
+    being carried to the hold's temple, else an inn (`safePlaces`, real Locations). In a dungeon he may wake at its
+    entrance. No camp with a Location: robbed instead. No hold jail: safety instead.
+  - Robbed: part of the gold, the best valuables, maybe one weapon or armour piece, never quest items. They go to the
+    robber's actor and his Person record (`Person::held`); if he is placed again they go onto the new actor; when the
+    player kills him they are on his corpse (`reclaimHeld`, `GameApi::giveItems`).
+  - Captured: the camp comes from the camps hook (camps-hideouts), then the camp's own `location`, then the fallback
+    table `campLocations`. He wakes at the Location's CaptiveMarker (or LocationCenterMarker), stripped; the gear is in
+    its BossContainer. Meanwhile he is in the captors' factions (as a disguise does), so they don't cut him down. Taking
+    the gear back with the ransom in hand pays it (`Ransomed`); without it, striking anyone, or walking out is an
+    escape (heat and grudge for the captors). A follower or debtor who saw it comes for him in 10-30 h (`Rescued`);
+    after 5 days he is thrown out (`Released`).
+  - Jailed: the hold's crime faction (the hold guard outfit's `CrimeFaction*`), a small bounty, the game's own jail.
+  - Wake: 4-10 hours, 15% health, maybe an injury, a beast's disease (`diseases`), a scavenger's small theft.
+- **The world remembers.** The victor climbs a seat (soldier to lieutenant, lieutenant to captain on a second win,
+  never leader, lore leaders untouched), a life-story line and a memory (before the Greybeards: only "Bested a
+  wandering sellsword"); his outfit gains renown (`beatPlayer`), a recruit and the gold. A nemesis gloats: sated (grudge down,
+  may forgive) or, Proud / Hothead / sadist, hating more. The defeat goes in the chronicle as `PlayerDefeated` with
+  the hold, for the broadsheet and rumours.
+- **Hooks** (`World::defeatHooks()`, unset = nothing): `campLocation` (camps-hideouts), `debtorAmong` and `debtRepaid`
+  (favours ledger: a debtor who carries him counts as repaid), `followerBond` (followers), `townStanding` (town
+  reputation and fear when he is carried into town or jailed).
+- **Saves.** One `"defeat"` block (records, a captive in progress, robbers' loot, renown, the title, fame,
+  alliances, hive captives); old saves load without it, or without any part of it.
+  A save made mid-captivity picks the watch up again on load.
+- Not verified in game yet: the fade and its timing, GameHour roll-over past midnight, `SendPlayerToJail` after our
+  fade, joining the captors' factions keeping a hostile camp calm, Respawn stepping aside in mode 2. Injuries are
+  only told, not applied (downed-nemesis owns injuries).
+
+## The Dragonborn-Breaker: the title, its fame, and the world's answer (branch player-defeat)
+
+Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
+
+- **The gate.** No title until the player is named Dragonborn (Dragon Rising, `MQ104`, completes at stage 160) and
+  trained by the Greybeards (The Way of the Voice, `MQ105`, which starts after MQ104 and completes at 160). Checked
+  in the masters by the "Complete Quest" flag on the stage's log entry. The plugin's renown poll (every 5 s, and right
+  after each load, so a save from before this version gets the gate at once) reports it; the world keeps the flags in
+  the save. Before the gate a victor gets a boast and 2 fame, nothing else.
+- **The player's renown.** `Game.QueryStat` (the misc stats; names checked in SkyrimSE.exe's own strings: "Quests
+  Completed", "Main Quests Completed", "Side Quests Completed", "Daedric Quests Completed", "Questlines Completed",
+  "Dawnguard Quests Completed", "Dragonborn Quests Completed", the guild and civil-war counters) and a table of
+  specific deeds, each with a weight: the biggest (Alduin MQ305:200, Miraak DLC2MQ06:550, Harkon DLC1VQ08:200 for
+  either side, the civil war won = Ulfric's or Tullius's reference dead), large (Harbinger C06, Arch-Mage MG08 =
+  the Eye of Magnus, the Listener DB11, the Brotherhood destroyed DBDestroy, Guild Master TGLeadership:200, Nightingale
+  TG08A, Paarthurnax killed MQPaarthurnax:50), the Daedric quests by Prince (DA01-DA16), King Olaf's Verse MS05:300,
+  Unseen Visions in the Ancestor Glade DLC1VQ06:200, and the story beats (MQ104, MQ105, Alduin's Wall MQ203:280, the
+  Throat of the World MQ204:200, the Elder Scroll read at the Time-Wound MQ206:100). Quest completion counts, failure
+  doesn't. A win over the player is worth `base x (1 + stat weights x counts (capped) + deed weights)`, capped.
+  Left out (could not be verified): the thanes (the Favor25x quests flag no completion stage), the civil-war quests
+  themselves (CW, CWFinale, CWSiegeObj: no completion that names the war's end), sparing Paarthurnax (no event).
+- **The title.** After the gate whoever beats the player (not a named game NPC) holds it; a new victor takes it from
+  the last. Fame grows with each win and each hunter he beats, spreads hold by hold (kin and friends' holds first),
+  fades 4% a day once his last deed is a week old; forgotten, the title ends. His name follows his fame: "Dragonborn-
+  Breaker", then with Alduin slain "Bane of the Dragonslayer" (150) and "the one who felled the World-Eater's Bane"
+  (300). His old epithet comes back when he loses it.
+- **The world's answer**, a roll a day each, scaled by his fame (glory hunters and worshippers also by the player's
+  renown): **fear** (a coward or rival above him in his outfit steps aside, he rises); **rage** (people loyal to the
+  player and those who hated him already hunt him: an off-screen duel, death or a scar); **worship** (the devout and
+  drifters follow him: named admirers, men for his outfit, at five a band of his own within it); **glory hunters**
+  (the player's own nemeses, hotheads and the proud: a winner takes the title and the fame, so the title can change
+  hands again and again, each holder a bigger target); **jealous outfits** send a champion; past 120 fame **his own
+  leader sees a rival** (a Rival bond both ways, `powerStruggle` hook). Every one goes in the chronicle (`Title`,
+  `Duel`, `Promotion`, `Feud`), so the broadsheet and rumours have it.
+- **Alliances that fit his background.** Groups in the data: outlaws (Forsworn, Silver Hand, Reavers, Blackblood)
+  court only outlaws and the shady (Thieves Guild, Black-Briars, the Brotherhood, the Morag Tong) and the cult of
+  their own faith; soldiers court only their own side (the Imperial or the Stormcloak holds, families and armies) and
+  the neutral lawful (Companions, College, Vigilants, Orcs...); the neutral lawful court any lawful side; cults court
+  cults of the same or a friendly Prince (the House of Troubles); the Thalmor only Altmer with Thalmor sympathies,
+  never a Talos worshipper; dragons, Falmer and rieklings no one. A chance a day with fame and his outfit's strength,
+  only with outfits that share ground or whose ground has heard of him (further for a more famous player): +25
+  relation, a truce if they were at odds, men; the ally's enemies cool toward his outfit; an army or an outfit twice
+  as strong makes his leader see a rival. When he dies or loses the title the alliances he won fade (the relation
+  given back), unless he leads the outfit (`outfitTied`).
+- **When the player kills him.** Half his fame comes back to the player (`playerRenown` hook for a renown system),
+  and his admirers swear revenge (grudge, a Revenge goal, maybe nemeses).
+- **Not done:** a band of his own is told, not split off into an outfit of its own (outfits come from the data and
+  saves remap them by key; a runtime outfit needs that first), so alliances are always outfit to outfit.
+
+## Jobs (branch faction-jobs, 2026-12-08)
+
+Factions hire each other, ordinary people commission them, and they offer work to the player: only work that faction
+would really do in the lore. The table is `data/jobs.json` (our own design); rules in `core/src/world_jobs.cpp`, tuning
+in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
+
+- **The table.** 37 job types (burglary, the Guild's fishing, sweep and numbers jobs, shakedowns, fencing, contracts,
+  writs, beast and giant hunts, clearings, escorts, caravan raids, artifacts, lost songs, research, raids on forts,
+  reconnaissance, orders, prisoner escorts, bounties, dragon bounties, purges of Daedra worshippers, necromancer, vampire
+  and werewolf hunts, Justiciar warrants, Thalmor "quiet work", Brotherhood hunts, Maven's persuasion and sabotage,
+  smuggling, tribute runs, Forsworn raids, sacrifice gathering). Each outfit (or its kind, by default) lists what it
+  **offers** (hires others for) and **takes** (carries out), each with its lore reason; **fromPeople** says which
+  outfits ordinary folk can reach and how (the Black Sacrament, a writ in Raven Rock, an informant at the Embassy, a
+  farmer's coin at Jorrvaskr). An outfit's own entry replaces its kind's defaults.
+- **Who never deals with whom.** `isolated` outfits deal with nobody: the dragons, the Falmer, the Rieklings, the
+  Thirsk and the Skaal, the Daedric cults, the Blades in hiding, the vampire covens. `neverWith` and `noDeals` hold
+  lore enmities whatever the numbers say: the Dawnguard and the vampires, the Vigilants and every cult, the Silver Hand
+  and the Companions, the Penitus and the Brotherhood, the Thalmor and the Stormcloaks and Blades, the Forsworn and every
+  Nord army and family, the Companions and gangs, the Guild and the Vigilants... A person in an outfit that never deals
+  with another can't commission it either (a Vigilant never performs the Black Sacrament). Most outfits take no work
+  from ordinary folk at all; the Legion and the holds never do.
+- **Lawful outfits** (armies, orders, the Companions, the Colleges, the families) never hire outlaws or crimes openly.
+  Two do it quietly, by data: the Thalmor and Maven Black-Briar. Quiet jobs can come out ("It came out that the Thalmor
+  had paid..."), and then the target bears the employer a grudge.
+- **Lore sides.** Relations drift toward neutral over the years, so the job trade also reads the lore: outfits.json
+  relations at -40 or below never deal; an army marches only for outfits its lore relation calls allies (the Legion for
+  Haafingar, never for Balgruuf's neutral Whiterun); target filters use today's relation but never warmer than the lore
+  (`World::jobFeeling`), plus a short list of trade rivalries (`rivals`: the Black-Briars and the Windhelm shipping clans,
+  Battle-Born and Gray-Mane...). Dragons and the Falmer are only ever named targets (a dragon bounty), never a "rival".
+  Camp jobs stay on the employer's own ground; burglaries, sabotage and caravan jobs on ground the employer or the
+  worker works. A story war's officers fall only in the story, and its forts are only ever raided, never cleared.
+- **Between factions (daily).** An outfit with coin hires for what it needs most: its agenda (a purge, riches,
+  revenge), its enemies, low supplies. The worker must take that job, reach the employer, not be at war with it or
+  across a no-deal line. Half the fee is paid up front. After the job's days it resolves against the real target (a
+  person, a camp, an outfit's treasury or caravans, a ruin): odds from the worker's men, named roster and supplies
+  (assassins and soldiers get a skill bonus) against the target's strength. Kills go through `recordDeath` (never a
+  locked lore leader), arrests jail, thefts and tribute move coin, raids cost men and supplies, clearings empty a camp
+  for 7-14 days. The rest of the fee, relations (+6 employer and worker, the target colder toward the employer) and the
+  chronicle follow. Botched violent jobs cost the worker men; the target may learn who did it (and, for a quiet job,
+  who paid). A greedy or treacherous chief may sell the job to its target: the employer's grievance starts a feud.
+- **Ordinary people.** A bitter man (stress past 0.75, more often a coward, a cold or greedy one, or someone slow to
+  violence) performs the Black Sacrament on a rival, or buys a Morag Tong writ if he is Dunmer or on Solstheim. An
+  elf or a greedy man denounces a rival who keeps Talos to the Thalmor (a Justiciar's warrant: arrested). Now and then
+  an ordinary client hires honest work (a beast hunt, an escort, a Vigilant for a shrine). A Reachman with a Nord rival in
+  a Reach hold whispers to a hagraven, and the Forsworn raid the settlers.
+- **Contracts on the player.** A murderous nemesis, or an outfit at 60+ heat with coin that doesn't send its own men,
+  pays the Brotherhood, the Thalmor or a gang (never the outfit the player has joined: the Brotherhood won't take a
+  member's name). Hired blades come as encounters (`EncounterKind::HiredBlades`, hostile): a crew every few days,
+  three tries before the worker gives up; the client waits 30 days before paying again.
+- **For the player.** An outfit offers work when its quest gate is reached and it is friendly by standing (hook:
+  `JobHooks::standing`, the favour ledger) or neutral (heat below 10) and paying. About one offer every few days at most,
+  one pending and two active at a time, a 4-day cooldown per outfit. Only types in its `playerOffers` (the Companions
+  offer clearings and intimidation, never an assassination; the Brotherhood contracts only after DB02 200). Every job
+  names a real sim target: a person, a camp's Location, a ruin's Location. Offers come in person on the outfit's ground
+  (a message box: Take the job / Turn it down; the officer who brings it walks up when the game can place him, or a runner)
+  or by letter through the courier hook (`JobHooks::sendByLetter`). Objectives complete from events the plugin sees:
+  **kill** (the mark dies by the player's hand; the mark is put in the player's path on his own ground,
+  `EncounterKind::JobMark`, not hostile), **clear** (the Location's cleared flag comes on), **meet** (the player opens
+  dialogue with the mark: shakedowns, intimidation, orders). Rewards: gold, sometimes an item, standing (hook) or less
+  heat. Working against an outfit earns its hostility if it finds out (hook: `JobHooks::witnessed`, else 35%).
+  Refusing costs a little standing; ten days undone is a failure and costs more; a mark killed by someone else ends the
+  job without blame. Kill and meet marks must have a known actor base (`World::jobsNeedPlaceable`) until spawning uses
+  per-outfit bases (camps-hideouts' SpawnBaseFor), so most early offers are clearings and artifacts.
+- **Work beyond a name to kill.** Three more objectives:
+  - **Deliver:** the giver hands the player goods (`carry` in jobs.json) and the job is done when he hands them to the
+    recipient. The plugin removes them in dialogue, so he needs the goods on him.
+  - **Escort:** a man walks with the player (Skyrim.esm's PlayerFollowerPackage, with follower-style catch-up) to the
+    destination hold. A prisoner is collected where he is held and marched to the employer's seat (Northwatch Keep,
+    Castle Dour, the Palace of the Kings, a Jarl's cells), and his own side comes to free him on the road once or
+    twice (`EncounterKind::JobAmbush`). If he dies, the job fails. Delivered, he goes to the cells.
+  - **Plant:** the player slips the item into the mark's pockets by reverse pickpocketing (the plugin watches
+    TESContainerChangedEvent), and the mark is arrested. The framed man may learn who did it.
+
+  A type can also send something back (`bringBack`): clear the camp, find the necklace, bring it to the one who asked.
+  New lore jobs:
+  - the Thalmor: march Talos worshippers to Northwatch Keep, and plant an Amulet of Talos where proof is lacking (shut
+    to Stormcloaks);
+  - the Legion and the Stormcloaks: march each other's prisoners to Castle Dour or Windhelm, waylay the other side's
+    couriers, and carry healing draughts to their officers in the field;
+  - the Jarls: outlaws taken alive brought to the cells;
+  - Black-Briar: mead deliveries, bribes for the Riften guard, and evidence planted on Maven's rivals;
+  - the Thieves Guild: Delvin's sweep jobs as plantings, skooma runs and bribes.
+
+  Help (deliveries, supplies) goes only to outfits the employer does not dislike. Evidence is planted only on people
+  the guards would arrest.
+- **Favours from ordinary people** (`personal` in jobs.json, by need):
+  - a ring carried to kin in another hold;
+  - safe passage home for a traveller, who is the escorted man himself;
+  - a rival put in his place, or framed (greedy and cold tempers only);
+  - an heirloom taken back from the bandit camp in his hold.
+
+  Someone the world knows may ask when the player talks to him (the plugin sends a Met for any sim person spoken to),
+  or someone in the player's hold comes to him (a daily roll). Only people who are calm toward the player ask, and
+  never a lore leader. A done favour eases his grudge, and a failed one adds to it.
+- **Bug fixed:** `outfit:<key>` target filters never matched before this change. Jobs that name their target outfit
+  (vampire hunts, purges, necromancer hunts) now find targets. Isolated factions are never a generic person target: no
+  vampire is taken for keeping Talos.
+- **Agents.** Every hired or commissioned job puts some of the worker's men on it (one for quiet work, two or three
+  for violent work; never the chief or a lore leader): `Contract::agents`, `World::agentJob`, and `markAgent` for other
+  systems. If the player kills one, the job dies with him and an `AgentKill` is rolled once a day for up to 20 days: does
+  the employer learn who did it? The first roll (the day after) counts witnesses (`OffenseContext.witnessed`), fellow
+  agents who lived to report it, a body found near the job's target, and spies (`"spies": true` in jobs.json: the Thieves
+  Guild, the Brotherhood, the Thalmor). Later rolls are rumours, informants and a witness who talks at last, more likely
+  as the story spreads. Masked or unseen kills (`OffenseContext.faceSeen`, sent with the death event) cut the odds to a
+  quarter, but spies always keep a small chance. Found out: the employer loses standing scaled by the job's fee (hook or
+  heat), may hire someone else to finish it, the agent's comrades take a grudge, and the chronicle says "<employer>
+  learned who killed their man <name> (a survivor's report)". A commissioning client takes the grudge himself. Never
+  found out: the employer may put the death down to a rival it already dislikes (relation and grievance, the road to a
+  feud or war), which is how the player frames one outfit for another's loss. His own outfit takes the kill's heat at
+  once, as before. In sim_test, unseen kills come out about 15% of the time and witnessed ones about 90%; a third
+  of those are found out days later.
+- **Lore gates** (verified from the masters with tools/list_quest_stages.py): the Thieves Guild after TG02 stage 20
+  (welcomed by Mercer Frey); the Brotherhood on DB02 stage 200 (welcomed by Astrid), shut for good on DB02 220 (killed
+  Astrid); the Companions after C00 100; the College after MG01 40; the Bards College after MS05 300; the Legion on CW01A
+  200, the Stormcloaks on CW01B 200; the Dawnguard on DLC1VQ02 30 or 190 (refused Harkon). The plugin polls the quest's
+  current stage every 2 s ("exact" stages for branching quests) and sends it through the existing QuestStage event;
+  the world keeps every stage it has seen in the save.
+- **Seam.** `Simulation` gains non-pure virtuals (pollJobOffer, answerJob, jobs, jobWatches, collectJobPayouts,
+  jobGates) and GameEvent `LocationCleared`; other backends need no change. Chronicle kinds Hired, JobDone, JobFailed
+  and Betrayal are the hook for rumours and the broadsheet. Saves gain a "jobs" object; older saves load with none.
+- **Not yet seen in game** (built, tested in sim_test only): the offer message box, quest-stage polling, the
+  cleared-Location poll (jobs.json `places` map ruin and camp names to Location forms until camps-hideouts gives camps a
+  Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
+  (MS02's side with Madanach) is left out.
 
 ## Next
 

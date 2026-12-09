@@ -12,6 +12,9 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/reputation.h"
+#include "gb/defeat.h"
+#include "gb/renown.h"
+#include "gb/jobs.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/xray.h"
@@ -69,6 +72,7 @@ struct GameEvent {
         MainQuest,       // the main quest is at `quest` (stage, with = completed); no actor
         PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
         Shot,         // the X-ray of a hit by the player or a follower (shot); actor = the one hit
+        LocationCleared,  // a Location's cleared flag came on (location = editor ID); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -95,6 +99,7 @@ struct GameEvent {
     std::string campName;             // GoodDeed CampCleared: the location cleared
     xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
     std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
+    std::string location;             // LocationCleared: Location editor ID
 };
 
 // How a place sees the player (for logs now, the map/UI later).
@@ -266,6 +271,8 @@ public:
     virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
     // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
     virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
+    // Put things the player lost into this reference's inventory (a robber who was spawned again, a robber's corpse).
+    virtual void giveItems(std::uint32_t gameRef, const std::vector<HeldItem>& items) { (void)gameRef, (void)items; }
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -361,6 +368,25 @@ public:
     virtual std::vector<ui::LedgerRow> ledgerRows() const { return {}; }           // debts the player is party to
     virtual std::vector<ui::FollowerRow> followerRows() const { return {}; }
     virtual ui::PlayerPage playerPage() const { return {}; }
+    // the player's defeat (gb/defeat.h). The default backend answers with the real death.
+    virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
+    virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress
+    virtual void endCaptivity(CaptivityEnd how) { (void)how; }
+
+    // the player's renown (gb/renown.h): the plugin's quest poll and Game.QueryStat, whenever it changes and after a load
+    virtual void playerRenown(const PlayerRenown& r) { (void)r; }
+    // people dragged below to this Location (a Falmer hive) and still alive there
+    virtual std::vector<FellowCaptive> captivesAt(const std::string& location) const { (void)location; return {}; }
+    // the player cleared that place: they go free
+    virtual void freeCaptivesAt(const std::string& location) { (void)location; }
+
+    // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
+    virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
+    virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
+    virtual std::vector<JobView> jobs() const { return {}; }             // the player's offered and active jobs
+    virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
+    virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
+    virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 };
 
 struct WorldData;

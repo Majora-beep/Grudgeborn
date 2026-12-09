@@ -54,7 +54,9 @@ std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
-                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut" };
+                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
+                                           "PlayerDefeated", "Title", "Alliance",
+                                           "Hired", "JobDone", "JobFailed", "Betrayal" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -248,7 +250,8 @@ void World::populateOutfit(OutfitId oid) {
         }
     }
     const bool sharedLeader = outfits_[oid].leader != kNoPerson;
-    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, Tier::Leader, {});
+    const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
         leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
     } else if (!o.loreLeader.empty()) {
@@ -465,6 +468,8 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (byPlayer) powersNoteKill(p->outfit);
     if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
     if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
+    titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
+    jobsOnDeath(p->id, byPlayer);
 }
 
 // ---- encounters ----------------------------------------------------------------------------
@@ -473,6 +478,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
     if (auto m = meetingEncounter(ctx)) return m;  // a meeting agreed by letter (world_letters.cpp)
     if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
+    if (auto j = jobEncounter(ctx, dtHours)) return j;  // hired blades, a job's mark (world_jobs.cpp)
     float worst = 0;
     for (const auto& o : outfits_)
         if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);

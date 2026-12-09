@@ -359,11 +359,27 @@
         "rumours": ["The barrows are quiet. Nobody's found an open grave since spring."],
         "aftermath": [{"kind": "text", "text": "No more graves are found open from Falkreath to Winterhold."}]
       },
-      "factions": [ "NecromancerFaction", "WarlockFaction" ],
+      "factions": [ "NecromancerFaction" ],
       "holds": [ "Falkreath", "Hjaalmarch", "Pale", "Reach", "Winterhold", "Rift", "Whiterun", "Haafingar", "Eastmarch" ],
       "races": [ "Breton", "Imperial", "Nord", "Dunmer", "Altmer", "Redguard" ],
       "agenda": "expand",
       "men": 30, "money": 900, "supplies": 60, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "warlocks", "name": "the warlocks", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "title": "Warlock-Breaker",
+        "foeTitle": "the College's Hound",
+        "headline": "THE CALLER'S WARLOCKS SCATTERED; FELLGLOW KEEP IS DARK",
+        "rumours": ["Nobody's seen a conjurer's light out on the roads in weeks. They say the Caller's coven is finished."],
+        "aftermath": [{"kind": "text", "text": "The vampires in Fellglow Keep's cells were set free, or died there. No one experiments on them now."}]
+      },
+      "factions": [ "WarlockFaction", "MG03CallerFaction" ],
+      "holds": [ "Whiterun", "Falkreath", "Hjaalmarch", "Pale", "Reach", "Winterhold", "Rift", "Haafingar", "Eastmarch" ],
+      "races": [ "Altmer", "Breton", "Dunmer", "Imperial", "Nord", "Redguard" ],
+      "loreLeader": "The Caller", "loreLeaderFemale": true, "agenda": "expand",
+      "men": 24, "money": 900, "supplies": 60, "officers": 3, "soldiers": 6
     },
     {
       "key": "namira", "name": "the cannibals of Namira", "kind": "cult",

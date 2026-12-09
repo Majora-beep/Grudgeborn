@@ -620,6 +620,7 @@ std::optional<EncounterRequest> World::pollWipeout(const PlayerContext& ctx, flo
                 p.story.push_back({ dateOf(now_).year, std::format("Sent from {} to answer for the fall of {}.", a.from.empty() ? "abroad" : a.from, o->name) });
                 if (k == 0) {
                     req.lead = p.id;
+                    if (p.temper == Temper::Coward) p.temper = Temper::Cold;  // a killer sent to do it in person, not a schemer
                     p.metPlayer = true;
                     p.grudge = rules::breakingPoint(p.temper) + 65;  // sent to kill: Murderous from the start
                     updateHate(p);

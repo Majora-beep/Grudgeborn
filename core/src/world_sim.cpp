@@ -16,6 +16,7 @@ void World::hourly() {
     reportsHourly();
     lettersHourly();
     caravansHourly();
+    captivityHourly();
 }
 
 void World::daily() {
@@ -57,10 +58,13 @@ void World::daily() {
     returns();
     powersDaily();
     lettersDaily();
+    jobsDaily();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
         if (w.running()) warStep(w);
+    titleDaily();  // world_title.cpp
+    hiveDaily();
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer
@@ -96,6 +100,7 @@ void World::raids() {
             dragons ? std::format("The dragon {} fell on {}{}.", dragon.displayName(), town, loss)
                     : std::format("Falmer led by {} crept out of the dark near {} and dragged people below{}.", dragon.displayName(), town, loss),
             fallen, brood.id, defender ? defender->id : kNoOutfit, hold);
+        if (!dragons) takeHiveCaptive(brood, hold, town);  // world_title.cpp: someone dragged below, alive
     }
 }
 

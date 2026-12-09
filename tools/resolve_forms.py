@@ -85,6 +85,7 @@ SPAWN = {
     "falmer": ["LCharFalmerMelee", "LCharFalmerMissile", "LCharFalmerShaman"],
     "vampires": ["LCharVampire"],
     "necromancers": ["LCharWarlockNecroDarkElfM", "LCharWarlockNecroDarkElfF", "LCharWarlock01Necro"],
+    "warlocks": ["LCharWarlock01Conjurer", "LCharWarlock01Fire", "LCharWarlock01Ice", "LCharWarlock01Storm"],
     "thalmor": ["LCharThalmorMagic", "LCharThalmorMissile"],
     "legion": ["LCharSoldierImperialVoiceTypeMaleSoldier"],
     "stormcloaks": ["LCharSoldierSonsVoiceTypeMaleNord", "LCharSoldierSonsVoiceTypeFemaleNord"],

@@ -173,10 +173,26 @@ void SetFigureSource(const FigureSource& src);
 void FigureStatus(const std::string& slot, const std::string& state);  // the live views' status sink
 }
 
+// defeat.cpp: the player's defeat (gb/defeat.h): catching the death, staging the outcome, a captive in progress.
+namespace defeat {
+void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the simulation is made
+void Install();                         // kDataLoaded: other death mods, sinks
+void OnGameLoaded();                    // new game / save loaded
+void Tick();                            // every ticker pass
+void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();
 void ResetClock();
+}
+
+// jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
+namespace jobs {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
 }
 
 }  // namespace grudge

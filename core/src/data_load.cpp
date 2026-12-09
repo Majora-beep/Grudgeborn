@@ -167,6 +167,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         }
         o.loreLeader = oj.value("loreLeader", "");
         o.loreLeaderFamous = oj.value("loreLeaderFamous", false);
+        o.loreLeaderFemale = oj.value("loreLeaderFemale", false);
         o.provokedOnly = oj.value("provokedOnly", false);
         o.storyWar = oj.value("storyWar", "");
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});
@@ -370,6 +371,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         ns.surnames = set.value("surnames", std::vector<std::string>{});
         ns.epithets = set.value("epithets", std::vector<std::string>{});
     }
+    d.defeat = loadDefeatData(folder / "defeat.json");
+    d.renown = loadRenownData(folder / "renown.json");
+    d.jobs = loadJobsData(folder);
     return d;
 }
 

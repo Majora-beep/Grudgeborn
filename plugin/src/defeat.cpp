@@ -1,0 +1,771 @@
+// The player's defeat in Skyrim: catching the death, asking the simulation what happens (gb/defeat.h), staging it.
+//
+// How the death is caught: the player is made essential (the actor base flag Papyrus' SetEssential sets; Respawn -
+// Soulslike Edition does the same), so at 0 health he enters bleedout instead of dying. TESEnterBleedoutEvent tells us;
+// nothing is hooked or patched. Then: controls off, fade to black, health back to the plan's level (which ends the
+// bleedout), the outcome staged, time passed, fade in, the note. The real death, when the plan says so, is Papyrus'
+// Actor.KillEssential on the player.
+//
+// Other death mods (logged at load, docs/DESIGN.md "Defeat"):
+//  - Respawn - Soulslike Edition (Respawn - Death Overhaul.esp, LoreRim's own; "Save our Souls - Death Alternative" is
+//    its LoreRim patch): makes the player essential and, on OnEnterBleedout, waits fRespawndelays (LoreRim: 10 s) and
+//    acts only if he is still bleeding out. DefeatMode 1: its PlayerRef alias is emptied while Grudgeborn has deaths
+//    (refilled when DefeatMode goes back to 0 or 2). DefeatMode 2: it keeps running; Grudgeborn takes the deaths to its
+//    own people and gets the player up within two seconds, so Respawn's check finds him standing and steps aside.
+//  - Trick Death (TrickDeath.dll, the OoT bridge profiles' Game Over): owns the bleedout itself; Grudgeborn stays out.
+//  - Requiem - ST - Essential Stay Down (GMSTs only: essential actors stay down longer): helps, nothing to do.
+#include "state.h"
+
+#include "gb/calendar.h"
+
+#include <deque>
+#include <fstream>
+#include <mutex>
+
+namespace grudge::defeat {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// ---- config: Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini, [Defeat] ----------------------------------------------------
+
+int g_modeIni = -1;  // -1 auto, 0 off, 1 every death, 2 only Grudgeborn's
+int g_mode = 0;      // in effect, after looking at the other death mods
+
+std::string Trim(std::string s) {
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    return s;
+}
+
+void ReadIni(gb::DefeatData& data) {
+    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    std::string line, section;
+    while (std::getline(in, line)) {
+        if (auto c = line.find(';'); c != std::string::npos) line.erase(c);
+        line = Trim(line);
+        if (line.empty()) continue;
+        if (line.front() == '[') {
+            section = line;
+            continue;
+        }
+        const auto eq = line.find('=');
+        if (section != "[Defeat]" || eq == std::string::npos) continue;
+        const std::string key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
+        try {
+            if (key == "DefeatMode") g_modeIni = std::clamp(std::stoi(value), -1, 2);
+            else if (key == "RealDeathChance") data.realDeathChance = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
+            else if (key == "SituationalDeath") data.situationalDeath = std::stoi(value) != 0;
+            else if (key == "MaxDefeats") data.repeatMax = std::max(0, std::stoi(value));
+            else if (key == "DefeatWindowHours") data.repeatWindowHours = std::max(1, std::stoi(value));
+        } catch (...) {
+            spdlog::warn("defeat: bad value in Grudgeborn.ini: {}", line);
+        }
+    }
+}
+
+// ---- Papyrus calls (the game's own functions, no offsets) --------------------------------------------------------------
+
+RE::BSScript::Internal::VirtualMachine* VM() { return RE::BSScript::Internal::VirtualMachine::GetSingleton(); }
+
+bool CallStatic(const char* cls, const char* fn, RE::BSScript::IFunctionArguments* args) {
+    std::unique_ptr<RE::BSScript::IFunctionArguments> own{ args };
+    auto* vm = VM();
+    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb;
+    const bool ok = vm && vm->DispatchStaticCall(cls, fn, own.get(), cb);
+    if (!ok) spdlog::warn("defeat: {}.{} not sent", cls, fn);
+    return ok;
+}
+
+bool CallMethod(RE::TESForm* form, const char* cls, const char* fn, RE::BSScript::IFunctionArguments* args) {
+    std::unique_ptr<RE::BSScript::IFunctionArguments> own{ args };
+    auto* vm = VM();
+    auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+    if (!form || !policy) return false;
+    const RE::VMHandle h = policy->GetHandleForObject(static_cast<RE::VMTypeID>(form->GetFormType()), form);
+    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb;
+    const bool ok = h != policy->EmptyHandle() && vm->DispatchMethodCall(h, cls, fn, own.get(), cb);
+    if (!ok) spdlog::warn("defeat: {}.{} on {:08X} not sent", cls, fn, form->GetFormID());
+    return ok;
+}
+
+void Controls(bool on) {
+    if (on) CallStatic("Game", "EnablePlayerControls", RE::MakeFunctionArguments(true, true, true, true, true, true, true, true, 0));
+    else CallStatic("Game", "DisablePlayerControls", RE::MakeFunctionArguments(true, true, false, false, false, true, true, false, 0));
+}
+
+// Game.FadeOutGame(abFadingOut, abBlackFade, afSecsBeforeFade, afFadeDuration)
+void Fade(bool out, float secs) { CallStatic("Game", "FadeOutGame", RE::MakeFunctionArguments(bool(out), true, 0.0f, float(secs))); }
+
+// ---- other death mods --------------------------------------------------------------------------------------------------
+
+struct Others {
+    bool respawn = false, saveOurSouls = false, trickDeath = false, stayDown = false, knockdown = false;
+    std::vector<std::string> maybe;  // plugins whose name sounds like one
+} g_others;
+
+namespace rs {  // Respawn - Soulslike Edition: its _RespawnScript lives on _RespawnQuest's PlayerRef alias
+constexpr const char* kPlugin = "Respawn - Death Overhaul.esp";
+constexpr RE::FormID kQuest = 0xD61;
+RE::TESQuest* quest = nullptr;
+RE::BGSRefAlias* alias = nullptr;
+RE::VMHandle handle = 0;
+
+bool Find() {
+    if (alias) return true;
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto* vm = VM();
+    auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+    quest = dh ? dh->LookupForm<RE::TESQuest>(kQuest, kPlugin) : nullptr;
+    if (!quest || !policy) return false;
+    for (auto* a : quest->aliases) {
+        if (!a || a->GetVMTypeID() != RE::BGSRefAlias::VMTYPEID) continue;
+        const RE::VMHandle h = policy->GetHandleForObject(RE::BGSRefAlias::VMTYPEID, a);
+        RE::BSTSmartPointer<RE::BSScript::Object> obj;
+        if (h != policy->EmptyHandle() && vm->FindBoundObject(h, "_RespawnScript", obj) && obj) {
+            alias = static_cast<RE::BGSRefAlias*>(a);
+            handle = h;
+            break;
+        }
+    }
+    if (!alias) spdlog::warn("defeat: Respawn - Soulslike Edition loaded but its _RespawnScript alias was not found");
+    return alias != nullptr;
+}
+
+// DefeatMode 1: no OnEnterBleedout reaches Respawn. Otherwise: it runs as LoreRim set it up.
+void Keep(int mode) {
+    if (!Find()) return;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (mode == 1 && alias->GetReference()) {
+        auto* vm = VM();
+        std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments() };
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb;
+        const bool sent = vm && vm->DispatchMethodCall(handle, "ReferenceAlias", "Clear", args.get(), cb);
+        spdlog::info("defeat: Respawn - Soulslike Edition muted while Grudgeborn has every death (its PlayerRef alias emptied{})", sent ? "" : " - NOT sent");
+    } else if (mode != 1 && player && quest->IsRunning() && !alias->GetReference()) {
+        alias->ForceRefTo(player);
+        spdlog::info("defeat: Respawn - Soulslike Edition's PlayerRef alias filled again");
+    }
+}
+}  // namespace rs
+
+void Detect() {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto loaded = [&](const char* name) { return dh && (dh->LookupLoadedModByName(name) || dh->LookupLoadedLightModByName(name)); };
+    g_others = {};
+    g_others.respawn = loaded(rs::kPlugin);
+    g_others.saveOurSouls = loaded("Respawn - Death Overhaul (Defeated not Dead) - Lorerim.esp");
+    g_others.stayDown = loaded("EssentialStayDown.esp");
+    g_others.knockdown = loaded("Requiem_knockdown_patch.esp");
+    g_others.trickDeath = REX::W32::GetModuleHandleW(L"TrickDeath.dll") != nullptr;
+    if (dh)
+        for (auto* file : dh->files) {
+            if (!file) continue;
+            const std::string n(file->GetFilename());
+            std::string low = n;
+            std::ranges::transform(low, low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (low.find("death") != std::string::npos || low.find("respawn") != std::string::npos || low.find("defeat") != std::string::npos ||
+                low.find("bleedout") != std::string::npos)
+                g_others.maybe.push_back(n);
+        }
+    const bool other = g_others.respawn || g_others.trickDeath;
+    g_mode = g_modeIni >= 0 ? g_modeIni : (other ? 2 : 1);
+    if (g_others.trickDeath && g_mode != 0) {
+        spdlog::info("defeat: Trick Death (TrickDeath.dll) owns the player's death in this profile - Grudgeborn stays out (DefeatMode {} -> 0)", g_mode);
+        g_mode = 0;
+    }
+    spdlog::info("defeat: other death mods - Respawn - Soulslike Edition {}, Save our Souls (its LoreRim patch) {}, Trick Death {}, Essential Stay Down {}, "
+                 "Requiem knockdown {}",
+                 g_others.respawn ? "LOADED" : "no", g_others.saveOurSouls ? "LOADED" : "no", g_others.trickDeath ? "LOADED" : "no",
+                 g_others.stayDown ? "LOADED" : "no", g_others.knockdown ? "LOADED" : "no");
+    for (const auto& m : g_others.maybe) spdlog::info("defeat:   plugin with a death-ish name: {}", m);
+    static constexpr const char* names[]{ "off", "every death", "only deaths to Grudgeborn's outfits and nemeses" };
+    spdlog::info("defeat: DefeatMode {} ({}){}", g_mode, names[g_mode], g_modeIni < 0 ? " - auto" : "");
+}
+
+// ---- essential: the catch ----------------------------------------------------------------------------------------------
+
+void SetEssential(bool on) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* base = player ? player->GetActorBase() : nullptr;
+    if (!base) return;
+    if (on) base->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
+    else base->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
+}
+
+// The real death: what the plan says, or what the game would have done.
+void RealDeath(RE::Actor* killer, const std::string& why) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    spdlog::info("defeat: the real death ({})", why);
+    SetEssential(false);
+    CallMethod(player, "Actor", "KillEssential", RE::MakeFunctionArguments(static_cast<RE::Actor*>(killer)));
+}
+
+// ---- who hit him last; a captive's doings ------------------------------------------------------------------------------
+
+std::atomic<RE::FormID> g_lastHitBy{ 0 };
+std::atomic<std::int64_t> g_lastHitAt{ 0 };
+std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count(); }
+
+std::vector<RE::TESFaction*> g_captorFactions;  // the captive is one of them meanwhile (as a disguise makes him)
+std::atomic<bool> g_captive{ false };
+std::atomic<bool> g_escapeHit{ false };
+std::atomic<RE::FormID> g_gearChest{ 0 };
+std::atomic<bool> g_gearTaken{ false };
+
+void OnBleedout();
+
+struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override {
+        if (!e || !e->target || !e->cause) return RE::BSEventNotifyControl::kContinue;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (e->target.get() == player && e->cause.get() != player) {
+            g_lastHitBy = e->cause->GetFormID();
+            g_lastHitAt = NowMs();
+        } else if (e->cause.get() == player && g_captive) {
+            g_escapeHit = true;  // a captive who strikes someone is breaking out
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+struct BleedSink : RE::BSTEventSink<RE::TESEnterBleedoutEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESEnterBleedoutEvent* e, RE::BSTEventSource<RE::TESEnterBleedoutEvent>*) override {
+        if (e && e->actor && e->actor.get() == RE::PlayerCharacter::GetSingleton())
+            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] { OnBleedout(); });
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override {
+        const RE::FormID chest = g_gearChest;
+        if (e && chest && e->oldContainer == chest && e->newContainer == 0x14) g_gearTaken = true;  // into the player's pack
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+// ---- describing the defeat -----------------------------------------------------------------------------------------------
+
+// The player's height over the last few seconds (sampled each tick), for falls. Cleared on a cell change, so a load
+// door or a MoveTo never reads as a drop.
+std::deque<std::pair<Clock::time_point, float>> g_heights;
+RE::TESObjectCELL* g_heightCell = nullptr;
+constexpr float kFallDrop = 1500.0f;  // game units (~21 m): a long fall onto rocks
+
+void SampleHeight() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !player->Is3DLoaded()) return;
+    auto* cell = player->GetParentCell();
+    if (cell != g_heightCell) {
+        g_heights.clear();
+        g_heightCell = cell;
+    }
+    const auto now = Clock::now();
+    g_heights.emplace_back(now, player->GetPosition().z);
+    while (!g_heights.empty() && now - g_heights.front().first > 4s) g_heights.pop_front();
+}
+
+float RecentDrop() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || g_heights.empty()) return 0;
+    float top = player->GetPosition().z;
+    for (const auto& [at, z] : g_heights) top = std::max(top, z);
+    return top - player->GetPosition().z;
+}
+
+gb::KillerKind KindOf(RE::Actor* a) {
+    if (!a) {
+        // No one hit him: drowning (lava is not told apart yet: it reads as unknown), a long fall, or something unseen.
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (auto* st = player ? player->AsActorState() : nullptr; st && st->IsSwimming()) return gb::KillerKind::Hazard;
+        if (RecentDrop() >= kFallDrop) return gb::KillerKind::Fall;
+        return gb::KillerKind::Unknown;
+    }
+    if (a->HasKeywordString("ActorTypeDragon")) return gb::KillerKind::Dragon;
+    if (a->HasKeywordString("ActorTypeDaedra")) return gb::KillerKind::Daedra;  // before ActorTypeNPC: dremora
+    if (a->HasKeywordString("ActorTypeUndead")) return gb::KillerKind::Undead;
+    if (a->HasKeywordString("ActorTypeAnimal")) return gb::KillerKind::Animal;
+    if (a->HasKeywordString("ActorTypeNPC")) return gb::KillerKind::Person;
+    return gb::KillerKind::Creature;
+}
+
+bool LocHas(RE::BGSLocation* loc, std::initializer_list<const char*> kws) {
+    for (; loc; loc = loc->parentLoc)
+        for (const char* k : kws)
+            if (loc->HasKeywordString(k)) return true;
+    return false;
+}
+
+gb::ItemKind ItemKindOf(RE::TESBoundObject* obj) {
+    if (obj->GetFormID() == 0xF) return gb::ItemKind::Gold;  // Gold001
+    if (obj->IsWeapon() || obj->Is(RE::FormType::Ammo)) return gb::ItemKind::Weapon;
+    if (auto* kw = obj->As<RE::BGSKeywordForm>()) {
+        if (kw->HasKeywordString("VendorItemGem") || kw->HasKeywordString("VendorItemJewelry") || kw->HasKeywordString("ArmorJewelry") ||
+            kw->HasKeywordString("VendorItemSoulGem"))
+            return gb::ItemKind::Valuable;
+    }
+    if (obj->IsArmor()) return gb::ItemKind::Armor;
+    return gb::ItemKind::Other;
+}
+
+gb::DefeatContext Describe(RE::Actor* killer) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    gb::DefeatContext c;
+    c.kind = KindOf(killer);
+    if (killer) {
+        const gb::ActorInfo ai = people::Describe(killer);
+        c.hasKiller = true;
+        c.killerRef = ai.gameRef;
+        c.killerBase = ai.gameBase;
+        c.killerName = ai.gameName;
+        c.killerFactions = ai.factions;
+        c.killerRace = ai.race;
+        c.killerFemale = ai.female;
+        c.killerUnique = ai.unique;
+        c.killerIsGuard = killer->IsGuard();
+        if (auto* bandits = RE::TESForm::LookupByEditorID<RE::TESFaction>("BanditFaction")) c.killerIsBandit = killer->IsInFaction(bandits);
+    }
+    c.hold = people::HoldOf(player);
+    auto* loc = player->GetCurrentLocation();
+    if (loc)
+        if (const char* e = loc->GetFormEditorID(); e && *e) c.location = e;
+    c.inTown = people::InTown(player);
+    c.nearTown = c.inTown || LocHas(loc, { "LocTypeHabitation", "LocTypeInn", "LocTypeFarm" });
+    auto* cell = player->GetParentCell();
+    c.inDungeon = LocHas(loc, { "LocTypeDungeon" }) || (cell && cell->IsInteriorCell() && !c.inTown && !LocHas(loc, { "LocTypeHouse", "LocTypeInn" }));
+    c.wilds = !c.inTown && !c.nearTown && !c.inDungeon && !(cell && cell->IsInteriorCell());
+    if (c.kind == gb::KillerKind::Fall) c.fallHeight = RecentDrop();
+    c.inQuestScene = player->GetCurrentScene() != nullptr;
+    if (auto* mq = RE::TESForm::LookupByEditorID<RE::TESQuest>("MQ104")) c.dragonborn = mq->IsCompleted();
+    // Who is near: followers to drag him out, people who might owe him.
+    if (auto* pl = RE::ProcessLists::GetSingleton()) {
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (!a || a->IsDead() || a == killer || a->GetPosition().GetDistance(player->GetPosition()) > 4000.0f) return RE::BSContainer::ForEachResult::kContinue;
+            if (a->IsPlayerTeammate()) c.followers.push_back(a->GetFormID());
+            else if (a->HasKeywordString("ActorTypeNPC") && !a->IsHostileToActor(player)) c.nearby.push_back(a->GetFormID());
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    }
+    // What he carries.
+    for (auto& [obj, entry] : player->GetInventory()) {
+        if (!obj || entry.first <= 0) continue;
+        const auto kind = ItemKindOf(obj);
+        if (kind == gb::ItemKind::Gold) {
+            c.gold += entry.first;
+            continue;
+        }
+        gb::DefeatItem it;
+        it.form = obj->GetFormID();
+        if (const char* n = obj->GetName(); n) it.name = n;
+        it.count = entry.first;
+        it.value = obj->GetGoldValue();
+        it.kind = kind;
+        it.quest = entry.second && entry.second->IsQuestObject();
+        it.equipped = entry.second && entry.second->IsWorn();
+        c.items.push_back(std::move(it));
+    }
+    c.onlyOurs = g_mode == 2;
+    return c;
+}
+
+// ---- staging -----------------------------------------------------------------------------------------------------------
+
+enum class Step { Idle, FadingOut, FadingIn };
+struct Stage {
+    Step step = Step::Idle;
+    Clock::time_point at{};
+    gb::DefeatPlan plan;
+    RE::ActorHandle killer;
+} g_stage;
+
+// Location ref types in Skyrim.esm (tools/list_locations.py --types)
+constexpr RE::FormID kCaptiveMarker = 0x130FA, kLocationCenter = 0x1BDF1, kInsideEntrance = 0x130FC, kBossContainer = 0x130F8;
+
+RE::TESObjectREFR* SpecialRef(RE::BGSLocation* loc, RE::FormID type) {
+    if (!loc) return nullptr;
+    for (const auto& sr : loc->specialRefs)
+        if (sr.type && sr.type->GetFormID() == type)
+            if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(sr.refData.refID)) return r;
+    return nullptr;
+}
+
+RE::TESObjectREFR* PlaceIn(const std::string& edid, std::initializer_list<RE::FormID> prefer) {
+    auto* loc = edid.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::BGSLocation>(edid);
+    if (!loc) {
+        spdlog::warn("defeat: Location {} not found (editor IDs need powerofthree's Tweaks)", edid);
+        return nullptr;
+    }
+    for (RE::FormID t : prefer)
+        if (auto* r = SpecialRef(loc, t)) return r;
+    return loc->worldLocMarker.get().get();
+}
+
+void MoveItems(RE::TESObjectREFR* to, const std::vector<gb::HeldItem>& items) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    for (const auto& h : items) {
+        auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(h.form);
+        if (!obj) continue;
+        player->RemoveItem(obj, h.count, to ? RE::ITEM_REMOVE_REASON::kStoreInContainer : RE::ITEM_REMOVE_REASON::kRemove, nullptr, to);
+    }
+}
+
+void PassHours(float hours) {
+    auto* cal = RE::Calendar::GetSingleton();
+    if (!cal || hours <= 0 || !cal->gameHour || !cal->gameDaysPassed) return;
+    cal->gameHour->value += hours;  // the calendar rolls the day over on its next update
+    cal->gameDaysPassed->value += hours / 24.0f;
+}
+
+void JoinCaptors(const std::vector<std::string>& keys) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    for (const auto& k : keys)
+        if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(k)) {
+            player->AddToFaction(f, 0);
+            g_captorFactions.push_back(f);
+        }
+    g_captive = true;
+}
+
+void LeaveCaptors() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    for (auto* f : g_captorFactions) CallMethod(player, "Actor", "RemoveFromFaction", RE::MakeFunctionArguments(static_cast<RE::TESFaction*>(f)));
+    g_captorFactions.clear();
+    g_captive = false;
+    g_gearChest = 0;
+    g_gearTaken = false;
+    g_escapeHit = false;
+}
+
+void Apply() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto& plan = g_stage.plan;
+    auto* killer = g_stage.killer.get().get();
+    // Up again: no bleedout, health to the plan's level.
+    player->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+    if (auto* av = player->AsActorValueOwner()) {
+        const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth), cur = av->GetActorValue(RE::ActorValue::kHealth);
+        av->RestoreActorValue(RE::ActorValue::kHealth, std::max(1.0f, max * plan.health - cur));
+    }
+    switch (plan.outcome) {
+    case gb::DefeatOutcome::Robbed: MoveItems(killer, plan.taken); break;
+    case gb::DefeatOutcome::Wake:
+        MoveItems(nullptr, plan.taken);  // the scavenger's
+        if (!plan.disease.empty())
+            if (auto* s = RE::TESForm::LookupByEditorID<RE::SpellItem>(plan.disease)) player->AddSpell(s);
+        if (plan.toEntrance)
+            if (auto* r = SpecialRef(player->GetCurrentLocation(), kInsideEntrance)) player->MoveTo(r);
+        break;
+    case gb::DefeatOutcome::Safety:
+        if (auto* r = PlaceIn(plan.safeLocation, { kLocationCenter })) player->MoveTo(r);
+        break;
+    case gb::DefeatOutcome::Captured: {
+        auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(plan.campLocation);
+        auto* chest = SpecialRef(loc, kBossContainer);
+        // Stripped: everything but quest items goes into the camp's chest.
+        if (chest) {
+            for (auto& [obj, entry] : player->GetInventory()) {
+                if (!obj || entry.first <= 0 || (entry.second && entry.second->IsQuestObject())) continue;
+                player->RemoveItem(obj, entry.first, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, chest);
+            }
+            g_gearChest = chest->GetFormID();
+        } else {
+            spdlog::warn("defeat: {} has no boss container - the captive keeps his gear", plan.campLocation);
+        }
+        auto* where = PlaceIn(plan.campLocation, { kCaptiveMarker, kLocationCenter });
+        if (where) player->MoveTo(where);
+        JoinCaptors(plan.captorFactions);
+        // Others the captors keep here (a Falmer hive): the ones met in the game stand chained beside him.
+        for (const auto& f : plan.fellows) {
+            auto* base = f.gameBase && where ? RE::TESForm::LookupByID<RE::TESBoundObject>(f.gameBase) : nullptr;
+            auto placed = base ? where->PlaceObjectAtMe(base, false) : nullptr;
+            if (auto* a = placed ? placed->As<RE::Actor>() : nullptr) {
+                a->SetDisplayName(f.name.c_str(), true);
+                for (auto* fac : g_captorFactions) a->AddToFaction(fac, 0);  // left alone by the captors, like him
+                spdlog::info("defeat: fellow captive {} placed as {:08X}", f.name, a->GetFormID());
+            }
+        }
+        break;
+    }
+    default: break;  // Jailed: after the fade-in, the game's own jail
+    }
+    PassHours(plan.hours);
+}
+
+void Finish() {
+    auto& plan = g_stage.plan;
+    Fade(false, 2.0f);
+    Controls(true);
+    if (plan.outcome == gb::DefeatOutcome::Jailed) {
+        auto* faction = plan.crimeFaction.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESFaction>(plan.crimeFaction);
+        if (!faction)
+            if (auto* k = g_stage.killer.get().get()) faction = k->GetCrimeFaction();
+        if (faction) {
+            CallMethod(faction, "Faction", "ModCrimeGold", RE::MakeFunctionArguments(int(plan.bounty), false));
+            CallMethod(faction, "Faction", "SendPlayerToJail", RE::MakeFunctionArguments(true, true));
+        } else {
+            spdlog::warn("defeat: no crime faction for the jail - he wakes free");
+        }
+        RE::SendHUDMessage::ShowHUDMessage(plan.text.c_str());
+    } else {
+        RE::DebugMessageBox(plan.text.c_str());
+    }
+    g_stage = {};
+}
+
+void OnBleedout() {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0) return;
+    if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); brawl && brawl->IsRunning()) return;  // a brawl ends itself
+    RE::Actor* killer = nullptr;
+    if (NowMs() - g_lastHitAt.load() < 6000)
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(g_lastHitBy.load()); a && a != player) killer = a;
+    const gb::DefeatContext ctx = Describe(killer);
+    gb::DefeatPlan plan = s.sim->playerDefeated(ctx);
+    spdlog::info("defeat: {} ({}) by {} in {} [{}]", gb::toString(plan.outcome), plan.why, killer ? ctx.killerName : std::string(gb::toString(ctx.kind)), ctx.hold,
+                 ctx.location);
+    switch (plan.outcome) {
+    case gb::DefeatOutcome::PassOn:
+        if (!g_others.respawn) RealDeath(killer, "not Grudgeborn's and no other death mod");
+        return;  // Respawn - Soulslike Edition takes it after its delay
+    case gb::DefeatOutcome::RealDeath: RealDeath(killer, plan.why); return;
+    default: break;
+    }
+    if (g_captive && plan.outcome != gb::DefeatOutcome::Captured) LeaveCaptors();
+    g_stage.plan = std::move(plan);
+    g_stage.killer = killer ? killer->GetHandle() : RE::ActorHandle{};
+    g_stage.step = Step::FadingOut;
+    g_stage.at = Clock::now() + 1600ms;
+    Controls(false);
+    if (auto* pl = RE::ProcessLists::GetSingleton()) {
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (a && a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) a->StopCombat();
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    }
+    player->StopCombat();
+    Fade(true, 1.5f);
+}
+
+// ---- the player's renown: the quest poll and Game.QueryStat --------------------------------------------------------------
+
+std::mutex g_statsMx;
+std::map<std::string, int> g_stats;  // filled by Game.QueryStat's answers, which come back later on the VM's thread
+
+class StatAnswer final : public RE::BSScript::IStackCallbackFunctor {
+public:
+    explicit StatAnswer(std::string name) : name_(std::move(name)) {}
+    void operator()(RE::BSScript::Variable result) override {
+        if (!result.IsInt()) return;
+        std::lock_guard lock(g_statsMx);
+        g_stats[name_] = result.GetSInt();
+    }
+    void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+private:
+    std::string name_;
+};
+
+void AskStats() {
+    auto* vm = VM();
+    if (!vm) return;
+    for (const auto& [name, weight] : S().data.renown.statWeights) {
+        std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(RE::BSFixedString(name)) };
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb{ new StatAnswer(name) };
+        vm->DispatchStaticCall("Game", "QueryStat", args.get(), cb);
+    }
+}
+
+// Done: completed (not failed), or its current stage reached `stage` when one is given.
+bool QuestDone(const std::string& edid, int stage) {
+    auto* q = edid.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESQuest>(edid);
+    if (!q) return false;
+    if (q->IsCompleted() && !q->data.flags.any(RE::QuestFlag::kFailed)) return true;
+    return stage > 0 && q->GetCurrentStageID() >= stage;
+}
+
+std::optional<gb::PlayerRenown> g_renownSent;
+int g_renownPoll = 0;
+
+void PollRenown() {
+    auto& s = S();
+    const gb::RenownData& rd = s.data.renown;
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    gb::PlayerRenown r;
+    r.dragonborn = QuestDone(rd.gateDragonbornQuest, rd.gateDragonbornStage);
+    r.greybeards = QuestDone(rd.gateGreybeardsQuest, rd.gateGreybeardsStage);
+    for (const auto& q : rd.quests) {
+        if (!dh || !(dh->LookupLoadedModByName(q.plugin) || dh->LookupLoadedLightModByName(q.plugin))) continue;
+        bool done = false;
+        if (q.deadRef) {
+            auto* a = dh->LookupForm<RE::Actor>(q.deadRef, q.plugin);
+            done = a && a->IsDead();
+        } else {
+            done = QuestDone(q.quest, q.stage);
+        }
+        if (done) r.questsDone.push_back(q.key);
+    }
+    // Places sealed by a quest (data/defeat.json "campGates"): open once it is done; a missing master keeps it closed.
+    for (const auto& [camp, gate] : s.data.defeat.campGates)
+        if (dh && (dh->LookupLoadedModByName(gate.plugin) || dh->LookupLoadedLightModByName(gate.plugin)) && QuestDone(gate.quest, gate.stage))
+            r.openGates.push_back(camp);
+    for (const auto& c : s.data.camps)  // camps.json "gate": the one table for camps
+        if (!c.gateForm.empty() && camps::QuestDone(c.gateForm, c.gateStage)) r.openGates.push_back(c.name);
+    {
+        std::lock_guard lock(g_statsMx);
+        r.stats = g_stats;
+    }
+    const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
+                      g_renownSent->questsDone == r.questsDone && g_renownSent->openGates == r.openGates &&
+                      g_renownSent->stats == r.stats;
+    if (!same) {
+        s.sim->playerRenown(r);
+        spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());
+        g_renownSent = std::move(r);
+    }
+    AskStats();  // answers arrive for the next poll
+}
+
+// ---- Falmer hives: people dragged below, found and freed ---------------------------------------------------------------------
+
+std::string g_heardIn;  // the hive where he last heard them
+
+void WatchHives() {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* loc = player ? player->GetCurrentLocation() : nullptr;
+    const char* e = loc ? loc->GetFormEditorID() : nullptr;
+    if (!e || !*e || g_captive) return;
+    const std::string edid = e;
+    const auto captives = s.sim->captivesAt(edid);
+    if (captives.empty()) return;
+    if (loc->IsCleared()) {
+        s.sim->freeCaptivesAt(edid);  // the chronicle tells the player who walks free
+        g_heardIn.clear();
+    } else if (g_heardIn != edid) {
+        g_heardIn = edid;
+        RE::SendHUDMessage::ShowHUDMessage(captives.size() == 1 ? "Someone is calling for help, deeper in." : "Voices call for help, deeper in.");
+    }
+}
+
+// ---- a captive in progress -------------------------------------------------------------------------------------------------
+
+Clock::time_point g_outsideSince{};
+
+void WatchCaptivity() {
+    auto& s = S();
+    auto cap = s.sim->captivity();
+    if (!cap) {
+        if (g_captive) LeaveCaptors();  // rescued or released by the world
+        return;
+    }
+    if (!g_captive) return;  // a save loaded mid-captivity: nothing staged in this session
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (g_escapeHit.exchange(false)) {
+        s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
+        LeaveCaptors();
+        return;
+    }
+    if (g_gearTaken.exchange(false)) {
+        // Taking his gear back: with the ransom in hand they let him walk; without it, it's a break-out.
+        auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+        const auto counts = player->GetInventoryCounts();
+        const auto it = gold ? counts.find(gold) : counts.end();
+        const int have = it != counts.end() ? it->second : 0;
+        if (gold && have >= cap->ransom) {
+            player->RemoveItem(gold, cap->ransom, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            s.sim->endCaptivity(gb::CaptivityEnd::Ransomed);
+        } else {
+            s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
+        }
+        LeaveCaptors();
+        return;
+    }
+    // Walked out of the camp.
+    auto* camp = RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location);
+    auto* here = player->GetCurrentLocation();
+    const bool inside = camp && here && (here == camp || here->IsParent(camp));
+    if (inside) g_outsideSince = {};
+    else if (g_outsideSince == Clock::time_point{}) g_outsideSince = Clock::now();
+    else if (Clock::now() - g_outsideSince > 10s) {
+        s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
+        LeaveCaptors();
+    }
+}
+
+}  // namespace
+
+void LoadConfig(gb::DefeatData& data) { ReadIni(data); }
+
+void Install() {
+    Detect();
+    auto* events = RE::ScriptEventSourceHolder::GetSingleton();
+    if (!events) return;
+    static HitSink hit;
+    static BleedSink bleed;
+    static ContainerSink container;
+    events->AddEventSink<RE::TESHitEvent>(&hit);
+    events->AddEventSink<RE::TESEnterBleedoutEvent>(&bleed);
+    events->AddEventSink<RE::TESContainerChangedEvent>(&container);
+    spdlog::info("defeat: bleedout, hit and container sinks installed");
+}
+
+void OnGameLoaded() {
+    g_stage = {};
+    // This session's captive state belongs to the save just left: forget it without touching the new one.
+    g_captorFactions.clear();
+    g_captive = false;
+    g_gearChest = 0;
+    g_gearTaken = false;
+    g_escapeHit = false;
+    // A save made mid-captivity: the faction membership rode in the save; pick the watch up again.
+    auto& s = S();
+    if (auto cap = s.sim ? s.sim->captivity() : std::nullopt; cap && cap->captor < s.data.outfits.size()) {
+        for (const auto& k : s.data.outfits[cap->captor].outfit.gameFactions)
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(k)) g_captorFactions.push_back(f);
+        if (auto* chest = SpecialRef(RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location), kBossContainer)) g_gearChest = chest->GetFormID();
+        g_captive = true;
+        spdlog::info("defeat: still a captive of {} at {}", s.data.outfits[cap->captor].outfit.key, cap->camp);
+    }
+    g_renownSent.reset();  // the new save's world hears the renown again at the next poll (old saves get the gate this way)
+    g_renownPoll = 1000;
+    {
+        std::lock_guard lock(g_statsMx);
+        g_stats.clear();
+    }
+    g_heights.clear();
+    g_heardIn.clear();
+    if (g_mode != 0) SetEssential(true);
+    else if (!g_others.respawn && !g_others.trickDeath) SetEssential(false);  // nobody else wants it: a mortal again
+    if (g_others.respawn && !g_others.trickDeath) rs::Keep(g_mode);
+}
+
+void Tick() {
+    if (g_stage.step == Step::FadingOut && Clock::now() >= g_stage.at) {
+        Apply();
+        g_stage.step = Step::FadingIn;
+        g_stage.at = Clock::now() + 1000ms;
+    } else if (g_stage.step == Step::FadingIn && Clock::now() >= g_stage.at) {
+        Finish();
+    }
+    SampleHeight();
+    if (g_stage.step == Step::Idle && S().worldReady && S().sim) {
+        WatchCaptivity();
+        if (++g_renownPoll >= 10) {  // every 5 s
+            g_renownPoll = 0;
+            PollRenown();
+            WatchHives();
+        }
+    }
+}
+
+void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) {
+    auto* ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(gameRef);
+    if (!ref) return;
+    for (const auto& h : items)
+        if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(h.form)) ref->AddObjectToContainer(obj, nullptr, h.count, nullptr);
+    spdlog::info("defeat: {} of the player's things put on {:08X}", items.size(), gameRef);
+}
+
+}  // namespace grudge::defeat

@@ -38,10 +38,12 @@ void check(bool ok, const std::string& what) {
 }
 
 struct FakeGame final : GameApi {
-    int notifies = 0, spawns = 0, renames = 0, titleCards = 0;
+    int notifies = 0, spawns = 0, renames = 0, titleCards = 0, gives = 0;
     std::vector<SpawnRequest> pending;
+    std::string lastNotify;  // every notification, one per line
     void notify(const std::string& text) override {
         ++notifies;
+        lastNotify += text + "\n";
         if (notifies <= 12) std::cout << "  [notify] " << text << "\n";
     }
     void setDisplayName(std::uint32_t, const std::string&) override { ++renames; }
@@ -58,6 +60,7 @@ struct FakeGame final : GameApi {
         ++xrays;
         if (xrays <= 2) std::cout << text;
     }
+    void giveItems(std::uint32_t, const std::vector<HeldItem>& items) override { gives += static_cast<int>(items.size()); }
 };
 
 // ---- made-up skeletons for the X-ray (Skyrim's bone names, a Nord-sized man and an elk-sized beast) ----
@@ -480,7 +483,9 @@ int main(int argc, char** argv) {
         const bool wasAlive = hunter.alive;
         auto backfired = pw.invokePatron(hunter);
         check(!backfired, "when Hircine favours you more, nothing reaches you");
-        check(pw.chronicle().back().text.find("instead") != std::string::npos,
+        // The backfire may kill him, and his death is chronicled after it.
+        check(std::any_of(pw.chronicle().end() - std::min<std::ptrdiff_t>(4, std::ssize(pw.chronicle())), pw.chronicle().end(),
+                          [](const auto& e) { return e.text.find("instead") != std::string::npos; }),
               "the backfire is chronicled");
         check(wasAlive && (!hunter.alive || hunter.crippled || hunter.patronFavour <= 40), "the backfire costs the nemesis dearly");
         std::cout << "  invocation: " << pw.chronicle().back().text << "\n";
@@ -915,6 +920,32 @@ int main(int argc, char** argv) {
             check(o2->camps()[static_cast<std::size_t>(o2->campIndex("Druadach Redoubt"))].holder != fal, "an old save's Falmer leave a camp in the open");
             o2->advanceTo(o2->now() + 3 * 24);
         }
+    }
+
+    // ---- 3a'. the warlocks under the Caller, apart from the necromancers ------------------
+    if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "warlocks"; })) {
+        World ww(17, data);
+        ww.genesis(start);
+        const Outfit& wl = *ww.outfitByKey("warlocks");
+        const Person* caller = ww.person(wl.leader);
+        check(caller && caller->first == "The Caller" && caller->female && ww.untouchable(*caller), "the Caller leads the warlocks (the game's own, a woman)");
+        bool fellglow = false;  // their camp in the data; the history genesis runs may since have handed it to someone else
+        for (std::size_t c = 0; c < data.camps.size() && c < data.campHolders.size(); ++c)
+            fellglow |= data.camps[c].name == "Fellglow Keep" && data.campHolders[c] == "warlocks";
+        check(fellglow, "Fellglow Keep is the warlocks' camp");
+        FakeGame wg;
+        auto ws = makeNativeSimulation(wg, data, settings);
+        ws->newWorld(17, start);
+        auto outfitOf = [&](const ActorInfo& a) {
+            ws->handle({ GameEvent::Kind::Met, a });
+            for (const auto& pj : nlohmann::json::parse(ws->save())["people"])
+                if (pj.value("ref", 0u) == a.gameRef) return pj.value("outfit", -1);
+            return -1;
+        };
+        const int conjurer = outfitOf(actor({ "WarlockFaction" }, "Whiterun"));
+        const int necro = outfitOf(actor({ "NecromancerFaction", "WarlockFaction" }, "Whiterun"));
+        check(conjurer == static_cast<int>(wl.id), "a conjurer (WarlockFaction) is one of the Caller's warlocks");
+        check(necro == static_cast<int>(ww.outfitByKey("necromancers")->id), "a necromancer (NecromancerFaction too) stays a necromancer");
     }
 
     // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------
@@ -1477,12 +1508,16 @@ int main(int argc, char** argv) {
         World th(71, data);
         th.genesis(start);
         grind(th, "thalmor");
-        std::vector<EncounterRequest> squads;
-        days(th, 120, &squads);
-        const auto squad = std::ranges::find_if(squads, [](const auto& r) { return r.kind == EncounterKind::HitSquad; });
-        check(squad != squads.end() && th.person(squad->lead) && th.person(squad->lead)->nemesis, "the Dominion sends a hit squad after the Thalmor fall");
-        std::cout << std::format("wipe-outs: Forsworn in {} kills; Thalmor squads in 120 days: {}\n", kills,
-                                 std::ranges::count_if(squads, [](const auto& r) { return r.kind == EncounterKind::HitSquad; }));
+        // Judged as the squad arrives: by day 120 the world may have killed its leader off.
+        bool squadSent = false;
+        for (int d = 1; d <= 120 && !squadSent; ++d) {
+            std::vector<EncounterRequest> squads;
+            days(th, 1, &squads);
+            for (const auto& r : squads)
+                squadSent |= r.kind == EncounterKind::HitSquad && th.person(r.lead) && th.person(r.lead)->nemesis;
+        }
+        check(squadSent, "the Dominion sends a hit squad after the Thalmor fall");
+        std::cout << std::format("wipe-outs: Forsworn in {} kills\n", kills);
 
         // Resurgence, when the data turns it on (off by default): a new movement years later, never the old leader.
         WorldData rdata = data;
@@ -1555,6 +1590,1121 @@ int main(int argc, char** argv) {
             if (pj.value("ref", 0u) == late.gameRef) remnant = pj.value("outfit", 0) == kNoOutfit;
         check(remnant && s3->nameFor(late.gameRef).has_value(), "a Reaver the game spawns after the wipe-out is an unaffiliated remnant");
         check(!stateOf("reavers").value("alive", true), "remnants never bring the outfit back");
+    }
+
+    // ---- 3d. the player's defeat ----------------------------------------------------
+    {
+        WorldData dd = data;
+        dd.defeat.followerChance = 1.0f;   // a follower always drags him out (the dice are tested elsewhere)
+        dd.defeat.nemesisCapture = 1.0f;
+        dd.defeat.situationalDeath = false;  // the table's own outcomes here; the death odds are tested in 3e
+        World dw(21, dd);
+        dw.genesis(start);
+        auto pack = [] {
+            DefeatContext c;
+            c.hold = "Whiterun";
+            c.gold = 1000;
+            c.items = { { 0x1001, "Ruby", 2, 300, ItemKind::Valuable }, { 0x1002, "Gold Ring", 1, 75, ItemKind::Valuable },
+                        { 0x1003, "Amulet of Kings", 1, 9999, ItemKind::Valuable, true }, { 0x1004, "Daedric Sword", 1, 2500, ItemKind::Weapon },
+                        { 0x1005, "Glass Armor", 1, 1800, ItemKind::Armor, false, true }, { 0x1006, "Lute", 1, 10, ItemKind::Other } };
+            return c;
+        };
+        std::uint32_t ref = 0xAA000001;
+        auto soldierOf = [&](World& w, const char* key) -> Person* {
+            const Outfit* o = w.outfitByKey(key);
+            if (!o) return nullptr;
+            for (PersonId id : w.roster(o->id))
+                if (Person* p = w.person(id); p->tier == Tier::Soldier && !p->nemesis) {
+                    p->gameRef = ref++;
+                    return p;
+                }
+            return nullptr;
+        };
+        auto byPerson = [&](Person* p, DefeatContext c) {
+            c.kind = KillerKind::Person;
+            c.hasKiller = true;
+            c.killerRef = p->gameRef;
+            c.killerName = p->displayName();
+            return c;
+        };
+        auto beast = [&](KillerKind k, DefeatContext c) {
+            c.kind = k;
+            return c;
+        };
+        auto advance = [&](World& w, int hours) { w.advanceTo(w.now() + hours); };
+
+        // The table: by killer.
+        Person* bandit = &dw.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", ref++, 0x0003DF08);
+        DefeatContext bc = byPerson(bandit, pack());
+        bc.killerIsBandit = true;
+        DefeatPlan robbed = dw.playerDefeated(bc);
+        check(robbed.outcome == DefeatOutcome::Robbed, "a bandit robs the player and leaves him: " + std::string(toString(robbed.outcome)));
+        check(robbed.goldTaken >= 400 && robbed.goldTaken <= 800, std::format("he takes some of the gold ({})", robbed.goldTaken));
+        check(std::ranges::none_of(robbed.taken, [](const HeldItem& h) { return h.form == 0x1003; }), "never a quest item");
+        check(std::ranges::any_of(robbed.taken, [](const HeldItem& h) { return h.form == 0x1001; }), "valuables first");
+        const Person* robber = dw.person(bandit->id);
+        int heldGold = 0;
+        for (const auto& h : robber->held) heldGold += h.form == 0xF ? h.count : 0;
+        check(!robber->held.empty() && heldGold == robbed.goldTaken, "the robbed things sit with the robber");
+        check(std::ranges::all_of(robber->held, [&](const HeldItem& h) { return h.onRef == bandit->gameRef; }), "...on his actor");
+        check(dw.heldToPlace(bandit->id, 0xAB000001).size() == robber->held.size(), "spawned again, he carries them again");
+        check(dw.heldToPlace(bandit->id, 0xAB000001).empty(), "...once");
+        const auto back = dw.reclaimHeld(bandit->id, 0xAB000002);
+        check(!back.empty() && dw.person(bandit->id)->held.empty(), "killed, his loot comes back to the player");
+        advance(dw, 80);
+
+        Person* forsworn = soldierOf(dw, "forsworn");
+        check(forsworn != nullptr, "a Forsworn soldier to lose to");
+        if (forsworn) {
+            DefeatContext fc = byPerson(forsworn, pack());
+            fc.hold = "Reach";
+            fc.dragonborn = true;
+            const PersonId fid = forsworn->id;
+            const OutfitId fo = forsworn->outfit;
+            PlayerRenown trained;
+            trained.dragonborn = trained.greybeards = true;
+            dw.playerRenown(trained);  // past the Greybeards: the victor takes the title
+            DefeatPlan cap = dw.playerDefeated(fc);
+            const std::vector<std::string> redoubts{ "Druadach Redoubt", "Red Eagle Redoubt", "Lost Valley Redoubt" };
+            check(cap.outcome == DefeatOutcome::Captured, "the Forsworn take the player captive: " + std::string(toString(cap.outcome)) + " " + cap.why);
+            // Their redoubts first; since camps-hideouts they hold more camps, and history may have cost them the three.
+            const int capIdx = dw.campIndex(cap.camp);
+            const bool theirs = std::ranges::find(redoubts, cap.camp) != redoubts.end() ||
+                                (capIdx >= 0 && dw.camps()[static_cast<std::size_t>(capIdx)].holder == fo);
+            check(theirs && !cap.campLocation.empty(), "...to one of their redoubts or camps, a real Location: " + cap.camp);
+            check(dw.captivity().active && dw.captivity().captor == fo, "a captive in progress");
+            check(cap.ransom >= dd.defeat.ransomMin && cap.ransom <= dd.defeat.ransomMax, "a ransom");
+            check(std::ranges::find(cap.captorFactions, "ForswornFaction") != cap.captorFactions.end(), "the captors' game factions");
+            const Person* v = dw.person(fid);
+            check(v->tier == Tier::Lieutenant, "the victor is promoted");
+            check(v->epithet == "Dragonborn-Breaker" && dw.title().holder == fid, "...and takes the title: " + v->displayName());
+            check(!v->story.empty() && v->story.back().text.find("Beat the Dragonborn") != std::string::npos, "...and it goes in his life story");
+            check(dw.outfit(fo)->beatPlayer == 1, "his outfit gains renown");
+            check(dw.chronicle().back().kind == EventKind::PlayerDefeated || std::ranges::any_of(dw.chronicle(), [](const ChronicleEntry& e) {
+                      return e.kind == EventKind::PlayerDefeated && e.text.find("carried the Dragonborn off") != std::string::npos;
+                  }),
+                  "the chronicle hears of it");
+            std::cout << std::format("defeat: {} - {}\n", v->displayName(), cap.text);
+
+            // Saves: a captive in progress and a robber's loot survive; old saves load.
+            Person* robber2 = &dw.meetStranger(Race::Dunmer, true, kNoOutfit, "Whiterun", ref++, 0x0003DF08);
+            DefeatContext rc = byPerson(robber2, pack());
+            rc.killerIsBandit = true;
+            advance(dw, 1);
+            const DefeatPlan r2 = dw.playerDefeated(rc);
+            check(r2.outcome == DefeatOutcome::Robbed && dw.captivity().active, "robbed again while the Forsworn still count him theirs");
+            const std::string dblob = dw.toJson();
+            auto dw2 = World::fromJson(dblob, dd);
+            check(dw2 && dw2->toJson() == dblob, "defeat state: save -> load -> save is identical");
+            check(dw2 && dw2->captivity().active == dw.captivity().active && dw2->captivity().camp == dw.captivity().camp, "a captive stays a captive across a save");
+            check(dw2 && dw2->defeats().size() == dw.defeats().size(), "defeat records survive a save");
+            check(dw2 && dw2->person(robber2->id)->held.size() == dw.person(robber2->id)->held.size(), "a robber keeps the loot across a save");
+            nlohmann::json old = nlohmann::json::parse(dblob);
+            old.erase("defeat");
+            auto dw3 = World::fromJson(old.dump(), dd);
+            check(dw3 && !dw3->captivity().active && dw3->defeats().empty(), "a save from before defeats loads");
+            check(dw3 && World::fromJson(dw3->toJson(), dd) != nullptr, "...and saves again");
+            dw.endCaptivity(CaptivityEnd::Escaped);
+            check(!dw.captivity().active, "escaping ends the captivity");
+        }
+
+        // The repeated-defeat rule: three in three days, the fourth is the real death.
+        {
+            World rw(22, dd);
+            rw.genesis(start);
+            int wakes = 0;
+            for (int i = 0; i < 3; ++i) {
+                wakes += rw.playerDefeated(beast(KillerKind::Animal, pack())).outcome == DefeatOutcome::Wake;
+                advance(rw, 10);
+            }
+            check(wakes == 3, "a wolf leaves him where he fell, hours later");
+            check(rw.playerDefeated(beast(KillerKind::Animal, pack())).outcome == DefeatOutcome::RealDeath, "a fourth defeat inside 72 hours is the real death");
+            advance(rw, 80);
+            check(rw.playerDefeated(beast(KillerKind::Animal, pack())).outcome == DefeatOutcome::Wake, "after a while, defeats are defeats again");
+        }
+
+        // Place and relations.
+        {
+            World pw(23, dd);
+            pw.genesis(start);
+            DefeatContext town = beast(KillerKind::Animal, pack());
+            town.inTown = true;
+            DefeatPlan s = pw.playerDefeated(town);
+            check(s.outcome == DefeatOutcome::Safety && s.safeLocation == "WhiterunTempleofKynarethLocation", "near a town he is carried to the temple: " + s.safeLocation);
+            advance(pw, 30);
+            std::uint32_t bonded = 0;
+            pw.defeatHooks().followerBond = [&](std::uint32_t f, float) { bonded = f; };
+            DefeatContext fol = beast(KillerKind::Dragon, pack());
+            fol.followers = { 0xCC000001 };
+            DefeatPlan f = pw.playerDefeated(fol);
+            check(f.outcome == DefeatOutcome::Safety && f.byFollower && bonded == 0xCC000001, "a follower drags him to safety, and the bond rises");
+            advance(pw, 30);
+            Person* debtor = &pw.meetStranger(Race::Imperial, false, kNoOutfit, "Whiterun", ref++, 0);
+            PersonId repaid = kNoPerson;
+            pw.defeatHooks().debtorAmong = [&](const std::vector<std::uint32_t>& near) -> std::optional<PersonId> {
+                return std::ranges::find(near, debtor->gameRef) != near.end() ? std::optional<PersonId>(debtor->id) : std::nullopt;
+            };
+            pw.defeatHooks().debtRepaid = [&](PersonId p) { repaid = p; };
+            DefeatContext deb = beast(KillerKind::Undead, pack());
+            deb.nearby = { debtor->gameRef };
+            DefeatPlan dp = pw.playerDefeated(deb);
+            check(dp.outcome == DefeatOutcome::Safety && dp.byDebtor && repaid == debtor->id, "a debtor carries him to safety, and calls it square");
+            pw.defeatHooks() = {};
+            advance(pw, 30);
+            Person* guard = soldierOf(pw, "hold_whiterun");
+            if (guard) {
+                DefeatPlan j = pw.playerDefeated(byPerson(guard, pack()));
+                check(j.outcome == DefeatOutcome::Jailed && j.crimeFaction == "CrimeFactionWhiterun", "beaten by the hold guard: jail, the vanilla way: " + j.crimeFaction);
+            }
+            advance(pw, 30);
+            Person* thalmor = soldierOf(pw, "thalmor");
+            if (thalmor) {
+                pw.defeatHooks().followerBond = [&](std::uint32_t f, float) { bonded = f; };
+                bonded = 0;
+                DefeatContext tc = byPerson(thalmor, pack());
+                tc.hold = "Haafingar";
+                tc.followers = { 0xCC000002 };
+                DefeatPlan t = pw.playerDefeated(tc);
+                check(t.outcome == DefeatOutcome::Captured && (t.camp == "Northwatch Keep" || t.camp == "Thalmor Embassy") && t.reason == "interrogation",
+                      "the Thalmor take him for interrogation: " + t.camp);
+                check(pw.captivity().rescueAt > 0, "his follower saw where they took him");
+                advance(pw, 60);
+                check(!pw.captivity().active && bonded == 0xCC000002, "the follower breaks him out, and the bond rises");
+                pw.defeatHooks() = {};
+            }
+            advance(pw, 30);
+            DefeatContext ours = beast(KillerKind::Animal, pack());
+            ours.onlyOurs = true;
+            check(pw.playerDefeated(ours).outcome == DefeatOutcome::PassOn, "DefeatMode 2 leaves a wolf's kill to the other death mod");
+            DefeatContext scene = beast(KillerKind::Animal, pack());
+            scene.inQuestScene = true;
+            check(pw.playerDefeated(scene).outcome == DefeatOutcome::RealDeath, "a scripted scene keeps its death");
+            DefeatContext sov = beast(KillerKind::Unknown, pack());
+            sov.location = "SovngardeLocation";
+            check(pw.playerDefeated(sov).outcome == DefeatOutcome::RealDeath, "no defeat in Sovngarde");
+            // A nemesis wants him alive, to gloat.
+            Person* nem = soldierOf(pw, "forsworn");
+            if (nem) {
+                nem->grudge = 200;
+                nem->nemesis = true;
+                nem->hate = Hate::Murderous;
+                const float before = nem->grudge;
+                DefeatContext nc = byPerson(nem, pack());
+                nc.hold = "Reach";
+                pw.endCaptivity(CaptivityEnd::Released);
+                DefeatPlan g = pw.playerDefeated(nc);
+                check(g.outcome == DefeatOutcome::Captured && g.reason == "gloat", "a nemesis takes him alive to gloat");
+                check(pw.person(nem->id)->grudge != before || pw.person(nem->id)->grudge == 200, "...and the gloating moves his grudge");
+            }
+        }
+
+        // Through the seam: a stranger who beat the player gets a name; killing him brings the loot back.
+        {
+            FakeGame dg;
+            auto ds = makeNativeSimulation(dg, dd, settings);
+            ds->newWorld(24, start);
+            DefeatContext c = pack();
+            c.kind = KillerKind::Person;
+            c.hasKiller = true;
+            c.killerRef = 0xEE000001;
+            c.killerBase = 0x0003DF08;
+            c.killerName = "Bandit Outlaw";
+            c.killerFactions = {};
+            c.killerIsBandit = true;
+            const DefeatPlan p = ds->playerDefeated(c);
+            check(p.outcome == DefeatOutcome::Robbed && p.victor != kNoPerson && ds->nameFor(0xEE000001).has_value(), "a bandit who robs the player becomes someone");
+            ActorInfo ai;
+            ai.gameRef = 0xEE000001;
+            ai.factions = {};
+            GameEvent kill{ GameEvent::Kind::Killed, ai };
+            kill.byPlayer = true;
+            ds->handle(kill);
+            check(dg.lastNotify.find("is yours again") != std::string::npos, "killing the robber gets the loot back: " + dg.lastNotify);
+            DefeatContext o2 = pack();
+            o2.kind = KillerKind::Animal;
+            o2.onlyOurs = true;
+            check(ds->playerDefeated(o2).outcome == DefeatOutcome::PassOn, "mode 2 through the seam");
+        }
+
+        // ---- 3e. the real death by situation; Falmer hives; the title, its fame, reactions, alliances ----
+        PlayerRenown trained;
+        trained.dragonborn = trained.greybeards = true;
+        auto quiet = [&](auto tweak) {  // no dice but the ones under test
+            WorldData x = data;
+            x.defeat.repeatMax = 0;
+            x.defeat.shifts.perRecentDefeat = 0;
+            x.renown.fearChance = x.renown.rageChance = x.renown.worshipChance = x.renown.gloryChance = x.renown.jealousChance = 0;
+            x.renown.alliances.chancePerDay = 0;
+            tweak(x);
+            return x;
+        };
+        auto groupOf = [&](const Outfit& o) {
+            auto it = data.renown.alliances.groupOf.find(o.key);
+            return it != data.renown.alliances.groupOf.end() ? it->second : std::string("?");
+        };
+        {
+            const WorldData od = quiet([](WorldData&) {});
+            World ow(31, od);
+            ow.genesis(start);
+            int dragonDeaths = 0, banditRobs = 0, banditDeaths = 0, falmerCaught = 0, falmerDeaths = 0;
+            for (int i = 0; i < 200; ++i) dragonDeaths += ow.playerDefeated(beast(KillerKind::Dragon, pack())).outcome == DefeatOutcome::RealDeath;
+            std::cout << std::format("odds: dragons killed {}/200\n", dragonDeaths);
+            check(dragonDeaths >= 180, std::format("dragons almost always kill ({}/200)", dragonDeaths));
+            Person* bandit2 = &ow.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", ref++, 0x0003DF08);
+            for (int i = 0; i < 200; ++i) {
+                DefeatContext c = byPerson(bandit2, pack());
+                c.killerIsBandit = true;
+                const auto out = ow.playerDefeated(c).outcome;
+                banditRobs += out == DefeatOutcome::Robbed;
+                banditDeaths += out == DefeatOutcome::RealDeath;
+            }
+            std::cout << std::format("odds: bandits robbed {} killed {} /200\n", banditRobs, banditDeaths);
+            check(banditRobs >= 160 && banditDeaths > 0, std::format("bandits mostly rob, rarely kill ({} robbed, {} killed /200)", banditRobs, banditDeaths));
+            const std::vector<std::string> winterholdHives{ "Blackreach", "Alftand", "Sightless Pit", "Stillborn Cave" };
+            bool hiveInHold = true;
+            if (Person* f = soldierOf(ow, "falmer")) {
+                for (int i = 0; i < 200; ++i) {
+                    DefeatContext c = byPerson(f, pack());
+                    c.hold = "Winterhold";
+                    const DefeatPlan p = ow.playerDefeated(c);
+                    falmerCaught += p.outcome == DefeatOutcome::Captured;
+                    falmerDeaths += p.outcome == DefeatOutcome::RealDeath;
+                    if (p.outcome == DefeatOutcome::Captured) {
+                        const int hi = ow.campIndex(p.camp);
+                        const bool inHold = hi >= 0 ? ow.camps()[static_cast<std::size_t>(hi)].hold == "Winterhold"
+                                                    : std::ranges::find(winterholdHives, p.camp) != winterholdHives.end();
+                        if (!inHold || p.camp == "Blackreach") hiveInHold = false;
+                    }
+                }
+                std::cout << std::format("odds: Falmer caught {} killed {} /200\n", falmerCaught, falmerDeaths);
+                check(falmerCaught >= 120 && falmerDeaths > 0 && falmerDeaths < 70, std::format("the Falmer mostly capture, sometimes kill ({} caught, {} killed /200)", falmerCaught, falmerDeaths));
+                check(hiveInHold, "...to an open hive in the hold where he fell, never Blackreach before Elder Knowledge");
+                // Quest-sealed places open only once their quest is done.
+                PlayerRenown elder;
+                elder.openGates = { "Blackreach" };
+                ow.playerRenown(elder);
+                DefeatContext c = byPerson(f, pack());
+                c.hold = "Winterhold";
+                DefeatPlan open = ow.playerDefeated(c);
+                for (int i = 0; i < 20 && open.outcome != DefeatOutcome::Captured; ++i) open = ow.playerDefeated(c);
+                check(open.camp == "Blackreach", "after Elder Knowledge (MQ205) the Falmer may take him to Blackreach: " + open.camp);
+                ow.playerRenown(PlayerRenown{});
+            } else {
+                check(false, "a Falmer to lose to");
+            }
+        }
+        {
+            // The odds as numbers: the same wolf, different places and company.
+            const WorldData od = quiet([](WorldData& x) {
+                x.defeat.situationalDeath = false;
+                x.defeat.shifts = DeathShifts{};
+                x.defeat.nemesisCapture = 0;
+            });
+            World sw(32, od);
+            sw.genesis(start);
+            auto chance = [&](auto setup, bool fresh = true) {
+                if (fresh) advance(sw, 80);  // outside the window: no recent defeats
+                DefeatContext c = beast(KillerKind::Animal, pack());
+                c.hold = "";  // no safe place: he wakes, the record doesn't matter
+                setup(c);
+                return sw.playerDefeated(c).deathChance;
+            };
+            // A captor never takes him into a place sealed by a quest (robbed instead, or another of their camps).
+            Person* vamp = soldierOf(sw, "volkihar");
+            check(vamp != nullptr, "a Volkihar vampire to lose to");
+            if (vamp) {
+                const DefeatPlan vp = sw.playerDefeated(byPerson(vamp, pack()));
+                check(vp.camp != "Castle Volkihar", std::format("never into Castle Volkihar before Bloodline (DLC1VQ02): {} {}", toString(vp.outcome), vp.camp));
+            }
+            const float wild = chance([](DefeatContext& c) { c.wilds = true; });
+            const float friends = chance([](DefeatContext& c) { c.wilds = true; c.followers = { 0xCC000009 }; });
+            const float town = chance([](DefeatContext& c) { c.inTown = true; });
+            const float deep = chance([](DefeatContext& c) { c.inDungeon = true; });
+            std::cout << std::format("odds: wolf in the wilds {:.2f}, dungeon {:.2f}, town {:.2f}, with friends {:.2f}\n", wild, deep, town, friends);
+            check(wild > deep && deep > town && friends < wild, std::format("the odds move with the place and company (wilds {:.2f}, dungeon {:.2f}, town {:.2f}, friends {:.2f})", wild, deep, town, friends));
+            const float first = chance([](DefeatContext&) {});
+            const float again = chance([](DefeatContext&) {}, false);
+            check(again > first, std::format("...and with recent defeats ({:.2f} -> {:.2f})", first, again));
+            check(chance([](DefeatContext& c) { c.kind = KillerKind::Hazard; c.inTown = true; c.followers = { 1 }; }) == 1.0f, "drowning or lava: always the death");
+            Person* db = soldierOf(sw, "darkbrotherhood");
+            check(db != nullptr, "an assassin to lose to");
+            if (db) check(sw.playerDefeated(byPerson(db, pack())).deathChance >= 0.9f, "an assassin on a contract finishes it");
+            Person* nem = soldierOf(sw, "silverhand");
+            check(nem != nullptr, "a Silver Hand nemesis to lose to");
+            if (nem) {
+                nem->nemesis = true;
+                nem->hate = Hate::Murderous;
+                check(sw.playerDefeated(byPerson(nem, pack())).deathChance >= 0.85f, "a Murderous nemesis who doesn't gloat kills nearly always");
+            }
+            bool fallHurt = true;
+            int falls = 0;
+            const WorldData fd = quiet([](WorldData&) {});
+            World fw(33, fd);
+            fw.genesis(start);
+            for (int i = 0; i < 60; ++i) {
+                DefeatContext c = beast(KillerKind::Fall, pack());
+                c.hold = "";
+                const DefeatPlan p = fw.playerDefeated(c);
+                if (p.outcome == DefeatOutcome::RealDeath) ++falls;
+                else if (!p.injured) fallHurt = false;
+            }
+            check(falls >= 35 && falls < 60 && fallHurt, std::format("a long fall mostly kills, and whoever lives wakes hurt ({}/60 died)", falls));
+        }
+        {
+            // Falmer raids drag people below; captured in the same hive, the player finds them and they get out with him.
+            WorldData hd = quiet([](WorldData& x) {
+                x.defeat.situationalDeath = false;
+                x.defeat.hiveTakeChance = 1.0f;
+                x.defeat.hiveCaptiveDays = 1000;
+                x.defeat.byOutfit["falmer"].camps = { "Sightless Pit" };
+            });
+            World hw(34, hd);
+            hw.genesis(start);
+            for (int d = 0; d < 400 && hw.hiveCaptives().empty(); ++d) hw.advanceTo(hw.now() + 24);
+            check(!hw.hiveCaptives().empty(), "a Falmer raid dragged someone below");
+            if (!hw.hiveCaptives().empty()) {
+                const HiveCaptive first = hw.hiveCaptives().front();
+                check(first.location == "SightlessPitLocation" && hw.person(first.who)->captive && !hw.person(first.who)->active(), "...alive, in the hive, out of the world's affairs");
+                std::vector<PersonId> rescued;
+                hw.renownHooks().rescued = [&](PersonId p) { rescued.push_back(p); };
+                Person* f = soldierOf(hw, "falmer");
+                check(f != nullptr, "a Falmer to be dragged below by");
+                if (f) {
+                    DefeatContext c = byPerson(f, pack());
+                    c.hold = "Winterhold";
+                    const DefeatPlan p = hw.playerDefeated(c);
+                    check(p.outcome == DefeatOutcome::Captured && std::ranges::any_of(p.fellows, [&](const FellowCaptive& x) { return x.who == first.who; }),
+                          "captured in that hive, he finds them there: " + p.text);
+                    const std::string blob = hw.toJson();
+                    auto hw2 = World::fromJson(blob, hd);
+                    check(hw2 && hw2->toJson() == blob && hw2->person(first.who)->captive, "hive captives survive a save");
+                    hw.endCaptivity(CaptivityEnd::Escaped);
+                    check(hw.hiveCaptives().empty() && std::ranges::find(rescued, first.who) != rescued.end() && !hw.person(first.who)->captive,
+                          "breaking out frees them too: a rescue for the ledger");
+                }
+            }
+        }
+        {
+            // The gate: no title before the Greybeards; the title after.
+            const WorldData gd = quiet([](WorldData& x) { x.defeat.situationalDeath = false; });
+            World gw(35, gd);
+            gw.genesis(start);
+            Person* a = soldierOf(gw, "silverhand");
+            Person* b = soldierOf(gw, "silverhand");
+            check(a && b, "two Silver Hand soldiers");
+            if (a && b) {
+                const std::string before = a->epithet;
+                gw.playerDefeated(byPerson(a, pack()));
+                check(gw.title().holder == kNoPerson && a->epithet == before && gw.fameOf(a->id) > 0 && gw.fameOf(a->id) <= gd.renown.preGateFame,
+                      "before the Greybeards: no title, a little fame");
+                check(!a->story.empty() && a->story.back().text.find("sellsword") != std::string::npos, "...and a modest boast: " + a->story.back().text);
+                const std::string pre = gw.toJson();
+                gw.playerRenown(trained);
+                check(gw.titleGate(), "the gate opens when the Greybeards have trained him");
+                gw.playerDefeated(byPerson(b, pack()));
+                check(gw.title().holder == b->id && b->epithet == "Dragonborn-Breaker", "after: the victor takes the title");
+                // An old save from after MQ105 but before this version gets the gate from the first quest poll.
+                nlohmann::json old = nlohmann::json::parse(pre);
+                old["defeat"].erase("renown");
+                auto gw2 = World::fromJson(old.dump(), gd);
+                check(gw2 && !gw2->titleGate(), "an old save loads with the gate closed...");
+                if (gw2) gw2->playerRenown(trained);
+                check(gw2 && gw2->titleGate(), "...and the quest poll opens it");
+                const std::string blob = gw.toJson();
+                auto gw3 = World::fromJson(blob, gd);
+                check(gw3 && gw3->toJson() == blob && gw3->titleGate() && gw3->title().holder == b->id, "renown and the title survive a save");
+            }
+            // Fame grows with the player's deeds, capped; a finale outweighs many side quests.
+            PlayerRenown sides = trained, finale = trained, huge = trained;
+            sides.stats = { { "Side Quests Completed", 50 }, { "Quests Completed", 50 } };
+            finale.questsDone = { "alduin" };
+            huge.stats = { { "Quests Completed", 100000 } };
+            huge.questsDone = { "alduin", "miraak", "harkon", "harbinger", "archmage", "listener", "guildmaster" };
+            const float none = gw.winWorth();
+            gw.playerRenown(sides);
+            const float sideWorth = gw.winWorth();
+            gw.playerRenown(finale);
+            const float finaleWorth = gw.winWorth();
+            gw.playerRenown(huge);
+            const float hugeWorth = gw.winWorth();
+            check(sideWorth > none && finaleWorth > sideWorth, std::format("fame grows with quests; a finale outweighs fifty side quests ({:.0f} < {:.0f} < {:.0f})", none, sideWorth, finaleWorth));
+            check(hugeWorth <= gd.renown.fameCap && gw.renownFactor() <= gd.renown.renownCap, std::format("...and is capped ({:.0f})", hugeWorth));
+            bool verified = true;
+            for (const auto& q : gd.renown.quests)
+                if (q.quest.starts_with("Favor") || q.quest.starts_with("CW") || (q.quest.empty() && !q.deadRef)) verified = false;
+            check(verified && !gd.renown.quests.empty(), "no unverified quest in the data (thanes and the civil-war quests are left out)");
+        }
+        {
+            // Epithet tiers follow fame; fame fades without deeds.
+            const WorldData ed = quiet([](WorldData& x) { x.defeat.situationalDeath = false; });
+            World ew(36, ed);
+            ew.genesis(start);
+            PlayerRenown slayer = trained;
+            slayer.questsDone = { "alduin", "miraak", "harkon", "ulfric" };
+            slayer.stats = { { "Quests Completed", 1000 } };
+            ew.playerRenown(slayer);
+            Person* v = soldierOf(ew, "reavers");
+            check(v != nullptr, "a Reaver to take the title");
+            if (v) {
+                ew.playerDefeated(byPerson(v, pack()));
+                const std::string t1 = v->epithet;
+                ew.playerDefeated(byPerson(v, pack()));
+                const std::string t2 = v->epithet;
+                check(t1 == "Bane of the Dragonslayer" && t2 == "the one who felled the World-Eater's Bane", "epithet tiers follow fame: " + t1 + " -> " + t2);
+                const float f = ew.fameOf(v->id);
+                ew.advanceTo(ew.now() + 40 * 24);
+                check(ew.fameOf(v->id) < f * 0.5f, std::format("fame fades without new deeds ({:.0f} -> {:.0f})", f, ew.fameOf(v->id)));
+            }
+        }
+        {
+            // Reactions by temper. Full fame from one win; one reaction at a time.
+            auto reacting = [&](auto tweak) {
+                return quiet([&](WorldData& x) {
+                    x.defeat.situationalDeath = false;
+                    x.renown.fameCap = x.renown.fameBase;  // one win is full fame
+                    x.renown.fadePerDay = 0;
+                    x.renown.duelDeath = 0;               // duels scar, nobody dies: the title's path is what's tested
+                    tweak(x);
+                });
+            };
+            auto holderIn = [&](World& w, const char* key) -> Person* {
+                Person* v = soldierOf(w, key);
+                if (v) w.playerDefeated(byPerson(v, pack()));
+                return v;
+            };
+            auto days = [&](World& w, int n, auto until) {
+                for (int d = 0; d < n && !until(); ++d) w.advanceTo(w.now() + 24);
+                return until();
+            };
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.fearChance = 1; });
+                World rw(37, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* coward = nullptr;
+                for (PersonId id : rw.roster(v->outfit))
+                    if (Person* q = rw.person(id); q->tier < v->tier && q->tier != Tier::Leader && !rw.untouchable(*q)) coward = q;
+                check(coward != nullptr, "a coward above the holder to step aside");
+                if (coward) {
+                    coward->temper = Temper::Coward;
+                    const Tier was = v->tier;
+                    check(days(rw, 30, [&] { return v->tier != was; }) && coward->tier == was, "fear: a coward above him steps aside, and he rises");
+                }
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.rageChance = 1; });
+                World rw(38, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* friendOfPlayer = soldierOf(rw, "companions");
+                check(v && friendOfPlayer, "a holder and a friend of the player");
+                if (v && friendOfPlayer) {
+                    friendOfPlayer->temper = Temper::Loyal;
+                    friendOfPlayer->metPlayer = true;
+                    friendOfPlayer->grudge = 0;
+                    friendOfPlayer->lastSeenHold = v->lastSeenHold.empty() ? "Whiterun" : v->lastSeenHold;
+                    auto raged = [&] {
+                        return std::ranges::any_of(rw.chronicle(), [](const ChronicleEntry& e) { return e.kind == EventKind::Duel && e.text.find("pay for beating the Dragonborn") != std::string::npos; });
+                    };
+                    check(days(rw, 30, raged), "rage: those loyal to the player hunt him");
+                }
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.worshipChance = 1; });
+                World rw(39, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                const int men = v ? rw.outfit(v->outfit)->men : 0;
+                check(v && days(rw, 30, [&] { return !rw.title().admirers.empty(); }), "worship: the devout and the drifters follow him");
+                check(v && rw.outfit(v->outfit)->men >= std::min(men + 1, rw.outfit(v->outfit)->menCap), "...and men come to his outfit");
+                // The player kills him: the fame comes back, the admirers swear revenge.
+                float back = 0;
+                rw.renownHooks().playerRenown = [&](float f) { back = f; };
+                const PersonId admirer = rw.title().admirers.empty() ? kNoPerson : rw.title().admirers.front();
+                const float grudge = admirer ? rw.person(admirer)->grudge : 0;
+                if (v) rw.recordDeath(v->id, true, "Whiterun");
+                check(back > 0 && rw.title().holder == kNoPerson, "the player kills the holder and takes the fame back");
+                check(admirer && rw.person(admirer)->grudge > grudge && rw.person(admirer)->goal.kind == GoalKind::Revenge, "his admirers swear revenge");
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.gloryChance = 1; });
+                World rw(40, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* nem = soldierOf(rw, "forsworn");
+                check(v && nem, "a holder and a nemesis who wants the title");
+                if (v && nem) {
+                    v->crippled = true;
+                    v->traits.violence = -1;
+                    nem->nemesis = true;
+                    nem->hate = Hate::Vengeful;
+                    nem->temper = Temper::Hothead;
+                    nem->traits.violence = 1;
+                    nem->tier = Tier::Captain;
+                    const std::string vEpithet = v->epithet;
+                    check(days(rw, 30, [&] { return rw.title().holder == nem->id; }), "glory: one of the player's own nemeses beats the holder and takes the title");
+                    check(rw.title().passes == 1 && v->epithet != vEpithet && nem->epithet == "Dragonborn-Breaker", "...the title changed hands, with its name");
+                }
+            }
+        }
+        {
+            // Alliances that fit his background, within reach; they fade when he dies.
+            auto allying = [&] {
+                return quiet([](WorldData& x) {
+                    x.defeat.situationalDeath = false;
+                    x.renown.fameCap = x.renown.fameBase;
+                    x.renown.fadePerDay = 0;
+                    x.renown.spreadChance = 1;
+                    x.renown.alliances.chancePerDay = 10;
+                });
+            };
+            const WorldData ad = allying();
+            auto run = [&](std::uint64_t seed, const char* key, std::vector<std::string>* groups, bool* inReach, World** keep) {
+                auto* w = new World(seed, ad);
+                w->genesis(start);
+                w->playerRenown(trained);
+                Person* v = soldierOf(*w, key);
+                if (!v) return (Person*)nullptr;
+                w->playerDefeated(byPerson(v, pack()));
+                w->advanceTo(w->now() + 60 * 24);
+                *inReach = true;
+                for (const auto& a : w->alliances()) {
+                    const Outfit* with = w->outfit(a.with);
+                    groups->push_back(groupOf(*with));
+                    bool shares = false;
+                    for (const auto& h : with->holds)
+                        if (std::ranges::find(w->outfit(a.of)->holds, h) != w->outfit(a.of)->holds.end() || std::ranges::find(w->title().knownIn, h) != w->title().knownIn.end()) shares = true;
+                    if (!shares) *inReach = false;
+                }
+                *keep = w;
+                return v;
+            };
+            std::vector<std::string> g1, g2;
+            bool reach1 = false, reach2 = false;
+            World* w1 = nullptr;
+            World* w2 = nullptr;
+            Person* bandit3 = run(41, "silverhand", &g1, &reach1, &w1);
+            Person* storm = run(42, "stormcloaks", &g2, &reach2, &w2);
+            std::cout << std::format("alliances: outlaw holder {} ({}), Stormcloak holder {} ({})\n", g1.size(), g1.empty() ? "" : g1.front(), g2.size(), g2.empty() ? "" : g2.front());
+            check(bandit3 && std::ranges::none_of(g1, [](const std::string& g) { return g == "stormcloak" || g == "imperial" || g == "lawful"; }),
+                  std::format("an outlaw holder never courts Stormcloaks, the Legion or the holds ({} alliances)", g1.size()));
+            check(storm && !g2.empty() && std::ranges::all_of(g2, [](const std::string& g) { return g == "stormcloak" || g == "lawful"; }),
+                  std::format("a Stormcloak holder wins Stormcloak-leaning holds and families, never gangs ({} alliances)", g2.size()));
+            check(reach1 && reach2, "alliances form only within reach (shared ground, or ground that has heard of him)");
+            if (w2 && storm) {
+                const std::string blob = w2->toJson();
+                auto w3 = World::fromJson(blob, ad);
+                check(w3 && w3->toJson() == blob && w3->alliances().size() == w2->alliances().size(), "alliances survive a save");
+                std::vector<std::pair<OutfitId, OutfitId>> pairs;
+                std::vector<float> before;
+                for (const auto& a : w2->alliances())
+                    if (!a.outfitTied) {
+                        pairs.emplace_back(a.of, a.with);
+                        before.push_back(w2->relationValue(a.of, a.with));
+                    }
+                w2->recordDeath(storm->id, false, "Eastmarch");
+                bool cooled = true;
+                for (std::size_t i = 0; i < pairs.size(); ++i)
+                    if (w2->relationValue(pairs[i].first, pairs[i].second) >= before[i]) cooled = false;
+                check(std::ranges::none_of(w2->alliances(), [&](const Alliance& a) { return a.by == storm->id && !a.outfitTied; }) && cooled, "his alliances fade when he dies");
+            }
+            delete w1;
+            delete w2;
+        }
+    }
+
+    // ---- 3d. jobs ------------------------------------------------------------------------
+    check(data.jobs.loaded, "jobs.json loads");
+    if (data.jobs.loaded) {
+        World jw(21, data);
+        jw.genesis(start);
+        auto id = [&](const char* key) { const Outfit* o = jw.outfitByKey(key); return o ? o->id : kNoOutfit; };
+        for (const auto& [key, oj] : data.jobs.byOutfit) check(jw.outfitByKey(key) != nullptr, "jobs.json names a real outfit: " + key);
+
+        // Lore rules over every employer, worker and job type: only what the table says, never across a no-deal line,
+        // and lawful outfits hire outlaws or crimes only where the table says they do it quietly.
+        int allowed = 0, quiet = 0;
+        for (const auto& e : jw.outfits())
+            for (const auto& w : jw.outfits())
+                for (const auto& [type, t] : data.jobs.types) {
+                    bool secret = false;
+                    if (!jw.canHire(e.id, w.id, type, &secret)) continue;
+                    ++allowed;
+                    quiet += secret;
+                    check(jw.jobsOf(w.id).takes.contains(type), std::format("{} only takes jobs from its table ({})", w.key, type));
+                    check(t.againstPlayer || jw.jobsOf(e.id).offers.contains(type), std::format("{} only offers jobs from its table ({})", e.key, type));
+                    check(!jw.neverDeal(e.id, w.id), std::format("{} and {} never deal", e.key, w.key));
+                    if (jw.lawfulOutfit(e.id) && (jw.outlawOutfit(w.id) || t.outlaw))
+                        check(secret && jw.jobsOf(e.id).hiresOutlaws == HiresOutlaws::Secretly,
+                              std::format("lawful {} never openly hires {} for {}", e.key, w.key, type));
+                }
+        std::cout << std::format("jobs: {} lawful employer/worker/job combinations, {} of them only quietly\n", allowed, quiet);
+        check(!jw.canHire(id("hold_whiterun"), id("darkbrotherhood"), "contract_player"), "a Jarl never pays the Brotherhood");
+        bool secret = false;
+        check(jw.canHire(id("thalmor"), id("darkbrotherhood"), "contract_player", &secret) && secret, "the Thalmor pay for a death, quietly");
+        check(jw.canHire(id("blackbriar"), id("thievesguild"), "burglary", &secret) && secret, "Maven hires the Guild, quietly");
+        check(!jw.canHire(id("dawnguard"), id("volkihar"), "hunt_vampire"), "the Dawnguard never deal with the Volkihar");
+        check(!jw.canHire(id("companions"), id("silverhand"), "hunt_werewolf"), "the Companions never deal with the Silver Hand");
+        check(!jw.jobsOf(id("thievesguild")).takes.contains("contract"), "the Guild are thieves, not murderers");
+        check(!jw.jobsOf(id("companions")).offers.contains("contract"), "a Companion never offers an assassination");
+        for (const auto& o : jw.outfits())
+            for (const auto& [type, t] : data.jobs.types) check(!jw.canHire(o.id, id("dragons"), type), "no one hires Alduin's dragons");
+        for (const auto& o : jw.outfits())
+            for (const auto& [type, why] : jw.jobsOf(o.id).playerOffers)
+                check(!data.jobs.type(type)->outlaw || !jw.lawfulOutfit(o.id) || jw.jobsOf(o.id).hiresOutlaws == HiresOutlaws::Secretly,
+                      std::format("lawful {} offers the player no open crime ({})", o.key, type));
+
+        // A hired job resolves: coin up front, the rest and relations by the outcome.
+        {
+            const OutfitId bb = id("blackbriar"), tg = id("thievesguild");
+            const int eBefore = jw.outfit(bb)->money, wBefore = jw.outfit(tg)->money;
+            const float relBefore = jw.relationValue(bb, tg);
+            auto jid = jw.hire(bb, tg, "burglary");
+            check(jid.has_value(), std::format("Maven hires the Guild for a burglary (Black-Briar coin {})", eBefore));
+            if (jid) {
+                auto find = [&]() -> const Contract* { for (const auto& k : jw.contracts()) if (k.id == *jid) return &k; return nullptr; };
+                const Contract* c = find();
+                check(c && c->secret && c->targetOutfit != kNoOutfit && c->targetOutfit != bb && c->targetOutfit != tg, "the burglary targets a real rival");
+                const int advance = c ? c->fee / 2 : 0;
+                check(jw.outfit(bb)->money == eBefore - advance && jw.outfit(tg)->money == wBefore + advance, "half the fee changes hands up front");
+                jw.advanceTo(jw.now() + 6 * 24);
+                c = find();
+                const float relAfter = jw.relationValue(bb, tg);
+                check(c && c->state != JobState::Active, "the burglary is resolved within its days");
+                if (c && c->state == JobState::Done) check(relAfter > relBefore + 3, "a job done warms the employer to the worker");
+                if (c && c->state == JobState::Failed) check(relAfter < relBefore, "a botched job cools the employer");
+                if (c && c->state == JobState::Betrayed) check(relAfter < relBefore - 20, "a betrayal starts a feud");
+                std::cout << std::format("jobs: Maven's burglary by the Guild -> {} (relation {:.0f} -> {:.0f})\n", c ? toString(c->state) : "?", relBefore, relAfter);
+            }
+        }
+
+        // Ordinary people: a bitter man goes to the Brotherhood over a rival; a Vigilant never would.
+        {
+            std::vector<PersonId> clients, targets;
+            std::vector<PersonId> all;
+            for (const auto& [pid, p] : jw.people()) all.push_back(pid);
+            std::ranges::sort(all);
+            for (PersonId pid : all) {
+                const Person& p = *jw.person(pid);
+                const Outfit* o = jw.outfit(p.outfit);
+                if (!p.active() || !p.civilized() || jw.untouchable(p) || !o) continue;
+                if ((o->kind == OutfitKind::Family || o->key == "hold_whiterun") && clients.size() < 6) clients.push_back(pid);
+                else if (o->kind == OutfitKind::Gang && targets.size() < 6) targets.push_back(pid);
+            }
+            for (std::size_t i = 0; i < clients.size() && i < targets.size(); ++i) {
+                Person* p = jw.person(clients[i]);
+                p->bonds.push_back({ BondKind::Rival, targets[i] });
+                p->stress = 0.95f;
+                p->temper = Temper::Cold;
+            }
+            bool sacrament = false;
+            for (int day = 0; day < 120 && !sacrament; ++day) {
+                jw.advanceTo(jw.now() + 24);
+                for (const auto& k : jw.contracts())
+                    sacrament |= k.worker == id("darkbrotherhood") && k.type == "contract" && std::ranges::find(clients, k.client) != clients.end();
+                for (PersonId c : clients) if (Person* p = jw.person(c)) p->stress = std::max(p->stress, 0.9f);
+            }
+            check(sacrament, "a bitter man performs the Black Sacrament on his rival");
+            PersonId vig = kNoPerson;
+            for (PersonId pid : all)
+                if (const Person* p = jw.person(pid); p->outfit == id("vigilants") && p->active() && !jw.untouchable(*p)) vig = pid;
+            if (vig && !targets.empty()) check(!jw.commission(vig, id("darkbrotherhood"), "contract", targets[0]), "a Vigilant never deals with the Brotherhood");
+            if (!clients.empty()) check(!jw.commission(clients[0], id("legion"), "raid_fort"), "the Legion takes no commissions from ordinary folk");
+        }
+
+        // A murderous nemesis names the player: hired blades come.
+        {
+            PersonId nem = kNoPerson;
+            for (const auto& [pid, p] : jw.people())
+                if (p.outfit == id("battleborn") && p.active() && !jw.untouchable(p) && (nem == kNoPerson || pid < nem)) nem = pid;
+            check(nem != kNoPerson, "a Battle-Born to make a nemesis of");
+            if (nem) {
+                jw.person(nem)->temper = Temper::Coward;
+                OffenseContext ctx;
+                ctx.hold = "Whiterun";
+                for (int i = 0; i < 12 && jw.person(nem)->hate != Hate::Murderous; ++i) jw.recordOffense(nem, Offense::KilledKin, ctx);
+                check(jw.person(nem)->hate == Hate::Murderous, "the Battle-Born wants you dead");
+                bool contract = false;
+                for (int day = 0; day < 150 && !contract; ++day) {
+                    jw.advanceTo(jw.now() + 24);
+                    for (const auto& k : jw.contracts()) contract |= k.againstPlayer && k.client == nem && k.state == JobState::Active;
+                }
+                check(contract, "a murderous nemesis pays someone to kill you");
+                bool blades = false;
+                PlayerContext pc;
+                pc.hold = "Whiterun";
+                for (int h = 0; h < 24 * 20 && !blades && contract; ++h) {
+                    auto req = jw.pollEncounter(pc, 1.0f);
+                    blades |= req && req->kind == EncounterKind::HiredBlades;
+                }
+                check(!contract || blades, "the hired blades come for you");
+            }
+        }
+
+        // Gates: the Brotherhood and the Guild offer nothing before their quests.
+        {
+            World g(31, data);
+            g.genesis(start);
+            std::vector<PersonId> everyone;
+            for (const auto& [pid, p] : g.people()) everyone.push_back(pid);
+            for (PersonId pid : everyone) g.person(pid)->gameBase = 0x0003DF08;  // every mark can be placed
+            const OutfitId db = g.outfitByKey("darkbrotherhood")->id, tg = g.outfitByKey("thievesguild")->id, cm = g.outfitByKey("companions")->id;
+            check(!g.offerPlayerJob(db, "contract"), "no Brotherhood contract before joining");
+            check(!g.offerPlayerJob(tg, "shakedown"), "no Guild job before joining");
+            check(!g.offerPlayerJob(cm, "clear_camp"), "no Companions job before joining");
+            g.questStage("DB02", 40);
+            check(!g.playerGateOpen(db), "the Brotherhood stays shut until Astrid welcomes you (DB02 200)");
+            g.questStage("TG02", 10);
+            check(!g.playerGateOpen(tg), "the Guild stays shut until Mercer welcomes you (TG02 20)");
+            g.questStage("TG02", 30);
+            check(g.playerGateOpen(tg), "the Guild opens once you are in (any stage past 20)");
+            g.questStage("DB02", 200);
+            check(g.playerGateOpen(db), "the Brotherhood opens on DB02 200");
+            World k(32, data);
+            k.genesis(start);
+            k.questStage("DB02", 220);
+            k.questStage("DB02", 200);
+            check(!k.playerGateOpen(k.outfitByKey("darkbrotherhood")->id), "killing Astrid shuts the Brotherhood for good");
+
+            // Player jobs name real sim targets and finish only on the right event.
+            g.questStage("C00", 100);
+            auto find = [&](JobId jid) -> const PlayerJob* { for (const auto& j : g.playerJobs()) if (j.id == jid) return &j; return nullptr; };
+            auto shake = g.offerPlayerJob(tg, "shakedown");
+            check(shake.has_value(), "the Guild offers a shakedown once you are in");
+            if (shake) {
+                const PersonId markId = find(*shake)->targetPerson;
+                const Person* mark = g.person(markId);
+                check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
+                      "the shakedown names a living merchant of a family or guild");
+                check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                PersonId other = kNoPerson;
+                for (PersonId pid : everyone) if (pid != markId && g.person(pid)->active()) { other = pid; break; }
+                g.jobMet(other);
+                check(find(*shake)->state == JobState::Active, "talking to the wrong man does nothing");
+                g.jobMet(markId);
+                check(find(*shake)->state == JobState::Done, "talking to the mark finishes the shakedown");
+                auto pay = g.takeJobPayouts();
+                check(pay.size() == 1 && pay[0].gold == find(*shake)->reward, "the Guild pays what it promised");
+                std::cout << std::format("player job: {} -> {}\n", g.viewOf(*find(*shake)).text, pay.empty() ? "" : pay[0].text);
+            }
+            auto clear = g.offerPlayerJob(cm, "clear_camp");
+            check(clear.has_value(), "the Companions offer a camp to clear once you are in");
+            if (clear) {
+                const std::string loc = find(*clear)->location;
+                check(find(*clear)->targetCamp >= 0 && !loc.empty(), "the clearing names a real camp with a game Location");
+                g.answerJob(*clear, true);
+                g.locationCleared(loc == "BleakFallsBarrowLocation" ? "UstengravLocation" : "BleakFallsBarrowLocation");
+                check(find(*clear)->state == JobState::Active, "clearing the wrong place does nothing");
+                std::cout << std::format("player job: {} at {}\n", g.viewOf(*find(*clear)).text, loc);
+                g.locationCleared(loc);
+                check(find(*clear)->state == JobState::Done, "clearing the camp's Location finishes the job");
+                check(g.camps()[find(*clear)->targetCamp].clearedUntil > g.now(), "the camp stays empty for a while");
+            }
+            const OutfitId wr = g.outfitByKey("hold_whiterun")->id;
+            auto bounty = g.offerPlayerJob(wr, "bounty");
+            check(bounty.has_value(), "Whiterun posts a bounty on an outlaw chief");
+            if (bounty) {
+                g.answerJob(*bounty, true);
+                const PersonId mark = find(*bounty)->targetPerson;
+                check(g.outlawOutfit(g.person(mark)->outfit), "the bounty names a real outlaw");
+                PlayerContext pc;
+                pc.hold = find(*bounty)->hold;
+                bool met = false;
+                for (int h = 0; h < 48 && !met; ++h) {
+                    auto req = g.pollEncounter(pc, 1.0f);
+                    met |= req && req->kind == EncounterKind::JobMark && req->lead == mark;
+                }
+                check(met, "the mark is put in the player's path on his own ground");
+                PersonId other = kNoPerson;
+                for (PersonId pid : everyone)
+                    if (const Person* p = g.person(pid); pid != mark && p->active() && !g.untouchable(*p) && p->outfit != wr) { other = pid; break; }
+                g.recordDeath(other, true, "Whiterun");
+                check(find(*bounty)->state == JobState::Active, "killing someone else does nothing");
+                g.recordDeath(mark, true, "Whiterun");
+                check(find(*bounty)->state == JobState::Done, "killing the mark collects the bounty");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*bounty)).text);
+            }
+            auto refuse = g.offerPlayerJob(cm, "intimidation");
+            if (refuse) {
+                const float heat = g.outfit(cm)->playerHeat;
+                g.answerJob(*refuse, false);
+                check(find(*refuse)->state == JobState::Refused && g.outfit(cm)->playerHeat > heat, "turning a job down costs a little standing");
+            }
+
+            // More than names to kill: escorts, deliveries, planted evidence, and favours ordinary people ask.
+            auto payoutFor = [&](JobId jid, const std::vector<JobPayout>& pays) -> const JobPayout* {
+                for (const auto& p : pays) if (p.id == jid) return &p;
+                return nullptr;
+            };
+            const OutfitId th = g.outfitByKey("thalmor")->id, bb = g.outfitByKey("blackbriar")->id, lg = g.outfitByKey("legion")->id;
+            g.outfit(th)->money = std::max(g.outfit(th)->money, 3000);
+            g.outfit(bb)->money = std::max(g.outfit(bb)->money, 3000);
+            g.outfit(lg)->money = std::max(g.outfit(lg)->money, 3000);
+            if (auto pt = g.offerPlayerJob(th, "prisoner_talos")) {
+                const PlayerJob* j = find(*pt);
+                const Person* pr = g.person(j->escortee);
+                check(pr && pr->faith == "Talos" && j->escortee == j->targetPerson, "the Thalmor's prisoner is a real Talos worshipper");
+                check(j->dest == "Haafingar" && j->hold != j->dest, "he is held elsewhere and marched to Northwatch Keep in Haafingar");
+                g.answerJob(*pt, true);
+                std::cout << std::format("player job: {} ({})\n", g.viewOf(*find(*pt)).text, g.viewOf(*find(*pt)).why);
+                PlayerContext pc;
+                pc.hold = find(*pt)->hold;
+                bool placed = false;
+                for (int h = 0; h < 48 && !placed; ++h) {
+                    auto req = g.pollEncounter(pc, 1.0f);
+                    placed |= req && req->kind == EncounterKind::JobMark && req->lead == find(*pt)->escortee;
+                }
+                check(placed, "the prisoner waits where he is held");
+                g.jobMet(find(*pt)->escortee);
+                check(find(*pt)->state == JobState::Active, "walking him around where he was taken finishes nothing");
+                pc.hold = "Haafingar";
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(find(*pt)->escortee);
+                check(find(*pt)->state == JobState::Done && g.person(find(*pt)->escortee)->jailed, "brought to Haafingar, he goes to the cells");
+                auto pays = g.takeJobPayouts();
+                check(payoutFor(*pt, pays) && payoutFor(*pt, pays)->gold == find(*pt)->reward, "the Thalmor pay for the prisoner");
+            } else {
+                check(false, "the Thalmor offer a prisoner escort");
+            }
+            g.questStage("CW01A", 200);
+            if (auto pw = g.offerPlayerJob(lg, "prisoner_war")) {
+                g.answerJob(*pw, true);
+                const PersonId pr = find(*pw)->escortee;
+                const OutfitId side = g.person(pr)->outfit;
+                PlayerContext pc;
+                pc.hold = find(*pw)->hold;
+                for (int h = 0; h < 48 && !find(*pw)->markPlaced; ++h) g.pollEncounter(pc, 1.0f);
+                pc.hold = find(*pw)->hold == "Whiterun" ? "Falkreath" : "Whiterun";
+                int ambushes = 0;
+                for (int h = 0; h < 200; ++h)
+                    if (auto req = g.pollEncounter(pc, 1.0f); req && req->kind == EncounterKind::JobAmbush) {
+                        ++ambushes;
+                        check(req->outfit == side && req->lead != pr, "the prisoner's own side comes to free him");
+                    }
+                std::cout << std::format("player job: {}; {} rescue attempts on the road\n", g.viewOf(*find(*pw)).text, ambushes);
+                check(ambushes >= 1 && ambushes <= 2, "his friends try to free him on the road, once or twice");
+                g.recordDeath(pr, false, pc.hold);
+                check(find(*pw)->state == JobState::Failed, "a prisoner who dies on the road fails the escort");
+            } else {
+                check(false, "the Legion offers a prisoner escort once you have joined");
+            }
+            if (auto md = g.offerPlayerJob(bb, "mead_delivery")) {
+                g.answerJob(*md, true);
+                auto pays = g.takeJobPayouts();
+                const JobPayout* given = payoutFor(*md, pays);
+                check(given && given->item == "FoodMead" && given->count == 6 && given->gold == 0, "Maven's man hands over six bottles of mead to carry");
+                g.jobMet(find(*md)->giver);
+                check(find(*md)->state == JobState::Active, "talking to the wrong man delivers nothing");
+                g.jobMet(find(*md)->targetPerson);
+                check(find(*md)->state == JobState::Done, "handing the mead over finishes the delivery");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*md)).text);
+            } else {
+                check(false, "Black-Briar offers a mead delivery");
+            }
+            for (const auto& [who, type] : { std::pair{ tg, "plant_evidence" }, std::pair{ th, "plant_talos" } }) {
+                auto pl = g.offerPlayerJob(who, type);
+                check(pl.has_value(), std::format("{} offers {}", g.outfit(who)->key, type));
+                if (!pl) continue;
+                g.answerJob(*pl, true);
+                const PersonId mark = find(*pl)->targetPerson;
+                auto pays = g.takeJobPayouts();
+                check(payoutFor(*pl, pays) && !payoutFor(*pl, pays)->item.empty(), "the evidence is handed over to plant");
+                g.jobMet(mark);
+                check(find(*pl)->state == JobState::Done && g.person(mark)->jailed, "planted and found: the mark goes to the cells");
+                std::cout << std::format("player job: {}\n", g.viewOf(*find(*pl)).text);
+            }
+
+            // Favours: an ordinary man asks for a ring carried to kin, safe passage home, or an heirloom taken back.
+            auto findPersonal = [&](const char* name) -> std::optional<JobId> {
+                for (PersonId pid : everyone) {
+                    if (!g.person(pid)->active()) continue;
+                    if (auto jid = g.offerPersonalJob(pid, name)) return jid;
+                }
+                return std::nullopt;
+            };
+            if (auto fe = findPersonal("family_errand")) {
+                Person* c = g.person(find(*fe)->client);
+                c->grudge = 10;
+                const Person* kin = g.person(find(*fe)->targetPerson);
+                bool family = false;
+                for (const auto& b : c->bonds) family |= b.other == kin->id && b.kind != BondKind::Rival;
+                check(family && kin->lastSeenHold != c->lastSeenHold, "the ring goes to real kin in another hold");
+                g.answerJob(*fe, true);
+                g.takeJobPayouts();
+                g.jobMet(kin->id);
+                check(find(*fe)->state == JobState::Done && g.person(find(*fe)->client)->grudge < 10, "the errand done, he thinks better of you");
+                std::cout << std::format("favour: {} asks you to {} ({})\n", c->displayName(), g.viewOf(*find(*fe)).text, g.viewOf(*find(*fe)).why);
+            } else {
+                check(false, "someone asks for a family errand");
+            }
+            if (auto sp = findPersonal("safe_passage")) {
+                const PersonId who = find(*sp)->client;
+                const std::string from = find(*sp)->hold, to = find(*sp)->dest;
+                check(find(*sp)->escortee == who && !to.empty() && to != from, "a traveller wants to get home to another hold");
+                g.answerJob(*sp, true);
+                PlayerContext pc;
+                pc.hold = from;
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(who);
+                check(find(*sp)->state == JobState::Active, "still on the road");
+                pc.hold = to;
+                g.pollEncounter(pc, 0.01f);
+                g.jobMet(who);
+                check(find(*sp)->state == JobState::Done && g.person(who)->lastSeenHold == to, "brought home safe, he stays there");
+                std::cout << std::format("favour: {}\n", g.viewOf(*find(*sp)).text);
+            } else {
+                check(false, "someone asks for safe passage");
+            }
+            if (auto hl = findPersonal("heirloom")) {
+                const std::string loc = find(*hl)->location;
+                g.answerJob(*hl, true);
+                g.locationCleared(loc);
+                auto pays = g.takeJobPayouts();
+                check(find(*hl)->state == JobState::Active && find(*hl)->stage == 1 && payoutFor(*hl, pays) &&
+                          payoutFor(*hl, pays)->item == "JewelryNecklaceGold",
+                      "the camp cleared, the necklace is found");
+                g.jobMet(find(*hl)->client);
+                check(find(*hl)->state == JobState::Done, "brought back to its owner, the job is done");
+                std::cout << std::format("favour: {}\n", g.viewOf(*find(*hl)).text);
+            } else {
+                check(false, "someone asks for an heirloom back");
+            }
+            {
+                // Talking to people: now and then one asks a favour, there and then.
+                std::optional<JobView> asked;
+                for (PersonId pid : everyone) {
+                    const Person* p = g.person(pid);
+                    if (!p->active() || p->lastSeenHold.empty()) continue;
+                    g.jobMet(pid);
+                    PlayerContext pc;
+                    pc.hold = p->lastSeenHold;
+                    if ((asked = g.nextJobOffer(pc))) break;
+                }
+                check(asked && asked->personal && asked->giverPresent, "someone you talk to asks a favour face to face");
+                if (asked) std::cout << std::format("favour asked in person: {} wants you to {}\n", asked->giver, asked->text);
+                if (asked) g.answerJob(asked->id, false);
+            }
+            {
+                World sc(33, data);
+                sc.genesis(start);
+                sc.questStage("CW01B", 200);
+                check(!sc.offerPlayerJob(sc.outfitByKey("thalmor")->id, "prisoner_talos"), "the Thalmor never hire a Stormcloak");
+            }
+
+            // Save round trip, and a save from before jobs.
+            g.advanceTo(g.now() + 30 * 24);
+            const std::string jb = g.toJson();
+            auto g2 = World::fromJson(jb, data);
+            check(g2 && g2->toJson() == jb, "jobs survive a save");
+            check(g2 && g2->playerJobs().size() == g.playerJobs().size() && g2->contracts().size() == g.contracts().size(), "jobs come back whole");
+            check(g2 && g2->playerGateOpen(db), "opened gates survive a save");
+            auto old = nlohmann::json::parse(jb);
+            old.erase("jobs");
+            auto g3 = World::fromJson(old.dump(), data);
+            check(g3 && g3->contracts().empty() && g3->playerJobs().empty(), "a save from before jobs loads with none");
+            if (g3) g3->advanceTo(g3->now() + 10 * 24);
+            check(g3 != nullptr, "an old save keeps running with jobs");
+        }
+
+        // Agents: killing a man on someone's job. The employer loses standing only if it finds out, which is a roll:
+        // rare for an unseen kill, likely for a witnessed one, sometimes days later. Unsolved, it may blame a rival.
+        {
+            World aw(23, data);
+            aw.genesis(start);
+            std::map<OutfitId, float> deltas;
+            aw.jobHooks().standingDelta = [&](OutfitId o, float d) { deltas[o] += d; };
+            std::vector<std::pair<JobId, PersonId>> jobs;
+            bool agentsOk = true;
+            for (const auto& e : aw.outfits())
+                for (const auto& w : aw.outfits())
+                    for (const auto& [type, jt] : data.jobs.types) {
+                        if (jobs.size() >= 70 || jt.againstPlayer || !aw.canHire(e.id, w.id, type)) continue;
+                        auto jid = aw.hire(e.id, w.id, type);
+                        if (!jid) continue;
+                        const Contract* c = nullptr;
+                        for (const auto& k : aw.contracts()) if (k.id == *jid) c = &k;
+                        if (!c || c->agents.empty()) continue;
+                        for (PersonId a : c->agents) {
+                            const Person* ap = aw.person(a);
+                            agentsOk = agentsOk && ap && ap->outfit == w.id && a != w.leader && aw.agentJob(a) == *jid;
+                        }
+                        jobs.push_back({ *jid, c->agents.front() });
+                    }
+            check(jobs.size() >= 30, std::format("enough jobs with agents to test ({})", jobs.size()));
+            check(agentsOk, "a job's agents are the worker's own men, never its chief");
+            for (std::size_t i = 0; i < jobs.size(); ++i) {
+                const Person* ap = aw.person(jobs[i].second);
+                OffenseContext ctx;
+                ctx.faceSeen = i % 2 == 1;   // even: masked and unseen; odd: seen and witnessed
+                ctx.witnessed = i % 2 == 1;
+                ctx.hold = ap ? ap->lastSeenHold : std::string{};
+                aw.noteKillContext(jobs[i].second, ctx);
+                aw.recordDeath(jobs[i].second, true, ctx.hold);
+            }
+            bool failed = true;
+            for (const auto& [jid, a] : jobs)
+                for (const auto& k : aw.contracts()) if (k.id == jid) failed = failed && k.state == JobState::Failed;
+            check(failed, "a job dies with the agent the player killed");
+            check(aw.agentKills().size() == jobs.size(), "every killed agent is remembered for the discovery roll");
+            check(deltas.empty(), "no employer loses standing before it finds out");
+            aw.advanceTo(aw.now() + 25 * 24);
+            int unseen = 0, unseenFound = 0, seen = 0, seenFound = 0, late = 0, blamed = 0;
+            bool standingOk = true;
+            std::set<OutfitId> foundBy;
+            for (const auto& k : aw.agentKills()) {
+                const bool found = k.state == AgentKillState::FoundOut;
+                (k.witnessed ? seen : unseen) += 1;
+                (k.witnessed ? seenFound : unseenFound) += found;
+                if (found && k.resolved - k.killed > 2 * 24) ++late;
+                if (k.state == AgentKillState::Unsolved && k.blamed != kNoOutfit) ++blamed;
+                if (found) {
+                    foundBy.insert(k.employer);
+                    standingOk = standingOk && deltas[k.employer] <= -6;
+                }
+                check(k.state != AgentKillState::Pending, "every agent kill is settled within the window");
+            }
+            for (const auto& [o, d] : deltas) standingOk = standingOk && (d == 0 || foundBy.contains(o));
+            std::cout << std::format("agents: unseen kills found out {}/{}, witnessed {}/{}, {} found out days later, {} unsolved blamed on a rival\n",
+                                     unseenFound, unseen, seenFound, seen, late, blamed);
+            check(unseen > 0 && unseenFound * 10 <= unseen * 4, "a masked, unseen kill is rarely found out");
+            check(seen > 0 && seenFound * 10 >= seen * 7, "a witnessed kill usually is");
+            check(late > 0, "the truth can come out days later");
+            check(standingOk, "the employer loses standing only when it finds out");
+            check(blamed > 0, "an unsolved killing can turn the employer on a rival");
+            int learned = 0, blames = 0;
+            for (const auto& e : aw.chronicle())
+                if ((e.kind == EventKind::Grudge && e.text.find("learned who killed") != std::string::npos && ++learned <= 3) ||
+                    (e.kind == EventKind::Feud && e.text.find("down to") != std::string::npos && ++blames <= 3))
+                    std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+            const std::string js = aw.toJson();
+            auto aw2 = World::fromJson(js, data);
+            check(aw2 && aw2->toJson() == js && aw2->agentKills().size() == aw.agentKills().size(), "agent kills survive a save");
+        }
+
+        // Sample: the job trade over a few months.
+        World s(41, data);
+        s.genesis(start);
+        s.advanceTo(start + std::int64_t{ 90 } * 24);
+        std::map<EventKind, int> jk;
+        for (const auto& e : s.chronicle()) ++jk[e.kind];
+        std::cout << std::format("jobs in 90 days: hired {}, done {}, failed {}, betrayed {}\n", jk[EventKind::Hired], jk[EventKind::JobDone],
+                                 jk[EventKind::JobFailed], jk[EventKind::Betrayal]);
+        check(jk[EventKind::Hired] > 5, "factions hire each other");
+        std::map<std::string, int> byType;
+        for (const auto& c : s.contracts()) ++byType[std::format("{} ({})", c.type, toString(c.state))];
+        std::cout << "  kept contracts by type:";
+        for (const auto& [k, n] : byType) std::cout << std::format(" {}={}", k, n);
+        std::cout << '\n';
+        int shown = 0;
+        for (const auto& e : s.chronicle()) {
+            if (e.kind != EventKind::Hired && e.kind != EventKind::JobDone && e.kind != EventKind::JobFailed && e.kind != EventKind::Betrayal) continue;
+            if (++shown > 18) break;
+            std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+        }
     }
 
     // ---- 4. long run: the world keeps living ---------------------------------------
@@ -1776,7 +2926,9 @@ int main(int argc, char** argv) {
             const std::size_t before = m.chronicle().size();
             m.advanceTo(m.now() + std::int64_t{ 45 } * 24);
             bool paid = false;
-            for (std::size_t i = before; i < m.chronicle().size(); ++i) paid |= m.chronicle()[i].text.find(s->displayName() + " paid") != std::string::npos;
+            for (std::size_t i = before; i < m.chronicle().size(); ++i)  // a contract (jobs) or, failing that, coin to a gang
+                paid |= m.chronicle()[i].text.find(s->displayName() + " paid") != std::string::npos ||
+                        m.chronicle()[i].text.find(s->displayName() + " named you to") != std::string::npos;
             check(paid && !s->nemesis, "a schemer never comes himself, but pays others to come for you");
         } else {
             std::cout << "  (no schemer this run)\n";

@@ -7,9 +7,10 @@
   // "dark": the camp is under the earth, a Falmer "hive" or a Dwemer "ruin" (the location's LocType keyword).
   // "dwellers": outfits that keep to the dark: they hold only dark camps, and no one else holds a hive.
   // "gate": a questline seals or scripts the place: closed until that quest is complete (its stage from the masters).
-  "outlaws": ["forsworn", "silverhand", "vampires", "volkihar", "necromancers", "namira", "hircine", "afflicted", "falmer", "rieklings", "reavers", "blackblood", "miraakcult", "mythicdawn", "boethiahcult", "dragons"],
+  "outlaws": ["warlocks", "forsworn", "silverhand", "vampires", "volkihar", "necromancers", "namira", "hircine", "afflicted", "falmer", "rieklings", "reavers", "blackblood", "miraakcult", "mythicdawn", "boethiahcult", "dragons"],
   "dwellers": ["falmer"],
   "camps": [
+    {"name": "Fellglow Keep", "hold": "Whiterun", "holder": "warlocks", "location": "FellglowKeepLocation", "form": "Skyrim.esm:019177"},
     {"name": "Castle Dour", "hold": "Haafingar", "holder": "legion", "location": "SolitudeCastleDourLocation", "form": "Skyrim.esm:02008A"},
     {"name": "Fort Hraggstad", "hold": "Haafingar", "holder": "legion", "location": "FortHraggstadLocation", "form": "Skyrim.esm:019181", "marker": "Skyrim.esm:03F510"},
     {"name": "Fort Snowhawk", "hold": "Hjaalmarch", "holder": "legion", "location": "FortSnowhawkLocation", "form": "Skyrim.esm:019184", "marker": "Skyrim.esm:016251"},

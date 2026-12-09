@@ -174,6 +174,7 @@ struct Outfit {
 
     PersonId leader = kNoPerson;
     std::string loreLeader;             // the game's own leader (Madanach, Tullius...) if any
+    bool loreLeaderFemale = false;      // the game's leader is a woman (the Caller, Eola...)
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool loreLeaderFamous = false;      // known by sight across Skyrim (Ulfric, the jarls): never "Undiscovered" in the menu
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
@@ -197,6 +198,7 @@ struct Outfit {
     std::vector<std::string> questsDone;  // "MS08:201" once applied (saved)
     std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
     std::string awayTo;
+    int beatPlayer = 0;                 // times its people left the player beaten (renown; saved in the defeat block)
     bool away() const { return awayUntil != 0; }
 
     // ---- Powers only (kind Power): the Psijic Order, the Daedric Princes, the Divines ----
