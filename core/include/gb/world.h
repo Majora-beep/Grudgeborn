@@ -37,6 +37,11 @@ struct WorldSettings {
     bool lockLoreLeaders = true;
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
+    // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
+    int downedMode = DownedGrudges;
+    float yieldChanceScale = 1.0f;
+    int downedMaxHostiles = 0;
+    float downedCooldownMinutes = -1;
 };
 
 class World {
@@ -70,8 +75,11 @@ public:
 
     // ---- mercy (world_mercy.cpp): a beaten nemesis at the player's feet ----
     // Should this man go down instead of dying when the player beats him? (nemeses and real grudges)
-    bool goesDown(const Person& p) const;
-    bool goesDown(std::uint32_t gameRef) const;
+    // Does he drop to his knees instead of dying? Rare: nemeses; a grudge already strong when the fight began; men
+    // mending or honour-bound; and (DownedYields) a few men the player met before, by temper.
+    bool goesDown(const Person& p, const DownContext& c = {}) const;
+    bool goesDown(std::uint32_t gameRef, const DownContext& c) const;
+    DownRules downRules() const;  // rules.h, with the INI's overrides
     void recordDefeat(PersonId victim);                                   // he went down at the player's hand
     MercyOutcome resolveMercy(PersonId victim, const MercyReport& report);  // what the player did before walking away
     bool biding(const Person& p) const;  // mending or honour-bound: won't come for the player for now

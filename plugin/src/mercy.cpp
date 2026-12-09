@@ -1,7 +1,12 @@
 // A beaten man drops to his knees instead of dying, and the player decides what happens to him
 // (the rules are in the core: world_mercy.cpp, rules.h).
 //
-//   * Who goes down: Simulation::goesDown (nemeses, real grudges, and some strangers who yield). Those actors get the
+//   * Who goes down is rare, so ordinary combat stays ordinary (Simulation::goesDown, rules.h, INI [Downed]): nemeses;
+//     men whose grudge was already strong when the fight began (snapshot at the first blow); men mending or
+//     honour-bound; and, in DownedMode 3, a few men the player met before (never a first meeting). Never creatures,
+//     undead, uniques, essentials, protected actors, followers; never in a fight with more than MaxHostiles enemies
+//     (a nemesis excepted); one downed man at a time, and a cooldown between downings (a nemesis ignores that one).
+//     Those who qualify get the
 //     engine's per-actor essential flag, so at zero health they fall into bleedout instead of dying. Unique NPCs and the
 //     game's own essentials are never touched.
 //   * Health is pinned at 1: a blow that takes him to 1 or below sets his health to exactly 1 and puts him in bleedout
@@ -40,6 +45,8 @@ struct Fight {
     Clock::time_point start{}, last{};
     gb::BeatenBy lastBlow = gb::BeatenBy::Blade;
     bool playerHit = false;
+    bool metBefore = false;    // snapshot at the first blow: did the world know him?
+    float grudgeAtStart = -1;  // ...and how much did he hate the player then?
 };
 
 struct Down {
@@ -53,11 +60,21 @@ std::unordered_map<RE::FormID, Fight> g_fights;
 std::unordered_map<RE::FormID, Down> g_down;
 std::unordered_set<RE::FormID> g_flagged;  // essential flag set by us
 std::unordered_map<RE::FormID, Clock::time_point> g_cooldown;
+gb::DownGate g_gate;  // one at a time, and a cooldown between downings
+const Clock::time_point g_epoch = Clock::now();
+double Seconds(Clock::time_point t) { return std::chrono::duration<double>(t - g_epoch).count(); }
 
 RE::PlayerCharacter* Player() { return RE::PlayerCharacter::GetSingleton(); }
 
 bool Humanoid(RE::Actor* a) {
     return a && !a->HasKeywordString("ActorTypeAnimal") && !a->HasKeywordString("ActorTypeCreature") && !a->HasKeywordString("ActorTypeDragon");
+}
+
+// Never: creatures, undead, the game's uniques, essentials and protected (quest) actors.
+bool MayGoDown(RE::Actor* a) {
+    if (!Humanoid(a) || !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead") || a->IsProtected()) return false;
+    auto* base = a->GetActorBase();
+    return base && !base->IsUnique() && !base->IsEssential() && !base->IsProtected();
 }
 
 bool PlayerSide(RE::Actor* a) { return a && (a == Player() || a->IsPlayerTeammate() || a->IsCommandedActor()); }
@@ -131,10 +148,14 @@ gb::BeatenBy BlowOf(RE::FormID source, bool projectile) {
     return gb::BeatenBy::Blade;
 }
 
-void Touch(Fight& f, Clock::time_point now) {
+void Touch(Fight& f, Clock::time_point now, RE::FormID id) {
     if (now - f.last > kFightGap) {
         f.start = now;
         f.playerHit = false;
+        // What the world thought of him before this fight: blows from now on don't count toward going down.
+        auto& s = S();
+        f.metBefore = s.sim && s.sim->nameFor(id).has_value();
+        f.grudgeAtStart = s.sim ? s.sim->grudgeOf(id).value_or(-1.0f) : -1.0f;
     }
     f.last = now;
 }
@@ -166,7 +187,7 @@ void Release(RE::Actor* a) {
     SetFlag(a, Flags::kNoBleedoutRecovery, false);
     SetFlag(a, Flags::kEssential, false);
     g_flagged.erase(id);
-    g_cooldown[id] = Clock::now() + kCooldown;
+    g_cooldown[id] = Clock::now() + std::chrono::seconds(static_cast<long long>(g_gate.rules().againSeconds));
 }
 
 // Spared (or healed): back on his feet with some health, and he runs.
@@ -223,6 +244,17 @@ void Begin(RE::Actor* a, Clock::time_point now) {
     d.report.fightSeconds = std::chrono::duration<float>(now - f->second.start).count();
     d.report.witnessed = Witnessed(a, d.info);
     SetFlag(a, Flags::kNoBleedoutRecovery, true);
+    g_gate.downed(Seconds(now));
+    // One at a time: nobody else is spared death while he lies there.
+    for (auto it = g_flagged.begin(); it != g_flagged.end();) {
+        auto* other = *it != id ? RE::TESForm::LookupByID<RE::Actor>(*it) : nullptr;
+        if (other && !IsDown(other)) {
+            SetFlag(other, Flags::kEssential, false);
+            it = g_flagged.erase(it);
+        } else {
+            ++it;
+        }
+    }
     events::Push(gb::GameEvent{ gb::GameEvent::Kind::Defeated, d.info });
     Say(a, 0);
     RE::SendHUDMessage::ShowHUDMessage(std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)).c_str());
@@ -367,12 +399,12 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
     if (!target || !cause) return false;
     const auto now = Clock::now();
     if (target == Player()) {  // he hit the player: part of the same fight
-        Touch(g_fights[cause->GetFormID()], now);
+        Touch(g_fights[cause->GetFormID()], now, cause->GetFormID());
         return false;
     }
     if (!PlayerSide(cause)) return false;
     auto& f = g_fights[target->GetFormID()];
-    Touch(f, now);
+    Touch(f, now, target->GetFormID());
     const gb::BeatenBy blow = BlowOf(e.source, e.projectile != 0);
     if (cause == Player()) {
         f.playerHit = true;
@@ -410,6 +442,15 @@ void Tick() {
     const auto now = Clock::now();
     std::erase_if(g_cooldown, [&](const auto& kv) { return now > kv.second; });
     std::erase_if(g_fights, [&](const auto& kv) { return now - kv.second.last > 5min; });
+    g_gate.setRules(s.sim->downRules());
+
+    // How many are fighting the player right now (a big fight stays a fight to the death).
+    int hostiles = 0;
+    for (auto& h : lists->highActorHandles) {
+        auto ptr = h.get();
+        RE::Actor* a = ptr.get();
+        if (a && !a->IsDead() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) ++hostiles;
+    }
 
     // Who goes down instead of dying, and who just went down.
     for (auto& h : lists->highActorHandles) {
@@ -423,7 +464,14 @@ void Tick() {
         // Ours: flagged this session, or essential at runtime though his base isn't and the sim knows him (a reload).
         const bool ours = g_flagged.contains(id) || (a->IsEssential() && !base->IsEssential() && s.sim->nameFor(id));
         if (!ours && a->IsEssential()) continue;  // the game's own (quest aliases)
-        const bool want = !g_cooldown.contains(id) && s.sim->goesDown(id);
+        gb::DownContext ctx;
+        ctx.hostiles = hostiles;
+        if (auto f = g_fights.find(id); f != g_fights.end()) {
+            ctx.metBefore = f->second.metBefore;
+            ctx.grudgeAtStart = f->second.grudgeAtStart;
+        }
+        const bool want = MayGoDown(a) && !g_cooldown.contains(id) && s.sim->goesDown(id, ctx) &&
+                          (IsDown(a) || g_gate.allows(s.sim->isNemesis(id), Seconds(now), static_cast<int>(g_down.size())));
         if (want && !ours) {
             SetFlag(a, Flags::kEssential, true);
             g_flagged.insert(id);

@@ -54,10 +54,23 @@ Companions); use the guilds' real named members as their roster instead of inven
 
 ## Mercy: a beaten man at the player's feet (`core/src/world_mercy.cpp`, `plugin/src/mercy.cpp`)
 
-Who goes down instead of dying (`World::goesDown`): nemeses, anyone whose grudge is past 60% of his breaking point, and
-strangers the world knows who yield by temper (cowards 60%, the proud 8%; rolled afresh after each defeat). Unique NPCs
-and the game's own essentials are never touched. The plugin sets the engine's per-actor essential flag on those actors,
-and pins their health at 1: a blow that takes one to 1 or below sets him to exactly 1 and puts him in bleedout
+Who goes down instead of dying is rare, so Skyrim's own combat stays as it is (`World::goesDown`, `DownGate`, numbers
+in `rules.h`, switches in `Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini` [Downed]):
+
+- **Who can**: nemeses; men whose grudge was already strong (60% of the breaking point) *when the fight began* (the
+  plugin snapshots the grudge, and whether the world knew him, at the first blow, so blows in this fight never count);
+  men mending or honour-bound; and, only in DownedMode 3, a few men the player met before this fight, by temper (1-6%,
+  cowards highest, x YieldChanceScale). A first meeting never goes down.
+- **Never**: creatures, undead, dragons, Falmer, Rieklings; the game's uniques, essentials and protected actors;
+  followers; anyone in a fight with more than 4 enemies (MaxHostiles), unless a nemesis; anyone downed in the last 30
+  minutes.
+- **Global limits**: one downed man at a time (a nemesis too); 10 real minutes between downings (CooldownMinutes; a
+  nemesis ignores it). When one goes down, everyone else loses the flag at once.
+- **DownedMode**: 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus the rare yields.
+- Measured (sim_test): men met before with no grudge, mode 3: 62 of 1000 cowards and 13 of 1000 proud men yield; a
+  brawl of 50 strangers met before, all hating the player by its end: 2 go down; first meetings: 0 of 200.
+
+The plugin sets the engine's per-actor essential flag on those who qualify right now, and pins their health at 1: a blow that takes one to 1 or below sets him to exactly 1 and puts him in bleedout
 (`Actor::SetLifeState`), and while he lies there he is held at 1 every tick, so a burning or poison tick or a follower's
 blow can't kill him and he can't regenerate. The essential flag stays as the backstop for a blow that lands before the
 hit sink runs. `kNoBleedoutRecovery` holds him down while the player decides:

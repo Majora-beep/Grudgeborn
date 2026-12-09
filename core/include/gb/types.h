@@ -127,6 +127,40 @@ enum class MercyOutcome : std::uint8_t {
 };
 
 // What a nemesis does about the player after abandoning hope (Person::resolve).
+// ---- who goes down instead of dying (World::goesDown, DownGate): rare, so ordinary combat stays ordinary ----
+// DownedMode (INI): 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus rare yields.
+enum DownedMode : int { DownedOff = 0, DownedNemeses = 1, DownedGrudges = 2, DownedYields = 3 };
+// What the game knows about the fight he's in.
+struct DownContext {
+    bool metBefore = false;     // the world knew him before this fight began (a first meeting never goes down)
+    float grudgeAtStart = -1;   // his grudge when this fight began (-1: none); hits in this fight don't count
+    int hostiles = 1;           // actors fighting the player right now
+};
+struct DownRules {
+    int mode = DownedGrudges;
+    float yieldScale = 1;
+    int maxHostiles = 4;        // in a bigger fight only a nemesis goes down
+    float cooldownSeconds = 600;  // between downings (a nemesis ignores it)
+    int atOnce = 1;             // downed at the same time (a nemesis too)
+    float againSeconds = 1800;  // the same man won't go down again this soon
+};
+// The global limits, in real seconds. The plugin keeps one; tests drive it with a fake clock.
+class DownGate {
+public:
+    explicit DownGate(DownRules r = {}) : r_(r) {}
+    void setRules(const DownRules& r) { r_ = r; }
+    const DownRules& rules() const { return r_; }
+    bool allows(bool nemesis, double now, int downedNow) const {
+        if (r_.mode == DownedOff || downedNow >= r_.atOnce) return false;
+        return nemesis || last_ < 0 || now - last_ >= r_.cooldownSeconds;
+    }
+    void downed(double now) { last_ = now; }
+
+private:
+    DownRules r_;
+    double last_ = -1;
+};
+
 enum class Resolve : std::uint8_t { Hunts, GaveUp, Devoted, Schemer };
 
 enum class Debt : std::uint8_t { None, Sworn, Resented };

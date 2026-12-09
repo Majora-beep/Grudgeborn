@@ -118,13 +118,31 @@ bool World::biding(const Person& p) const {
     return (p.restUntil > 0 && now_ < p.restUntil) || (p.debt == Debt::Resented && now_ < p.debtUntil);
 }
 
-bool World::goesDown(const Person& p) const {
-    if (!p.alive || p.quit || untouchable(p) || !p.civilized()) return false;
-    if (p.nemesis || biding(p) || p.grudge >= rules::breakingPoint(p.temper) * rules::kDownedGrudgeShare) return true;
-    // Anyone else the world knows may yield when beaten, by temper. Stable for one fight (no flicker between ticks),
-    // rolled afresh after each defeat.
+DownRules World::downRules() const {
+    using namespace rules;
+    DownRules r;
+    r.mode = std::clamp(settings_.downedMode, 0, 3);
+    r.yieldScale = std::max(0.0f, settings_.yieldChanceScale);
+    r.maxHostiles = settings_.downedMaxHostiles > 0 ? settings_.downedMaxHostiles : kDownedMaxHostiles;
+    r.cooldownSeconds = (settings_.downedCooldownMinutes >= 0 ? settings_.downedCooldownMinutes : kDownedCooldownMinutes) * 60.0f;
+    r.atOnce = kDownedAtOnce;
+    r.againSeconds = kDownedAgainMinutes * 60.0f;
+    return r;
+}
+
+bool World::goesDown(const Person& p, const DownContext& c) const {
+    const DownRules r = downRules();
+    if (r.mode == DownedOff || !p.alive || p.quit || untouchable(p) || !p.civilized()) return false;
+    if (p.nemesis) return true;
+    if (r.mode == DownedNemeses || c.hostiles > r.maxHostiles) return false;
+    if (biding(p)) return true;
+    // A grudge that was already strong when this fight began: blows in this fight don't count.
+    if (c.grudgeAtStart >= rules::breakingPoint(p.temper) * rules::kDownedGrudgeShare) return true;
+    // Rarely, a man the player met before yields when beaten, by temper. Never on a first meeting. Stable for one
+    // fight (no flicker between ticks), rolled afresh after each defeat.
+    if (r.mode < DownedYields || !c.metBefore || !p.metPlayer) return false;
     const std::uint32_t h = (static_cast<std::uint32_t>(p.id) * 2654435761u) ^ (static_cast<std::uint32_t>(p.defeats + 1) * 40503u);
-    return static_cast<float>((h >> 8) % 1000) / 1000.0f < rules::kYieldChance[rules::ti(p.temper)];
+    return static_cast<float>((h >> 8) % 10000) / 10000.0f < rules::kYieldChance[rules::ti(p.temper)] * r.yieldScale;
 }
 
 int World::injure(Person& p, BeatenBy by) {
@@ -139,11 +157,9 @@ int World::injure(Person& p, BeatenBy by) {
     return i;
 }
 
-bool World::goesDown(std::uint32_t gameRef) const {
-    if (!gameRef) return false;
-    for (const auto& [id, p] : people_)
-        if (p.gameRef == gameRef) return goesDown(p);
-    return false;
+bool World::goesDown(std::uint32_t gameRef, const DownContext& c) const {
+    const Person* p = personByGameRefConst(gameRef);
+    return p && goesDown(*p, c);
 }
 
 void World::recordDefeat(PersonId victim) {
@@ -336,7 +352,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
 // The player killed him, or thinks so. Logged exactly like a death, so the player can't tell; wakeBiding reveals it.
 bool World::cheatsDeath(Person& p) {
     using namespace rules;
-    if (p.presumedDead || untouchable(p) || !goesDown(p) || !rng_.chance(kCheatDeath * kCheatDeathTemper[ti(p.temper)])) return false;
+    if (p.presumedDead || untouchable(p) || !goesDown(p, DownContext{ true, p.grudge, 1 }) || !rng_.chance(kCheatDeath * kCheatDeathTemper[ti(p.temper)])) return false;
     const int year = dateOf(now_).year;
     log(EventKind::Killed, std::format("You killed {}{}.", p.displayName(), p.outfit != kNoOutfit ? std::format(" of {}", outfits_[p.outfit].name) : ""), { p.id },
         p.outfit, kNoOutfit, p.lastSeenHold, true);

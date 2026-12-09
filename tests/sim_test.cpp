@@ -241,16 +241,26 @@ int main(int argc, char** argv) {
             return p;
         };
         int cowardsYield = 0, proudYield = 0;
-        for (int i = 0; i < 100; ++i) {
-            Person& c = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-            c.temper = Temper::Coward;
-            cowardsYield += m.goesDown(c) ? 1 : 0;
-            Person& pr = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-            pr.temper = Temper::Proud;
-            proudYield += m.goesDown(pr) ? 1 : 0;
+        {
+            WorldSettings yields;
+            yields.downedMode = DownedYields;
+            World y(99, data, yields);
+            y.genesis(start);
+            const DownContext metBefore{ true, 0.0f, 1 };
+            for (int i = 0; i < 1000; ++i) {
+                Person& c = y.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                c.temper = Temper::Coward;
+                c.metPlayer = true;
+                cowardsYield += y.goesDown(c, metBefore) ? 1 : 0;
+                Person& pr = y.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                pr.temper = Temper::Proud;
+                pr.metPlayer = true;
+                proudYield += y.goesDown(pr, metBefore) ? 1 : 0;
+            }
         }
-        std::cout << std::format("  strangers with no grudge who yield when beaten: {} of 100 cowards, {} of 100 proud men\n", cowardsYield, proudYield);
-        check(cowardsYield > proudYield && proudYield < 100 && cowardsYield > 0, "strangers may yield too, cowards far more than the proud");
+        std::cout << std::format("  men met before, with no grudge, who yield when beaten (mode 3): {} of 1000 cowards, {} of 1000 proud men\n", cowardsYield,
+                                 proudYield);
+        check(cowardsYield > proudYield && cowardsYield > 20 && cowardsYield < 100 && proudYield < 25, "yielding is rare: cowards ~6%, the proud ~1%");
         Person& doomed = make(Temper::Proud, 150);
         check(m.goesDown(doomed), "a nemesis goes down instead of dying");
         MercyReport kill;
@@ -807,6 +817,90 @@ int main(int argc, char** argv) {
             auto loaded = World::fromJson(old.dump(), data);
             check(loaded && loaded->owed(Party::person(sworn), Party::player()) > 0, "an old save loads, and its sworn debts join the ledger");
         }
+    }
+
+    // ---- 7. going down is rare: ordinary combat stays ordinary ---------------------------------------
+    {
+        WorldSettings ws;
+        ws.downedMode = DownedYields;  // the most permissive mode
+        World d(77, data, ws);
+        d.genesis(start);
+        const std::array<Temper, 7> all{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        auto someone = [&](Temper t, float grudge, bool met) -> Person& {
+            Person& p = d.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            p.grudge = grudge;
+            p.metPlayer = met;
+            return p;
+        };
+        // A brawl: 50 strangers the player has met before, all hating him by the end of it (from this fight).
+        int downs = 0;
+        for (int i = 0; i < 50; ++i) {
+            Person& p = someone(all[static_cast<std::size_t>(i) % all.size()], 150, true);
+            downs += d.goesDown(p, DownContext{ true, 0.0f, 2 }) ? 1 : 0;
+        }
+        std::cout << std::format("  a brawl with 50 strangers met before: {} go down (mode 3)\n", downs);
+        check(downs <= 5, "in a brawl, at most a handful go down");
+        // A first meeting never goes down, however beaten.
+        int firsts = 0;
+        for (int i = 0; i < 200; ++i) firsts += d.goesDown(someone(Temper::Coward, 150, false), DownContext{ false, -1.0f, 1 }) ? 1 : 0;
+        check(firsts == 0, "a first meeting never goes down");
+        // A nemesis always does, even in a big fight.
+        Person& nem = someone(Temper::Hothead, 150, true);
+        nem.nemesis = true;
+        nem.hate = Hate::Vengeful;
+        check(d.goesDown(nem, DownContext{ true, 150.0f, 9 }), "a nemesis always goes down instead of dying");
+        // The grudge must have been there before the fight.
+        Person& sore = someone(Temper::Proud, 150, true);
+        WorldSettings grudgeMode;
+        World g(78, data, grudgeMode);
+        g.genesis(start);
+        Person& sore2 = g.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        sore2.temper = Temper::Proud;
+        sore2.grudge = 150;
+        sore2.metPlayer = true;
+        check(!g.goesDown(sore2, DownContext{ true, 0.0f, 1 }), "a grudge from this fight doesn't count");
+        check(g.goesDown(sore2, DownContext{ true, 150.0f, 1 }), "a grudge he carried into the fight does");
+        check(!g.goesDown(sore2, DownContext{ true, 150.0f, 5 }), "...but not in a fight with more than 4 enemies");
+        (void)sore;
+        // Creatures and the uncivilized never do.
+        Person& wyrm = d.createPerson(Race::Dragon, false, kNoOutfit, Tier::None, "Whiterun");
+        wyrm.nemesis = true;
+        wyrm.grudge = 200;
+        Person& falmer = d.createPerson(Race::Falmer, false, kNoOutfit, Tier::None, "Whiterun");
+        falmer.nemesis = true;
+        check(!d.goesDown(wyrm, DownContext{ true, 200.0f, 1 }) && !d.goesDown(falmer, DownContext{ true, 200.0f, 1 }), "a creature never goes down");
+        // Modes.
+        WorldSettings off, nemOnly;
+        off.downedMode = DownedOff;
+        nemOnly.downedMode = DownedNemeses;
+        World o(79, data, off), n(80, data, nemOnly);
+        o.genesis(start);
+        n.genesis(start);
+        Person& on = o.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        on.nemesis = true;
+        check(!o.goesDown(on, DownContext{ true, 150.0f, 1 }), "DownedMode 0: nobody goes down");
+        Person& nn = n.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        nn.grudge = 150;
+        check(!n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: a strong grudge isn't enough");
+        nn.nemesis = true;
+        check(n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: nemeses still do");
+        // The global limits: one at a time, and a cooldown between downings (a nemesis ignores the cooldown only).
+        const DownRules r = g.downRules();
+        check(r.maxHostiles == 4 && r.cooldownSeconds == 600 && r.atOnce == 1, "the default limits: 4 enemies, 10 minutes, one at a time");
+        DownGate gate(r);
+        check(gate.allows(false, 0, 0), "the first downing is allowed");
+        gate.downed(0);
+        check(!gate.allows(false, 60, 0), "not another one a minute later");
+        check(gate.allows(true, 60, 0), "a nemesis ignores the cooldown");
+        check(!gate.allows(true, 60, 1), "but not the one-at-a-time limit");
+        check(gate.allows(false, 601, 0), "after the cooldown, another may go down");
+        WorldSettings ini;
+        ini.downedMaxHostiles = 2;
+        ini.downedCooldownMinutes = 1;
+        ini.yieldChanceScale = 0;
+        World iw(81, data, ini);
+        check(iw.downRules().maxHostiles == 2 && iw.downRules().cooldownSeconds == 60 && iw.downRules().yieldScale == 0, "the INI overrides the limits");
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

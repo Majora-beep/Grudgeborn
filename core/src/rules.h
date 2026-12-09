@@ -222,7 +222,14 @@ constexpr const char* kInjuryWhat[kInjuryKinds]{ "a scar across the face", "the 
 constexpr const char* kInjuryEpithet[kInjuryKinds]{ "the Scarred", "One-Eye", "the Lame", "Three-Fingers", "Crooked-Jaw", "the Burned" };
 
 // Not only nemeses go down: anyone the world knows may yield when beaten, by temper.
-constexpr std::array<float, 7> kYieldChance{ 0.15f, 0.08f, 0.20f, 0.60f, 0.35f, 0.20f, 0.40f };
+// Strangers who yield when beaten (DownedYields only, and only men the player met before this fight): rare, so
+// Skyrim's own combat stays as it is. x YieldChanceScale.
+constexpr std::array<float, 7> kYieldChance{ 0.02f, 0.01f, 0.02f, 0.06f, 0.04f, 0.02f, 0.03f };
+// Global limits on the downed state (INI overrides: MaxHostiles, CooldownMinutes).
+constexpr int kDownedMaxHostiles = 4;           // more than this fighting the player: only a nemesis goes down
+constexpr float kDownedCooldownMinutes = 10;    // real minutes between downings (a nemesis ignores it)
+constexpr int kDownedAtOnce = 1;                // one downed man at a time, nemeses included
+constexpr float kDownedAgainMinutes = 30;       // the same man won't go down again this soon
 
 // Off-screen, the world's own fights mark people too: a duel loser who lives, a named man wounded in battle.
 constexpr float kDuelSpared = 0.35f, kDuelWinnerGrows = 0.3f, kDuelMightEdge = 0.08f;

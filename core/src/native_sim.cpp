@@ -176,7 +176,16 @@ public:
         return std::nullopt;
     }
 
-    bool goesDown(std::uint32_t gameRef) const override { return world_ && world_->goesDown(gameRef); }
+    bool goesDown(std::uint32_t gameRef, const DownContext& c) const override { return world_ && world_->goesDown(gameRef, c); }
+    std::optional<float> grudgeOf(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p ? std::optional<float>(p->grudge) : std::nullopt;
+    }
+    bool isNemesis(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && p->alive && p->nemesis;
+    }
+    DownRules downRules() const override { return world_ ? world_->downRules() : DownRules{ settings_.downedMode }; }
 
     std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const override {
         if (!world_) return std::nullopt;

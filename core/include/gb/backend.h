@@ -116,7 +116,12 @@ public:
 
     // queries the game needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
-    virtual bool goesDown(std::uint32_t gameRef) const = 0;  // beaten, he drops to his knees instead of dying (nemeses, grudges)
+    // Beaten, does he drop to his knees instead of dying? (rare: World::goesDown). The game snapshots grudgeOf and
+    // knows() when a fight begins, and keeps a DownGate built from downRules for the global limits.
+    virtual bool goesDown(std::uint32_t gameRef, const DownContext& c) const = 0;
+    virtual std::optional<float> grudgeOf(std::uint32_t gameRef) const = 0;
+    virtual bool isNemesis(std::uint32_t gameRef) const = 0;
+    virtual DownRules downRules() const = 0;
     virtual std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const = 0;  // what he says down there
     // An inn, an arrest, a fight being lost: does anyone owe the player enough to step in? The game carries out the
     // answer (clears the bounty, heals the player...); gold, if any, is already given through GameApi::giveGold.
