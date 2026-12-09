@@ -4,6 +4,8 @@
 #include "gb/backend.h"
 #include "gb/world.h"
 
+struct ID3D11ShaderResourceView;  // phantasm::ViewState
+
 namespace grudge {
 
 struct State {
@@ -119,6 +121,55 @@ void Revert();
 namespace ticker {
 void Start();
 void ResetClock();
+}
+
+// phantasm.cpp: optional live 3D views and portrait stills of actors from Phantasm.dll (Nexus 197470), for the menu.
+// Everything here is a no-op returning false when Phantasm is absent, too old or off ([Phantasm] bEnabled=0).
+// Game thread only. Grudgeborn opens no view by itself: whoever opens one closes it before its page goes away.
+namespace phantasm {
+struct ViewOptions {
+    bool faceOn = false;   // camera on the face (aim=face, Phantasm 1.1.0+), else the whole figure
+    bool live = true;      // their live pose and idles; false: the classic rest pose
+    bool hostless = false; // the menu draws the SRV itself (ImGui, PrismaUI underlay); false: a Magelight image
+    bool floor = true;
+    std::string lighting;  // studio, daylight, hearth, torchlight, moonlight, here; "" = Phantasm's default (hearth)
+};
+struct ViewState {
+    enum class Kind { Shown, Waiting, Ended } kind = Kind::Waiting;
+    std::string slot;
+    RE::FormID actor = 0;
+    std::string reason;     // Waiting / Ended: Phantasm's token ("busy", "not-loaded", "game-load", "closed"...)
+    std::string imageUrl;   // Shown: Magelight URL for <img src>; "" for a hostless view
+    ID3D11ShaderResourceView* srv = nullptr;  // Shown: alive for the call only; AddRef to keep, Release at the next event
+    std::uint32_t width = 0, height = 0;      // the supersampled offscreen, not the size to show it at
+    bool lastSeen = false;  // Shown: their last look this session (they are too far to draw live)
+};
+using ViewFn = std::function<void(const ViewState&)>;
+struct Portrait {
+    bool ok = false;
+    std::string reason;
+    std::uint32_t width = 0, height = 0;
+    std::vector<std::uint8_t> rgba;  // premultiplied alpha, transparent ground
+};
+using PortraitFn = std::function<void(const Portrait&)>;
+
+void LoadSettings();  // Grudgeborn.ini [Phantasm]
+void Connect();       // kDataLoaded: find Phantasm.dll, register client "grudgeborn"
+void OnGameLoad();    // kNewGame / kPostLoadGame: Phantasm ended our views; forget them
+bool Available();
+std::uint32_t Version();  // MAJOR*10000 + MINOR*100 + PATCH, 0 when absent
+// Slots are a small fixed set reused per place on a page ("person", "card0".."card3"): 1-24 of a-z 0-9 - _.
+// Opening a held slot points it at the new actor. width/height: device pixels it is shown at.
+bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width, std::uint32_t height, const ViewOptions& opt,
+                   ViewFn onChange);
+void CloseView(std::string_view slot);
+void CloseAll();
+void Orbit(std::string_view slot, float yawDegrees, float pitchPixels);
+void Zoom(std::string_view slot, float wheel, float u, float v);
+void RefreshActor(RE::FormID actor);  // their look changed: our open views take it on the next frame
+// One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
+// loaded (near the player); a far one answers "not-loaded".
+bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
 }
 
 }  // namespace grudge

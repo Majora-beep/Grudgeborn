@@ -130,12 +130,15 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             camps::Install();
             ticker::Start();
         }
+        phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
         break;
     case SKSE::MessagingInterface::kNewGame:
+        phantasm::OnGameLoad();
         StartNewWorld("new game");
         break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // The co-save's load callback has run by now.
+        phantasm::OnGameLoad();
         if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
             s.worldReady = true;
@@ -169,6 +172,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     }
     grudge::LoadIni(s.settings);
     grudge::xray::LoadSettings();
+    grudge::phantasm::LoadSettings();
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

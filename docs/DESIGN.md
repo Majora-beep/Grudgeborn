@@ -675,6 +675,65 @@ fire hits on containers (TESHitEvent for non-actors), caravan placement on the p
 from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
 
+## Integration: Phantasm (Nexus 197470, branch mod-197470-compat, 2026-12-08)
+
+**What it is.** Phantasm 1.3.0 by Severause (MIT, github.com/Severause/Phantasm) is an SKSE framework for SE 1.5.97,
+AE 1.6.x and VR. It draws live 3D pictures of actors and items on the game's own D3D11 device: the real character in
+their outfit, overlays, hair and SMP/CBPC physics, posed or following their live pose and idles, with expressions,
+lighting presets and a floor. Another mod opens *views* in named slots and shows them as a Magelight UI image or draws
+the texture itself (ImGui, a PrismaUI underlay, an overlay), or asks for *stills* (Figure, Cutout, Portrait, item
+shots) as RGBA pixels. It does nothing on its own: no ESP, nothing in the save, one DLL, one ini. API: one C header,
+`RequestPluginAPI(kInterface1)` exported from `Phantasm.dll`, append-only with sized structs. Clients so far:
+SeverActions (which ships its own copy) and its Showcase.
+
+**In LoreRim today.** No `Phantasm.dll` in `X:\Modlists\LoreRim\mods`. Tailor 4.0.9 ships Phantasm's MIT licence, but
+its `Tailor.dll` exports only Tailor's own API and names no Phantasm module, so Grudgeborn sees Phantasm as missing
+until the standalone mod is installed. Its live views need Magelight UI 1.5.0+ for images; LoreRim already has
+MagelightUI 1.10.0, Prisma UI and SKSE Menu Framework, so any of the three can host the pictures.
+
+**What it gives Grudgeborn.** Faces. Grudgeborn has no menu yet (Next, 4), and that menu is where this pays off:
+- *A person's page*: the nemesis live, face on (`aim=face`), in what he wears now, scars and all once scars change his
+  look. Phantasm keeps his last look for the session while he is far away (`lastSeen`); past that he is "not-loaded".
+- *The roster*: up to four cards drawn at once (Phantasm's shared budget; views past four wait their turn), reusing a
+  fixed set of slots (`card0`..`card3`), never one slot per person (every slot ever opened stays registered).
+- *Portraits* (Portrait stills, head and shoulders on a transparent ground): the picture for a far-away nemesis, a
+  wanted poster in the broadsheet, a sketch in a courier's letter, the face at a funeral. A still needs the actor
+  loaded, so portraits would be taken while he is near (first meeting, promotion, a new scar) and kept.
+- Item views and stills could show a trophy (the weapon he took from the player) on his page. Later, if wanted.
+
+**What Grudgeborn gives it.** Nothing it needs: Phantasm keeps no data and takes no events. Grudgeborn is only a
+client named `grudgeborn`.
+
+**Where they overlap or could fight.**
+- Actors: Phantasm reads actors and draws them; it never moves them, changes AI or equips anything, and Grudgeborn
+  never changes worn gear today, so nothing fights. If Grudgeborn ever dresses its men, it calls Phantasm's
+  `RebuildActor3D` instead of `Update3DModel` when Phantasm is there (from a UI task, never in the AddTask drain) and
+  `Refresh`es its own views (`phantasm::RefreshActor`).
+- Frame time: views draw every frame, during play too, until closed. Grudgeborn opens none on its own; the menu closes
+  its views when it closes (`phantasm::CloseAll`), and a load ends them all (Phantasm says "game-load").
+- Saving: while an *item* view draws, or for about half a second per item still, the game refuses to save. Item
+  pictures stay inside the menu, never during play.
+- Other clients share the four drawing views (SeverActions, its Showcase): a Grudgeborn card can wait "busy" and comes
+  back by itself.
+- Versions: SeverActions bundles a Phantasm; the newest copy must win in MO2 (Phantasm below SeverActions).
+- UI: no overlap; Phantasm has no UI of its own. Same events: none.
+
+**Built.** `plugin/src/phantasm.cpp` with the ABI subset in `phantasm_abi.h` (layout from Phantasm's MIT header, no code
+of theirs): at kDataLoaded it looks for `Phantasm.dll`, asks for interface 1, checks the table's size and registers
+`grudgeborn`; absent, too old or `[Phantasm] bEnabled=0` and every call is a no-op returning false. For the menu:
+`OpenActorView` (slot, actor, size, face-on/figure, live/classic pose, Magelight image or hostless SRV, lighting,
+floor) with a callback carrying Shown / Waiting / Ended, `CloseView`, `CloseAll`, `Orbit`, `Zoom`, `RefreshActor`, and
+`RequestPortrait` (RGBA, needs Phantasm 1.1.0+ for face-on aim). Views are matched by id, never by slot, and forgotten
+on a load. Nothing calls them yet, so the only change in game is one log line. Unverified in game: needs Phantasm
+installed.
+
+**For the user to decide** (before the menu uses it):
+1. The menu's host: a Magelight UI page (Phantasm's own path, images by URL), PrismaUI, or SKSE Menu Framework's ImGui
+   (hostless views, the SRV drawn by Grudgeborn). This is the menu's choice too.
+2. Installing standalone Phantasm 1.3.0 in LoreRim (Tailor's bundled licence is not a usable Phantasm).
+3. Portraits kept per save: whether to take them during play, when (first meeting, promotion, scars), and where to
+   keep them (PNGs beside the co-save, or compressed in the save), and whether the broadsheet prints wanted posters.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor
