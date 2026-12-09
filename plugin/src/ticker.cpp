@@ -176,6 +176,7 @@ void Tick() {
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
     camps::Tick(st);
     jobs::Tick(st);
+    actions::Tick(st, dt);
 }
 
 }  // namespace
@@ -186,6 +187,7 @@ void ResetClock() {
     g_followers.clear();
     g_mqSent.clear();
     jobs::Reset();
+    actions::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

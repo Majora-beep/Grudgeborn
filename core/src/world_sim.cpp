@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plansHourly();  // planned events (world_plans.cpp)
 }
 
 void World::daily() {

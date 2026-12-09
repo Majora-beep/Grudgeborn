@@ -1159,6 +1159,165 @@ free; put it low so nothing it names is changed under it). As an ESPFE it uses o
 slot. Adding it to an existing save is fine: GB_ActionsQuest is Start Game Enabled and the DLL also starts it if it is
 not running. Removing it from a save leaves actors who were mid-action in their own AI again (the alias is gone).
 
+## The action layer: packages, the toolkit, action plans (branch action-layer, 2026-12-09)
+
+The sim decides what factions do; this layer has real actors do it where the player can stumble on it, and has the sim
+finish it (leaving clues) where he can't. Three parts: template packages in Grudgeborn.esp that the DLL points at
+targets at runtime, a toolkit in the DLL (`plugin/src/actions.cpp`) that carries out steps, and **action plans** in the
+core (`gb/plan.h`, `world_plans.cpp`): who does which steps, where, inside which window.
+
+### Packages and runtime targeting (data/plugin/actions.json)
+
+How the DLL gives an actor a package, without scripts: **GB_ActionsQuest** (Start Game Enabled, priority 90) has one
+alias, `Actor`, repeated 16 times (`GB_ActionsQuest_Actor00..15`; Optional, AllowReuse, AllowDisabled, AllowReserved).
+Every slot carries all twelve packages below, each conditioned on `GetFactionRank GB_ActionFaction == mode`. The DLL
+forces the actor into a free slot (`BGSRefAlias::ForceRefTo`; it starts the quest if it isn't running), sets his rank in
+GB_ActionFaction (hidden) to the mode, sets his linked references, and calls `EvaluatePackage`. Alias packages outrank
+his own AI; changing the rank switches package; rank 0 means none of them apply and his own AI takes over again.
+CommonLibSSE-NG has no alias Clear, so a released actor keeps his slot at rank 0 until it is given to someone else (a
+slot whose actor is gone, dead or at rank 0 is free).
+
+Targets go through linked references with Grudgeborn keywords (`ExtraDataList::SetLinkedRef`):
+**GB_LinkTarget** (where: a door, a marker, a bed, a container, a camp's map marker, a person),
+**GB_LinkHome** (where he goes back to / flees to), **GB_LinkLeader** (whom he follows).
+
+| mode | package | template | what |
+|------|---------|----------|------|
+| 1 | GB_ActTravelWalk | Travel | walk to GB_LinkTarget (r128); rides his horse if he has one |
+| 2 | GB_ActTravelRun | Travel | the same, running |
+| 3 | GB_ActSneakTo | Travel | sneak there (Always Sneak, No Combat Alert, interrupt flags trimmed) |
+| 4 | GB_ActWaitAt | HoldPosition | wait at GB_LinkTarget (r256) |
+| 5 | GB_ActSandbox | Sandbox | loiter near GB_LinkTarget (r1024, no sleeping) |
+| 6 | GB_ActSleep | Sleep | go to a bed near GB_LinkTarget (r512) and sleep, doors left as they are |
+| 7 | GB_ActFollow | Follow | follow GB_LinkLeader (96..256); also the captive behind his escort |
+| 8 | GB_ActStalk | Follow | follow GB_LinkLeader at a distance, sneaking (512..1024) |
+| 9 | GB_ActFlee | Travel | run to GB_LinkHome, ignoring combat |
+| 10 | GB_ActReturnHome | Travel | walk to GB_LinkHome |
+| 11 | GB_ActHold | StayAtCurrentLocation | stand where he is (while a lock is picked, an idle plays) |
+| 12 | GB_ActActivate | Activate | activate GB_LinkTarget (a door, a lever, a container) |
+
+Entering a building is not a package: the toolkit walks him to the outside door (mode 1 or 3), opens the lock, moves
+him through the door (`ExtraTeleport` of the door: the linked door's position on the other side), then sandboxes him
+around the inside door. Leaving is the reverse.
+
+### The toolkit (plugin/src/actions.cpp)
+
+Building blocks (internal to actions.cpp; move them to a header when a second plugin file needs them):
+`Assign(actor, mode, target, home, leader)` / `Release(actor)`; `OpenLock(actor, door, how)` (no lock or unlocked: open;
+he carries the key: unlocked; else his Lockpicking + 25 against the lock's level (Novice 0, Apprentice 25, Adept 50,
+Expert 75, Master 100); "requires key": fails; a picked lock stays unlocked); `PassDoor`; `CastSpell` (the game's own
+spells, `MagicCaster::CastSpellImmediate`); `PlayIdle` (`AIProcess::PlayIdle`, paired idles with a target);
+`Knockout` (life state Unconscious); `Kill`; `TakeGoods(from, to, maxValue)` (stolen, so owned goods are marked);
+`Plant`; `SetFire` (places a fire hazard). Forms by key from data/actions.json (`spells`: invisibility,
+vampireInvisibility, calm, fear; `idles`: lockpick, searchChest, searchBody, bleedout, knockdown; `hazards`: fire;
+`items`: lockpick), each checked against Skyrim.esm; a step may also name a form directly as `"Skyrim.esm:XXXXXX"`.
+
+A behaviour doesn't call these itself: it plans **steps** in the core, and the plugin's `Drive` carries out whatever
+step a live plan has reached, reporting each one back. Steps (`gb::StepKind`): Travel, Run, Sneak, WaitUntil (an hour
+of day), Loiter (hours), EnterHome, LeaveHome, Sleep, Follow, Escort (a captive follows him to the target), Flee,
+ReturnHome, Cast, Idle, Knockout, Kill, Take, Plant, SetFire, Fight, StopFight, Clue (leave a clue). Step targets:
+`place:<key>` (its outside door), `place:<key>.inside|.bed|.container|.marker|.door`, `camp:<camp name>` (the camp
+Location's map marker), `person:<id>`, or "" (where he stands); `who`/`other` index the plan's people. A step that fails
+ends the plan unless it is `optional`. Places live in **data/actions.json** (per house: hold, town, the outside door,
+the inside door, a bed, a container, lock level; `tools/find_doors.py` lists them for any interior cell from the
+masters). Two to start, both persistent doors in Riverwood: `riverwood_alvor` (unlocked) and `riverwood_faendal` (lock
+level 25).
+
+### Action plans (gb/plan.h, world_plans.cpp)
+
+`World::planAction(ActionPlan)`: a kind (the behaviour), the people ([0] leads), the outfit, place, home
+(`camp:<name>`), a window (absolute hours) and the steps. Refused (0) with no steps, an unknown target, a window already
+over, or a dead or missing participant. States: **Planned** (before the window) → **Underway** (in the window, nobody
+watching: the sim moves it along step by step, each step's length from `stepHours`: travel between holds by the hold
+map, `kHoursPerMapUnit`, run 0.6x, sneak 1.5x; WaitUntil to its hour; Loiter its hours) or **Live** (the plugin runs it)
+→ **Done / Failed / Cancelled**, with how it ended (`PlanEnd`: OffScreen, Live, HandedBack, Interrupted, Dead).
+
+- **Off screen** (`plansHourly`): each hour, plans in their window advance as far as the clock allows; when the window
+  is over, everything left resolves at once (a wait, a sleep or a fast travel skips straight there). A step's
+  off-screen outcome is `World::resolveStep` unless the behaviour gives its own: EnterHome succeeds on an open door
+  95%; on a locked one 80% at night, -0.5% per lock level, +10% sneaking. A dead participant cancels the plan.
+- **Live**: the plugin asks `pollActions(ctx)` once a second with where the player is (`ActionContext`: hold, town,
+  houses whose door is loaded or whose inside he stands in, camps whose marker is loaded, quest scenes). It gets the
+  plans in their window near him (its place, the target of its current step, or its home camp), each as an
+  `ActionView` (the steps from the one the sim has reached, the resolved place, the people with names and game bases).
+  It claims one (`actionStart`), brings the people (out of sight behind the player, or at the door / inside if that is
+  where the step has them), reports each step (`actionReport(id, step, state, note, seen)`, where `seen` = the player
+  saw him) and ends it (`actionEnd`). If the player arrives part-way, it starts from the step the sim reached.
+- **Hand-back**: a live plan with no word for two game hours (sleep, wait, fast travel, quitting) goes back to the sim,
+  keeping the steps already played; the plugin also hands back at once when a tick covers a game hour or more, or when
+  its man walks out of the loaded area. Combat with the player ends it as Interrupted; his death as Dead.
+- **Clues**: when a plan ends, its behaviour's `finish` may leave clues (`gb::Clue`: Body, Note, MissingGoods,
+  MarkedDoor, PickedLock, Burned, Blood) at its place for seven days. The plugin asks `cluesNear(ctx)` and puts each in
+  the world once (`cluePlaced`): a picked lock leaves the door unlocked, a body is placed at the house's marker and
+  killed, missing goods are removed from the house's container; the others are only logged for now.
+- **Behaviours** register `PlanBehaviour{step, finish}` under their kind (`World::registerBehaviour`, not saved: each
+  registers when the World is built, as `registerBuiltinBehaviours` does for `night_visit`).
+- **Saves**: `plans` in the save JSON (outfits by key); finished plans are kept 14 days for the chronicle and the menu.
+
+**Relation to the planned-event model (decided 2026-12-09).** The one planned-event model is faction-night-crimes'
+`gb/planned.h` + `world_planned.cpp` (shared with vampire-hunger): the *what* of an event (`PlannedEvent`: kind,
+outfit, actors, target, Spot, window, result bits, `Evidence`, handlers that resolve it live or missed). This layer is
+the *how*: places, steps and their states, the toolkit. Until that branch has a commit that builds, `ActionPlan`
+stands alone so the toolkit can be built and tested. Its names avoid every other branch's: `ActionPlan`,
+`ActionState`, `Clue`, `planAction` and `stepTravelHours` here; `PlannedEvent`, `Evidence` and `planEvent` in
+planned.h and in faction-hunts' `gb/event.h`; `PlanState` in faction-politics; `travelHours` in nemesis-travel.
+Once both are merged, `stepTravelHours` should call nemesis-travel's mounted/limping journey time.
+
+The fold, once `git merge faction-night-crimes` builds here:
+
+- An action plan becomes the step list of a planned event, keyed by its `PlannedId` (`ActionPlan::event`).
+  - Its people, window, place and outfit come from the event (`actors`, `from`/`until`, `spot`, `outfit`) and are
+    dropped from ActionPlan.
+  - A handler's `scene` builds the steps; today `PlannedScene::steps` holds strings (`goto:spot`, `enter:home`,
+    `knockout:target`). The plugin plays them through this toolkit.
+  - The plan's end feeds the event's `PlannedReport`:
+    - Live/Done → completed
+    - Interrupted → interrupted
+    - Dead → actors killed
+    - HandedBack → playerLeft
+  - Off screen, the event's handler stays the authority on results. The steps only add timing (where the men are at
+    a given hour, so the player can arrive part-way) and the step notes.
+- `Clue` merges into planned.h's `Evidence`, so there is one type:
+  - Body → Body
+  - PickedLock and MissingGoods → Burgled
+  - MarkedDoor → Mark
+  - Burned → Scorch
+  - Note → Note
+  - Blood → a new kind appended
+  - The fields execution needs (the place key, which container or door, placed in the world) are appended at the end
+    of the struct, marked `// action-layer`. `cluesNear`/`cluePlaced` become views on the event's evidence.
+
+### The test behaviour
+
+`night_visit` (`World::planNightVisit(who, place, day)`; `planTestVisit(place)` picks a non-leader member of an outfit
+holding a camp, nearest camp first, tonight or tomorrow if it's too late): Travel from his camp to the house → WaitUntil
+23:00 → EnterHome → Loiter inside 1 h → LeaveHome → ReturnHome, the window opening at dusk minus the journey. Its finish
+leaves a PickedLock clue when he picked his way in. Turn it on with `[Actions] TestVisit=riverwood_alvor` (or
+`riverwood_faendal` for a lock) in Grudgeborn.ini; it is planned once per game session after a load. `[Actions]
+Enabled=0` leaves every plan to the sim. sim_test checks the plan, refusals, off-screen progress, a save mid-way, the
+same seed resolving the same way, a live run start to finish with reports and clues, hand-back on silence and on
+request, a dead participant, and the lock odds.
+
+### Only the game can verify (not yet tested in game)
+
+1. Grudgeborn.esp loads with no warnings; `LookupForm(id, "Grudgeborn.esp")` finds its forms as an ESPFE.
+2. GB_ActionsQuest is running on a new game and on an existing save (and the DLL's `Start` works if not).
+3. `ForceRefTo` on the repeated alias slots works, and the alias packages override his own AI at once after
+   `EvaluatePackage`; changing the GB_ActionFaction rank (`ExtraFactionChanges`) switches package; rank 0 gives him back.
+4. Linked-ref targeting: each package goes to GB_LinkTarget / GB_LinkHome / GB_LinkLeader, including a camp's map
+   marker in another cell (long travel), and rides when he has a horse.
+5. Sneak travel actually sneaks; Wait holds; Sandbox stays inside the house; Sleep finds a bed in the house.
+6. EnterHome: `OpenLock` odds and the "requires key" case; the lockpick idle plays on the door; `PassDoor` through
+   `ExtraTeleport` puts him on the right side, and he isn't stuck in the door frame; LeaveHome brings him back out.
+7. The 15 s grace after spawning before an unloaded man counts as gone; the 180 s "caught up off-screen" move.
+8. `HasLineOfSight` for `seen`; bringing people out of the player's sight.
+9. Knockout (`SetLifeState(kUnconcious)`) puts a man down and he gets up again; Kill, Cast (invisibility on himself,
+   calm/fear at someone), idles with a target, TakeGoods marking stolen goods, Plant, SetFire's hazard.
+10. Escort: the captive follows his escort (Follow on GB_LinkLeader).
+11. Clues: the picked door left unlocked, a body at the marker, missing goods gone from the container.
+12. Spawned actors are removed after their run (the removal queue) and nothing piles up in a save.
+13. Hand-back on wait/sleep/fast travel: the man is gone and the sim finishes the plan, with no double result.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

@@ -134,6 +134,13 @@ void Start();
 void ResetClock();
 }
 
+// actions.cpp: the action layer in game: planned events played out by real actors (gb/plan.h, Grudgeborn.esp).
+namespace actions {
+void Install();                                  // Grudgeborn.ini [Actions]
+void Reset();                                    // new game / load
+void Tick(const gb::PlayerState& st, float dtHours);
+}
+
 // jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
 namespace jobs {
 void Install();

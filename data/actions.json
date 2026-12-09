@@ -1,0 +1,42 @@
+// Planned events (core/include/gb/plan.h, core/src/world_plans.cpp, plugin/src/actions.cpp): places behaviours send
+// people to, and the game forms the action toolkit uses. Every form is "Plugin.esm:XXXXXX" (a master's local ID),
+// checked against the masters: doors, beds and containers with tools/find_doors.py, the rest with tools/list_records.py.
+{
+  "places": [
+    {
+      "key": "riverwood_alvor", "name": "Alvor and Sigrid's house", "kind": "house", "owner": "Alvor and Sigrid",
+      "hold": "Whiterun", "town": "Riverwood",
+      "cell": "Skyrim.esm:0133C8",
+      "door": "Skyrim.esm:013420", "insideDoor": "Skyrim.esm:0133FB",
+      "bed": "Skyrim.esm:0134AB", "container": "Skyrim.esm:05B5CA", "lockLevel": 0
+    },
+    {
+      "key": "riverwood_faendal", "name": "Faendal's house", "kind": "house", "owner": "Faendal",
+      "hold": "Whiterun", "town": "Riverwood",
+      "cell": "Skyrim.esm:0133CA",
+      "door": "Skyrim.esm:012DFE", "insideDoor": "Skyrim.esm:0133DA",
+      "bed": "Skyrim.esm:0134AD", "container": "Skyrim.esm:03C341", "lockLevel": 25
+    }
+  ],
+  "forms": {
+    "spells": {
+      "invisibility": "Skyrim.esm:027EB6",
+      "vampireInvisibility": "Skyrim.esm:033976",
+      "calm": "Skyrim.esm:04DEE9",
+      "fear": "Skyrim.esm:04DEEA"
+    },
+    "idles": {
+      "lockpick": "Skyrim.esm:0BB051",
+      "searchChest": "Skyrim.esm:0EFC6D",
+      "searchBody": "Skyrim.esm:0EFC64",
+      "bleedout": "Skyrim.esm:013ECC",
+      "knockdown": "Skyrim.esm:0FDC62"
+    },
+    "hazards": {
+      "fire": "Skyrim.esm:03E075"
+    },
+    "items": {
+      "lockpick": "Skyrim.esm:00000A"
+    }
+  }
+}

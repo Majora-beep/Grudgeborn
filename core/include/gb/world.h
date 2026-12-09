@@ -7,6 +7,7 @@
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
+#include "gb/plan.h"
 #include "gb/rng.h"
 
 #include <functional>
@@ -438,6 +439,32 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- action plans (gb/plan.h, world_plans.cpp): the "how" under gb/planned.h events ----
+    // A behaviour plans an event: participants, place, window, steps. Returns its id (0: refused: no steps, a window
+    // already over, a dead or missing participant). The sim moves it along by the hour while nobody watches, the plugin
+    // plays it out when the player is there, and it ends with PlanBehaviour::finish either way.
+    std::uint32_t planAction(ActionPlan ev);
+    const std::vector<ActionPlan>& actionPlans() const { return plans_; }
+    ActionPlan* actionPlan(std::uint32_t id);
+    const ActionPlan* actionPlan(std::uint32_t id) const;
+    void registerBehaviour(const std::string& kind, PlanBehaviour b);
+    bool resolveStep(ActionPlan& ev, ActionStep& s);      // the default off-screen outcome of a step
+    float stepHours(const ActionPlan& ev, std::size_t step, std::int64_t at) const;  // the sim's estimate of a step
+    float stepTravelHours(const std::string& from, const std::string& to) const;           // between two step targets
+    std::string targetHold(const std::string& target) const;  // the hold a step target lies in ("" unknown)
+    // The plugin's side: events to play out where the player is, going live, progress, the end of a live run.
+    std::vector<ActionView> actionsNear(const ActionContext& ctx) const;
+    ActionView actionView(const ActionPlan& ev) const;
+    bool actionGoLive(std::uint32_t id);
+    void actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen);
+    void actionEnded(std::uint32_t id, PlanEnd how);
+    void actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef);
+    std::vector<ClueView> cluesNear(const ActionContext& ctx) const;  // left by finished events, not yet placed
+    void cluePlaced(std::uint32_t plan, int index);
+    // The test behaviour: a man walks from his camp to a house at night, waits for the dark, goes in, comes out, goes home.
+    std::uint32_t planNightVisit(PersonId who, const std::string& placeKey, std::int64_t day);
+    std::uint32_t planTestVisit(const std::string& placeKey);  // picks a visitor whose outfit holds a camp nearby
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -535,6 +562,14 @@ private:
     std::string jobTargetName(const Contract& c) const;
     void jobsToJson(nlohmann::json& root) const;
     void jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_plans.cpp
+    void plansHourly();
+    void advancePlan(ActionPlan& ev);                  // off-screen: as far as the clock allows
+    void finishPlan(ActionPlan& ev, ActionState st, PlanEnd how);
+    void registerBuiltinBehaviours();
+    int campIndexNamed(const std::string& name) const;
+    void plansToJson(nlohmann::json& root) const;
+    void plansFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -671,6 +706,10 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // action plans (world_plans.cpp)
+    std::vector<ActionPlan> plans_;
+    std::uint32_t nextPlanId_ = 1;
+    std::map<std::string, PlanBehaviour> behaviours_;     // not saved: registered when the World is built
 };
 
 }  // namespace gb

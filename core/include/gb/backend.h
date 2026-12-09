@@ -15,6 +15,7 @@
 #include "gb/defeat.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/plan.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -359,6 +360,23 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // action plans (gb/plan.h): the action layer. Defaults: a backend without them plans nothing.
+    // Events to play out where the player is now, as of the step the sim has reached (Live ones included, so the game
+    // can pick them up again after a load). The game claims one with actionStart, reports every step (and at least once
+    // a game hour while it runs), and ends it with actionEnd; a live event left without word for two game hours (sleep,
+    // wait, fast travel, the player gone) is finished by the sim.
+    virtual std::vector<ActionView> pollActions(const ActionContext&) { return {}; }
+    virtual bool actionStart(std::uint32_t id) { (void)id; return false; }
+    virtual void actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef) { (void)id, (void)actor, (void)gameRef; }
+    virtual void actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen) { (void)id, (void)step, (void)st, (void)note, (void)seen; }
+    virtual void actionEnd(std::uint32_t id, PlanEnd how) { (void)id, (void)how; }
+    virtual std::optional<ActionView> action(std::uint32_t id) const { (void)id; return std::nullopt; }  // its state now
+    // Clues finished plans left where the player is, not yet put in the world.
+    virtual std::vector<ClueView> cluesNear(const ActionContext&) const { return {}; }
+    virtual void cluePlaced(std::uint32_t plan, int index) { (void)plan, (void)index; }
+    // The test behaviour (INI [Actions] TestVisit=<place key>): a night visit to that place, planned for tonight.
+    virtual std::uint32_t planTestVisit(const std::string& placeKey) { (void)placeKey; return 0; }
 };
 
 struct WorldData;
