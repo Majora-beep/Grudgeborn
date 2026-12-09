@@ -601,6 +601,13 @@
           "text": "{} should have died, but woke at dawn with Azura's star burning in their mind."
         }
       ],
+      "curses": [
+        {
+          "action": "weather:SkyrimFog",
+          "text": "{} prayed to Azura against you, and a blinding fog rolled in.",
+          "backfire": "{} prayed to Azura against you, but Azura has seen your future and likes it. The fog swallowed {} instead."
+        }
+      ],
       "omens": {
         "favour": [
           "At dusk, the sky over your camp turned rose and violet and stayed so far too long.",
@@ -660,6 +667,13 @@
           "text": "{} should have died, but Boethiah wanted them for a better fight."
         }
       ],
+      "curses": [
+        {
+          "action": "spawn:LCharDremoraMelee:1",
+          "text": "{} offered Boethiah a betrayal in your name, and a Dremora came hunting you.",
+          "backfire": "{} tried to buy Boethiah's champion-killer with your blood, but you are the champion she prefers. The Dremora came for {}."
+        }
+      ],
       "omens": {
         "favour": [
           "A stranger pressed a black dagger into your hand in a crowd and vanished. There was no blood on it. Yet."
@@ -712,6 +726,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but struck a bargain with Clavicus Vile. Nobody knows the price."
+        }
+      ],
+      "curses": [
+        {
+          "action": "gold:-300",
+          "text": "{} struck a bargain with Clavicus Vile, and the price came out of your purse.",
+          "backfire": "{} struck a bargain with Clavicus Vile against you, but Vile likes you better. He collected from {} instead, with interest."
         }
       ],
       "omens": {
@@ -773,6 +794,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but Hermaeus Mora wasn't finished learning from them."
+        }
+      ],
+      "curses": [
+        {
+          "action": "drain:Magicka",
+          "text": "{} traded Hermaeus Mora a secret for your mind. Your magicka drained away.",
+          "backfire": "{} offered Hermaeus Mora a secret to break your mind, but Mora values what you know more. He took {}'s memories instead."
         }
       ],
       "omens": {
@@ -846,6 +874,13 @@
           "text": "{} should have died, but Hircine wants them for the Hunting Grounds later."
         }
       ],
+      "curses": [
+        {
+          "action": "spawn:LCharWerewolf:1",
+          "text": "{} used their favour with Hircine to send a werewolf after you.",
+          "backfire": "{} begged Hircine to send a werewolf after you, but Hircine favours you. The beast hunted {} instead."
+        }
+      ],
       "omens": {
         "favour": [
           "Wolves howled from every ridge around you, and none came close."
@@ -915,6 +950,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but Malacath would not let an Orc fall so cheaply."
+        }
+      ],
+      "curses": [
+        {
+          "action": "drain:Stamina",
+          "text": "{} swore an oath of vengeance to Malacath, and your strength left you.",
+          "backfire": "{} swore Malacath an oath against you, but Malacath respects you more. He cursed {} for the insult."
         }
       ],
       "omens": {
@@ -987,6 +1029,13 @@
           "text": "{} should have died, but walked out of the fire. Mehrunes Dagon has use for them."
         }
       ],
+      "curses": [
+        {
+          "action": "spawn:LCharDremoraMelee:2",
+          "text": "{} burned an offering to Mehrunes Dagon, and two Dremora came for you.",
+          "backfire": "{} begged Mehrunes Dagon for your death, but Dagon has bigger plans for you. His Dremora tore into {} instead."
+        }
+      ],
       "omens": {
         "favour": [
           "Fires leapt higher in every hearth you passed tonight."
@@ -1043,6 +1092,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but Mephala wove them a way out."
+        }
+      ],
+      "curses": [
+        {
+          "action": "drain:Health",
+          "text": "{} spun a web for Mephala, and poison found its way into your blood.",
+          "backfire": "{} spun Mephala a web to catch you, but the Webspinner prefers your company. {} choked on their own poison."
         }
       ],
       "omens": {
@@ -1181,6 +1237,13 @@
           "text": "{} should have died, but Molag Bal is not done with them."
         }
       ],
+      "curses": [
+        {
+          "action": "spawn:LCharDremoraMelee:1",
+          "text": "{} called on Molag Bal to break you. A Dremora answered.",
+          "backfire": "{} called on Molag Bal to break you, but Molag Bal would rather own you. He broke {} instead."
+        }
+      ],
       "omens": {
         "favour": [
           "A vampire on the road bowed to you before it fled. It called you 'one of His'."
@@ -1251,6 +1314,13 @@
           "text": "{} should have died, but Namira's coven dragged them back from the rot."
         }
       ],
+      "curses": [
+        {
+          "action": "spell:DiseaseRockjoint",
+          "text": "{} fed Namira's coven in your name. A slow rot crept into your joints.",
+          "backfire": "{} fed Namira's coven to curse you, but Namira likes your taste better. The rot took {}."
+        }
+      ],
       "omens": {
         "favour": [
           "Rats and spiders kept their distance from you all night, as if you were family."
@@ -1316,6 +1386,13 @@
           "text": "{} should have died of it, but Peryite had other plans for the plague they carry."
         }
       ],
+      "curses": [
+        {
+          "action": "spell:DiseaseAtaxia",
+          "text": "{} prayed to Peryite to plague you, and a fever took hold.",
+          "backfire": "{} prayed to Peryite to plague you, but Peryite has better uses for you. The plague turned on {}."
+        }
+      ],
       "omens": {
         "favour": [
           "A sickness went through the camp where you slept, and passed you over."
@@ -1362,6 +1439,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but woke up three holds away with a hangover, thanks to Sanguine."
+        }
+      ],
+      "curses": [
+        {
+          "action": "drain:Stamina",
+          "text": "{} toasted Sanguine to your ruin. You woke with a hangover from nowhere.",
+          "backfire": "{} toasted Sanguine to your ruin, but Sanguine would rather drink with you. {} woke in a ditch three holds away."
         }
       ],
       "omens": {
@@ -1426,6 +1510,13 @@
           "text": "{} should have died, but Sheogorath decided it would be funnier if they didn't."
         }
       ],
+      "curses": [
+        {
+          "action": "gold:-200",
+          "text": "{} asked Sheogorath to ruin you, and your gold turned into butterflies.",
+          "backfire": "{} asked Sheogorath to ruin you, but Sheogorath thinks you're funnier. {} has been a cheese wheel for a week."
+        }
+      ],
       "omens": {
         "favour": [
           "It rained fish on you for a moment. Only on you.",
@@ -1473,6 +1564,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but woke screaming from what they swear was only a dream."
+        }
+      ],
+      "curses": [
+        {
+          "action": "drain:Stamina",
+          "text": "{} offered Vaermina your dreams. You slept and woke exhausted.",
+          "backfire": "{} offered Vaermina your dreams, but she prefers yours as they are. {} hasn't slept since."
         }
       ],
       "omens": {
@@ -1538,6 +1636,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but slipped away in the dark. Nocturnal's luck."
+        }
+      ],
+      "curses": [
+        {
+          "action": "gold:-250",
+          "text": "{} asked Nocturnal to take your luck. Your purse has been cut.",
+          "backfire": "{} asked Nocturnal to take your luck, but you are hers more than they are. {}'s own luck ran out."
         }
       ],
       "omens": {
@@ -1771,6 +1876,13 @@
           "text": "{} should have died, but Kynareth's winds carried them to safety."
         }
       ],
+      "curses": [
+        {
+          "action": "weather:SkyrimStormRain",
+          "text": "{} prayed to Kynareth to turn the sky against you, and the storm came.",
+          "backfire": "{} prayed to Kynareth to turn the sky against you, but Kynareth smiles on you. Lightning found {} instead."
+        }
+      ],
       "omens": {
         "favour": [
           "The wind turned and carried your arrows true all day."
@@ -1963,6 +2075,13 @@
           "mood": 60,
           "chance": 0.3,
           "text": "{} should have died, but rose with a Shout. Talos is with them."
+        }
+      ],
+      "curses": [
+        {
+          "action": "weather:SkyrimStormSnow",
+          "text": "{} called on Talos to bury you in snow, and the blizzard came.",
+          "backfire": "{} called on Talos against you, but Talos knows your Voice. The blizzard buried {} instead."
         }
       ],
       "omens": {

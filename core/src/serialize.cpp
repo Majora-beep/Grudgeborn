@@ -35,7 +35,7 @@ json personToJson(const Person& p) {
         { "needs", { p.needs.drink, p.needs.company, p.needs.worship, p.needs.coin, p.needs.violence } },
         { "stress", p.stress }, { "goal", { static_cast<int>(p.goal.kind), p.goal.target } },
         { "memories", mem }, { "story", story }, { "bonds", bonds },
-        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour },
+        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour }, { "invoked", p.lastInvoked },
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
         { "death", p.deathHour }, { "scars", p.scars },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
@@ -66,6 +66,7 @@ Person personFromJson(const json& j) {
     for (const auto& b : j.value("bonds", json::array())) p.bonds.push_back({ static_cast<BondKind>(b[0].get<int>()), b[1].get<PersonId>() });
     p.outfit = j.value("outfit", kNoOutfit);
     p.patron = j.value("patron", kNoOutfit);
+    p.lastInvoked = j.value("invoked", std::int64_t{ -100000 });
     p.patronFavour = j.value("patronFavour", kPatronUnknown);  // a save from before patrons: assigned after load
     p.tier = static_cast<Tier>(j.value("tier", 255));
     p.alive = j.value("alive", true);
@@ -116,7 +117,7 @@ std::string World::toJson() const {
         chron.push_back({ { "h", e.hour }, { "k", static_cast<int>(e.kind) }, { "t", e.text }, { "p", e.people }, { "a", e.a }, { "b", e.b }, { "hold", e.hold }, { "pl", e.player } });
     }
     json root{
-        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
+        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
@@ -130,6 +131,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->now_ = root.at("now");
     w->tension_ = root.value("tension", 0.0f);
     w->lastIntervention_ = root.value("lastIntervention", std::int64_t{ -100000 });
+    w->lastInvocation_ = root.value("lastInvocation", std::int64_t{ -100000 });
     w->nextPersonId_ = root.at("nextPerson");
     w->nextWarId_ = root.at("nextWar");
     w->rng_.restore(root.at("rng")[0], root.at("rng")[1]);

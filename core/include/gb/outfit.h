@@ -69,6 +69,14 @@ struct MortalIntervention {
     std::string text;
 };
 
+// What a favoured nemesis can ask of his patron against the player ("curses"). {} in the texts is the nemesis's name.
+// It works only if he stands higher with the Power than the player does; otherwise it backfires on him.
+struct PowerCurse {
+    std::string action;                 // as PowerIntervention::action, done to the player
+    std::string text;                   // "{} used his favour with Hircine to send a werewolf after you."
+    std::string backfire;               // "{} begged Hircine for a werewolf, but Hircine favours you. It found {} instead."
+};
+
 // A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
 struct PowerMark {
     float at = 0;                       // > 0: favour at least this; < 0: favour at most this
@@ -125,6 +133,7 @@ struct Outfit {
     std::vector<PowerIntervention> interventions;
     MortalFavour mortals;
     std::vector<MortalIntervention> mortalInterventions;
+    std::vector<PowerCurse> curses;
     std::int64_t lastIntervention = -100000;  // saved
     bool power() const { return kind == OutfitKind::Power; }
     bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit

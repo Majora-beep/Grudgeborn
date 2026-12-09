@@ -33,9 +33,15 @@ constexpr float kFavouredAt = 50;       // "has found favour with" (chronicled o
 constexpr float kSpareCost = 25;        // a life saved is a debt: favour spent
 std::string named(const std::string& text, const std::string& name) {
     std::string out = text;
-    if (auto at = out.find("{}"); at != std::string::npos) out.replace(at, 2, name);
+    for (auto at = out.find("{}"); at != std::string::npos; at = out.find("{}", at + name.size())) out.replace(at, 2, name);
     return out;
 }
+constexpr float kInvokeFavour = 70;     // a nemesis needs this much of his patron's favour to ask
+constexpr float kInvokePerHour = 0.0006f;  // per eligible nemesis (~once in two months of play for one of them)
+constexpr int kInvokeCooldownDays = 10; // any nemesis, any Power
+constexpr int kInvokeEachDays = 45;     // the same nemesis
+constexpr float kInvokeCost = 25;       // a favour asked is a favour spent
+constexpr float kBackfireCost = 50;
 }  // namespace
 
 // ---- mortals ---------------------------------------------------------------------------------
@@ -232,6 +238,64 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
         lastIntervention_ = now_;
         if (!c.iv->text.empty()) log(EventKind::Omen, c.iv->text, {}, c.power->id, kNoOutfit, ctx.hold, true);
         return InterventionRequest{ c.power->id, c.iv->action, c.iv->text };
+    }
+    return std::nullopt;
+}
+
+std::optional<InterventionRequest> World::pollInvocation(const PlayerContext& ctx, float dtHours) {
+    if (ctx.inDialogue || dtHours <= 0 || now_ - lastInvocation_ < std::int64_t{ kInvokeCooldownDays } * kHoursPerDay) return std::nullopt;
+    std::vector<PersonId> eligible;
+    for (const auto& [id, p] : people_) {
+        if (!p.nemesis || !p.active() || p.hate < Hate::Vengeful || p.patronFavour < kInvokeFavour) continue;
+        const Outfit* patron = outfit(p.patron);
+        if (!patron || !patron->awake || patron->curses.empty()) continue;
+        if (now_ - p.lastInvoked < std::int64_t{ kInvokeEachDays } * kHoursPerDay) continue;
+        if (const Outfit* own = outfit(p.outfit); own && own->away()) continue;  // gone from Skyrim
+        eligible.push_back(id);
+    }
+    if (eligible.empty()) return std::nullopt;
+    std::ranges::sort(eligible);  // id order: the dice, not the hash map, pick him
+    if (!rng_.chance(kInvokePerHour * dtHours * static_cast<float>(eligible.size()))) return std::nullopt;
+    return invokePatron(people_.at(eligible[static_cast<std::size_t>(rng_.range(0, static_cast<int>(eligible.size()) - 1))]));
+}
+
+std::optional<InterventionRequest> World::invokePatron(Person& p) {
+    Outfit* patron = outfit(p.patron);
+    if (!patron || !patron->awake || patron->curses.empty()) return std::nullopt;
+    const PowerCurse& curse = patron->curses[static_cast<std::size_t>(rng_.range(0, static_cast<int>(patron->curses.size()) - 1))];
+    const std::string god = patron->deity.empty() ? patron->name : patron->deity;
+    p.lastInvoked = now_;
+    lastInvocation_ = now_;
+
+    if (p.patronFavour > patron->favour) {
+        // He stands higher with the Power than the player does: it listens.
+        p.patronFavour -= kInvokeCost;
+        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against the one they hate.", god) });
+        const std::string text = named(curse.text.empty() ? std::string{ "{} called on their patron against you." } : curse.text, p.displayName());
+        log(EventKind::Omen, text, { p.id }, p.outfit, patron->id, p.lastSeenHold, true);
+        return InterventionRequest{ patron->id, curse.action, text };
+    }
+
+    // The player stands higher: the Power is insulted, and the asker pays.
+    p.patronFavour -= kBackfireCost;
+    changeFavour(*patron, 3);  // amused, or flattered
+    std::string text = named(curse.backfire.empty() ? std::string{ "{} called on their patron against you, but it favours you more. It turned on {} instead." }
+                                                    : curse.backfire,
+                             p.displayName());
+    const float roll = rng_.unit();
+    if (roll < 0.3f && !untouchable(p)) {
+        text += std::format(" {} did not survive it.", p.displayName());
+        log(EventKind::Omen, text, { p.id }, p.outfit, patron->id, p.lastSeenHold, true);
+        recordDeath(p.id, false, p.lastSeenHold);
+    } else {
+        if (roll < 0.7f) {
+            p.crippled = true;
+            text += std::format(" {} lived, but will never be the same.", p.displayName());
+        } else {
+            text += std::format(" {} crawled away, humiliated.", p.displayName());
+        }
+        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against their enemy, and {} turned on them instead.", god, god) });
+        log(EventKind::Omen, text, { p.id }, p.outfit, patron->id, p.lastSeenHold, true);
     }
     return std::nullopt;
 }

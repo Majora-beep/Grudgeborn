@@ -92,7 +92,11 @@ public:
     // Mortals and the Powers: each person may have a patron Power and a favour score with it.
     void assignPatron(Person& p);
     MortalAid aidFor(PersonId id);      // rolled when he is put in front of the player
-    bool patronSaves(Person& p);        // off-screen: his patron turns a death away (logs it); used by the sim
+    bool patronSaves(Person& p);
+    // Extremely rare: a nemesis high in an awake Power's favour calls on it against the player. If the player stands
+    // higher with that Power, it backfires on him instead (and nothing reaches the game).
+    std::optional<InterventionRequest> pollInvocation(const PlayerContext& ctx, float dtHours);
+    std::optional<InterventionRequest> invokePatron(Person& nemesis);        // off-screen: his patron turns a death away (logs it); used by the sim
     void changeFavour(Outfit& power, float delta);
 
     // ---- outfits / wars ----
@@ -163,6 +167,7 @@ private:
     std::int64_t now_ = 0;
     float tension_ = 0;
     std::int64_t lastIntervention_ = -100000;  // any Power (saved)
+    std::int64_t lastInvocation_ = -100000;    // any nemesis calling on his patron (saved)
     bool lowLatch_ = false, wasInCombat_ = false;  // trigger edges (not saved)
     bool historyMode_ = false;  // genesis: only notable events go in the chronicle
     Rng rng_;

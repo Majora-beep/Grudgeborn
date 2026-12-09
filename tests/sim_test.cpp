@@ -288,6 +288,60 @@ int main(int argc, char** argv) {
         pw.recordDeath(devout, true, "Falkreath");
         check(pw.outfit(arkay)->favour < arkayBefore, "killing a Power's favourite costs you its favour");
 
+        // ---- a favoured nemesis calls on his patron ----
+        pw.questStage("DA05", 100);  // the player helped Hircine: favour 40
+        const OutfitId hircine = pw.outfitByKey("prince_hircine")->id;
+        PersonId hunterId = kNoPerson;
+        for (const auto& [id, p] : pw.people())
+            if (p.alive && p.active() && !pw.untouchable(p) && p.civilized() && id != drunkard && (!pw.outfit(p.outfit) || !pw.outfit(p.outfit)->power())) {
+                hunterId = id;
+                break;
+            }
+        Person& hunter = *pw.person(hunterId);
+        hunter.nemesis = true;
+        hunter.hate = Hate::Murderous;
+        hunter.grudge = 200;
+        hunter.patron = hircine;
+        hunter.patronFavour = 90;
+        auto cursed = pw.invokePatron(hunter);
+        check(cursed && cursed->action == "spawn:LCharWerewolf:1", "a nemesis Hircine favours more than you sends a werewolf after you");
+        check(!pw.chronicle().empty() && pw.chronicle().back().text.find("send a werewolf after you") != std::string::npos, "the chronicle says who sent it");
+        check(hunter.patronFavour < 90, "calling in a favour spends it");
+
+        pw.outfit(hircine)->favour = 100;  // now Hircine likes the player better
+        hunter.patronFavour = 90;
+        const bool wasAlive = hunter.alive;
+        auto backfired = pw.invokePatron(hunter);
+        check(!backfired, "when Hircine favours you more, nothing reaches you");
+        check(pw.chronicle().back().text.find("hunted") != std::string::npos || pw.chronicle().back().text.find("instead") != std::string::npos,
+              "the backfire is chronicled");
+        check(wasAlive && (!hunter.alive || hunter.crippled || hunter.patronFavour <= 40), "the backfire costs the nemesis dearly");
+        std::cout << "  invocation: " << pw.chronicle().back().text << "\n";
+
+        // Through the poll: extremely rare, with cooldowns.
+        if (hunter.alive) {
+            pw.outfit(hircine)->favour = 0;
+            int calls = 0;
+            const std::int64_t t1 = pw.now();
+            std::int64_t lastCall = -100000;
+            bool spaced = true;
+            for (std::int64_t h = 1; h <= 365 * 24; ++h) {
+                pw.advanceTo(t1 + h);
+                hunter.patronFavour = 95;  // keep him eligible
+                hunter.nemesis = true;
+                hunter.hate = Hate::Murderous;
+                PlayerContext road{ "Falkreath", false, false, false, 0, 1.0f, false, false, true };
+                const std::size_t before = pw.chronicle().size();
+                pw.pollInvocation(road, 1.0f);
+                if (pw.chronicle().size() > before && pw.chronicle().back().text.find(hunter.displayName()) != std::string::npos) {
+                    ++calls;
+                    spaced &= pw.now() - lastCall >= 45 * 24;
+                    lastCall = pw.now();
+                }
+            }
+            check(calls >= 1 && calls <= 9 && spaced, std::format("a favoured nemesis calls on his patron rarely ({} times in a year)", calls));
+        }
+
         int omens = 0;
         for (const auto& e : pw.chronicle()) omens += e.kind == EventKind::Omen;
         std::cout << std::format("powers: {} omen entries after 200 days (wakings and deeds included)\n", omens);

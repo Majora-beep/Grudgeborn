@@ -98,6 +98,16 @@
     Hermaeus Mora's Paralyze, a Talos Shout).
   Killing a Power's favourite costs the player a little of that Power's favour. The plugin carries blessings out at
   spawn and watches rescued NPCs' health (people.cpp TickRescues).
+  **Invocations** (`curses` per Power), extremely rare: a nemesis (Vengeful or worse) with at least 70 favour with
+  an awake patron may call on it against the player, as one might hire an assassin, but it arrives as an effect:
+  "Marcella used their favour with Hircine to send a werewolf after you." It works only if the nemesis stands higher
+  with that Power than the player does; it spends 25 of their favour. If the player stands higher, it backfires:
+  the Power turns on the asker (30% dead, 40% crippled, else humiliated), they lose 50 favour, and the Power
+  likes the player a little more. At most once every 10 days for anyone, and every 45 days per nemesis (about once in
+  two months of play while one is eligible). Curses: Hircine's werewolf, Dagon's, Boethiah's and Molag Bal's Dremora,
+  Clavicus Vile's and Nocturnal's stolen gold, Sheogorath's butterflies, Peryite's Ataxia, Namira's Rockjoint,
+  Mephala's poison, drained magicka or stamina (Hermaeus Mora, Malacath, Sanguine, Vaermina), Azura's fog,
+  Kynareth's storm, Talos's blizzard. Arkay, Mara, Dibella, Stendarr, Akatosh and Meridia grant no vengeance.
   Unverified in game: casting shout and disease spells through CastSpellImmediate, and spawned Dremora/werewolves'
   placement. Form lookups by editor ID need powerofthree's Tweaks (as faction lookups already do).
   Ideas, not wired: Vaermina's favour by Erandur's fate (needs an actor check, not a stage); Julianos and Zenithar

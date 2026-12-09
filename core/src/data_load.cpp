@@ -174,6 +174,13 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             mi.text = ij.value("text", "");
             o.mortalInterventions.push_back(std::move(mi));
         }
+        for (const auto& cj : oj.value("curses", nlohmann::json::array())) {
+            const std::string action = cj.at("action").get<std::string>();
+            static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn" };
+            if (std::ranges::find(verbs, action.substr(0, action.find(':'))) == verbs.end())
+                throw std::runtime_error(std::format("outfits.json: {}: unknown curse action '{}'", o.key, action));
+            o.curses.push_back({ action, cj.value("text", ""), cj.value("backfire", "") });
+        }
         for (const auto& ij : oj.value("interventions", nlohmann::json::array())) {
             PowerIntervention iv;
             const std::string when = ij.at("when").get<std::string>();
