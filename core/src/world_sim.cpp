@@ -57,6 +57,7 @@ void World::daily() {
     returns();
     powersDaily();
     lettersDaily();
+    jobsDaily();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

@@ -129,6 +129,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             xray::Install();
             camps::Install();
             defeat::Install();
+            jobs::Install();
             ticker::Start();
         }
         break;
