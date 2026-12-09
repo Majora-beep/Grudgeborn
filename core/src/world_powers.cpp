@@ -116,7 +116,7 @@ bool World::patronSaves(Person& p) {
     for (const auto& mi : patron->mortalInterventions) {
         if (mi.when != MortalIntervention::When::Death || p.patronFavour < mi.mood || !rng_.chance(mi.chance)) continue;
         p.patronFavour -= kSpareCost;
-        p.story.push_back({ dateOf(now_).year, std::format("Should have died, but {} would not allow it.", patron->deity.empty() ? patron->name : patron->deity) });
+        p.story.push_back({ dateOf(now_).year, std::format("Should have died, but {} would not allow it.", patron->deity.empty() ? patron->name : patron->deity), now_ });
         log(EventKind::Omen, named(mi.text.empty() ? std::string{ "{} should have died, but was spared." } : mi.text, p.displayName()), { p.id }, p.outfit,
             patron->id, p.lastSeenHold);
         return true;
@@ -306,7 +306,7 @@ std::optional<InterventionRequest> World::invokePatron(Person& p) {
     if (p.patronFavour > patron->favour) {
         // He stands higher with the Power than the player does: it listens.
         p.patronFavour -= kInvokeCost;
-        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against the one they hate.", god) });
+        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against the one they hate.", god), now_ });
         std::string action = curse.action;
         std::string text = named(curse.text.empty() ? std::string{ "{} called on their patron against you." } : curse.text, p.displayName());
         if (const PoolEffect* fx = curse.pool.empty() ? nullptr : drawPool(*patron, curse.pool)) {
@@ -341,7 +341,7 @@ std::optional<InterventionRequest> World::invokePatron(Person& p) {
         } else {
             text += std::format(" {} crawled away, humiliated.", p.displayName());
         }
-        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against their enemy, and {} turned on them instead.", god, god) });
+        p.story.push_back({ dateOf(now_).year, std::format("Called on {} against their enemy, and {} turned on them instead.", god, god), now_ });
         log(EventKind::Omen, text, { p.id }, p.outfit, patron->id, p.lastSeenHold, true);
     }
     return std::nullopt;

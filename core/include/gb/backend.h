@@ -15,6 +15,7 @@
 #include "gb/defeat.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/story.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -359,6 +360,10 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // the player's story (gb/story.h): the plugin's poll of data/player_story.json, and the story as the menu shows it
+    virtual void storyReport(const StoryReport& r) { (void)r; }
+    virtual std::vector<StoryLine> playerStory() const { return {}; }    // oldest first
 };
 
 struct WorldData;

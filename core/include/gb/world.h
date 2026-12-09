@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <nlohmann/json_fwd.hpp>
 #include <unordered_map>
 
@@ -118,6 +119,10 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    // The player's story (INI [Story]): kept at all; Grudgeborn's own deeds copied into it; how many of those it keeps.
+    bool playerStory = true;
+    bool storyDeeds = true;
+    int storyDeedsMax = 400;
 };
 
 class World {
@@ -396,6 +401,16 @@ public:
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
 
+    // ---- the player's story (world_story.cpp, gb/story.h) ----
+    // What the game says is true now (data/player_story.json rules) and its misc stats: new lines, dated with r.hour
+    // (undated when r.catchUp: found already done after a load). Lines are written once.
+    void storyReport(const StoryReport& r);
+    const std::vector<StoryEntry>& story() const { return story_; }
+    bool storyHas(const std::string& key) const;
+    // The story as the menu shows it: oldest first, dated, the chronicle's deeds told in the third person.
+    std::vector<StoryLine> storyLines() const;
+    std::string storyName() const;      // what the story calls the player: the name, else "the Dragonborn" or "the stranger"
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -448,6 +463,12 @@ public:
 
 private:
     friend struct WorldAccess;
+    // world_story.cpp
+    bool storyWorthy(const ChronicleEntry& e) const;  // a chronicle entry the player's story keeps
+    void storyFromChronicle(const ChronicleEntry& e);
+    void storyStats(const std::map<std::string, int>& stats, std::int64_t hour);
+    void storyToJson(nlohmann::json& root) const;
+    void storyFromJson(const nlohmann::json& root);
     void populateOutfit(OutfitId id);   // leader, officers, soldiers, kin and friends (world.cpp)
     void seedRelations(OutfitId id);    // starting relations of one outfit with every other
     // world_sim.cpp
@@ -671,6 +692,11 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // the player's story (world_story.cpp)
+    std::vector<StoryEntry> story_;
+    std::set<std::string> storySeen_;                     // rule keys the game has reported true at least once
+    std::map<std::string, int> storyStatSeen_;            // misc stat -> the count at the last report
+    std::int64_t storySince_ = -1;                        // the first report: the story has watched the game since then
 };
 
 }  // namespace gb

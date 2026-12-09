@@ -68,6 +68,7 @@ struct Memory {
 struct LifeEvent {
     int year;            // 4E year
     std::string text;
+    std::int64_t hour = 0;  // absolute game hour when the sim saw it happen (calendar.h); 0 = only the year is known
 };
 
 // ---- grudges against the player --------------------------------------------

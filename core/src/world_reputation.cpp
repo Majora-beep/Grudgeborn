@@ -172,7 +172,7 @@ void World::deed(Deed d, const std::string& place, PersonId helped, const std::s
         recordOffense(p->id, k, ctx);
         p->regard = std::min(100.0f, p->regard + (d == Deed::Rescue ? 40.0f : 10.0f));
         if (d == Deed::Rescue) {
-            p->story.push_back({ dateOf(now_).year, "Was saved from death by a stranger, and has not forgotten." });
+            p->story.push_back({ dateOf(now_).year, "Was saved from death by a stranger, and has not forgotten.", now_ });
             log(EventKind::PlayerDeed, std::format("You saved {} in {}. Word gets around.", p->displayName(), place), { p->id }, p->outfit, kNoOutfit, place, true);
         }
     }

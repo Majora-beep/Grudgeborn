@@ -20,13 +20,17 @@ constexpr int kFormat = 1;
 
 namespace {
 
+// [year, text] or [year, text, hour] when the sim saw the day (older saves: two fields).
+json lifeToJson(const LifeEvent& e) { return e.hour > 0 ? json{ e.year, e.text, e.hour } : json{ e.year, e.text }; }
+LifeEvent lifeFromJson(const json& j) { return { j.at(0).get<int>(), j.at(1).get<std::string>(), j.size() > 2 ? j[2].get<std::int64_t>() : std::int64_t{ 0 } }; }
+
 json personToJson(const Person& p) {
     json bonds = json::array();
     for (const auto& b : p.bonds) bonds.push_back({ static_cast<int>(b.kind), b.other });
     json mem = json::array();
     for (const auto& m : p.memories) mem.push_back({ { "h", m.hour }, { "w", m.what }, { "v", m.weight } });
     json story = json::array();
-    for (const auto& s : p.story) story.push_back({ s.year, s.text });
+    for (const auto& s : p.story) story.push_back(lifeToJson(s));
     json out = {
         { "id", p.id }, { "first", p.first }, { "last", p.last }, { "epithet", p.epithet },
         { "race", static_cast<int>(p.race) }, { "female", p.female }, { "born", p.birthYear },
@@ -70,7 +74,7 @@ std::map<std::string, Standing> placesFromJson(const json& j) {
 
 json followerToJson(const Follower& f) {
     json deeds = json::array();
-    for (const auto& d : f.deeds) deeds.push_back({ d.year, d.text });
+    for (const auto& d : f.deeds) deeds.push_back(lifeToJson(d));
     json hatred = json::array();
     for (const auto& [pid, h] : f.hatred) hatred.push_back({ pid, h });
     return {
@@ -110,7 +114,7 @@ Follower followerFromJson(const json& j) {
     f.fameLogged = j.value("fame", 0);
     for (const auto& h : j.value("hatred", json::array())) f.hatred[h[0].get<PersonId>()] = h[1].get<float>();
     f.nemesis = j.value("nemesis", kNoPerson);
-    for (const auto& d : j.value("deeds", json::array())) f.deeds.push_back({ d[0], d[1] });
+    for (const auto& d : j.value("deeds", json::array())) f.deeds.push_back(lifeFromJson(d));
     return f;
 }
 
@@ -133,7 +137,7 @@ Person personFromJson(const json& j) {
     p.stress = j.value("stress", 0.0f);
     if (auto g = j.find("goal"); g != j.end() && g->size() == 2) p.goal = { static_cast<GoalKind>((*g)[0].get<int>()), (*g)[1].get<PersonId>() };
     for (const auto& m : j.value("memories", json::array())) p.memories.push_back({ m.at("h"), m.at("w"), m.at("v") });
-    for (const auto& s : j.value("story", json::array())) p.story.push_back({ s[0], s[1] });
+    for (const auto& s : j.value("story", json::array())) p.story.push_back(lifeFromJson(s));
     for (const auto& b : j.value("bonds", json::array())) p.bonds.push_back({ static_cast<BondKind>(b[0].get<int>()), b[1].get<PersonId>() });
     p.outfit = j.value("outfit", kNoOutfit);
     p.patron = j.value("patron", kNoOutfit);
@@ -275,6 +279,7 @@ std::string World::toJson() const {
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     defeatToJson(root);
     jobsToJson(root);  // world_jobs.cpp
+    storyToJson(root);  // world_story.cpp
     return root.dump();
 }
 
@@ -456,6 +461,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->hideoutsFromJson(root, remap);
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
+    w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
     return w;
 }
 

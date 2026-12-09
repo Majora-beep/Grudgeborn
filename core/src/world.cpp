@@ -162,6 +162,7 @@ void World::log(EventKind kind, std::string text, std::vector<PersonId> who, Out
         }
     }
     chronicle_.push_back({ now_, kind, std::move(text), std::move(who), a, b, std::move(hold), player });
+    if (player) storyFromChronicle(chronicle_.back());  // the player's story keeps its own copy (world_story.cpp)
     if (static_cast<int>(chronicle_.size()) > settings_.maxChronicle) {
         chronicle_.erase(chronicle_.begin(), chronicle_.begin() + (static_cast<long long>(chronicle_.size()) - settings_.maxChronicle));
     }
@@ -252,13 +253,13 @@ void World::populateOutfit(OutfitId oid) {
     const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
     Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
-        leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
+        leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + ".", now_ });
     } else if (!o.loreLeader.empty()) {
         // The game's own leader: keep his real name, no invented surname or epithet.
         leader.first = o.loreLeader;
         leader.last.clear();
         leader.epithet.clear();
-        leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + "." });
+        leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + ".", now_ });
     }
     outfits_[oid].leader = leader.id;
     const int captains = std::max(1, def.officers / 3);
@@ -400,7 +401,7 @@ void World::updateHate(Person& p) {
         p.resolve = Resolve::Schemer;
         p.schemeAt = now_ + std::int64_t{ rng_.range(1, 4) } * kHoursPerDay;
         p.goal = { GoalKind::Revenge, kNoPerson };
-        p.story.push_back({ dateOf(now_).year, "Swore revenge on the player, but would never face him himself." });
+        p.story.push_back({ dateOf(now_).year, "Swore revenge on the player, but would never face him himself.", now_ });
         log(EventKind::Nemesis, std::format("{} hates you, but is too afraid to face you. {} will pay others to do it.", p.displayName(), p.female ? "She" : "He"),
             { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
         updateHate(p);  // the schemer branch: hate kept, never a nemesis in person

@@ -791,6 +791,18 @@ private:
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
     std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
 
+    // ---- the player's story (world_story.cpp) ----
+    void storyReport(const StoryReport& r) override {
+        if (!world_) return;
+        const std::size_t before = world_->story().size();
+        world_->storyReport(r);
+        for (std::size_t i = before; i < world_->story().size(); ++i) {
+            const StoryEntry& e = world_->story()[i];
+            api_.log(std::format("story: {} {} - {}", e.dated ? formatDay(e.hour) : "by " + formatDay(e.hour), e.key, e.text));
+        }
+    }
+    std::vector<StoryLine> playerStory() const override { return world_ ? world_->storyLines() : std::vector<StoryLine>{}; }
+
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
     void recordShot(const GameEvent& ev) {

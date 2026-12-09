@@ -117,7 +117,7 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
                     static constexpr BeatenBy kField[]{ BeatenBy::Blade, BeatenBy::Blade, BeatenBy::Blunt, BeatenBy::Arrow };
                     if (const int i = injure(v, kField[rng_.range(0, 3)]); i >= 0)
                         v.story.push_back({ dateOf(now_).year, std::format("Wounded fighting for {}{}; carries {} since.", o.name, w ? " in " + w->hold : std::string{},
-                                                                           rules::kInjuryWhat[i]) });
+                                                                           rules::kInjuryWhat[i]), now_ });
                     o.men = std::max(0, o.men - 1);
                     continue;
                 }

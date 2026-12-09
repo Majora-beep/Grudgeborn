@@ -61,7 +61,7 @@ void World::scarWounds(Person& p, bool downed) {
         if (told >= 2 || w->story.empty()) continue;
         ++told;
         const std::string line = fill(fill(w->story, "{by}", w->by.empty() ? "a stranger" : w->by), "{his}", p.female ? "her" : "his");
-        p.story.push_back({ year, line });
+        p.story.push_back({ year, line, now_ });
         p.memories.push_back({ now_, line, 0.8f });
         p.grudge = std::min(200.0f, p.grudge + 4 * settings_.grudgeScale);
         if (w->severity >= xray::Severity::Grievous && (p.metPlayer || p.nemesis))

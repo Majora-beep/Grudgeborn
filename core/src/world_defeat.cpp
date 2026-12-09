@@ -159,7 +159,7 @@ void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
     const bool gate = titleGate();
     if (!gate) {
         fame_[v.id] = std::min(rd.fameCap, fameOf(v.id) + rd.preGateFame);
-        v.story.push_back({ dateOf(now_).year, fill(rd.boast, { { "where", wherePhrase(ctx.hold) } }) });
+        v.story.push_back({ dateOf(now_).year, fill(rd.boast, { { "where", wherePhrase(ctx.hold) } }), now_ });
         v.memories.push_back({ now_, "Bested a sellsword", 1.0f });
     }
     std::string verb;
@@ -172,7 +172,7 @@ void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
     default: verb = "left them for dead"; break;
     }
     if (gate) {
-        v.story.push_back({ dateOf(now_).year, std::format("Beat {} {} and {}.", title, wherePhrase(ctx.hold), verb) });
+        v.story.push_back({ dateOf(now_).year, std::format("Beat {} {} and {}.", title, wherePhrase(ctx.hold), verb), now_ });
         v.memories.push_back({ now_, "Beat the player", 2.0f });
     }
 

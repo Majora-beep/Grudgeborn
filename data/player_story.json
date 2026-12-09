@@ -1,0 +1,195 @@
+{
+  // The player's own life story (docs/DESIGN.md, "The player's story"). Each rule is one line of it, written once, the
+  // first time the game says it is true, with the day it happened in Skyrim's calendar.
+  //
+  // Every quest, stage, objective, global, cell and reference below was read from the masters, never guessed:
+  //   tools/list_quest_stages.py   stages, journal text and the "completes / fails the quest" flags
+  //   tools/quest_fragments.py     which stage runs which script fragment, and what that fragment calls
+  //                                (the thane stages have no journal text; their fragment grants the title)
+  //   tools/find_edid.py           globals (GLOB), cells (CELL)
+  // Skyrim.esm unless "plugin" says otherwise; a rule whose master is not loaded is skipped. Later masters that
+  // override a quest (Update, Dawnguard, HearthFires) were read instead where they do, and the LoreRim load order's own
+  // overrides were checked for changed stages (none of these stages moved; see DESIGN.md).
+  //
+  // A rule is true when (all that are given):
+  //   "quest" + "stage"      that stage is done (GetStageDone); "stages": any of them
+  //   "quest" + "objective"  that objective has been shown (bought land: "Visit your new property")
+  //   "global" + "value"     a game global holds that value (with a quest: both)
+  //   "deadRef"              that unique actor reference (local FormID in "plugin") is dead
+  //   "cell" + "form"        that interior cell (editor ID; local FormID in "plugin") belongs to the player (houses bought)
+  // and, decided by Grudgeborn:
+  //   "requires"             every one of these keys has been seen true before or in the same poll
+  //   "requiresAny"          at least one has
+  //   "unless"               none of these has (the line that says it better was written instead)
+  // "line" groups the story in the menu. Lines are third person and leave the player unnamed, like a person's story.
+  //
+  // Quests already done when Grudgeborn first looks (an old save) still get their line, marked "by <date>": the day it
+  // was found, never an invented one.
+
+  "stats": [
+    // Game.QueryStat names, checked against SkyrimSE.exe's strings. A line when the count first reaches "at".
+    { "key": "souls10", "stat": "Dragon Souls Collected", "at": 10, "line": "deeds", "text": "Had drunk in the souls of ten dragons." },
+    { "key": "souls25", "stat": "Dragon Souls Collected", "at": 25, "line": "deeds", "text": "Had drunk in the souls of twenty-five dragons." },
+    { "key": "souls50", "stat": "Dragon Souls Collected", "at": 50, "line": "deeds", "text": "Had drunk in the souls of fifty dragons. Few dragons are left who do not know the name." },
+    { "key": "souls100", "stat": "Dragon Souls Collected", "at": 100, "line": "deeds", "text": "Had drunk in the souls of a hundred dragons." }
+  ],
+
+  "rules": [
+    // ---- the main quest (stages: the one that completes each quest, unless noted) ----
+    { "key": "helgen", "quest": "MQ101", "stage": 900, "line": "main", "text": "Escaped the headsman's block at Helgen when a black dragon fell upon the town." },
+    { "key": "riverwood", "quest": "MQ102", "stage": 160, "line": "main", "text": "Carried word of the dragon at Helgen to Jarl Balgruuf in Whiterun." },
+    { "key": "bleakfalls", "quest": "MQ103", "stage": 190, "line": "main", "text": "Brought the Dragonstone out of Bleak Falls Barrow for the Jarl's court wizard." },
+    { "key": "firstsoul", "quest": "MQ104", "stage": 160, "line": "main", "text": "Slew a dragon at the Western Watchtower and drank in its soul. The Greybeards' thunder named the Dragonborn." },
+    { "key": "greybeards", "quest": "MQ105", "stage": 160, "line": "main", "text": "Climbed the seven thousand steps to High Hrothgar and was named Dovahkiin by the Greybeards." },
+    { "key": "horn", "quest": "MQ105Ustengrav", "stage": 60, "line": "main", "text": "Went down into Ustengrav for the Horn of Jurgen Windcaller, and found a stranger's note in its place." },
+    { "key": "kynesgrove", "quest": "MQ106", "stage": 200, "line": "main", "text": "Watched Alduin raise a dragon from its barrow near Kynesgrove, and slew it." },
+    { "key": "embassy", "quest": "MQ201", "stages": [ 250, 255 ], "line": "main", "text": "Slipped into the Thalmor Embassy's party and out again with its secrets." },
+    { "key": "esbern", "quest": "MQ202", "stage": 180, "line": "main", "text": "Found the Blades' loremaster Esbern in the Ratway before the Thalmor did." },
+    { "key": "alduinswall", "quest": "MQ203", "stage": 280, "line": "main", "text": "Read Alduin's Wall in Sky Haven Temple with the last of the Blades." },
+    { "key": "throat", "quest": "MQ204", "stage": 200, "line": "main", "text": "Climbed to the peak of the Throat of the World and met Paarthurnax." },
+    { "key": "blackreach", "quest": "MQ205", "stage": 100, "line": "main", "text": "Brought the Elder Scroll up out of Blackreach." },
+    // MQ206: 100 = the Elder Scroll read at the Time-Wound (journal); 220 completes it, Alduin beaten and fled (MQ301's journal)
+    { "key": "dragonrend", "quest": "MQ206", "stage": 100, "line": "main", "text": "Read the Elder Scroll at the Time-Wound and learned Dragonrend from the heroes of old." },
+    { "key": "alduinfled", "quest": "MQ206", "stage": 220, "line": "main", "text": "Fought Alduin on the Throat of the World and drove the World-Eater off." },
+    // MQ302: 300 is the council's end (journal); 310 and 350 also complete it, with no journal: not written
+    { "key": "truce", "quest": "MQ302", "stage": 300, "line": "main", "text": "Brought Ulfric and Tullius to one table at High Hrothgar and won a truce." },
+    { "key": "odahviing", "quest": "MQ301", "stage": 220, "line": "main", "text": "Trapped the dragon Odahviing in Dragonsreach and learned where Alduin had gone." },
+    { "key": "skuldafn", "quest": "MQ303", "stage": 300, "line": "main", "text": "Flew to Skuldafn on Odahviing's back and passed through Alduin's portal." },
+    { "key": "sovngarde", "quest": "MQ304", "stage": 200, "line": "main", "text": "Walked into Sovngarde alive and won passage over the Whalebone Bridge." },
+    { "key": "alduin", "quest": "MQ305", "stage": 200, "line": "main", "text": "Slew Alduin the World-Eater in Sovngarde, fighting beside Gormlaith, Hakon and Felldir." },
+    { "key": "paarthurnax", "quest": "MQPaarthurnax", "stage": 50, "line": "main", "text": "Killed Paarthurnax on the Throat of the World, as the Blades demanded." },
+
+    // ---- Dawnguard (Dawnguard.esm) ----
+    { "key": "dg_dawnguard", "quest": "DLC1VQ01MiscObjective", "plugin": "Dawnguard.esm", "stage": 180, "line": "dawnguard", "text": "Sought out Isran's vampire hunters at Fort Dawnguard." },
+    { "key": "dg_serana", "quest": "DLC1VQ01", "plugin": "Dawnguard.esm", "stage": 200, "line": "dawnguard", "text": "Woke a woman from a sealed sarcophagus in Dimhollow Crypt: Serana, daughter of Lord Harkon." },
+    // DLC1VQ02: 180 accepted Harkon's blood, 190 refused it (both complete the quest; journal says which)
+    { "key": "dg_vampirelord", "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 180, "line": "dawnguard", "text": "Took Lord Harkon's blood in Castle Volkihar and rose a Vampire Lord." },
+    { "key": "dg_refused", "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 190, "line": "dawnguard", "text": "Refused Lord Harkon's gift of blood and was cast out of Castle Volkihar." },
+    { "key": "dg_soulcairn", "quest": "DLC1VQ05", "plugin": "Dawnguard.esm", "stage": 200, "line": "dawnguard", "text": "Walked the Soul Cairn with Serana and came back with her mother's Elder Scroll." },
+    { "key": "dg_durnehviir", "quest": "DLC1VQDragon", "plugin": "Dawnguard.esm", "stage": 30, "line": "dawnguard", "text": "Swore a pact with Durnehviir, the undead dragon of the Soul Cairn." },
+    { "key": "dg_glade", "quest": "DLC1VQ06", "plugin": "Dawnguard.esm", "stage": 200, "line": "dawnguard", "text": "Read the Elder Scrolls in the Ancestor Glade, where the moths still sing." },
+    { "key": "dg_bow", "quest": "DLC1VQ07", "plugin": "Dawnguard.esm", "stage": 200, "line": "dawnguard", "text": "Ended Arch-Curate Vyrthur in the Forgotten Vale and took up Auriel's Bow." },
+    // DLC1VQ08 completes at 200 for both sides; DLC1PlayingVampireLine (the game's own global) says whose ending it was
+    { "key": "dg_harkon_volkihar", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "global": "DLC1PlayingVampireLine", "value": 1, "line": "dawnguard",
+      "text": "Turned on Lord Harkon in his own cathedral and ended his prophecy. The court of Volkihar answers to a new master." },
+    { "key": "dg_harkon_dawnguard", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "global": "DLC1PlayingVampireLine", "value": 0, "line": "dawnguard",
+      "text": "Led the Dawnguard into Castle Volkihar and slew Lord Harkon, ending his prophecy of the sun's death." },
+
+    // ---- Dragonborn (Dragonborn.esm) ----
+    { "key": "sol_arrival", "quest": "DLC2MQ01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Followed the cultists who came hunting the Dragonborn across the sea to Solstheim." },
+    { "key": "sol_temple", "quest": "DLC2MQ02", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Found Frea in the Temple of Miraak and read the first Black Book." },
+    { "key": "sol_skaal", "quest": "DLC2MQ03", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Freed the Skaal and their stones from Miraak's hold." },
+    { "key": "sol_nchardak", "quest": "DLC2MQ04", "plugin": "Dragonborn.esm", "stage": 550, "line": "dragonborn", "text": "Opened Nchardak with the wizard Neloth and found another Black Book." },
+    { "key": "sol_apocrypha", "quest": "DLC2MQ05", "plugin": "Dragonborn.esm", "stage": 1000, "line": "dragonborn", "text": "Walked the endless library of Apocrypha in Hermaeus Mora's realm." },
+    { "key": "sol_miraak", "quest": "DLC2MQ06", "plugin": "Dragonborn.esm", "stage": 550, "line": "dragonborn", "text": "Rode Miraak's own dragon into Apocrypha and killed him there: the first Dragonborn is dead." },
+    { "key": "sol_frostmoth", "quest": "DLC2RR01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Slew General Falx Carius in the ruins of Fort Frostmoth, and the ash spawn left Raven Rock alone." },
+    { "key": "sol_morvayn", "quest": "DLC2RR02", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Broke the Morag Tong's contract on Councilor Morvayn." },
+    { "key": "sol_bloodskal", "quest": "DLC2RR03", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Found Gratian Caerellius's bones deep in Bloodskal Barrow." },
+    { "key": "sol_thirsk", "quest": "DLC2MH01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Helped Bujold's warriors take Thirsk Mead Hall back from the Rieklings." },
+    { "key": "sol_ebony", "quest": "DLC2EbonyWarriorQuest", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Gave the Ebony Warrior the death he had come looking for." },
+
+    // ---- the Companions ----
+    { "key": "c_join", "quest": "C00", "stage": 100, "line": "companions", "text": "Joined the Companions of Jorrvaskr." },
+    { "key": "c_member", "quest": "C01", "stage": 200, "line": "companions", "text": "Brought back a fragment of Wuuthrad and was welcomed as a full Companion." },
+    { "key": "c_circle", "quest": "C03", "stage": 25, "line": "companions", "text": "Took the beast blood beneath the Skyforge and was raised to the Circle." },
+    { "key": "c_witches", "quest": "C04", "stage": 200, "line": "companions", "text": "Brought back the Glenmoril witches' heads, too late: the Silver Hand had killed Kodlak Whitemane." },
+    { "key": "c_revenge", "quest": "C05", "stage": 200, "line": "companions", "text": "Avenged Kodlak on the Silver Hand with Vilkas." },
+    { "key": "c_harbinger", "quest": "C06", "stage": 200, "line": "companions", "text": "Freed Kodlak's soul in Ysgramor's Tomb and became Harbinger of the Companions." },
+
+    // ---- the College of Winterhold ----
+    { "key": "mg_join", "quest": "MG01", "stage": 200, "line": "college", "text": "Joined the College of Winterhold." },
+    { "key": "mg_saarthal", "quest": "MG02", "stage": 200, "line": "college", "text": "Found something deep in Saarthal that the Psijic Order warned of." },
+    { "key": "mg_staff", "quest": "MG07", "stage": 200, "line": "college", "text": "Took the Staff of Magnus out of Labyrinthian." },
+    { "key": "mg_archmage", "quest": "MG08", "stage": 200, "line": "college", "text": "Struck down Ancano, saw the Psijics take the Eye of Magnus, and was named Arch-Mage." },
+
+    // ---- the Thieves Guild ----
+    { "key": "tg_join", "quest": "TG01", "stage": 200, "line": "thieves", "text": "Collected Brynjolf's debts in Riften and found a place in the Thieves Guild." },
+    { "key": "tg_snowveil", "quest": "TG05", "stage": 200, "line": "thieves", "text": "Was stabbed and left for dead by Mercer Frey in Snow Veil Sanctum, and lived." },
+    { "key": "tg_nightingale", "quest": "TG08A", "stage": 200, "line": "thieves", "text": "Swore the Nightingale's oath to Nocturnal beside Karliah and Brynjolf." },
+    { "key": "tg_mercer", "quest": "TG08B", "stage": 200, "line": "thieves", "text": "Killed Mercer Frey in Irkngthand and took back the Skeleton Key." },
+    { "key": "tg_sepulcher", "quest": "TG09", "stage": 200, "line": "thieves", "text": "Returned the Skeleton Key to the Twilight Sepulcher and stood before Nocturnal herself." },
+    { "key": "tg_master", "quest": "TGLeadership", "stage": 200, "line": "thieves", "text": "Became Guild Master of the Thieves Guild." },
+
+    // ---- the Dark Brotherhood (DB02: 200 joined; 220 fails it, Astrid killed in the shack) ----
+    { "key": "db_grelod", "quest": "DB01", "stage": 200, "line": "brotherhood", "text": "Killed Grelod the Kind for the boy Aventus Aretino." },
+    { "key": "db_join", "quest": "DB02", "stage": 200, "line": "brotherhood", "text": "Took a life in the abandoned shack and was welcomed into the Dark Brotherhood." },
+    { "key": "db_refused", "quest": "DB02", "stage": 220, "line": "brotherhood", "text": "Killed Astrid in the abandoned shack rather than join her Family." },
+    { "key": "db_listener", "quest": "DB04", "stage": 200, "line": "brotherhood", "text": "Heard the Night Mother speak and was named the Listener." },
+    { "key": "db_vittoria", "quest": "DB05", "stage": 200, "line": "brotherhood", "text": "Killed Vittoria Vici at her own wedding in Solitude." },
+    { "key": "db_sanctuary", "quest": "DB10", "stage": 200, "line": "brotherhood", "text": "Lived through the Penitus Oculatus' burning of the Falkreath Sanctuary." },
+    { "key": "db_emperor", "quest": "DB11", "stage": 200, "line": "brotherhood", "text": "Assassinated the Emperor of Tamriel." },
+    { "key": "db_destroy", "quest": "DBDestroy", "stage": 200, "line": "brotherhood", "text": "Wiped out the Dark Brotherhood's Sanctuary for Commander Maro." },
+
+    // ---- the civil war ----
+    // CWSiegeObj serves every city battle; its first completion (9000) is always Whiterun, the first siege of the war.
+    // The war's end has no quest stage that names it: the losing leader's death does (Ulfric 0x1B131, Tullius 0x198BA).
+    { "key": "cw_legion", "quest": "CW01A", "stage": 200, "line": "civilwar", "text": "Enlisted in the Imperial Legion under Legate Rikke." },
+    { "key": "cw_stormcloak", "quest": "CW01B", "stage": 200, "line": "civilwar", "text": "Joined the Stormcloaks and swore to fight for Ulfric." },
+    { "key": "cw_crown_legion", "quest": "CW02A", "stage": 200, "line": "civilwar", "text": "Took the Jagged Crown out of Korvanjund for General Tullius." },
+    { "key": "cw_crown_stormcloak", "quest": "CW02B", "stage": 200, "line": "civilwar", "text": "Took the Jagged Crown out of Korvanjund for Ulfric Stormcloak." },
+    { "key": "cw_whiterun_stormcloak", "quest": "CWSiegeObj", "stage": 9000, "requires": [ "cw_stormcloak" ], "line": "civilwar", "text": "Stormed Whiterun with Galmar Stone-Fist and took the city." },
+    { "key": "cw_whiterun_legion", "quest": "CWSiegeObj", "stage": 9000, "requires": [ "cw_legion" ], "line": "civilwar", "text": "Held the walls of Whiterun against the Stormcloaks." },
+    { "key": "cw_won_stormcloak", "deadRef": "0198BA", "requires": [ "cw_stormcloak" ], "line": "civilwar", "text": "Saw General Tullius dead and the Legion broken. Skyrim is Ulfric's." },
+    { "key": "cw_won_legion", "deadRef": "01B131", "requires": [ "cw_legion" ], "line": "civilwar", "text": "Saw Ulfric Stormcloak dead and the rebellion ended. Skyrim stays in the Empire." },
+
+    // ---- the Daedric Princes ----
+    { "key": "da_azura", "quest": "DA01", "stage": 100, "line": "daedra", "text": "Cleansed Azura's Star and kept the infinite soul gem." },
+    { "key": "da_blackstar", "quest": "DA01", "stage": 110, "line": "daedra", "text": "Gave Azura's Star to Nelacar and made the Black Star of it." },
+    { "key": "da_boethiah", "quest": "DA02", "stage": 40, "line": "daedra", "text": "Killed Boethiah's old champion and put on the Ebony Mail, the Prince's new champion." },
+    { "key": "da_clavicus", "quest": "DA03", "stage": 200, "line": "daedra", "text": "Brought Barbas home to Clavicus Vile and was given the Masque of Clavicus Vile." },
+    { "key": "da_hermaeus", "quest": "DA04", "stage": 100, "line": "daedra", "text": "Opened Septimus Signus's lockbox and claimed the Oghma Infinium for Hermaeus Mora." },
+    { "key": "da_hircine_hide", "quest": "DA05", "stage": 100, "line": "daedra", "text": "Hunted down the werewolf Sinding for Hircine, and wears the Savior's Hide." },
+    { "key": "da_hircine_ring", "quest": "DA05", "stage": 105, "line": "daedra", "text": "Stood with the werewolf Sinding against Hircine's hunters." },
+    { "key": "da_malacath", "quest": "DA06", "stage": 200, "line": "daedra", "text": "Lifted the curse on Largashbur and was named Malacath's champion." },
+    { "key": "da_dagon", "quest": "DA07", "stage": 100, "line": "daedra", "text": "Killed Silus Vesuius for Mehrunes Dagon and took Mehrunes' Razor." },
+    { "key": "da_dagon_refused", "quest": "DA07", "stage": 150, "line": "daedra", "text": "Refused Mehrunes Dagon and let Silus Vesuius live." },
+    { "key": "da_mephala", "quest": "DA08", "stage": 60, "line": "daedra", "text": "Took Mephala's Ebony Blade from behind the sealed door in Dragonsreach." },
+    { "key": "da_meridia", "quest": "DA09", "stage": 500, "line": "daedra", "text": "Cleansed Kilkreath of Malkoran for Meridia and carries Dawnbreaker." },
+    { "key": "da_molagbal", "quest": "DA10", "stage": 200, "line": "daedra", "text": "Killed Logrolf for Molag Bal and took the Mace of Molag Bal." },
+    { "key": "da_namira", "quest": "DA11", "stage": 100, "line": "daedra", "text": "Feasted on Brother Verulus in Reachcliff Cave and wears Namira's Ring." },
+    { "key": "da_peryite", "quest": "DA13", "stage": 100, "line": "daedra", "text": "Ended the plague in Bthardamz for Peryite." },
+    { "key": "da_sanguine", "quest": "DA14", "stage": 200, "line": "daedra", "text": "Woke in Markarth's temple after a night of drinking with Sanguine, and kept his Rose." },
+    { "key": "da_sheogorath", "quest": "DA15", "stage": 200, "line": "daedra", "text": "Talked Sheogorath into coming home from Pelagius' mind, and came out with the Wabbajack." },
+    { "key": "da_vaermina", "quest": "DA16", "stage": 200, "line": "daedra", "text": "Ended the nightmares of Dawnstar in Nightcaller Temple." },
+
+    // ---- a life in Skyrim ----
+    // Thanes: stage 25 runs the fragment that grants the title (GetOutofJailCard, the housecarl, the reward); 200 only
+    // shuts the quest down. The Rift is FreeformRiftenThane, whose 200 grants it. Favor255/256/258 come from HearthFires.esm.
+    { "key": "thane_whiterun", "quest": "Favor253", "stage": 25, "line": "life", "text": "Named Thane of Whiterun by Jarl Balgruuf." },
+    { "key": "thane_haafingar", "quest": "Favor252", "stage": 25, "line": "life", "text": "Named Thane of Haafingar in the Blue Palace." },
+    { "key": "thane_eastmarch", "quest": "Favor254", "stage": 25, "line": "life", "text": "Named Thane of Eastmarch in the Palace of the Kings." },
+    { "key": "thane_reach", "quest": "Favor250", "stage": 25, "line": "life", "text": "Named Thane of the Reach in Understone Keep." },
+    { "key": "thane_rift", "quest": "FreeformRiftenThane", "stage": 200, "line": "life", "text": "Named Thane of the Rift in Mistveil Keep." },
+    { "key": "thane_hjaalmarch", "quest": "Favor255", "stage": 25, "line": "life", "text": "Named Thane of Hjaalmarch in Morthal." },
+    { "key": "thane_pale", "quest": "Favor256", "stage": 25, "line": "life", "text": "Named Thane of the Pale in Dawnstar." },
+    { "key": "thane_winterhold", "quest": "Favor257", "stage": 25, "line": "life", "text": "Named Thane of Winterhold." },
+    { "key": "thane_falkreath", "quest": "Favor258", "stage": 25, "line": "life", "text": "Named Thane of Falkreath." },
+    // RelationshipMarriageWedding 100: the fragment that weds (the ring, the spouse faction, the achievement)
+    { "key": "married", "quest": "RelationshipMarriageWedding", "stage": 100, "line": "life", "text": "Married in the Temple of Mara in Riften." },
+    // Houses: HousePurchaseScript.PurchaseHouse hands the house's cell to the player's faction
+    { "key": "house_breezehome", "cell": "WhiterunBreezehome", "form": "0165A8", "line": "life", "text": "Bought Breezehome in Whiterun." },
+    { "key": "house_proudspire", "cell": "SolitudeProudspireManor", "form": "016A06", "line": "life", "text": "Bought Proudspire Manor in Solitude." },
+    { "key": "house_honeyside", "cell": "RiftenHoneyside", "form": "016BDD", "line": "life", "text": "Bought Honeyside in Riften." },
+    { "key": "house_vlindrel", "cell": "MarkarthVlindrelHall", "form": "016DFA", "line": "life", "text": "Bought Vlindrel Hall in Markarth." },
+    { "key": "house_hjerim", "cell": "WindhelmHjerim", "form": "016778", "line": "life", "text": "Bought Hjerim in Windhelm, the Butcher's old house." },
+    { "key": "house_severin", "cell": "DLC2RRSeverinHouse", "form": "017EBE", "plugin": "Dragonborn.esm", "line": "life", "text": "Took Severin Manor in Raven Rock for a home." },
+    // Hearthfire land: the "Visit your new property" objective shows once the land is bought
+    { "key": "land_lakeview", "quest": "BYOHHouseFalkreath", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land by Lake Ilinalta in Falkreath Hold, to build a house of one's own." },
+    { "key": "land_windstad", "quest": "BYOHHouseHjaalmarch", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land on the Hjaalmarch marshes, to build a house of one's own." },
+    { "key": "land_heljarchen", "quest": "BYOHHousePale", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land in the hills of the Pale, to build a house of one's own." },
+    { "key": "bards", "quest": "MS05", "stage": 300, "line": "life", "text": "Recovered King Olaf's Verse and was inducted into the Bards College." },
+    { "key": "madanach_freed", "quest": "MS02", "stage": 100, "line": "deeds", "text": "Broke out of Cidhna Mine with Madanach, the King in Rags, and let the Forsworn take the blame." },
+    { "key": "madanach_killed", "quest": "MS02", "stage": 250, "line": "deeds", "text": "Killed Madanach in Cidhna Mine and was pardoned by Thonar Silver-Blood." },
+    { "key": "potema", "quest": "MS06", "stage": 250, "line": "deeds", "text": "Laid the Wolf Queen Potema to rest in the catacombs beneath Solitude." },
+    { "key": "butcher", "quest": "MS11", "stages": [ 100, 250 ], "line": "deeds", "text": "Unmasked the Butcher of Windhelm." },
+    { "key": "goldenclaw", "quest": "MS13", "stages": [ 100, 110 ], "line": "deeds", "text": "Brought the Golden Claw back to the Riverwood Trader." },
+
+    // ---- what the blood made of them (last: the quest lines above say it better when they come in the same poll) ----
+    // PlayerIsVampire / PlayerIsWerewolf: the game's own globals (Skyrim.esm 0xED06D, 0xED06C).
+    { "key": "vampire", "global": "PlayerIsVampire", "value": 1, "unless": [ "dg_vampirelord" ], "line": "life", "text": "Caught the vampire's sickness, and let it take hold." },
+    { "key": "vampire_cured_falion", "quest": "VC01", "stage": 200, "line": "life", "text": "Was cured of vampirism by Falion in Morthal." },
+    { "key": "vampire_cured", "global": "PlayerIsVampire", "value": 0, "requires": [ "vampire" ], "unless": [ "vampire_cured_falion" ], "line": "life", "text": "Was cured of vampirism." },
+    { "key": "werewolf", "global": "PlayerIsWerewolf", "value": 1, "unless": [ "c_circle" ], "line": "life", "text": "Took the blood of the beast, and became a werewolf." },
+    { "key": "werewolf_cured", "global": "PlayerIsWerewolf", "value": 0, "requires": [ "werewolf" ], "line": "life", "text": "Was cured of the beast blood." }
+  ]
+}
