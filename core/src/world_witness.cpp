@@ -136,7 +136,7 @@ KillCase& World::openCase(Person& p, const Blame& truth, const std::string& hold
                 const War* war = warBetween(w.outfit, k.outfit);
                 if ((war && war->running()) || relationValue(w.outfit, k.outfit) < W::kHatesVictimRelation) continue;
             }
-            const WitnessReaction r = rollWitness(wi, Crime::Assault);  // murder odds make nearly everyone freeze; a kill seen is weighed like a blow
+            const WitnessReaction r = rollWitness(wi, Crime::Murder);
             if (r == WitnessReaction::Fear) {
                 standing(k.hold).fear += 1;
                 continue;

@@ -1374,6 +1374,7 @@ int main(int argc, char** argv) {
             int reported = 0, known = 0, silencedToMissing = 0;
             for (int i = 0; i < 40; ++i) {
                 World w = base;
+                w.rng() = Rng(2000 + static_cast<std::uint64_t>(i));  // copies share the rng: each trial its own
                 Person& v = soldier(w, reach, "Reach");
                 Person& by = w.createPerson(Race::Breton, true, kNoOutfit, Tier::None, "Reach");
                 by.grudge = 60;  // he has waited for this: he talks
