@@ -11,6 +11,7 @@
   "dwellers": ["falmer"],
   "camps": [
     {"name": "Fellglow Keep", "hold": "Whiterun", "holder": "warlocks", "location": "FellglowKeepLocation", "form": "Skyrim.esm:019177"},
+    {"name": "Frostmoon Crag", "hold": "Solstheim", "holder": "frostmoon", "location": "DLC2FrostmoonCragLocation", "form": "Dragonborn.esm:0142CB"},
     {"name": "Castle Dour", "hold": "Haafingar", "holder": "legion", "location": "SolitudeCastleDourLocation", "form": "Skyrim.esm:02008A"},
     {"name": "Fort Hraggstad", "hold": "Haafingar", "holder": "legion", "location": "FortHraggstadLocation", "form": "Skyrim.esm:019181", "marker": "Skyrim.esm:03F510"},
     {"name": "Fort Snowhawk", "hold": "Hjaalmarch", "holder": "legion", "location": "FortSnowhawkLocation", "form": "Skyrim.esm:019184", "marker": "Skyrim.esm:016251"},

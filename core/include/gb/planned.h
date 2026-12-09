@@ -8,7 +8,10 @@
 // Upcoming events are plain data, so other systems can offer them (interrogation leads, rumours, the menu).
 //
 // The model knows nothing of what an event means: each kind registers a PlannedHandler (World::addPlannedHandler) that
-// resolves it, live or missed. world_nightcrimes.cpp registers the night crimes; other branches register their own.
+// resolves it, live or missed (the night crimes, the vampires' night hunts, hunts, politics...).
+//
+// This header is owned by branch faction-night-crimes. Another branch may only append: new fields at the end of a
+// struct, new enumerators just before Count, each marked with its branch name, so merges union them.
 #include "gb/types.h"
 
 #include <cstdint>
@@ -80,22 +83,17 @@ struct PlannedEvent {
     std::uint32_t evidence = 0;         // id of the first evidence it left (0 = none)
 };
 
-// What came of an event (PlannedEvent::result, bit flags).
+// What came of an event (PlannedEvent::result, bit flags): the outcomes every kind shares. A behaviour's own bits are
+// in its header (bits 3-7 and 9 are the night crimes', gb/nightcrimes.h); new ones take bits from 16 up.
 enum PlannedResult : std::uint32_t {
     RKilled = 1u << 0,     // the target died
     RTaken = 1u << 1,      // the target was carried off
     RStolen = 1u << 2,     // goods or coin taken
-    RMarked = 1u << 3,     // a house marked for later
-    RRaised = 1u << 4,     // a dead man raised as a thrall
-    RRobbedGrave = 1u << 5,
-    RPaid = 1u << 6,       // protection money paid
-    RSmashed = 1u << 7,    // a shop smashed for refusing
     RCaught = 1u << 8,     // one of its men caught or killed
-    RAccused = 1u << 9,    // a false accusation
     RHurt = 1u << 10,      // the target was hurt, not killed
 };
 
-// What an event leaves behind for the player to find. Kept until `until`, then forgotten.
+// What an event leaves behind for the player to find (one vocabulary for every kind). Kept until `until`, then forgotten.
 enum class EvidenceKind : std::uint8_t {
     Body,       // a body where it happened (the game lays one out when the player is there)
     Missing,    // someone gone: an empty bed, a door left open
@@ -151,6 +149,10 @@ struct PlannedScene {
                                         // "conjure:ConjureFlameAtronach", "knockout:target", "carry:target", "take:valuables",
                                         // "mark:ShadowMarkLootStone01", "kill:target", "dig", "leave"
     std::uint32_t targetRef = 0;        // the target's actor if the game already has him (0 = none / spawned)
+    std::string targetWho;              // the target as text; with no targetRef the game places a stand-in of this race and sex
+    Race targetRace = Race::Nord;
+    bool targetFemale = false;
+    int unnamed = 0;                    // men without names to place beside the named actors (by the outfit's actor bases)
     bool hostile = false;               // its men fall on the player on sight
     bool hint = false;                  // nothing to place: only a word that something is afoot nearby (text)
     float minutes = 0;                  // game minutes it runs before it's done, unless stopped

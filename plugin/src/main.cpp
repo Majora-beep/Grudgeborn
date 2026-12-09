@@ -110,6 +110,7 @@ void DropMissingContent() {
         }
     }
     for (const auto& d : dropped) spdlog::info("data: dropped {}", d);
+    gear::PrepareData(s.data.gear);  // lines cut at missing masters; each line's runtime forms
     spdlog::info("data: {} outfits in play", s.data.outfits.size());
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);  // no world exists yet: rebuild on the trimmed data
 }
@@ -141,6 +142,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             xray::Install();
             camps::Install();
             defeat::Install();
+            gear::Install();
             jobs::Install();
             planned::Install();
             ticker::Start();
@@ -187,6 +189,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     }
     grudge::LoadIni(s.settings);
     grudge::xray::LoadSettings();
+    grudge::gear::LoadSettings();
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

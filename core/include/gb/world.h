@@ -121,6 +121,9 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
+    bool gearEnabled = true;
+    float gearPace = 1.0f;
     VampireRules vampires;              // INI [Vampires]
 };
 
@@ -324,6 +327,24 @@ public:
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
     std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
+
+    // ---- gear (world_gear.cpp): outfits and people re-arm through work, loot and coin, and lose it again ----
+    const GearRule* gearRule(const Person& p) const;  // nullptr: his gear never changes (dragons, the Powers...)
+    const GearLine* gearLine(const Person& p) const;
+    int gearCap(const Person& p) const;               // highest tier his rank may wear
+    int gearTier(const Person& p) const;              // the tier he wears now, -1 = none
+    int gearStandard(const Outfit& o) const;          // what its soldiers wear, -1 = none
+    Loadout loadout(const Person& p) const;
+    GearView gearView(const Person& p) const;
+    // A job paid off (faction-jobs: call with the worker's share). loot: he came home with spoils besides.
+    void gearJobPaid(PersonId worker, int pay, bool loot = false);
+    // Coin that reached an outfit's chest from contracts: some of it is set aside for arms.
+    void gearContractPaid(OutfitId o, int coin);
+    void gearGain(Person& p, float xp, const std::string& why);   // toward a step up (gradual: rules_gear.h)
+    void gearLoss(Person& p, int steps, const std::string& why);  // robbed or stripped: down at once
+    void gearSpoils(Person& killer, const Person& dead, const std::string& hold);  // a kill's loot
+    void gearArmouryLoss(Outfit& o, float tiers, const std::string& why);         // stores burned, a battle lost
+    void gearTookFromPlayer(Person& victor, const std::vector<HeldItem>& taken); // the player robbed: trophies
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -619,6 +640,12 @@ private:
     void caravansDaily();
     void caravansHourly();
     void suspectsDaily();
+    // world_planned.cpp
+    void plannedHourly();
+    void settlePlanned(PlannedEvent& e, const PlannedReport* report);
+    void prunePlanned();
+    void plannedToJson(nlohmann::json& root) const;
+    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -643,6 +670,12 @@ private:
     bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
     void defeatToJson(nlohmann::json& root) const;
     void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_gear.cpp
+    void gearGenesis();
+    void gearDaily();
+    void gearShow(Person& p, const std::string& why);  // tell of a notable change in what he wears
+    void gearToJson(nlohmann::json& root) const;
+    void gearFromJson(const nlohmann::json& root);
     // world_title.cpp
     void titleWon(Person& v, float gained, const Person* from);  // from: the holder he beat for it
     void endTitle(const std::string& why);
@@ -659,12 +692,6 @@ private:
     void hiveDaily();
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
-    // world_planned.cpp
-    void plannedHourly();
-    void settlePlanned(PlannedEvent& e, const PlannedReport* report);
-    void prunePlanned();
-    void plannedToJson(nlohmann::json& root) const;
-    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_vampires.cpp
     void vampiresDaily();
     void thirstAndHunts();
@@ -751,6 +778,7 @@ private:
     std::vector<Alliance> alliances_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
+    Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;

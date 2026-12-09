@@ -13,11 +13,12 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/vampire.h"
-#include "gb/planned.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -161,6 +162,7 @@ struct SpawnRequest {
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor), "body"
     std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
     // Vampire hunger (world_vampires.cpp): show him as a vampire (a turned man: the vampire twin of his race, VampireFaction);
     // cast the vampire's own invisibility on him (a feeder slipping into a home); lay him out dead (a drained body).
     bool vampire = false;
@@ -360,6 +362,10 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
+    virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // what the menu shows of a person's gear (by person id)
+    virtual std::optional<GearView> gearView(std::uint32_t person) const { (void)person; return std::nullopt; }
     // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
     virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
