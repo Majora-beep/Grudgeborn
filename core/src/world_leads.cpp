@@ -63,6 +63,7 @@ const char* factWord(Fact f) {
     case Fact::Style: return "how he fights";
     case Fact::Heirloom: return "the weapon he carries";
     case Fact::Routine: return "where he drinks, and when";
+    case Fact::Fear: return "what he fears";
     default: return "something";
     }
 }
@@ -210,7 +211,7 @@ std::string World::betrayal(Person& p, MercyOutcome out) {
     n = std::min(n, kTalkFactsMax);
     // What: the man directly above him he knows well (his habits, his kin, his old wounds); one further up he knows
     // by what the men say of him.
-    static constexpr Fact kClose[]{ Fact::Look, Fact::Style, Fact::Temper, Fact::Haunt, Fact::Routine, Fact::Kin, Fact::Heirloom, Fact::Wounds, Fact::Faith };
+    static constexpr Fact kClose[]{ Fact::Look, Fact::Style, Fact::Temper, Fact::Haunt, Fact::Routine, Fact::Kin, Fact::Heirloom, Fact::Wounds, Fact::Faith, Fact::Fear };
     static constexpr Fact kFar[]{ Fact::Look, Fact::Style, Fact::Heirloom, Fact::Temper, Fact::Haunt };
     const bool near = rankOrder(p.tier) - rankOrder(s->tier) <= 1;
     const std::string how = std::format("{}, spared, talked", p.displayName());
@@ -220,6 +221,19 @@ std::string World::betrayal(Person& p, MercyOutcome out) {
     const std::string who = std::format("{}, {} {}", s->displayName(), o ? o->name + "'s" : std::string("the"), rankWord(s->tier));
     if (scared) return std::format(" Shaking, {} whispered about {}: {}.", he(p), who, factsWords(got, *s));
     return std::format(" {} talked about who {} answers to, {}: {}.", He(p), he(p), who, factsWords(got, *s));
+}
+
+std::string World::tellAbove(Person& p, float chance, int n, const std::string& how, const std::string& lead) {
+    Person* s = person(superiorOf(p));
+    if (!s || !rng_.chance(std::clamp(chance, 0.0f, rules::kTalkMax))) return {};
+    static constexpr Fact kWhat[]{ Fact::Look, Fact::Haunt, Fact::Routine, Fact::Temper, Fact::Style, Fact::Fear };
+    const auto got = learnSome(s->id, kWhat, n, how);
+    if (got.empty()) return {};
+    const Outfit* o = outfit(p.outfit);
+    const std::string line = std::format("{} {} told you of {}, {}: {}.", lead, p.displayName(), s->displayName(),
+                                         o ? o->name + "'s " + rankWord(s->tier) : std::string(rankWord(s->tier)), factsWords(got, *s));
+    log(EventKind::History, line, { p.id, s->id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+    return line;
 }
 
 // Orders in a cleared camp tell where its officers are found and what they keep; a strongbox's ledger gives up the

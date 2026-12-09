@@ -50,6 +50,7 @@ json personToJson(const Person& p) {
     if (p.regard != 0) out["regard"] = p.regard;
     if (p.intel) out["intel"] = p.intel;
     if (p.style != Style::Unset) out["style"] = static_cast<int>(p.style);
+    if (p.fear != Fear::Unset) out["fear"] = static_cast<int>(p.fear);
     if (p.arm != Arm::None) out["arm"] = static_cast<int>(p.arm);
     if (!p.heirloom.name.empty())
         out["heirloom"] = { { "name", p.heirloom.name }, { "arm", static_cast<int>(p.heirloom.arm) }, { "form", p.heirloom.form },
@@ -158,6 +159,7 @@ Person personFromJson(const json& j) {
     p.metPlayer = j.value("met", false);
     p.intel = j.value("intel", 0u);
     p.style = static_cast<Style>(j.value("style", 0));
+    p.fear = static_cast<Fear>(j.value("fear", 0));
     p.arm = static_cast<Arm>(j.value("arm", 0));
     if (j.contains("heirloom")) {
         const auto& h = j["heirloom"];

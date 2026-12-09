@@ -867,7 +867,8 @@ leveled spawns.
 Names are no secret (the Hierarchy tree shows them); what the player learns of a man are **facts**, one bit each in
 `Person::intel` (saved): his **look**, **old wounds**, **his blood** (racial resistances), **temper** and vices,
 **faith**, **where he is found**, **secrets** (a strongbox he knows, a life he owes, schemes), **kin**, **how he
-fights**, his **heirloom** and his **routine**. `World::knowsFact` adds what meeting him shows (look, style, blood,
+fights**, his **heirloom**, his **routine** and **what he fears** (fire, frost, lightning, the dead, daedra, beasts,
+dragons, spiders, deep water; and the player himself once he has beaten him three times). `World::knowsFact` adds what meeting him shows (look, style, blood,
 temper, wounds). `World::known(p)`: **BySight** once his look is known (met, a famous lore leader, or told): his figure
 shows in the lineups; **Named** with any other fact; **No** otherwise. His page lists every fact, "???" until learned,
 weaknesses to use in blue (a limp, a coward, a routine), strengths to beware in red (an heirloom, a Power's favour).
@@ -890,6 +891,14 @@ nothing to tell says so ("No kin anyone knows of"). `Person::leads` (how he came
   temper, haunt). He may tell nothing of the man's face at all. A coward who keeps quiet under a hard leader says why.
   Measured (sim_test, 300 trials each): cowards talked 210 times (2.5 facts each), under a cold leader 76 (all
   whispers), traitors 276 (4.4 facts).
+- **Witnesses** (`World::intimidated` / `bribed` -> `tellAbove`): a witness in an outfit who is frightened into
+  silence may talk about the man above him (talkChance as if rested, x2 for a coward; up to 2 facts), and one who is
+  paid may sell a little more (as if softened, x1.6 for a greedy man; 1 fact). Proud and hot-headed men never do.
+- **Letters** (`World::collectMail`): a letter tells its writer's temper, and where he is if it came from where he
+  was last seen; a pen pal lets slip one of his kin, his gods or what he fears. An answer to the player's letter tells
+  his temper.
+- **The X-ray** (`World::recordShot`): a serious wound the player dealt shows his old wounds; a man hit with the
+  element he fears (fire, frost, lightning) flinches, and the player learns what he fears.
 - **Papers** (`papersFound`): orders in a cleared camp tell where its officers are found, what they keep, the evenings
   they keep (1 fact each, never a look); a robbed strongbox's ledger tells 2 of the leader's. A chronicle line.
 - **Rumours and broadsheets** (`heardOf`, via `news::learnFromRumour` / `learnFromIssue`): an officer or nemesis in a

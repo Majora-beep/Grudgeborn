@@ -386,7 +386,10 @@ enum class EventKind : std::uint8_t {
 enum class Known : std::uint8_t { No, Named, BySight };
 
 // The facts the player can learn about a man without meeting him (world_leads.cpp). Saved as bits: append only.
-enum class Fact : std::uint8_t { Look, Wounds, Resist, Temper, Faith, Haunt, Secrets, Kin, Style, Heirloom, Routine, Count };
+// Bit positions in Person::intel (saved): append only.
+enum class Fact : std::uint8_t { Look, Wounds, Resist, Temper, Faith, Haunt, Secrets, Kin, Style, Heirloom, Routine, Fear, Count };
+// What a man fears (world_kit.cpp): one thing, from his hash, his scars and his superstitions. Saved as a number: append only.
+enum class Fear : std::uint8_t { Unset, Fire, Frost, Lightning, TheDead, Daedra, Beasts, Dragons, Spiders, DeepWater, Count };
 
 // How he fights (world_kit.cpp): chosen once, from his race, trade and outfit; the game equips it when he is spawned.
 enum class Style : std::uint8_t { Unset, OneHandShield, TwoHanded, DualWield, Archer, Mage, Count };

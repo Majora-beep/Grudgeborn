@@ -50,6 +50,7 @@ struct Person {
     std::vector<std::string> leads;     // how the player came to know of him, oldest first (at most 6)
     // his kit and habits (world_kit.cpp)
     Style style = Style::Unset;
+    Fear fear = Fear::Unset;
     Arm arm = Arm::None;
     Heirloom heirloom;
     Routine routine;

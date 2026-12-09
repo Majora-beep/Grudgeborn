@@ -83,6 +83,19 @@ void World::ensureKit(Person& p) {
         default: break;
         }
     }
+    // What he fears: a burned man fears fire, a superstitious one the dead and the daedra, a cold-blooded Nord not frost;
+    // otherwise whatever his hash says, beasts and fire most often.
+    if (p.fear == Fear::Unset) {
+        std::array<float, 9> fw{ 3, 2, 2, 2, 2, 3, 1.5f, 2, 1 };  // Fire, Frost, Lightning, TheDead, Daedra, Beasts, Dragons, Spiders, DeepWater
+        if (p.injuries & IBurned) fw[0] *= 8;
+        if (p.hasQuirk(QSuperstitious)) fw[3] *= 4, fw[4] *= 4;
+        if (p.race == Race::Nord) fw[1] *= 0.2f;
+        if (p.race == Race::Dunmer) fw[0] *= 0.2f;
+        if (p.race == Race::Argonian) fw[8] = 0;
+        if (p.race == Race::Bosmer) fw[5] *= 0.3f;
+        Rng fr(mix(h ^ 0xfea2ULL), 0xfea2ULL);
+        p.fear = static_cast<Fear>(1 + fr.weighted(fw));
+    }
     // An heirloom: by rank (a man promoted may come to carry one), never a mage's (they carry staves, not blades).
     const float roll = static_cast<float>(mix(h ^ 0xa11ULL) % 10000) / 10000.0f;
     const float chance = p.tier == Tier::Leader ? 0.6f : p.tier == Tier::Captain ? 0.35f : p.tier == Tier::Lieutenant ? 0.15f : 0.03f;

@@ -376,7 +376,10 @@ public:
     // mercy line ("" = he kept quiet and there's nothing to say).
     std::string betrayal(Person& p, MercyOutcome out);
     float talkChance(const Person& p, MercyOutcome out) const;
-    PersonId superiorOf(const Person& p, bool forBetrayal = true);  // someone above him; prefers men with most unknown
+    PersonId superiorOf(const Person& p, bool forBetrayal = true);
+    // A man made to talk some other way (a witness frightened or paid): with `chance`, up to n facts about the man
+    // above him, as one chronicle line. Returns what he gave up ("" = nothing).
+    std::string tellAbove(Person& p, float chance, int n, const std::string& how, const std::string& lead);  // someone above him; prefers men with most unknown
     void papersFound(int camp, bool strongbox);  // the player cleared a camp or opened its strongbox
     // Rumours and broadsheets the player heard or read: each officer named gives up a fact from the pool.
     void heardOf(const std::vector<PersonId>& people, std::span<const Fact> pool, int n, const std::string& how, const std::string& source);

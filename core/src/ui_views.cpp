@@ -255,6 +255,15 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
         }
         add(Fact::Routine, "routine", "Routine", t, tone);
     }
+    // What he fears: a weakness to use, and the player himself once he has beaten him often enough.
+    {
+        static constexpr const char* kFear[]{ "", "fire", "frost", "lightning", "the walking dead", "daedra", "wild beasts", "dragons", "spiders", "deep water" };
+        std::string t = p.fear == Fear::Unset ? std::string("Nothing anyone has seen.") : capFirst(kFear[static_cast<int>(p.fear)]);
+        if (p.fear == Fear::Fire && (p.injuries & IBurned)) t += ", since he was burned";
+        if (p.fear != Fear::Unset) t += ".";
+        if (p.defeats >= 3 && p.hate < Hate::Murderous) t += std::format(" And you: you have beaten {} {} times.", him(p), p.defeats);
+        add(Fact::Fear, "fear", "What he fears", t, -1);
+    }
     return out;
 }
 

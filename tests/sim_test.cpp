@@ -2904,6 +2904,7 @@ int main(int argc, char** argv) {
                 if (*inn.only) check(w.outfit(p.outfit) && w.outfit(p.outfit)->key == inn.only, std::format("only {} drink at {}", inn.only, inn.name));
             }
             if (p.style == Style::Mage) check(p.heirloom.name.empty(), "a mage carries no blade heirloom");
+            check(p.fear != Fear::Unset, "every civilized person fears something");
         }
         std::cout << std::format("  styled {} of {}; heirlooms: {} of {} officers, {} of {} sworn; {} keep a routine\n", styled, civil, heirOfficers,
                                  officersN, heirSworn, swornN, routines);
@@ -3064,6 +3065,45 @@ int main(int argc, char** argv) {
             check(!w.chronicle().empty() && w.chronicle().back().player && w.chronicle().back().text.find(officerP->displayName()) != std::string::npos,
                   "the player is told whom he heard of");
 
+            // The X-ray shows a man flinch from what he fears.
+            forget();
+            officerP->fear = Fear::Fire;
+            xray::Entry hit;
+            hit.person = officerP->id;
+            hit.weapon = xray::WeaponClass::Frost;
+            w.recordShot(hit);
+            check(!w.knowsFact(*officerP, Fact::Fear), "a hit with frost shows nothing of a man who fears fire");
+            hit.weapon = xray::WeaponClass::Fire;
+            w.recordShot(hit);
+            check(w.knowsFact(*officerP, Fact::Fear), "the X-ray shows him flinch from the fire he fears");
+
+            // A witness frightened into silence sometimes talks about the man above him; paid, now and then.
+            int frightenedTalked = 0, paidTalked = 0;
+            leader->temper = Temper::Drifter;
+            for (int i = 0; i < 200; ++i) {
+                forget();
+                soldier->temper = Temper::Coward;
+                soldier->quirks = 0;
+                const Witness wt{ soldier->id, 0, soldier->displayName(), soldier->temper };
+                w.witnessed(wt, Crime::Assault, WitnessReaction::Report, "Whiterun", "Whiterun");
+                w.intimidated(wt, "Whiterun");
+                bool any = false;
+                for (PersonId id : w.roster(gang->id)) any |= id != soldier->id && w.person(id)->intel != 0;
+                frightenedTalked += any;
+                forget();
+                soldier->temper = Temper::Greedy;
+                const Witness wt2{ soldier->id, 0, soldier->displayName(), soldier->temper };
+                w.witnessed(wt2, Crime::Theft, WitnessReaction::Report, "Whiterun", "Whiterun");
+                w.bribed(wt2);
+                any = false;
+                for (PersonId id : w.roster(gang->id)) any |= id != soldier->id && w.person(id)->intel != 0;
+                paidTalked += any;
+            }
+            leader->temper = was;
+            std::cout << std::format("  witnesses: frightened cowards talked {}/200, paid greedy men {}/200\n", frightenedTalked, paidTalked);
+            check(frightenedTalked > 0 && frightenedTalked < 200, "a frightened witness sometimes talks about his superior, not always");
+            check(paidTalked > 0 && paidTalked < 200, "a paid witness sometimes sells a little more");
+
             // Robbed of his weapon while down: the heirloom is the player's now.
             Person* heir = nullptr;
             for (PersonId id : w.roster(gang->id))
@@ -3082,7 +3122,7 @@ int main(int argc, char** argv) {
             const Person* again = w2 ? w2->person(officerP->id) : nullptr;
             check(again && again->intel == officerP->intel && again->leads == officerP->leads && again->style == officerP->style &&
                       again->arm == officerP->arm && again->heirloom.name == officerP->heirloom.name && again->heirloom.form == officerP->heirloom.form &&
-                      again->routine.inn == officerP->routine.inn,
+                      again->routine.inn == officerP->routine.inn && again->fear == officerP->fear,
                   "what the player knows, and every man's kit, survive a save");
             check(w2 && w2->toJson() == w.toJson(), "a world with facts and kits round-trips exactly");
         }
