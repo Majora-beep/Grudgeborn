@@ -4,6 +4,9 @@
 // fit his style is added). An heirloom is resolved once from the vanilla enchanted lists, named, and reported back to
 // the sim, which keeps the form so he carries the same blade every time.
 //
+// Runs before gear::Apply (gear-progression branch), which reads the right-hand weapon: kit decides the kind, gear the
+// quality, and gear never replaces a weapon carrying a name (the heirloom).
+//
 // Every form here was checked against the masters (tools/list_records.py LVLI / SPEL / EQUP / AMMO, Skyrim.esm) and is
 // looked up by its local id, never guessed: LItemWeapon<kind> 016577-0165B8 / 017024 / 017178, LItemEnchWeapon<kind>
 // 04B585-04B587 / 08992E-089931 / 0AE748, EQUP RightHand 013F42 / LeftHand 013F43, AMMO IronArrow 01397D, KYWD
@@ -115,11 +118,24 @@ void Give(RE::Actor* a, RE::TESBoundObject* obj, int count, const char* name = n
     a->AddObjectToContainer(obj, extra, count, nullptr);
 }
 
-void EquipWeapon(RE::Actor* a, RE::TESBoundObject* obj, bool leftToo) {
+// The extra data of the named copy he carries (his heirloom), so the engine equips that one and not a plain copy of
+// the same base: gear.cpp (gear-progression) leaves a right-hand weapon with a name alone.
+RE::ExtraDataList* NamedCopy(RE::Actor* a, RE::TESBoundObject* obj) {
+    auto inv = a->GetInventory([obj](RE::TESBoundObject& o) { return &o == obj; });
+    for (auto& [o, data] : inv)
+        if (data.second && data.second->extraLists)
+            for (auto* x : *data.second->extraLists)
+                if (x && x->HasType(RE::ExtraDataType::kTextDisplayData)) return x;
+    return nullptr;
+}
+
+// Equipped now (not queued), so whatever runs next in spawnNear (gear::Apply reads his right hand) sees it.
+void EquipWeapon(RE::Actor* a, RE::TESBoundObject* obj, bool leftToo, bool named) {
     auto* eq = RE::ActorEquipManager::GetSingleton();
     if (!eq || !obj) return;
-    eq->EquipObject(a, obj, nullptr, 1, Skyrim<RE::BGSEquipSlot>(0x013F42), true, true, false);  // RightHand
-    if (leftToo) eq->EquipObject(a, obj, nullptr, 1, Skyrim<RE::BGSEquipSlot>(0x013F43), true, true, false);  // LeftHand
+    RE::ExtraDataList* extra = named ? NamedCopy(a, obj) : nullptr;
+    eq->EquipObject(a, obj, extra, 1, Skyrim<RE::BGSEquipSlot>(0x013F42), false, true, false, true);  // RightHand
+    if (leftToo) eq->EquipObject(a, obj, nullptr, 1, Skyrim<RE::BGSEquipSlot>(0x013F43), false, true, false, true);  // LeftHand
 }
 
 }  // namespace
@@ -177,7 +193,7 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
         if (!arrows)
             if (auto* ammo = Skyrim<RE::TESAmmo>(0x01397D)) Give(a, ammo, 20);
     }
-    EquipWeapon(a, weapon, dual && req.heirloomName.empty());
+    EquipWeapon(a, weapon, dual && req.heirloomName.empty(), !req.heirloomName.empty());
 }
 
 }  // namespace grudge::kit
