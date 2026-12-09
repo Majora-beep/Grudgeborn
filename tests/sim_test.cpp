@@ -476,7 +476,9 @@ int main(int argc, char** argv) {
         const bool wasAlive = hunter.alive;
         auto backfired = pw.invokePatron(hunter);
         check(!backfired, "when Hircine favours you more, nothing reaches you");
-        check(pw.chronicle().back().text.find("instead") != std::string::npos,
+        // The backfire may kill him, and his death is chronicled after it.
+        check(std::any_of(pw.chronicle().end() - std::min<std::ptrdiff_t>(4, std::ssize(pw.chronicle())), pw.chronicle().end(),
+                          [](const auto& e) { return e.text.find("instead") != std::string::npos; }),
               "the backfire is chronicled");
         check(wasAlive && (!hunter.alive || hunter.crippled || hunter.patronFavour <= 40), "the backfire costs the nemesis dearly");
         std::cout << "  invocation: " << pw.chronicle().back().text << "\n";
@@ -911,6 +913,32 @@ int main(int argc, char** argv) {
             check(o2->camps()[static_cast<std::size_t>(o2->campIndex("Druadach Redoubt"))].holder != fal, "an old save's Falmer leave a camp in the open");
             o2->advanceTo(o2->now() + 3 * 24);
         }
+    }
+
+    // ---- 3a'. the warlocks under the Caller, apart from the necromancers ------------------
+    if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "warlocks"; })) {
+        World ww(17, data);
+        ww.genesis(start);
+        const Outfit& wl = *ww.outfitByKey("warlocks");
+        const Person* caller = ww.person(wl.leader);
+        check(caller && caller->first == "The Caller" && caller->female && ww.untouchable(*caller), "the Caller leads the warlocks (the game's own, a woman)");
+        bool fellglow = false;  // their camp in the data; the history genesis runs may since have handed it to someone else
+        for (std::size_t c = 0; c < data.camps.size() && c < data.campHolders.size(); ++c)
+            fellglow |= data.camps[c].name == "Fellglow Keep" && data.campHolders[c] == "warlocks";
+        check(fellglow, "Fellglow Keep is the warlocks' camp");
+        FakeGame wg;
+        auto ws = makeNativeSimulation(wg, data, settings);
+        ws->newWorld(17, start);
+        auto outfitOf = [&](const ActorInfo& a) {
+            ws->handle({ GameEvent::Kind::Met, a });
+            for (const auto& pj : nlohmann::json::parse(ws->save())["people"])
+                if (pj.value("ref", 0u) == a.gameRef) return pj.value("outfit", -1);
+            return -1;
+        };
+        const int conjurer = outfitOf(actor({ "WarlockFaction" }, "Whiterun"));
+        const int necro = outfitOf(actor({ "NecromancerFaction", "WarlockFaction" }, "Whiterun"));
+        check(conjurer == static_cast<int>(wl.id), "a conjurer (WarlockFaction) is one of the Caller's warlocks");
+        check(necro == static_cast<int>(ww.outfitByKey("necromancers")->id), "a necromancer (NecromancerFaction too) stays a necromancer");
     }
 
     // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------
@@ -1461,12 +1489,16 @@ int main(int argc, char** argv) {
         World th(71, data);
         th.genesis(start);
         grind(th, "thalmor");
-        std::vector<EncounterRequest> squads;
-        days(th, 120, &squads);
-        const auto squad = std::ranges::find_if(squads, [](const auto& r) { return r.kind == EncounterKind::HitSquad; });
-        check(squad != squads.end() && th.person(squad->lead) && th.person(squad->lead)->nemesis, "the Dominion sends a hit squad after the Thalmor fall");
-        std::cout << std::format("wipe-outs: Forsworn in {} kills; Thalmor squads in 120 days: {}\n", kills,
-                                 std::ranges::count_if(squads, [](const auto& r) { return r.kind == EncounterKind::HitSquad; }));
+        // Judged as the squad arrives: by day 120 the world may have killed its leader off.
+        bool squadSent = false;
+        for (int d = 1; d <= 120 && !squadSent; ++d) {
+            std::vector<EncounterRequest> squads;
+            days(th, 1, &squads);
+            for (const auto& r : squads)
+                squadSent |= r.kind == EncounterKind::HitSquad && th.person(r.lead) && th.person(r.lead)->nemesis;
+        }
+        check(squadSent, "the Dominion sends a hit squad after the Thalmor fall");
+        std::cout << std::format("wipe-outs: Forsworn in {} kills\n", kills);
 
         // Resurgence, when the data turns it on (off by default): a new movement years later, never the old leader.
         WorldData rdata = data;

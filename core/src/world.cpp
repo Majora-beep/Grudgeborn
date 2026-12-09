@@ -247,7 +247,8 @@ void World::populateOutfit(OutfitId oid) {
         }
     }
     const bool sharedLeader = outfits_[oid].leader != kNoPerson;
-    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, Tier::Leader, {});
+    const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
         leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
     } else if (!o.loreLeader.empty()) {

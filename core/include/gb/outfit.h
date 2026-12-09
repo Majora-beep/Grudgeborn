@@ -174,6 +174,7 @@ struct Outfit {
 
     PersonId leader = kNoPerson;
     std::string loreLeader;             // the game's own leader (Madanach, Tullius...) if any
+    bool loreLeaderFemale = false;      // the game's leader is a woman (the Caller, Eola...)
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
     std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests

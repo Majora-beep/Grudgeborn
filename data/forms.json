@@ -19,6 +19,12 @@
    "Skyrim.esm:081EF0",
    "Skyrim.esm:0551E0"
   ],
+  "warlocks": [
+   "Skyrim.esm:06D263",
+   "Skyrim.esm:045C97",
+   "Skyrim.esm:045C9A",
+   "Skyrim.esm:045C9D"
+  ],
   "thalmor": [
    "Skyrim.esm:02B128",
    "Skyrim.esm:02B12A"

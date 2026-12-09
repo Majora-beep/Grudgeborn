@@ -42,7 +42,9 @@
 - Story wars (fought only in the game's quests): civilwar (Legion, Stormcloaks, the holds), dawnguard, companions
   (Companions and Silver Hand), darkbrotherhood (Brotherhood and Penitus Oculatus), mainquest (Blades and dragons).
 - Orc strongholds (Largashbur, Dushnikh Yal, Mor Khazgur, Narzulbur) under their chiefs; the great families
-  (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers (with the warlocks); the cannibals
+  (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers; the warlocks under the Caller
+  (Fellglow Keep is theirs; conjurers and elemental mages in `WarlockFaction`, while anyone also in `NecromancerFaction`
+  stays a necromancer); the cannibals
   of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (see below); the Rieklings and the Thirsk tribe.
 - Quest outcomes (`questRules` in outfits.json; the plugin watches the quest's current stage every 2 s, and the world
   applies each outcome once). The Alik'r and "In My Time of Need" (MS08): kill Kematu (stage 200) and the band breaks,
@@ -151,7 +153,7 @@ and commanded actors as the player's side). Every other outfit is endless: hit a
 |---|---|
 | the Forsworn | A movement with a finite number of redoubts and one king; the Reach can be pacified. MS02 250 (Thonar's pardon for killing Madanach) counts as killing him. |
 | the Silver Hand | A band of hunters with a few forts; the Companions questline already guts them. |
-| the vampire covens, the necromancers | Scattered covens and cells, not a people: hunt every one down and they're gone. |
+| the vampire covens, the necromancers, the warlocks | Scattered covens and cells, not a people: hunt every one down and they're gone. |
 | the cannibals of Namira, the Hunters of Hircine, the Afflicted, Miraak's cult, the Mythic Dawn, the cult of Boethiah | Small Daedric cults. Their Prince notices (Namira, Hircine, Peryite, Hermaeus Mora, Mehrunes Dagon, Boethiah). Miraak's death (DLC2MQ06 550, or 1000 if the poll misses it) sends his cult into its last stand. |
 | the Reavers, the Blackblood Marauders | Solstheim gangs, picked out of the bandit faction by name; a gang can be ended. |
 | the Thalmor | Their *presence in Skyrim*: the embassy, the justiciars, the patrols. The Dominion itself lives on, so it answers with Justiciar hit squads. They may flee to Alinor instead of dying. |
@@ -793,7 +795,7 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   carry him into a closed one (he could be shut in, or break the quest). Irkngthand (TG08B Blindsighted, 200) is no
   camp, but player-defeat's hive list has it and must gate it the same way.
 - **Outlaws** (`camps.json "outlaws"`): the Forsworn, the Silver Hand, the vampire covens, the necromancers, the
-  Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
+  warlocks, the Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
   plugin makes for them joins their factions and drops any crime faction. Lawful outfits (armies, orders) raid outlaw
   camps on their own ground, about once in three weeks across Skyrim.
 - **Clearing.** The plugin watches each camp Location's cleared flag. Cleared with the player there: the outfit loses
