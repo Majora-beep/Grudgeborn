@@ -231,10 +231,10 @@ void World::shakeup(Outfit& o) {
             if (p.outfit == o.id && p.active() && p.tier == t) ++n;
         return n;
     };
-    for (int n = countTier(Tier::Captain); n < rules::kCaptains; ++n) fillSeat(o, Tier::Captain, kNoPerson);
-    for (int n = countTier(Tier::Lieutenant); n < rules::kLieutenants; ++n) fillSeat(o, Tier::Lieutenant, kNoPerson);
+    for (int n = countTier(Tier::Captain); n < o.seatCaptains; ++n) fillSeat(o, Tier::Captain, kNoPerson);
+    for (int n = countTier(Tier::Lieutenant); n < o.seatLieutenants; ++n) fillSeat(o, Tier::Lieutenant, kNoPerson);
     // Keep a pool of named soldiers for encounters; new recruits come from the men.
-    for (int n = countTier(Tier::Soldier); n < rules::kNamedSoldiersMin && o.men > 0; ++n) {
+    for (int n = countTier(Tier::Soldier); n < o.namedSoldiers && o.men > 0; ++n) {
         --o.men;
         const Race r = o.races.empty() ? Race::Nord : rng_.pick(o.races);
         createPerson(r, rng_.chance(0.2f), o.id, Tier::Soldier, {});

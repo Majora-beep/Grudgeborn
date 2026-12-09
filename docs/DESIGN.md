@@ -29,7 +29,7 @@
   speed), co-save persistence with a readable copy, names over strangers' heads, spawning near the
   player for people with a known actor base.
 
-## Factions (35, every editor ID checked against the masters with tools/list_factions.py)
+## Factions (52, every editor ID checked against the masters with tools/list_factions.py)
 
 - Base game: the Legion, the Stormcloaks, the Thalmor, the Forsworn, the Silver Hand, the Vigilants, the vampire covens,
   Alduin's dragons (raid towns, no wars), the Falmer (night raids out of the Dwemer ruins, no wars).
@@ -41,6 +41,11 @@
   Blackblood Marauders (both by name hint), the Morag Tong. Creation Club: the Mythic Dawn, the cult of Boethiah.
 - Story wars (fought only in the game's quests): civilwar (Legion, Stormcloaks, the holds), dawnguard, companions
   (Companions and Silver Hand), darkbrotherhood (Brotherhood and Penitus Oculatus), mainquest (Blades and dragons).
+- Orc strongholds (Largashbur, Dushnikh Yal, Mor Khazgur, Narzulbur) under their chiefs; the great families
+  (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers (with the warlocks); the cannibals
+  of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (should leave once MS08 is
+  done: TODO); the Rieklings and the Thirsk tribe.
+- Named seats scale with each outfit (officers / soldiers in outfits.json), so the Blades stay a handful.
 - Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
 - Plain bandits have no outfit: they still get names and grudges.
 

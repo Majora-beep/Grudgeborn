@@ -11,6 +11,7 @@ gb::Race RaceOf(RE::Actor* a) {
     const std::string_view n = name ? name : "";
     // Full names cover the vampire variants too ("Nord" for NordRaceVampire).
     if (n.find("Falmer") != n.npos) return gb::Race::Falmer;
+    if (n.find("Riekling") != n.npos) return gb::Race::Riekling;
     if (n.find("Imperial") != n.npos) return gb::Race::Imperial;
     if (n.find("Breton") != n.npos) return gb::Race::Breton;
     if (n.find("Redguard") != n.npos) return gb::Race::Redguard;

@@ -27,6 +27,7 @@ struct Outfit {
     Agenda agenda = Agenda::Hold;
     OutfitId agendaTarget = kNoOutfit;
 
+    int seatCaptains = 2, seatLieutenants = 4, namedSoldiers = 6;  // seats refilled at each shake-up (from the data)
     int men = 0;                        // fighting men beyond the named roster
     int menCap = 60;                    // most men it can keep
     int money = 0;

@@ -60,6 +60,15 @@ void writeLifeStory(Rng& rng, const WorldData& d, Person& p, int currentYear) {
         p.homeHold = d.holds.empty() ? std::string{} : rng.pick(d.holds);
         return;
     }
+    if (p.race == Race::Riekling) {
+        static const std::vector<std::string> past{ "Hatched in a riekling camp in Solstheim's ice.", "Rode a bristleback into his first raid.",
+                                                    "Stole a Nord's helmet and has worn it since." };
+        add(p, p.birthYear, rng.pick(past));
+        p.trade = "raider";
+        p.faith = "none";
+        p.homeHold = "Solstheim";
+        return;
+    }
     if (p.race == Race::Falmer) {
         static const std::vector<std::string> past{ "Born in the dark of Blackreach and has never seen the sun.", "Hatched among the chaurus pens below a Dwemer ruin.",
                                                     "Raised on the old hatred of the Dwemer who blinded his people." };

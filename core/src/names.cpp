@@ -37,12 +37,23 @@ std::string falmerName(Rng& rng) {
     return std::string(a[static_cast<std::size_t>(rng.range(0, 11))]) + b[static_cast<std::size_t>(rng.range(0, 11))];
 }
 
+// Rieklings: short, guttural ("Grukkub").
+std::string rieklingName(Rng& rng) {
+    static const std::array<const char*, 10> a{ "Gru", "Bor", "Kra", "Ulb", "Ska", "Vok", "Hrog", "Mub", "Tikk", "Dro" };
+    static const std::array<const char*, 10> b{ "kkub", "go", "nak", "ruk", "gal", "bu", "ik", "dok", "rr", "ugg" };
+    return std::string(a[static_cast<std::size_t>(rng.range(0, 9))]) + b[static_cast<std::size_t>(rng.range(0, 9))];
+}
+
 }  // namespace
 
 GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst) {
     GeneratedName n;
     if (race == Race::Dragon) {
         n.first = dragonName(rng);
+        return n;
+    }
+    if (race == Race::Riekling) {
+        n.first = rieklingName(rng);
         return n;
     }
     if (race == Race::Falmer) {

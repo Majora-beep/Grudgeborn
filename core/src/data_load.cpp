@@ -1,5 +1,6 @@
 #include "gb/data.h"
 
+#include <algorithm>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -12,7 +13,7 @@ using nlohmann::json;
 std::optional<Race> raceFromString(std::string_view s) {
     static constexpr std::pair<std::string_view, Race> table[]{
         { "Nord", Race::Nord }, { "Imperial", Race::Imperial }, { "Breton", Race::Breton }, { "Redguard", Race::Redguard }, { "Dunmer", Race::Dunmer },
-        { "Altmer", Race::Altmer }, { "Bosmer", Race::Bosmer }, { "Orsimer", Race::Orsimer }, { "Khajiit", Race::Khajiit }, { "Argonian", Race::Argonian }, { "Dragon", Race::Dragon }, { "Falmer", Race::Falmer },
+        { "Altmer", Race::Altmer }, { "Bosmer", Race::Bosmer }, { "Orsimer", Race::Orsimer }, { "Khajiit", Race::Khajiit }, { "Argonian", Race::Argonian }, { "Dragon", Race::Dragon }, { "Falmer", Race::Falmer }, { "Riekling", Race::Riekling },
     };
     for (auto [name, race] : table)
         if (name == s) return race;
@@ -40,6 +41,7 @@ OutfitKind kindFrom(const std::string& s) {
     if (s == "guild") return OutfitKind::Guild;
     if (s == "brood") return OutfitKind::Brood;
     if (s == "horde") return OutfitKind::Horde;
+    if (s == "family") return OutfitKind::Family;
     return OutfitKind::Gang;
 }
 
@@ -90,6 +92,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         def.startSupplies = oj.value("supplies", 60);
         def.officers = oj.value("officers", 6);
         def.soldiers = oj.value("soldiers", 10);
+        o.seatCaptains = std::max(1, def.officers / 3);
+        o.seatLieutenants = std::max(0, def.officers - o.seatCaptains);
+        o.namedSoldiers = def.soldiers;
         d.outfits.push_back(std::move(def));
     }
     for (const auto& r : outfits.value("relations", json::array())) d.relations.push_back({ { r[0], r[1] }, r[2] });

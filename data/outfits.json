@@ -160,6 +160,155 @@
       "men": 40, "money": 0, "supplies": 80, "officers": 4, "soldiers": 8
     },
 
+    // ---- Orc strongholds: each a clan under its chief ----
+    {
+      "key": "largashbur", "name": "Largashbur", "kind": "clan",
+      "factions": [ "TownLargashburFaction" ],
+      "holds": [ "Rift" ],
+      "races": [ "Orsimer" ],
+      "loreLeader": "Yamarz", "provokedOnly": true, "agenda": "hold",
+      "men": 10, "money": 600, "supplies": 60, "officers": 3, "soldiers": 5
+    },
+    {
+      "key": "dushnikhyal", "name": "Dushnikh Yal", "kind": "clan",
+      "factions": [ "TownDushnikhYalFaction" ],
+      "holds": [ "Reach" ],
+      "races": [ "Orsimer" ],
+      "loreLeader": "Burguk", "provokedOnly": true, "agenda": "hold",
+      "men": 14, "money": 900, "supplies": 60, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "morkhazgur", "name": "Mor Khazgur", "kind": "clan",
+      "factions": [ "TownMorKhazgurFaction" ],
+      "holds": [ "Reach" ],
+      "races": [ "Orsimer" ],
+      "loreLeader": "Larak", "provokedOnly": true, "agenda": "hold",
+      "men": 12, "money": 700, "supplies": 60, "officers": 3, "soldiers": 5
+    },
+    {
+      "key": "narzulbur", "name": "Narzulbur", "kind": "clan",
+      "factions": [ "TownNarzulburFaction" ],
+      "holds": [ "Eastmarch" ],
+      "races": [ "Orsimer" ],
+      "loreLeader": "Mauhulakh", "provokedOnly": true, "agenda": "hold",
+      "men": 12, "money": 800, "supplies": 60, "officers": 3, "soldiers": 5
+    },
+
+    // ---- The great families ----
+    {
+      "key": "battleborn", "name": "Clan Battle-Born", "kind": "family",
+      "factions": [ "WhiterunHouseBattleBornFaction" ],
+      "holds": [ "Whiterun" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Olfrid Battle-Born", "provokedOnly": true, "agenda": "hold",
+      "men": 6, "money": 2500, "supplies": 60, "officers": 2, "soldiers": 3
+    },
+    {
+      "key": "graymane", "name": "Clan Gray-Mane", "kind": "family",
+      "factions": [ "WhiterunHouseGrayManeFaction" ],
+      "holds": [ "Whiterun" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Fralia Gray-Mane", "provokedOnly": true, "agenda": "hold",
+      "men": 5, "money": 1500, "supplies": 60, "officers": 2, "soldiers": 3
+    },
+    {
+      "key": "blackbriar", "name": "the Black-Briars", "kind": "family",
+      "factions": [ "RiftenBlackBriarHouseFaction", "RiftenBlackBriarMeaderyFaction" ],
+      "holds": [ "Rift" ],
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Dunmer" ],
+      "loreLeader": "Maven Black-Briar", "provokedOnly": true, "agenda": "riches",
+      "men": 10, "money": 6000, "supplies": 60, "officers": 3, "soldiers": 4
+    },
+    {
+      "key": "shattershield", "name": "Clan Shatter-Shield", "kind": "family",
+      "factions": [ "WindhelmShatterShieldFaction" ],
+      "holds": [ "Eastmarch" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Torbjorn Shatter-Shield", "provokedOnly": true, "agenda": "hold",
+      "men": 6, "money": 3000, "supplies": 60, "officers": 2, "soldiers": 3
+    },
+    {
+      "key": "cruelsea", "name": "Clan Cruel-Sea", "kind": "family",
+      "factions": [ "WindhelmCruelSeaFaction" ],
+      "holds": [ "Eastmarch" ],
+      "races": [ "Nord" ],
+      "provokedOnly": true, "agenda": "hold",
+      "men": 5, "money": 2000, "supplies": 60, "officers": 2, "soldiers": 3
+    },
+
+    // ---- Necromancers (with the warlocks and conjurers), Daedric cults ----
+    {
+      "key": "necromancers", "name": "the necromancers", "kind": "cult",
+      "factions": [ "NecromancerFaction", "WarlockFaction" ],
+      "holds": [ "Falkreath", "Hjaalmarch", "Pale", "Reach", "Winterhold", "Rift", "Whiterun", "Haafingar", "Eastmarch" ],
+      "races": [ "Breton", "Imperial", "Nord", "Dunmer", "Altmer", "Redguard" ],
+      "agenda": "expand",
+      "men": 30, "money": 900, "supplies": 60, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "namira", "name": "the cannibals of Namira", "kind": "cult",
+      "factions": [ "DA11CannibalFaction" ],
+      "holds": [ "Reach" ],
+      "races": [ "Breton", "Nord", "Imperial", "Bosmer" ],
+      "loreLeader": "Eola", "agenda": "hold",
+      "men": 6, "money": 500, "supplies": 60, "officers": 2, "soldiers": 4
+    },
+    {
+      "key": "hircine", "name": "the Hunters of Hircine", "kind": "cult",
+      "factions": [ "DA05HuntersOfHircineFaction" ],
+      "holds": [ "Falkreath" ],
+      "races": [ "Nord", "Bosmer", "Redguard", "Imperial", "Khajiit" ],
+      "agenda": "hold",
+      "men": 8, "money": 400, "supplies": 60, "officers": 2, "soldiers": 4
+    },
+    {
+      "key": "afflicted", "name": "the Afflicted", "kind": "cult",
+      "factions": [ "DA13AfflictedFaction" ],
+      "holds": [ "Pale" ],
+      "races": [ "Breton", "Nord", "Dunmer", "Imperial" ],
+      "loreLeader": "Orchendor", "agenda": "hold",
+      "men": 8, "money": 200, "supplies": 60, "officers": 2, "soldiers": 4
+    },
+
+    // The Alik'r: Kematu's band hunting Saadia. "quest": they leave Skyrim once that quest (MS08) is done
+    // (TODO: the plugin dissolves an outfit when its quest completes).
+    {
+      "key": "alikr", "name": "the Alik'r", "kind": "covert", "quest": "MS08",
+      "factions": [ "MS08AlikrFaction", "MS08KematuFaction" ],
+      "holds": [ "Whiterun" ],
+      "races": [ "Redguard" ],
+      "loreLeader": "Kematu", "provokedOnly": true, "agenda": "hold",
+      "men": 3, "money": 800, "supplies": 60, "officers": 1, "soldiers": 4
+    },
+
+    // ---- The Khajiit caravans ----
+    {
+      "key": "caravans", "name": "the Khajiit caravans", "kind": "guild",
+      "factions": [ "KhajiitCaravanFaction" ],
+      "holds": [ "Whiterun", "Pale", "Rift", "Eastmarch", "Reach", "Haafingar" ],
+      "races": [ "Khajiit" ],
+      "loreLeader": "Ri'saad", "provokedOnly": true, "agenda": "riches",
+      "men": 10, "money": 3000, "supplies": 60, "officers": 3, "soldiers": 5
+    },
+
+    // ---- Rieklings (Dragonborn) ----
+    {
+      "key": "rieklings", "name": "the Rieklings", "kind": "horde", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2RieklingFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Riekling" ],
+      "agenda": "hold",
+      "men": 30, "money": 0, "supplies": 60, "officers": 4, "soldiers": 8
+    },
+    {
+      "key": "thirsk", "name": "the Thirsk tribe", "kind": "clan", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2ThirskRieklingFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Riekling" ],
+      "provokedOnly": true, "agenda": "hold",
+      "men": 10, "money": 100, "supplies": 60, "officers": 2, "soldiers": 5
+    },
+
     // ---- Guilds ----
     {
       "key": "companions", "name": "the Companions", "kind": "guild",
@@ -353,6 +502,35 @@
     [ "hold_winterhold", "college", -10 ],
     [ "blades", "penitus", -20 ],
     [ "bards", "legion", 25 ],
+    [ "largashbur", "dushnikhyal", -5 ],
+    [ "dushnikhyal", "morkhazgur", -15 ],
+    [ "dushnikhyal", "forsworn", -50 ],
+    [ "morkhazgur", "forsworn", -50 ],
+    [ "battleborn", "graymane", -55 ],
+    [ "battleborn", "legion", 40 ],
+    [ "battleborn", "stormcloaks", -30 ],
+    [ "graymane", "stormcloaks", 40 ],
+    [ "graymane", "legion", -30 ],
+    [ "graymane", "companions", 30 ],
+    [ "blackbriar", "thievesguild", 40 ],
+    [ "blackbriar", "darkbrotherhood", 30 ],
+    [ "blackbriar", "hold_rift", 35 ],
+    [ "shattershield", "cruelsea", -20 ],
+    [ "shattershield", "stormcloaks", 30 ],
+    [ "cruelsea", "stormcloaks", 20 ],
+    [ "necromancers", "vigilants", -95 ],
+    [ "necromancers", "college", -40 ],
+    [ "necromancers", "dawnguard", -50 ],
+    [ "namira", "vigilants", -90 ],
+    [ "hircine", "vigilants", -80 ],
+    [ "hircine", "companions", -20 ],
+    [ "afflicted", "vigilants", -80 ],
+    [ "caravans", "thievesguild", 20 ],
+    [ "alikr", "hold_whiterun", -10 ],
+    [ "rieklings", "thirsk", -60 ],
+    [ "rieklings", "skaal", -60 ],
+    [ "rieklings", "redoran", -40 ],
+    [ "thirsk", "skaal", -10 ],
     [ "dawnguard", "volkihar", -95 ],
     [ "dawnguard", "vampires", -85 ],
     [ "dawnguard", "vigilants", 30 ],

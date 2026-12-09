@@ -79,6 +79,11 @@ inline Temper rollTemper(Rng& rng, OutfitKind kind, Tier tier) {
 inline float defaultRelation(const Outfit& a, const Outfit& b) {
     if (a.kind == OutfitKind::Brood || b.kind == OutfitKind::Brood) return -60;
     if (a.kind == OutfitKind::Horde || b.kind == OutfitKind::Horde) return -75;
+    // Families deal with everyone; gangs and cults prey on them.
+    if (a.kind == OutfitKind::Family || b.kind == OutfitKind::Family) {
+        const Outfit& other = a.kind == OutfitKind::Family ? b : a;
+        return (other.kind == OutfitKind::Gang || other.kind == OutfitKind::Cult) ? -30.0f : 0.0f;
+    }
     auto lawful = [](const Outfit& o) { return o.kind == OutfitKind::Army || o.kind == OutfitKind::Order; };
     if (lawful(a) && lawful(b)) return 10;
     if (lawful(a) != lawful(b)) return -45;
@@ -111,14 +116,12 @@ inline int dailyStipend(OutfitKind k) {
     case OutfitKind::Cult: return 30;
     case OutfitKind::Clan: return 10;
     case OutfitKind::Guild: return 20;
+    case OutfitKind::Family: return 40;  // farms, meaderies, ships
     default: return 0;
     }
 }
 
-// Seats per outfit after a shake-up.
-constexpr int kCaptains = 2;
-constexpr int kLieutenants = 4;
-constexpr int kNamedSoldiersMin = 6;
+// Seats per outfit come from outfits.json (officers / soldiers). Shake-ups every few days.
 constexpr int kShakeupDays = 3;
 
 }  // namespace gb::rules

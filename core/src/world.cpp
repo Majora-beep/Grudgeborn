@@ -14,7 +14,7 @@ namespace gb {
 // ---- names of enums ---------------------------------------------------------------
 
 std::string_view toString(Race r) {
-    static constexpr std::string_view n[]{ "Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian", "Dragon", "Falmer" };
+    static constexpr std::string_view n[]{ "Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian", "Dragon", "Falmer", "Riekling" };
     return r < Race::Count ? n[static_cast<int>(r)] : "?";
 }
 std::string_view toString(Temper t) {
@@ -50,7 +50,7 @@ std::string_view toString(EventKind k) {
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
-    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert", "Guild", "Brood", "Horde" };
+    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert", "Guild", "Brood", "Horde", "Family" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(Agenda a) {
