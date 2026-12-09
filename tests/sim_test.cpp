@@ -4050,6 +4050,66 @@ int main(int argc, char** argv) {
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
 
-    std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+    // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
+    {
+        World pw(4711, data);
+        pw.genesis(start);
+        int missed = 0, played = 0;
+        PlannedHandler visit;
+        visit.resolve = [&](PlannedEvent& e, const PlannedReport* r) {
+            ++(r ? played : missed);
+            e.outcome = r ? "It played out in front of the player." : "It happened while nobody watched.";
+            if (!r) {
+                Evidence ev;
+                ev.event = e.id;
+                ev.kind = EvidenceKind::Note;
+                ev.spot = e.spot;
+                ev.text = "A note was left on the door.";
+                pw.leaveEvidence(ev);
+            }
+        };
+        pw.addPlannedHandler("test_visit", visit);
+        auto plan = [&](std::int64_t from, std::int64_t until) {
+            PlannedEvent e;
+            e.kind = "test_visit";
+            e.spot.kind = SpotKind::Town;
+            e.spot.name = "Whiterun's streets";
+            e.spot.hold = e.spot.town = "Whiterun";
+            e.from = pw.now() + from;
+            e.until = pw.now() + until;
+            return pw.planEvent(e).id;
+        };
+        PlanContext here;
+        here.hold = here.town = "Whiterun";
+        const PlannedId missedId = plan(2, 5), liveId = plan(1, 4), offId = plan(3, 9), foilId = plan(4, 9);
+        check(pw.upcomingPlanned().size() == 4 && pw.upcomingPlanned().front()->id == liveId, "planned events wait for their window, soonest first");
+        check(!pw.plannedScene(here, nullptr), "nothing goes live before its window");
+        pw.advanceTo(pw.plannedEvent(liveId)->from);
+        auto sc = pw.plannedScene(here, nullptr);
+        check(sc && !sc->hint && sc->id == liveId && pw.plannedEvent(liveId)->state == PlannedState::Live, "the player there inside the window: it goes live");
+        PlannedReport done;
+        done.completed = true;
+        pw.plannedEnded(liveId, done);
+        check(played == 1 && pw.plannedEvent(liveId)->state == PlannedState::Done && pw.plannedEvent(liveId)->live, "the game reports the end: settled by its kind");
+        check(pw.callOffPlanned(offId, "Word got out.") && pw.plannedEvent(offId)->state == PlannedState::Void, "an event can be called off before it starts");
+        check(pw.foilPlanned(foilId, "The player was waiting.") && pw.plannedEvent(foilId)->state == PlannedState::Foiled, "...or foiled");
+        for (int h = 0; h < 6; ++h) pw.advanceTo(pw.now() + 1);  // an hour at a time: not a skip
+        const PlannedEvent* m = pw.plannedEvent(missedId);
+        check(missed == 1 && m->state == PlannedState::Done && !m->live && !m->skipped && m->evidence != 0, "missed, it is resolved off-screen and leaves evidence");
+        const std::string pblob = pw.toJson();
+        const auto found = pw.evidenceAt(here);
+        check(found.size() == 1 && found.front().event == missedId && pw.evidenceAt(here).empty(), "the evidence is found there, once");
+        const PlannedId skipId = plan(1, 3);
+        pw.advanceTo(pw.now() + 10);
+        check(pw.plannedEvent(skipId)->state == PlannedState::Done && pw.plannedEvent(skipId)->skipped, "a wait or sleep over the window settles it off-screen");
+        auto pw2 = World::fromJson(pblob, data);
+        check(pw2 && pw2->toJson() == pblob && pw2->plannedEvents().size() == 4 && pw2->evidence().size() == 1, "planned events survive a save round trip");
+        nlohmann::json oldp = nlohmann::json::parse(pblob);
+        oldp.erase("planned");
+        auto pw3 = World::fromJson(oldp.dump(), data);
+        check(pw3 && pw3->plannedEvents().empty(), "an older save without planned events loads");
+    }
+
+    std::cout << (failures ?std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

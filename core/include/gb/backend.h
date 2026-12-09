@@ -16,6 +16,7 @@
 #include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -158,7 +159,8 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
 };
 
@@ -365,6 +367,15 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
 };
 
 struct WorldData;

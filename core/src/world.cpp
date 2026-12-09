@@ -348,11 +348,13 @@ void World::advanceTo(std::int64_t nowHour) {
     if (nowHour <= now_) return;
     constexpr std::int64_t kMaxStep = std::int64_t{ 30 } * kHoursPerDay;
     if (nowHour - now_ > kMaxStep) now_ = nowHour - kMaxStep;  // a very long wait: the world skips ahead
+    skipping_ = nowHour - now_ > 1;  // a wait, sleep or journey: planned events settle off-screen
     while (now_ < nowHour) {
         ++now_;
         hourly();
         if (now_ % kHoursPerDay == 0) daily();
     }
+    skipping_ = false;
 }
 
 // ---- the player's deeds -------------------------------------------------------------------
