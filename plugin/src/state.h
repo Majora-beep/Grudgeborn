@@ -38,6 +38,23 @@ void Push(gb::GameEvent ev);
 std::vector<gb::GameEvent> Drain();
 }
 
+// mercy.cpp: a beaten man drops to his knees instead of dying; the player decides.
+namespace mercy {
+void Install();
+void Tick();
+bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
+}
+
+// favors.cpp: rescues, inns, arrests, near death; allies brought in by a debt.
+namespace favors {
+void Install();
+void Tick();
+void OnDeath(RE::Actor* dying, RE::Actor* killer);
+void MakeAlly(RE::Actor* a);
+void JoinAid(RE::Actor* a, bool sentBySim);  // a patrolman fights the player's attackers (never a follower)
+void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a while
+}
+
 // persistence.cpp: the world rides in the SKSE co-save.
 namespace persistence {
 void Register();

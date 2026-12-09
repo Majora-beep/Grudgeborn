@@ -33,6 +33,8 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         if (!e || !e->target || !e->cause) return RE::BSEventNotifyControl::kContinue;
         auto* target = e->target->As<RE::Actor>();
         auto* cause = e->cause->As<RE::Actor>();
+        if (target && cause == RE::PlayerCharacter::GetSingleton()) favors::NoteHit(target);
+        if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
         if (!target || !cause || cause != RE::PlayerCharacter::GetSingleton() || IsPlayerSide(target) || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
         if (!target->HasKeywordString("ActorTypeDragon") && (target->HasKeywordString("ActorTypeAnimal") || target->HasKeywordString("ActorTypeCreature"))) {
             return RE::BSEventNotifyControl::kContinue;  // TODO: horses (HorseAttacked against the owner)
@@ -51,6 +53,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
+        favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         if (!dying->HasKeywordString("ActorTypeDragon") && (dying->HasKeywordString("ActorTypeAnimal") || dying->HasKeywordString("ActorTypeCreature")))
             return RE::BSEventNotifyControl::kContinue;
@@ -86,7 +89,9 @@ void Install() {
     events->AddEventSink<RE::TESHitEvent>(&hit);
     events->AddEventSink<RE::TESDeathEvent>(&death);
     spdlog::info("events: hit and death sinks installed");
-    // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket, bleedout (Downed), surrender (Spared / Mercy).
+    mercy::Install();
+    favors::Install();
+    // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket.
 }
 
 }  // namespace grudge::events

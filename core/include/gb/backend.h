@@ -43,6 +43,10 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
+        Rescue,         // someone was saved from an attacker: actor = rescuer, other = rescued, third = attacker (see flags)
+        SparedPlayer,   // an honourable enemy (actor) spared the beaten player
+        Defeated,       // a man who goes down (Simulation::goesDown) went down at the player's hand
+        MercyResolved,  // ...and the player decided: mercy holds what he did (killed, healed, robbed, kicked)
     };
     Kind kind;
     ActorInfo actor;
@@ -52,6 +56,11 @@ struct GameEvent {
     OffenseContext ctx;
     std::string quest;                // QuestStage: quest editor ID
     int stage = 0;
+    MercyReport mercy;                // MercyResolved
+    // Rescue: who saved whom from whom. The player has no ActorInfo, so these flags stand in for him.
+    ActorInfo other, third;
+    bool rescuerIsPlayer = false, rescuedIsPlayer = false, attackerKnown = true, lifeSaved = false;
+    bool witnessed = false;           // Rescue: others saw it (word spreads)
 };
 
 struct PlayerState {
@@ -74,6 +83,11 @@ struct SpawnRequest {
     std::string displayName;
     Hate hate = Hate::None;
     bool hostile = false;
+    bool ally = false;                // on the player's side (a debtor coming to his aid)
+    std::uint32_t existingRef = 0;    // ally already in the world: bring that actor, don't make another
+    bool aid = false;                 // a patrol joining the player's fight: fights his attackers, never a follower
+    std::uint32_t injuries = 0;       // Injury flags (limp: slower; maimed hand: worse with weapons; one eye: worse with a bow)
+    int might = 0;                    // strength steps: health and skills up or down
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -84,6 +98,7 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    virtual void giveGold(int amount) = 0;                                  // a debtor's gift or the price of a room
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -103,8 +118,38 @@ public:
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
 
-    // queries the game UI needs
+    // queries the game needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
+    // Beaten, does he drop to his knees instead of dying? (rare: World::goesDown). The game snapshots grudgeOf and
+    // knows() when a fight begins, and keeps a DownGate built from downRules for the global limits.
+    virtual bool goesDown(std::uint32_t gameRef, const DownContext& c) const = 0;
+    virtual std::optional<float> grudgeOf(std::uint32_t gameRef) const = 0;
+    virtual bool isNemesis(std::uint32_t gameRef) const = 0;
+    virtual DownRules downRules() const = 0;
+    virtual std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const = 0;  // what he says down there
+    // An inn, an arrest, a fight being lost: does anyone owe the player enough to step in? The game carries out the
+    // answer (clears the bounty, heals the player...); gold, if any, is already given through GameApi::giveGold.
+    virtual std::optional<RepayAction> moment(const MomentInfo& m) = 0;
+    // The player in town (m.kind Town, m.nearby): a false accusation, if a coward who hates him is there. The game adds
+    // the bounty to the hold's crime faction.
+    virtual std::optional<FalseAccusation> townSighting(const MomentInfo& m) = 0;
+    // Standing the player has earned with the actor's outfit, and with a hold's own outfits.
+    virtual StandingPerks perksFor(const ActorInfo& a) const = 0;
+    virtual StandingPerks holdPerks(const std::string& hold) const = 0;
+    // Loans (hooks; no game UI yet): borrow from an actor (gold given via GameApi::giveGold), pay coin toward what the
+    // player owes him or his outfit. Return the septims lent / used.
+    // Patrol aid: does this patrolman join the player's fight against this attacker? (World::aid)
+    virtual AidVerdict aidFor(const ActorInfo& helper, const ActorInfo& attacker, const AidFacts& f) const = 0;
+    virtual bool isOfficer(std::uint32_t gameRef) const = 0;           // leader, captain or lieutenant
+    virtual void patrolHelped(const PatrolReport& r) = 0;              // the fight is over
+    // Fighting on a road: rarely the sim sends a patrol (spawned with SpawnRequest::aid). True if one comes.
+    virtual bool patrolCall(const ActorInfo& attacker, const AidFacts& f, bool onRoad) = 0;
+    // Turncoats: a known man of a helping patrol who hates the player may attack him (asked once per fight).
+    virtual bool turnsOnPlayer(std::uint32_t gameRef, const TurnFacts& f) = 0;
+    virtual bool turncoat(std::uint32_t gameRef, const std::string& hold) = 0;  // true: his comrades subdue him
+    virtual bool turncoatSurvived(std::uint32_t gameRef) = 0;                   // true: a nemesis now
+    virtual int borrow(std::uint32_t lenderRef, int gold) = 0;
+    virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
 };
 

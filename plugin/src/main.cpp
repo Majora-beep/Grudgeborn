@@ -3,6 +3,8 @@
 
 #include "gb/calendar.h"
 
+#include <fstream>
+
 namespace grudge {
 
 State& S() {
@@ -22,6 +24,50 @@ void SetupLog() {
     log->flush_on(spdlog::level::info);
     log->set_pattern("[%Y-%m-%d %H:%M:%S.%e] %v");
     spdlog::set_default_logger(std::move(log));
+}
+
+// Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini: a few switches over the defaults in rules.h. Missing file or keys: defaults.
+void LoadIni(gb::WorldSettings& st) {
+    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    if (!in) {
+        spdlog::info("ini: none, defaults");
+        return;
+    }
+    auto trim = [](std::string v) {
+        constexpr const char* kSpace = " \t\r";
+        const auto a = v.find_first_not_of(kSpace);
+        const auto b = v.find_last_not_of(kSpace);
+        return a == std::string::npos ? std::string{} : v.substr(a, b - a + 1);
+    };
+    std::string line, section;
+    while (std::getline(in, line)) {
+        line = trim(line.substr(0, line.find_first_of(";#")));
+        if (line.empty()) continue;
+        if (line.front() == '[') {
+            section = trim(line.substr(1, line.find(']') - 1));
+            continue;
+        }
+        const auto eq = line.find('=');
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
+        try {
+            if (section == "Aid") {
+                if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
+                else if (key == "Range") st.aidRangeMetres = std::stof(value);
+                else if (key == "PatrolChance") st.patrolChance = std::stof(value);
+                continue;
+            }
+            if (key == "DownedMode") st.downedMode = std::stoi(value);
+            else if (key == "YieldChanceScale") st.yieldChanceScale = std::stof(value);
+            else if (key == "MaxHostiles") st.downedMaxHostiles = std::stoi(value);
+            else if (key == "CooldownMinutes") st.downedCooldownMinutes = std::stof(value);
+        } catch (const std::exception&) {
+            spdlog::warn("ini: bad value for {}: {}", key, value);
+        }
+    }
+    spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
+                 st.downedCooldownMinutes);
+    spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
 }
 
 std::int64_t NowHour() {
@@ -110,6 +156,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     } catch (const std::exception& e) {
         spdlog::error("data: {} - Grudgeborn stays off", e.what());
     }
+    grudge::LoadIni(s.settings);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

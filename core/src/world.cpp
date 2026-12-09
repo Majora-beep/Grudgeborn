@@ -38,15 +38,22 @@ std::string_view toString(Tier t) {
     default: return "None";
     }
 }
+std::string_view toString(MercyOutcome o) {
+    static constexpr std::string_view n[]{ "Killed", "Softened", "Rested", "Humiliated", "Enraged", "LifeDebt", "ResentedDebt", "Broken", "Forgiven",
+                                           "GaveUp", "Devoted", "Schemer" };
+    return n[static_cast<int>(o)];
+}
 std::string_view toString(Offense o) {
     static constexpr std::string_view n[]{ "Insult", "Brawl", "Assault", "ShotAt", "Robbery", "Theft", "Pickpocket", "Intimidate", "HorseAttacked",
-                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy" };
+                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy",
+                                           "KickedWhileDown", "LootedWhileDown", "Healed" };
     return o < Offense::Count ? n[static_cast<int>(o)] : "?";
 }
 std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
-                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife" };
+                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
+                                           "Rescue", "Favour" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -96,6 +103,12 @@ const Person* World::person(PersonId id) const {
 Person* World::personByGameRef(std::uint32_t ref) {
     if (!ref) return nullptr;
     for (auto& [id, p] : people_)
+        if (p.gameRef == ref) return &p;
+    return nullptr;
+}
+const Person* World::personByGameRefConst(std::uint32_t ref) const {
+    if (!ref) return nullptr;
+    for (const auto& [id, p] : people_)
         if (p.gameRef == ref) return &p;
     return nullptr;
 }
@@ -345,6 +358,7 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     p->grudge = std::clamp(p->grudge + base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what), 0.0f, 200.0f);
     if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
+    onPlayerDeed(*p, what);  // debts both ways (world_favors.cpp)
 
     if (Outfit* o = outfit(p->outfit); o && !kindness) o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f);
     if (ctx.witnessed && !kindness) {
@@ -356,8 +370,31 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
 
 void World::updateHate(Person& p) {
     const float brk = rules::breakingPoint(p.temper);
+    if (p.resolve != Resolve::Hunts) {  // abandoned hope: never comes in person again (a schemer pays others)
+        p.nemesis = false;
+        p.hate = p.resolve == Resolve::Schemer ? (p.grudge < brk ? Hate::None : p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous)
+                                               : Hate::None;
+        return;
+    }
+    if (biding(p) && p.grudge >= brk * 0.35f) {
+        // Mending, or bound by a resented debt: the hate is kept, but he isn't hunting (wakeBiding brings him back).
+        p.nemesis = false;
+        p.hate = p.grudge < brk ? Hate::None : p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous;
+        return;
+    }
     const Hate oldHate = p.hate;
     const bool wasNemesis = p.nemesis;
+    if (!p.nemesis && p.grudge >= brk && p.temper == Temper::Coward && rng_.chance(rules::kCowardSchemes)) {
+        // Too afraid to come himself: he pays others to do it (wakeBiding runs his schemes).
+        p.resolve = Resolve::Schemer;
+        p.schemeAt = now_ + std::int64_t{ rng_.range(1, 4) } * kHoursPerDay;
+        p.goal = { GoalKind::Revenge, kNoPerson };
+        p.story.push_back({ dateOf(now_).year, "Swore revenge on the player, but would never face him himself." });
+        log(EventKind::Nemesis, std::format("{} hates you, but is too afraid to face you. {} will pay others to do it.", p.displayName(), p.female ? "She" : "He"),
+            { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+        updateHate(p);  // the schemer branch: hate kept, never a nemesis in person
+        return;
+    }
     if (!p.nemesis && p.grudge >= brk) {
         p.nemesis = true;
         p.goal = { GoalKind::Revenge, kNoPerson };
@@ -398,6 +435,8 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     Person* p = person(victim);
     if (!p || !p->alive) return;
     if (!byPlayer && untouchable(*p)) return;  // the world never kills a locked lore leader off-screen
+    if (byPlayer) onKilledByPlayer(*p);          // one who spared you: Oathbreaker
+    if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
     p->deathHour = now_;
     log(byPlayer ? EventKind::Killed : EventKind::Death,
@@ -405,7 +444,9 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
-        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier));
+        // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
+        const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
+        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier) * (traitor ? rules::kTurncoatHeatShare : 1.0f));
         if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
     }
     kinHearOfDeath(*p, byPlayer);

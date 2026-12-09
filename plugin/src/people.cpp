@@ -93,6 +93,23 @@ public:
         // Framework stage: spawning needs per-outfit actor bases (a resolved table, see docs/DESIGN.md).
         // Until then, only people who were met in the world (gameBase known) can be brought back.
         auto* player = RE::PlayerCharacter::GetSingleton();
+        // A debtor already in the world comes himself, from behind the player.
+        if (req.existingRef) {
+            auto* existing = RE::TESForm::LookupByID<RE::Actor>(req.existingRef);
+            if (player && existing && !existing->IsDead() && !existing->IsDisabled()) {
+                existing->MoveTo(player);
+                const float angle = player->GetAngleZ() + RE::NI_PI;
+                auto pos = player->GetPosition();
+                pos.x += std::sin(angle) * minDist * 70.0f;
+                pos.y += std::cos(angle) * minDist * 70.0f;
+                existing->SetPosition(pos, true);
+                if (req.ally) favors::MakeAlly(existing);
+                else if (req.aid) favors::JoinAid(existing, true);
+                spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
+                if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
+                return;
+            }
+        }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -111,12 +128,31 @@ public:
         pos.x += std::sin(angle) * dist;
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
-        actor->SetDisplayName(req.displayName.c_str(), true);
+        if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+        // His fights with the player left their mark: strength up or down, and the injuries he carries.
+        if (auto* av = actor->AsActorValueOwner()) {
+            auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
+            const float health = av->GetBaseActorValue(RE::ActorValue::kHealth);
+            mod(RE::ActorValue::kHealth, health * 0.1f * static_cast<float>(req.might));
+            for (auto skill : { RE::ActorValue::kOneHanded, RE::ActorValue::kTwoHanded, RE::ActorValue::kArchery, RE::ActorValue::kBlock })
+                mod(skill, 5.0f * static_cast<float>(req.might));
+            if (req.injuries & gb::ILimp) mod(RE::ActorValue::kSpeedMult, -20);
+            if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
+            if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
+        }
+        if (req.ally) favors::MakeAlly(actor);
+        else if (req.aid) favors::JoinAid(actor, true);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+
+    void giveGold(int amount) override {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
+        if (player && gold && amount > 0) player->AddObjectToContainer(gold, nullptr, amount, nullptr);
+    }
 };
 
 }  // namespace

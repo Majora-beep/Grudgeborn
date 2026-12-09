@@ -43,6 +43,8 @@ void Tick() {
     auto* ui = RE::UI::GetSingleton();
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
+    mercy::Tick();
+    favors::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;

@@ -5,9 +5,12 @@
 #include "gb/backend.h"
 #include "gb/calendar.h"
 #include "gb/world.h"
+#include "rules.h"
 
 #include <algorithm>
 
+#include <array>
+#include <nlohmann/json.hpp>
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -38,6 +41,8 @@ struct FakeGame final : GameApi {
         pending.push_back(req);
     }
     void log(const std::string& line) override { (void)line; }
+    int gold = 0;
+    void giveGold(int amount) override { gold += amount; }
 };
 }  // namespace
 
@@ -214,6 +219,919 @@ int main(int argc, char** argv) {
     std::cout << "\nlast chronicle entries:\n";
     const auto& ch = w.chronicle();
     for (std::size_t i = ch.size() > 10 ? ch.size() - 10 : 0; i < ch.size(); ++i) std::cout << "  " << formatDate(ch[i].hour) << ": " << ch[i].text << "\n";
+
+    // ---- 5. mercy: a beaten nemesis at the player's feet --------------------------------
+    std::cout << "\nmercy (grudge change, before grudgeScale):\n";
+    {
+        const std::array<Temper, 7> tempers{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        MercyReport spare, spareRob, spareHeal, spareHealRob, kicked;
+        spareRob.robbed = true;
+        spareRob.robbedValue = 120;
+        spareHeal.heal = HealKind::Spell;
+        spareHealRob = spareHeal;
+        spareHealRob.robbed = true;
+        kicked.strikes = 2;
+        auto d = [](Temper t, Hate h, const MercyReport& r, int n = 0) { return rules::mercyDelta(t, h, r, n).total(); };
+        std::cout << std::format("  {:<8} {:>22} {:>22} {:>22} {:>22}\n", "temper", "spare R/V/M", "spare+heal R/V/M", "spare+rob R/V/M", "heal+rob R/V/M");
+        for (Temper t : tempers) {
+            auto row = [&](const MercyReport& r) {
+                return std::format("{:>6.0f}{:>6.0f}{:>6.0f}    ", d(t, Hate::Resentful, r), d(t, Hate::Vengeful, r), d(t, Hate::Murderous, r));
+            };
+            std::cout << std::format("  {:<8} {}{}{}{}\n", toString(t), row(spare), row(spareHeal), row(spareRob), row(spareHealRob));
+            for (Hate h : { Hate::Resentful, Hate::Vengeful, Hate::Murderous }) {
+                const std::string who = std::format("{} at {}", toString(t), toString(h));
+                check(d(t, h, spareRob) > d(t, h, spare), who + ": spared and robbed is worse than spared");
+                check(d(t, h, spareRob) > 0, who + ": sparing and robbing a man who hates you makes him angrier");
+                check(d(t, h, kicked) > d(t, h, spare), who + ": kicking him while he's down is worse than walking away");
+                check(d(t, h, spare, 2) * d(t, h, spare) >= 0 && std::abs(d(t, h, spare, 2)) >= std::abs(d(t, h, spare)),
+                      who + ": repeated mercy pushes further the same way");
+            }
+        }
+        check(d(Temper::Proud, Hate::Vengeful, spare) > 0, "sparing a proud man who hates you humiliates him");
+        check(d(Temper::Proud, Hate::Vengeful, spareHeal) > d(Temper::Proud, Hate::Vengeful, spare), "healing a proud man humiliates him further");
+        check(d(Temper::Loyal, Hate::Vengeful, spareHeal) < d(Temper::Loyal, Hate::Vengeful, spare) && d(Temper::Loyal, Hate::Vengeful, spare) < 0,
+              "healing a loyal man softens him further");
+        check(d(Temper::Coward, Hate::Vengeful, spare) < -15, "a coward is relieved to be spared");
+        for (Temper t : { Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter }) {
+            const float m = d(t, Hate::Murderous, spareHeal);
+            check(m < 0 && m > -30, std::format("{}: at Murderous, spare and heal lowers the grudge only slightly", toString(t)));
+        }
+        check(d(Temper::Hothead, Hate::Murderous, spareHeal) > 0, "a murderous hothead is angered even by being healed");
+        MercyReport seen = spare;
+        seen.witnessed = true;
+        check(d(Temper::Proud, Hate::Vengeful, seen) > d(Temper::Proud, Hate::Vengeful, spare), "a proud man shamed in front of his own hates it more");
+        MercyReport potion = spareHeal;
+        potion.heal = HealKind::Potion;
+        check(d(Temper::Loyal, Hate::Vengeful, potion) < d(Temper::Loyal, Hate::Vengeful, spareHeal), "the player's own potion counts for more than a spell");
+
+        // In a world: going down, killing, mending, coming back, life debts, the save.
+        World m(99, data);
+        m.genesis(start);
+        auto make = [&](Temper t, float grudge) -> Person& {
+            Person& p = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            p.grudge = grudge;
+            p.lastSeenHold = "Whiterun";
+            m.recordDefeat(p.id);
+            return p;
+        };
+        int cowardsYield = 0, proudYield = 0;
+        {
+            WorldSettings yields;
+            yields.downedMode = DownedYields;
+            World y(99, data, yields);
+            y.genesis(start);
+            const DownContext metBefore{ true, 0.0f, 1 };
+            for (int i = 0; i < 1000; ++i) {
+                Person& c = y.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                c.temper = Temper::Coward;
+                c.metPlayer = true;
+                cowardsYield += y.goesDown(c, metBefore) ? 1 : 0;
+                Person& pr = y.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                pr.temper = Temper::Proud;
+                pr.metPlayer = true;
+                proudYield += y.goesDown(pr, metBefore) ? 1 : 0;
+            }
+        }
+        std::cout << std::format("  men met before, with no grudge, who yield when beaten (mode 3): {} of 1000 cowards, {} of 1000 proud men\n", cowardsYield,
+                                 proudYield);
+        check(cowardsYield > proudYield && cowardsYield > 20 && cowardsYield < 100 && proudYield < 25, "yielding is rare: cowards ~6%, the proud ~1%");
+        Person& doomed = make(Temper::Proud, 150);
+        check(m.goesDown(doomed), "a nemesis goes down instead of dying");
+        MercyReport kill;
+        kill.killed = true;
+        check(m.resolveMercy(doomed.id, kill) == MercyOutcome::Killed && !doomed.alive, "a downed nemesis can be finished");
+
+        Person& hot = make(Temper::Hothead, 150);
+        check(hot.nemesis && hot.hate == Hate::Murderous, "a murderous hothead nemesis");
+        const float before = hot.grudge;
+        MercyReport closeRob = spareRob;  // a hard fight: no abandoning hope, just rage
+        closeRob.playerHealth = 0.3f;
+        closeRob.fightSeconds = 90;
+        const MercyOutcome out = m.resolveMercy(hot.id, closeRob);
+        check(out == MercyOutcome::Enraged && hot.grudge > before, std::format("spared and robbed, he is enraged (got {})", toString(out)));
+        check(!hot.nemesis && m.biding(hot) && m.goesDown(hot), "a spared nemesis goes off to mend before coming again");
+        m.advanceTo(m.now() + std::int64_t{ 12 } * 24);
+        check(hot.nemesis && !m.biding(hot), "mended, he comes for the player again");
+
+        // Mercy shown again and again to loyal men: some end up owing their lives.
+        std::map<MercyOutcome, int> outcomes;
+        PersonId debtor = kNoPerson;
+        for (int i = 0; i < 30; ++i) {
+            Person& p = make(Temper::Loyal, 95);
+            for (int k = 0; k < 3 && p.alive && !p.quit && p.debt == Debt::None; ++k) {
+                if (k > 0) m.recordDefeat(p.id);
+                const MercyOutcome o = m.resolveMercy(p.id, spareHeal);
+                ++outcomes[o];
+                if (o == MercyOutcome::LifeDebt) debtor = p.id;
+            }
+        }
+        std::cout << "  30 loyal men, spared and healed up to 3 times:";
+        for (auto [o, c] : outcomes) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(debtor != kNoPerson, "repeated mercy can make a life debt");
+        check(outcomes[MercyOutcome::Enraged] == 0 && outcomes[MercyOutcome::Humiliated] == 0, "mercy never enrages a loyal man");
+        if (Person* p = m.person(debtor)) {
+            check(!p->nemesis && !m.biding(*p), "a man who owes you his life stops hunting you");
+            check(m.owed(Party::person(p->id), Party::player()) > 0, "his life debt is on the ledger");
+            m.recordOffense(p->id, Offense::Assault, OffenseContext{});
+            check(p->debt == Debt::None, "wronging him voids the debt");
+        }
+        std::map<MercyOutcome, int> proud;
+        for (int i = 0; i < 30; ++i) {
+            Person& p = make(Temper::Proud, 120);
+            ++proud[m.resolveMercy(p.id, spareHeal)];
+        }
+        std::cout << "  30 proud men at Vengeful, spared and healed once:";
+        for (auto [o, c] : proud) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(proud[MercyOutcome::LifeDebt] == 0 && proud[MercyOutcome::Softened] == 0, "the proud never soften for mercy");
+
+        // Marks for life, and coming back stronger or weaker.
+        MercyReport healed = spare;
+        healed.heal = HealKind::Potion;
+        check(rules::injuryChance(1, healed) < rules::injuryChance(1, spare), "healing him makes a lasting injury less likely");
+        check(rules::injuryChance(1, kicked) > rules::injuryChance(1, spare), "kicking him makes a lasting injury more likely");
+        check(rules::injuryChance(4, spare) > rules::injuryChance(1, spare), "every beating risks more");
+        MercyReport close = spare, stomp = spare;
+        close.playerHealth = 0.1f;
+        close.fightSeconds = 120;
+        stomp.playerHealth = 0.95f;
+        stomp.fightSeconds = 8;
+        check(rules::growChance(Temper::Hothead, close, 1) > rules::growChance(Temper::Hothead, stomp, 1), "a close fight makes him likelier to come back stronger");
+        check(rules::wiltChance(Temper::Coward, stomp) > rules::wiltChance(Temper::Coward, close), "a one-sided beating makes him likelier to lose his nerve");
+        check(rules::wiltChance(Temper::Coward, stomp) > rules::wiltChance(Temper::Proud, stomp), "cowards lose their nerve, the proud don't");
+        int marked = 0, named = 0, stronger = 0, weaker = 0;
+        MercyReport mace = spare;
+        mace.beatenBy = BeatenBy::Blunt;
+        for (int i = 0; i < 40; ++i) {
+            Person& p = make(Temper::Hothead, 150);
+            p.epithet.clear();
+            m.recordDefeat(p.id);
+            m.recordDefeat(p.id);  // his third beating
+            m.resolveMercy(p.id, i % 2 ? mace : close);
+            marked += p.injuries ? 1 : 0;
+            named += !p.epithet.empty() ? 1 : 0;
+            stronger += p.might > 0 ? 1 : 0;
+            weaker += p.might < 0 ? 1 : 0;
+            check(p.might >= rules::kMightMin && p.might <= rules::kMightMax, "strength stays within its bounds");
+        }
+        std::cout << std::format("  40 hotheads spared after a third beating: {} marked for life ({} renamed for it), {} stronger, {} weaker\n", marked, named,
+                                 stronger, weaker);
+        check(marked > 0 && named > 0, "some spared nemeses carry a mark for life, and a name for it");
+        check(stronger > 0, "some spared nemeses come back stronger");
+
+        // Utterly beaten, some abandon hope: give up, worship you, or pay others.
+        check(rules::abandonChance(1, close) == 0, "nobody abandons hope after a close fight");
+        check(rules::abandonChance(1, stomp) > 0.05f && rules::abandonChance(1, stomp) < 0.2f, "after a one-sided beating, a low chance to abandon hope");
+        std::map<MercyOutcome, int> hope;
+        PersonId schemer = kNoPerson;
+        const std::array<Temper, 6> mixed{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        for (int i = 0; i < 120; ++i) {
+            Person& p = make(mixed[static_cast<std::size_t>(i) % mixed.size()], 140);
+            const MercyOutcome o = m.resolveMercy(p.id, stomp);
+            ++hope[o];
+            if (o == MercyOutcome::Schemer) schemer = p.id;
+            if (o == MercyOutcome::GaveUp || o == MercyOutcome::Devoted || o == MercyOutcome::Schemer)
+                check(!p.nemesis, "who abandons hope never comes in person again");
+        }
+        std::cout << "  120 nemeses stomped and spared:";
+        for (auto [o, c] : hope) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(hope[MercyOutcome::GaveUp] + hope[MercyOutcome::Devoted] + hope[MercyOutcome::Schemer] > 0, "some abandon hope after a one-sided beating");
+        if (Person* s = m.person(schemer)) {
+            const std::size_t before = m.chronicle().size();
+            m.advanceTo(m.now() + std::int64_t{ 45 } * 24);
+            bool paid = false;
+            for (std::size_t i = before; i < m.chronicle().size(); ++i) paid |= m.chronicle()[i].text.find(s->displayName() + " paid") != std::string::npos;
+            check(paid && !s->nemesis, "a schemer never comes himself, but pays others to come for you");
+        } else {
+            std::cout << "  (no schemer this run)\n";
+        }
+
+        // Extremely rarely, a nemesis the player killed wasn't dead.
+        int cheated = 0;
+        PersonId ghost = kNoPerson;
+        for (int i = 0; i < 400; ++i) {
+            Person& p = make(Temper::Proud, 130);
+            m.resolveMercy(p.id, kill);
+            if (p.alive) {
+                ++cheated;
+                ghost = p.id;
+                check(p.presumedDead && !p.nemesis && p.gameRef == 0, "the one who cheated death lies low first");
+            }
+        }
+        std::cout << std::format("  400 nemeses killed: {} weren't quite dead\n", cheated);
+        check(cheated > 0 && cheated < 30, "cheating death is extremely rare, but happens");
+        if (Person* g = m.person(ghost)) {
+            m.advanceTo(m.now() + std::int64_t{ 50 } * 24);
+            check(g->alive && !g->presumedDead && g->nemesis, "the nemesis you left for dead turns up again");
+        }
+
+        // What they say on their knees, by temper.
+        {
+            Person& c = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            c.temper = Temper::Coward;
+            c.grudge = 10;
+            const std::string plea = m.downedLine(c, 0);
+            check(std::ranges::find(rules::kDownedLines[3][0], plea) != rules::kDownedLines[3][0].end(), "a beaten coward begs: " + plea);
+            Person& h = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            h.temper = Temper::Hothead;
+            h.nemesis = true;
+            h.hate = Hate::Vengeful;
+            const std::string curse = m.downedLine(h, 0);
+            check(std::ranges::find(rules::kDownedLines[0][1], curse) != rules::kDownedLines[0][1].end(), "a beaten hothead who hates you curses you: " + curse);
+            check(!m.downedLine(h, 1).empty(), "kicked, he says something too");
+            std::cout << std::format("  on their knees: coward \"{}\", hothead \"{}\", kicked \"{}\"\n", plea, curse, m.downedLine(h, 1));
+        }
+        // Cowards rarely come themselves: most pay others.
+        {
+            int schemers = 0, hunters = 0;
+            for (int i = 0; i < 100; ++i) {
+                Person& c = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                c.temper = Temper::Coward;
+                c.metPlayer = true;
+                m.recordOffense(c.id, Offense::Assault, OffenseContext{});
+                for (int k = 0; k < 8 && !c.nemesis && c.resolve == Resolve::Hunts; ++k) m.recordOffense(c.id, Offense::Assault, OffenseContext{});
+                schemers += c.resolve == Resolve::Schemer ? 1 : 0;
+                hunters += c.nemesis ? 1 : 0;
+            }
+            std::cout << std::format("  100 cowards wronged into hatred: {} pay others, {} come themselves\n", schemers, hunters);
+            check(schemers > hunters * 3 && hunters > 0, "a cowardly nemesis rarely comes himself; most pay others to come for you");
+        }
+
+        // A coward who sees you in his town may pay a guard to accuse you, rarely, and not twice in a row.
+        {
+            Person& c = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            c.temper = Temper::Coward;
+            c.grudge = 120;
+            c.hate = Hate::Vengeful;
+            c.resolve = Resolve::Schemer;
+            c.gameRef = 0x7001;
+            check(!m.townSighting(MomentInfo{ Moment::Town, "Whiterun", {}, 0 }), "a coward who doesn't see you can't frame you");
+            int framed = 0, days = 0;
+            std::optional<FalseAccusation> first;
+            for (; days < 200 && framed < 2; ++days) {
+                if (auto a = m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { c.gameRef }, 0 }); a && a->by == c.id) {
+                    if (!first) first = a;
+                    ++framed;
+                }
+                check(!m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { c.gameRef }, 0 }), "he weighs it once a day, not every look");
+                m.advanceTo(m.now() + 24);
+            }
+            check(first && first->bounty == rules::kFrameBounty[1], "seeing you in town, a coward who hates you pays a guard to accuse you");
+            check(days > 2, "it's rare");
+            if (first) std::cout << "  framed: " << first->text << "\n";
+        }
+
+        const std::string mj = m.toJson();
+        check(World::fromJson(mj, data)->toJson() == mj, "mercy state survives the save");
+    }
+
+
+    // ---- 6. favours and debts: the player, people and outfits owe each other ----------------------
+    {
+        World f(4242, data);
+        f.genesis(start);
+        auto stranger = [&](Temper t, std::uint32_t ref = 0) -> Person& {
+            Person& p = f.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            p.lastSeenHold = "Whiterun";
+            p.gameRef = ref;
+            return p;
+        };
+        auto said = [&](std::size_t from, std::string_view what) {
+            for (std::size_t i = from; i < f.chronicle().size(); ++i)
+                if (f.chronicle()[i].text.find(what) != std::string::npos) return true;
+            return false;
+        };
+        // An outfit holding a hold, with men in it, and another outfit to be the attackers.
+        const Outfit* hold = nullptr;
+        const Outfit* foe = nullptr;
+        for (const auto& o : f.outfits()) {
+            if (!o.alive || o.holds.empty() || f.roster(o.id).size() < 3) continue;
+            if (!hold && o.key.starts_with("hold_")) hold = &o;
+            else if (!foe && o.kind == OutfitKind::Gang) foe = &o;
+        }
+        check(hold && foe, "favours: a hold outfit and a gang to test with");
+        if (hold && foe) {
+            const OutfitId H = hold->id, G = foe->id;
+            const std::string holdName = hold->holds.front();
+            Person& guard = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+            guard.temper = Temper::Loyal;
+            guard.gameRef = 0x5001;
+            const float heatBefore = f.outfit(G)->playerHeat;
+
+            // The player saves a hold man from the gang: he owes a life, his outfit a little, the gang holds it against you.
+            f.recordRescue(Party::player(), Party::person(guard.id), Party::outfit(G), true, holdName);
+            const float owes = f.owed(Party::person(guard.id), Party::player());
+            check(owes > 0, "a man the player saved owes him");
+            check(f.standing(H, Party::player()) > owes, "his outfit owes the player too (its share plus his)");
+            bool life = false;
+            for (const auto& e : f.ledger()) life |= e.debtor == Party::person(guard.id) && e.kind == FavourKind::Life;
+            check(life, "saved from death: a life debt");
+            check(f.outfit(G)->playerHeat > heatBefore, "the attackers' outfit holds the rescue against the player");
+
+            // NPC to NPC.
+            Person& a = stranger(Temper::Drifter);
+            Person& b = stranger(Temper::Loyal);
+            f.recordRescue(Party::person(a.id), Party::person(b.id), std::nullopt, false, "Whiterun");
+            check(f.owed(Party::person(b.id), Party::person(a.id)) > 0 && f.owed(Party::person(a.id), Party::person(b.id)) == 0,
+                  "an NPC saved by another owes him, not the other way round");
+
+            // Repayment by means.
+            gb::MomentInfo inn{ Moment::Inn, holdName, { guard.gameRef }, 0 };
+            auto r = f.repayAt(inn);
+            check(r && r->kind == Repayment::Hospitality && r->debtor == guard.id && r->gold > 0, "in the same inn, a debtor pays for room and drink");
+            check(!f.repayAt(gb::MomentInfo{ Moment::Inn, holdName, {}, 0 }), "a debtor who isn't at the inn can't pay for your room");
+            auto bail = f.repayAt(gb::MomentInfo{ Moment::Arrest, holdName, {}, 500 });
+            check(bail && bail->kind == Repayment::Influence && bail->debtor == guard.id, "a debtor with standing in the hold pays off your bounty");
+            Person& nobody = stranger(Temper::Greedy, 0x5002);
+            f.owe(Party::person(nobody.id), Party::player(), FavourKind::Rescue, 60, "test");
+            auto noBail = f.repayAt(gb::MomentInfo{ Moment::Arrest, "Winterhold", {}, 500 });
+            check(!noBail || noBail->debtor != nobody.id, "a drifter with no standing can't talk the guards down");
+            auto saveMe = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { nobody.gameRef }, 0 });
+            check(saveMe && saveMe->kind == Repayment::Life && saveMe->debtor == nobody.id, "a debtor at your side pulls you out of a lost fight");
+            Person& coward = stranger(Temper::Coward, 0x5003);
+            f.owe(Party::person(coward.id), Party::player(), FavourKind::Life, 120, "test");
+            auto runs = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { coward.gameRef }, 0 });
+            check(!runs || runs->debtor != coward.id, "a coward doesn't wade into a fight for you");
+            // One of the gang owes you: he knows the plan, and warns you.
+            Person& insider = f.createPerson(Race::Nord, false, G, Tier::Soldier, holdName);
+            insider.temper = Temper::Drifter;
+            f.owe(Party::person(insider.id), Party::player(), FavourKind::Life, 80, "test");
+            EncounterRequest amb{ EncounterKind::RoadAmbush, f.roster(G).front(), {}, G, "test" };
+            bool warned = false;
+            for (int i = 0; i < 20 && !warned; ++i)
+                if (auto w = f.ambushFavour(amb, holdName); w && w->kind == Repayment::Information) warned = true;
+            check(warned, "a debtor in the outfit sending the ambush warns you of it");
+
+            // Repaying uses up favour; a big debt pays several times, then "we're even".
+            Person& host = stranger(Temper::Loyal, 0x5004);
+            f.owe(Party::person(host.id), Party::player(), FavourKind::Service, 22, "test");
+            int rooms = 0;
+            std::string last;
+            for (int i = 0; i < 10; ++i) {
+                auto room = f.repayAt(gb::MomentInfo{ Moment::Inn, "Whiterun", { host.gameRef }, 0 });
+                if (!room) break;
+                ++rooms;
+                last = room->text;
+            }
+            check(rooms == 5, std::format("a debt of 22 buys 5 rooms at 5 favour each (got {})", rooms));
+            check(last.find("even") != std::string::npos, "the last repayment says so: we're even");
+            check(f.owed(Party::person(host.id), Party::player()) == 0, "paid in full, he owes nothing");
+
+            // A resented debtor clears it by saving you once, then hunts with honour.
+            Person& proud = stranger(Temper::Proud);
+            proud.debt = Debt::Resented;
+            proud.grudge = 90;
+            f.owe(Party::person(proud.id), Party::player(), FavourKind::Life, 60, "spared by you", true);
+            std::size_t mark = f.chronicle().size();
+            f.recordRescue(Party::person(proud.id), Party::player(), Party::outfit(G), true, "Whiterun");
+            check(f.owed(Party::person(proud.id), Party::player()) == 0 && proud.debt == Debt::None, "a resented debt clears with one life saved");
+            check(said(mark, "Now we're even"), "...and he says so");
+            check(f.owed(Party::player(), Party::person(proud.id)) == 0, "paying his debt doesn't put the player in his debt");
+
+            // The player's own debts: ignored, they turn into a grudge.
+            Person& helper = stranger(Temper::Greedy);
+            f.recordRescue(Party::person(helper.id), Party::player(), Party::outfit(G), true, "Whiterun");
+            check(f.owed(Party::player(), Party::person(helper.id)) > 0, "a man who saved the player is owed");
+            mark = f.chronicle().size();
+            const float g0 = helper.grudge;
+            f.advanceTo(f.now() + std::int64_t{ 12 } * 24);
+            check(helper.grudge > g0 && f.owed(Party::player(), Party::person(helper.id)) == 0, "an ignored debt turns into a grudge");
+            check(said(mark, "ingrate"), "...and he calls the player an ingrate");
+            // Paid back by a kindness instead.
+            Person& friendly = stranger(Temper::Cold);
+            f.recordRescue(Party::person(friendly.id), Party::player(), std::nullopt, false, "Whiterun");
+            const float before = f.owed(Party::player(), Party::person(friendly.id));
+            f.recordOffense(friendly.id, Offense::Gift, {});
+            check(f.owed(Party::player(), Party::person(friendly.id)) < before, "a gift pays back what the player owes");
+
+            // Killing one who spared you: Oathbreaker.
+            Person& honour = stranger(Temper::Proud);
+            f.recordSparedPlayer(honour.id);
+            check(f.owed(Party::player(), Party::person(honour.id)) > 0, "spared by an enemy, the player owes him his life");
+            f.recordDeath(honour.id, true, "Whiterun");
+            check(std::ranges::find(f.playerTitles(), "Oathbreaker") != f.playerTitles().end(), "killing him makes the player an Oathbreaker");
+
+            // In person only: nothing while apart, repaid once together.
+            {
+                Person& proudD = stranger(Temper::Proud, 0x5101);
+                f.owe(Party::person(proudD.id), Party::player(), FavourKind::Rescue, 120, "test");
+                const MomentInfo far{ Moment::Crossing, "Whiterun", { Seen(proudD.gameRef, 200.0f, false) }, 0 };
+                const MomentInfo close{ Moment::Crossing, "Whiterun", { Seen(proudD.gameRef, 10.0f, false) }, 0 };
+                bool farPaid = false, closePaid = false;
+                for (int day = 0; day < 20; ++day) {
+                    if (auto a = f.repayAt(far); a && a->debtor == proudD.id) farPaid = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                for (int day = 0; day < 20 && !closePaid; ++day) {
+                    if (auto a = f.repayAt(close); a && a->debtor == proudD.id) closePaid = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                check(!farPaid, "a debtor 200 m away doesn't repay in passing");
+                check(closePaid, "the same debtor repays once paths cross (within reach)");
+                Person& saver = stranger(Temper::Loyal, 0x5102);
+                f.owe(Party::person(saver.id), Party::player(), FavourKind::Life, 120, "test");
+                check(!f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(saver.gameRef, 80.0f, false) }, 0 }),
+                      "a debtor 80 m away can't pull you out of a fight");
+                auto life = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(saver.gameRef, 12.0f, false) }, 0 });
+                check(life && life->debtor == saver.id, "close by, he can");
+                // Off-screen: two pairs of NPCs, one pair in the same hold, one apart.
+                Person& d1 = stranger(Temper::Loyal);
+                Person& c1 = stranger(Temper::Loyal);
+                Person& d2 = stranger(Temper::Loyal);
+                Person& c2 = stranger(Temper::Loyal);
+                c2.lastSeenHold = "Winterhold";
+                f.owe(Party::person(d1.id), Party::person(c1.id), FavourKind::Rescue, 150, "test");
+                f.owe(Party::person(d2.id), Party::person(c2.id), FavourKind::Rescue, 150, "test");
+                f.advanceTo(f.now() + std::int64_t{ 60 } * 24);
+                int near = 0, apart = -1;
+                for (const auto& e : f.ledger()) {
+                    if (e.debtor == Party::person(d1.id)) near = e.repaid;
+                    if (e.debtor == Party::person(d2.id)) apart = e.repaid;
+                }
+                check(near > 0, "NPCs in the same hold repay each other");
+                check(apart == 0, "NPCs who never meet don't: the debt only fades");
+            }
+
+            // Timing by temper: the cold never repay in passing; hotheads repay only with violence; cowards never fight for you.
+            {
+                Person& cold = stranger(Temper::Cold, 0x5201);
+                Person& hot = stranger(Temper::Hothead, 0x5202);
+                f.owe(Party::person(cold.id), Party::player(), FavourKind::Rescue, 150, "test");
+                f.owe(Party::person(hot.id), Party::player(), FavourKind::Rescue, 150, "test");
+                const MomentInfo here{ Moment::Crossing, "Whiterun", { Seen(cold.gameRef, 5.0f), Seen(hot.gameRef, 5.0f) }, 0 };
+                int coldPaid = 0, hotPaid = 0;
+                for (int day = 0; day < 30; ++day) {
+                    if (auto a = f.repayAt(here)) {
+                        if (a->debtor == cold.id) ++coldPaid;
+                        if (a->debtor == hot.id) ++hotPaid;
+                    }
+                    f.advanceTo(f.now() + 24);
+                }
+                check(coldPaid == 0, "the cold wait for a fitting moment: never in passing");
+                check(hotPaid == 0, "a hothead doesn't hand you coin or tips");
+                auto fight = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(hot.gameRef, 5.0f) }, 0 });
+                check(fight && fight->kind == Repayment::Life, "a debtor at hand repays by fighting for you");
+                Person& scared = stranger(Temper::Coward);
+                scared.lastSeenHold = holdName;
+                f.owe(Party::person(scared.id), Party::player(), FavourKind::Life, 150, "test");
+                bool muscle = false;
+                EncounterRequest amb2{ EncounterKind::RoadAmbush, f.roster(G).front(), {}, G, "test" };
+                for (int i = 0; i < 30; ++i)
+                    if (auto h = f.ambushFavour(amb2, holdName); h && h->debtor == scared.id && h->kind == Repayment::Muscle) muscle = true;
+                check(!muscle, "a coward never comes to fight at your side");
+            }
+
+            // Word spreads: a rescue someone saw.
+            {
+                Person& seen = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                f.outfit(H)->playerHeat = 30;
+                const float r0 = f.renown(holdName);
+                f.recordRescue(Party::player(), Party::person(seen.id), Party::outfit(G), true, holdName, true);
+                check(f.renown(holdName) > r0, "a rescue others saw raises the player's name in the hold");
+                check(f.outfit(H)->playerHeat < 30, "...and cools the rescued's outfit");
+                const std::size_t at = f.chronicle().size();
+                f.advanceTo(f.now() + 24);
+                check(said(at, "In the taverns"), "the taverns tell it the next day");
+                const float r1 = f.renown(holdName);
+                Person& unseen = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                f.recordRescue(Party::player(), Party::person(unseen.id), Party::outfit(G), true, holdName, false);
+                check(f.renown(holdName) <= r1, "no one saw it: no word spreads");
+            }
+
+            // Debts outlive people.
+            {
+                Person& saverD = stranger(Temper::Loyal);
+                Person& son = stranger(Temper::Loyal);
+                saverD.bonds.push_back({ BondKind::Child, son.id });
+                f.recordRescue(Party::person(saverD.id), Party::player(), Party::outfit(G), true, "Whiterun");
+                f.recordDeath(saverD.id, false, "Whiterun");
+                const std::size_t at = f.chronicle().size();
+                f.advanceTo(f.now() + 24);
+                check(f.owed(Party::player(), Party::person(son.id)) > 0, "a dead creditor's kin inherit the claim");
+                check(said(at, "saved your life"), "...and say so: he saved your life");
+                int honoured = 0, greedyHonoured = 0;
+                for (int i = 0; i < 12; ++i) {
+                    Person& debtorD = stranger(Temper::Drifter);
+                    Person& brother = stranger(i % 2 ? Temper::Loyal : Temper::Greedy);
+                    debtorD.bonds.push_back({ BondKind::Sibling, brother.id });
+                    f.owe(Party::person(debtorD.id), Party::player(), FavourKind::Life, 120, "test");
+                    f.recordDeath(debtorD.id, false, "Whiterun");
+                    f.advanceTo(f.now() + 24);
+                    if (f.owed(Party::person(brother.id), Party::player()) > 0) {
+                        if (brother.temper == Temper::Loyal) ++honoured;
+                        else ++greedyHonoured;
+                    }
+                }
+                check(honoured > 0, "a loyal brother honours a dead man's debt");
+                check(greedyHonoured == 0, "a greedy one never does");
+            }
+
+            // Loans with interest; collectors when overdue; paying back raises standing.
+            if (Outfit* bank = f.outfitByKey("blackbriar"); bank && bank->alive && f.roster(bank->id).size() >= 3) {
+                const OutfitId B = bank->id;
+                bank->money = std::max(bank->money, 5000);
+                check(f.lends(Party::outfit(B)), "the Black-Briars lend");
+                LedgerEntry* loan = f.borrow(Party::outfit(B), 500);
+                check(loan && loan->gold == 500, "borrowed 500 septims");
+                const float standingBefore = f.standing(B, Party::player());
+                check(!f.pollCollectors(holdName), "no collectors before it's due");
+                f.advanceTo(f.now() + std::int64_t{ 16 } * 24);
+                int owedGold = 0;
+                for (const auto& e : f.ledger())
+                    if (e.kind == FavourKind::Loan && e.creditor == Party::outfit(B)) owedGold = e.gold;
+                check(owedGold > 500, std::format("interest grows by the day ({} owed after 16 days)", owedGold));
+                auto col = f.pollCollectors(holdName);
+                check(col && col->outfit == B, "overdue: the lender sends collectors");
+                check(!f.pollCollectors(holdName), "...not every moment");
+                check(f.payDebt(Party::outfit(B), 10000) == owedGold, "paid in full");
+                check(f.standing(B, Party::player()) > standingBefore, "paying back raises standing with the lender");
+                Person& plain = stranger(Temper::Loyal);
+                check(!f.lends(Party::person(plain.id)), "a plain loyal man doesn't lend");
+            } else {
+                check(false, "favours: the Black-Briars to test loans with");
+            }
+
+            // A creditor short of coin sells the debt to a gang, who collect.
+            {
+                const std::string gangHold = foe->holds.front();
+                for (int i = 0; i < 20; ++i) {
+                    Person& c = stranger(Temper::Greedy);
+                    c.lastSeenHold = gangHold;
+                    f.recordRescue(Party::person(c.id), Party::player(), std::nullopt, false, gangHold);
+                }
+                bool sold = false;
+                for (int day = 0; day < 7 && !sold; ++day) {
+                    f.advanceTo(f.now() + 24);
+                    for (const auto& e : f.ledger()) sold |= e.sold && e.debtor.isPlayer() && e.creditor.kind == PartyKind::Outfit;
+                }
+                check(sold, "a greedy creditor sells what the player owes him to a gang");
+                f.advanceTo(f.now() + std::int64_t{ 8 } * 24);
+                bool gangCollects = false;
+                for (int i = 0; i < 30 && !gangCollects; ++i) {
+                    if (auto c = f.pollCollectors(gangHold); c && f.outfit(c->outfit)->kind == OutfitKind::Gang) gangCollects = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                check(gangCollects, "the gang comes to collect it their own way");
+            }
+
+            // Standing unlocks.
+            {
+                f.owe(Party::outfit(H), Party::player(), FavourKind::Service, 150, "test");
+                f.outfit(H)->playerHeat = 0;
+                const StandingPerks after = f.perks(H);
+                check(after.safeHaven && after.discount > 0 && after.guardsLookAway, "high standing: safe haven, a discount, guards who look away");
+                check(f.holdPerks(holdName).guardsLookAway, "...in the outfit's hold");
+                Person& nobodyOutfit = stranger(Temper::Drifter);
+                (void)nobodyOutfit;
+                check(!f.perks(G).safeHaven, "no standing with the gang: no safe haven there");
+            }
+
+            // A nemesis of rank sends his best men more often than he comes; when he comes, he brings them.
+            {
+                const auto men = f.roster(H);
+                Person* chief = f.person(f.outfit(H)->leader);
+                check(chief && men.size() >= 5, "favours: a hold outfit leader with men to send");
+                if (chief && men.size() >= 5) {
+                    chief->nemesis = true;
+                    chief->hate = Hate::Vengeful;
+                    int sent = 0, came = 0, escorted = 0, officers = 0;
+                    for (int i = 0; i < 100; ++i) {
+                        EncounterRequest r{ EncounterKind::RoadAmbush, chief->id, {}, H, "test" };
+                        f.shapeEncounter(r);
+                        if (r.lead != chief->id) {
+                            ++sent;
+                            if (f.person(r.lead)->tier <= Tier::Lieutenant) ++officers;
+                        } else {
+                            ++came;
+                            if (r.crew.size() >= 3) ++escorted;
+                        }
+                    }
+                    std::cout << std::format("  a nemesis leading {}: sent others {} times, came himself {} ({} with an escort)\n", f.outfit(H)->name, sent, came, escorted);
+                    check(sent > came, "a nemesis of rank sends others more often than he comes himself");
+                    check(came == 0 || escorted == came, "when he comes, he doesn't come alone");
+                    check(officers > 0, "he sends his best: officers first");
+                    Person& grunt = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                    grunt.nemesis = true;
+                    grunt.hate = Hate::Vengeful;
+                    EncounterRequest r{ EncounterKind::RoadAmbush, grunt.id, {}, H, "test" };
+                    f.shapeEncounter(r);
+                    check(r.lead == grunt.id && r.crew.empty(), "a common soldier comes himself, with nobody to send");
+                    chief->nemesis = false;
+                    chief->hate = Hate::None;
+                    grunt.nemesis = false;
+                    grunt.hate = Hate::None;
+                }
+            }
+
+            // The framer's nerve.
+            check(rules::gloatChance(Hate::Murderous, 2, 0) > 0.5f && rules::gloatChance(Hate::Resentful, 0, 3) == 0.0f,
+                  "a bold coward stays to gloat; one the player has beaten slips away");
+
+            // The sim does it too: rescues between comrades in wars.
+            int rescues = 0;
+            f.advanceTo(f.now() + std::int64_t{ days } * 24);
+            for (const auto& e : f.chronicle()) rescues += e.kind == EventKind::Rescue && !e.player ? 1 : 0;
+            std::cout << std::format("  favours: {} off-screen rescues in {} days, {} debts on the ledger\n", rescues, days + 12, f.ledger().size());
+
+            // Saves: round trip, and an old save's mercy debts become ledger entries.
+            const std::string fj = f.toJson();
+            check(World::fromJson(fj, data)->toJson() == fj, "the ledger survives the save");
+            auto old = nlohmann::json::parse(fj);
+            old.erase("favours");
+            PersonId sworn = kNoPerson;
+            for (auto& pj : old["people"])
+                if (pj.value("alive", false)) {
+                    pj["debt"] = static_cast<int>(Debt::Sworn);
+                    sworn = pj["id"].get<PersonId>();
+                    break;
+                }
+            auto loaded = World::fromJson(old.dump(), data);
+            check(loaded && loaded->owed(Party::person(sworn), Party::player()) > 0, "an old save loads, and its sworn debts join the ledger");
+        }
+    }
+
+    // ---- 7. going down is rare: ordinary combat stays ordinary ---------------------------------------
+    {
+        WorldSettings ws;
+        ws.downedMode = DownedYields;  // the most permissive mode
+        World d(77, data, ws);
+        d.genesis(start);
+        const std::array<Temper, 7> all{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        auto someone = [&](Temper t, float grudge, bool met) -> Person& {
+            Person& p = d.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            p.grudge = grudge;
+            p.metPlayer = met;
+            return p;
+        };
+        // A brawl: 50 strangers the player has met before, all hating him by the end of it (from this fight).
+        int downs = 0;
+        for (int i = 0; i < 50; ++i) {
+            Person& p = someone(all[static_cast<std::size_t>(i) % all.size()], 150, true);
+            downs += d.goesDown(p, DownContext{ true, 0.0f, 2 }) ? 1 : 0;
+        }
+        std::cout << std::format("  a brawl with 50 strangers met before: {} go down (mode 3)\n", downs);
+        check(downs <= 5, "in a brawl, at most a handful go down");
+        // A first meeting never goes down, however beaten.
+        int firsts = 0;
+        for (int i = 0; i < 200; ++i) firsts += d.goesDown(someone(Temper::Coward, 150, false), DownContext{ false, -1.0f, 1 }) ? 1 : 0;
+        check(firsts == 0, "a first meeting never goes down");
+        // A nemesis always does, even in a big fight.
+        Person& nem = someone(Temper::Hothead, 150, true);
+        nem.nemesis = true;
+        nem.hate = Hate::Vengeful;
+        check(d.goesDown(nem, DownContext{ true, 150.0f, 9 }), "a nemesis always goes down instead of dying");
+        // The grudge must have been there before the fight.
+        Person& sore = someone(Temper::Proud, 150, true);
+        WorldSettings grudgeMode;
+        World g(78, data, grudgeMode);
+        g.genesis(start);
+        Person& sore2 = g.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        sore2.temper = Temper::Proud;
+        sore2.grudge = 150;
+        sore2.metPlayer = true;
+        check(!g.goesDown(sore2, DownContext{ true, 0.0f, 1 }), "a grudge from this fight doesn't count");
+        check(g.goesDown(sore2, DownContext{ true, 150.0f, 1 }), "a grudge he carried into the fight does");
+        check(!g.goesDown(sore2, DownContext{ true, 150.0f, 5 }), "...but not in a fight with more than 4 enemies");
+        (void)sore;
+        // Creatures and the uncivilized never do.
+        Person& wyrm = d.createPerson(Race::Dragon, false, kNoOutfit, Tier::None, "Whiterun");
+        wyrm.nemesis = true;
+        wyrm.grudge = 200;
+        Person& falmer = d.createPerson(Race::Falmer, false, kNoOutfit, Tier::None, "Whiterun");
+        falmer.nemesis = true;
+        check(!d.goesDown(wyrm, DownContext{ true, 200.0f, 1 }) && !d.goesDown(falmer, DownContext{ true, 200.0f, 1 }), "a creature never goes down");
+        // Modes.
+        WorldSettings off, nemOnly;
+        off.downedMode = DownedOff;
+        nemOnly.downedMode = DownedNemeses;
+        World o(79, data, off), n(80, data, nemOnly);
+        o.genesis(start);
+        n.genesis(start);
+        Person& on = o.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        on.nemesis = true;
+        check(!o.goesDown(on, DownContext{ true, 150.0f, 1 }), "DownedMode 0: nobody goes down");
+        Person& nn = n.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        nn.grudge = 150;
+        check(!n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: a strong grudge isn't enough");
+        nn.nemesis = true;
+        check(n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: nemeses still do");
+        // The global limits: one at a time, and a cooldown between downings (a nemesis ignores the cooldown only).
+        const DownRules r = g.downRules();
+        check(r.maxHostiles == 4 && r.cooldownSeconds == 600 && r.atOnce == 1, "the default limits: 4 enemies, 10 minutes, one at a time");
+        DownGate gate(r);
+        check(gate.allows(false, 0, 0), "the first downing is allowed");
+        gate.downed(0);
+        check(!gate.allows(false, 60, 0), "not another one a minute later");
+        check(gate.allows(true, 60, 0), "a nemesis ignores the cooldown");
+        check(!gate.allows(true, 60, 1), "but not the one-at-a-time limit");
+        check(gate.allows(false, 601, 0), "after the cooldown, another may go down");
+        WorldSettings ini;
+        ini.downedMaxHostiles = 2;
+        ini.downedCooldownMinutes = 1;
+        ini.yieldChanceScale = 0;
+        World iw(81, data, ini);
+        check(iw.downRules().maxHostiles == 2 && iw.downRules().cooldownSeconds == 60 && iw.downRules().yieldScale == 0, "the INI overrides the limits");
+    }
+
+    // ---- 8. patrols come to the player's aid, by how much their outfit likes him -------------------------
+    {
+        WorldSettings ws;
+        ws.patrolChance = 1.0f;  // the roll always passes: the rules alone decide
+        World a(55, data, ws);
+        a.genesis(start);
+        Outfit* guard = a.outfitByKey("hold_whiterun");
+        Outfit* gang = a.outfitByKey("silverhand");
+        Outfit* comp = a.outfitByKey("companions");
+        Outfit* college = a.outfitByKey("college");
+        Outfit* family = a.outfitByKey("battleborn");
+        check(guard && gang && comp && college && family, "the outfits for the aid tests exist");
+        if (guard && gang && comp && college && family) {
+            for (Outfit* o : { guard, gang, comp, college, family }) o->alive = true;
+            auto setStanding = [&](Outfit* o, float target) {
+                o->playerHeat = 0;
+                const float diff = target - a.aidStanding(o->id, "Whiterun");
+                if (diff > 0) a.owe(Party::outfit(o->id), Party::player(), FavourKind::Service, diff, "test");
+                else o->playerHeat = std::min(100.0f, -2.0f * diff);
+            };
+            auto neutral = [&](Outfit* x, Outfit* y) {
+                a.relation(x->id, y->id).value = 0;
+                if (War* w = a.warBetween(x->id, y->id)) w->ended = 1;
+            };
+            AidFacts f;
+            f.hold = "Whiterun";
+            AidFacts beast = f;
+            beast.attackerCreature = true;
+            neutral(guard, comp);
+            neutral(comp, gang);
+
+            // Levels by standing.
+            setStanding(guard, 5);
+            check(a.aidLevel(guard->id, "Whiterun") == AidLevel::None && !a.aid(guard->id, gang->id, f).join && !a.aid(guard->id, kNoOutfit, beast).join,
+                  "low standing: a patrol ignores the player's fight");
+            setStanding(guard, 20);
+            check(a.aidLevel(guard->id, "Whiterun") == AidLevel::Friendly, "standing 20: friendly");
+            check(a.aid(guard->id, kNoOutfit, beast).join, "friendly: they help against creatures");
+            check(a.aid(guard->id, gang->id, f).join, "friendly lawful men: they help against outlaws");
+            check(!a.aid(guard->id, comp->id, f).join, "friendly: not against a man they've no quarrel with");
+            a.relation(guard->id, comp->id).value = -50;
+            check(a.aid(guard->id, comp->id, f).join, "friendly: they help against their enemies");
+            neutral(guard, comp);
+            setStanding(guard, 50);
+            const AidVerdict allied = a.aid(guard->id, comp->id, f);
+            check(allied.join && allied.level == AidLevel::Allied && allied.rangeMetres == 60, "allied: against anyone who attacks the player, from 60 m");
+            check(!a.aid(guard->id, guard->id, f).join, "never against their own");
+            a.relation(guard->id, comp->id).value = 60;
+            check(!a.aid(guard->id, comp->id, f).join, "never against their allies");
+            neutral(guard, comp);
+            setStanding(guard, 90);
+            const AidVerdict sworn = a.aid(guard->id, comp->id, f);
+            check(sworn.join && sworn.level == AidLevel::Sworn && sworn.rangeMetres == 100 && sworn.callsOthers && sworn.callRangeMetres == 150,
+                  "sworn: from 100 m, and an officer calls the rest from 150 m");
+
+            // The law, and who started it.
+            AidFacts wanted = f;
+            wanted.attackerIsLaw = true;
+            wanted.playerWanted = true;
+            check(!a.aid(guard->id, comp->id, wanted).join, "never against the law of their own hold when the player is wanted");
+            AidFacts started = f;
+            started.playerStarted = true;
+            check(!a.aid(guard->id, comp->id, started).join, "lawful men never help the player in a fight he started, sworn or not");
+            setStanding(comp, 90);
+            check(a.aid(comp->id, gang->id, started).join, "sworn men of a lawless sort follow him even into a fight he started");
+            check(!a.aid(comp->id, guard->id, wanted).join, "...but not against the law of their own hold when he's wanted");
+            setStanding(comp, 50);
+            check(!a.aid(comp->id, gang->id, started).join, "allied but not sworn: not in a fight he started");
+            setStanding(college, 90);
+            setStanding(family, 90);
+            check(!a.aid(college->id, gang->id, f).join && !a.aid(family->id, gang->id, f).join, "mages and great families don't patrol");
+
+            // A bond, and reckless losses.
+            setStanding(guard, 50);
+            const float before = a.aidStanding(guard->id, "Whiterun");
+            PatrolReport good;
+            good.outfitKey = guard->key;
+            good.hold = "Whiterun";
+            good.helpers = 3;
+            a.patrolHelped(guard->id, good);
+            const float bonded = a.aidStanding(guard->id, "Whiterun");
+            PatrolReport bad = good;
+            bad.deaths = 2;
+            bad.unnamedDeaths = 2;
+            bad.playerStarted = true;
+            const int menBefore = guard->men;
+            a.patrolHelped(guard->id, bad);
+            const float after = a.aidStanding(guard->id, "Whiterun");
+            std::cout << std::format("  patrol aid: standing {:.1f}, after a good fight {:.1f}, after a reckless one with 2 lost {:.1f}\n", before, bonded, after);
+            check(bonded > before, "a patrol that helps raises the player's bond with it");
+            check(after < bonded && guard->men == std::max(0, menBefore - 2), "a reckless fight that costs men costs standing");
+
+            // The sim's patrols: only on roads, only in their own holds.
+            setStanding(guard, 50);
+            comp->alive = false;  // the Companions like him too: leave the road to the guards
+            for (PersonId m : a.roster(guard->id))
+                if (Person* pm = a.person(m); pm && (pm->tier == Tier::Lieutenant || pm->tier == Tier::Soldier)) pm->gameBase = 0x00012345;
+            guard->men = std::max(guard->men, 10);
+            check(!a.patrolArrives("Whiterun", false, kNoOutfit, beast), "no sim patrol off the road");
+            check(!a.patrolArrives("the Reach", true, kNoOutfit, beast), "no sim patrol on a road outside the liked outfit's holds");
+            const auto arrival = a.patrolArrives("Whiterun", true, kNoOutfit, beast);
+            check(arrival && arrival->outfit == guard->id && !arrival->members.empty() &&
+                      static_cast<int>(arrival->members.size()) + arrival->extra >= rules::kPatrolMin,
+                  "on a road in its hold, a patrol of the outfit that likes the player comes");
+            check(!a.patrolArrives("Whiterun", true, kNoOutfit, beast), "...and not again right away");
+            WorldSettings off;
+            off.aidEnabled = false;
+            World o(56, data, off);
+            o.genesis(start);
+            Outfit* og = o.outfitByKey("hold_whiterun");
+            if (og) o.owe(Party::outfit(og->id), Party::player(), FavourKind::Service, 150, "test");
+            check(og && !o.aid(og->id, kNoOutfit, beast).join, "Aid Enabled = 0: no patrol joins");
+        }
+    }
+
+    // ---- 9. turncoats: one man of a helping patrol who hates the player may turn on him -----------------------
+    {
+        World t(66, data);
+        t.genesis(start);
+        Outfit* g = t.outfitByKey("hold_whiterun");
+        check(g != nullptr, "the guards exist for the turncoat tests");
+        if (g) {
+            g->alive = true;
+            g->playerHeat = 0;
+            auto setStanding = [&](float target) {
+                g->playerHeat = 0;
+                const float diff = target - t.aidStanding(g->id, "Whiterun");
+                if (diff > 0) t.owe(Party::outfit(g->id), Party::player(), FavourKind::Service, diff, "test");
+                else g->playerHeat = std::min(100.0f, -2.0f * diff);
+            };
+            setStanding(50);
+            auto guardsman = [&](Temper tp, float grudgeShare, Hate h) -> Person& {
+                Person& m = t.createPerson(Race::Nord, false, g->id, Tier::Soldier, "Whiterun");
+                m.temper = tp;
+                m.grudge = rules::breakingPoint(tp) * grudgeShare;
+                m.hate = h;
+                m.lastSeenHold = "Whiterun";
+                m.metPlayer = true;
+                return m;
+            };
+            TurnFacts busy{ 3, 3, true, 0.6f };
+            Person& hot = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            int turns = 0;
+            for (int i = 0; i < 400; ++i) turns += t.turnsOnPlayer(hot, busy) ? 1 : 0;
+            std::cout << std::format("  a hateful hothead in an allied patrol turns {} times in 400 fights (chance {:.2f})\n", turns, t.turnChance(hot, busy));
+            check(turns > 0 && turns < 400, "a hateful hothead in an allied patrol sometimes turns on the player");
+            Person& calm = guardsman(Temper::Hothead, 0.0f, Hate::None);
+            check(t.turnChance(calm, busy) == 0, "a man with no grudge never turns");
+            Person& liked = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            t.owe(Party::person(liked.id), Party::player(), FavourKind::Rescue, 20, "test");
+            check(t.turnChance(liked, busy) == 0, "a man who owes the player never turns");
+            {
+                FakeGame fg;
+                auto ns = makeNativeSimulation(fg, data, settings);
+                ns->newWorld(5, start);
+                check(!ns->turnsOnPlayer(0x00ABCDEF, busy), "an unknown patrolman never turns");
+            }
+            Person& coward = guardsman(Temper::Coward, 1.0f, Hate::Vengeful);
+            check(t.turnChance(coward, busy) == 0 && t.turnChance(coward, TurnFacts{ 3, 3, true, 0.2f }) > 0, "a coward turns only when the player is losing");
+            Person& cold = guardsman(Temper::Cold, 1.0f, Hate::Vengeful);
+            check(t.turnChance(cold, TurnFacts{ 4, 0, false, 0.9f }) == 0 && t.turnChance(cold, TurnFacts{ 1, 1, true, 0.9f }) > 0, "a cold man turns only when it's safe");
+            Person& loyal = guardsman(Temper::Loyal, 0.9f, Hate::Vengeful);
+            check(t.turnChance(loyal, busy) < t.turnChance(hot, busy) * 0.25f, "a loyal man rarely defies his patrol");
+            const float alliedChance = t.turnChance(hot, busy);
+            setStanding(90);
+            check(t.turnChance(hot, busy) < alliedChance, "sworn to the player: his comrades hold him back");
+            Person& nem = guardsman(Temper::Proud, 1.5f, Hate::Murderous);
+            nem.nemesis = true;
+            check(t.turnChance(nem, busy) > 0, "a nemesis in the patrol may join against the player on his own grudge");
+            setStanding(50);
+
+            // The breach: killing him in self-defence costs the outfit little.
+            Person& plain = guardsman(Temper::Proud, 0.0f, Hate::None);
+            float h0 = g->playerHeat;
+            t.recordDeath(plain.id, true, "Whiterun");
+            const float plainHeat = g->playerHeat - h0;
+            Person& traitor = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            t.turncoat(traitor.id, "Whiterun");
+            h0 = g->playerHeat;
+            t.recordDeath(traitor.id, true, "Whiterun");
+            const float traitorHeat = g->playerHeat - h0;
+            std::cout << std::format("  killing a guard: heat +{:.1f}; killing a turncoat in self-defence: +{:.1f}\n", plainHeat, traitorHeat);
+            check(plainHeat > 0 && traitorHeat <= plainHeat * 0.15f, "the outfit's standing drops little when the player kills the turncoat");
+            // He lives: he may become a nemesis.
+            int nemeses = 0;
+            for (int i = 0; i < 20; ++i) {
+                Person& tc = guardsman(Temper::Hothead, 0.35f, Hate::Resentful);
+                t.turncoat(tc.id, "Whiterun");
+                nemeses += t.turncoatSurvived(tc.id) && tc.nemesis ? 1 : 0;
+            }
+            std::cout << std::format("  turncoats who lived (grudge at 35%): {} of 20 hotheads became nemeses\n", nemeses);
+            check(nemeses > 0, "a turncoat who survives can become a nemesis");
+        }
+    }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;

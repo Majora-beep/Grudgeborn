@@ -79,7 +79,226 @@ enum class Offense : std::uint8_t {
     HorseAttacked, HorseStolen, KilledFriend, KilledKin, KilledComrade, Spared,
     // kindness lowers the score
     Greeting, Gift, Help, Defused, Mercy,
+    // a beaten man at the player's feet (world_mercy.cpp)
+    KickedWhileDown, LootedWhileDown, Healed,
     Count
+};
+
+// ---- mercy: a beaten nemesis at the player's feet (world_mercy.cpp) ---------------
+
+enum class HealKind : std::uint8_t { None, Spell, Potion };
+enum class BeatenBy : std::uint8_t { Blade, Blunt, Arrow, Fire, Frost, Shock, Unarmed, Count };
+
+// Marks for life a spared man may carry (Person::injuries, bit flags). Order matches rules::kInjuryWeights.
+enum Injury : std::uint32_t {
+    IScarredFace = 1u << 0, IOneEye = 1u << 1, ILimp = 1u << 2, IMaimedHand = 1u << 3, IBrokenJaw = 1u << 4, IBurned = 1u << 5,
+};
+constexpr int kInjuryKinds = 6;
+
+// Everything the player did while he lay beaten. One report per defeat.
+struct MercyReport {
+    bool killed = false;       // finished off where he lay
+    HealKind heal = HealKind::None;
+    bool robbed = false;       // took anything from him
+    int robbedValue = 0;       // septims' worth taken
+    bool tookWeapon = false;   // took his weapon
+    int strikes = 0;           // hit again without killing him (a kick, a punch)
+    bool witnessed = false;    // his own people saw it
+    // how the fight went
+    BeatenBy beatenBy = BeatenBy::Blade;  // what put him down
+    float playerHealth = 1.0f;            // the player's health share when he went down (low = a close fight)
+    float fightSeconds = 30;              // from the first blow to his fall
+};
+
+enum class MercyOutcome : std::uint8_t {
+    Killed,        // finished off
+    Softened,      // the grudge fell
+    Rested,        // barely moved, but he needs time before he can come again
+    Humiliated,    // being spared fed his hatred
+    Enraged,       // robbed or kicked while down: worse than before
+    LifeDebt,      // owes his life and means it: he's done hunting you
+    ResentedDebt,  // owes his life and hates you for it: honour holds his blade for a while
+    Broken,        // a coward who has had enough: leaves the life
+    Forgiven,      // let it go entirely
+    // utterly beaten in a one-sided fight, rarely he abandons hope of ever harming the player himself:
+    GaveUp,        // stops coming after you
+    Devoted,       // in awe: worships you
+    Schemer,       // won't face you again, pays others to (bounty hunters, gangs, assassins)
+};
+
+// What a nemesis does about the player after abandoning hope (Person::resolve).
+// ---- who goes down instead of dying (World::goesDown, DownGate): rare, so ordinary combat stays ordinary ----
+// DownedMode (INI): 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus rare yields.
+enum DownedMode : int { DownedOff = 0, DownedNemeses = 1, DownedGrudges = 2, DownedYields = 3 };
+// What the game knows about the fight he's in.
+struct DownContext {
+    bool metBefore = false;     // the world knew him before this fight began (a first meeting never goes down)
+    float grudgeAtStart = -1;   // his grudge when this fight began (-1: none); hits in this fight don't count
+    int hostiles = 1;           // actors fighting the player right now
+};
+struct DownRules {
+    int mode = DownedGrudges;
+    float yieldScale = 1;
+    int maxHostiles = 4;        // in a bigger fight only a nemesis goes down
+    float cooldownSeconds = 600;  // between downings (a nemesis ignores it)
+    int atOnce = 1;             // downed at the same time (a nemesis too)
+    float againSeconds = 1800;  // the same man won't go down again this soon
+};
+// The global limits, in real seconds. The plugin keeps one; tests drive it with a fake clock.
+class DownGate {
+public:
+    explicit DownGate(DownRules r = {}) : r_(r) {}
+    void setRules(const DownRules& r) { r_ = r; }
+    const DownRules& rules() const { return r_; }
+    bool allows(bool nemesis, double now, int downedNow) const {
+        if (r_.mode == DownedOff || downedNow >= r_.atOnce) return false;
+        return nemesis || last_ < 0 || now - last_ >= r_.cooldownSeconds;
+    }
+    void downed(double now) { last_ = now; }
+
+private:
+    DownRules r_;
+    double last_ = -1;
+};
+
+// ---- patrols coming to the player's aid (World::aid): how much the outfit likes him decides it ----
+enum class AidLevel : std::uint8_t { None, Friendly, Allied, Sworn };
+// What the game knows about the fight, beyond who the patrolman and the attacker are.
+struct AidFacts {
+    std::string hold;
+    bool attackerCreature = false;  // animals, creatures, undead, dragons
+    bool attackerIsLaw = false;     // a guard
+    bool playerWanted = false;      // the player has a bounty with the attacker's crime faction
+    bool playerStarted = false;     // the player struck first
+};
+struct AidVerdict {
+    bool join = false;
+    AidLevel level = AidLevel::None;
+    float rangeMetres = 0;          // how far away they still come running
+    float callRangeMetres = 0;      // how far a sworn officer's call carries
+    bool callsOthers = false;       // sworn: an officer among them brings the rest
+    std::string outfitKey, outfitName;
+};
+// A patrolman who hates the player, his comrades helping: does he turn on him? (World::turnChance)
+struct TurnFacts {
+    int comrades = 0;               // others of his outfit near the fight
+    int comradesBusy = 0;           // ...of them already fighting
+    bool playerAlone = true;        // no followers with him
+    float playerHealth = 1;         // 0..1
+};
+// A fight a patrol joined, reported when it's over.
+struct PatrolReport {
+    std::string outfitKey, hold;
+    std::vector<std::uint32_t> helperRefs;
+    int helpers = 0, deaths = 0, unnamedDeaths = 0;
+    bool playerStarted = false;
+};
+// The sim sends a patrol up the road where the player is fighting (World::patrolArrives).
+struct PatrolArrival {
+    OutfitId outfit = kNoOutfit;
+    AidLevel level = AidLevel::None;
+    std::vector<PersonId> members;  // named men who come (met before: their game actor is known)
+    int extra = 0;                  // unnamed men from the same actor base as the first member
+    std::string text;
+};
+
+enum class Resolve : std::uint8_t { Hunts, GaveUp, Devoted, Schemer };
+
+enum class Debt : std::uint8_t { None, Sworn, Resented };
+
+// ---- favours and debts between the player, people and outfits (world_favors.cpp) -----------------
+
+// A side of a debt. Follower is reserved for the followers work (follower records).
+enum class PartyKind : std::uint8_t { Player, Person, Outfit, Follower };
+struct Party {
+    PartyKind kind = PartyKind::Player;
+    std::uint32_t id = 0;  // PersonId / OutfitId / follower id; 0 for the player
+    static Party player() { return {}; }
+    static Party person(PersonId p) { return { PartyKind::Person, p }; }
+    static Party outfit(OutfitId o) { return { PartyKind::Outfit, o }; }
+    bool isPlayer() const { return kind == PartyKind::Player; }
+    bool operator==(const Party&) const = default;
+};
+
+// What the debt is for. Life: saved from death (and the mercy debts: sworn, resented).
+// Loan: coin lent to the player (gold and interest below); a sold debt becomes one.
+enum class FavourKind : std::uint8_t { Life, Rescue, Bail, Gift, Healing, Service, Loan, Count };
+
+// How a debtor pays the player back.
+enum class Repayment : std::uint8_t {
+    Hospitality,  // in the same inn: pays for your room or drink
+    Information,  // warns you of an ambush, or tells you where a nemesis was seen
+    Muscle,       // comes to your aid when you're ambushed nearby
+    Influence,    // has standing in the hold: pays off your bounty, talks the guards down
+    Coin,         // a gift
+    Life,         // pulls you out of a fight you were losing
+    Count
+};
+
+// One debt: debtor owes creditor `favour` points (0..200). Entries of the same pair and kind merge.
+struct LedgerEntry {
+    std::uint32_t id = 0;
+    Party debtor, creditor;
+    FavourKind kind = FavourKind::Service;
+    float favour = 0;
+    std::string origin;           // "saved him from the Forsworn near Markarth"
+    std::int64_t made = 0;        // absolute hour
+    std::int64_t lastRepaid = 0;  // 0 = never
+    int repaid = 0;               // times paid back in part
+    bool resented = false;        // owed, and hated for it (the proud spared): clears by saving the player once
+    // Loans (and debts sold to a gang): septims owed, interest included; daily rate; when collectors come.
+    int gold = 0;
+    float rate = 0;
+    std::int64_t due = 0, lastCollect = 0;
+    bool sold = false;            // bought from the original creditor: the buyer collects his own way
+    std::string heirOf;           // inherited: whose claim (or debt) it was ("his father, Grimvar")
+};
+
+// Standing with an outfit (or a hold's own outfits) the player has earned through favours.
+struct StandingPerks {
+    bool safeHaven = false;       // its camps and men don't turn on him unprovoked
+    bool guardsLookAway = false;  // its guards forget minor crimes in its holds
+    float discount = 0;           // 0..1 off its merchants' prices
+    int minorCrimeGold = 0;       // what counts as minor
+};
+
+// Moments the game asks debtors about (Simulation::moment).
+// Crossing: paths crossed (the people near the player, every few seconds): a debtor right there may repay in person.
+enum class Moment : std::uint8_t { Inn, Arrest, NearDeath, Town, Crossing };
+// Someone near the player: his ref, how far (metres), and whether he's in the same interior cell.
+struct Seen {
+    std::uint32_t ref = 0;
+    float metres = 0;
+    bool sameCell = true;
+    Seen() = default;
+    Seen(std::uint32_t r, float m = 0, bool cell = true) : ref(r), metres(m), sameCell(cell) {}
+};
+struct MomentInfo {
+    Moment kind = Moment::Inn;
+    std::string hold;
+    std::vector<Seen> nearby;           // the people around the player
+    int bounty = 0;                     // Arrest: the player's bounty in this hold
+};
+
+// A coward who saw the player in his town paid a guard to name him for a crime he didn't commit.
+struct FalseAccusation {
+    PersonId by = kNoPerson;
+    std::uint32_t byRef = 0;      // his actor
+    int bounty = 0;
+    std::string text;
+    bool gloats = false;          // he'll be there when the guard comes, celebrating
+};
+
+// A debtor paying the player back, for the game to carry out.
+struct RepayAction {
+    Repayment kind = Repayment::Coin;
+    PersonId debtor = kNoPerson;
+    std::uint32_t debtorRef = 0;  // his actor, if he is in the world
+    std::string debtorName;
+    std::string text;             // what the player is told
+    int gold = 0;                 // Coin / Hospitality: septims for the player
+    bool cancelAmbush = false;    // Information: the ambush is called off
+    bool bringIn = false;         // he isn't in the scene yet: the game brings him to the player
 };
 
 struct OffenseContext {
@@ -113,7 +332,8 @@ struct Camp {
 enum class EventKind : std::uint8_t {
     History, Birth, Death, Killed, Duel, Marriage, Jailed, Sick, Drunk, Robbery,
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
-    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife
+    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
+    Rescue, Favour,
 };
 
 struct ChronicleEntry {
@@ -129,6 +349,9 @@ struct ChronicleEntry {
 std::string_view toString(Race);
 std::string_view toString(Temper);
 std::string_view toString(Hate);
+std::string_view toString(MercyOutcome);
+std::string_view toString(FavourKind);
+std::string_view toString(Repayment);
 std::string_view toString(Notoriety);
 std::string_view toString(Tier);
 std::string_view toString(Offense);
