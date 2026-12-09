@@ -22,6 +22,14 @@ struct NameSet {
     std::vector<std::string> male, female, surnames, epithets;
 };
 
+// A title for wiping out several outfits (outfits.json "wipeTitles"): after `count` wipe-outs, or once every outfit in
+// `all` that this load order has is gone (missing keys are skipped; at least two must be present).
+struct WipeTitleRule {
+    std::string title, text;
+    int count = 0;
+    std::vector<std::string> all;
+};
+
 struct WorldData {
     std::vector<OutfitDef> outfits;
     std::vector<Camp> camps;            // holder given by outfit key below
@@ -31,6 +39,7 @@ struct WorldData {
     std::vector<std::string> holds;
     std::map<std::string, std::vector<std::string>> holdTowns;  // hold -> towns in it
     std::vector<std::string> divines, princes;
+    std::vector<WipeTitleRule> wipeTitles;
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

@@ -102,9 +102,9 @@ was read from Dawnguard.esm. Dawnguard/Dragonborn journal text needs their `*_en
   death sink sends a unique actor's name and the sim matches it to the outfit's lore leader (`loreLeaderNamed`).
 - An unnamed member (any actor in the outfit's factions the sim never met): `recordUnnamedKill` takes one man off
   `men`. When `men` is spent, a kill stands for one of the named remnant, lowest rank first, never the lore leader.
-- A camp cleared by the player: `World::campCleared(camp, byPlayer)` is **the hook for camps-hideouts**, which owns
-  detecting a cleared camp in game. It costs the holder `campLoss` of its strength; in a last stand, clearing the last
-  camp finishes the outfit.
+- A camp cleared by the player: `World::playerClearedCamp(camp)` is **the hook for camps-hideouts**, which owns
+  detecting a cleared camp in game (its `campCleared(camp, true)` should call this first, before it empties the camp).
+  It costs the holder `campLoss` of its strength; in a last stand it is the base, and clearing it finishes the outfit.
 - A quest stage (`questRules` effects `leaderDies`, `lastStand`, `wipe`). A rule with `"global": [editorID, value]`
   fires only when the plugin has seen that global hold, and the plugin sends it for that one outfit (`outfitKey`).
 
@@ -118,7 +118,14 @@ has killed at least a fifth of it (so one lucky kill on an outfit the wars alrea
 - with `strikeChance` it makes one desperate strike 1-3 days later (`EncounterKind::DesperateStrike`: every named
   member left except a lore leader, who stays where the game put him);
 - with `fleeChance` (only outfits with a `flee` block) it tries to leave Skyrim for good after `flee.days`;
-- its unnamed men slip away (30% a day); the named stay until the player kills them or clears the last camp.
+- its unnamed men slip away (30% a day).
+
+**Clearing the base is the last objective.** Killing every named member doesn't end an outfit that still has a base:
+the chronicle says what is left is holed up there (`fate.cornered`), and only clearing that camp finishes it, whoever
+is still inside (the leader and most of the rest fall there; a few get away and may swear vengeance). An outfit with no
+camp left when it breaks (on this branch: the Reavers, the Blackblood Marauders, the Morag Tong, the Mythic Dawn, the
+cult of Boethiah; camps-hideouts proposes camps for some of them) ends when its last named member dies. The
+Dark Brotherhood's quest ending is itself the clearing of the Sanctuary, so DBDestroy wipes them at once.
 
 Then it is wiped: `alive = false`, `fate.byPlayer = true` (`wipedByPlayer()`), `fate.wipedHour`. Survivors quit the
 life; kin of the dead (in the outfit or outside it) take it hard, and up to `maxAvengers` of them swear vengeance
@@ -150,6 +157,19 @@ ending: same response, the chronicle says you drove them out, survivors leave.
   put back on a resurgence; `GameApi::setGlobal`, default no-op). The Prince of a cult "takes notice" in the chronicle
   and on the record.
 
+### Titles
+
+Each wipe-out earns the player two titles (`wipe.title` / `wipe.foeTitle`, defaults "Bane of ..." / "Butcher of ..."):
+the grateful in the holds it preyed on call him one (Shield of the Reach, Riften's Liberator, Talos's Sword), and the
+outfits that took it badly, with the kin of the dead, call him the other (Reachbreaker, Maven's Bane, the Heretic of
+Skyrim). Milestones in outfits.json `wipeTitles` are known everywhere: Breaker of Bands (3 wipe-outs), the Scourge of
+Skyrim (6), Bane of the Daedra (every Daedric cult), Malacath's Curse (every stronghold), the Last Dawn (both vampire
+outfits), Warden of Solstheim (both Solstheim gangs). A set skips outfits this load order lacks and needs at least two.
+`World::earnedTitles()` (saved as `wipeTitles`) and `World::titleFor(hold, speakerOutfit)` give what a given speaker
+calls the player, for encounter lines, rumours and the broadsheet; the `Wipeout` record carries its two titles too.
+Downed-nemesis keeps its own plain list of player titles ("Oathbreaker"); after the merge, earned titles can be pushed
+into it as well.
+
 ### Remnants and resurgence (game side)
 
 Skyrim keeps spawning faction members from leveled lists and respawning dungeons. After a wipe-out, an actor in that
@@ -165,7 +185,7 @@ block is there as the example (a hagraven makes a new Briarheart), switched off.
 
 ### Saves
 
-Outfits gain `fate` and `regard`; the world gains `wipeouts` and `vacancies` (camps by name). Every field is optional
+Outfits gain `fate` and `regard`; the world gains `wipeouts`, `vacancies` (camps by name) and `wipeTitles`. Every field is optional
 on load, so older saves load with every outfit standing. Format stays 1.
 
 ### Unverified in game
@@ -177,8 +197,11 @@ on load, so older saves load with every outfit standing. Format stays 1.
   its name, not checked in the scripts).
 - Spawning (desperate strikes, hit squads) still needs per-outfit actor bases (Next, 1-2): until then the plugin logs
   and skips people without a known base.
-- Essential/protected NPCs (Maven, Isran, some lore leaders) may not die where the sim expects; clearing the last camp
-  (camps-hideouts) is the other way to finish such an outfit.
+- Clearing a base in game needs camps-hideouts (cleared-flag polling) to call `playerClearedCamp`: until those branches
+  are merged, an outfit with a base can be cornered in game but not finished.
+- Essential/protected NPCs (Maven, Isran, some lore leaders) may not die where the sim expects; clearing the base
+  finishes the outfit anyway.
+- Titles are in the chronicle and the save; nothing in game speaks them yet.
 
 To do: follow the game's own Jarl changes and the player's guild memberships (a Companion shouldn't be hunted by the
 Companions); use the guilds' real named members as their roster instead of invented ones.

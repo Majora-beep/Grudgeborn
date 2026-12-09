@@ -37,6 +37,8 @@
       "key": "thalmor", "name": "the Thalmor", "kind": "covert",
       "wipeable": true,
       "wipe": {
+        "title": "Talos's Sword",
+        "foeTitle": "the Heretic of Skyrim",
         "floorMen": 4,
         "headline": "THALMOR GONE FROM SKYRIM",
         "flee": {"to": "Alinor", "chance": 0.6, "days": [6, 14]},
@@ -61,6 +63,8 @@
       "key": "forsworn", "name": "the Forsworn", "kind": "clan",
       "wipeable": true,
       "wipe": {
+        "title": "Shield of the Reach",
+        "foeTitle": "Reachbreaker",
         "avengerChance": 0.5,
         "headline": "FORSWORN UPRISING CRUSHED",
         "wipedText": "The Forsworn are no more. You ended the Reach's old war, and the hills are quiet for the first time since the Markarth Incident.",
@@ -86,6 +90,8 @@
       "key": "silverhand", "name": "the Silver Hand", "kind": "gang",
       "wipeable": true,
       "wipe": {
+        "title": "Hunter of Hunters",
+        "foeTitle": "Wolf-Friend",
         "headline": "SILVER HAND BROKEN",
         "rumours": ["Haven't seen a Silver Hand brand on the roads in weeks. Somebody hunted the hunters."],
         "aftermath": [
@@ -110,6 +116,8 @@
       "key": "vampires", "name": "the vampire covens", "kind": "cult",
       "wipeable": true,
       "wipe": {
+        "title": "Coven-Breaker",
+        "foeTitle": "Bloodspiller",
         "prince": "Molag Bal",
         "headline": "VAMPIRE COVENS DESTROYED",
         "rumours": ["Folk are walking home after dark again. They say the covens are ash."],
@@ -223,6 +231,7 @@
       "key": "largashbur", "name": "Largashbur", "kind": "clan",
       "wipeable": true,
       "wipe": {
+        "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
         "headline": "LARGASHBUR PUT TO THE SWORD",
@@ -238,6 +247,7 @@
       "key": "dushnikhyal", "name": "Dushnikh Yal", "kind": "clan",
       "wipeable": true,
       "wipe": {
+        "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
         "headline": "DUSHNIKH YAL PUT TO THE SWORD",
@@ -253,6 +263,7 @@
       "key": "morkhazgur", "name": "Mor Khazgur", "kind": "clan",
       "wipeable": true,
       "wipe": {
+        "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
         "headline": "MOR KHAZGUR PUT TO THE SWORD",
@@ -268,6 +279,7 @@
       "key": "narzulbur", "name": "Narzulbur", "kind": "clan",
       "wipeable": true,
       "wipe": {
+        "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
         "headline": "NARZULBUR PUT TO THE SWORD",
@@ -301,6 +313,8 @@
       "key": "blackbriar", "name": "the Black-Briars", "kind": "family",
       "wipeable": true,
       "wipe": {
+        "title": "Riften's Liberator",
+        "foeTitle": "Maven's Bane",
         "headline": "BLACK-BRIAR FAMILY FALLS",
         "floorMen": 2,
         "rumours": [
@@ -338,6 +352,8 @@
       "key": "necromancers", "name": "the necromancers", "kind": "cult",
       "wipeable": true,
       "wipe": {
+        "title": "Gravewarden",
+        "foeTitle": "Bonebreaker",
         "floorMen": 4,
         "headline": "NECROMANCERS PURGED FROM SKYRIM",
         "rumours": ["The barrows are quiet. Nobody's found an open grave since spring."],
@@ -353,6 +369,7 @@
       "key": "namira", "name": "the cannibals of Namira", "kind": "cult",
       "wipeable": true,
       "wipe": {
+        "title": "Bane of the Cannibals",
         "prince": "Namira",
         "headline": "CANNIBAL CULT FOUND OUT AND DESTROYED"
       },
@@ -366,6 +383,7 @@
       "key": "hircine", "name": "the Hunters of Hircine", "kind": "cult",
       "wipeable": true,
       "wipe": {
+        "title": "the Hunter Hunted",
         "prince": "Hircine",
         "headline": "HUNTERS OF HIRCINE HUNTED DOWN"
       },
@@ -467,6 +485,8 @@
       "key": "darkbrotherhood", "name": "the Dark Brotherhood", "kind": "covert",
       "wipeable": true,
       "wipe": {
+        "title": "Bane of the Brotherhood",
+        "foeTitle": "Brotherhood-Slayer",
         "headline": "DARK BROTHERHOOD DESTROYED",
         "wipedText": "The Dark Brotherhood in Skyrim is destroyed. No one answers the Black Sacrament any more.",
         "rumours": ["My aunt did the Black Sacrament on her landlord. Nothing happened. Nothing!"]
@@ -511,6 +531,8 @@
       "key": "dawnguard", "name": "the Dawnguard", "kind": "order", "requires": "Dawnguard.esm",
       "wipeable": true,
       "wipe": {
+        "title": "Bane of the Dawnguard",
+        "foeTitle": "Traitor to the Dawn",
         "headline": "DAWNGUARD FALLS",
         "rumours": ["Fort Dawnguard's gone dark. The vampires won, and nobody's left to say otherwise."]
       },
@@ -527,6 +549,8 @@
       "key": "volkihar", "name": "the Volkihar Clan", "kind": "cult", "requires": "Dawnguard.esm",
       "wipeable": true,
       "wipe": {
+        "title": "Bane of Volkihar",
+        "foeTitle": "Harkon's Bane",
         "prince": "Molag Bal",
         "headline": "VOLKIHAR CLAN DESTROYED",
         "rumours": ["No vampire's come for the town since the castle on the sea fell dark."],
@@ -565,6 +589,8 @@
       "key": "miraakcult", "name": "Miraak's cult", "kind": "cult", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
+        "title": "Bane of Miraak's Cult",
+        "foeTitle": "Usurper of Miraak",
         "prince": "Hermaeus Mora",
         "headline": "MIRAAK'S CULT EXTINGUISHED",
         "rumours": [
@@ -611,6 +637,7 @@
       "key": "moragtong", "name": "the Morag Tong", "kind": "covert", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
+        "foeTitle": "Writ-Breaker",
         "headline": "MORAG TONG CELL ERASED",
         "flee": {"to": "Morrowind", "chance": 0.5, "days": [5, 12]},
         "fledText": "The Morag Tong pulled its last writ-bearers back to Morrowind. Skyrim is no longer worth the Tong's while."
@@ -651,6 +678,18 @@
       "agenda": "hold",
       "men": 10, "money": 400, "supplies": 50, "officers": 3, "soldiers": 5
     }
+  ],
+  // Titles for wiping out several outfits: after "count" wipe-outs, or once every outfit in "all" is gone (keys this
+  // load order lacks are skipped; at least two must be present). Per-outfit titles are "title"/"foeTitle" in "wipe".
+  "wipeTitles": [
+    { "count": 3, "title": "Breaker of Bands", "text": "Three outfits gone by one hand. The holds have a name for you now: Breaker of Bands." },
+    { "count": 6, "title": "the Scourge of Skyrim", "text": "Six outfits wiped from Skyrim. In every tavern they call you the Scourge of Skyrim, and lower their voices when they do." },
+    { "all": [ "namira", "hircine", "afflicted", "miraakcult", "mythicdawn", "boethiahcult" ], "title": "Bane of the Daedra",
+      "text": "Not one Daedric cult is left in Skyrim. The priests of the Nine call you Bane of the Daedra; the Princes call you nothing, yet." },
+    { "all": [ "largashbur", "dushnikhyal", "morkhazgur", "narzulbur" ], "title": "Malacath's Curse",
+      "text": "Every Orc stronghold in Skyrim has fallen. Orcs from High Rock to Morrowind will call you Malacath's Curse." },
+    { "all": [ "vampires", "volkihar" ], "title": "the Last Dawn", "text": "No vampire coven is left in Skyrim. They call you the Last Dawn." },
+    { "all": [ "reavers", "blackblood" ], "title": "Warden of Solstheim", "text": "The Reavers and the Blackblood Marauders are gone. On Solstheim they call you its Warden." }
   ],
   // Starting relations, -100 blood feud .. +100 sworn allies. Pairs not listed use defaults by kind.
   "relations": [

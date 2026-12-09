@@ -46,9 +46,21 @@ struct Wipeout {
     std::string headline;
     std::vector<std::string> rumours;
     int renown = 0, fear = 0;           // for town reputation: how loudly the holds talk of it, and how afraid they are
+    std::string title, foeTitle;        // what the player is called for it (EarnedTitle)
+    std::vector<std::string> foes;      // outfits that took it badly (keys)
     int fallen = 0;                     // members the player and his followers killed in all
     std::vector<std::int64_t> nextAt;   // per aftermath entry: when it acts next (0 = done)
     std::vector<int> left;              // per aftermath entry: how many more times
+};
+
+// A title the player earned by wiping outfits out. Per outfit: the grateful in its holds use `title`, its friends and kin
+// (`foes`) use `foeTitle`. Milestones (outfitKey empty) are known everywhere. Saved; read with earnedTitles() / titleFor().
+struct EarnedTitle {
+    std::string title, foeTitle;
+    std::string outfitKey;              // the outfit it was earned on; "" = a milestone (wipeTitles)
+    std::vector<std::string> holds;     // where it is used; empty = everywhere
+    std::vector<std::string> foes;      // outfit keys that use foeTitle instead
+    std::int64_t hour = 0;
 };
 
 // Ground a wiped outfit left behind. Rivals move in; two who hate each other may fight over it; bandits fill what's left.
@@ -105,9 +117,11 @@ public:
     // The player or a follower killed a member the sim has no name for: one man fewer. In a last stand with no men left,
     // he stands in for one of the named remnant (never a lore leader, who must be killed himself).
     void recordUnnamedKill(OutfitId outfit, const std::string& hold);
-    // Hook for camps and hideouts: a camp was cleared. By the player, its holder loses a share of its strength, and an
-    // outfit in its last stand dies with its last camp.
-    void campCleared(std::size_t camp, bool byPlayer);
+    // The player cleared a camp. Its holder loses a share of its strength; an outfit in its last stand is finished with
+    // its base, which is the last thing to do. Camps and hideouts' campCleared(camp, true) calls this first, before it
+    // empties the camp.
+    void playerClearedCamp(std::size_t camp);
+    int baseOf(const Outfit& o) const;  // the camp a last stand holds out in (index), -1 = none
     // The game's own leader killed in game (a unique actor the sim knows only by name): his Person, if he leads an outfit.
     Person* loreLeaderNamed(std::string_view gameName);
     // A met stranger who belonged to a wiped outfit: unaffiliated, with a memory of who broke them.
@@ -120,6 +134,10 @@ public:
     int strength(const Outfit& o) const;  // men + active named members
     const std::vector<Wipeout>& wipeouts() const { return wipeouts_; }
     const std::vector<Vacancy>& vacancies() const { return vacancies_; }
+    const std::vector<EarnedTitle>& earnedTitles() const { return earnedTitles_; }
+    // What someone in `hold` from outfit `speaker` (kNoOutfit = anyone) calls the player: a foe title if his outfit took
+    // a wipe-out badly, else the latest title earned on that ground, else the latest milestone. "" = none.
+    std::string titleFor(const std::string& hold, OutfitId speaker) const;
     std::function<void(const Wipeout&)> onWipeout;                        // after the world has responded
     std::function<void(const std::string& global, float value)> onGameGlobal;  // aftermath SetGlobal (the plugin sets it)
 
@@ -187,6 +205,7 @@ private:
     // fallShare: share of the remaining named who die in the final blow (a cleared last camp, a quest's massacre).
     void wipeOut(Outfit& o, bool fled, const std::string& why, float fallShare = 0);
     void worldResponds(Outfit& o, Wipeout& rec);
+    void earnTitles(const Outfit& o, Wipeout& rec);
     void wipeDaily();
     void vacancyDaily();
     void resurge(Outfit& o);
@@ -210,6 +229,7 @@ private:
     std::vector<ChronicleEntry> chronicle_;
     std::vector<Wipeout> wipeouts_;
     std::vector<Vacancy> vacancies_;
+    std::vector<EarnedTitle> earnedTitles_;
 };
 
 }  // namespace gb

@@ -84,6 +84,8 @@ WipeRule wipeRuleFrom(const json& j, const std::string& key) {
     w.wipedText = j.value("wipedText", "");
     w.fledText = j.value("fledText", "");
     w.headline = j.value("headline", "");
+    w.title = j.value("title", "");
+    w.foeTitle = j.value("foeTitle", "");
     w.rumours = j.value("rumours", std::vector<std::string>{});
     for (const auto& aj : j.value("aftermath", json::array())) {
         Aftermath a;
@@ -192,6 +194,15 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         d.outfits.push_back(std::move(def));
     }
     for (const auto& r : outfits.value("relations", json::array())) d.relations.push_back({ { r[0], r[1] }, r[2] });
+    for (const auto& tj : outfits.value("wipeTitles", json::array())) {
+        WipeTitleRule t;
+        t.title = tj.at("title").get<std::string>();
+        t.text = tj.value("text", "");
+        t.count = tj.value("count", 0);
+        t.all = tj.value("all", std::vector<std::string>{});
+        if (t.count <= 0 && t.all.size() < 2) throw std::runtime_error("outfits.json: wipeTitles '" + t.title + "' needs a count or two keys in all");
+        d.wipeTitles.push_back(std::move(t));
+    }
 
     const json camps = readJson(folder / "camps.json");
     for (const auto& cj : camps.at("camps")) {

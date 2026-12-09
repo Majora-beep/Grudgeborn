@@ -54,6 +54,8 @@ struct WipeRule {
     std::vector<std::string> patrons;   // outfits that hate the player for it beyond relations (keys; missing ones ignored)
     std::vector<std::string> grateful;  // outfits that thank the player beyond relations
     std::string lastStandText, wipedText, fledText, headline;
+    std::string title;                  // what the grateful call the player afterwards ("" = "Bane of <name>")
+    std::string foeTitle;               // what its friends and kin call him ("" = "Butcher of <name>")
     std::vector<std::string> rumours;   // tavern talk afterwards
     std::vector<Aftermath> aftermath;
     // Resurgence: off unless the data turns it on. A movement (not the same people) rises again years later.
@@ -72,7 +74,8 @@ struct WipeState {
     std::int64_t strikeAt = 0;          // last stand: when the desperate strike comes (0 = no strike)
     bool struck = false;
     std::int64_t fleeAt = 0;            // last stand: when they try to run (0 = they won't)
-    std::string lastCamp;               // last stand: the camp they pulled back to
+    std::string lastCamp;               // last stand: the camp they pulled back to: clearing it is what finishes them
+    bool cornered = false;              // last stand: every named member is dead; only the base is left to clear
     std::int64_t wipedHour = 0;
     bool byPlayer = false;              // wipedByPlayer
     bool fled = false;                  // ended by fleeing Skyrim rather than dying

@@ -64,8 +64,24 @@ void World::playerLoss(Outfit& o, int count) {
         const int start = o.id < data_.outfits.size() ? startStrength(data_.outfits[o.id]) : 20;
         if (strength(o) < lastStandAt(o) && o.fate.playerLosses >= std::max(3, start / 5)) enterLastStand(o, {});
     } else if (o.lastStand() && roster(o.id).empty()) {
-        wipeOut(o, false, {});
+        // The last of the named are dead. With a base, clearing it is the last thing to do; without one, that was it.
+        const int base = baseOf(o);
+        if (base < 0) {
+            wipeOut(o, false, {});
+        } else if (!o.fate.cornered) {
+            o.fate.cornered = true;
+            const Camp& c = camps_[static_cast<std::size_t>(base)];
+            log(EventKind::LastStand, cap(std::format("{} have no one left to lead them. What remains is holed up in {}: clear it and they are finished.", o.name, c.name)),
+                {}, o.id, kNoOutfit, c.hold, true);
+        }
     }
+}
+
+int World::baseOf(const Outfit& o) const {
+    if (!o.lastStand() || o.fate.lastCamp.empty()) return -1;
+    for (std::size_t c = 0; c < camps_.size(); ++c)
+        if (camps_[c].name == o.fate.lastCamp && camps_[c].holder == o.id) return static_cast<int>(c);
+    return -1;
 }
 
 void World::recordUnnamedKill(OutfitId oid, const std::string& hold) {
@@ -86,20 +102,16 @@ void World::recordUnnamedKill(OutfitId oid, const std::string& hold) {
     else playerLoss(*o, 1);
 }
 
-void World::campCleared(std::size_t idx, bool byPlayer) {
+void World::playerClearedCamp(std::size_t idx) {
     if (idx >= camps_.size()) return;
     Camp& c = camps_[idx];
     Outfit* o = outfit(c.holder);
-    if (!byPlayer || !o || !o->alive || o->away()) return;
+    if (!o || !o->alive || o->away()) return;
     c.clearedUntil = std::max(c.clearedUntil, now_ + days(7));  // camps and hideouts may set its own time
     if (o->wipeable && o->lastStand()) {
-        bool other = false;
-        for (std::size_t k = 0; k < camps_.size(); ++k)
-            other |= k != idx && camps_[k].holder == o->id && camps_[k].clearedUntil <= now_;
-        if (c.name == o->fate.lastCamp || !other) {
-            wipeOut(*o, false, std::format("You cleared {}, the last hold of {}. They are finished.", c.name, o->name), 0.7f);
-            return;
-        }
+        // A last stand gave up every other camp: this is its base, and clearing it ends them, whoever is still inside.
+        wipeOut(*o, false, std::format("You cleared {}, the last hold of {}. They are finished.", c.name, o->name), 0.7f);
+        return;
     }
     // Any other camp: a share of its strength fell there. Men first, then the named below the officers.
     int loss = std::max(1, static_cast<int>(std::lround(static_cast<float>(strength(*o)) * o->wipe.campLoss)));
@@ -169,7 +181,7 @@ void World::enterLastStand(Outfit& o, const std::string& why) {
     std::string text = !why.empty() ? why : o.wipe.lastStandText;
     if (text.empty())
         text = cap(o.fate.lastCamp.empty() ? std::format("{} are broken. What is left of them has gone to ground.", o.name)
-                                           : std::format("{} are broken. What is left of them has pulled back to {}.", o.name, o.fate.lastCamp));
+                                           : std::format("{} are broken. What is left of them has pulled back to {}, their last hold.", o.name, o.fate.lastCamp));
     log(EventKind::LastStand, text, roster(o.id), o.id, kNoOutfit, hold, true);
 }
 
@@ -294,6 +306,7 @@ void World::wipeOut(Outfit& o, bool fled, const std::string& why, float fallShar
     rec.rumours = o.wipe.rumours;
     if (rec.rumours.empty()) rec.rumours.push_back(std::format("They say there's not one of {} left alive in {}.", o.name, joinHolds(rec.holds)));
     worldResponds(o, rec);
+    earnTitles(o, rec);
     wipeouts_.push_back(std::move(rec));
     if (onWipeout) onWipeout(wipeouts_.back());
 }
@@ -337,6 +350,8 @@ void World::worldResponds(Outfit& o, Wipeout& rec) {
         const bool hold = x.kind == OutfitKind::Army && x.holds.size() == 1;
         log(EventKind::PlayerDeed, std::format("{} {}, they drink to your name: you rid them of {}.", hold ? "In" : "Among", x.name, o.name), {}, x.id, o.id, {}, true);
     }
+    for (const auto& c : changes)
+        if (c.by < 0) rec.foes.push_back(outfits_[c.id].key);
     for (std::size_t i = 0, shown = 0; i < changes.size() && shown < 2; ++i) {
         const Change& c = changes[changes.size() - 1 - i];
         if (c.by >= 0) break;
@@ -382,6 +397,55 @@ void World::worldResponds(Outfit& o, Wipeout& rec) {
             break;
         }
     }
+}
+
+// ---- titles ------------------------------------------------------------------------------------------------
+
+void World::earnTitles(const Outfit& o, Wipeout& rec) {
+    rec.title = !o.wipe.title.empty() ? o.wipe.title : std::format("Bane of {}", o.name);
+    rec.foeTitle = !o.wipe.foeTitle.empty() ? o.wipe.foeTitle : std::format("Butcher of {}", o.name);
+    earnedTitles_.push_back({ rec.title, rec.foeTitle, o.key, rec.holds, rec.foes, now_ });
+    log(EventKind::PlayerDeed, std::format("In {} they have started calling you {}.", joinHolds(rec.holds), rec.title), {}, o.id, kNoOutfit,
+        rec.holds.empty() ? std::string{} : rec.holds.front(), true);
+    if (!rec.foes.empty()) {
+        const Outfit* f = outfitByKey(rec.foes.front());
+        log(EventKind::Grudge, std::format("To {} and the kin of the dead, you are {}.", f ? f->name : std::string{ "its friends" }, rec.foeTitle), {}, f ? f->id : kNoOutfit,
+            o.id, {}, true);
+    }
+
+    // Milestones: so many wipe-outs, or a whole kind of foe gone (every Daedric cult, every stronghold).
+    int wiped = 0;
+    for (const auto& x : outfits_) wiped += x.wipedByPlayer();
+    for (const auto& rule : data_.wipeTitles) {
+        if (std::ranges::any_of(earnedTitles_, [&](const EarnedTitle& t) { return t.outfitKey.empty() && t.title == rule.title; })) continue;
+        bool earned = false;
+        if (rule.count > 0) {
+            earned = wiped >= rule.count;
+        } else if (!rule.all.empty()) {
+            int present = 0, gone = 0;
+            for (const auto& key : rule.all) {
+                const Outfit* x = outfitByKey(key);
+                if (!x) continue;  // not in this load order
+                ++present;
+                gone += x->wipedByPlayer();
+            }
+            earned = present >= 2 && gone == present && std::ranges::find(rule.all, o.key) != rule.all.end();
+        }
+        if (!earned) continue;
+        earnedTitles_.push_back({ rule.title, {}, {}, {}, {}, now_ });
+        log(EventKind::PlayerDeed, !rule.text.empty() ? rule.text : std::format("All Skyrim talks of it: they call you {}.", rule.title), {}, o.id, kNoOutfit, {}, true);
+    }
+}
+
+std::string World::titleFor(const std::string& hold, OutfitId speaker) const {
+    const Outfit* sp = outfit(speaker);
+    for (auto it = earnedTitles_.rbegin(); it != earnedTitles_.rend(); ++it)
+        if (sp && !it->foeTitle.empty() && std::ranges::find(it->foes, sp->key) != it->foes.end()) return it->foeTitle;
+    for (auto it = earnedTitles_.rbegin(); it != earnedTitles_.rend(); ++it)
+        if (!it->outfitKey.empty() && std::ranges::find(it->holds, hold) != it->holds.end()) return it->title;
+    for (auto it = earnedTitles_.rbegin(); it != earnedTitles_.rend(); ++it)
+        if (it->outfitKey.empty()) return it->title;
+    return {};
 }
 
 // ---- days after ----------------------------------------------------------------------------------------------

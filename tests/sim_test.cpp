@@ -184,7 +184,8 @@ int main(int argc, char** argv) {
     // ---- 3c. wiped out by the player ----------------------------------------------------
     {
         // Kill members the sim never met until the outfit breaks, then finish it. A locked lore leader has to be killed
-        // himself (in game: his own death event), so kill him once they're in their last stand.
+        // himself (in game: his own death event), so kill him once they're in their last stand. With a base, clearing it
+        // is the last thing to do.
         auto grind = [](World& w, const std::string& key, bool* sawLastStand = nullptr) {
             Outfit* o = w.outfitByKey(key);
             int kills = 0;
@@ -192,6 +193,7 @@ int main(int argc, char** argv) {
                 if (o->lastStand()) {
                     if (sawLastStand) *sawLastStand = true;
                     if (Person* l = w.person(o->leader); l && w.untouchable(*l)) w.recordDeath(l->id, true, {});
+                    if (o->alive && o->fate.cornered) w.playerClearedCamp(static_cast<std::size_t>(w.baseOf(*o)));
                 }
                 if (!o->alive) break;
                 w.recordUnnamedKill(o->id, {});
@@ -244,10 +246,17 @@ int main(int argc, char** argv) {
         const float reachRegard = f.outfitByKey("hold_reach")->regard;
         f.questStage("MS02", 250);  // the pardon for killing Madanach
         check(!f.person(fw.leader) || f.person(fw.leader)->first != "Madanach", "MS02 250: Madanach is dead");
-        kills += grind(f, "forsworn");
+        // Killing every last one of them isn't the end: the base still has to be cleared.
+        for (int k = 0; k < 500 && fw.alive && !fw.fate.cornered; ++k, ++kills) f.recordUnnamedKill(fid, "Reach");
+        for (int k = 0; k < 20; ++k, ++kills) f.recordUnnamedKill(fid, "Reach");
+        const int base = f.baseOf(fw);
+        check(fw.alive && fw.fate.cornered && f.roster(fid).empty() && base >= 0, "with every named Forsworn dead, they hold out in their base");
+        if (base >= 0) f.playerClearedCamp(static_cast<std::size_t>(base));
         check(!fw.alive && fw.wipedByPlayer() && fw.fate.wipedHour == f.now(), std::format("the player wipes the Forsworn out ({} kills in all)", kills));
         check(f.wipeouts().size() == 1 && !f.wipeouts()[0].headline.empty() && !f.wipeouts()[0].rumours.empty(), "the wipe-out is on record with a headline");
         check(std::ranges::any_of(f.chronicle(), [](const auto& e) { return e.kind == EventKind::WipedOut && e.player; }), "the chronicle has it");
+        check(f.titleFor("Reach", kNoOutfit) == "Shield of the Reach" && f.wipeouts()[0].title == "Shield of the Reach", "in the Reach they call you Shield of the Reach");
+        check(f.titleFor("Rift", kNoOutfit).empty(), "a title is used where it was earned");
         check(f.outfitByKey("hold_reach")->regard > reachRegard + 20, "the Reach is grateful");
         check(f.outfitByKey("stormcloaks")->regard > 0 && f.outfitByKey("legion")->regard > 0, "the Forsworn's enemies warm to the player");
         int stayed = 0;
@@ -296,6 +305,17 @@ int main(int argc, char** argv) {
         check(sawLast && bb.outfitByKey("blackbriar")->wipedByPlayer(), "the Black-Briars go through a last stand and fall");
         check(bb.outfitByKey("thievesguild")->regard < tgRegard - 10 && bb.outfitByKey("thievesguild")->playerHeat > tgHeat + 10, "the Thieves Guild turns on the player");
         check(bb.outfitByKey("darkbrotherhood")->regard < 0, "so does the Dark Brotherhood");
+        check(bb.titleFor("Rift", bb.outfitByKey("thievesguild")->id) == "Maven's Bane" && bb.titleFor("Rift", kNoOutfit) == "Riften's Liberator",
+              "Riften calls you its Liberator; the Thieves Guild calls you Maven's Bane");
+        // Milestones: both Solstheim gangs gone (no base on Solstheim: killing the last of the named ends them).
+        grind(bb, "reavers");
+        grind(bb, "blackblood");
+        check(bb.outfitByKey("reavers")->wipedByPlayer() && bb.outfitByKey("blackblood")->wipedByPlayer(), "an outfit without a base ends with its last named member");
+        check(std::ranges::count_if(bb.earnedTitles(), [](const EarnedTitle& t) { return t.outfitKey.empty(); }) == 2, "three wipe-outs and both Solstheim gangs: two milestones");
+        check(bb.titleFor("Haafingar", kNoOutfit) == "Warden of Solstheim", "a milestone is known everywhere");
+        const std::string bbBlob = bb.toJson();
+        auto bb2 = World::fromJson(bbBlob, data);
+        check(bb2 && bb2->toJson() == bbBlob && bb2->earnedTitles().size() == bb.earnedTitles().size(), "titles survive a save");
 
         // A last stand survives a save.
         World ls(43, data);
@@ -313,7 +333,7 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 500; ++k) lg.recordUnnamedKill(legion.id, {});
         for (PersonId id : lg.roster(legion.id)) lg.recordDeath(id, true, {});
         for (std::size_t c = 0; c < lg.camps().size(); ++c)
-            if (lg.camps()[c].holder == legion.id) lg.campCleared(c, true);
+            if (lg.camps()[c].holder == legion.id) lg.playerClearedCamp(c);
         check(legion.alive && legion.fate.stage == WipeStage::Standing, "the Legion can't be wiped out");
         days(lg, 10);
         check(legion.alive && lg.person(legion.leader) && lg.strength(legion) > 0, "the Legion regroups under a new general");
@@ -362,24 +382,25 @@ int main(int argc, char** argv) {
         check(rf.alive && rf.fate.resurgences == 1 && rs.person(rf.leader) && rs.person(rf.leader)->first != "Madanach" && !rs.untouchable(*rs.person(rf.leader)),
               "the Forsworn rise again under a new Briarheart");
 
-        // Through the seam: the game kills Forsworn the sim never met; then a Forsworn the game spawns afterwards is a
-        // remnant, never one of them again.
+        // Through the seam: the game kills Forsworn the sim never met and Madanach himself. That corners them in their
+        // base but doesn't end them. The Reavers have no base: killing them ends them, and a Reaver the game spawns
+        // afterwards is a remnant, never one of them again (nor taken in by the Blackblood Marauders, who share the faction).
         FakeGame g2;
         auto s3 = makeNativeSimulation(g2, data, settings);
         s3->newWorld(91, start);
-        auto forswornState = [&]() {
+        auto stateOf = [&](const char* key) {
             for (const auto& oj : nlohmann::json::parse(s3->save())["outfits"])
-                if (oj["key"] == "forsworn") return oj;
+                if (oj["key"] == key) return oj;
             return nlohmann::json{};
         };
         std::uint32_t ref = 0xFF100000;
-        for (int k = 0; k < 2000 && forswornState().value("alive", true); ++k) {
+        for (int k = 0; k < 2000 && !stateOf("forsworn")["fate"].value("cornered", false); ++k) {
             ActorInfo fa = actor({ "ForswornFaction" }, "Reach");
             fa.gameRef = ref++;
             GameEvent kill{ GameEvent::Kind::Killed, fa };
             kill.byPlayer = true;
             s3->handle(kill);
-            if (forswornState()["fate"].value("stage", 0) == static_cast<int>(WipeStage::LastStand)) {
+            if (stateOf("forsworn")["fate"].value("stage", 0) == static_cast<int>(WipeStage::LastStand)) {
                 ActorInfo mad;
                 mad.gameName = "Madanach";
                 mad.unique = true;
@@ -390,14 +411,23 @@ int main(int argc, char** argv) {
                 s3->handle(dies);  // killed in game: a unique actor, known to the sim by name
             }
         }
-        check(!forswornState().value("alive", true) && forswornState()["fate"].value("byPlayer", false), "kills in game wipe the Forsworn out");
-        ActorInfo late = actor({ "ForswornFaction" }, "Reach");
+        check(stateOf("forsworn")["fate"].value("cornered", false) && stateOf("forsworn").value("alive", false), "kills in game corner the Forsworn in their base");
+        for (int k = 0; k < 2000 && stateOf("reavers").value("alive", true); ++k) {
+            ActorInfo ra = actor({ "BanditFaction" }, "Solstheim");
+            ra.gameName = "Reaver Marauder";
+            GameEvent kill{ GameEvent::Kind::Killed, ra };
+            kill.byPlayer = true;
+            s3->handle(kill);
+        }
+        check(!stateOf("reavers").value("alive", true) && stateOf("reavers")["fate"].value("byPlayer", false), "kills in game wipe the Reavers out");
+        ActorInfo late = actor({ "BanditFaction" }, "Solstheim");
+        late.gameName = "Reaver Outlaw";
         s3->handle({ GameEvent::Kind::Met, late });
         bool remnant = false;
         for (const auto& pj : nlohmann::json::parse(s3->save())["people"])
             if (pj.value("ref", 0u) == late.gameRef) remnant = pj.value("outfit", 0) == kNoOutfit;
-        check(remnant && s3->nameFor(late.gameRef).has_value(), "a Forsworn the game spawns after the wipe-out is an unaffiliated remnant");
-        check(!forswornState().value("alive", true), "remnants never bring the outfit back");
+        check(remnant && s3->nameFor(late.gameRef).has_value(), "a Reaver the game spawns after the wipe-out is an unaffiliated remnant");
+        check(!stateOf("reavers").value("alive", true), "remnants never bring the outfit back");
     }
 
     // ---- 4. long run: the world keeps living ---------------------------------------

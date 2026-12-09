@@ -82,7 +82,7 @@ Person personFromJson(const json& j) {
 json fateToJson(const Outfit& o) {
     const WipeState& f = o.fate;
     return { { "stage", static_cast<int>(f.stage) }, { "losses", f.playerLosses }, { "since", f.since }, { "strikeAt", f.strikeAt },
-             { "struck", f.struck }, { "fleeAt", f.fleeAt }, { "lastCamp", f.lastCamp }, { "wiped", f.wipedHour }, { "byPlayer", f.byPlayer },
+             { "struck", f.struck }, { "fleeAt", f.fleeAt }, { "lastCamp", f.lastCamp }, { "cornered", f.cornered }, { "wiped", f.wipedHour }, { "byPlayer", f.byPlayer },
              { "fled", f.fled }, { "resurgeAt", f.resurgeAt }, { "resurgences", f.resurgences }, { "formerHolds", f.formerHolds } };
 }
 
@@ -94,6 +94,7 @@ void fateFromJson(const json& j, WipeState& f) {
     f.struck = j.value("struck", false);
     f.fleeAt = j.value("fleeAt", std::int64_t{ 0 });
     f.lastCamp = j.value("lastCamp", "");
+    f.cornered = j.value("cornered", false);
     f.wipedHour = j.value("wiped", std::int64_t{ 0 });
     f.byPlayer = j.value("byPlayer", false);
     f.fled = j.value("fled", false);
@@ -122,8 +123,12 @@ std::string World::toJson() const {
     for (const auto& r : wipeouts_) {
         wipeouts.push_back({ { "key", r.key }, { "name", r.name }, { "h", r.hour }, { "fled", r.fled }, { "fledTo", r.fledTo }, { "holds", r.holds },
                              { "prince", r.prince }, { "headline", r.headline }, { "rumours", r.rumours }, { "renown", r.renown }, { "fear", r.fear },
-                             { "fallen", r.fallen }, { "nextAt", r.nextAt }, { "left", r.left } });
+                             { "fallen", r.fallen }, { "nextAt", r.nextAt }, { "left", r.left }, { "title", r.title }, { "foeTitle", r.foeTitle },
+                             { "foes", r.foes } });
     }
+    json titles = json::array();
+    for (const auto& t : earnedTitles_)
+        titles.push_back({ { "title", t.title }, { "foeTitle", t.foeTitle }, { "outfit", t.outfitKey }, { "holds", t.holds }, { "foes", t.foes }, { "h", t.hour } });
     json vacancies = json::array();
     for (const auto& v : vacancies_)
         vacancies.push_back({ { "hold", v.hold }, { "camp", v.camp >= 0 ? camps_[static_cast<std::size_t>(v.camp)].name : std::string{} }, { "from", v.from },
@@ -145,7 +150,7 @@ std::string World::toJson() const {
     json root{
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
-        { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "wipeouts", wipeouts }, { "vacancies", vacancies },
+        { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "wipeouts", wipeouts }, { "vacancies", vacancies }, { "wipeTitles", titles },
     };
     return root.dump();
 }
@@ -256,6 +261,9 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         r.nextAt = rj.value("nextAt", std::vector<std::int64_t>{});
         r.left = rj.value("left", std::vector<int>{});
         r.left.resize(r.nextAt.size(), 0);
+        r.title = rj.value("title", "");
+        r.foeTitle = rj.value("foeTitle", "");
+        r.foes = rj.value("foes", std::vector<std::string>{});
         w->wipeouts_.push_back(std::move(r));
     }
     for (const auto& vj : root.value("vacancies", json::array())) {
@@ -271,6 +279,9 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         v.closed = vj.value("closed", false);
         w->vacancies_.push_back(std::move(v));
     }
+    for (const auto& tj : root.value("wipeTitles", json::array()))
+        w->earnedTitles_.push_back({ tj.value("title", ""), tj.value("foeTitle", ""), tj.value("outfit", ""), tj.value("holds", std::vector<std::string>{}),
+                                     tj.value("foes", std::vector<std::string>{}), tj.value("h", std::int64_t{ 0 }) });
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;
