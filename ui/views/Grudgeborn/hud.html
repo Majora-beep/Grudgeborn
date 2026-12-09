@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Grudgeborn HUD (PrismaUI view, Data/PrismaUI/views/Grudgeborn/hud.html). Never focused, never takes input.
+     Three things, all empty until the plugin fills them (plugin/src/ui.cpp):
+       gbNotice(json)   one line top-left, fades after a few seconds
+       gbNameCard(json) a small card under the crosshair ("" hides it)
+       gbTitle(json)    a nemesis's title card, like the game's location-discovered card -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --ink: #e8e3d6;
+    --dim: #a59e8c;
+    --blood: #b8564a;
+    --font: "Futura Condensed", "Futura PT Cond", "Trebuchet MS", "Segoe UI", sans-serif;
+    --serif: "Sovngarde", "Garamond", "Georgia", serif;
+  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; }
+  body { font-family: var(--font); color: var(--ink); text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+
+  /* one line, top-left, where the game puts its own notices */
+  #notice {
+    position: absolute; left: 3.2vw; top: 7.5vh; max-width: 42vw;
+    font-size: 1.55vh; letter-spacing: 0.03em; opacity: 0; transition: opacity 0.6s ease;
+  }
+  #notice.on { opacity: 1; }
+  #notice.major { color: #f2dcc8; }
+
+  /* the name card: under the crosshair, small */
+  #card {
+    position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
+    text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw;
+  }
+  #card.on { opacity: 1; }
+  #card .name { font-size: 1.9vh; letter-spacing: 0.06em; text-transform: uppercase; }
+  #card .outfit { font-size: 1.3vh; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 0.2vh; }
+  #card .rule { height: 1px; margin: 0.6vh auto; width: 70%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.55), transparent); }
+  #card .line { font-size: 1.45vh; font-style: italic; color: var(--ink); }
+  #card.nemesis .name { color: #f0c9bd; }
+  #card .hate { font-size: 1.15vh; letter-spacing: 0.18em; color: var(--blood); text-transform: uppercase; margin-top: 0.3vh; }
+
+  /* the title card: upper middle, big, fades in and out like the location card */
+  #title {
+    position: absolute; left: 50%; top: 20vh; transform: translateX(-50%);
+    text-align: center; opacity: 0; transition: opacity 1.2s ease; width: 60vw;
+  }
+  #title.on { opacity: 1; }
+  #title .sub { font-size: 1.5vh; letter-spacing: 0.32em; text-transform: uppercase; color: var(--blood); }
+  #title .name { font-family: var(--serif); font-size: 4.6vh; letter-spacing: 0.08em; text-transform: uppercase; margin: 0.6vh 0; }
+  #title .rule { height: 1px; margin: 0.4vh auto; width: 46%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.7), transparent); }
+  #title .line { font-size: 1.7vh; font-style: italic; color: var(--ink); margin-top: 0.8vh; }
+</style>
+</head>
+<body>
+  <div id="notice"></div>
+  <div id="card"><div class="name"></div><div class="outfit"></div><div class="rule"></div><div class="line"></div><div class="hate"></div></div>
+  <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
+<script>
+  const $ = (sel) => document.querySelector(sel);
+  const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+  let noticeTimer = 0, titleTimer = 0;
+
+  window.gbNotice = (s) => {
+    const n = parse(s); if (!n) return;
+    const el = $("#notice");
+    el.textContent = n.text;
+    el.classList.toggle("major", n.level === "major");
+    el.classList.add("on");
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => el.classList.remove("on"), 3600);
+  };
+
+  window.gbNameCard = (s) => {
+    const c = parse(s), el = $("#card");
+    if (!c) { el.classList.remove("on"); return; }
+    el.querySelector(".name").textContent = c.name;
+    el.querySelector(".outfit").textContent = c.outfit || "";
+    el.querySelector(".line").textContent = c.line;
+    el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");
+    el.classList.toggle("nemesis", !!c.nemesis);
+    el.classList.add("on");
+  };
+
+  window.gbTitle = (s) => {
+    const t = parse(s); if (!t) return;
+    const el = $("#title");
+    el.querySelector(".sub").textContent = t.subtitle;
+    el.querySelector(".name").textContent = t.display;
+    el.querySelector(".line").textContent = t.line;
+    el.classList.add("on");
+    clearTimeout(titleTimer);
+    titleTimer = setTimeout(() => el.classList.remove("on"), 5500);
+  };
+</script>
+</body>
+</html>

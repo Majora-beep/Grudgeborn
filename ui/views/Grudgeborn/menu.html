@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
+     plugin/src/ui.cpp (gb::ui::menuJson); calls back gbClose, gbRefresh, gbPage(id), gbSetting(json), gbMarkRead(id), gbWrite. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --ink:#e8e3d6; --dim:#9d9686; --blood:#b8564a; --line:rgba(232,227,214,.35);
+          --font:"Futura Condensed","Futura PT Cond","Trebuchet MS","Segoe UI",sans-serif; }
+  html,body { margin:0; height:100%; background:rgba(0,0,0,.72); color:var(--ink); font-family:var(--font); overflow:hidden; }
+  #frame { position:absolute; inset:6vh 8vw; display:flex; flex-direction:column; }
+  header { display:flex; align-items:baseline; gap:2.4vw; border-bottom:1px solid var(--line); padding-bottom:1vh; }
+  header h1 { font-size:2.6vh; letter-spacing:.3em; margin:0 2vw 0 0; font-weight:normal; }
+  .tab { font-size:1.7vh; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); cursor:pointer; }
+  .tab.on { color:var(--ink); border-bottom:1px solid var(--ink); }
+  #date { margin-left:auto; color:var(--dim); font-size:1.4vh; }
+  main { flex:1; display:flex; gap:2vw; min-height:0; margin-top:1.4vh; }
+  #list, #detail { overflow-y:auto; }
+  #list { flex:1.1; } #detail { flex:1; border-left:1px solid var(--line); padding-left:2vw; }
+  h2 { font-size:1.5vh; letter-spacing:.25em; text-transform:uppercase; color:var(--dim); font-weight:normal; margin:1.6vh 0 .6vh; }
+  .row { padding:.7vh .6vw; border-bottom:1px solid rgba(232,227,214,.08); cursor:pointer; font-size:1.55vh; }
+  .row:hover, .row.sel { background:rgba(232,227,214,.08); }
+  .row .sub { color:var(--dim); font-size:1.3vh; margin-top:.2vh; }
+  .hate { color:var(--blood); letter-spacing:.12em; text-transform:uppercase; font-size:1.2vh; }
+  .bar { height:3px; background:rgba(232,227,214,.12); margin-top:.4vh; } .bar i { display:block; height:100%; background:var(--blood); }
+  p, li { font-size:1.5vh; line-height:1.45; } ul { padding-left:1.2vw; }
+  pre { white-space:pre-wrap; font-size:1.3vh; color:var(--dim); }
+  label { display:block; font-size:1.6vh; margin:1vh 0; cursor:pointer; }
+  button { background:none; color:var(--ink); border:1px solid var(--line); font-family:var(--font); padding:.5vh 1vw; cursor:pointer; }
+  footer { border-top:1px solid var(--line); padding-top:.8vh; color:var(--dim); font-size:1.3vh; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <header><h1>GRUDGEBORN</h1><span id="tabs"></span><span id="date"></span></header>
+  <main><div id="list"></div><div id="detail"></div></main>
+  <footer>Esc / Tab: close</footer>
+</div>
+<script>
+const TABS = ["Nemeses", "Factions", "Chronicle", "Letters", "You", "Settings"];
+let D = null, tab = "Nemeses";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const call = (fn, arg) => { if (typeof window[fn] === "function") window[fn](arg ?? ""); };
+const $ = (id) => document.getElementById(id);
+const list = (items, f) => items.length ? items.map(f).join("") : "<p>Nothing yet.</p>";
+
+function tabs() {
+  $("tabs").innerHTML = TABS.map((t) => `<span class="tab ${t === tab ? "on" : ""}" data-t="${t}">${t}</span>`).join(" ");
+  document.querySelectorAll(".tab").forEach((e) => e.onclick = () => { tab = e.dataset.t; render(); });
+}
+
+function render() {
+  tabs();
+  if (!D) return;
+  $("date").textContent = D.date;
+  $("detail").innerHTML = "";
+  const L = $("list");
+  if (tab === "Nemeses") {
+    const own = D.nemeses.filter((n) => !n.against), theirs = D.nemeses.filter((n) => n.against);
+    const row = (n) => `<div class="row" data-p="${n.person}"><span class="hate">${esc(n.hate)}</span> ${esc(n.name)}
+      <div class="sub">${esc([n.outfit, n.status, n.lastSeen && "last seen in " + n.lastSeen].filter(Boolean).join(" - "))}</div>
+      <div class="sub">${n.why ? "remembers " + esc(n.why) : ""}${n.against ? " (against " + esc(n.against) + ")" : ""}</div>
+      <div class="bar"><i style="width:${Math.round(n.grudge * 100)}%"></i></div></div>`;
+    L.innerHTML = `<h2>Who hates you</h2>${list(own, row)}${theirs.length ? "<h2>Your companions' enemies</h2>" + theirs.map(row).join("") : ""}`;
+    L.querySelectorAll("[data-p]").forEach((e) => e.onclick = () => {
+      L.querySelectorAll(".row").forEach((r) => r.classList.remove("sel")); e.classList.add("sel"); call("gbPage", e.dataset.p);
+    });
+  } else if (tab === "Factions") {
+    L.innerHTML = "<h2>Outfits that know you</h2>" + list(D.factions, (f, i) =>
+      `<div class="row" data-i="${i}">${esc(f.name)} <span class="hate">${esc(f.standing)}</span>
+       <div class="sub">${esc(f.power ? "a Power" : [f.leader && "led by " + f.leader, f.named + " named, " + f.men + " men", f.favour].filter(Boolean).join(" - "))}</div></div>`);
+    L.querySelectorAll("[data-i]").forEach((e) => e.onclick = () => {
+      const f = D.factions[e.dataset.i];
+      $("detail").innerHTML = `<h2>${esc(f.name)}</h2><p>${esc(f.kind)}. ${esc(f.standing)}${f.power ? "" : ` (heat ${Math.round(f.heat)})`}.
+        ${esc(f.holds)}</p><p>${esc([f.wealth, f.supplies, f.away].filter(Boolean).join(", "))}</p>
+        ${f.favour ? `<p>${esc(f.favour)}</p>` : ""}<h2>Wars</h2>${list(f.wars, (w) => `<p>${esc(w)}</p>`)}
+        <h2>Camps</h2>${list(f.camps, (c) => `<p>${esc(c)}</p>`)}<h2>Standing</h2>${list(f.perks, (p) => `<p>${esc(p)}</p>`)}`;
+    });
+  } else if (tab === "Chronicle") {
+    L.innerHTML = "<h2>News from the holds you have been to</h2>" + list(D.chronicle, (c) =>
+      `<div class="row"><div class="sub">${esc(c.date)}${c.hold ? " - " + esc(c.hold) : ""}</div>${esc(c.text)}</div>`);
+  } else if (tab === "Letters") {
+    L.innerHTML = `<h2>Letters${D.mailWaiting ? ` (${D.mailWaiting} waiting for a courier)` : ""}</h2><button id="write">Write a letter</button>` +
+      list(D.letters, (l, i) => `<div class="row" data-i="${i}">${!l.fromPlayer && !l.read ? "* " : ""}${esc(l.fromPlayer ? "To " + l.correspondent : l.subject)}
+        <div class="sub">${esc(l.sentOn)}${l.status ? " - " + esc(l.status) : ""}</div></div>`) +
+      "<h2>Correspondents</h2>" + list(D.correspondents, (c) => `<div class="row">${esc(c.name)}<div class="sub">${esc([c.outfit, c.hold, c.standing].filter(Boolean).join(" - "))}</div></div>`);
+    $("write").onclick = () => call("gbWrite");
+    L.querySelectorAll("[data-i]").forEach((e) => e.onclick = () => {
+      const l = D.letters[e.dataset.i];
+      if (!l.fromPlayer && !l.read) { l.read = true; call("gbMarkRead", String(l.id)); }
+      $("detail").innerHTML = `<h2>${esc(l.kind)}</h2><p><b>${esc(l.subject)}</b></p><p>${esc(l.body).replace(/\n/g, "<br>")}</p>`;
+    });
+  } else if (tab === "You") {
+    const p = D.player;
+    L.innerHTML = `<h2>What they call you</h2><p>${esc(p.titles.join(", ") || "Nothing yet.")}</p>
+      ${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
+      <h2>Standing</h2>${list(D.standings, (s) => `<div class="row">${esc(s.place)} <span class="hate">${esc(s.word)}</span></div>`)}
+      <h2>Debts</h2>${list(D.ledger, (d) => `<div class="row">${esc(d.debtor)} ${d.playerOwes ? "owe" : "owes"} ${esc(d.creditor)}${d.gold ? " " + d.gold + " septims" : ""}
+        <div class="sub">${esc(d.origin || d.kind)}${d.due ? " - due " + esc(d.due) : ""}</div></div>`)}
+      <h2>Companions</h2>${list(D.followers, (f) => `<div class="row">${esc(f.display)}${f.with ? " (with you)" : ""}
+        <div class="sub">${f.kills} kills, ${f.scars} scars, ${f.days} days${f.nemesis ? " - wants " + esc(f.nemesis) + " dead" : ""}</div></div>`)}`;
+    $("detail").innerHTML = `<h2>X-ray log</h2><pre>${esc(D.xray || "No hits measured yet.")}</pre>`;
+  } else if (tab === "Settings") {
+    const s = D.settings, box = (k, t) => `<label><input type="checkbox" data-k="${k}" ${s[k] ? "checked" : ""}> ${t}</label>`;
+    L.innerHTML = `<h2>On screen</h2>${box("nameCard", "Name card when aiming at someone who knows you")}
+      ${box("notices", "One line when something happens")}${box("titleCard", "Title card when a nemesis turns up")}
+      ${box("quiet", "Quiet: only the nemesis title card")}<p class="sub">Menu key and line spacing: Grudgeborn.ini [UI].</p>`;
+    L.querySelectorAll("[data-k]").forEach((e) => e.onchange = () => { s[e.dataset.k] = e.checked; call("gbSetting", JSON.stringify({ [e.dataset.k]: e.checked })); });
+  }
+}
+
+window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } render(); };
+window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (tab === "Settings") render(); };
+window.gbPage = (s) => {
+  let p; try { p = JSON.parse(s); } catch (e) { return; }
+  if (!p.name) return;
+  const sec = (t, a) => a && a.length ? `<h2>${t}</h2>` + a.map((x) => `<p>${esc(x)}</p>`).join("") : "";
+  $("detail").innerHTML = `<h2>${esc(p.name)}</h2><p>${esc([p.rank && p.rank + " of " + p.outfit || p.outfit, p.race, p.temper, p.age && "age " + p.age, p.trade].filter(Boolean).join(", "))}</p>
+    <p>${esc([p.home && "from " + p.home, p.faith && "follows " + p.faith, p.patron && "favoured by " + p.patron].filter(Boolean).join(", "))}</p>
+    <p><span class="hate">${esc(p.hate)}</span> ${esc(p.status)}${p.debt ? " - " + esc(p.debt) : ""}</p>
+    ${sec("Remembers", p.remembers)}${sec("Marks", p.marks)}${sec("Kin and friends", p.kin)}${sec("His life", p.story)}`;
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); call("gbClose"); } });
+render();
+</script>
+</body>
+</html>

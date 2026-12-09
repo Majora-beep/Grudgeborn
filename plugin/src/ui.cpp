@@ -1,0 +1,434 @@
+// Grudgeborn's own UI in game (docs/DESIGN.md "The UI"). The content comes from the core (gb/ui.h); this file only
+// decides when and where it is painted.
+//
+//   * Nothing stays on the HUD. Aiming at someone close who knows the player: a small name card under the crosshair.
+//   * One line top-left when something happens, one every few seconds; minor lines never (ui::Notice).
+//   * A nemesis leading an encounter: his title card once, when he comes into view (like the location-discovered card).
+//   * Everything else in one menu, opened with the menu key (Grudgeborn.ini [UI] iMenuKey, default K).
+//
+// Painted by PrismaUI (an HTML/CSS view framework for SKSE built on CommonLibSSE-NG; Data/PrismaUI/views/Grudgeborn/)
+// when it is installed. Without it the lines and the title card fall back to the game's notifications and the menu
+// opens in the game's Book Menu, so nothing is lost but the look.
+#include "state.h"
+
+#include "PrismaUI_API.h"
+
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+
+namespace grudge::ui {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+constexpr const char* kOverrides = "Data/SKSE/Plugins/Grudgeborn/GrudgebornUI.json";
+constexpr std::size_t kMaxQueued = 5;      // lines waiting; past this the oldest normal one is dropped
+constexpr float kStaleSeconds = 45;        // a line that waited this long is old news
+constexpr float kTitleWatchSeconds = 600;  // an encounter's nemesis who never came into view
+constexpr float kTitleRange = 4200;        // units (~60 m)
+
+gb::ui::Settings g_set;
+bool g_usePrisma = true;                   // [UI] bUsePrismaUI: 0 = always the game's own notifications and book
+
+PRISMA_UI_API::IVPrismaUI1* g_prisma = nullptr;
+PrismaView g_hud = 0, g_menu = 0;
+std::atomic_bool g_hudReady{ false }, g_menuReady{ false };
+bool g_menuOpen = false;
+bool g_hudShown = true;
+
+struct Line {
+    std::string text;
+    gb::Notice level;
+    Clock::time_point at;
+};
+std::mutex g_lineLock;
+std::deque<Line> g_lines;
+Clock::time_point g_lastLine{};
+
+struct Watch {
+    RE::ActorHandle actor;
+    Clock::time_point until;
+};
+std::vector<Watch> g_watch;
+
+std::atomic<RE::FormID> g_aimRef{ 0 };
+std::string g_cardShown;  // the name card JSON on screen ("" = none)
+
+bool Prisma() { return g_usePrisma && g_prisma; }
+
+std::string Trim(std::string v) {
+    constexpr const char* kSpace = " \t\r";
+    const auto a = v.find_first_not_of(kSpace);
+    const auto b = v.find_last_not_of(kSpace);
+    return a == std::string::npos ? std::string{} : v.substr(a, b - a + 1);
+}
+
+// ---- settings ------------------------------------------------------------------------------------
+
+nlohmann::json SettingsJson() {
+    return { { "nameCard", g_set.nameCard }, { "notices", g_set.notices }, { "titleCard", g_set.titleCard },
+             { "quiet", g_set.quiet },       { "noticeGap", g_set.noticeGap }, { "menuKey", g_set.menuKey } };
+}
+
+void SaveOverrides() {
+    std::ofstream out(kOverrides, std::ios::trunc);
+    if (!out) {
+        spdlog::warn("ui: can't write {}", kOverrides);
+        return;
+    }
+    out << SettingsJson().dump(2);
+}
+
+void ApplySettingsJson(const nlohmann::json& j) {
+    g_set.nameCard = j.value("nameCard", g_set.nameCard);
+    g_set.notices = j.value("notices", g_set.notices);
+    g_set.titleCard = j.value("titleCard", g_set.titleCard);
+    g_set.quiet = j.value("quiet", g_set.quiet);
+    g_set.noticeGap = std::clamp(j.value("noticeGap", g_set.noticeGap), 1.0f, 30.0f);
+}
+
+// ---- where things can be painted ---------------------------------------------------------------------
+
+// The world is on screen: no menu, no dialogue, no loading screen.
+bool WorldOnScreen() {
+    auto* ui = RE::UI::GetSingleton();
+    if (!ui || g_menuOpen || ui->GameIsPaused()) return false;
+    return !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) && !ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) && !ui->IsMenuOpen(RE::MainMenu::MENU_NAME) &&
+           !ui->IsMenuOpen(RE::Console::MENU_NAME);
+}
+
+void Call(PrismaView view, const char* fn, const std::string& arg) {
+    if (Prisma() && view && g_prisma->IsValid(view)) g_prisma->InteropCall(view, fn, arg.c_str());
+}
+
+void SyncHudVisibility() {
+    if (!Prisma() || !g_hud) return;
+    const bool want = WorldOnScreen();
+    if (want == g_hudShown) return;
+    g_hudShown = want;
+    if (want) g_prisma->Show(g_hud);
+    else g_prisma->Hide(g_hud);
+}
+
+// ---- lines ------------------------------------------------------------------------------------------
+
+void ShowLine(const Line& l) {
+    if (Prisma() && g_hudReady) {
+        Call(g_hud, "gbNotice", nlohmann::json{ { "text", l.text }, { "level", std::string(gb::toString(l.level)) } }.dump());
+        return;
+    }
+    RE::SendHUDMessage::ShowHUDMessage(l.text.c_str());
+}
+
+void PumpLines() {
+    if (!WorldOnScreen()) return;
+    const auto now = Clock::now();
+    if (std::chrono::duration<float>(now - g_lastLine).count() < g_set.noticeGap) return;
+    std::optional<Line> next;
+    {
+        std::scoped_lock lock(g_lineLock);
+        while (!g_lines.empty()) {
+            Line l = std::move(g_lines.front());
+            g_lines.pop_front();
+            if (std::chrono::duration<float>(now - l.at).count() <= kStaleSeconds || l.level == gb::Notice::Major) {
+                next = std::move(l);
+                break;
+            }
+        }
+    }
+    if (!next) return;
+    ShowLine(*next);
+    g_lastLine = now;
+}
+
+// ---- the name card -------------------------------------------------------------------------------------
+
+void RefreshCard() {
+    std::string json;
+    const RE::FormID ref = g_aimRef;
+    if (Prisma() && g_hudReady && g_set.showsNameCard() && WorldOnScreen() && ref && S().worldReady && S().sim) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+        if (a && !a->IsDead() && !a->IsPlayerRef())
+            if (auto card = S().sim->nameCard(ref)) json = gb::ui::cardJson(*card);
+    }
+    if (json == g_cardShown) return;
+    g_cardShown = json;
+    Call(g_hud, "gbNameCard", json);
+}
+
+class CrosshairSink final : public RE::BSTEventSink<SKSE::CrosshairRefEvent> {
+public:
+    RE::BSEventNotifyControl ProcessEvent(const SKSE::CrosshairRefEvent* e, RE::BSTEventSource<SKSE::CrosshairRefEvent>*) override {
+        RE::FormID id = 0;
+        if (e && e->crosshairRef && e->crosshairRef->Is(RE::FormType::ActorCharacter)) id = e->crosshairRef->GetFormID();
+        if (g_aimRef.exchange(id) != id)
+            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask(RefreshCard);
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+// ---- the title card --------------------------------------------------------------------------------------
+
+void ShowTitle(RE::FormID ref) {
+    if (!S().sim || !g_set.showsTitleCard()) return;
+    auto card = S().sim->titleCard(ref);
+    if (!card) return;
+    spdlog::info("ui: title card {} ({})", card->display, card->subtitle);
+    if (Prisma() && g_hudReady) {
+        Call(g_hud, "gbTitle", gb::ui::cardJson(*card));
+        return;
+    }
+    RE::SendHUDMessage::ShowHUDMessage(std::format("{} - {}", card->display, card->subtitle).c_str());
+    RE::SendHUDMessage::ShowHUDMessage(card->line.c_str());
+}
+
+void PumpTitles() {
+    if (g_watch.empty()) return;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    const auto now = Clock::now();
+    std::erase_if(g_watch, [&](const Watch& w) {
+        auto a = w.actor.get();
+        if (!a || a->IsDead() || now > w.until) return true;
+        if (!player || !WorldOnScreen() || !a->Is3DLoaded() || a->GetPosition().GetDistance(player->GetPosition()) > kTitleRange) return false;
+        bool unused = false;
+        if (!player->HasLineOfSight(a.get(), unused)) return false;
+        ShowTitle(a->GetFormID());
+        return true;  // once per encounter
+    });
+}
+
+// ---- the menu ---------------------------------------------------------------------------------------------
+
+void CloseMenu();
+
+void OpenMenu() {
+    auto& s = S();
+    if (!s.worldReady || !s.sim || g_menuOpen) return;
+    if (!Prisma() || !g_menu || !g_menuReady) {
+        news::OpenBook(gb::ui::menuBook(*s.sim).str(gb::BookText::Format::Skyrim));
+        return;
+    }
+    g_menuOpen = true;
+    SyncHudVisibility();
+    Call(g_menu, "gbOpen", gb::ui::menuJson(*s.sim, g_set));
+    g_prisma->Show(g_menu);
+    if (!g_prisma->Focus(g_menu, true)) spdlog::warn("ui: the menu didn't take focus");
+    spdlog::info("ui: menu opened");
+}
+
+void CloseMenu() {
+    if (!g_menuOpen) return;
+    g_menuOpen = false;
+    if (Prisma() && g_menu) {
+        g_prisma->Unfocus(g_menu);
+        g_prisma->Hide(g_menu);
+    }
+    SyncHudVisibility();
+}
+
+// The menu's calls back into the game. PrismaUI may call these off the main thread: everything runs as a task.
+void Task(std::function<void()> fn) {
+    if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask(std::move(fn));
+}
+
+void JsClose(const char*) { Task(CloseMenu); }
+
+void JsRefresh(const char*) {
+    Task([] {
+        if (g_menuOpen && S().sim) Call(g_menu, "gbOpen", gb::ui::menuJson(*S().sim, g_set));
+    });
+}
+
+void JsPage(const char* arg) {
+    const std::uint32_t id = arg ? static_cast<std::uint32_t>(std::strtoul(arg, nullptr, 10)) : 0;
+    Task([id] {
+        if (!S().sim) return;
+        auto page = S().sim->personPage(id);
+        Call(g_menu, "gbPage", page ? gb::ui::pageJson(*page) : std::string("{}"));
+    });
+}
+
+void JsSetting(const char* arg) {
+    std::string text = arg ? arg : "";
+    Task([text] {
+        try {
+            ApplySettingsJson(nlohmann::json::parse(text));
+            SaveOverrides();
+            RefreshCard();
+            Call(g_menu, "gbSettings", SettingsJson().dump());
+            spdlog::info("ui: settings {}", SettingsJson().dump());
+        } catch (const std::exception& e) {
+            spdlog::warn("ui: bad setting from the menu: {}", e.what());
+        }
+    });
+}
+
+void JsMarkRead(const char* arg) {
+    const std::uint32_t id = arg ? static_cast<std::uint32_t>(std::strtoul(arg, nullptr, 10)) : 0;
+    Task([id] {
+        if (S().sim && id) S().sim->markLetterRead(id);
+    });
+}
+
+void JsWrite(const char*) {
+    Task([] {
+        CloseMenu();
+        letters::Open();  // the courier's own menus decide where a letter can be sent from
+    });
+}
+
+void OnHudReady(PrismaView) {
+    g_hudReady = true;
+    spdlog::info("ui: HUD view ready");
+}
+void OnMenuReady(PrismaView) {
+    g_menuReady = true;
+    spdlog::info("ui: menu view ready");
+}
+
+class InputSink final : public RE::BSTEventSink<RE::InputEvent*> {
+public:
+    RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
+        for (auto* e = events ? *events : nullptr; e; e = e->next) {
+            if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
+            auto* b = static_cast<RE::ButtonEvent*>(e);
+            if (b->GetIDCode() != g_set.menuKey || !b->IsDown()) continue;
+            if (g_menuOpen) {
+                Task(CloseMenu);
+                continue;
+            }
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::Console::MENU_NAME) || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) continue;
+            Task(OpenMenu);
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+// A game menu opening or closing: hide the HUD view at once instead of at the next tick.
+class MenuSink final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
+public:
+    RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent*, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
+        Task([] {
+            SyncHudVisibility();
+            RefreshCard();
+        });
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+}  // namespace
+
+void LoadSettings() {
+    if (std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini"); in) {
+        std::string line, section;
+        while (std::getline(in, line)) {
+            line = Trim(line.substr(0, line.find_first_of(";#")));
+            if (line.empty()) continue;
+            if (line.front() == '[') {
+                section = Trim(line.substr(1, line.find(']') - 1));
+                continue;
+            }
+            const auto eq = line.find('=');
+            if (eq == std::string::npos || section != "UI") continue;
+            const std::string key = Trim(line.substr(0, eq)), value = Trim(line.substr(eq + 1));
+            try {
+                if (key == "bNameCard") g_set.nameCard = std::stoi(value) != 0;
+                else if (key == "bNotices") g_set.notices = std::stoi(value) != 0;
+                else if (key == "bTitleCard") g_set.titleCard = std::stoi(value) != 0;
+                else if (key == "bQuiet") g_set.quiet = std::stoi(value) != 0;
+                else if (key == "fNoticeGapSeconds") g_set.noticeGap = std::clamp(std::stof(value), 1.0f, 30.0f);
+                else if (key == "iMenuKey") g_set.menuKey = static_cast<std::uint32_t>(std::stoul(value, nullptr, 0));
+                else if (key == "bUsePrismaUI") g_usePrisma = std::stoi(value) != 0;
+            } catch (const std::exception&) {
+                spdlog::warn("ui: bad value for {}: {}", key, value);
+            }
+        }
+    }
+    try {  // what the player changed in the menu
+        if (std::ifstream f(kOverrides); f) ApplySettingsJson(nlohmann::json::parse(f, nullptr, true, true));
+    } catch (const std::exception& e) {
+        spdlog::warn("ui: {}: {}", kOverrides, e.what());
+    }
+    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}", g_set.nameCard, g_set.notices, g_set.titleCard, g_set.quiet,
+                 g_set.noticeGap, g_set.menuKey);
+}
+
+void Install() {
+    if (g_usePrisma) g_prisma = static_cast<PRISMA_UI_API::IVPrismaUI1*>(PRISMA_UI_API::RequestPluginAPI(PRISMA_UI_API::InterfaceVersion::V1));
+    if (g_prisma) {
+        g_hud = g_prisma->CreateView("Grudgeborn/hud.html", OnHudReady);
+        g_menu = g_prisma->CreateView("Grudgeborn/menu.html", OnMenuReady);
+        g_prisma->RegisterJSListener(g_menu, "gbClose", JsClose);
+        g_prisma->RegisterJSListener(g_menu, "gbRefresh", JsRefresh);
+        g_prisma->RegisterJSListener(g_menu, "gbPage", JsPage);
+        g_prisma->RegisterJSListener(g_menu, "gbSetting", JsSetting);
+        g_prisma->RegisterJSListener(g_menu, "gbMarkRead", JsMarkRead);
+        g_prisma->RegisterJSListener(g_menu, "gbWrite", JsWrite);
+        g_prisma->Hide(g_menu);
+        g_prisma->SetOrder(g_menu, g_prisma->GetOrder(g_hud) + 1);
+        spdlog::info("ui: PrismaUI views created (hud {}, menu {})", g_hud, g_menu);
+    } else {
+        spdlog::info("ui: {} - lines in the game's notifications, the menu in the Book Menu",
+                     g_usePrisma ? "PrismaUI not installed" : "PrismaUI switched off ([UI] bUsePrismaUI=0)");
+    }
+    static InputSink input;
+    static CrosshairSink crosshair;
+    static MenuSink menus;
+    if (auto* dev = RE::BSInputDeviceManager::GetSingleton()) dev->AddEventSink(&input);
+    if (auto* src = SKSE::GetCrosshairRefEventSource()) src->AddEventSink(&crosshair);
+    if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&menus);
+}
+
+void Reset() {
+    {
+        std::scoped_lock lock(g_lineLock);
+        g_lines.clear();
+    }
+    g_watch.clear();
+    g_aimRef = 0;
+    CloseMenu();
+    if (!g_cardShown.empty()) {
+        g_cardShown.clear();
+        Call(g_hud, "gbNameCard", "");
+    }
+}
+
+void Tick() {
+    SyncHudVisibility();
+    PumpLines();
+    PumpTitles();
+    RefreshCard();  // he died, the settings changed, the menu closed
+}
+
+void Notice(const std::string& text, gb::Notice level) {
+    if (text.empty()) return;
+    spdlog::info("notice ({}): {}", gb::toString(level), text);
+    if (!g_set.shows(level)) return;
+    if (level == gb::Notice::Prompt) {  // the player must act on it: at once, in the game's own notifications
+        RE::SendHUDMessage::ShowHUDMessage(text.c_str());
+        return;
+    }
+    std::scoped_lock lock(g_lineLock);
+    if (std::ranges::any_of(g_lines, [&](const Line& l) { return l.text == text; })) return;
+    Line line{ text, level, Clock::now() };
+    if (level == gb::Notice::Major) {
+        auto at = std::ranges::find_if(g_lines, [](const Line& l) { return l.level != gb::Notice::Major; });
+        g_lines.insert(at, std::move(line));
+    } else {
+        g_lines.push_back(std::move(line));
+    }
+    while (g_lines.size() > kMaxQueued) {
+        auto oldest = std::ranges::find_if(g_lines, [](const Line& l) { return l.level == gb::Notice::Normal; });
+        g_lines.erase(oldest != g_lines.end() ? oldest : g_lines.begin());
+    }
+}
+
+void WatchTitle(RE::Actor* nemesis) {
+    if (!nemesis) return;
+    g_watch.push_back({ nemesis->GetHandle(), Clock::now() + std::chrono::seconds(static_cast<int>(kTitleWatchSeconds)) });
+}
+
+bool MenuOpen() { return g_menuOpen; }
+
+}  // namespace grudge::ui

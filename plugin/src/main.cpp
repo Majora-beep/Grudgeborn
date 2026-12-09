@@ -112,6 +112,7 @@ void StartNewWorld(const char* why) {
     letters::Reset();
     news::ResetSession();
     xray::OnWorldReady();
+    ui::Reset();
     spdlog::info("world: new ({}) - {}", why, s.sim->summary());
 }
 
@@ -128,6 +129,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             news::Install();
             xray::Install();
             camps::Install();
+            ui::Install();
             ticker::Start();
         }
         break;
@@ -143,6 +145,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             letters::Reset();
             news::ResetSession();
             xray::OnWorldReady();
+            ui::Reset();
             spdlog::info("world: loaded - {}", s.sim->summary());
         }
         break;
@@ -169,6 +172,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     }
     grudge::LoadIni(s.settings);
     grudge::xray::LoadSettings();
+    grudge::ui::LoadSettings();
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

@@ -245,3 +245,7 @@ std::string HallOf(RE::TESObjectREFR* ref) {
 }
 
 }  // namespace grudge::news
+
+namespace grudge::news {
+void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the UI's menu without PrismaUI
+}  // namespace grudge::news

@@ -81,6 +81,7 @@ void Install();
 void Reset();
 void Tick();               // main thread, from the ticker (also while a dialogue is open)
 void GiveGold(int amount); // GameApi::courierGold
+void Open();               // the letters menu, as the L key opens it (the Grudgeborn menu's "Write a letter")
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
@@ -93,6 +94,7 @@ namespace news {
 void Install();
 void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
+void OpenBook(const std::string& bookText);   // the game's Book Menu with this text (the reader the broadsheet uses)
 }
 
 // xray.cpp: every hit by the player or a follower, measured and traced (gb/xray.h); vital arrows drop animals.
@@ -113,6 +115,18 @@ void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit facti
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
 void Revert();
+}
+
+// ui.cpp: Grudgeborn's own UI (docs/DESIGN.md "The UI"): notices, the name card, the nemesis title card, the menu.
+// PrismaUI views when PrismaUI is installed; the game's notifications and Book Menu otherwise.
+namespace ui {
+void LoadSettings();                              // Grudgeborn.ini [UI], then GrudgebornUI.json (what the player changed)
+void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks
+void Reset();                                     // new world / loaded save
+void Tick();                                      // main thread, from the ticker (also while paused)
+void Notice(const std::string& text, gb::Notice level);  // every line Grudgeborn shows goes through here
+void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
+bool MenuOpen();
 }
 
 // ticker.cpp: game time and the player, a few times a second on the main thread.

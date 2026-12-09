@@ -240,7 +240,7 @@ void StandingTick(Clock::time_point now) {
             const auto perks = s.sim->holdPerks(people::HoldOf(player));
             if (perks.guardsLookAway && gold - it->second <= perks.minorCrimeGold) {
                 crime->SetCrimeGold(it->second);
-                RE::SendHUDMessage::ShowHUDMessage("The guards look the other way.");
+                ui::Notice("The guards look the other way.", gb::Notice::Normal);
                 spdlog::info("favours: guards forgot {} gold of minor crime", gold - it->second);
                 return;
             }
@@ -342,7 +342,7 @@ void Fight(RE::Actor* a, RE::Actor* target, const gb::AidVerdict& v, bool sent) 
     if (!v.outfitName.empty() && g_announced.insert(v.outfitKey).second) {
         std::string who = v.outfitName;
         who[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(who[0])));
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{} join the fight on your side.", who).c_str());
+        ui::Notice(std::format("{} join the fight on your side.", who), gb::Notice::Normal);
     }
     spdlog::info("favours: {:08X} ({}) joins the fight against {:08X}", a->GetFormID(), v.outfitKey, target ? target->GetFormID() : 0);
 }
@@ -434,7 +434,7 @@ void AidTick(Clock::time_point now) {
         const bool subdued = s.sim->turncoat(id, hold);
         g_turncoats[id] = { rec.actor, rec.outfitKey, subdued };
         const auto name = s.sim->nameFor(id).value_or("One of them");
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{} turns on you!", name).c_str());
+        ui::Notice(std::format("{} turns on you!", name), gb::Notice::Major);
         if (subdued) {
             for (auto& [oid, other] : g_aid) {
                 auto op = other.actor.get();
@@ -443,7 +443,7 @@ void AidTick(Clock::time_point now) {
                     other.target = a->GetHandle();
                 }
             }
-            RE::SendHUDMessage::ShowHUDMessage("His comrades turn on him.");
+            ui::Notice("His comrades turn on him.", gb::Notice::Normal);
         }
         spdlog::info("favours: {:08X} ({}) turns on the player; comrades {}", id, rec.outfitKey, subdued ? "subdue him" : "look away");
     }

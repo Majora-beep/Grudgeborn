@@ -703,3 +703,46 @@ leveled spawns.
 - Story first: never touch quest NPCs (`ActorInfo::unique`), stay out of dialogue and scenes.
 - Everything that touches the sim runs on the main thread. Sinks only queue.
 - Tuning goes in `rules.h`. New systems get their own file and a `sim_test` check.
+
+## The UI
+
+The layout the user agreed to: nothing on the HUD that doesn't need to be there, and everything else in one menu.
+
+**In the world.** No permanent HUD element. When the crosshair rests on someone close who knows the player (SKSE's
+CrosshairRefEvent), a small card appears under it: name, outfit, one line ("remembers you robbed him", "owes you his
+life", "wants Lydia dead"). Strangers get nothing; the game's own prompt already shows the name Grudgeborn gave them.
+
+**When something happens.** One line top-left, at most one every `fNoticeGapSeconds` (4 s), a queue of five, stale
+lines (45 s) dropped. Every line has a loudness (`gb::Notice`): Minor goes only to the log, Normal queues, Major jumps
+the queue, Prompt (a beaten man at your feet, a letter just sent) is shown at once through the game's own
+notifications. Chronicle entries get theirs from `noticeLevel`: the player's grudges and deeds are heard, a new
+nemesis or a Power stirring is Major, the world's daily life (and the player's own kills) are Minor. Every
+`ShowHUDMessage` in the plugin and every `GameApi::notify` from the core now go through `ui::Notice`; only the
+innkeeper's rumour lines stay direct, since they are speech the player asked for.
+
+**When a nemesis turns up.** A title card like the location-discovered card: subtitle ("Nemesis - Captain of the
+Forsworn"), his name, one line of history ("You robbed him. Third meeting."). The core marks the encounter's lead
+(`SpawnRequest::titleCard`); the plugin shows the card once, when he is within ~60 m and in the player's line of sight.
+
+**The menu.** One page, the menu key (`iMenuKey`, default K). Tabs: Nemeses (who hates you, how much, why, last seen;
+select one for his life story; the companions' enemies below), Factions (outfits that know you: standing, leader,
+size, wars, camps, favour owed either way, perks; awake Powers last), Chronicle (newest first, from holds the player
+has been to, plus anything about him and wars declared), Letters (letters and correspondents; "Write a letter" opens
+the courier's menus), You (titles, main quest, standing per place, the debt ledger, companions and their titles and
+nemeses, the X-ray log), Settings. Jobs (faction-jobs) belong under Factions when that branch lands.
+
+**Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
+the nemesis title card (and prompts). The menu's Settings tab writes `GrudgebornUI.json` next to the data.
+
+**How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
+`core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
+`ledgerRows`, `followerRows`, `playerPage`, beside the existing `letters`, `correspondents`, `standings`, `camps` and
+`xrayText`. `ui::menuJson` and `ui::menuBook` build the menu from the seam alone, so another backend gets the same
+menu. The holds the player has visited are saved (`player.visited`). sim_test section 10 checks the views.
+
+The painter is **PrismaUI** (HTML/CSS views for SKSE, built on CommonLibSSE-NG, SE and AE; already in the LoreRim
+list). It was picked over a Scaleform SWF because the views are plain HTML (`ui/views/Grudgeborn/hud.html`,
+`menu.html`, deployed to `Data/PrismaUI/views/Grudgeborn/`) that can be written and diffed here, with no Flash tool
+chain. Its header is vendored as `plugin/src/PrismaUI_API.h`. It is a soft dependency: without it, lines and the title
+card use the game's notifications and the menu opens in the Book Menu (the broadsheet's reader). A tab in the vanilla
+Journal would need the Journal SWF edited; not done.

@@ -78,6 +78,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/news.cpp
             plugin/src/xray.cpp
             plugin/src/camps.cpp
+            plugin/src/ui.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

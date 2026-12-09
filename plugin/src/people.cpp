@@ -221,7 +221,8 @@ std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both 
 
 class SkyrimGame final : public gb::GameApi {
 public:
-    void notify(const std::string& text) override { RE::SendHUDMessage::ShowHUDMessage(text.c_str()); }
+    void notify(const std::string& text) override { ui::Notice(text, gb::Notice::Normal); }
+    void notice(const std::string& text, gb::Notice level) override { ui::Notice(text, level); }  // rate-limited, filtered (ui.cpp)
 
     // A witness reached the guards: add to that hold's bounty. The hold's crime faction comes from its outfit in
     // outfits.json (hold_* outfits list their crime faction first).
@@ -303,9 +304,10 @@ public:
         if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
         if (!req.blessing.empty()) {
             ActFor(actor, req.blessing);
-            if (!req.blessingText.empty()) RE::SendHUDMessage::ShowHUDMessage(req.blessingText.c_str());
+            if (!req.blessingText.empty()) ui::Notice(req.blessingText, gb::Notice::Major);
         }
         if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
+        if (req.titleCard) ui::WatchTitle(actor);  // his title card when he comes into view
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
@@ -386,7 +388,7 @@ public:
                 sk.xp = std::min(sk.xp + sk.levelThreshold * 0.5f, sk.levelThreshold * 0.99f);
                 learned += (k ? ", " : "") + std::string{ kNames[open[k]] };
             }
-            if (!learned.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Learned: {}", learned).c_str());
+            if (!learned.empty()) ui::Notice(std::format("Learned: {}", learned), gb::Notice::Normal);
         } else if (verb == "allies") {
             // "allies:<NPC>:<n>:<seconds>": creatures that fight beside the player for a while, then fade.
             const auto p = SplitArgs(arg);
@@ -497,7 +499,7 @@ public:
             auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
             const int n = arg.empty() ? 100 : std::max(1, std::atoi(arg.c_str()));
             if (gold) player->AddObjectToContainer(gold, nullptr, n, nullptr);
-            RE::SendHUDMessage::ShowHUDMessage(std::format("{} gold added", n).c_str());
+            ui::Notice(std::format("{} gold added", n), gb::Notice::Prompt);
         } else if (verb == "unloot") {
             // The most valuable thing he just took from that container, gone. Quest items are never touched.
             const auto loot = events::RecentLoot();
@@ -516,7 +518,7 @@ public:
             }
             if (!best) return;
             player->RemoveItem(best, count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-            RE::SendHUDMessage::ShowHUDMessage(std::format("{} removed", best->GetName()).c_str());
+            ui::Notice(std::format("{} removed", best->GetName()), gb::Notice::Prompt);
         } else if (verb == "forget") {
             // Progress toward the next level in N skills, gone (levels themselves stay).
             static constexpr const char* kSkillNames[] = { "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor",
@@ -534,7 +536,7 @@ public:
                 skills->data->skills[learning[k]].xp = 0;
                 lost += (k ? ", " : "") + std::string{ kSkillNames[learning[k]] };
             }
-            if (!lost.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Forgotten: {}", lost).c_str());
+            if (!lost.empty()) ui::Notice(std::format("Forgotten: {}", lost), gb::Notice::Normal);
         } else if (verb == "weather") {
             if (auto* w = RE::TESForm::LookupByEditorID<RE::TESWeather>(arg); w && RE::Sky::GetSingleton()) RE::Sky::GetSingleton()->SetWeather(w, false, true);
             else spdlog::warn("intervene: weather {} not found", arg);
@@ -596,7 +598,7 @@ void TickRescues() {
         const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
         if (maxHealth <= 0 || av->GetActorValue(RE::ActorValue::kHealth) / maxHealth >= 0.25f) return false;
         ActFor(a.get(), r.action);
-        if (!r.text.empty()) RE::SendHUDMessage::ShowHUDMessage(r.text.c_str());
+        if (!r.text.empty()) ui::Notice(r.text, gb::Notice::Major);
         return true;
     });
 }
