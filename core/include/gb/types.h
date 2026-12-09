@@ -342,6 +342,8 @@ struct Camp {
     std::string strongbox;   // the location's boss container ref, same notation ("" = the plugin looks for one)
     bool proposed = false;   // added by the resolver from the location's LocType keyword
     std::string dark;        // under the earth: "hive" (Falmer hive) or "ruin" (Dwemer ruin); "" = the surface
+    std::string gateQuest, gateForm;  // a questline seals the place: closed until that quest is done ("" = always open)
+    int gateStage = 0;                // the quest's "Complete Quest" stage (from the masters)
     // Saved (world_camps.cpp):
     OutfitId formerHolder = kNoOutfit;  // who held it before it was cleared or taken
     std::int64_t clearedAt = 0;         // when it was last emptied (0 = never)
@@ -376,7 +378,8 @@ enum class EventKind : std::uint8_t {
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     Rescue, Favour,
-    Omen  // a Power stirs
+    Omen,  // a Power stirs
+    LastStand, WipedOut  // world_wipeout.cpp (appended: saved as numbers)
 };
 
 struct ChronicleEntry {

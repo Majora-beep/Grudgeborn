@@ -166,6 +166,58 @@ void World::witnessDied(std::uint32_t gameRef) {
     if (!gameRef) return;
     for (auto& r : reports_)
         if (!r.silenced && r.witness.person == kNoPerson && r.witness.gameRef == gameRef) r.silenced = true;
+    for (auto& u : unnamed_) std::erase(u.witnessRefs, gameRef);
+}
+
+// ---- unnamed men ------------------------------------------------------------------------------------
+
+void World::recordUnnamedKill(OutfitId oid, const std::string& hold, const KillSight& sight) {
+    if (!sight.scanned) return recordUnnamedKill(oid, hold);  // no look at it: known at once, as before
+    const Outfit* o = outfit(oid);
+    if (!o || !o->alive || o->away()) return;
+    UnnamedLoss u;
+    u.outfit = oid;
+    u.hold = hold;
+    for (const auto& w : sight.witnesses) {
+        if (!w.sawKill || !w.sawFace || w.outfit != oid) continue;  // only his comrades count for a nameless man
+        if (w.person != kNoPerson) u.witnessPersons.push_back(w.person);
+        else if (w.gameRef) u.witnessRefs.push_back(w.gameRef);
+    }
+    u.seen = !u.witnessPersons.empty() || !u.witnessRefs.empty();
+    u.due = u.seen ? now_ + W::kComradeHours
+                   : now_ + rng_.range(W::kMissHours[3][0], W::kMissHours[3][1]) +
+                         static_cast<std::int64_t>(static_cast<float>(hoursToReach(oid, hold)) * W::kAwayShare);
+    unnamed_.push_back(std::move(u));
+}
+
+void World::unnamedHourly() {
+    if (unnamed_.empty()) return;
+    std::vector<UnnamedLoss> due;
+    std::erase_if(unnamed_, [&](UnnamedLoss& u) {
+        if (now_ < u.due) return false;
+        due.push_back(std::move(u));
+        return true;
+    });
+    for (const auto& u : due) {
+        Outfit* o = outfit(u.outfit);
+        if (!o) continue;
+        const bool told = u.seen && (!u.witnessRefs.empty() || std::ranges::any_of(u.witnessPersons, [&](PersonId id) {
+                                         const Person* q = person(id);
+                                         return q && q->active();
+                                     }));
+        if (told) {
+            recordUnnamedKill(u.outfit, u.hold);  // heat, a man fewer, the wipe-out count
+        } else {
+            const float keep = o->playerHeat;   // missed, not blamed: the loss counts, the heat doesn't
+            recordUnnamedKill(u.outfit, u.hold);
+            o->playerHeat = keep;
+        }
+    }
+}
+
+void World::countLoss(const KillCase& c) {
+    if (!c.truth.player) return;  // the wipe-out rules count the player's own kills
+    if (Outfit* o = outfit(c.outfit)) playerLoss(*o, 1);
 }
 
 // A witness reached the dead man's people (or, for outlaws, only the town: nobody walks into a bandit camp to tell).
@@ -221,6 +273,7 @@ void World::playerSeenIn(const std::string& hold) {
 // ---- hourly: reports that came to nothing, men missed, search parties --------------------------------
 
 void World::casesHourly() {
+    unnamedHourly();
     for (std::size_t i = 0; i < cases_.size(); ++i) {
         KillCase& c = cases_[i];
         switch (c.state) {
@@ -252,6 +305,7 @@ void World::sendSearch(KillCase& c) {
         c.state = KillState::Lost;
         c.resolved = now_;
         if (!quiet) kinHearOfDeath(*v, false);
+        countLoss(c);
         for (const auto& h : killHooks_) h(c);
     };
     std::int64_t travel = 0;
@@ -365,6 +419,7 @@ void World::searchStep(KillCase& c) {
         }
     }
     log(EventKind::History, text, { v->id }, c.outfit, c.blamedOutfit, c.hold, true);
+    countLoss(c);
     for (const auto& h : killHooks_) h(c);
 }
 
@@ -639,6 +694,7 @@ void World::settle(KillCase& c, bool player, OutfitId other, float confidence, s
                 kNoOutfit, c.hold, true);
         }
     }
+    countLoss(c);  // they know he is gone, whoever they blame
     for (const auto& h : killHooks_) h(c);
 }
 
@@ -666,7 +722,7 @@ void World::applyKnown(KillCase& c) {
 
 void World::witnessToJson(nlohmann::json& root) const {
     using nlohmann::json;
-    if (cases_.empty() && weaponFame_.empty() && playerSeen_.empty() && nextCase_ == 1) return;  // older saves have none
+    if (cases_.empty() && weaponFame_.empty() && playerSeen_.empty() && unnamed_.empty() && nextCase_ == 1) return;  // older saves have none
     json cs = json::array();
     for (const auto& c : cases_) {
         const auto& k = c.clues;
@@ -682,7 +738,9 @@ void World::witnessToJson(nlohmann::json& root) const {
                        { "bo", c.blamedOutfit }, { "c", c.confidence }, { "how", c.how }, { "fd", found }, { "ap", c.applied }, { "tk", c.townKnows },
                        { "nk", c.nemesisKill } });
     }
-    root["witness"] = { { "next", nextCase_ }, { "cases", cs }, { "fame", weaponFame_ }, { "seen", playerSeen_ } };
+    json un = json::array();
+    for (const auto& u : unnamed_) un.push_back({ u.outfit, u.hold, u.due, u.seen, u.witnessPersons, u.witnessRefs });
+    root["witness"] = { { "next", nextCase_ }, { "cases", cs }, { "fame", weaponFame_ }, { "seen", playerSeen_ }, { "unnamed", un } };
 }
 
 void World::witnessFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap) {
@@ -692,6 +750,16 @@ void World::witnessFromJson(const nlohmann::json& root, const std::vector<Outfit
     nextCase_ = wj->value("next", KillCaseId{ 1 });
     weaponFame_ = wj->value("fame", std::map<std::string, int>{});
     playerSeen_ = wj->value("seen", std::map<std::string, std::int64_t>{});
+    for (const auto& u : wj->value("unnamed", nlohmann::json::array())) {
+        UnnamedLoss l;
+        l.outfit = map(u[0].get<OutfitId>());
+        l.hold = u[1];
+        l.due = u[2];
+        l.seen = u[3];
+        l.witnessPersons = u[4].get<std::vector<PersonId>>();
+        l.witnessRefs = u[5].get<std::vector<std::uint32_t>>();
+        if (l.outfit != kNoOutfit) unnamed_.push_back(std::move(l));
+    }
     for (const auto& j : wj->value("cases", nlohmann::json::array())) {
         KillCase c;
         c.id = j.at("id");

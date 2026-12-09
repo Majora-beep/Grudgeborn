@@ -112,6 +112,17 @@ struct KillCase {
     bool nemesisKill = false;           // a follower killed his own nemesis (his fame, once known)
 };
 
+// One of an outfit's unnamed men killed by the player (World::recordUnnamedKill with sight). Counted toward its losses
+// (and a wipe-out) only when his comrades tell, or when they miss him.
+struct UnnamedLoss {
+    OutfitId outfit = kNoOutfit;
+    std::string hold;
+    std::int64_t due = 0;
+    bool seen = false;                       // a comrade saw the player do it (if one lives to tell: heat too)
+    std::vector<PersonId> witnessPersons;
+    std::vector<std::uint32_t> witnessRefs;  // dropped as they die (World::witnessDied)
+};
+
 // data/witness.json: clues that point at the player or at an outfit.
 struct Signature {
     std::vector<std::string> forms;
