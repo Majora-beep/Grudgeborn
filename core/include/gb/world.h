@@ -431,6 +431,8 @@ public:
     // The latest trail stop whose word has reached someone of `outfit` at listenerHold by now (0 = none).
     std::uint32_t wordOf(OutfitId outfit, const std::string& listenerHold) const;
     bool tracks(const Person& p) const;  // can read a trail (hunters by trade, the Forsworn, the Silver Hand...)
+    // Holds the player keeps coming back to (rules::travel::kHauntVisits in the last kHauntWindowDays), most visited first.
+    std::vector<std::pair<std::string, int>> haunts() const;
     float notoriety(const std::string& hold) const;  // renown + infamy + fear in a hold and its towns
     // Every poll: follow the player to a new hold, wait, give up, or arrive (at most one arrival per call).
     std::optional<Arrival> pollArrival(const PlayerContext& ctx);
@@ -535,6 +537,7 @@ private:
     void turnToward(Journey& j, const std::string& hold);
     std::string waylay(const std::string& fromHold, const std::string& bound, const std::string& hunterHold) const;
     void investigate(Journey& j, std::vector<std::string>& notes);
+    void lieInWait(Journey& j, const std::string& hold, float hours);
     const Journey* depart(const EncounterRequest& req, const PlayerContext& ctx, bool ally, const std::string& toward);
     void plotLeg(Journey& j, float fx, float fy, bool fromMapped, const std::string& fromHold, const std::string& toHold, std::int64_t start, bool limp) const;
     std::pair<float, float> whereNow(const Journey& j) const;

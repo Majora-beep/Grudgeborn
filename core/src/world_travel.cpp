@@ -396,6 +396,27 @@ bool World::tracks(const Person& p) const {
     return o && std::ranges::find(trackers, std::string_view(o->key)) != std::end(trackers);
 }
 
+std::vector<std::pair<std::string, int>> World::haunts() const {
+    std::map<std::string, int> visits;
+    const std::int64_t since = now_ - std::int64_t{ T::kHauntWindowDays } * 24;
+    for (const auto& s : trail_)
+        if (s.arrived >= since || s.left == 0 || s.left >= since) ++visits[s.hold];
+    std::vector<std::pair<std::string, int>> out;
+    for (const auto& [hold, n] : visits)
+        if (n >= T::kHauntVisits) out.emplace_back(hold, n);
+    std::ranges::stable_sort(out, [](const auto& a, const auto& b) { return a.second > b.second; });
+    return out;
+}
+
+// He goes to (or stays in) a hold and lies in wait there for so many hours after he gets there.
+void World::lieInWait(Journey& j, const std::string& hold, float hours) {
+    j.mode = JourneyMode::Ambush;
+    if (hold != j.toHold || now_ < j.arrives) turnToward(j, hold);
+    j.busyUntil = std::max(now_, j.arrives) + ceilHours(hours);
+    j.givesUp = std::max(j.givesUp, j.busyUntil + 1);
+    j.rounds = 0;
+}
+
 // A hold to lie in wait at: one on the way from where the player was to where he is bound (nearest the hunter), else
 // the destination itself.
 std::string World::waylay(const std::string& fromHold, const std::string& bound, const std::string& hunterHold) const {
@@ -483,6 +504,13 @@ void World::investigate(Journey& j, std::vector<std::string>& notes) {
             notes.push_back(std::format("nobody in {} would talk, so {} hired a tracker", j.toHold, who->displayName()));
             return;
         }
+        // Folk here say he is often about: he stays and waits for the player to come back.
+        const auto hs = haunts();
+        if (std::ranges::any_of(hs, [&](const auto& h) { return h.first == j.toHold; }) && rng_.chance(T::kStakeOutChance)) {
+            lieInWait(j, j.toHold, T::kHauntWaitHours);
+            notes.push_back(std::format("folk in {} told {} you come by often: {} stays and lies in wait", j.toHold, who->displayName(), who->female ? "she" : "he"));
+            return;
+        }
         if (++j.rounds >= T::kInvestigateRounds) {
             notes.push_back(std::format("{} found nothing in {} and went home", who->displayName(), j.toHold));
             j.givesUp = now_;
@@ -496,12 +524,17 @@ void World::investigate(Journey& j, std::vector<std::string>& notes) {
     const std::string asked = j.toHold;
     if (!last->bound.empty() && last->bound != asked && rng_.chance(T::kInformantChance + (covert ? T::kInformantCovert : 0.0f))) {
         const std::string at = waylay(next->hold, last->bound, asked);
-        j.mode = JourneyMode::Ambush;
-        turnToward(j, at);
-        j.busyUntil = j.arrives + ceilHours(T::kAmbushWaitHours);
-        j.givesUp = std::max(j.givesUp, j.busyUntil + 1);
+        lieInWait(j, at, T::kAmbushWaitHours);
         notes.push_back(std::format("someone in {} told {} you were bound for {}: {} lies in wait in {}", asked, who->displayName(), last->bound,
                                     who->female ? "she" : "he", at));
+        return;
+    }
+    // Or they tell him where else the player is often seen: rather than chase him, he waits for him there.
+    for (const auto& [haunt, visits] : haunts()) {
+        if (haunt == asked || haunt == next->hold) continue;
+        if (!rng_.chance(T::kHauntTell + (covert ? T::kHauntTellCovert : 0.0f))) break;
+        lieInWait(j, haunt, T::kHauntWaitHours);
+        notes.push_back(std::format("someone in {} told {} you are often in {}: {} lies in wait there", asked, who->displayName(), haunt, who->female ? "she" : "he"));
         return;
     }
     j.mode = j.tracker ? JourneyMode::Track : JourneyMode::Chase;

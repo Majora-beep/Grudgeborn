@@ -895,13 +895,19 @@ Now he sets out from where he is and has to get there.
   - Three failed rounds: he falls back on any newer word, else he goes home and stays away for a day.
   - While he investigates, his `lastSeenHold` is that hold, so the innkeepers there tell the player that a
     hard-faced man has been asking questions about him.
+- **Haunts.** A hold the player has entered three or more times in the last 30 days is one of his haunts
+  (`World::haunts()`, most visited first). Folk there know he keeps coming back:
+  - A failed round in one of his haunts: half the time the hunter stays and lies in wait there for him to come back.
+  - A successful round may also tell him of a haunt elsewhere (chance 0.35, 0.5 for a covert outfit). Instead of
+    chasing the player, he goes there and waits.
+  - He waits 5 days for a man who keeps coming back (3 for an informant's tip).
 - **Tracking.** Some men can read a trail: anyone whose trade is hunter, men of the Forsworn, the Silver Hand, the
   Companions, the Skaal, the Dawnguard, the Alik'r and Hircine's cult, and every bounty hunter, collector and hit
   squad.
   - A tracker still starts from the latest word he has. From there he follows the trail stop by stop, at his travel
     speed, without asking anyone. He catches up when the player lingers.
   - The sea breaks a trail (Solstheim): there he investigates like anyone else.
-- **Lying in wait.** An ambusher waits in the hold he picked for up to 3 days. If the player comes there (outdoors),
+- **Lying in wait.** An ambusher waits in the hold he picked, 3 days on an informant's tip and 5 at a haunt. If the player comes there (outdoors),
   the ambush springs (`Arrival::ambush`): the game puts him ahead of the player on his road, not behind. If the player
   doesn't come, he starts asking around there.
 - **Patience.** He gives up when his patience runs out. Patience is 3 days, plus 2 days per step of hate, scaled by

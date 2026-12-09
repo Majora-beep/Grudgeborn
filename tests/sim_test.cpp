@@ -1488,6 +1488,76 @@ int main(int argc, char** argv) {
         std::cout << std::format("know: where he is liked {} of 24 learned anything; where he is feared, {}\n", likedLearned, fearedLearned);
         check(fearedLearned > likedLearned, "know: folk who fear the player give him up; folk who like him cover for him");
 
+        // Haunts: the player keeps going back and forth between Whiterun and Falkreath. Folk there know it, and a hunter
+        // who asks may stake one out and wait for him to come back.
+        int hauntRuns = 0, stakeOuts = 0, hauntSprang = 0;
+        bool hauntsSeen = false;
+        for (std::uint64_t seed = 301; seed < 325; ++seed) {
+            World w(seed, data);
+            w.genesis(start);
+            const PersonId a = pick(w, [&](const Outfit& o) {
+                return (o.kind == OutfitKind::Gang || o.kind == OutfitKind::Clan || o.kind == OutfitKind::Army || o.kind == OutfitKind::Cult) &&
+                       std::ranges::find(o.holds, std::string("Solstheim")) == o.holds.end();
+            });
+            if (a == kNoPerson) continue;
+            setUp(w, a);
+            PlayerContext pc;
+            pc.outdoors = false;
+            for (int v = 0; v < 8; ++v) {
+                pc.hold = v % 2 ? "Falkreath" : "Whiterun";
+                w.notePlayer(pc);
+                w.advanceTo(w.now() + 10);
+            }
+            pc.hold = "Whiterun";
+            w.notePlayer(pc);
+            const auto hs = w.haunts();
+            hauntsSeen |= hs.size() == 2 && hs[0].second >= 4 && hs[1].second >= 4;
+            w.advanceTo(w.now() + 3);
+            EncounterRequest r{};
+            r.lead = a;
+            r.outfit = w.person(a)->outfit;
+            r.reason = "test haunt";
+            const Journey* j = w.setOut(r, pc);
+            if (!j) continue;
+            const std::uint32_t id = j->id;
+            for (int h = 0; h < 12; ++h) {
+                w.advanceTo(w.now() + 1);
+                w.notePlayer(pc);
+                w.pollArrival(pc);
+            }
+            ++hauntRuns;
+            PlayerContext sol;
+            sol.hold = "Solstheim";
+            sol.outdoors = false;
+            std::string lair;
+            for (int h = 0; h < 30 && lair.empty(); ++h) {
+                w.advanceTo(w.now() + 1);
+                w.notePlayer(sol);
+                w.pollArrival(sol);
+                for (const auto& jj : w.journeys())
+                    if (jj.id == id && jj.mode == JourneyMode::Ambush) lair = jj.toHold;
+            }
+            if (lair.empty()) continue;
+            ++stakeOuts;
+            check(lair == "Whiterun" || lair == "Falkreath", std::format("know: he lies in wait in one of the player's haunts ({})", lair));
+            PlayerContext back;  // a few days later the player comes back, as he always does
+            back.hold = lair;
+            back.outdoors = true;
+            w.advanceTo(w.now() + 48);
+            for (int h = 0; h < 80; ++h) {
+                w.advanceTo(w.now() + 1);
+                w.notePlayer(back);
+                if (auto arr = w.pollArrival(back); arr && arr->journey == id) {
+                    hauntSprang += arr->ambush;
+                    break;
+                }
+            }
+        }
+        std::cout << std::format("know: haunts: {} hunters asked where the player keeps coming back; {} staked a haunt out, {} sprang it when he came back\n",
+                                 hauntRuns, stakeOuts, hauntSprang);
+        check(hauntsSeen, "know: Whiterun and Falkreath are the player's haunts");
+        check(stakeOuts > 0 && hauntSprang == stakeOuts, "know: hunters stake out the player's haunts, and spring the ambush when he comes back");
+
         // A tracker never asks: he follows the trail stop by stop.
         {
             World w(47, data);

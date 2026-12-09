@@ -54,6 +54,14 @@ constexpr int kTrackerFee = 150;
 constexpr int kTrackerMinPurse = 400;      // the outfit must have this much
 constexpr float kHireTrackerChance = 0.5f;
 
+// Haunts: holds the player keeps coming back to. Folk there know it; a hunter who asks may stake one out.
+constexpr int kHauntVisits = 3;            // visits within the window to count as a haunt
+constexpr int kHauntWindowDays = 30;
+constexpr float kHauntTell = 0.35f;        // a successful round also tells him of a haunt elsewhere
+constexpr float kHauntTellCovert = 0.15f;
+constexpr float kStakeOutChance = 0.5f;    // a failed round in a haunt: he stays and lies in wait for the player to come back
+constexpr float kHauntWaitHours = 120;     // he waits longer for a man who keeps coming back
+
 // Lying in wait.
 constexpr float kAmbushWaitHours = 72;
 constexpr float kWaylayNear = 12;          // map units off the line from the player to his destination            // on the road at once; the tension waits while full
