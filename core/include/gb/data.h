@@ -1,6 +1,8 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/defeat.h"
 #include "gb/outfit.h"
+#include "gb/renown.h"
 
 #include <filesystem>
 #include <map>
@@ -47,10 +49,16 @@ struct WorldData {
     std::map<std::string, std::pair<float, float>> holdMap;
     std::vector<std::string> islandHolds;
     std::vector<WipeTitleRule> wipeTitles;
+    DefeatData defeat;                  // data/defeat.json (optional)
+    RenownData renown;                  // data/renown.json (optional)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.
 WorldData loadWorldData(const std::filesystem::path& folder);
+// defeat.json alone; missing file or fields keep the defaults (core/src/rules_defeat.h).
+DefeatData loadDefeatData(const std::filesystem::path& file);
+// renown.json alone; missing file or fields keep the defaults (gb/renown.h).
+RenownData loadRenownData(const std::filesystem::path& file);
 
 std::optional<Race> raceFromString(std::string_view);
 

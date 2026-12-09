@@ -54,7 +54,8 @@ std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
-                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut" };
+                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
+                                           "PlayerDefeated", "Title", "Alliance" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -464,6 +465,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (byPlayer) powersNoteKill(p->outfit);
     if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
     if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
+    titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
 }
 
 // ---- encounters ----------------------------------------------------------------------------

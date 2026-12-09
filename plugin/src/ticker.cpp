@@ -115,6 +115,7 @@ void PollQuests() {
 
 void Tick() {
     g_queued = false;
+    defeat::Tick();
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* cal = RE::Calendar::GetSingleton();

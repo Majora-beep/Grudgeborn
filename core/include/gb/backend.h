@@ -12,6 +12,8 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/reputation.h"
+#include "gb/defeat.h"
+#include "gb/renown.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -250,6 +252,8 @@ public:
     virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
     // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
     virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
+    // Put things the player lost into this reference's inventory (a robber who was spawned again, a robber's corpse).
+    virtual void giveItems(std::uint32_t gameRef, const std::vector<HeldItem>& items) { (void)gameRef, (void)items; }
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -332,6 +336,18 @@ public:
     virtual void campEvent(const CampEvent& ev) { (void)ev; }
     virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
+
+    // the player's defeat (gb/defeat.h). The default backend answers with the real death.
+    virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
+    virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress
+    virtual void endCaptivity(CaptivityEnd how) { (void)how; }
+
+    // the player's renown (gb/renown.h): the plugin's quest poll and Game.QueryStat, whenever it changes and after a load
+    virtual void playerRenown(const PlayerRenown& r) { (void)r; }
+    // people dragged below to this Location (a Falmer hive) and still alive there
+    virtual std::vector<FellowCaptive> captivesAt(const std::string& location) const { (void)location; return {}; }
+    // the player cleared that place: they go free
+    virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 };
 
 struct WorldData;

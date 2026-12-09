@@ -379,7 +379,10 @@ enum class EventKind : std::uint8_t {
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     Rescue, Favour,
     Omen,  // a Power stirs
-    LastStand, WipedOut  // world_wipeout.cpp (appended: saved as numbers)
+    LastStand, WipedOut,  // world_wipeout.cpp (appended: saved as numbers)
+    PlayerDefeated,  // the player was beaten and lived (gb/defeat.h)
+    Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
+    Alliance,        // a titled victor won his outfit a friend
 };
 
 struct ChronicleEntry {

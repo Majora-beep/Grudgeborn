@@ -119,6 +119,15 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
 void Revert();
 }
 
+// defeat.cpp: the player's defeat (gb/defeat.h): catching the death, staging the outcome, a captive in progress.
+namespace defeat {
+void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the simulation is made
+void Install();                         // kDataLoaded: other death mods, sinks
+void OnGameLoaded();                    // new game / save loaded
+void Tick();                            // every ticker pass
+void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

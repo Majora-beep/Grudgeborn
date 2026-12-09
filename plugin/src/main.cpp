@@ -128,11 +128,13 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             news::Install();
             xray::Install();
             camps::Install();
+            defeat::Install();
             ticker::Start();
         }
         break;
     case SKSE::MessagingInterface::kNewGame:
         StartNewWorld("new game");
+        defeat::OnGameLoaded();
         break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // The co-save's load callback has run by now.
@@ -145,6 +147,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             xray::OnWorldReady();
             spdlog::info("world: loaded - {}", s.sim->summary());
         }
+        defeat::OnGameLoaded();
         break;
     default: break;
     }
@@ -163,6 +166,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     try {
         s.data = gb::loadWorldData("Data/SKSE/Plugins/Grudgeborn");
         s.dataOk = true;
+        grudge::defeat::LoadConfig(s.data.defeat);
         spdlog::info("data: {} outfits, {} camps", s.data.outfits.size(), s.data.camps.size());
     } catch (const std::exception& e) {
         spdlog::error("data: {} - Grudgeborn stays off", e.what());

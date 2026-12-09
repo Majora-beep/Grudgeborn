@@ -583,6 +583,7 @@ public:
         spdlog::info("global: {} {} -> {}", editorId, g->value, value);
         g->value = value;
     }
+    void giveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) override { defeat::GiveItems(gameRef, items); }
 };
 
 }  // namespace

@@ -133,6 +133,8 @@ public:
         case GameEvent::Kind::Met: break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
         case GameEvent::Kind::Killed:
+            if (ev.byPlayer)  // a robber's loot is on his corpse again
+                if (auto back = world_->reclaimHeld(p->id, ev.actor.gameRef); !back.empty()) api_.giveItems(ev.actor.gameRef, back);
             if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
             else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
             break;
@@ -379,8 +381,65 @@ public:
         if (Person* p = world_->person(it->second)) {
             p->gameRef = gameRef;
             api_.setDisplayName(gameRef, p->displayName());
+            if (auto held = world_->heldToPlace(p->id, gameRef); !held.empty()) api_.giveItems(gameRef, held);  // he still has the player's things
         }
         pending_.erase(it);
+    }
+
+    DefeatPlan playerDefeated(const DefeatContext& ctx) override {
+        if (!world_) return {};
+        // A stranger who beat the player is someone now: a name, a life, and the fame of it.
+        OutfitId killerOutfit = kNoOutfit;
+        if (ctx.hasKiller && ctx.killerRef) {
+            ActorInfo ai;
+            ai.gameRef = ctx.killerRef;
+            ai.gameBase = ctx.killerBase;
+            ai.gameName = ctx.killerName;
+            ai.factions = ctx.killerFactions;
+            ai.race = ctx.killerRace;
+            ai.female = ctx.killerFemale;
+            ai.unique = ctx.killerUnique;
+            ai.hold = ctx.hold;
+            Person* p = world_->personByGameRef(ctx.killerRef);
+            killerOutfit = p ? p->outfit : outfitFor(ai);
+            if (!p && !ai.unique && ctx.kind == KillerKind::Person) {
+                p = &world_->meetStranger(ai.race, ai.female, killerOutfit, ai.hold, ai.gameRef, ai.gameBase);
+                api_.setDisplayName(p->gameRef, p->displayName());
+            }
+        }
+        DefeatPlan plan = world_->playerDefeated(ctx, killerOutfit);
+        api_.log(std::format("defeat: {} by {} ({}) - {}", toString(plan.outcome), plan.victorName.empty() ? std::string(toString(ctx.kind)) : plan.victorName,
+                             plan.why, plan.text));
+        return plan;
+    }
+
+    std::optional<Captivity> captivity() const override {
+        if (!world_ || !world_->captivity().active) return std::nullopt;
+        return world_->captivity();
+    }
+
+    void endCaptivity(CaptivityEnd how) override {
+        if (world_) world_->endCaptivity(how);
+    }
+
+    void playerRenown(const PlayerRenown& r) override {
+        if (!world_) return;
+        const bool gate = world_->titleGate();
+        world_->playerRenown(r);
+        if (gate != world_->titleGate()) api_.log(std::format("renown: the title's gate is {} (renown x{:.2f})", world_->titleGate() ? "open" : "closed", world_->renownFactor()));
+    }
+
+    std::vector<FellowCaptive> captivesAt(const std::string& location) const override {
+        std::vector<FellowCaptive> out;
+        if (!world_) return out;
+        for (const auto& h : world_->hiveCaptives())
+            if (h.location == location)
+                if (const Person* p = world_->person(h.who)) out.push_back({ p->id, p->displayName(), p->gameBase, p->female });
+        return out;
+    }
+
+    void freeCaptivesAt(const std::string& location) override {
+        if (world_) world_->freeCaptivesAt(location, false);
     }
 
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {

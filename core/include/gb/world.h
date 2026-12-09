@@ -287,6 +287,33 @@ public:
     std::function<void(const Wipeout&)> onWipeout;                        // after the world has responded
     std::function<void(const std::string& global, float value)> onGameGlobal;  // aftermath SetGlobal (the plugin sets it)
 
+    // ---- the player's defeat (world_defeat.cpp) ----
+    // The player went down. killerOutfit: the killer's outfit if he isn't a person the world knows yet.
+    DefeatPlan playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit = kNoOutfit);
+    const Captivity& captivity() const { return captivity_; }
+    void endCaptivity(CaptivityEnd how);
+    // The robber died at the player's hand: what he held comes back. Returns the items not already on corpseRef.
+    std::vector<HeldItem> reclaimHeld(PersonId robber, std::uint32_t corpseRef);
+    // He was placed in the game again as ref: what he holds that isn't on that reference yet (now marked as on it).
+    std::vector<HeldItem> heldToPlace(PersonId who, std::uint32_t ref);
+    const std::vector<DefeatRecord>& defeats() const { return defeats_; }
+    DefeatHooks& defeatHooks() { return defeatHooks_; }
+
+    // ---- the player's renown and the title of the one who beat him (world_title.cpp) ----
+    // What the game reports of the player: the gate (MQ104, MQ105), quest counters, specific quests done.
+    void playerRenown(const PlayerRenown& r);
+    const PlayerRenown& renown() const { return playerRenown_; }
+    bool titleGate() const { return playerRenown_.dragonborn && playerRenown_.greybeards; }
+    float renownFactor() const;         // 1 + weighted counters (capped) + specific quests, capped
+    float winWorth() const;             // fame for beating the player now: base x renownFactor, capped
+    const TitleState& title() const { return title_; }
+    float fameOf(PersonId p) const;
+    const std::vector<Alliance>& alliances() const { return alliances_; }
+    RenownHooks& renownHooks() { return renownHooks_; }
+    // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
+    const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
+    std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -479,6 +506,28 @@ private:
     int lastStandAt(const Outfit& o) const;
     PersonId pickAvenger(std::vector<PersonId>& survivors);
     void swearVengeance(Person& p, const Outfit& o);
+    // world_defeat.cpp
+    void captivityHourly();
+    void victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx);
+    bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
+    void defeatToJson(nlohmann::json& root) const;
+    void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_title.cpp
+    void titleWon(Person& v, float gained, const Person* from);  // from: the holder he beat for it
+    void endTitle(const std::string& why);
+    void titleDaily();
+    void titleHolderDied(const Person& p, bool byPlayer);
+    void updateEpithet();
+    bool duel(Person& hunter, Person& holder, const std::string& why);
+    void reactions(Person& holder);
+    void leaderSeesRival(Person& holder, Outfit& o, const std::string& why);
+    void courtAlliance(Person& holder);
+    bool mayCourt(const Person& holder, const Outfit& his, const Outfit& other) const;
+    void fadeAlliances(PersonId by);
+    void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
+    void hiveDaily();
+    void titleToJson(nlohmann::json& block) const;
+    void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -533,6 +582,15 @@ private:
     std::vector<Wipeout> wipeouts_;
     std::vector<Vacancy> vacancies_;
     std::vector<EarnedTitle> earnedTitles_;
+    std::vector<DefeatRecord> defeats_;
+    Captivity captivity_;
+    DefeatHooks defeatHooks_;
+    PlayerRenown playerRenown_;
+    TitleState title_;
+    std::map<PersonId, float> fame_;
+    std::vector<Alliance> alliances_;
+    std::vector<HiveCaptive> hiveCaptives_;
+    RenownHooks renownHooks_;
 };
 
 }  // namespace gb

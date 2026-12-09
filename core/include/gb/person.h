@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/defeat.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -39,6 +40,7 @@ struct Person {
     bool crippled = false;
     bool jailed = false;
     bool quit = false;                  // left the life
+    bool captive = false;               // dragged below by the Falmer (World::hiveCaptives)
     std::int64_t deathHour = -1;
     std::uint32_t scars = 0;            // times he survived being shot down by the player
     std::vector<xray::Wound> wounds;    // what the X-ray saw land on him; scarred once he lived through it
@@ -70,10 +72,14 @@ struct Person {
     std::uint32_t gameBase = 0;         // actor base FormID used to spawn him again
     std::string lastSeenHold;
 
+    // the player's defeats (world_defeat.cpp)
+    int beatPlayer = 0;                 // times he left the player beaten
+    std::vector<HeldItem> held;         // what he took from the player; the player can take it back
+
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any
     int age(int year) const { return year - birthYear; }
-    bool active() const { return alive && !jailed && !quit; }
+    bool active() const { return alive && !jailed && !quit && !captive; }
     bool civilized() const { return race != Race::Dragon && race != Race::Falmer && race != Race::Riekling; }  // taverns, temples, card games, marriage
     bool hasQuirk(Quirk q) const { return (quirks & q) != 0; }
     bool kinOf(PersonId other) const;
