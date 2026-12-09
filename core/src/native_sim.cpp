@@ -563,6 +563,9 @@ public:
             v.outlaw = o && world_->outlaw(o->id);
             v.dweller = o && world_->dweller(o->id);
             v.dark = c.dark;
+            v.gateQuest = c.gateQuest;
+            v.gateForm = c.gateForm;
+            v.gateStage = c.gateStage;
             v.hostile = o && (o->playerHeat >= 30 || nemesisGround.contains({ o->id, c.hold }));  // same rule as World::campHostile
             v.treasury = c.treasury;
             v.supplies = c.supplies;

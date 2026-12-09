@@ -195,6 +195,8 @@ struct CampView {
     bool outlaw = false;              // held by an outlaw outfit
     bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
     std::string dark;                 // "hive", "ruin" or "" (the surface)
+    std::string gateQuest, gateForm;  // closed until this quest is done ("" = open): no one is taken there, nothing placed
+    int gateStage = 0;
     bool hostile = false;             // the holder hates the player (Wanted+) or a nemesis of theirs is on that ground
     bool treasury = false, supplies = false, suppliesBurned = false;
     int treasuryCoin = 0;             // septims its strongbox should hold
