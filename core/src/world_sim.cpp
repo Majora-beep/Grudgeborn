@@ -18,6 +18,7 @@ void World::hourly() {
     caravansHourly();
     captivityHourly();
     checkpointsHourly();  // caravans and travellers at the roadblocks, raids on them (world_checkpoints.cpp)
+    plannedHourly();  // world_planned.cpp: events whose window passed are settled
 }
 
 void World::daily() {

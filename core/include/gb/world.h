@@ -7,6 +7,7 @@
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
+#include "gb/planned.h"
 #include "gb/rng.h"
 
 #include <functional>
@@ -129,6 +130,9 @@ struct WorldSettings {
 class World {
 public:
     World(std::uint64_t seed, WorldData data, WorldSettings settings = {});
+    // Planned-event handlers hold this world's address: a World is never copied or moved.
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
 
     // ---- setup ----
     // Builds outfits, leaders, rosters, camps and years of past events. Call once per new world.
@@ -441,6 +445,30 @@ public:
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
 
+    // ---- planned events (world_planned.cpp): the shared model of gb/planned.h ----
+    // A behaviour registers a handler for its kind, then plans events: a place, a window, the people taking part. Each
+    // hour, events whose window passed are resolved by their handler (evidence left behind); the game plays one live
+    // when the player is there (plannedScene / plannedEnded).
+    void addPlannedHandler(const std::string& kind, PlannedHandler h);
+    // Adds an event (id and planned hour set here). The reference is good until the next event is planned.
+    const PlannedEvent& planEvent(PlannedEvent e);
+    PlannedEvent* plannedEvent(PlannedId id);
+    const PlannedEvent* plannedEvent(PlannedId id) const;
+    const std::vector<PlannedEvent>& plannedEvents() const { return planned_; }
+    // Still to come (Planned), soonest first; kNoOutfit = every outfit's. For leads, rumours and the menu.
+    std::vector<const PlannedEvent*> upcomingPlanned(OutfitId outfit = kNoOutfit) const;
+    bool foilPlanned(PlannedId id, const std::string& how);      // stopped in time (a lead, the player): Foiled
+    bool callOffPlanned(PlannedId id, const std::string& why);   // its outfit learned it was given away: Void
+    // The player is at ctx: an event whose window is open and whose place this is goes Live and is returned for the game
+    // to play (actors: the named men to place). Or, when one is under way in his town, a hint.
+    std::optional<PlannedScene> plannedScene(const PlanContext& ctx, std::vector<PersonId>* actors);
+    void plannedEnded(PlannedId id, const PlannedReport& r);
+    const Evidence& leaveEvidence(Evidence ev);
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx);    // not yet seen and here now; marked found
+    const std::vector<Evidence>& evidence() const { return evidence_; }
+    bool atSpot(const Spot& s, const PlanContext& ctx) const;
+    bool skipping() const { return skipping_; }                  // the hour being simulated is part of a wait, sleep or journey
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -600,6 +628,12 @@ private:
     void caravansDaily();
     void caravansHourly();
     void suspectsDaily();
+    // world_planned.cpp
+    void plannedHourly();
+    void settlePlanned(PlannedEvent& e, const PlannedReport* report);
+    void prunePlanned();
+    void plannedToJson(nlohmann::json& root) const;
+    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -741,6 +775,14 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // planned events (world_planned.cpp)
+    std::vector<PlannedEvent> planned_;
+    PlannedId nextPlanned_ = 1;
+    std::vector<Evidence> evidence_;
+    std::uint32_t nextEvidence_ = 1;
+    std::map<std::string, PlannedHandler> plannedHandlers_;  // not saved: registered when the world is made
+    std::int64_t lastHint_ = -1000;                          // not saved: a cooldown only
+    bool skipping_ = false;                                  // advanceTo is covering a wait, sleep or journey
 };
 
 }  // namespace gb

@@ -44,6 +44,7 @@ add_library(gb_core STATIC
     core/src/checkpoint_load.cpp
     core/src/world_checkpoints.cpp
     core/src/world_jobs.cpp
+    core/src/world_planned.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
