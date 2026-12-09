@@ -30,6 +30,7 @@ gb::ActorInfo Describe(RE::Actor* a);
 bool IsFollower(RE::Actor* a);
 gb::FollowerInfo DescribeFollower(RE::Actor* a);
 float HealthFraction(RE::Actor* a);
+std::string PlaceOf(RE::TESObjectREFR* ref);  // the town he is in, or the hold outside towns
 std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();
@@ -40,6 +41,12 @@ namespace events {
 void Install();
 void Push(gb::GameEvent ev);
 std::vector<gb::GameEvent> Drain();
+}
+
+// reputation_events.cpp: crimes and witnesses, intimidation, kindness, healing, rescues, cleared camps.
+namespace reputation {
+void Install();
+void CheckRescue(RE::Actor* dying, RE::Actor* killer);
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.

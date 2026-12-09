@@ -5,6 +5,7 @@
 #include "gb/world.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <unordered_map>
 
@@ -49,6 +50,11 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        if (ev.kind == GameEvent::Kind::MainQuest) {
+            world_->mainQuestProgress(ev.quest, ev.stage, ev.with);
+            return;
+        }
+        if (handleReputation(ev)) return;
         // A follower concerned: register him (or refresh), and know who is to blame.
         Follower* fol = nullptr;
         if (ev.follower.gameRef) fol = &world_->follower(ev.follower.gameRef, ev.follower.gameBase, ev.follower.name, ev.follower.female);
@@ -89,7 +95,44 @@ public:
         case GameEvent::Kind::FollowerHurt:
             if (fol) world_->recordFollowerHurt(fol->id, p->id, ev.downed, ev.actor.hold);
             break;
+        default: break;
         }
+    }
+
+    // Witnesses, intimidation, bribes, good deeds and kindness (world_reputation.cpp). True if handled.
+    bool handleReputation(const GameEvent& ev) {
+        using K = GameEvent::Kind;
+        if (ev.kind != K::Witnessed && ev.kind != K::Intimidated && ev.kind != K::Bribed && ev.kind != K::GoodDeed && ev.kind != K::Kindness) return false;
+        const std::string place = !ev.place.empty() ? ev.place : !ev.ctx.hold.empty() ? ev.ctx.hold : ev.actor.hold;
+        // The person concerned: a Grudgeborn person (made on first meeting), or a named game NPC who stays the game's.
+        Person* p = ev.actor.gameRef ? world_->personByGameRef(ev.actor.gameRef) : nullptr;
+        if (!p && ev.actor.gameRef && !ev.actor.unique) {
+            p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
+            api_.setDisplayName(p->gameRef, p->displayName());
+        }
+        Witness w;
+        w.gameRef = ev.actor.gameRef;
+        w.name = ev.actor.gameName;
+        w.temper = static_cast<Temper>((ev.actor.gameRef * 2654435761u >> 16) % static_cast<std::uint32_t>(Temper::Count));  // stable per NPC
+        if (p) {
+            w.person = p->id;
+            w.temper = p->temper;
+            w.name = p->displayName();
+        }
+        switch (ev.kind) {
+        case K::Witnessed: {
+            const WitnessReaction r = world_->rollWitness(w, ev.crime);
+            world_->witnessed(w, ev.crime, r, place, ev.ctx.hold.empty() ? ev.actor.hold : ev.ctx.hold);
+            api_.log(std::format("witness: {} saw your {} at {}: {}", w.name, toString(ev.crime), place, toString(r)));
+            break;
+        }
+        case K::Intimidated: world_->intimidated(w, place); break;
+        case K::Bribed: world_->bribed(w); break;
+        case K::GoodDeed: world_->deed(ev.deed, place, p ? p->id : kNoPerson, ev.campName); break;
+        case K::Kindness: world_->kindness(p ? p->id : kNoPerson, ev.offense, place); break;
+        default: break;
+        }
+        return true;
     }
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
@@ -152,12 +195,32 @@ public:
             nemeses += p.nemesis && p.alive ? 1 : 0;
         }
         for (const auto& w : world_->wars()) wars += w.running() ? 1 : 0;
-        return std::format("{} | {} people alive, {} nemeses, {} wars running, {} chronicle entries", formatDate(world_->now()), alive, nemeses, wars,
-                           world_->chronicle().size());
+        std::string out = std::format("{} | {} people alive, {} nemeses, {} wars running, {} chronicle entries", formatDate(world_->now()), alive, nemeses, wars,
+                                      world_->chronicle().size());
+        const auto st = standings();
+        for (std::size_t i = 0; i < st.size() && i < 4; ++i)
+            out += std::format("{}{}: {} ({:+.0f}{})", i == 0 ? " | standing: " : ", ", st[i].place, st[i].word, st[i].renown - st[i].infamy,
+                               st[i].fear >= 1 ? std::format(", fear {:.0f}", st[i].fear) : std::string{});
+        const auto& pr = world_->player();
+        if (pr.mainQuestIndex >= 0 && pr.mainQuestIndex < static_cast<int>(world_->data().mainQuest.size()))
+            out += std::format(" | main quest: {}{}", world_->data().mainQuest[static_cast<std::size_t>(pr.mainQuestIndex)].title, pr.mainQuestDone ? " (done)" : "");
+        return out;
+    }
+
+    std::vector<PlaceStanding> standings() const override {
+        std::vector<PlaceStanding> out;
+        if (!world_) return out;
+        for (const auto& [place, s] : world_->player().places)
+            out.push_back({ place, s.renown, s.infamy, s.fear, std::string(describe(s)) });
+        std::ranges::sort(out, [](const PlaceStanding& a, const PlaceStanding& b) {
+            return std::abs(a.renown - a.infamy) + a.fear > std::abs(b.renown - b.infamy) + b.fear;
+        });
+        return out;
     }
 
 private:
     void hook() {
+        world_->onBounty = [this](const std::string& hold, int gold, bool violent) { api_.addBounty(hold, gold, violent); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));

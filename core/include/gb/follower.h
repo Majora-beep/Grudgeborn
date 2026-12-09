@@ -2,6 +2,7 @@
 // The player's followers as the world sees them: what they did, what it earned them, and who they hate.
 // Followers are the game's own NPCs (Lydia, Serana...): Grudgeborn never renames their actor. The earned title
 // ("Lydia Dragonbane") appears only in Grudgeborn's own text and chronicle.
+#include "gb/reputation.h"
 #include "gb/types.h"
 
 #include <map>
@@ -28,7 +29,7 @@ struct Follower {
 
     // reputation: renown (the good kind of famous) and infamy, overall and per hold; heat per outfit key
     float renown = 0, infamy = 0;
-    std::map<std::string, float> holdRep;     // + renown / - infamy
+    std::map<std::string, Standing> places;   // per town / hold (the same model as the player's)
     std::map<std::string, float> outfitHeat;  // outfit key -> 0..100
     int fameLogged = 0;                 // fame steps already in the chronicle
 
@@ -37,6 +38,7 @@ struct Follower {
     PersonId nemesis = kNoPerson;
 
     std::vector<LifeEvent> deeds;       // short history, like a Person's story
+    int daysWithPlayer = 0;             // for the player's page: who travelled with him, and how long
 
     std::string displayName() const { return title.empty() ? name : name + " " + title; }
 };

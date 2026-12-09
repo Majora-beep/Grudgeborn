@@ -44,6 +44,7 @@ struct Person {
     Hate hate = Hate::None;
     bool nemesis = false;
     int encounters = 0;
+    float regard = 0;                   // a good opinion of the player, 0..100 (kindness to someone with no grudge)
     // toward the player's followers (empty in old saves): follower id -> grudge
     std::map<FollowerId, FollowerGrudge> followerGrudges;
 

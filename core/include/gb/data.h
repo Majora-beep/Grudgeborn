@@ -31,6 +31,8 @@ struct WorldData {
     std::vector<std::string> holds;
     std::map<std::string, std::vector<std::string>> holdTowns;  // hold -> towns in it
     std::vector<std::string> divines, princes;
+    struct QuestStep { std::string quest, title; };
+    std::vector<QuestStep> mainQuest;  // in order (world.json "mainQuest"); the player's page tracks how far he got
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

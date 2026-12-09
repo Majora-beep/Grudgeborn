@@ -79,6 +79,7 @@ enum class Offense : std::uint8_t {
     HorseAttacked, HorseStolen, KilledFriend, KilledKin, KilledComrade, Spared,
     // kindness lowers the score
     Greeting, Gift, Help, Defused, Mercy,
+    Drink, Coin,  // bought him a drink; gave him coin
     Count
 };
 

@@ -104,6 +104,12 @@ gb::FollowerInfo DescribeFollower(RE::Actor* a) {
     return f;
 }
 
+std::string PlaceOf(RE::TESObjectREFR* ref) {
+    for (auto* loc = ref ? ref->GetCurrentLocation() : nullptr; loc; loc = loc->parentLoc)
+        if ((loc->HasKeywordString("LocTypeCity") || loc->HasKeywordString("LocTypeTown")) && loc->GetName() && *loc->GetName()) return loc->GetName();
+    return HoldOf(ref);
+}
+
 float HealthFraction(RE::Actor* a) {
     auto* av = a ? a->AsActorValueOwner() : nullptr;
     if (!av) return 1.0f;
@@ -116,6 +122,20 @@ namespace {
 class SkyrimGame final : public gb::GameApi {
 public:
     void notify(const std::string& text) override { RE::SendHUDMessage::ShowHUDMessage(text.c_str()); }
+
+    // A witness reached the guards: add to that hold's bounty. The hold's crime faction comes from its outfit in
+    // outfits.json (hold_* outfits list their crime faction first).
+    void addBounty(const std::string& hold, int gold, bool violent) override {
+        for (const auto& def : S().data.outfits) {
+            const auto& o = def.outfit;
+            if (o.key.rfind("hold_", 0) != 0 || o.holds.size() != 1 || o.holds[0] != hold || o.gameFactions.empty()) continue;
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(o.gameFactions[0])) {
+                f->ModCrimeGold(gold, violent);
+                spdlog::info("bounty: +{} in {} ({})", gold, hold, o.gameFactions[0]);
+            }
+            return;
+        }
+    }
 
     void setDisplayName(std::uint32_t gameRef, const std::string& name) override {
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) a->SetDisplayName(name.c_str(), true);

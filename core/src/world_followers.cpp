@@ -180,7 +180,12 @@ void World::recordKill(PersonId victim, const Blame& blame, const std::string& h
     if (rep > 0) f->renown += rep;
     else f->infamy -= rep;
     const std::string where = hold.empty() ? p->lastSeenHold : hold;
-    if (!where.empty()) f->holdRep[where] += rep;
+    if (!where.empty()) {
+        Standing& st = f->places[where];
+        if (rep > 0) st.renown += rep;
+        else st.infamy -= rep;
+        if (p->race != Race::Dragon && rep < 0) st.fear += 1;
+    }
     if (wasHisNemesis) {
         f->nemesis = kNoPerson;
         log(EventKind::Grudge, std::format("{} settled {} score with {}.", f->displayName(), her(*f), p->displayName()), { p->id }, p->outfit, kNoOutfit, where,
@@ -284,6 +289,7 @@ void World::followersDaily() {
         for (FollowerId fid : ids) updateFollowerHate(p, fid);
     }
     for (auto& [fid, f] : followers_) {
+        if (f.withPlayer) ++f.daysWithPlayer;
         // A follower's own hatred cools slowly; the dead are let go.
         for (auto it = f.hatred.begin(); it != f.hatred.end();) {
             const Person* target = person(it->first);

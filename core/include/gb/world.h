@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/data.h"
 #include "gb/follower.h"
+#include "gb/reputation.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -87,6 +88,24 @@ public:
     void recordFollowerHurt(FollowerId id, PersonId attacker, bool downed, const std::string& hold);
     const FollowerGrudge* grudgeAgainst(const Person& p, FollowerId id) const;
 
+    // ---- the player's reputation, witnesses, deeds (world_reputation.cpp) ----
+    PlayerRecord& player() { return player_; }
+    const PlayerRecord& player() const { return player_; }
+    Standing& standing(const std::string& place) { return player_.places[place]; }
+    // Someone saw the player commit a crime. Roll what he does (by temper, crime and how he feels about the player),
+    // then apply it: a report reaches the guards in a few hours unless the witness is intimidated or bribed first.
+    WitnessReaction rollWitness(const Witness& w, Crime crime);
+    void witnessed(const Witness& w, Crime crime, WitnessReaction reaction, const std::string& place, const std::string& hold);
+    bool intimidated(const Witness& w, const std::string& place);  // true if it stopped a report
+    bool bribed(const Witness& w);
+    // A good deed where it happened; the one helped (if a Grudgeborn person) remembers it. campName for CampCleared.
+    void deed(Deed d, const std::string& place, PersonId helped, const std::string& campName = {});
+    // A small kindness (Drink, Coin, Gift): softens a grudge, warms a stranger, and the place notices a little.
+    void kindness(PersonId who, Offense kind, const std::string& place);
+    void mainQuestProgress(const std::string& quest, int stage, bool completed);
+    // Called when a report reaches the guards (the plugin adds the bounty).
+    std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -131,6 +150,9 @@ private:
     void grudgeDecay();
     void raids();  // dragons and Falmer strike at towns
     void returns();
+    // world_reputation.cpp
+    void reportsHourly();
+    void playerKilled(const Person& victim, const std::string& hold);  // reputation side of recordDeath
     // world_followers.cpp
     void followersDaily();
     void updateFollowerHate(Person& p, FollowerId id);
@@ -167,6 +189,8 @@ private:
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
     std::map<FollowerId, Follower> followers_;
+    PlayerRecord player_;
+    std::vector<PendingReport> reports_;
     FollowerId nextFollowerId_ = 1;
     float followerTension_ = 0;
 };

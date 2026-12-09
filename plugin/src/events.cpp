@@ -91,8 +91,9 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
-        if (Creature(dying)) return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
+        reputation::CheckRescue(dying, killer);  // wolves and bandits alike
+        if (Creature(dying)) return RE::BSEventNotifyControl::kContinue;
         gb::GameEvent ev{ gb::GameEvent::Kind::Killed, people::Describe(dying) };
         ev.byPlayer = IsPlayerSide(killer);
         if (killer && people::IsFollower(killer)) {  // the follower's kill; shared if the player was in the fight

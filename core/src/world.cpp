@@ -40,7 +40,8 @@ std::string_view toString(Tier t) {
 }
 std::string_view toString(Offense o) {
     static constexpr std::string_view n[]{ "Insult", "Brawl", "Assault", "ShotAt", "Robbery", "Theft", "Pickpocket", "Intimidate", "HorseAttacked",
-                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy" };
+                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy", "Drink", "Coin" };
+    static_assert(std::size(n) == static_cast<std::size_t>(Offense::Count), "a name for every offense");
     return o < Offense::Count ? n[static_cast<int>(o)] : "?";
 }
 std::string_view toString(EventKind k) {
@@ -404,6 +405,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
         byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
+    if (byPlayer) playerKilled(*p, hold);  // world_reputation.cpp
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
         o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier));
         if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up

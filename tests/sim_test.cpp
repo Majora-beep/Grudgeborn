@@ -43,6 +43,7 @@ struct FakeGame final : GameApi {
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
     const int days = argc > 2 ? std::atoi(argv[2]) : 40;
 
@@ -313,6 +314,102 @@ int main(int argc, char** argv) {
             for (const auto& s : fgame.pending) came |= s.targetRef == 0x000A2C94;
         }
         check(came, "followers: a follower's nemesis comes for the follower (spawn targets Lydia)");
+    }
+
+    // ---- 3d. the player's reputation: witnesses, deeds, kindness, his own page ---------
+    {
+        World rw(31, data);
+        rw.genesis(start);
+        int bounties = 0, bountyGold = 0;
+        std::string bountyHold;
+        rw.onBounty = [&](const std::string& hold, int gold, bool) {
+            ++bounties;
+            bountyGold += gold;
+            bountyHold = hold;
+        };
+        auto fresh = [&](Temper t) {
+            Person& p = rw.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            return Witness{ p.id, 0, p.displayName(), t };
+        };
+        const float infamyBefore = rw.standing("Whiterun").infamy;
+
+        const Witness teller = fresh(Temper::Loyal);
+        rw.witnessed(teller, Crime::Assault, WitnessReaction::Report, "Whiterun", "Whiterun");
+        rw.advanceTo(rw.now() + 6);
+        check(bounties == 1 && bountyGold > 0 && bountyHold == "Whiterun", "reputation: a witness who tells the law raises that hold's bounty");
+
+        const Witness quiet = fresh(Temper::Cold);
+        rw.witnessed(quiet, Crime::Assault, WitnessReaction::Quiet, "Whiterun", "Whiterun");
+        rw.advanceTo(rw.now() + 6);
+        check(bounties == 1, "reputation: a witness who keeps quiet tells no one");
+
+        const Witness proud = fresh(Temper::Proud);
+        rw.witnessed(proud, Crime::Theft, WitnessReaction::Report, "Whiterun", "Whiterun");
+        const bool stopped = rw.intimidated(proud, "Whiterun");
+        rw.advanceTo(rw.now() + 6);
+        check(stopped && bounties == 1, "reputation: intimidating a witness stops his report");
+        check(rw.person(proud.person)->grudge > 0, "reputation: ...but a proud man holds it against you");
+        check(rw.standing("Whiterun").infamy > infamyBefore, "reputation: crimes lower the town's opinion");
+
+        int loyalTalk = 0, coldTalk = 0;
+        for (int i = 0; i < 400; ++i) {
+            loyalTalk += rw.rollWitness(Witness{ kNoPerson, 1, "x", Temper::Loyal }, Crime::Assault) == WitnessReaction::Report;
+            coldTalk += rw.rollWitness(Witness{ kNoPerson, 1, "x", Temper::Cold }, Crime::Assault) == WitnessReaction::Report;
+        }
+        check(loyalTalk > coldTalk, "reputation: loyal witnesses talk more than cold ones");
+
+        Person& saved = rw.createPerson(Race::Nord, true, kNoOutfit, Tier::None, "Whiterun");
+        rw.deed(Deed::Rescue, "Riverwood", saved.id);
+        const float afterRescue = rw.standing("Riverwood").renown;
+        rw.deed(Deed::Charity, "Riverwood", kNoPerson);
+        check(afterRescue > 0, "reputation: a rescue raises the town's reputation");
+        check(rw.standing("Riverwood").renown > afterRescue, "reputation: charity raises it too");
+        check(saved.regard > 0, "reputation: the one you saved thinks well of you");
+
+        Person& sore = rw.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        sore.grudge = 50;
+        rw.kindness(sore.id, Offense::Drink, "Whiterun");
+        check(sore.grudge < 50, "reputation: buying a man a drink softens his grudge");
+        Person& stranger = rw.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        rw.kindness(stranger.id, Offense::Coin, "Whiterun");
+        check(stranger.regard > 0, "reputation: a kindness warms a stranger");
+
+        rw.mainQuestProgress("MQ103", 50, false);
+        rw.mainQuestProgress("MQ101", 1000, true);  // an old step: no going back
+        check(rw.player().mainQuestIndex == 2 && rw.player().mainQuestStage == 50, "player page: main quest progress is tracked");
+
+        // A report still on its way survives a save, and saves round-trip.
+        rw.witnessed(fresh(Temper::Loyal), Crime::Murder, WitnessReaction::Report, "Whiterun", "Whiterun");
+        const std::string rblob = rw.toJson();
+        auto rw2 = World::fromJson(rblob, data);
+        check(rw2 && rw2->toJson() == rblob, "reputation: save -> load -> save is identical");
+        int lateBounty = 0;
+        if (rw2) {
+            rw2->onBounty = [&](const std::string&, int, bool) { ++lateBounty; };
+            rw2->advanceTo(rw2->now() + 6);
+        }
+        check(lateBounty == 1, "reputation: a witness on his way still reports after a load");
+        auto oldj = nlohmann::json::parse(rblob);
+        oldj.erase("player");
+        oldj.erase("reports");
+        for (auto& pj : oldj["people"]) pj.erase("regard");
+        auto rw3 = World::fromJson(oldj.dump(), data);
+        check(rw3 && rw3->player().places.empty() && rw3->player().mainQuestIndex == -1, "reputation: a save from before reputation still loads");
+
+        // Through the seam: a named game NPC sees a murder; the town's standing shows in the summary.
+        FakeGame rgame;
+        auto rsim = makeNativeSimulation(rgame, data, settings);
+        rsim->newWorld(9, start);
+        GameEvent seen{ GameEvent::Kind::Witnessed, ActorInfo{ 0x00013BBF, 0x00013BA3, "Adrianne Avenicci", {}, Race::Imperial, true, true, "Whiterun" } };
+        seen.crime = Crime::Murder;
+        seen.place = "Whiterun";
+        seen.ctx.hold = "Whiterun";
+        rsim->handle(seen);
+        const auto st = rsim->standings();
+        check(!st.empty() && st.front().place == "Whiterun" && st.front().infamy > 0, "reputation: a named NPC's witness counts against the town");
+        check(rsim->summary().find("standing: Whiterun") != std::string::npos, "reputation: the summary lists the town");
+        std::cout << "reputation: " << rsim->summary().substr(rsim->summary().find("standing")) << "\n";
     }
 
     // ---- 4. long run: the world keeps living ---------------------------------------
