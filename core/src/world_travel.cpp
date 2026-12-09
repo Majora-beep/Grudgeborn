@@ -259,13 +259,29 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
         toHold = !toward.empty() ? toward : ctx.hold;
         j.mode = JourneyMode::Known;
     } else {
-        const std::string at = lead ? startHold(*lead, {}) : outfitStart(j.req.outfit, {});
-        j.clue = wordOf(of, at);
-        if (!j.clue) {
-            if (onTravelNote) onTravelNote(std::format("{} wants you, but no word of where you are has reached {} yet", who->displayName(), at.empty() ? "him" : at));
-            return nullptr;
+        if (j.req.kind == EncounterKind::HitSquad) {
+            // Sent from abroad: they come ashore at a port (Solitude, Windhelm, Dawnstar), the one nearest the latest word
+            // of the player there is, else Solitude, and take the road from there.
+            std::string port = "Haafingar";
+            if (const TrailStop* heard = trailStop(wordOf(of, port))) {
+                float best = 1e9f;
+                for (const char* h : { "Haafingar", "Eastmarch", "Pale" }) {
+                    const float d = travelHours(h, heard->hold, false);
+                    if (d < best) {
+                        best = d;
+                        port = h;
+                    }
+                }
+            }
+            if (Person* p = person(j.req.lead)) p->lastSeenHold = port;
+            for (PersonId id : j.req.crew)
+                if (Person* p = person(id)) p->lastSeenHold = port;
         }
-        toHold = trailStop(j.clue)->hold;
+        const std::string at = lead ? startHold(*lead, {}) : outfitStart(j.req.outfit, {});
+        if (at.empty()) return nullptr;
+        j.clue = wordOf(of, at);
+        // With no word of the player yet he waits where he is until some reaches him (patience still runs).
+        toHold = j.clue ? trailStop(j.clue)->hold : at;
         j.mode = j.tracker ? JourneyMode::Track : JourneyMode::Chase;
     }
     if (toHold.empty()) return nullptr;
@@ -314,7 +330,8 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
         onTravelNote(std::format("{}{} set{} out from {} for {}{} ({}): there {}", who->displayName(),
                                  out.req.crew.empty() ? std::string{} : std::format(" and {} men", out.req.crew.size()), out.req.crew.empty() ? "s" : "",
                                  out.fromHold.empty() ? std::string("somewhere") : out.fromHold, out.toHold, out.mounted ? " on horseback" : "",
-                                 out.mode == JourneyMode::Known ? "knows where" : out.tracker ? "a tracker, on word of you" : "on word of you", formatDate(out.arrives)));
+                                 out.mode == JourneyMode::Known ? "knows where" : !out.clue ? "waiting there for word of you" : out.tracker ? "a tracker, on word of you" : "on word of you",
+                                 formatDate(out.arrives)));
     }
     return &out;
 }
@@ -585,6 +602,10 @@ std::optional<Arrival> World::pollArrival(const PlayerContext& ctx) {
                 j.busyUntil = now_;
                 j.givesUp = std::min(j.givesUp, now_ + ceilHours(T::kWaitHours));
             }
+            ++it;
+            continue;
+        }
+        if (!j.clue) {  // no word of the player has reached him yet: he waits for some
             ++it;
             continue;
         }

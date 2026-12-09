@@ -873,7 +873,11 @@ Now he sets out from where he is and has to get there.
   - A covert outfit's spy network (the Thalmor, the Thieves Guild, the Brotherhood...): 0.6.
   - Otherwise it is gossip on the road: 1.5.
   - In his own hold, 2 hours.
-  - At set-out he heads for the latest stop he has heard of. With no word of the player at all, nobody sets out.
+  - At set-out he heads for the latest stop he has heard of. With no word of the player at all, he waits where he is
+    until some reaches him (his patience runs meanwhile). The encounter is not lost.
+  - A hit squad from abroad (`EncounterKind::HitSquad`) comes ashore at a port first: Solitude (Haafingar),
+    Windhelm (Eastmarch) or Dawnstar (the Pale), whichever is nearest the latest word of the player there, else
+    Solitude. It takes the road from there.
   - On the road, word that reaches him of a newer stop turns him toward it, from wherever he has got to. Turning does
     not renew his patience.
 - **Investigating.** A hunter who reaches the place he heard of and does not find the player there asks around: the

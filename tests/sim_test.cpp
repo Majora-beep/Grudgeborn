@@ -1143,7 +1143,12 @@ int main(int argc, char** argv) {
             // Nobody knows where the player is for free: word of him in the Rift has to reach Haafingar first.
             tw.notePlayer(ctx);
             check(tw.trail().size() == 1 && tw.trail().back().hold == "Rift", "travel: the player's trail starts where he is");
-            check(!tw.setOut(r, ctx) && tw.journeys().empty(), "travel: with no word of the player, nobody sets out");
+            {
+                const Journey* waits = tw.setOut(r, ctx);
+                check(waits && waits->clue == 0 && waits->toHold == "Haafingar" && waits->fromHold == "Haafingar",
+                      "travel: with no word of the player, he waits at home for some");
+                check(!tw.pollArrival(ctx) && tw.journeys().size() == 1 && tw.journeys().front().toHold == "Haafingar", "travel: waiting for word goes nowhere");
+            }
             const OutfitId theirs = tw.person(walker)->outfit;
             const std::int64_t seenAt = tw.now();
             while (!tw.wordOf(theirs, "Haafingar") && tw.now() < seenAt + 400) tw.advanceTo(tw.now() + 1);
@@ -1520,6 +1525,41 @@ int main(int argc, char** argv) {
                     for (const auto& jj : w.journeys()) asked |= jj.req.lead == tr && jj.mode == JourneyMode::Investigate;
                 }
                 check(found && !asked, "know: the tracker ran the player down in Hjaalmarch without asking anyone");
+            }
+        }
+
+        // A hit squad from abroad comes ashore at a port and takes the road from there; it is never made in the player's hold.
+        {
+            World w(53, data);
+            w.genesis(start);
+            std::vector<PersonId> squad;
+            for (const auto& o : w.outfits()) {
+                if (o.kind != OutfitKind::Army) continue;
+                for (PersonId id : w.roster(o.id))
+                    if (squad.size() < 3 && w.person(id)->tier == Tier::Soldier && w.person(id)->active() && !w.untouchable(*w.person(id))) squad.push_back(id);
+                if (squad.size() >= 3) break;
+            }
+            check(squad.size() == 3, "know: soldiers for a hit squad");
+            if (squad.size() == 3) {
+                for (PersonId id : squad) {
+                    setUp(w, id);
+                    w.person(id)->lastSeenHold = "Rift";  // made where the player is, as the wipe-out makes them
+                }
+                PlayerContext pc;
+                pc.hold = "Rift";
+                pc.outdoors = true;
+                w.notePlayer(pc);
+                w.advanceTo(w.now() + 200);
+                EncounterRequest r{ EncounterKind::HitSquad };
+                r.lead = squad[0];
+                r.crew = { squad[1], squad[2] };
+                r.outfit = w.person(squad[0])->outfit;
+                r.reason = "test hit squad";
+                const Journey* j = w.setOut(r, pc);
+                const bool port = j && (j->fromHold == "Haafingar" || j->fromHold == "Eastmarch" || j->fromHold == "Pale");
+                std::cout << std::format("know: the hit squad came ashore in {}, to reach the Rift {}\n", j ? j->fromHold : std::string("-"),
+                                         j ? formatDate(j->arrives) : std::string("-"));
+                check(port && j->toHold == "Rift" && j->arrives > w.now() + 3, "know: a hit squad lands at a port and travels to the player");
             }
         }
     }
