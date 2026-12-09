@@ -27,6 +27,8 @@ Notice noticeLevel(const ChronicleEntry& e) {
     case EventKind::Nemesis: return e.player ? Notice::Major : Notice::Normal;  // a companion's nemesis is news too
     case EventKind::Omen: return Notice::Major;                                  // a Power stirs: rare by design
     case EventKind::WarDeclared: return Notice::Normal;
+    case EventKind::WipedOut: return Notice::Major;    // an outfit is gone: the player's doing, or news everywhere
+    case EventKind::LastStand: return Notice::Normal;  // they go to ground
     default: break;
     }
     if (!e.player) return Notice::Minor;  // the world's daily life: the Chronicle tab, not the screen
@@ -54,7 +56,8 @@ json rowJson(const FactionRow& r) {
     return { { "key", r.key },         { "name", r.name },       { "kind", r.kind },     { "standing", r.standing }, { "heat", r.heat },
              { "favour", r.favour },   { "owesYou", r.owesYou }, { "youOwe", r.youOwe }, { "leader", r.leader },     { "named", r.named },
              { "men", r.men },         { "holds", r.holds },     { "wars", r.wars },     { "camps", r.camps },       { "perks", r.perks },
-             { "away", r.away },       { "wealth", r.wealth },   { "supplies", r.supplies }, { "power", r.power },   { "members", r.members } };
+             { "away", r.away },       { "wealth", r.wealth },   { "supplies", r.supplies }, { "power", r.power },   { "members", r.members },
+             { "lastStand", r.lastStand } };
 }
 
 json rowJson(const ChronicleRow& r) {
@@ -124,6 +127,9 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "followers", list(sim.followerRows()) },
         { "player",
           { { "titles", pp.titles },
+            { "earned", pp.earned },
+            { "wipedOut", pp.wipedOut },
+            { "openGround", pp.openGround },
             { "mainQuest", pp.mainQuest },
             { "visited", pp.visited },
             { "counts",
@@ -202,6 +208,8 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
         for (const auto& x : pp.titles) t += (t.empty() ? "" : ", ") + e(x);
         b.para("They call you " + t + ".");
     }
+    for (const auto& x : pp.earned) b.para(e(x) + ".");
+    for (const auto& x : pp.wipedOut) b.para(e(x) + ".");
     for (const auto& s : sim.standings()) b.para(std::format("{}: {}.", e(s.place), e(s.word)));
     for (const auto& f : sim.followerRows())
         b.para(std::format("<b>{}</b>{}: {} kills{}.", e(f.display), f.withPlayer ? " (with you)" : "", f.kills,

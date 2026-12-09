@@ -89,10 +89,28 @@ void PollQuests() {
         spdlog::info("quest: {} reached stage {} ({})", quest, stage, who);
     };
     for (const auto& def : s.data.outfits) {
-        for (const auto& r : def.outfit.questRules) watch(r.quest, r.stage, def.outfit.key);
         for (const auto& d : def.outfit.deeds)
             if (!d.quest.empty()) watch(d.quest, d.stage, def.outfit.key, d.orLater);
     }
+    // Outfits' quest rules go one outfit at a time: a rule may hold only under a game global (DLC1VQ08's two endings).
+    for (const auto& def : s.data.outfits)
+        for (const auto& r : def.outfit.questRules) {
+            const std::string tag = std::format("{}:{}:{}", def.outfit.key, r.quest, r.stage);
+            if (g_questsSent.contains(tag)) continue;
+            auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(r.quest);
+            if (!q || q->GetCurrentStageID() != r.stage) continue;
+            if (!r.global.empty()) {  // one ending of a quest shared by two sides (DLC1VQ08: DLC1PlayingVampireLine)
+                auto* g = RE::TESForm::LookupByEditorID<RE::TESGlobal>(r.global);
+                if (!g || g->value != r.globalValue) continue;
+            }
+            g_questsSent.insert(tag);
+            gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
+            ev.quest = r.quest;
+            ev.stage = r.stage;
+            ev.outfitKey = def.outfit.key;
+            s.sim->handle(ev);
+            spdlog::info("quest: {} reached stage {} ({})", r.quest, r.stage, def.outfit.key);
+        }
 }
 
 void Tick() {

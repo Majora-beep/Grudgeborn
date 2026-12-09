@@ -91,6 +91,7 @@ struct FactionRow {
     std::string away;                 // "gone to Hammerfell" ("" = here)
     std::string wealth;               // "rich", "getting by", "poor"
     std::string supplies;             // "well supplied", "short of supplies", "starving"
+    std::string lastStand;            // "gone to ground at Bleakwind Bluff", "cornered at ..." ("" = standing)
     bool power = false;               // a Power (Psijics, a Prince, a Divine): favour, not grudges
     int members = 0;                  // people of his the player has met
 };
@@ -118,7 +119,10 @@ struct FollowerRow {
 };
 
 struct PlayerPage {
-    std::vector<std::string> titles;  // what the world calls the player
+    std::vector<std::string> titles;  // what the world calls the player (favours, oaths: "Oathbreaker")
+    std::vector<std::string> earned;  // titles earned by wiping outfits out: "Shield of the Reach (in the Reach; ...)"
+    std::vector<std::string> wipedOut;   // "the Forsworn, wiped out 17th of Last Seed, 4E 201 (42 fallen)"
+    std::vector<std::string> openGround; // ground the wiped left: "the Reach (from the Forsworn): taken by the Silver-Blood"
     std::string mainQuest;
     int crimesSeen = 0, reported = 0, silenced = 0, rescues = 0, charity = 0, heals = 0, campsCleared = 0, kindnesses = 0;
     std::vector<std::string> visited; // holds the player has been to (the Chronicle's filter)

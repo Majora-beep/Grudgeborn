@@ -51,6 +51,17 @@ DARK = {"LocTypeFalmerHive": "hive", "LocTypeDwarvenAutomatons": "ruin"}
 DWELLERS = ["falmer"]
 # Hive-keyword places that are surface buildings with a Falmer tunnel dug under them: not a Falmer camp.
 SURFACE_HIVES = {"Frostflow Lighthouse"}
+# Places a questline seals or scripts: closed (no one is taken there, nothing is placed there) until that quest is done.
+# camp -> (quest editor ID, the quest's name as the game shows it, checked). The stage is the quest's own "Complete
+# Quest" stage, read from the masters. Irkngthand (TG08B Blindsighted) is no camp; player-defeat gates it itself.
+GATES = {
+    "Blackreach": ("MQ205", "Elder Knowledge"),            # the Elder Scroll; the way in is sealed until the sphere
+    "Sky Haven Temple": ("MQ203", "Alduin's Wall"),         # the blood-sealed door
+    "Thalmor Embassy": ("MQ201", "Diplomatic Immunity"),    # the party, the invitation
+    "Dawnstar Sanctuary": ("DB10", "Death Incarnate"),      # the Brotherhood moves in afterwards; door and password
+    "Castle Volkihar": ("DLC1VQ02", "Bloodline"),           # the gate opens for Serana
+    "Temple of Miraak": ("DLC2MQ02", "The Temple of Miraak"),  # the inner doors open with the quest
+}
 
 # Camp names whose Location has a different full name in the game.
 NAME_OVERRIDES = {
@@ -97,7 +108,7 @@ PROPS = {
     "centerMarkerType": ("LCRT", "LocationCenterMarker"),
     "fireKeyword": ("KYWD", "MagicDamageFire"),
 }
-WANT_EDIDS = {"LVLN", "CONT", "STAT", "NPC_", "MISC", "LCRT", "KYWD"}
+WANT_EDIDS = {"LVLN", "CONT", "STAT", "NPC_", "MISC", "LCRT", "KYWD", "QUST"}
 
 
 # ---- reading plugins ---------------------------------------------------------------------------------------------
@@ -282,6 +293,24 @@ class World:
             if loc["parent"]:
                 self.children.setdefault(loc["parent"], []).append(k)
         self.by_edid = {loc["edid"]: k for k, loc in self.lctn.items()}
+        # Quests: name and the stages whose log entry completes the quest (QSDT flag 0x01). Last override wins.
+        self.qust = {}
+        for p in plugins:
+            table = strings.get(Path(p.name).stem.lower(), {})
+            for _, _, fid, payload in p.records("QUST"):
+                q = {"key": p.key(fid), "edid": "", "name": "", "complete": []}
+                stage = None
+                for t, d in subrecords(payload):
+                    if t == b"EDID":
+                        q["edid"] = d.rstrip(b"\0").decode("cp1252")
+                    elif t == b"FULL":
+                        q["name"] = table.get(struct.unpack("<I", d)[0], "") if p.localized and len(d) == 4 else d.rstrip(b"\0").decode("cp1252")
+                    elif t == b"INDX" and len(d) >= 2:
+                        stage = struct.unpack_from("<H", d, 0)[0]
+                    elif t == b"QSDT" and d and stage is not None and d[0] & 0x01 and stage not in q["complete"]:
+                        q["complete"].append(stage)
+                if q["edid"]:
+                    self.qust[q["edid"]] = q
 
     def kw(self, loc):
         return {self.kywd.get(k, "") for k in loc["keywords"]}
@@ -403,6 +432,16 @@ def main():
             c.pop("strongbox", None)
         if loc["marker"]:
             c["marker"] = form(loc["marker"])
+        gate = GATES.get(c["name"])
+        q = world.qust.get(gate[0]) if gate else None
+        if gate and (not q or q["name"] != gate[1] or not q["complete"]):
+            print(f"  gate: {c['name']}: quest {gate[0]} is not \"{gate[1]}\" with a completion stage in the masters")
+            unresolved.append(f"{c['name']} (gate)")
+            q = None
+        if q:
+            c["gate"] = {"quest": q["edid"], "form": form(q["key"]), "stage": min(q["complete"])}
+        else:
+            c.pop("gate", None)
 
     def dark(key):
         loc = world.lctn.get(key)
@@ -510,6 +549,7 @@ def main():
         "  // \"outlaws\": outfits whose men may be killed without a bounty; lawful outfits raid their camps.\n"
         "  // \"dark\": the camp is under the earth, a Falmer \"hive\" or a Dwemer \"ruin\" (the location's LocType keyword).\n"
         "  // \"dwellers\": outfits that keep to the dark: they hold only dark camps, and no one else holds a hive.\n"
+        "  // \"gate\": a questline seals or scripts the place: closed until that quest is complete (its stage from the masters).\n"
     )
     out = {"outlaws": camps_doc.get("outlaws", []), "camps": camps + proposed}
     lines = ["{", header.rstrip("\n"), f'  "outlaws": {json.dumps(out["outlaws"])},', f'  "dwellers": {json.dumps(dwellers)},',

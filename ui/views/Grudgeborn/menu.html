@@ -68,11 +68,13 @@ function render() {
   } else if (tab === "Factions") {
     L.innerHTML = "<h2>Outfits that know you</h2>" + list(D.factions, (f, i) =>
       `<div class="row" data-i="${i}">${esc(f.name)} <span class="hate">${esc(f.standing)}</span>
-       <div class="sub">${esc(f.power ? "a Power" : [f.leader && "led by " + f.leader, f.named + " named, " + f.men + " men", f.favour].filter(Boolean).join(" - "))}</div></div>`);
+       <div class="sub">${esc(f.power ? "a Power" : [f.lastStand, f.leader && "led by " + f.leader, f.named + " named, " + f.men + " men", f.favour].filter(Boolean).join(" - "))}</div></div>`) +
+      (D.player.wipedOut.length ? "<h2>Wiped out by you</h2>" + D.player.wipedOut.map((x) => `<div class="row">${esc(x)}</div>`).join("") : "") +
+      (D.player.openGround.length ? "<h2>The ground they left</h2>" + D.player.openGround.map((x) => `<div class="row">${esc(x)}</div>`).join("") : "");
     L.querySelectorAll("[data-i]").forEach((e) => e.onclick = () => {
       const f = D.factions[e.dataset.i];
       $("detail").innerHTML = `<h2>${esc(f.name)}</h2><p>${esc(f.kind)}. ${esc(f.standing)}${f.power ? "" : ` (heat ${Math.round(f.heat)})`}.
-        ${esc(f.holds)}</p><p>${esc([f.wealth, f.supplies, f.away].filter(Boolean).join(", "))}</p>
+        ${esc(f.holds)}</p><p>${esc([f.lastStand, f.wealth, f.supplies, f.away].filter(Boolean).join(", "))}</p>
         ${f.favour ? `<p>${esc(f.favour)}</p>` : ""}<h2>Wars</h2>${list(f.wars, (w) => `<p>${esc(w)}</p>`)}
         <h2>Camps</h2>${list(f.camps, (c) => `<p>${esc(c)}</p>`)}<h2>Standing</h2>${list(f.perks, (p) => `<p>${esc(p)}</p>`)}`;
     });
@@ -93,6 +95,7 @@ function render() {
   } else if (tab === "You") {
     const p = D.player;
     L.innerHTML = `<h2>What they call you</h2><p>${esc(p.titles.join(", ") || "Nothing yet.")}</p>
+      ${p.earned.map((t) => `<div class="row sub">${esc(t)}</div>`).join("")}
       ${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
       <h2>Standing</h2>${list(D.standings, (s) => `<div class="row">${esc(s.place)} <span class="hate">${esc(s.word)}</span></div>`)}
       <h2>Debts</h2>${list(D.ledger, (d) => `<div class="row">${esc(d.debtor)} ${d.playerOwes ? "owe" : "owes"} ${esc(d.creditor)}${d.gold ? " " + d.gold + " septims" : ""}

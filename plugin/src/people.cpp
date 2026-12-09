@@ -575,6 +575,16 @@ public:
         spdlog::info("intervene: {} did {}", iv.power, iv.action);
     }
     void xrayLogged(const std::string& text) override { xray::AppendLog(text); }
+    // Wipe-out aftermath. Globals keep their editor IDs at runtime and are saved in the game's own save.
+    void setGlobal(const std::string& editorId, float value) override {
+        auto* g = RE::TESForm::LookupByEditorID<RE::TESGlobal>(editorId);
+        if (!g) {
+            spdlog::warn("global: {} not found", editorId);
+            return;
+        }
+        spdlog::info("global: {} {} -> {}", editorId, g->value, value);
+        g->value = value;
+    }
 };
 
 }  // namespace

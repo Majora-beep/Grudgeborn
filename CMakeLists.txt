@@ -33,6 +33,7 @@ add_library(gb_core STATIC
     core/src/xray.cpp
     core/src/world_xray.cpp
     core/src/world_camps.cpp
+    core/src/world_wipeout.cpp
     core/src/ui.cpp
     core/src/ui_views.cpp
 )

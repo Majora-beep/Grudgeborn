@@ -400,6 +400,10 @@ std::vector<FactionRow> factionList(const World& w) {
         if (o.away()) r.away = o.awayUntil < 0 ? std::string("gone from Skyrim for good") : "gone to " + (o.awayTo.empty() ? std::string("foreign parts") : o.awayTo);
         r.wealth = o.money >= 2000 ? "rich" : o.money >= 500 ? "getting by" : "poor";
         r.supplies = w.suppliesBurned(o.id) ? "supplies burned" : o.supplies >= 60 ? "well supplied" : o.supplies >= 25 ? "short of supplies" : "starving";
+        if (o.lastStand()) {  // gone to ground (world_wipeout.cpp)
+            const std::string at = o.fate.lastCamp.empty() ? std::string{} : " at " + o.fate.lastCamp;
+            r.lastStand = o.fate.cornered ? "cornered" + at + ": only their base is left" : "gone to ground" + at;
+        }
         out.push_back(std::move(r));
     }
     std::ranges::stable_sort(out, [](const FactionRow& a, const FactionRow& b) {
@@ -473,6 +477,8 @@ std::vector<FollowerRow> followerRows(const World& w) {
 PlayerPage playerPage(const World& w) {
     PlayerPage pg;
     pg.titles = w.playerTitles();
+    for (const auto& t : w.earnedTitles())  // the wipe-out titles join the list of what he is called
+        if (std::ranges::find(pg.titles, t.title) == pg.titles.end()) pg.titles.push_back(t.title);
     const auto& pr = w.player();
     if (pr.mainQuestIndex >= 0 && pr.mainQuestIndex < static_cast<int>(w.data().mainQuest.size()))
         pg.mainQuest = w.data().mainQuest[static_cast<std::size_t>(pr.mainQuestIndex)].title + (pr.mainQuestDone ? " (done)" : "");
@@ -485,6 +491,30 @@ PlayerPage playerPage(const World& w) {
     pg.campsCleared = pr.campsCleared;
     pg.kindnesses = pr.kindnesses;
     for (const auto& h : pr.visited) pg.visited.push_back(holdName(h));
+    // Wipe-outs (world_wipeout.cpp): titles earned, outfits ended, the ground they left.
+    for (const auto& t : w.earnedTitles()) {
+        std::string where;
+        for (const auto& h : t.holds) where += (where.empty() ? "" : ", ") + holdName(h);
+        std::string line = t.title + (where.empty() ? std::string(" (everywhere)") : " (in " + where + ")");
+        if (!t.foeTitle.empty() && !t.foes.empty()) {
+            std::string foes;
+            for (const auto& k : t.foes)
+                for (const auto& o : w.outfits())
+                    if (o.key == k) foes += (foes.empty() ? "" : ", ") + o.name;
+            if (!foes.empty()) line += std::format("; to {} you are {}", foes, t.foeTitle);
+        }
+        pg.earned.push_back(std::move(line));
+    }
+    for (const auto& wo : w.wipeouts())
+        pg.wipedOut.push_back(std::format("{}, {} {}{}", wo.name, wo.fled ? "driven from Skyrim" : "wiped out", formatDate(wo.hour),
+                                          wo.fallen > 0 ? std::format(" ({} fallen)", wo.fallen) : std::string{}));
+    for (const auto& v : w.vacancies()) {
+        if (v.closed && v.takenBy == kNoOutfit) continue;
+        std::string place = v.camp >= 0 && v.camp < static_cast<int>(w.camps().size()) ? w.camps()[static_cast<std::size_t>(v.camp)].name + ", " + holdName(v.hold)
+                                                                                      : holdName(v.hold);
+        const std::string taker = outfitName(w, v.takenBy);
+        pg.openGround.push_back(std::format("{} (left by {}): {}", place, outfitName(w, v.from), taker.empty() ? std::string("still open") : "taken by " + taker));
+    }
     return pg;
 }
 
