@@ -4,6 +4,7 @@
 #include "gb/calendar.h"
 #include "gb/news.h"
 #include "gb/world.h"
+#include "ui_views.h"
 
 #include <algorithm>
 #include <cmath>
@@ -131,7 +132,7 @@ public:
             auto& last = mentioned_[fid];
             if (last && world_->now() - last < 24) continue;
             last = world_->now();
-            api_.notify(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"));
+            api_.notice(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"), Notice::Normal);
         }
         switch (ev.kind) {
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
@@ -207,6 +208,8 @@ public:
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
         if (!st.hall.empty()) funeral(st.hall);
+        if (st.inn >= 0) evening(st.inn);
+        world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
@@ -265,8 +268,9 @@ public:
             s.rescue = aid.rescue;
             s.rescueText = aid.rescueText;
             s.outlaw = world_->outlaw(p->outfit);
+            s.titleCard = lead && p->nemesis;  // his title card when he comes into view (gb/ui.h)
             pending_[s.requestId] = id;
-            api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
+            this->spawn(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
         if (req->lead) spawn(req->lead, true);
         for (PersonId id : req->crew) spawn(id, false);
@@ -338,7 +342,7 @@ public:
             s.existingRef = p->gameRef;
             s.gear = world_->loadout(*p);
             pending_[s.requestId] = m;
-            api_.spawnNear(s, 25.0f, 40.0f);
+            spawn(s, 25.0f, 40.0f);
         }
         for (int i = 0; i < a->extra && base; ++i) {  // unnamed men from the same actor base, the game's own name
             SpawnRequest s;
@@ -346,7 +350,7 @@ public:
             s.gameBase = base;
             s.outfitKey = o ? o->key : std::string{};
             s.aid = true;
-            api_.spawnNear(s, 25.0f, 40.0f);
+            spawn(s, 25.0f, 40.0f);
         }
         return true;
     }
@@ -384,6 +388,24 @@ public:
         if (a && a->bringIn) bringIn(a->debtor);
         if (a) api_.log(std::format("favour: {} ({})", a->text, toString(a->kind)));
         return a;
+    }
+
+    void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) override {
+        if (world_) world_->heirloomResolved(static_cast<PersonId>(person), form, effect);
+    }
+
+    // Every spawn goes through here: his kit rides along for the game to equip.
+    void spawn(SpawnRequest s, float minDist, float maxDist) {
+        if (Person* p = world_ ? world_->person(s.person) : nullptr) {
+            world_->ensureKit(*p);
+            s.style = p->style;
+            s.arm = p->arm;
+            if (!p->heirloom.name.empty() && !p->heirloom.lost) {
+                s.heirloomName = p->heirloom.name;
+                s.heirloomForm = p->heirloom.form;
+            }
+        }
+        api_.spawnNear(s, minDist, maxDist);
     }
 
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
@@ -547,6 +569,19 @@ public:
         playerName_ = name;
         if (world_ && !name.empty()) world_->setPlayerName(name);
     }
+    // ---- the UI's views (ui_views.cpp) ----
+    std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const override { return world_ ? ui::nameCard(*world_, gameRef) : std::nullopt; }
+    std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const override { return world_ ? ui::titleCard(*world_, gameRef) : std::nullopt; }
+    std::vector<ui::NemesisRow> nemesisList() const override { return world_ ? ui::nemesisList(*world_) : std::vector<ui::NemesisRow>{}; }
+    std::optional<ui::PersonPage> personPage(std::uint32_t person) const override { return world_ ? ui::personPage(*world_, person) : std::nullopt; }
+    std::vector<ui::FactionRow> factionList() const override { return world_ ? ui::factionList(*world_) : std::vector<ui::FactionRow>{}; }
+    std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const override {
+        return world_ ? ui::chronicleRows(*world_, max) : std::vector<ui::ChronicleRow>{};
+    }
+    std::vector<ui::LedgerRow> ledgerRows() const override { return world_ ? ui::ledgerRows(*world_) : std::vector<ui::LedgerRow>{}; }
+    std::vector<ui::FollowerRow> followerRows() const override { return world_ ? ui::followerRows(*world_) : std::vector<ui::FollowerRow>{}; }
+    ui::PlayerPage playerPage() const override { return world_ ? ui::playerPage(*world_) : ui::PlayerPage{}; }
+
     std::string xrayText(std::size_t lastN) const override { return world_ ? xray::format(world_->xrayLog(), lastN) : std::string{}; }
 
     std::string summary() const override {
@@ -586,6 +621,7 @@ public:
         auto r = tellRumour(*world_, hold);
         if (!r) return std::nullopt;
         api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
+        learnFromRumour(*world_, *r, hold);  // the player heard it: the officers in it become known to him
         return r->text;
     }
 
@@ -607,6 +643,7 @@ public:
     void broadsheetBought(const std::string& paper, int number) override {
         if (!world_ || world_->news().owns(paper, number)) return;
         world_->news().bought.push_back(std::format("{}:{}", paper, number));
+        if (const Issue* is = findIssue(*world_, paper, number)) learnFromIssue(*world_, *is);
         if (world_->news().bought.size() > 64) world_->news().bought.erase(world_->news().bought.begin());
     }
 
@@ -630,6 +667,7 @@ public:
             v.strongbox = c.strongbox;
             const Outfit* o = world_->outfit(c.holder);
             v.holderKey = o ? o->key : std::string{};
+            v.holderName = o ? o->name : std::string{};
             v.outlaw = o && world_->outlaw(o->id);
             v.dweller = o && world_->dweller(o->id);
             v.dark = c.dark;
@@ -749,14 +787,31 @@ private:
         s.existingRef = p->gameRef;
         s.gear = world_->loadout(*p);
         pending_[s.requestId] = id;
-        api_.spawnNear(s, 8.0f, 15.0f);
+        spawn(s, 8.0f, 15.0f);
     }
 
     // A printed funeral under way where the player stands: the mourners gather, and a nemesis among them makes a scene.
+    // The player walked into an inn on a man's evening there: he is at a table (once a day; a Murderous man draws
+    // steel, anyone else just drinks).
+    void evening(int inn) {
+        const std::int64_t now = world_->now();
+        for (PersonId id : world_->drinkersAt(inn, now)) {
+            Person* p = world_->person(id);
+            if (!p || drankOn_[id] == now / 24) continue;
+            drankOn_[id] = now / 24;
+            SpawnRequest s = request(*p, "drinker", p->hate >= Hate::Murderous);
+            s.hostile = p->hate >= Hate::Murderous;
+            api_.log(std::format("evening: {} at {}", p->displayName(), kInns[static_cast<std::size_t>(inn)].name));
+            if (world_->knowsFact(*p, Fact::Routine) || p->metPlayer)
+                api_.notice(std::format("{} is drinking at {}, as you were told.", p->displayName(), kInns[static_cast<std::size_t>(inn)].name), Notice::Normal);
+            spawn(s, 3.0f, 8.0f);
+        }
+    }
+
     void funeral(const std::string& hallTown) {
         auto g = attendFuneral(*world_, hallTown);
         if (!g) return;
-        api_.notify(std::format("Mourners have gathered for {}.", g->notice.name));
+        api_.notice(std::format("Mourners have gathered for {}.", g->notice.name), Notice::Normal);
         api_.log(std::format("funeral: {} in {}, {} mourners, {} softened{}", g->notice.name, g->notice.hall, g->mourners.size(), g->softened.size(),
                              g->nemesis ? ", a nemesis among them" : ""));
         for (PersonId id : g->mourners) {
@@ -775,7 +830,7 @@ private:
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
             s.gear = world_->loadout(*p);
             pending_[s.requestId] = id;
-            api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
+            spawn(s, 3.0f, 8.0f);  // inside the hall
         }
     }
 
@@ -854,7 +909,10 @@ private:
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));
-            if (e.player || e.kind == EventKind::WarDeclared || e.kind == EventKind::NewLeader || e.kind == EventKind::WipedOut) api_.notify(e.text);
+            Notice level = noticeLevel(e);  // the game layer drops Minor lines and rate-limits the rest (gb/ui.h)
+            if (level == Notice::Minor && e.kind == EventKind::NewLeader)  // a new leader is news if his outfit knows the player
+                if (const Outfit* o = world_->outfit(e.a); o && o->playerHeat >= 10) level = Notice::Normal;
+            api_.notice(e.text, level);
         };
     }
 
@@ -903,6 +961,7 @@ private:
     WorldSettings settings_;
     std::unique_ptr<World> world_;
     std::unordered_map<std::uint32_t, PersonId> pending_;
+    std::unordered_map<PersonId, std::int64_t> drankOn_;  // the day each man last kept his evening where the player was
     std::unordered_map<FollowerId, std::int64_t> mentioned_;  // last hour a follower called out his nemesis
     std::uint32_t nextRequest_ = 1;
     bool quiet_ = false;

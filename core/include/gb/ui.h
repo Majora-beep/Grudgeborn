@@ -1,0 +1,245 @@
+#pragma once
+// What Grudgeborn's own UI shows, as plain read-only data (docs/DESIGN.md "The UI").
+//
+//   * In the world: a small name card when the player aims at someone close who knows him (NameCard), and a
+//     title card when a nemesis turns up (TitleCard). Nothing stays on the HUD.
+//   * When something happens: one line top-left, rate-limited by the game layer; each line carries a Notice level
+//     and Minor ones are never shown (GameApi::notice).
+//   * Everything else in one menu: five tabs (Nemeses, Factions, Chronicle, Letters, You) plus Settings.
+//
+// The Simulation seam hands these out (backend.h); menuJson / menuBook below turn them into what the game layer
+// draws, so the plugin stays a thin painter and any backend that fills the views gets the same menu.
+#include "gb/book_text.h"
+#include "gb/types.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace gb {
+
+class Simulation;
+struct ChronicleEntry;
+
+// How loud a line is. Minor: the log only. Normal: queued, one every few seconds. Major: jumps the queue.
+// Prompt: the player must act on it now (a beaten man at his feet, a letter just sent): shown at once, never dropped.
+enum class Notice : std::uint8_t { Minor, Normal, Major, Prompt };
+std::string_view toString(Notice n);
+// How loud a chronicle entry is (player deeds and grudges are heard, the world's daily life is not).
+Notice noticeLevel(const ChronicleEntry& e);
+
+namespace ui {
+
+// Aiming at someone close who knows the player. Strangers get none: the game's own name prompt shows the name
+// Grudgeborn gave them.
+struct NameCard {
+    std::string name;                 // "Grimvar Mead-Belly"
+    std::string outfit;               // "the Forsworn" ("" = none)
+    std::string line;                 // "remembers you robbed him"
+    std::string hate;                 // "Vengeful" ("" = no hatred: a debtor, a friend)
+    bool nemesis = false;
+};
+
+// A nemesis turns up: shown once per encounter, like the game's location-discovered card.
+struct TitleCard {
+    std::string name;                 // "Grimvar"  (full name without epithet)
+    std::string epithet;              // "Mead-Belly", "the Bold" ("" = none)
+    std::string display;              // "Grimvar Mead-Belly": how the game names him
+    std::string subtitle;             // "Nemesis - Captain of the Forsworn"
+    std::string line;                 // "You robbed him on the road. Third meeting."
+};
+
+// One row of the Nemeses tab: someone who holds something against the player (or one of his companions).
+struct NemesisRow {
+    std::uint32_t person = 0;
+    std::string name, outfit, rank;   // rank: "Captain" ("" = none)
+    std::string hate;                 // "Murderous" .. "Resentful", or "Grudge" below hatred
+    float grudge = 0;                 // 0..1 of the way to his worst
+    std::string why;                  // "you robbed him"
+    std::string lastSeen;             // hold or town ("" = unknown)
+    std::string status;               // "hunting you", "mending", "honour-bound", "gave up", "schemes", "presumed dead", "dead", "jailed"
+    bool nemesis = false, alive = true;
+    bool met = false;                 // the player has met him (a companion's enemy may be only a name to him)
+    bool known = false;               // met, or known by sight (a famous lore leader): his figure is never blacked out
+    bool named = false;               // some facts known (World::known Named or better)
+    int facts = 0, factsTotal = 0;
+    int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
+    std::string against;              // "" = the player; else the companion he hates ("Lydia")
+};
+
+// One thing the player may know about a man (World::knowsFact): "???" in the menu until he learns it.
+struct FactRow {
+    std::string key;                  // "look", "wounds", "resist", "temper", "faith", "haunt", "secrets", "kin", "style", "heirloom", "routine"
+    std::string label;                // "Look"
+    std::string text;                 // "" while unknown
+    bool known = false;
+    int tone = 0;                     // -1 a weakness to use, +1 a strength to beware, 0 neither
+};
+
+// His life story: the page behind a row.
+struct PersonPage {
+    std::uint32_t person = 0;
+    std::string name, epithet, outfit, rank, race, temper, trade, faith, patron, home, age;
+    std::string hate, status, debt;   // debt: "owes you his life" / "owes you, and hates it" / ""
+    std::vector<std::string> marks;   // injuries and scars: "one eye", "a limp", "3 scars"
+    std::vector<std::string> remembers;  // what he holds against the player (or for him), weightiest first
+    std::vector<std::string> story;   // "4E 198: Joined the Forsworn."
+    std::vector<std::string> kin;     // "brother Hrolf (dead)"
+    int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
+    float grudge = 0;                 // 0..1 of the way to his worst
+    bool nemesis = false, alive = true, met = false;
+    bool known = false;               // met, or known by sight (a famous lore leader, clues)
+    bool named = false;
+    std::vector<std::string> leads;   // how the player came to know of him without meeting him
+    std::vector<FactRow> facts;       // everything there is to learn, known or not
+    int beatPlayer = 0;               // times he left the player beaten
+    std::vector<std::string> took;    // what he took from the player and still holds: "Ebony Sword", "312 gold"
+    std::string title;                // the title he holds ("" = none), and its fame
+    int fame = 0;
+    int factsKnown = 0;
+    std::string why;                  // "you robbed him" ("" = nothing)
+};
+
+// One outfit that knows the player.
+// One seat in an outfit's chain of command (the Factions tab's tree).
+struct ChainLink {
+    std::uint32_t person = 0;         // 0: a lore leader the sim doesn't play, or an empty seat
+    std::string name, rank;           // name with epithet; rank: "Leader", "Captain", "Lieutenant", "" (a sworn soldier)
+    std::string fullName, epithet;    // the card's two lines: "Odilon Marchand" / "the Scarred"
+    std::string hate;                 // what he holds against the player ("" = nothing he has shown)
+    std::string state;                // the card's status word: the hate, else "Owes you", "Hurt", "Stranger", ""
+    std::string line;                 // one line about him and the player: "remembers you robbed him" ("" = none)
+    int threat = 1;                   // 1..5 stars: rank, his might from fights with the player, scars, nemesis
+    bool nemesis = false, met = false, vacant = false, owes = false;
+    bool known = false;  // known by sight (met, Ulfric and the jarls, or clues enough): his figure, never blacked out
+    bool named = false;  // some facts known, not his look
+    int facts = 0, factsTotal = 0;  // facts known of everything there is to learn
+};
+
+// Someone of the outfit who is dead.
+struct FallenLink {
+    std::uint32_t person = 0;
+    std::string name, epithet, rank;  // rank he held when he died ("" = a sworn soldier)
+    bool byPlayer = false;            // the player killed him
+    std::int64_t hour = 0;            // when he died (newest first)
+};
+
+struct FactionRow {
+    std::string key, name, kind;
+    std::string standing;             // notoriety: "Unknown" .. "Blood Feud"
+    float heat = 0;                   // 0..100
+    std::string favour;               // "they owe you (40)", "you owe them (25)", ""
+    float owesYou = 0, youOwe = 0;
+    std::string leader;
+    int named = 0, men = 0;
+    std::string holds;                // "the Reach, Falkreath Hold"
+    std::vector<std::string> wars;    // "at war with the Silver-Blood over the Reach"
+    std::vector<std::string> camps;   // "Bleakwind Bluff (the Reach)"
+    std::vector<std::string> perks;   // "safe haven", "guards look away", "10% off"
+    std::string away;                 // "gone to Hammerfell" ("" = here)
+    std::string wealth;               // "rich", "getting by", "poor"
+    std::string supplies;             // "well supplied", "short of supplies", "starving"
+    std::string lastStand;            // "gone to ground at Bleakwind Bluff", "cornered at ..." ("" = standing)
+    bool power = false;               // a Power (Psijics, a Prince, a Divine): favour, not grudges
+    int members = 0;                  // people of his the player has met
+    std::vector<ChainLink> chain;     // leader, captains, lieutenants (empty seats included), then the named soldiers
+    // the strength bars, 0..1 each
+    std::string strengthWord;         // "Strong", "Holding", "Weakened", "Weak", "Broken"
+    float strength = 0;               // men + named against what it started with
+    float ground = 0, menShare = 0, money = 0, supplyShare = 0;
+    std::vector<FallenLink> fallen;   // newest first, at most 24
+    int fallenCount = 0;              // all of them
+};
+
+struct ChronicleRow {
+    std::int64_t hour = 0;
+    std::string date, kind, text, hold;
+    bool player = false;
+};
+
+// One debt the player is party to.
+struct LedgerRow {
+    std::string debtor, creditor, kind, origin, made;
+    float favour = 0;
+    int gold = 0;                     // loans: septims owed
+    std::string due;                  // loans: date
+    bool playerOwes = false, resented = false;
+};
+
+struct FollowerRow {
+    std::string name, title, display; // display: "Lydia Dragonbane"
+    bool withPlayer = false;
+    std::string home, standing, nemesis;
+    int kills = 0, namedKills = 0, scars = 0, days = 0, downs = 0;
+};
+
+// A job the player was offered or took (world_jobs.cpp), as the Jobs section shows it.
+struct JobRow {
+    std::uint32_t id = 0;
+    std::string state;                // "offered", "active", "done", "failed", "refused", "expired", "betrayed"
+    std::string kind;                 // "contract", "escort"... (the type's name)
+    std::string employer;             // the outfit, or "" for a personal job
+    std::string giver;                // who brought it
+    std::uint32_t giverPerson = 0;
+    std::string text, why, hold, item, deadline, note;  // note: "bring back what you found", "you carry six bottles..."
+    int reward = 0;
+    bool personal = false;
+};
+
+// A time the player went down (world_defeat.cpp).
+struct DefeatRow {
+    std::string date, what, victor, hold;  // what: "robbed and left", "taken captive"...
+    std::uint32_t victorPerson = 0;
+};
+
+// Who holds the title of the one who beat the Dragonborn (world_title.cpp).
+struct TitleRow {
+    std::uint32_t holder = 0;         // 0 = no one
+    std::string name, epithet, outfit, since;
+    int fame = 0, passes = 0, admirers = 0;
+    bool band = false, gateOpen = false;  // gateOpen: the Greybeards have trained the player; the title can be taken
+    std::vector<std::string> knownIn;
+};
+
+struct PlayerPage {
+    std::vector<JobRow> jobs;         // offered and active first, then the latest finished
+    std::vector<std::string> bounties;   // contracts on the player: "the Dark Brotherhood, paid by ..., 2 crews sent"
+    int jobsDone = 0, jobsFailed = 0;
+    std::vector<DefeatRow> defeats;   // newest first
+    int defeatCount = 0;
+    std::string captive;              // "" or "Held by the Forsworn at Bard's Leap Summit since ...; ransom 500"
+    TitleRow title;
+    std::vector<std::string> titles;  // what the world calls the player (favours, oaths: "Oathbreaker")
+    std::vector<std::string> earned;  // titles earned by wiping outfits out: "Shield of the Reach (in the Reach; ...)"
+    std::vector<std::string> wipedOut;   // "the Forsworn, wiped out 17th of Last Seed, 4E 201 (42 fallen)"
+    std::vector<std::string> openGround; // ground the wiped left: "the Reach (from the Forsworn): taken by the Silver-Blood"
+    std::string mainQuest;
+    int crimesSeen = 0, reported = 0, silenced = 0, rescues = 0, charity = 0, heals = 0, campsCleared = 0, kindnesses = 0;
+    std::vector<std::string> visited; // holds the player has been to (the Chronicle's filter)
+};
+
+// The menu's settings (Grudgeborn.ini [UI], overridden by what the player changes in the menu).
+struct Settings {
+    bool nameCard = true, notices = true, titleCard = true;
+    bool quiet = false;               // only the nemesis title card (and prompts the player must act on)
+    float noticeGap = 4.0f;           // seconds between two lines
+    std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
+    bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
+    float holdSeconds = 0.5f;
+    bool shows(Notice n) const { return n == Notice::Prompt || (notices && !quiet && n != Notice::Minor); }
+    bool showsNameCard() const { return nameCard && !quiet; }
+    bool showsTitleCard() const { return titleCard; }  // quiet keeps it
+};
+
+// The whole menu as JSON, for the HTML menu (data/ui/menu.html). Built only from the Simulation's views, so any
+// backend gets the same menu. `xrayLines`: the last N X-ray entries.
+std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chronicleMax = 250, std::size_t xrayLines = 40);
+std::string pageJson(const PersonPage& p);
+std::string cardJson(const NameCard& c);
+std::string cardJson(const TitleCard& c);
+// Without PrismaUI the menu opens in the game's Book Menu: the same content, as pages.
+BookText menuBook(const Simulation& sim, std::size_t chronicleMax = 40);
+
+}  // namespace ui
+}  // namespace gb

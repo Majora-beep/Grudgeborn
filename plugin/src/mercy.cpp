@@ -219,7 +219,7 @@ void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     d.report.heal = how;
     Send(d);
     LetUp(a, true);
-    RE::SendHUDMessage::ShowHUDMessage(std::format("You healed {}.", NameOf(a)).c_str());
+    ui::Notice(std::format("You healed {}.", NameOf(a)), gb::Notice::Prompt);
 }
 
 // What he says on his knees (by temper and hate: the sim picks it). Shown as a line on the HUD for now.
@@ -227,7 +227,7 @@ void Say(RE::Actor* a, int kick) {
     auto& s = S();
     if (!s.sim) return;
     if (auto line = s.sim->downedLine(a->GetFormID(), kick))
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", NameOf(a), *line).c_str());
+        ui::Notice(std::format("{}: \"{}\"", NameOf(a), *line), gb::Notice::Prompt);
 }
 
 void Begin(RE::Actor* a, Clock::time_point now) {
@@ -257,7 +257,7 @@ void Begin(RE::Actor* a, Clock::time_point now) {
     }
     events::Push(gb::GameEvent{ gb::GameEvent::Kind::Defeated, d.info });
     Say(a, 0);
-    RE::SendHUDMessage::ShowHUDMessage(std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)).c_str());
+    ui::Notice(std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)), gb::Notice::Prompt);
     spdlog::info("mercy: {} down (by {}, player at {:.0f}%, {:.0f}s fight{})", NameOf(a), static_cast<int>(d.report.beatenBy), d.report.playerHealth * 100,
                  d.report.fightSeconds, d.report.witnessed ? ", witnessed" : "");
     g_down[id] = std::move(d);
@@ -424,7 +424,7 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
     if (cause != Player()) return true;  // a follower's blow on a beaten man changes nothing: the choice is the player's
     if (blow == gb::BeatenBy::Unarmed || e.flags.any(RE::TESHitEvent::Flag::kBashAttack)) {
         ++it->second.report.strikes;
-        RE::SendHUDMessage::ShowHUDMessage(std::format("You kick {} while {} is down.", NameOf(target), it->second.info.female ? "she" : "he").c_str());
+        ui::Notice(std::format("You kick {} while {} is down.", NameOf(target), it->second.info.female ? "she" : "he"), gb::Notice::Minor);
         Say(target, it->second.report.strikes);
         return true;
     }

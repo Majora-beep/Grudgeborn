@@ -24,6 +24,10 @@ std::vector<std::string> KeysOf(RE::Actor* a);
 }
 
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
+namespace kit {
+void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's weapon (or spells) and his heirloom
+}
+
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
@@ -81,6 +85,7 @@ void Install();
 void Reset();
 void Tick();               // main thread, from the ticker (also while a dialogue is open)
 void GiveGold(int amount); // GameApi::courierGold
+void Open();               // the letters menu, as the L key opens it (the Grudgeborn menu's "Write a letter")
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
@@ -93,6 +98,8 @@ namespace news {
 void Install();
 void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
+int InnOf(RE::TESObjectREFR* ref);           // the inn (gb/inns.h kInns) ref stands in, -1 if none
+void OpenBook(const std::string& bookText);   // the game's Book Menu with this text (the reader the broadsheet uses)
 }
 
 // xray.cpp: every hit by the player or a follower, measured and traced (gb/xray.h); vital arrows drop animals.
@@ -117,6 +124,53 @@ bool QuestDone(const std::string& questForm, int stage);  // "Skyrim.esm:02D516"
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
 void Revert();
+}
+
+// ui.cpp: Grudgeborn's own UI (docs/DESIGN.md "The UI"): notices, the name card, the nemesis title card, the menu.
+// PrismaUI views when PrismaUI is installed; the game's notifications and Book Menu otherwise.
+namespace ui {
+void LoadSettings();                              // Grudgeborn.ini [UI], then GrudgebornUI.json (what the player changed)
+void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks
+void Reset();                                     // new world / loaded save
+void Tick();                                      // main thread, from the ticker (also while paused)
+void Notice(const std::string& text, gb::Notice level);  // every line Grudgeborn shows goes through here
+void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
+bool MenuOpen();
+// Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen
+// him. Set by whatever takes portraits (mod-197470-compat's portraits::ImageUrl / portraits::Seen); unset, the menu
+// shows black silhouettes.
+using PortraitUrlFn = std::string (*)(std::uint32_t person, bool known);
+using PortraitSeenFn = bool (*)(std::uint32_t person);
+void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
+// Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views drawn under the page,
+// and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
+// no stand-in figures of its own. Wiring when compat is merged (main.cpp, kDataLoaded, after ui::Install):
+//   ui::SetFigureSource({ .show = liveview::Show,
+//       .open = [](std::string_view s, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
+//           return liveview::OpenPerson(s, p, w, h, { .faceOn = faceOn, .known = known }); },
+//       .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
+//       .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
+//           auto f = portraits::FigureFor(p, known);
+//           if (!f) return std::nullopt;
+//           return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette }; } });
+//   liveview::SetStatusSink(ui::FigureStatus);
+struct FigureStill {
+    std::string url;  // data: URL
+    std::uint32_t width = 0, height = 0;
+    float standingPx = 0;  // how tall he stands in the picture
+    bool silhouette = false;  // his blacked-out figure: the player hasn't seen him
+};
+struct FigureSource {
+    void (*show)(bool on) = nullptr;  // the menu opened / closed
+    bool (*open)(std::string_view slot, std::uint32_t person, std::uint32_t wDevicePx, std::uint32_t hDevicePx, bool faceOn, bool known) = nullptr;
+    void (*stage)(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex) = nullptr;
+    void (*close)(std::string_view slot) = nullptr;
+    void (*orbit)(std::string_view slot, float yawDegrees, float pitchPixels) = nullptr;
+    void (*zoom)(std::string_view slot, float wheel, float u, float v) = nullptr;
+    std::optional<FigureStill> (*still)(std::uint32_t person, bool known) = nullptr;
+};
+void SetFigureSource(const FigureSource& src);
+void FigureStatus(const std::string& slot, const std::string& state);  // the live views' status sink
 }
 
 // defeat.cpp: the player's defeat (gb/defeat.h): catching the death, staging the outcome, a captive in progress.

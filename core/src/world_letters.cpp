@@ -264,6 +264,19 @@ World::Mail World::collectMail() {
         l.collected = true;
         m.letters.push_back(l.id);
         m.gold += l.gold;
+        // A letter tells something of its writer: his temper in how he writes, where he is in where it came from;
+        // a pen pal who likes writing lets slip more (his kin, his gods, what he fears).
+        if (Person* w = person(l.person); w && l.kind != LetterKind::Reply) {
+            const std::string how = std::format("a letter from {}", w->displayName());
+            learn(w->id, Fact::Temper, how);
+            if (!l.fromHold.empty() && w->lastSeenHold == l.fromHold) learn(w->id, Fact::Haunt, how);
+            if (penPal(w->id)) {
+                static constexpr Fact kPal[]{ Fact::Kin, Fact::Faith, Fact::Fear };
+                learnSome(w->id, kPal, 1, how);
+            }
+        } else if (Person* r = person(l.person); r && l.kind == LetterKind::Reply) {
+            learn(r->id, Fact::Temper, std::format("{}'s answer to your letter", r->displayName()));
+        }
     }
     if (!m.letters.empty()) lastHeardFrom_ = now_;
     return m;

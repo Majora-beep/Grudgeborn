@@ -405,7 +405,7 @@ void TurnHostile(const gb::CampView& v, Wary& w, const char* why) {
     }
     g_aggression.clear();
     const auto* def = OutfitDef(v.holderKey);
-    RE::SendHUDMessage::ShowHUDMessage(std::format("{} at {} turn on you ({}).", def ? def->outfit.name : v.holderKey, v.name, why).c_str());
+    ui::Notice(std::format("{} at {} turn on you ({}).", def ? def->outfit.name : v.holderKey, v.name, why), gb::Notice::Major);
     spdlog::info("camps: {} hostile ({})", v.name, why);
 }
 
@@ -467,10 +467,10 @@ void TickWary(const gb::CampView& v, RE::BGSLocation* loc, float dtReal) {
     const std::string who = def ? def->outfit.name : v.holderKey;
     if (w.stage < 1 && w.suspicion >= 0.33f) {
         w.stage = 1;
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{} at {} have noticed you.", who, v.name).c_str());
+        ui::Notice(std::format("{} at {} have noticed you.", who, v.name), gb::Notice::Normal);
     } else if (w.stage < 2 && w.suspicion >= 0.66f) {
         w.stage = 2;
-        RE::SendHUDMessage::ShowHUDMessage(std::format("{} at {} are growing suspicious.", who, v.name).c_str());
+        ui::Notice(std::format("{} at {} are growing suspicious.", who, v.name), gb::Notice::Normal);
     }
     if (w.suspicion >= 1.0f) TurnHostile(v, w, "suspicion");
 }
@@ -541,7 +541,7 @@ void PlaceCaravan(const gb::CaravanEncounter& enc) {
     }
     const auto* def = OutfitDef(enc.outfitKey);
     spdlog::info("camps: caravan {} of {} on the road ({} riders) from {} to {}", enc.caravan, enc.outfitKey, g_caravan.riders.size(), enc.from, enc.to);
-    RE::SendHUDMessage::ShowHUDMessage(std::format("A supply cart of {} is on the road behind you.", def ? def->outfit.name : enc.outfitKey).c_str());
+    ui::Notice(std::format("A supply cart of {} is on the road behind you.", def ? def->outfit.name : enc.outfitKey), gb::Notice::Normal);
 }
 
 void TickCaravan(float dtReal) {

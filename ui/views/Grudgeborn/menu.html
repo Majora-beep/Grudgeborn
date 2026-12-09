@@ -1,0 +1,894 @@
+<!doctype html>
+<!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
+     plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id), gbSetting(json),
+     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
+     Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
+     a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  /* Skyrim's palette: bone-white text on smoke, aged gold for frames and rules, dragon-blood red for hatred,
+     frost blue for what is owed. Futura Condensed and a spaced serif, as the game's own menus use. */
+  :root { --ink:#ece4d0; --dim:#9b937f; --faint:#4d4a42; --line:rgba(201,164,92,.38); --gold:#c9a45c; --goldd:#7d6740;
+          --red:#c0402c; --redb:#93301f; --blue:#a9cad8; --blued:#5f8396; --orange:#d9a24e; --tan:#a88a55;
+          --head:"Futura Condensed","Futura CondensedLight","Futura PT Cond","Bahnschrift Condensed","Bahnschrift","Arial Narrow",sans-serif;
+          --serif:"Sovngarde","Trajan Pro","Cinzel","Garamond","Georgia",serif;
+          --body:"Futura Book","Bahnschrift Light","Bahnschrift","Segoe UI","Arial",sans-serif; }
+  html, body { margin:0; height:100%; overflow:hidden; color:var(--ink); font-family:var(--body); font-size:1.5vh; background:#0c0e10; }
+  /* the backdrop: dark, uneven, smudged at the edges */
+  body::before, .mask { content:""; position:fixed; inset:0; z-index:-1;
+    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px;
+    background:
+      radial-gradient(ellipse 65% 55% at 50% 40%, rgba(52,60,66,.45), transparent 72%),
+      radial-gradient(ellipse 20% 60% at 2% 55%, rgba(90,104,112,.22), transparent 70%),
+      radial-gradient(ellipse 16% 55% at 98% 45%, rgba(90,104,112,.2), transparent 70%),
+      radial-gradient(ellipse 40% 14% at 50% 100%, rgba(110,120,124,.18), transparent 70%),
+      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.65) 100%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"),
+      #0c0e10;
+    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px; }
+  /* Live figures are drawn under the page: while a stage is up, the backdrop is painted as four pieces around it */
+  html.holes, html.holes body { background:transparent; }
+  html.holes body::before { display:none; }
+  .mask { inset:auto; display:none; } html.holes .mask { display:block; }
+  #frame { position:absolute; inset:5.5vh 8.2vw 4vh; display:flex; flex-direction:column; }
+  .hr { height:1px; background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent); flex:none; position:relative; }
+  .hr.orn::after { content:""; position:absolute; left:calc(50% - 4px); top:-4px; width:7px; height:7px; transform:rotate(45deg);
+                   border:1px solid var(--gold); background:#0c0e10; }
+  .chip { display:inline-block; border:1px solid var(--gold); color:var(--ink); background:rgba(201,164,92,.08); font-family:var(--head); font-size:1.15vh;
+          font-weight:600; padding:.2vh .55vw; letter-spacing:.06em; line-height:1.3; vertical-align:middle; text-transform:uppercase; }
+  .glyph { display:inline-flex; align-items:center; justify-content:center; width:2.2vh; height:2.2vh; border-radius:50%; border:1px solid var(--gold);
+           color:var(--ink); font-family:var(--head); font-weight:700; font-size:1.25vh; vertical-align:middle; }
+
+  /* top bar: sections left and right, the title in the middle */
+  header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding-bottom:1.4vh; flex:none; }
+  .nav { display:flex; align-items:center; gap:2vw; }
+  .nav.right { justify-content:flex-end; }
+  .sec { font-family:var(--head); font-weight:700; font-size:2.25vh; letter-spacing:.06em; color:var(--dim); text-transform:uppercase; cursor:pointer; white-space:nowrap; }
+  .sec:hover { color:var(--ink); }
+  .sec.on { color:var(--ink); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.55vh; text-decoration-thickness:2px;
+            text-shadow:0 0 1vh rgba(236,228,208,.35); }
+  .title { text-align:center; min-width:30vw; padding:0 1vw; }
+  .title h1 { margin:0; font-family:var(--serif); font-weight:normal; font-size:3.7vh; letter-spacing:.16em; text-transform:uppercase; line-height:1.15;
+              text-shadow:0 0 1.4vh rgba(236,228,208,.18); }
+  .title div { color:var(--dim); font-size:1.3vh; margin-top:.6vh; letter-spacing:.08em; }
+
+  /* the strip under it: outfits (Hierarchy) or the parts of a section */
+  #strip { display:flex; align-items:center; gap:1vw; padding:1.05vh 0; flex:none; border-bottom:1px solid rgba(201,164,92,.22); }
+  #strip .items { flex:1; display:flex; justify-content:center; gap:2.3vw; overflow:hidden; white-space:nowrap; }
+  #strip .it { font-family:var(--head); font-weight:600; font-size:1.65vh; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); cursor:pointer; }
+  #strip .it:hover { color:var(--ink); }
+  #strip .it.on { color:var(--ink); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.45vh; text-shadow:0 0 1vh rgba(236,228,208,.3); }
+  #strip:empty { display:none; }
+
+  /* notoriety and strength */
+  .barrow { display:flex; align-items:center; justify-content:center; gap:1.1vw; padding:.85vh 0; font-size:1.25vh; color:var(--dim); }
+  .barrow .lbl { color:var(--ink); }
+  .lbl { font-family:var(--head); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:1.2vh; }
+  .word { font-family:var(--head); font-weight:700; color:var(--red); text-transform:uppercase; font-size:1.6vh; letter-spacing:.04em; }
+  .meter { position:relative; height:.6vh; background:rgba(255,255,255,.07); border:1px solid rgba(201,164,92,.25); }
+  .meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); }
+  .meter b { position:absolute; top:-.5vh; width:5px; height:5px; transform:translateX(-2px) rotate(45deg); top:-.55vh; background:var(--gold); }
+  .meter.small { height:.4vh; } .meter.small i { background:linear-gradient(90deg, var(--goldd), var(--gold)); }
+  .stat { display:flex; align-items:center; gap:.8vw; }
+  .aside { margin-left:2vw; }
+
+  /* the page body */
+  main { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:1.6vh 0 1vh; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; }
+  h3 { display:flex; align-items:center; gap:1vw; margin:2.2vh 0 1.1vh; font-family:var(--head); font-weight:700; font-size:1.75vh; letter-spacing:.04em; text-transform:uppercase; }
+  h3::before { content:""; width:6px; height:6px; transform:rotate(45deg); background:var(--gold); flex:none; }
+  h3::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, var(--line), transparent); }
+  h3:first-child { margin-top:0; }
+  .empty { color:var(--dim); font-style:italic; }
+
+  /* the chain of command: rank labels on the left, each rank a row of cards, joined by elbow lines */
+  .tierrow { display:grid; grid-template-columns:9vw 1fr; align-items:start; }
+  .tlabel { font-family:var(--head); font-weight:700; font-size:1.65vh; letter-spacing:.14em; text-transform:uppercase; padding-top:.2vh; color:var(--gold); }
+  .tierrow:not(:first-child) .tlabel { padding-top:3.4vh; }
+  .tierrow .tlabel:empty { padding:0; }
+  .twrap { position:relative; }
+  .tcards { position:relative; display:flex; justify-content:center; gap:1.25vw; padding-top:3.2vh; }
+  .tierrow:first-child .tcards { padding-top:0; }
+  .tierrow:not(:first-child) .tcards::before { content:""; position:absolute; left:50%; top:0; height:1.6vh; border-left:1px solid var(--line); }
+  .tcards > .card::before, .tcards > .card::after { content:""; position:absolute; top:calc(-1.6vh - 2px); width:calc(50% + .63vw); height:1.6vh; border-top:1px solid var(--line); }
+  .tcards > .card::before { right:50%; }
+  .tcards > .card::after { left:50%; border-left:1px solid var(--line); }
+  .tcards > .card:first-child::before, .tcards > .card:last-child::after { border-top:none; }
+  .tcards > .card:last-child::before { border-right:1px solid var(--line); }
+  .tcards > .card:only-child::before { display:none; }
+  .tierrow:first-child .card::before, .tierrow:first-child .card::after { display:none; }
+  .tcards.more { padding-top:1.2vh; } .tcards.more::before, .tcards.more > .card::before, .tcards.more > .card::after { display:none; }
+  .blurb { position:absolute; width:19vw; font-size:1.3vh; line-height:1.45; transform:translateY(-50%); pointer-events:none; }
+
+  .card { position:relative; box-sizing:border-box; width:11vw; height:6.6vh; padding:.9vh .75vw .7vh;
+          background:linear-gradient(180deg, rgba(30,34,37,.95), rgba(14,16,18,.95)); border:1px solid var(--goldd); cursor:pointer; flex:none; }
+  .card .cn { font-family:var(--head); font-weight:700; font-size:1.55vh; font-variant:small-caps; letter-spacing:.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .ce { color:var(--dim); font-size:1.1vh; margin-top:.15vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .cs { position:absolute; left:.75vw; bottom:.65vh; font-family:var(--head); font-weight:700; font-size:1.05vh; letter-spacing:.05em; text-transform:uppercase; color:var(--dim); }
+  .stars { position:absolute; right:.6vw; bottom:.55vh; font-size:1.15vh; letter-spacing:.18em; color:#4a463d; }
+  .stars b { color:var(--gold); font-weight:normal; text-shadow:0 0 .6vh rgba(201,164,92,.5); }
+  .card.hate { border-color:var(--redb); border-width:2px; background:linear-gradient(180deg, rgba(48,24,20,.92), rgba(18,13,12,.95)); } .card.hate .cs { color:var(--red); }
+  .card.owes { border-color:var(--blued); border-width:2px; } .card.owes .cs { color:var(--blue); }
+  .card.stranger .cn { color:#c4bba6; }
+  .card.nemesis { border-color:var(--red); box-shadow:0 0 1.4vh rgba(192,64,44,.4); }
+  .card.lead { width:13.2vw; height:9vh; border:4px double var(--gold); }
+  .card.lead.hate { border-color:var(--red); }
+  .card.vacant { border:1px dashed #4a463d; background:rgba(14,16,18,.55); cursor:default; display:flex; align-items:center; justify-content:center; }
+  .card.vacant .cn { color:#5e594d; font-variant:normal; font-weight:normal; font-family:var(--body); font-size:1.25vh; letter-spacing:.12em; text-transform:uppercase; }
+  .card.dead { border:1px solid #2c2a25; background:rgba(28,28,26,.6); }
+  .card.dead .cn { color:#8a8371; } .card.dead .cs { color:var(--red); text-transform:none; font-family:var(--body); font-weight:normal; letter-spacing:0; }
+  .sel { outline:2px solid var(--ink); outline-offset:3px; box-shadow:0 0 1.6vh rgba(236,228,208,.28); }
+  .card.sel { box-shadow:0 0 1.6vh rgba(236,228,208,.3), inset 0 0 1.2vh rgba(236,228,208,.08); }
+  .fallenrow { display:grid; grid-template-columns:9vw 1fr 2.4vw; align-items:center; margin-top:3.4vh; }
+  .fallen { display:flex; gap:1.25vw; overflow-x:auto; scrollbar-width:none; padding:.5vh .4vw; }
+  .arrow { font-family:var(--head); font-size:3.4vh; color:var(--ink); cursor:pointer; text-align:center; user-select:none; }
+
+  /* two-column pages (a person, you) */
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:3.4vw; }
+  .kv { display:grid; grid-template-columns:10vw 1fr; row-gap:1.5vh; padding-left:.3vw; }
+  .kv .k { font-family:var(--head); font-weight:600; font-size:1.2vh; letter-spacing:.06em; text-transform:uppercase; padding-top:.15vh; }
+  .tag { display:inline-block; min-width:9vw; box-sizing:border-box; text-align:center; font-family:var(--head); font-weight:600; font-size:1.15vh;
+         letter-spacing:.08em; text-transform:uppercase; border:1px solid var(--goldd); color:#d3c9b0; padding:.4vh .5vw; background:rgba(30,34,37,.7); }
+  .tag.red { border-color:var(--redb); color:#e7a493; background:rgba(90,28,20,.55); }
+  .tag.tan { background:linear-gradient(180deg, #c9a45c, #9c7d44); border-color:var(--gold); color:#1a140a; min-width:0; }
+  .tie { display:flex; align-items:center; gap:1.4vw; margin:1.1vh 0; }
+  .tie.foe span:last-child { color:var(--orange); }
+  .story { display:grid; grid-template-columns:9vw 1fr auto; gap:1.2vw; align-items:center; margin:.8vh 0; padding:.1vh .2vw; }
+  .story .d { color:var(--dim); font-size:1.2vh; white-space:nowrap; }
+  .box { border:1px solid var(--redb); border-left:4px solid var(--red); background:rgba(80,24,18,.28); padding:1.4vh 1.6vw; display:grid;
+         grid-template-columns:1fr auto 1fr; align-items:center; gap:1vw; }
+  .box.blue { border-color:var(--blued); border-left-color:var(--blue); background:rgba(40,62,76,.3); }
+  .box.grey { border-color:var(--goldd); border-left-color:var(--gold); background:rgba(30,34,37,.5); }
+  .box .big { font-family:var(--head); font-weight:700; font-size:2.6vh; color:var(--red); text-align:center; }
+  .box.blue .big { color:var(--blue); } .box.grey .big { color:var(--ink); }
+  .box .lbl2 { font-family:var(--head); font-weight:700; font-size:1.55vh; color:var(--red); text-transform:uppercase; }
+  .box.blue .lbl2 { color:var(--blue); } .box.grey .lbl2 { color:var(--ink); }
+  .box .stars { position:static; display:block; font-size:1.8vh; margin-top:.3vh; }
+  .tiles { display:grid; grid-template-columns:repeat(4, 1fr); gap:.9vw; }
+  .tile { background:linear-gradient(180deg, rgba(30,34,37,.8), rgba(16,18,20,.8)); border:1px solid rgba(201,164,92,.25); padding:1.2vh .4vw; text-align:center; }
+  .tile .n { font-family:var(--head); font-weight:700; font-size:2.7vh; color:var(--orange); }
+  .tile .n.red { color:var(--red); } .tile .n.white { color:var(--ink); }
+  .tile .t { font-family:var(--head); font-weight:600; font-size:1.05vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
+  .chips { display:flex; flex-wrap:wrap; gap:.6vw .7vw; }
+  .chips .tag { min-width:0; }
+  .btn { display:inline-block; font-family:var(--head); font-weight:700; font-size:1.5vh; letter-spacing:.14em; text-transform:uppercase; border:1px solid var(--gold);
+         padding:.9vh 1.2vw; min-width:11vw; cursor:pointer; background:rgba(201,164,92,.07); text-align:center; }
+  .btn:hover { background:rgba(255,255,255,.06); }
+  .face { aspect-ratio:4/5; background:#050505 radial-gradient(ellipse 34% 30% at 50% 38%, #141414 98%, transparent 100%); border:1px solid var(--goldd); overflow:hidden; flex:none; }
+  .face img { width:100%; height:100%; object-fit:cover; display:block; } .face img:not([src]) { visibility:hidden; }
+  .who { display:flex; gap:1.6vw; align-items:flex-start; }
+  .who .face { width:13vh; }
+
+  /* lists (Nemeses, Letters) */
+  .split { display:grid; grid-template-columns:24vw 1fr; gap:2.6vw; height:100%; }
+  .list { overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; padding:.4vh .5vw .4vh .3vw; }
+  .li { position:relative; padding:.95vh .8vw .95vh 1.2vw; margin:.45vh 0; cursor:pointer; font-size:1.7vh; }
+  .li::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--goldd); }
+  .li.red::before { background:var(--red); }
+  .li .s { color:var(--dim); font-size:1.15vh; margin-top:.2vh; }
+  .li:hover { background:rgba(255,255,255,.04); }
+  .panel { overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; padding:.4vh .6vw 0 .3vw; }
+  .bigname { font-family:var(--head); font-weight:700; font-size:3vh; text-transform:uppercase; letter-spacing:.03em; }
+  .center { text-align:center; margin-top:.6vh; }
+  .grid { border:1px solid var(--goldd); background-color:rgba(10,14,17,.85); padding:1.6vh 1.4vw; min-height:58vh; box-sizing:border-box;
+          background-image:linear-gradient(rgba(169,202,216,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(169,202,216,.07) 1px, transparent 1px);
+          background-size:8vw 8vw; }
+  .grid pre { margin:0; white-space:pre-wrap; font-family:"Consolas","Courier New",monospace; font-size:1.35vh; line-height:1.55; color:#cfe0e7; }
+  .letter { background:linear-gradient(180deg, #d9ccab, #c7b78f); color:#2a2117; border:1px solid #8b7550; padding:2.4vh 2.4vw; line-height:1.65; font-size:1.6vh;
+            font-family:var(--serif); box-shadow:inset 0 0 4vh rgba(90,64,30,.35); }
+
+  /* settings */
+  .opt { display:flex; align-items:center; gap:1.2vw; margin:1vh 0; cursor:pointer; font-size:1.6vh; padding:.7vh .6vw; }
+  .opt .bx { width:1.3vh; height:1.3vh; border:1px solid var(--gold); transform:rotate(45deg); margin:0 .3vw; flex:none; }
+  .opt.on .bx { background:var(--gold); box-shadow:0 0 .8vh rgba(201,164,92,.6); }
+  .keycap { display:inline-block; min-width:3vh; text-align:center; border:1px solid var(--gold); padding:.3vh .6vw; font-family:var(--head); font-weight:700; }
+  .keycap.wait { color:var(--orange); border-color:var(--orange); }
+
+  /* the lineup: four people on a dark stage, a rank track under it */
+  #stage { position:relative; display:flex; height:48vh; margin:0 1vw; }
+  .slot { position:relative; flex:1; overflow:hidden; cursor:pointer;
+          background:radial-gradient(ellipse 60% 26% at 50% 96%, rgba(150,170,180,.16), transparent 70%),
+                     radial-gradient(ellipse 50% 70% at 50% 45%, rgba(60,72,80,.35), transparent 75%), #0d1114; }
+  .slot.live { background:transparent; }  /* Phantasm draws him here, under the page */
+  .slot .slab { position:absolute; left:0; right:0; top:1.6vh; text-align:center; z-index:1; pointer-events:none; }
+  .badge { width:3.4vh; height:3.4vh; margin:0 auto .8vh; transform:rotate(45deg); border:1px solid var(--gold); background:rgba(12,14,16,.75);
+           display:flex; align-items:center; justify-content:center; box-shadow:0 0 1vh rgba(201,164,92,.25); }
+  .badge span { transform:rotate(-45deg); font-family:var(--head); font-weight:700; font-size:1.5vh; color:var(--gold); }
+  .slot .sn { font-family:var(--head); font-weight:700; font-size:1.8vh; letter-spacing:.04em; text-shadow:0 0 .8vh #000; }
+  .slot .ss { font-family:var(--serif); font-size:1.35vh; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
+  .slot.undisc .sn { color:var(--ink); }
+  .slot.undisc .ss { color:var(--dim); }
+  .slot.heard .ss { color:var(--tan); }
+  .slot.defeated .sn, .slot.defeated .ss { color:var(--red); }
+  .slot .fig { position:absolute; left:0; right:0; bottom:0; top:9.5vh; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
+  .slot .fig img { display:block; max-width:none; }
+  .slot.defeated .fig img { filter:grayscale(.6) brightness(.55); }
+  .slot.sel { outline:none; box-shadow:none; }
+  .slot.sel::after { content:""; position:absolute; left:12%; right:12%; bottom:1.2vh; height:2px; background:var(--gold); box-shadow:0 0 1.2vh var(--gold); }
+  .slot.sel .sn { color:#fff8e6; }
+  .slot.empty { cursor:default; }
+  .track { margin-top:1.4vh; text-align:center; }
+  .track .tier { font-family:var(--serif); font-size:2.2vh; letter-spacing:.2em; text-transform:uppercase; }
+  .track .line { display:flex; align-items:center; justify-content:center; gap:2.2vw; margin-top:1vh; }
+  .track .grp { display:flex; align-items:center; gap:1vw; padding:.6vh 1vw; position:relative; }
+  .track .grp.on { border-left:1px solid var(--gold); border-right:1px solid var(--gold); background:linear-gradient(90deg, transparent, rgba(201,164,92,.08), transparent); }
+  .track .grp i { width:.8vh; height:.8vh; transform:rotate(45deg); border:1px solid var(--goldd); cursor:pointer; }
+  .track .grp i.on { background:var(--gold); border-color:var(--gold); box-shadow:0 0 1vh var(--gold); width:1.1vh; height:1.1vh; }
+  .track .grp b { position:absolute; left:0; right:0; top:2.6vh; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
+  .track .pn { display:flex; justify-content:center; gap:3vw; margin-top:2.6vh; font-family:var(--head); font-weight:600; font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; }
+  .track .pn span { cursor:pointer; display:flex; align-items:center; gap:.6vw; }
+  /* jobs and the title */
+  .box.job, .box.title { margin-bottom:1vh; cursor:pointer; }
+  .box .why { color:var(--dim); font-size:1.2vh; margin-top:.5vh; line-height:1.45; }
+  .box.title { border-color:var(--gold); border-left-color:var(--gold); background:rgba(201,164,92,.08); }
+  .box.title .big { color:var(--gold); } .box.title .lbl2 { color:var(--gold); } .box.job > div:first-child, .box.title > div:first-child { text-align:left; }
+  .story.link { cursor:pointer; }
+  /* what the player knows of a man: one row per fact, ??? until learned */
+  h3 .count { float:right; font-family:var(--head); font-size:1.2vh; letter-spacing:.1em; color:var(--dim); }
+  .facts { display:flex; flex-direction:column; gap:.5vh; }
+  .fact { display:grid; grid-template-columns:1.6vh 9.5vw 1fr; align-items:center; gap:.8vw; padding:.55vh .6vw; border-left:2px solid var(--goldd); background:linear-gradient(90deg, rgba(201,164,92,.06), transparent 70%); }
+  .fact .fi { width:.9vh; height:.9vh; transform:rotate(45deg); border:1px solid var(--gold); justify-self:center; }
+  .fact .fl { font-family:var(--head); font-weight:600; font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); }
+  .fact .ft { font-size:1.35vh; }
+  .fact.unknown { border-left-color:var(--faint); background:none; } .fact.unknown .ft { color:var(--faint); letter-spacing:.3em; } .fact.unknown .fi { border-color:var(--faint); }
+  .fact.weak { border-left-color:var(--blued); } .fact.weak .fi { background:var(--blue); border-color:var(--blue); } .fact.weak .ft { color:var(--blue); }
+  .fact.strong { border-left-color:var(--redb); } .fact.strong .fi { background:var(--red); border-color:var(--red); }
+  /* the person page with his figure on the right */
+  .pwrap { display:grid; grid-template-columns:1fr 27vw; gap:2.4vw; }
+  #pstage { position:sticky; top:0; height:66vh; }
+  #pstage .slot { height:100%; cursor:grab; }
+  #pstage .fig { top:0; }
+  #pstage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
+  footer { display:flex; justify-content:center; align-items:center; gap:3.6vw; padding-top:1.5vh; flex:none; font-family:var(--head); font-weight:600;
+           font-size:1.55vh; font-variant:small-caps; letter-spacing:.04em; }
+  footer span { display:flex; align-items:center; gap:.6vw; }
+</style>
+</head>
+<body>
+<div class="mask" id="mT"></div><div class="mask" id="mB"></div><div class="mask" id="mL"></div><div class="mask" id="mR"></div>
+<div id="frame">
+  <header><div class="nav" id="navL"></div><div class="title"><h1 id="title">Grudgeborn</h1><div id="subtitle"></div></div><div class="nav right" id="navR"></div></header>
+  <div class="hr orn"></div>
+  <div id="strip"></div>
+  <div id="bars"></div>
+  <main id="body"></main>
+  <div class="hr"></div>
+  <footer id="foot"></footer>
+</div>
+<script>
+const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Settings"], SECTIONS = LEFT.concat(RIGHT);
+let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", person = null, from = null, pad = false, capturing = false, cur = null;
+let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
+let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const call = (fn, arg) => { if (typeof window[fn] === "function") window[fn](arg ?? ""); };
+const $ = (id) => document.getElementById(id);
+const cap = (s) => (s = String(s ?? "")) && s[0].toUpperCase() + s.slice(1);
+const pct = (x) => Math.round(Math.max(0, Math.min(1, +x || 0)) * 100) + "%";
+const stars = (n) => `<span class="stars">${"<b>&#9670;</b>".repeat(n)}${"&#9670;".repeat(5 - n)}</span>`;  // threat: five diamonds
+
+// ---- the frame ---------------------------------------------------------------------------------------------------
+function frame(title, subtitle) {
+  const navItem = (s) => `<span class="sec ${s === sec && !person ? "on" : ""}" data-sec="${s}">${s}</span>`;
+  $("navL").innerHTML = `<span class="chip">${pad ? "View" : "V"}</span>` + LEFT.map(navItem).join("");
+  $("navR").innerHTML = RIGHT.map(navItem).join("");
+  document.querySelectorAll("[data-sec]").forEach((e) => e.onclick = () => go(e.dataset.sec));
+  $("title").textContent = title;
+  $("subtitle").textContent = subtitle || "";
+}
+function strip(items, on, pick) {
+  $("strip").innerHTML = `<span class="chip">${pad ? "LB" : "Q"}</span><div class="items">${items.map((t, i) =>
+    `<span class="it ${i === on ? "on" : ""}" data-i="${i}">${esc(t)}</span>`).join("")}</div><span class="chip">${pad ? "RB" : "E"}</span>`;
+  $("strip").querySelectorAll("[data-i]").forEach((e) => e.onclick = () => pick(+e.dataset.i));
+  const el = $("strip").querySelector(".it.on");
+  if (el) el.scrollIntoView({ block: "nearest", inline: "center" });
+  stripPick = pick; stripLen = items.length; stripOn = on;
+}
+function footer(hints) {
+  const g = { nav: pad ? `<span class="glyph">&#10010;</span>` : `<span class="chip">Arrows</span>`, a: pad ? `<span class="glyph">A</span>` : `<span class="chip">Enter</span>`,
+              b: pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`, lr: pad ? `<span class="chip">LB</span><span class="chip">RB</span>` : `<span class="chip">Q</span><span class="chip">E</span>`,
+              view: pad ? `<span class="chip">View</span>` : `<span class="chip">V</span>`,
+              y: pad ? `<span class="glyph">Y</span>` : `<span class="chip">T</span>`,
+              lt: pad ? `<span class="chip">LT</span><span class="chip">RT</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
+  $("foot").innerHTML = hints.map(([k, t]) => `<span>${g[k]} ${esc(t)}</span>`).join("");
+}
+function go(s) { sec = s; person = null; from = null; capturing = false; render(); }
+
+// ---- render ----------------------------------------------------------------------------------------------------
+function render() {
+  cur = null;
+  $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
+  closeSlots();
+  document.documentElement.classList.remove("holes");
+  if (!D) { frame("Grudgeborn", ""); return; }
+  if (person) { personScreen(person); return afterLayout(); }
+  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: you, Settings: settings })[sec]();
+  focusFirst();
+  afterLayout();
+}
+
+function hierarchy() {
+  const fs = D.factions;
+  if (!fs.length) {
+    frame("Hierarchy", "No outfit knows your face yet");
+    $("body").innerHTML = `<p class="empty">Rob, kill or cross someone and the outfit he runs with will show here.</p>`;
+    footer([["view", "Section"], ["b", "Close"]]);
+    return;
+  }
+  fi = Math.min(fi, fs.length - 1);
+  const f = fs[fi], ch = f.chain || [];
+  const lead = ch.find((c) => c.rank === "Leader");
+  frame(f.name, f.power ? "A Power: it judges, it does not hunt" : `Hierarchy under ${lead && !lead.vacant ? lead.fullName || lead.name : "no one"}`);
+  strip(fs.map((x) => x.name), fi, (i) => { fi = i; render(); });
+  if (f.power) {
+    $("bars").innerHTML = `<div class="barrow"><span class="lbl">Favour</span><span class="word">${esc(f.standing)}</span>
+      <div class="meter" style="width:24vw"><i style="width:${pct((f.heat + 100) / 200)}"></i><b style="left:50%"></b></div><span>${Math.round(f.heat)}</span></div><div class="hr"></div>`;
+    $("body").innerHTML = `<p class="center">${esc(f.perks.join(". ") || "It watches what you do.")}</p>`;
+    footer([["lr", "Outfit"], ["view", "Section"], ["b", "Close"]]);
+    return;
+  }
+  const flavour = { Unknown: "they don't know your face", Noticed: "your name has come up", Wanted: "there is a price on your head", Hunted: "they send men after you", "Blood Feud": "they will never forget you" };
+  const ticks = [10, 30, 55, 80].map((t) => `<b style="left:${t}%"></b>`).join("");
+  const right = f.favour ? cap(f.favour) : f.wars.length ? cap(f.wars[0]) : f.lastStand ? cap(f.lastStand) : f.away ? cap(f.away) : "";
+  const small = (l, x) => `<span class="stat"><span class="lbl">${l}</span><div class="meter small" style="width:5.6vw"><i style="width:${pct(x)}"></i></div></span>`;
+  $("bars").innerHTML = `<div class="barrow"><span class="lbl">Notoriety</span><span class="word">${esc(f.standing)}</span>
+      <div class="meter" style="width:24vw"><i style="width:${pct(f.heat / 100)}"></i>${ticks}</div>
+      <span>${Math.round(f.heat)} / 100 &nbsp;-&nbsp; ${esc(flavour[f.standing] || "")}</span>${right ? `<span class="aside lbl">${esc(right)}</span>` : ""}</div>
+    <div class="hr"></div>
+    <div class="barrow" style="gap:2.6vw"><span class="stat"><span class="lbl">Strength:</span><span class="word" style="font-size:1.4vh">${esc(f.strengthWord)}</span></span>
+      ${small("Ground", f.ground)}${small("Men", f.menShare)}${small("Money", f.money)}${small("Supplies", f.supplyShare)}</div><div class="hr"></div>`;
+  if (view === "lineup") return lineup(f);
+  const tierRow = (label, cards, isLead) => {
+    if (!cards.length) return "";
+    const rows = [];
+    for (let i = 0; i < cards.length; i += 6) rows.push(cards.slice(i, i + 6));
+    return rows.map((r, n) => `<div class="tierrow"><div class="tlabel">${n ? "" : label}</div><div class="twrap"><div class="tcards ${n ? "more" : ""}">${r.map((c) => card(c, isLead, f)).join("")}</div><div class="blurb"></div></div></div>`).join("");
+  };
+  const by = (r) => ch.filter((c) => c.rank === r);
+  const fallen = f.fallen || [];
+  $("body").innerHTML = `${tierRow("Leader", by("Leader"), true)}${tierRow("Captains", by("Captain"))}${tierRow("Lieutenants", by("Lieutenant"))}${tierRow("Sworn", by(""))}
+    ${fallen.length ? `<div class="fallenrow"><div class="tlabel" style="padding:0">Fallen (${f.fallenCount})</div><div class="fallen" id="fallen">${fallen.map((x) =>
+      `<div class="card dead" data-nav data-p="${x.person}"><div class="cn">${esc(x.name)}</div><div class="ce">${esc(x.epithet)}</div>
+       <div class="cs">Dead${x.rank ? " - " + esc(x.rank) : ""}${x.byPlayer ? " - by you" : ""}</div></div>`).join("")}</div>
+      <div class="arrow" id="more">&#8250;</div></div>` : ""}`;
+  if ($("more")) $("more").onclick = () => { $("fallen").scrollLeft += $("fallen").clientWidth * .8; };
+  $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  $("body").querySelectorAll(".card[data-nav]").forEach((e) => e.onmouseenter = () => focusEl(e, true));
+  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// ---- the lineup: four of the outfit standing on a dark stage, a track of ranks under them ---------------------------
+// ---- the lineups: people standing side by side on a dark stage --------------------------------------------------------
+// Hierarchy: the outfit's four highest-ranking living members, one stage. Nemeses: everyone who hates you, four at a
+// time, the most dangerous first and the dead last, a diamond per page along the bottom. Someone the player hasn't met is "Undiscovered"
+// unless everyone knows him by sight (Ulfric, the jarls: `known`).
+const RANKS = ["Leader", "Captain", "Lieutenant", ""];
+function stageSlot(c, i) {
+  if (!c) return `<div class="slot empty" data-slot="card${i}"></div>`;
+  // Names are no secret (the tree shows them). Undiscovered: his look unknown, his figure black; the facts count shows
+  // how much else the player has learned of him.
+  const undisc = !c.known && !c.defeated, heard = undisc && c.named;
+  const sub = c.defeated ? "Defeated" : undisc ? (c.factsTotal ? `Undiscovered - ${c.facts || 0} / ${c.factsTotal} known` : "Undiscovered")
+            : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
+  return `<div class="slot ${undisc ? "undisc" : ""} ${heard ? "heard" : ""} ${c.defeated ? "defeated" : ""}" data-nav data-slot="card${i}" ${c.person ? `data-p="${c.person}"` : ""} data-known="${c.known ? 1 : 0}" data-named="${c.named || c.known ? 1 : 0}">
+    <div class="slab">${c.defeated ? `<div class="badge" style="border-color:var(--redb)"><span style="color:var(--red)">&#10005;</span></div>` : `<div class="badge"><span>${c.threat || 1}</span></div>`}
+      <div class="sn">${esc(c.fullName || c.name)}</div><div class="ss">${esc(sub)}</div></div>
+    <div class="fig"></div></div>`;
+}
+function wireStage() {
+  $("body").querySelectorAll(".slot[data-p]").forEach((e) => {
+    e.onclick = () => openPerson(+e.dataset.p);
+    e.onmouseenter = () => focusEl(e, true);
+  });
+}
+function lineup(f) {
+  const top = RANKS.flatMap((r) => (f.chain || []).filter((c) => c.rank === r && !c.vacant)).slice(0, 4);
+  if (!top.length) { $("body").innerHTML = `<p class="empty">No one to show.</p>`; return; }
+  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(top[i], i)).join("")}</div>
+    <div class="track"><div class="tier">Those who lead ${esc(f.name)}</div></div>`;
+  wireStage();
+  lineupCount = 0;
+  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["y", "Tree"], ["view", "Section"], ["b", "Close"]]);
+}
+function nemesisLineup(rows) {
+  const seen = new Set(), people = [];
+  rows.slice().sort((a, b) => (b.alive - a.alive) || (b.nemesis - a.nemesis) || ((b.threat || 1) - (a.threat || 1)) || (b.grudge - a.grudge)).forEach((n) => {
+    if (seen.has(n.person)) return;  // a man who hates you and a companion stands once
+    seen.add(n.person);
+    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met, named: n.named || n.met, facts: n.facts, factsTotal: n.factsTotal,
+      epithet: n.hate || "Grudge", defeated: !n.alive });
+  });
+  const pages = [];
+  for (let i = 0; i < people.length; i += 4) pages.push(people.slice(i, i + 4));
+  if (!pages.length) { $("body").innerHTML = `<p class="empty">No one, yet.</p>`; lineupCount = 0; return; }
+  lpage = Math.max(0, Math.min(lpage, pages.length - 1));
+  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(pages[lpage][i], i)).join("")}</div>
+    <div class="track"><div class="tier">${lpage === 0 ? "The most dangerous" : `${lpage * 4 + 1} - ${Math.min(people.length, lpage * 4 + 4)} of ${people.length}`}</div>
+      ${pages.length > 1 ? `<div class="line"><div class="grp on">${pages.map((_, i) => `<i class="${i === lpage ? "on" : ""}" data-page="${i}"></i>`).join("")}</div></div>
+      <div class="pn"><span id="prev">${pad ? `<span class="chip">LT</span>` : `<span class="chip">Z</span>`} Previous</span><span id="next">Next ${pad ? `<span class="chip">RT</span>` : `<span class="chip">C</span>`}</span></div>` : ""}</div>`;
+  $("body").querySelectorAll("[data-page]").forEach((e) => e.onclick = () => { lpage = +e.dataset.page; render(); });
+  if (pages.length > 1) { $("prev").onclick = () => flip(-1); $("next").onclick = () => flip(1); }
+  wireStage();
+  lineupCount = pages.length;
+  footer([["nav", "Navigate"], ["a", "Details"], ...(pages.length > 1 ? [["lt", "Previous / Next"]] : []), ["y", "List"], ["view", "Section"], ["b", "Close"]]);
+}
+let lineupCount = 0;
+const inLineup = () => !person && ((sec === "Hierarchy" && view === "lineup") || (sec === "Nemeses" && nview === "lineup"));
+function flip(step) { if (inLineup() && lineupCount > 1) { lpage = (lpage + step + lineupCount) % lineupCount; render(); } }
+function toggleView() {
+  if (person) return;
+  if (sec === "Hierarchy") view = view === "tree" ? "lineup" : "tree";
+  else if (sec === "Nemeses") { nview = nview === "list" ? "lineup" : "list"; lpage = 0; }
+  else return;
+  render();
+}
+
+// ---- figures: the plugin draws Phantasm's live view under a see-through slot, or sends his stored still -------------
+function stageRect(el) {
+  const r = el.getBoundingClientRect();
+  return { pageW: window.innerWidth, pageH: window.innerHeight, x: r.left, y: r.top, w: r.width, h: r.height, radius: 0, fill: "#0d1114" };
+}
+function openSlots() {
+  if (!figuresOn) return;
+  document.querySelectorAll(".slot[data-p][data-slot]").forEach((el) => {
+    const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    slotsOpen.add(el.dataset.slot);
+    figs[el.dataset.slot] = { person: +el.dataset.p };
+    call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, w: Math.round(r.width * dpr), h: Math.round(r.height * dpr),
+      faceOn: el.dataset.slot === "person", known: el.dataset.known === "1", stage: stageRect(el) }));
+  });
+}
+function closeSlots() {
+  if (slotsOpen.size) call("gbFigureClose", "*");
+  slotsOpen.clear(); figs = {};
+}
+// The masks: the backdrop around the stage, so the stage itself stays a hole the live views show through.
+function placeMasks() {
+  const st = $("stage") || $("pstage");
+  if (!st) return;
+  document.documentElement.classList.add("holes");
+  const r = st.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+  const put = (id, x, y, w, h) => { const m = $(id); Object.assign(m.style, { left: x + "px", top: y + "px", width: Math.max(0, w) + "px", height: Math.max(0, h) + "px", backgroundPosition: `${-x}px ${-y}px` }); };
+  put("mT", 0, 0, W, r.top); put("mB", 0, r.bottom, W, H - r.bottom); put("mL", 0, r.top, r.left, r.height); put("mR", r.right, r.top, W - r.right, r.height);
+}
+function afterLayout() {
+  if (!$("stage") && !$("pstage")) return;
+  placeMasks();
+  openSlots();
+}
+let restage = 0;
+function sendStages() {
+  if (!slotsOpen.size) return placeMasks();
+  cancelAnimationFrame(restage);
+  restage = requestAnimationFrame(() => {
+    placeMasks();
+    const out = [];
+    document.querySelectorAll(".slot[data-slot]").forEach((el) => { if (slotsOpen.has(el.dataset.slot)) out.push({ slot: el.dataset.slot, ...stageRect(el) }); });
+    if (out.length) call("gbStage", JSON.stringify(out));
+  });
+}
+window.addEventListener("resize", sendStages);
+document.addEventListener("scroll", sendStages, true);
+// From the plugin: {slot, person, state: "shown"|"shown:silhouette"|"waiting:..."|"still"|"none", url, standingPx, silhouette}
+window.gbFigureState = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  const el = document.querySelector(`.slot[data-slot="${f.slot}"]`);
+  if (!el || +el.dataset.p !== f.person) return;  // the page moved on
+  figs[f.slot] = f;
+  const fig = el.querySelector(".fig");
+  if (f.state.startsWith("shown")) {
+    el.classList.add("live"); fig.innerHTML = "";
+    if (f.state === "shown:silhouette") markUndiscovered(el);
+  } else if (f.state === "still") {
+    el.classList.remove("live");
+    fig.innerHTML = `<img alt="" src="${f.url}">`;
+    if (f.silhouette) markUndiscovered(el);
+    scaleStills();
+  } else if (f.state === "none") {
+    el.classList.remove("live"); fig.innerHTML = "";
+  }
+};
+function markUndiscovered(el) {
+  if (el.classList.contains("defeated")) return;
+  el.classList.add("undisc");  // his name stays: only his look is unknown
+}
+// Stored figures share one scale with the feet at the picture's foot: one factor for the page keeps true heights,
+// chosen so the tallest fills 96% of the room under the names.
+function scaleStills() {
+  const stills = Object.values(figs).filter((f) => f.state === "still" && f.standingPx > 0);
+  if (!stills.length) return;
+  const tallest = Math.max(...stills.map((f) => f.standingPx));
+  stills.forEach((f) => {
+    const el = document.querySelector(`.slot[data-slot="${f.slot}"]`), img = el && el.querySelector(".fig img");
+    if (!img) return;
+    const k = el.querySelector(".fig").clientHeight * 0.96 / tallest;
+    img.style.height = Math.round((f.height || 640) * k) + "px";
+    img.style.width = Math.round((f.width || 320) * k) + "px";
+  });
+}
+window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
+
+function card(c, isLead, f) {
+  if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
+  const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
+  const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know him on sight." : c.named ? "Never met you; you know his name." : "Has never met you.") : "";
+  const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", said].filter(Boolean).join(" ");
+  return `<div class="${cls}" data-nav ${c.person ? `data-p="${c.person}"` : ""} data-blurb="${esc(blurb)}"><div class="cn">${esc(c.fullName || c.name)}</div>
+    <div class="ce">${esc(c.epithet)}</div><div class="cs">${esc(c.nemesis ? "Nemesis" : c.state)}</div>${stars(c.threat || 1)}</div>`;
+}
+// The note beside the chosen card: to the right of its row, when the row leaves room for it.
+function showBlurb(e) {
+  document.querySelectorAll(".blurb").forEach((b) => b.textContent = "");
+  if (!e || e.dataset.blurb === undefined || !e.parentElement.classList.contains("tcards")) return;
+  const wrap = e.parentElement.parentElement, b = wrap.querySelector(".blurb"), cards = [...e.parentElement.children];
+  const w = wrap.getBoundingClientRect(), last = cards[cards.length - 1].getBoundingClientRect(), r = e.getBoundingClientRect();
+  const left = last.right - w.left + window.innerWidth * .012;
+  if (w.width - left < window.innerWidth * .12) return;
+  b.style.left = left + "px";
+  b.style.top = (r.top + r.height / 2 - w.top) + "px";
+  b.textContent = e.dataset.blurb;
+}
+
+function nemeses() {
+  const own = D.nemeses.filter((n) => !n.against), theirs = D.nemeses.filter((n) => n.against), all = own.concat(theirs);
+  frame("Nemeses", `${own.filter((n) => n.nemesis).length} sworn to kill you  -  ${own.length} holding a grudge`);
+  if (nview === "lineup") return nemesisLineup(all);
+  const li = (n) => `<div class="li ${n.hate ? "red" : ""}" data-nav data-i="${all.indexOf(n)}">${n.nemesis ? "* " : ""}${esc(n.name)}<div class="s">${esc([n.outfit, n.status].filter(Boolean).join(" - "))}</div></div>`;
+  $("body").innerHTML = `<div class="split"><div class="list"><h3>Who hates you</h3>${own.length ? own.map(li).join("") : `<p class="empty">No one, yet.</p>`}
+    ${theirs.length ? `<h3>Your companions' enemies</h3>` + theirs.map(li).join("") : ""}</div><div class="panel" id="np"></div></div>`;
+  const show = (i) => {
+    const n = all[i];
+    if (!n) return;
+    $("np").innerHTML = `<div class="who"><div class="face"><img data-face="${n.person}" alt=""></div>
+      <div><div class="bigname">${esc(n.name)}</div><div style="margin-top:.6vh">${esc([n.nemesis ? "Nemesis" : n.rank, n.outfit].filter(Boolean).join("  -  "))}</div>
+      <div style="margin-top:.6vh;color:var(--dim)">${esc(n.lastSeen ? "Last seen in " + n.lastSeen : "")}</div></div></div>
+      <h3>What he holds against ${n.against ? esc(n.against) : "you"}</h3>
+      <div class="box ${n.hate ? "" : "grey"}"><div><div class="lbl2">${esc(n.hate || "Grudge")}</div><div style="font-size:1.2vh;margin-top:.4vh">${esc(n.status)}</div></div>
+        <div class="big">${Math.round(n.grudge * 100)}</div><div><span class="lbl">Grudge</span><div class="meter" style="margin-top:.8vh"><i style="width:${pct(n.grudge)}"></i></div></div></div>
+      ${n.why ? `<p style="margin-top:1.4vh">Remembers ${esc(n.why)}.</p>` : ""}
+      <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${n.encounters}</div><div class="t">Meetings</div></div>
+        <div class="tile"><div class="n">${n.defeats}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${n.mercies}</div><div class="t">Spared</div></div>
+        <div class="tile"><div class="n red">${n.scars}</div><div class="t">Scars from you</div></div></div>`;
+    askFaces([{ id: n.person, known: !!(n.known || n.met) }]);
+  };
+  $("body").querySelectorAll(".li").forEach((e) => e.onclick = () => openPerson(all[+e.dataset.i].person));
+  $("body").querySelectorAll(".li").forEach((e) => e.onmouseenter = () => focusEl(e, true));
+  nemesisShow = show;
+  if (all.length) show(0); else $("np").innerHTML = "";
+  footer([["nav", "Navigate"], ["a", "Details"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
+}
+
+function world() {
+  const parts = ["Chronicle", "Camps"];
+  frame("World", worldPart === "Chronicle" ? "News from the holds you have been to" : "Camps and who holds them");
+  strip(parts, parts.indexOf(worldPart), (i) => { worldPart = parts[i]; render(); });
+  if (worldPart === "Chronicle") {
+    $("body").innerHTML = D.chronicle.length ? D.chronicle.map((c) => `<div class="story" data-nav><span class="tag ${c.player ? "tan" : ""}">${esc(c.kind)}</span>
+      <span>${esc(c.text)}</span><span class="d">${esc(c.date.replace(/^\w+, /, ""))}${c.hold ? " - " + esc(c.hold) : ""}</span></div>`).join("") : `<p class="empty">Nothing heard yet.</p>`;
+  } else {
+    const cs = D.camps || [];
+    $("body").innerHTML = cs.length ? cs.map((c) => `<div class="story" data-nav><span class="tag">${esc(c.hold || "")}</span><span>${esc(c.name)}</span>
+      <span class="d">${esc(c.holderName || "empty")}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
+  }
+  footer([["nav", "Navigate"], ["lr", "Chronicle / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head.
+function jobs() {
+  const p = D.player, js = p.jobs || [], open = js.filter((j) => j.state === "offered" || j.state === "active");
+  frame("Jobs", open.length ? `${open.filter((j) => j.state === "active").length} under way - ${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`
+                            : `${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`);
+  const card = (j) => {
+    const live = j.state === "active", offer = j.state === "offered", ok = j.state === "done";
+    const cls = live ? "" : offer ? "blue" : ok ? "grey" : "grey";
+    return `<div class="box job ${cls}" ${j.giverPerson ? `data-nav data-p="${j.giverPerson}"` : ""}><div>
+        <div class="lbl2">${esc(cap(j.kind))}${j.personal ? "" : " - " + esc(j.employer)}</div>
+        <div style="font-size:1.35vh;margin-top:.5vh">${esc(cap(j.text))}</div>
+        ${j.why ? `<div class="why">${esc(cap(j.why))}</div>` : ""}
+        ${j.note ? `<div style="margin-top:.5vh;color:var(--tan)">${esc(j.note)}</div>` : ""}</div>
+      <div class="big">${j.reward ? j.reward + " g" : ""}</div>
+      <div style="text-align:right"><span class="tag ${live ? "tan" : offer ? "" : ok ? "" : "red"}">${esc(cap(j.state))}</span>
+        ${j.giver ? `<div style="font-size:1.2vh;margin-top:.6vh">${esc(j.giver)}</div>` : ""}
+        ${j.hold ? `<div style="color:var(--dim);font-size:1.2vh">${esc(j.hold)}</div>` : ""}
+        ${j.deadline ? `<div style="color:var(--dim);font-size:1.2vh">by ${esc(j.deadline.replace(/^\w+, /, ""))}</div>` : ""}</div></div>`;
+  };
+  $("body").innerHTML = `<div class="cols"><div>
+      <h3>Under way</h3>${js.filter((j) => j.state === "active").map(card).join("") || `<p class="empty">You are working for no one.</p>`}
+      <h3>Offered</h3>${js.filter((j) => j.state === "offered").map(card).join("") || `<p class="empty">No one has asked anything of you.</p>`}
+    </div><div>
+      <h3>A price on your head</h3>${(p.bounties || []).map((b) => `<div class="box"><div>${esc(cap(b))}.</div><div></div><div></div></div>`).join("") || `<p class="empty">No one has paid for your death.</p>`}
+      <h3>Done and failed</h3>${js.filter((j) => !open.includes(j)).map(card).join("") || `<p class="empty">Nothing finished yet.</p>`}
+    </div></div>`;
+  $("body").querySelectorAll(".job[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  footer([["nav", "Navigate"], ["a", "Who asked"], ["view", "Section"], ["b", "Close"]]);
+}
+
+function letters() {
+  frame("Letters", D.mailWaiting ? `${D.mailWaiting} waiting for a courier` : "Couriers find you on the road");
+  $("body").innerHTML = `<div class="split"><div class="list"><p><span class="btn" data-nav id="write">Write a letter</span></p><h3>Letters</h3>
+    ${D.letters.length ? D.letters.map((l, i) => `<div class="li ${!l.fromPlayer && !l.read ? "red" : ""}" data-nav data-i="${i}">${esc(l.fromPlayer ? "To " + l.correspondent : l.subject)}
+      <div class="s">${esc(l.sentOn)}${l.status ? " - " + esc(l.status) : ""}</div></div>`).join("") : `<p class="empty">No letters.</p>`}
+    <h3>Correspondents</h3>${D.correspondents.length ? D.correspondents.map((c) => `<div class="li">${esc(c.name)}<div class="s">${esc([c.outfit, c.hold, c.standing].filter(Boolean).join(" - "))}</div></div>`).join("") : `<p class="empty">No one writes to you.</p>`}
+    </div><div class="panel" id="lp"><p class="empty">Pick a letter.</p></div></div>`;
+  $("write").onclick = () => call("gbWrite");
+  $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => {
+    const l = D.letters[e.dataset.i];
+    if (!l.fromPlayer && !l.read) { l.read = true; e.classList.remove("red"); call("gbMarkRead", String(l.id)); }
+    $("lp").innerHTML = `<h3>${esc(l.kind)}</h3><div class="letter"><b>${esc(l.subject)}</b><br><br>${esc(l.body).replace(/\n/g, "<br>")}</div>`;
+  });
+  footer([["nav", "Navigate"], ["a", "Read"], ["view", "Section"], ["b", "Close"]]);
+}
+
+function xray() {
+  const lines = (D.xray || "").split("\n").filter((l) => l.trim()).length;
+  frame("X-ray Log", lines ? `${lines} lines on record` : "No hits measured yet");
+  $("body").innerHTML = `<div class="grid"><pre>${esc(D.xray || "Shoot, cut or strike someone and what it did to him is written here.")}</pre></div>`;
+  footer([["view", "Section"], ["b", "Close"]]);
+}
+
+function you() {
+  const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
+  frame("You", p.titles.length ? "[" + p.titles.join(", ") + "]" : "[no one calls you anything yet]");
+  const tile = (n, t, cls) => `<div class="tile"><div class="n ${cls || ""}">${n}</div><div class="t">${t}</div></div>`;
+  $("body").innerHTML = `<div class="cols"><div>
+      <h3>What they call you</h3>${p.titles.length ? `<div class="chips">${p.titles.map((t) => `<span class="tag tan">${esc(t)}</span>`).join("")}</div>` : `<p class="empty">Nothing yet.</p>`}
+      ${p.earned.map((t) => `<p style="color:var(--dim)">${esc(t)}</p>`).join("")}${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
+      <h3>Standing</h3>${D.standings.length ? `<div class="kv">${D.standings.map((s) => `<div class="k">${esc(s.place)}</div><div>${esc(cap(s.word))}${s.fear >= 1 ? " - feared" : ""}</div>`).join("")}</div>` : `<p class="empty">No one knows you.</p>`}
+      <h3>The one who beat the Dragonborn</h3>${titleBlock(p.title || {})}
+      <h3>Companions</h3>${D.followers.length ? D.followers.map((f) => `<div class="tie ${f.nemesis ? "foe" : ""}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
+        <span>${esc(f.display)} &nbsp;-&nbsp; ${f.kills} kills, ${f.scars} scars${f.nemesis ? " - wants " + esc(f.nemesis) + " dead" : ""}</span></div>`).join("") : `<p class="empty">You ride alone.</p>`}
+    </div><div>
+      <h3>Your debts</h3>${D.ledger.length ? D.ledger.map((d) => `<div class="box ${d.playerOwes ? "" : "blue"}" style="margin-bottom:1vh"><div><div class="lbl2">${d.playerOwes ? "You owe" : "Owed to you"}</div>
+        <div style="font-size:1.2vh;margin-top:.4vh">${esc(d.origin || d.kind)}</div></div><div class="big">${d.gold ? d.gold + " g" : ""}</div>
+        <div style="text-align:right">${esc(d.playerOwes ? d.creditor : d.debtor)}${d.due ? `<div style="color:var(--dim);font-size:1.2vh">due ${esc(d.due)}</div>` : ""}</div></div>`).join("") : `<p class="empty">You owe no one, and no one owes you.</p>`}
+      <h3>On record</h3><div class="tiles">${tile(nem.filter((n) => n.nemesis).length, "Nemeses", "red")}${tile(nem.length, "Grudges", "red")}${tile(c.campsCleared || 0, "Camps cleared")}
+        ${tile(c.rescues || 0, "Rescues")}${tile(c.kindnesses || 0, "Kindnesses")}${tile(c.charity || 0, "Charity")}${tile(c.heals || 0, "Healed")}${tile(c.crimesSeen || 0, "Crimes seen", "red")}
+        ${tile(c.reported || 0, "Reported")}${tile(c.silenced || 0, "Witnesses silenced", "red")}</div>
+      ${p.captive ? `<h3>Captive</h3><div class="box"><div>${esc(p.captive)}.</div><div></div><div></div></div>` : ""}
+      <h3>Beaten ${p.defeatCount ? `<span class="count">${p.defeatCount} time${p.defeatCount === 1 ? "" : "s"}</span>` : ""}</h3>
+      ${(p.defeats || []).map((d) => `<div class="story ${d.victorPerson ? "link" : ""}" ${d.victorPerson ? `data-nav data-p="${d.victorPerson}"` : ""}>
+        <span class="tag red">${esc(d.date.replace(/^\w+, /, "").replace(/, 4E \d+$/, ""))}</span>
+        <span>${esc(cap(d.what))}${d.victor ? " by " + esc(d.victor) : ""}${d.hold ? ", " + esc(d.hold) : ""}</span><span></span></div>`).join("") || `<p class="empty">No one has put you down yet.</p>`}
+      ${p.wipedOut.length ? `<h3>Wiped out</h3><div class="chips">${p.wipedOut.map((x) => `<span class="tag red">${esc(x)}</span>`).join("")}</div>` : ""}
+      ${p.openGround.length ? `<h3>The ground they left</h3>${p.openGround.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
+    </div></div>`;
+  $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// The title: who holds it, how famous it has made him, where they speak of him; or why no one can hold it yet.
+function titleBlock(t) {
+  if (!t.holder) return `<p class="empty">${t.gateOpen ? "No one has beaten you since the Greybeards named you. Whoever does takes the title."
+                                                       : "No one can claim it until the Greybeards have trained you."}</p>`;
+  return `<div class="box title" data-nav data-p="${t.holder}"><div><div class="lbl2">${esc(t.epithet || "The Dragonborn-Breaker")}</div>
+      <div style="font-size:1.35vh;margin-top:.5vh">${esc(t.name)}${t.outfit ? " of " + esc(t.outfit) : ""}</div>
+      <div class="why">${t.since ? "Since " + esc(t.since.replace(/^\w+, /, "")) : ""}${t.passes ? ` - changed hands ${t.passes} time${t.passes === 1 ? "" : "s"}` : ""}
+        ${t.knownIn && t.knownIn.length ? "<br>They speak of him in " + esc(t.knownIn.join(", ")) : ""}
+        ${t.admirers ? `<br>${t.admirers} admirer${t.admirers === 1 ? "" : "s"}${t.band ? ", who ride with him" : ""}` : ""}</div></div>
+    <div class="big">${t.fame}</div><div><span class="lbl">Fame</span></div></div>`;
+}
+
+function settings() {
+  const s = D.settings;
+  frame("Settings", "What Grudgeborn shows you, and how you open it");
+  const opt = (k, t) => `<div class="opt ${s[k] ? "on" : ""}" data-nav data-k="${k}"><span class="bx"></span>${t}</div>`;
+  $("body").innerHTML = `<div class="cols"><div><h3>On screen</h3>${opt("nameCard", "Name card when you aim at someone who knows you")}
+      ${opt("notices", "One line top-left when something happens")}${opt("titleCard", "Title card when a nemesis turns up")}
+      ${opt("quiet", "Quiet: only the nemesis title card")}</div>
+    <div><h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
+      &nbsp;<span style="color:var(--dim)">${capturing ? "Esc cancels" : "select to change"}</span></div>
+      ${opt("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
+      <p style="color:var(--dim);margin-top:2vh">Hold time and spacing between lines: Grudgeborn.ini [UI].</p></div></div>`;
+  $("body").querySelectorAll("[data-k]").forEach((e) => e.onclick = () => {
+    const k = e.dataset.k; s[k] = !s[k]; e.classList.toggle("on", s[k]); call("gbSetting", JSON.stringify({ [k]: s[k] }));
+  });
+  $("rebind").onclick = () => { capturing = !capturing; render(); focusEl($("rebind"), true); };
+  footer([["nav", "Navigate"], ["a", "Change"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// ---- a person's page ---------------------------------------------------------------------------------------------
+function openPerson(id) {
+  if (!id) return;
+  from = { sec, fi, focus: id };
+  call("gbPage", String(id));
+}
+window.gbShowPage = (s) => {
+  let p; try { p = JSON.parse(s); } catch (e) { return; }
+  if (!p.name) return;
+  if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen };
+  person = p;
+  render();
+};
+function personScreen(p) {
+  frame(p.name, [p.rank && p.outfit ? p.rank + " of " + p.outfit : p.outfit, !p.alive && "dead", !p.met && p.alive && "never met you"].filter(Boolean).join("  -  "));
+  const kv = [["Role", p.rank || (p.outfit ? "sworn" : "")], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade], ["Faith", p.faith],
+              ["Patron", p.patron], ["From", p.home]].filter(([, v]) => v);
+  const ties = (p.kin || []).map((k) => {
+    const m = k.match(/^(\S+)\s+(.*)$/) || [k, "", k];
+    const foe = m[1] === "rival";
+    return `<div class="tie ${foe ? "foe" : ""}"><span class="tag ${foe ? "red" : ""}">${esc(m[1])}</span><span>${esc(m[2])}</span></div>`;
+  }).join("");
+  const story = (p.story || []).slice().reverse().map((l) => {
+    const m = l.match(/^(4E \d+): (.*)$/) || [l, "", l];
+    return `<div class="story"><span class="tag">${esc(m[1] || "-")}</span><span>${esc(m[2])}</span><span></span></div>`;
+  }).join("");
+  const t = p.threat || 1;
+  $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
+      <div class="who"><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
+        ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who he is"}</h3>
+        <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
+        ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen his face.</p>` : ""}</div></div>
+      ${ties ? `<h3>Ties</h3>${ties}` : ""}
+      ${p.marks && p.marks.length ? `<h3>Marks</h3><div class="chips">${p.marks.map((m) => `<span class="tag red">${esc(m)}</span>`).join("")}</div>` : ""}
+      <p style="margin-top:3vh"><span class="btn" data-nav id="back">Back</span></p>
+    </div><div>
+      <h3>${p.hate ? "What he holds against you" : p.debt ? "What he owes you" : "Toward you"}</h3>
+      <div class="box ${p.hate ? "" : p.debt ? "blue" : "grey"}"><div><div class="lbl2">${esc(p.nemesis ? "Nemesis" : p.hate || (p.debt ? "Owes you" : p.met ? "No grudge" : "Stranger"))}</div>
+        <div style="font-size:1.2vh;margin-top:.4vh">${esc(p.status)}</div></div><div class="big">${p.hate ? Math.round((p.grudge || 0) * 100) : ""}</div>
+        <div><span class="lbl">Threat</span>${stars(t)}</div></div>
+      ${p.debt ? `<p>${esc(cap(p.debt))}.</p>` : ""}
+      ${p.remembers && p.remembers.length ? `<h3>He remembers</h3>${p.remembers.map((r) => `<div class="story"><span class="tag ${p.hate ? "red" : ""}">Memory</span><span>${esc(cap(r))}</span><span></span></div>`).join("")}` : ""}
+      <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
+        <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
+        <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div>
+        ${p.beatPlayer ? `<div class="tile"><div class="n red">${p.beatPlayer}</div><div class="t">Beat you</div></div>` : ""}</div>
+      ${p.title ? `<h3>His title</h3><div class="box title"><div><div class="lbl2">${esc(p.title)}</div><div class="why">He beat the Dragonborn, and Skyrim knows it.</div></div>
+        <div class="big">${p.fame || 0}</div><div><span class="lbl">Fame</span></div></div>` : ""}
+      ${(p.took || []).length ? `<h3>He took from you</h3><div class="chips">${p.took.map((t) => `<span class="tag red">${esc(t)}</span>`).join("")}</div>
+        <p style="color:var(--dim)">Kill him and it is yours again.</p>` : ""}
+      ${(p.facts || []).length ? `<h3>What you know of him <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
+        <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
+          <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}
+      ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
+      ${story ? `<h3>His story</h3>${story}` : ""}
+    </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
+      <div class="hint">Drag to turn - wheel to zoom</div></div></div></div>` : ""}`;
+  $("back").onclick = back;
+  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  askFaces([{ id: p.person, known: !!(p.known || p.met) }]);
+  footer([["nav", "Navigate"], ["b", "Back"]]);
+  focusEl($("back"), true);
+}
+// Turning and zooming the live figure on the person page.
+function dragFigure(el) {
+  let down = null;
+  el.onmousedown = (e) => { down = { x: e.clientX, y: e.clientY }; e.preventDefault(); };
+  window.onmouseup = () => { down = null; };
+  window.onmousemove = (e) => {
+    if (!down || !el.classList.contains("live")) return;
+    call("gbOrbit", JSON.stringify({ slot: "person", yaw: (e.clientX - down.x) * 0.4, pitch: e.clientY - down.y }));
+    down = { x: e.clientX, y: e.clientY };
+  };
+  el.onwheel = (e) => {
+    if (!el.classList.contains("live")) return;
+    const r = el.getBoundingClientRect();
+    call("gbOrbit", JSON.stringify({ slot: "person", wheel: -e.deltaY / 100, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
+    e.preventDefault();
+  };
+}
+function back() {
+  if (!person) return false;
+  person = null;
+  const f = from; from = null;
+  if (f) { sec = f.sec; fi = f.fi; }
+  render();
+  if (f) { const e = document.querySelector(`[data-nav][data-p="${f.focus}"]`) || [...document.querySelectorAll(".li[data-i]")].find((x) => D.nemeses[+x.dataset.i] && D.nemeses[+x.dataset.i].person === f.focus); if (e) focusEl(e); }
+  return true;
+}
+
+// ---- focus: arrows / d-pad move between [data-nav], A / Enter picks -----------------------------------------------
+function navItems() { return [...document.querySelectorAll("[data-nav]")].filter((e) => e.offsetParent !== null); }
+function focusEl(e, quiet) {
+  if (cur) cur.classList.remove("sel");
+  cur = e || null;
+  if (!cur) { showBlurb(null); return; }
+  cur.classList.add("sel");
+  if (!quiet) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+  showBlurb(cur);
+  if (sec === "Nemeses" && !person && cur.classList.contains("li") && nemesisShow) nemesisShow(+cur.dataset.i);
+}
+function focusFirst() {
+  const items = navItems();
+  focusEl(items.find((e) => e.classList.contains("lead")) || items[0], true);
+}
+function move(dx, dy) {
+  const items = navItems();
+  if (!cur || !items.includes(cur)) return focusEl(items[0]);
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  let best = null, score = 1e9;
+  for (const e of items) {
+    if (e === cur) continue;
+    const b = e.getBoundingClientRect(), ddx = b.left + b.width / 2 - ax, ddy = b.top + b.height / 2 - ay;
+    if (dx && (Math.sign(ddx) !== dx || Math.abs(ddx) < 4)) continue;
+    if (dy && (Math.sign(ddy) !== dy || Math.abs(ddy) < 4)) continue;
+    const d = dx ? Math.abs(ddx) + Math.abs(ddy) * 3 : Math.abs(ddy) + Math.abs(ddx) * 3;
+    if (d < score) { score = d; best = e; }
+  }
+  if (best) focusEl(best);
+  else if (dx && cur.classList.contains("slot") && inLineup() && lineupCount > 1) { flip(dx); const items2 = navItems(); focusEl(dx > 0 ? items2.find((e) => e.classList.contains("slot")) : items2.filter((e) => e.classList.contains("slot")).pop()); }
+}
+function cycleSection(step) { const i = SECTIONS.indexOf(sec); go(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]); }
+function cycleStrip(step) { if (!person && stripPick && stripLen > 1) stripPick((stripOn + step + stripLen) % stripLen); }
+function cancel() { if (capturing) { capturing = false; render(); } else if (!back()) call("gbClose"); }
+function setPad(on) { if (pad !== on) { pad = on; const keep = cur && cur.dataset.p; render(); if (keep) { const e = document.querySelector(`[data-nav][data-p="${keep}"]`); if (e) focusEl(e, true); } } }
+
+// DirectInput scan codes (what Grudgeborn.ini and the game use) for the keys a browser reports.
+const DIK = { Digit1:2, Digit2:3, Digit3:4, Digit4:5, Digit5:6, Digit6:7, Digit7:8, Digit8:9, Digit9:10, Digit0:11, Minus:12, Equal:13,
+  KeyQ:16, KeyW:17, KeyE:18, KeyR:19, KeyT:20, KeyY:21, KeyU:22, KeyI:23, KeyO:24, KeyP:25, BracketLeft:26, BracketRight:27,
+  KeyA:30, KeyS:31, KeyD:32, KeyF:33, KeyG:34, KeyH:35, KeyJ:36, KeyK:37, KeyL:38, Semicolon:39, Quote:40, Backquote:41, Backslash:43,
+  KeyZ:44, KeyX:45, KeyC:46, KeyV:47, KeyB:48, KeyN:49, KeyM:50, Comma:51, Period:52, Slash:53, NumpadMultiply:55, Space:57,
+  F1:59, F2:60, F3:61, F4:62, F5:63, F6:64, F7:65, F8:66, F9:67, F10:68, Numpad7:71, Numpad8:72, Numpad9:73, NumpadSubtract:74,
+  Numpad4:75, Numpad5:76, Numpad6:77, NumpadAdd:78, Numpad1:79, Numpad2:80, Numpad3:81, Numpad0:82, NumpadDecimal:83, F11:87, F12:88,
+  NumpadEnter:156, NumpadDivide:181, Home:199, ArrowUp:200, PageUp:201, ArrowLeft:203, ArrowRight:205, End:207, ArrowDown:208,
+  PageDown:209, Insert:210, Delete:211 };
+const NAMES = Object.fromEntries(Object.entries(DIK).map(([code, dik]) => [dik, code.replace(/^Key|^Digit/, "")]));
+const keyName = (dik) => NAMES[dik] || ("0x" + Number(dik).toString(16));
+
+document.addEventListener("keydown", (e) => {
+  if (capturing) {
+    e.preventDefault();
+    if (e.code === "Escape" || e.code === "Tab") { capturing = false; render(); return; }  // Esc and Tab close the menu: never bound
+    const dik = DIK[e.code];
+    if (!dik) return;  // a key the game can't name here: keep waiting
+    capturing = false;
+    D.settings.menuKey = dik;
+    call("gbSetting", JSON.stringify({ menuKey: dik }));
+    render();
+    return;
+  }
+  setPad(false);
+  const k = e.code;
+  if (k === "Escape") { e.preventDefault(); cancel(); }
+  else if (k === "Tab" || (D && DIK[k] === D.settings.menuKey)) { e.preventDefault(); call("gbClose"); }
+  else if (k === "ArrowLeft") { e.preventDefault(); move(-1, 0); }
+  else if (k === "ArrowRight") { e.preventDefault(); move(1, 0); }
+  else if (k === "ArrowUp") { e.preventDefault(); move(0, -1); }
+  else if (k === "ArrowDown") { e.preventDefault(); move(0, 1); }
+  else if (k === "Enter" || k === "NumpadEnter" || k === "Space") { e.preventDefault(); if (cur) cur.click(); }
+  else if (k === "KeyQ") cycleStrip(-1);
+  else if (k === "KeyE") cycleStrip(1);
+  else if (k === "KeyV") cycleSection(1);
+  else if (k === "KeyT") toggleView();
+  else if (k === "KeyZ") flip(-1);
+  else if (k === "KeyC") flip(1);
+});
+// A gamepad: the plugin forwards its buttons while the menu is open, as W3C button numbers (Start closes there).
+window.gbPad = (n) => {
+  const b = +n;
+  if (capturing) { if (b === 1) { capturing = false; render(); } return; }
+  setPad(true);
+  if (b === 0) { if (cur) cur.click(); }
+  else if (b === 1) cancel();
+  else if (b === 4) cycleStrip(-1);
+  else if (b === 5) cycleStrip(1);
+  else if (b === 8) cycleSection(1);
+  else if (b === 3) toggleView();
+  else if (b === 6) flip(-1);
+  else if (b === 7) flip(1);
+  else if (b === 12) move(0, -1);
+  else if (b === 13) move(0, 1);
+  else if (b === 14) move(-1, 0);
+  else if (b === 15) move(1, 0);
+};
+
+// ---- faces: one per call (gbPortrait), asked for once per opening and kept until the next ----------------------
+function askFaces(list) {
+  const want = list.filter((f) => !(f.id in faces));
+  want.forEach((f) => faces[f.id] = null);
+  if (want.length) call("gbPortraits", JSON.stringify(want));
+  document.querySelectorAll("img[data-face]").forEach(paintFace);
+}
+function paintFace(img) { const f = faces[img.dataset.face]; if (f && f.url) img.src = f.url; }
+window.gbPortrait = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  faces[f.person] = f;
+  document.querySelectorAll(`img[data-face="${f.person}"]`).forEach(paintFace);
+};
+
+window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };
+render();
+</script>
+</body>
+</html>

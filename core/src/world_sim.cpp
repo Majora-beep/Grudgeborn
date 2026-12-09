@@ -20,6 +20,7 @@ void World::hourly() {
 }
 
 void World::daily() {
+    ensureKits();  // newcomers get their style, heirloom and routine (world_kit.cpp)
     for (auto& [id, p] : people_)
         if (p.active()) needsAndStress(p);
     grudgeDecay();

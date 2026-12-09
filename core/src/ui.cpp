@@ -1,0 +1,275 @@
+// Grudgeborn's UI (gb/ui.h): how loud a line is, and the menu's payload (JSON for the HTML menu, a book without it).
+// Built only from the Simulation seam, so any backend that fills the views gets the same menu.
+#include "gb/ui.h"
+
+#include "gb/backend.h"
+
+#include <nlohmann/json.hpp>
+
+#include <format>
+
+namespace gb {
+
+using nlohmann::json;
+
+std::string_view toString(Notice n) {
+    switch (n) {
+    case Notice::Minor: return "minor";
+    case Notice::Normal: return "normal";
+    case Notice::Major: return "major";
+    case Notice::Prompt: return "prompt";
+    }
+    return "?";
+}
+
+Notice noticeLevel(const ChronicleEntry& e) {
+    switch (e.kind) {
+    case EventKind::Nemesis: return e.player ? Notice::Major : Notice::Normal;  // a companion's nemesis is news too
+    case EventKind::Omen: return Notice::Major;                                  // a Power stirs: rare by design
+    case EventKind::WarDeclared: return Notice::Normal;
+    case EventKind::WipedOut: return Notice::Major;    // an outfit is gone: the player's doing, or news everywhere
+    case EventKind::LastStand: return Notice::Normal;  // they go to ground
+    default: break;
+    }
+    if (!e.player) return Notice::Minor;  // the world's daily life: the Chronicle tab, not the screen
+    switch (e.kind) {
+    case EventKind::Killed:
+    case EventKind::Death:
+    case EventKind::Birth:
+    case EventKind::Drunk:
+    case EventKind::Sick: return Notice::Minor;  // the player was there, or it is small
+    default: return Notice::Normal;
+    }
+}
+
+namespace ui {
+namespace {
+
+json rowJson(const NemesisRow& r) {
+    return { { "person", r.person },   { "name", r.name },     { "outfit", r.outfit },     { "rank", r.rank },     { "hate", r.hate },
+             { "grudge", r.grudge },   { "why", r.why },       { "lastSeen", r.lastSeen }, { "status", r.status }, { "nemesis", r.nemesis },
+             { "alive", r.alive },     { "met", r.met },         { "known", r.known }, { "named", r.named }, { "facts", r.facts }, { "factsTotal", r.factsTotal }, { "threat", r.threat },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
+             { "against", r.against } };
+}
+
+json rowJson(const FactionRow& r) {
+    return { { "key", r.key },         { "name", r.name },       { "kind", r.kind },     { "standing", r.standing }, { "heat", r.heat },
+             { "favour", r.favour },   { "owesYou", r.owesYou }, { "youOwe", r.youOwe }, { "leader", r.leader },     { "named", r.named },
+             { "men", r.men },         { "holds", r.holds },     { "wars", r.wars },     { "camps", r.camps },       { "perks", r.perks },
+             { "away", r.away },       { "wealth", r.wealth },   { "supplies", r.supplies }, { "power", r.power },   { "members", r.members },
+             { "lastStand", r.lastStand },
+             { "chain", [&] {
+                  json a = json::array();
+                  for (const auto& c : r.chain)
+                      a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
+                                    { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
+                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "facts", c.facts }, { "factsTotal", c.factsTotal }, { "vacant", c.vacant } });
+                  return a;
+              }() },
+             { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
+             { "money", r.money }, { "supplyShare", r.supplyShare }, { "fallenCount", r.fallenCount },
+             { "fallen", [&] {
+                  json a = json::array();
+                  for (const auto& f : r.fallen)
+                      a.push_back({ { "person", f.person }, { "name", f.name }, { "epithet", f.epithet }, { "rank", f.rank }, { "byPlayer", f.byPlayer } });
+                  return a;
+              }() } };
+}
+
+json rowJson(const ChronicleRow& r) {
+    return { { "hour", r.hour }, { "date", r.date }, { "kind", r.kind }, { "text", r.text }, { "hold", r.hold }, { "player", r.player } };
+}
+
+json rowJson(const LedgerRow& r) {
+    return { { "debtor", r.debtor }, { "creditor", r.creditor }, { "kind", r.kind }, { "origin", r.origin }, { "made", r.made },
+             { "favour", r.favour }, { "gold", r.gold },         { "due", r.due },   { "playerOwes", r.playerOwes }, { "resented", r.resented } };
+}
+
+json rowJson(const FollowerRow& r) {
+    return { { "name", r.name },       { "title", r.title }, { "display", r.display }, { "with", r.withPlayer }, { "home", r.home },
+             { "standing", r.standing }, { "nemesis", r.nemesis }, { "kills", r.kills }, { "namedKills", r.namedKills }, { "scars", r.scars },
+             { "days", r.days },       { "downs", r.downs } };
+}
+
+json rowJson(const LetterView& v) {
+    return { { "id", v.id },         { "kind", v.kind },   { "fromPlayer", v.fromPlayer }, { "correspondent", v.correspondent },
+             { "subject", v.subject }, { "body", v.body }, { "gold", v.gold },             { "sentOn", v.sentOn },
+             { "status", v.status },   { "read", v.read } };
+}
+
+json rowJson(const Correspondent& c) {
+    return { { "person", c.person }, { "name", c.name }, { "outfit", c.outfit }, { "hold", c.hold }, { "standing", c.standing } };
+}
+
+json rowJson(const PlaceStanding& p) {
+    return { { "place", p.place }, { "renown", p.renown }, { "infamy", p.infamy }, { "fear", p.fear }, { "word", p.word } };
+}
+
+json rowJson(const CampView& c) {
+    return { { "name", c.name },       { "hold", c.hold },     { "holder", c.holderName }, { "outlaw", c.outlaw }, { "hostile", c.hostile },
+             { "empty", c.holderKey.empty() }, { "suppliesBurned", c.suppliesBurned }, { "dark", c.dark } };
+}
+
+template <class T>
+json list(const std::vector<T>& v) {
+    json a = json::array();
+    for (const auto& x : v) a.push_back(rowJson(x));
+    return a;
+}
+
+json settingsJson(const Settings& s) {
+    return { { "nameCard", s.nameCard }, { "notices", s.notices }, { "titleCard", s.titleCard }, { "quiet", s.quiet },
+             { "noticeGap", s.noticeGap }, { "menuKey", s.menuKey }, { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds } };
+}
+
+json jobsJson(const std::vector<JobRow>& rows) {
+    json a = json::array();
+    for (const auto& r : rows)
+        a.push_back({ { "id", r.id }, { "state", r.state }, { "kind", r.kind }, { "employer", r.employer }, { "giver", r.giver }, { "giverPerson", r.giverPerson },
+                      { "text", r.text }, { "why", r.why }, { "hold", r.hold }, { "item", r.item }, { "deadline", r.deadline }, { "note", r.note },
+                      { "reward", r.reward }, { "personal", r.personal } });
+    return a;
+}
+
+json defeatsJson(const std::vector<DefeatRow>& rows) {
+    json a = json::array();
+    for (const auto& d : rows)
+        a.push_back({ { "date", d.date }, { "what", d.what }, { "victor", d.victor }, { "victorPerson", d.victorPerson }, { "hold", d.hold } });
+    return a;
+}
+
+}  // namespace
+
+std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chronicleMax, std::size_t xrayLines) {
+    const PlayerPage pp = sim.playerPage();
+    std::string date = sim.summary();
+    date = date.substr(0, date.find(" | "));
+    json root{
+        { "date", date },
+        { "settings", settingsJson(s) },
+        { "nemeses", list(sim.nemesisList()) },
+        { "factions", list(sim.factionList()) },
+        { "camps", list(sim.camps()) },
+        { "chronicle", list(sim.chronicleRows(chronicleMax)) },
+        { "letters", list(sim.letters()) },
+        { "correspondents", list(sim.correspondents()) },
+        { "mailWaiting", sim.mailWaiting() },
+        { "standings", list(sim.standings()) },
+        { "ledger", list(sim.ledgerRows()) },
+        { "followers", list(sim.followerRows()) },
+        { "player",
+          { { "jobs", jobsJson(pp.jobs) },
+            { "bounties", pp.bounties },
+            { "jobsDone", pp.jobsDone },
+            { "jobsFailed", pp.jobsFailed },
+            { "defeats", defeatsJson(pp.defeats) },
+            { "defeatCount", pp.defeatCount },
+            { "captive", pp.captive },
+            { "title", { { "holder", pp.title.holder }, { "name", pp.title.name }, { "epithet", pp.title.epithet }, { "outfit", pp.title.outfit },
+                         { "since", pp.title.since }, { "fame", pp.title.fame }, { "passes", pp.title.passes }, { "admirers", pp.title.admirers },
+                         { "band", pp.title.band }, { "gateOpen", pp.title.gateOpen }, { "knownIn", pp.title.knownIn } } },
+            { "titles", pp.titles },
+            { "earned", pp.earned },
+            { "wipedOut", pp.wipedOut },
+            { "openGround", pp.openGround },
+            { "mainQuest", pp.mainQuest },
+            { "visited", pp.visited },
+            { "counts",
+              { { "crimesSeen", pp.crimesSeen }, { "reported", pp.reported }, { "silenced", pp.silenced }, { "rescues", pp.rescues },
+                { "charity", pp.charity }, { "heals", pp.heals }, { "campsCleared", pp.campsCleared }, { "kindnesses", pp.kindnesses } } } } },
+        { "xray", sim.xrayText(xrayLines) },
+    };
+    return root.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+std::string pageJson(const PersonPage& p) {
+    const json j{ { "person", p.person },   { "name", p.name },   { "epithet", p.epithet }, { "outfit", p.outfit },   { "rank", p.rank },
+                  { "race", p.race },       { "temper", p.temper }, { "trade", p.trade },   { "faith", p.faith },     { "patron", p.patron },
+                  { "home", p.home },       { "age", p.age },     { "hate", p.hate },       { "status", p.status },   { "debt", p.debt },
+                  { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
+                  { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
+                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "factsKnown", p.factsKnown }, { "why", p.why },
+                  { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame } };
+    json jj = j;
+    jj["facts"] = json::array();
+    for (const auto& f : p.facts)
+        jj["facts"].push_back({ { "key", f.key }, { "label", f.label }, { "text", f.text }, { "known", f.known }, { "tone", f.tone } });
+    return jj.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+std::string cardJson(const NameCard& c) {
+    const json j{ { "name", c.name }, { "outfit", c.outfit }, { "line", c.line }, { "hate", c.hate }, { "nemesis", c.nemesis } };
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+std::string cardJson(const TitleCard& c) {
+    const json j{ { "name", c.name }, { "epithet", c.epithet }, { "display", c.display }, { "subtitle", c.subtitle }, { "line", c.line } };
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
+    BookText b;
+    auto e = [](const std::string& s) { return escapeBookText(s); };
+    std::string date = sim.summary();
+    date = date.substr(0, date.find(" | "));
+    b.title("Grudgeborn").center(e(date)).rule();
+
+    b.heading("Who Hates You");
+    const auto nem = sim.nemesisList();
+    if (nem.empty()) b.para("No one you know of holds a grudge.");
+    for (std::size_t i = 0; i < nem.size() && i < 14; ++i) {
+        const auto& r = nem[i];
+        std::string line = std::format("<b>{}</b>{} - {}", e(r.name), r.outfit.empty() ? "" : ", " + e(r.outfit), e(r.hate));
+        if (!r.against.empty()) line += " (against " + e(r.against) + ")";
+        if (!r.why.empty()) line += ". Remembers " + e(r.why);
+        line += std::format(". {}{}.", e(r.status), r.lastSeen.empty() ? "" : ", last seen in " + e(r.lastSeen));
+        b.para(line);
+    }
+
+    b.pageBreak().heading("Factions");
+    const auto fac = sim.factionList();
+    if (fac.empty()) b.para("No outfit knows your name yet.");
+    for (std::size_t i = 0; i < fac.size() && i < 12; ++i) {
+        const auto& f = fac[i];
+        std::string line = std::format("<b>{}</b> - {}", e(f.name), e(f.standing));
+        if (!f.power) {
+            if (!f.leader.empty()) line += ", led by " + e(f.leader);
+            line += std::format(", {} named men and {} more", f.named, f.men);
+            if (!f.favour.empty()) line += ". " + e(f.favour);
+            for (const auto& w : f.wars) line += ". " + e(w);
+        }
+        b.para(line + ".");
+    }
+    const auto led = sim.ledgerRows();
+    if (!led.empty()) {
+        b.heading("Debts");
+        for (std::size_t i = 0; i < led.size() && i < 10; ++i) {
+            const auto& d = led[i];
+            b.para(std::format("{} {} {}{} ({}).", e(d.debtor), d.playerOwes ? "owe" : "owes", e(d.creditor), d.gold > 0 ? std::format(" {} septims", d.gold) : "",
+                               e(d.origin.empty() ? d.kind : d.origin)));
+        }
+    }
+
+    b.pageBreak().heading("Your Name");
+    const PlayerPage pp = sim.playerPage();
+    if (!pp.titles.empty()) {
+        std::string t;
+        for (const auto& x : pp.titles) t += (t.empty() ? "" : ", ") + e(x);
+        b.para("They call you " + t + ".");
+    }
+    for (const auto& x : pp.earned) b.para(e(x) + ".");
+    for (const auto& x : pp.wipedOut) b.para(e(x) + ".");
+    for (const auto& s : sim.standings()) b.para(std::format("{}: {}.", e(s.place), e(s.word)));
+    for (const auto& f : sim.followerRows())
+        b.para(std::format("<b>{}</b>{}: {} kills{}.", e(f.display), f.withPlayer ? " (with you)" : "", f.kills,
+                           f.nemesis.empty() ? "" : ", wants " + e(f.nemesis) + " dead"));
+
+    b.pageBreak().heading("Chronicle");
+    const auto ch = sim.chronicleRows(chronicleMax);
+    if (ch.empty()) b.para("Nothing has reached your ears.");
+    for (const auto& c : ch) b.fine(e(c.date)).para(e(c.text));
+    return b;
+}
+
+}  // namespace ui
+}  // namespace gb

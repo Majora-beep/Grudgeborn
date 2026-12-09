@@ -23,6 +23,8 @@ add_library(gb_core STATIC
     core/src/native_sim.cpp
     core/src/world_quests.cpp
     core/src/world_mercy.cpp
+    core/src/world_leads.cpp
+    core/src/world_kit.cpp
     core/src/world_favors.cpp
     core/src/world_followers.cpp
     core/src/world_reputation.cpp
@@ -34,6 +36,8 @@ add_library(gb_core STATIC
     core/src/world_xray.cpp
     core/src/world_camps.cpp
     core/src/world_wipeout.cpp
+    core/src/ui.cpp
+    core/src/ui_views.cpp
     core/src/world_defeat.cpp
     core/src/defeat_data.cpp
     core/src/world_title.cpp
@@ -75,6 +79,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/main.cpp
             plugin/src/factions.cpp
             plugin/src/people.cpp
+            plugin/src/kit.cpp
             plugin/src/events.cpp
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp
@@ -85,6 +90,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/news.cpp
             plugin/src/xray.cpp
             plugin/src/camps.cpp
+            plugin/src/ui.cpp
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
