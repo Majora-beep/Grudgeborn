@@ -25,6 +25,7 @@ void World::daily() {
         if (p.active()) needsAndStress(p);
     grudgeDecay();
     healWounds();
+    shameDaily();  // the shamed lose their seats (world_shame.cpp)
     chainDaily();  // who answers to whom, after deaths and departures (world_chain.cpp)
 
     for (auto& o : outfits_) {
@@ -279,6 +280,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     std::vector<float> w;
     for (auto& [id, p] : people_) {
         if (p.outfit != o.id || !p.active() || p.tier != from || p.crippled) continue;
+        if (p.shame >= rules::kShameBarsRise) continue;  // no one follows a man they saw shamed (world_shame.cpp)
         pool.push_back(id);
         float ambition = 1.0f;
         if (p.temper == Temper::Proud || p.temper == Temper::Hothead) ambition += 1.5f;

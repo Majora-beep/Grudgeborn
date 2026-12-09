@@ -352,6 +352,17 @@ constexpr float kCheatDeath = 0.01f;
 constexpr std::array<float, 7> kCheatDeathTemper{ 1.5f, 1.5f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f };
 constexpr int kCheatDeathDaysMin = 20, kCheatDeathDaysMax = 45;  // until he turns up again
 constexpr float kCheatDeathGrudge = 30, kCheatDeathInjury = 0.7f;
+// Shame and madness (world_shame.cpp): shame per beating the player spares him, by what came with it.
+constexpr float kShameSpared = 1, kShameRobbed = 1, kShameKicked = 1, kShameDisarmed = 0.5f;
+constexpr float kShameWitnessed = 2;       // his own men saw it
+constexpr float kShameSeat = 3;            // an officer this shamed loses his seat at the next daily round
+constexpr float kShameSeatGrudge = 15;
+constexpr float kShameBarsRise = 1.5f;     // this much shame and no shake-up raises him
+constexpr float kShameFadePerDay = 0.03f;  // face slowly regained     // and hates the player more for it
+constexpr float kShameMad = 8;             // past this, his mind may break
+constexpr float kMadChance = 0.1f;         // per shaming past kShameMad (doubled for the proud)
+constexpr int kMadMight = 2;               // the mad fight harder
+
 // Death threats (world_threats.cpp).
 constexpr float kThreatTakenGrudge = 10;   // a threatened man's grudge: at least his breaking point plus this
 constexpr float kThreatTakenGear = 1.0f;   // gear xp: one step, readied for the player

@@ -4654,7 +4654,7 @@ int main(int argc, char** argv) {
                                                   "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
                                                   "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
                                                   "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
-                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened" };
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened", "mad", "shamed" };
         static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
                                                    "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
         World tw(77, data);
@@ -4836,6 +4836,38 @@ int main(int argc, char** argv) {
             for (const auto& e : dw.chronicle()) kept |= e.text.find("kept your word") != std::string::npos;
             check(kept && o->playerHeat > heat && stressAfter > stressBefore, "kill a threatened man anyway: his outfit is shaken, the world remembers");
         }
+    }
+
+    // ---- shame and madness (world_shame.cpp) --------------------------------------------------------------------
+    {
+        World sw(97, data);
+        sw.genesis(start);
+        int officers = 0, unseated = 0, mad = 0;
+        std::vector<PersonId> capts;
+        for (const auto& [id, p] : sw.people())
+            if (p.active() && p.civilized() && p.tier == Tier::Captain && p.temper == Temper::Proud && capts.size() < 20) capts.push_back(id);
+        MercyReport shame;
+        shame.robbed = true;
+        shame.strikes = 1;
+        shame.witnessed = true;
+        for (PersonId id : capts) {
+            ++officers;
+            sw.resolveMercy(id, shame);
+            sw.advanceTo(sw.now() + kHoursPerDay + 1);
+            if (sw.person(id)->tier != Tier::Captain) ++unseated;
+        }
+        for (int round = 0; round < 4; ++round)
+            for (PersonId id : capts) {
+                if (Person* p = sw.person(id); p && p->alive && !p->mad) sw.resolveMercy(id, shame);
+                sw.advanceTo(sw.now() + 2);
+            }
+        for (PersonId id : capts) mad += sw.person(id) && sw.person(id)->mad;
+        std::cout << std::format("shame: {} of {} proud captains spared, robbed and kicked before their men lost their seats; {} went mad\n", unseated, officers, mad);
+        check(officers > 0 && unseated == officers, "a captain shamed before his men loses his seat");
+        check(mad > 0 && mad < officers, "shamed again and again, some proud men break");
+        const std::string blob = sw.toJson();
+        auto sw2 = World::fromJson(blob, data);
+        check(sw2 && sw2->toJson() == blob, "shame and madness survive a save");
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

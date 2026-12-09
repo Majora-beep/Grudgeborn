@@ -349,6 +349,10 @@ public:
     // crawl away from it. Call before recordDeath; it applies to that one death.
     void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
 
+    // ---- shame and madness (world_shame.cpp) ----
+    void shamed(Person& p, const MercyReport& r);  // the player beat and spared him
+    void shameDaily();                             // the shamed lose their seats
+
     // ---- death threats (world_threats.cpp) ----
     bool threatened(const Person& p) const;
     void takeThreat(Person& p);                          // he takes the player's letter as a death threat

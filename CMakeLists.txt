@@ -39,6 +39,7 @@ add_library(gb_core STATIC
     core/src/world_chain.cpp
     core/src/world_comeback.cpp
     core/src/world_threats.cpp
+    core/src/world_shame.cpp
     core/src/world_camps.cpp
     core/src/world_wipeout.cpp
     core/src/ui.cpp

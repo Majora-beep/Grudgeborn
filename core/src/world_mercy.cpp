@@ -196,6 +196,8 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
         return MercyOutcome::Killed;
     }
 
+    shamed(*p, r);  // face lost before his men (world_shame.cpp)
+
     // ---- how the mercy lands, and the cruelty that came with it (rules::mercyDelta)
     const MercyDelta md = mercyDelta(p->temper, h0, r, n);
     const float cruelty = md.cruelty;

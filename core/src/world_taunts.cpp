@@ -155,6 +155,8 @@ std::vector<std::string> World::tauntTags(const Person& p) const {
     add(!p.returnedAs.empty(), "returned:" + p.returnedAs);
     add(p.returns >= 2, "cameBackOften");
     add(threatened(p), "threatened");
+    add(p.mad, "mad");
+    add(std::ranges::any_of(p.story, [](const LifeEvent& e) { return e.text.starts_with("Lost his place") || e.text.starts_with("Lost her place"); }), "shamed");
     add(title_.holder == p.id, "title");
     add(!p.held.empty(), "holds");
     add(p.debt == Debt::Resented, "resentedDebt");
