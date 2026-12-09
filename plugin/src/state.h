@@ -35,6 +35,15 @@ std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();
 void TickRescues();
+RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at);  // placed at `at`, named, marked; onSpawned answered
+void Engage(RE::Actor* actor, const gb::SpawnRequest& req);            // he got there: ally, combat, his patron's help
+}
+
+// travel.cpp: everyone the sim sends starts out of sight and walks or rides to the player (GameApi::approach).
+namespace travel {
+void Approach(const gb::SpawnRequest& req, const gb::Approach& how);
+void Tick();   // ticker, twice a second
+void Reset();  // a save loaded, reverted, or a new game
 }
 
 // events.cpp: Skyrim events -> queued GameEvents.

@@ -109,6 +109,7 @@ void StartNewWorld(const char* why) {
     s.sim->newWorld(seed, NowHour());
     s.worldReady = true;
     ticker::ResetClock();
+    travel::Reset();
     letters::Reset();
     news::ResetSession();
     xray::OnWorldReady();

@@ -675,6 +675,120 @@ fire hits on containers (TESHitEvent for non-actors), caravan placement on the p
 from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
 
+## Travelling to the player (branch nemesis-travel, 2026-12-08)
+
+Our own design (no enRAGE code or text). Core: `core/src/world_travel.cpp`, tuning in `core/src/rules_travel.h`;
+plugin: `plugin/src/travel.cpp`. Nobody who comes for the player is put next to him any more. Before this, every
+encounter called `GameApi::spawnNear` and the man appeared 50-110 m behind the player the moment the tension fired.
+Now he sets out from where he is and has to get there.
+
+- **An encounter is a journey.** When the tension fires (`pollEncounter`, an overdue loan's collectors, a follower's
+  enemy, a hit squad, a debtor coming to warn or help), the sim does not place anyone. It calls `World::setOut`: the
+  lead and his crew set out together from where the world knows them to be, toward the hold the player is in.
+  - Where he starts: the lead's `lastSeenHold`. Without one he starts at his outfit's camp nearest the player, then
+    his home hold, then his outfit's first hold. A crew with no named lead starts from the nearest camp of its outfit.
+  - When he starts from a camp in the player's own hold, the camp's Location goes to the game, which brings him out of
+    that place.
+- **How long the road is.** It is measured on the couriers' hold map (`data.holdMap`, the 0..100 map of Skyrim). The
+  times are hours of game time, not distances walked at Skyrim's real scale:
+  - On foot: 2 hours to set out, then 0.9 h per map unit. A limp makes it 25% slower.
+  - Mounted: 1 hour to set out, then 0.45 h per map unit (twice as fast).
+  - The last stretch inside the player's hold: 3 hours on foot, 1.5 mounted. This is also the whole journey when he
+    is already in the player's hold.
+  - Solstheim and the mainland are 30 hours apart by boat; riding doesn't shorten that.
+  - A hold missing from the map counts as 36 hours (18 mounted).
+  - Examples: Whiterun to the Rift is about 44 h on foot and 22 h mounted. Haafingar to the Rift is about 3.4 days on
+    foot and 1.7 days mounted.
+  - A party moves at its slowest man. It rides only when every one of them has a horse. A rider with men on foot
+    still brings his horse into the game.
+- **The journey is saved** (world JSON `journeys`, `nextJourney`). It keeps who goes and why, the hold he set out
+  from, the leg he is on (map points and hours), when he arrives, when he gives up, whether he rides, and how often he
+  changed course. Old saves load with no journeys.
+- **Changing course.** While he is on the road, the sim checks the player's hold on every poll. When it changes, the
+  man works out where he is now (part of the way along his leg) and heads for the new hold from there. He does not
+  set out again, and his patience does not reset.
+- **Patience.** He gives up when his patience runs out. Patience is 3 days, plus 2 days per step of hate, scaled by
+  temper (cowards 0.6, hotheads and the proud 1.3, the loyal 1.2). It never runs out before he could have arrived and
+  waited. When he gives up, the journey ends and he stays away for a day.
+- **Arriving.** When he reaches the player's hold:
+  - If the player is outdoors there and no scene is running, the sim hands him to the game (`GameApi::approach`), one
+    arrival per poll.
+  - If the player is indoors (an inn, a dungeon) or in a scene, he waits in that hold for up to 36 hours, as if
+    taking a room at the inn. He comes as soon as the player steps out.
+  - If the player leaves while he waits, he follows.
+  - When he arrives, his `lastSeenHold` becomes the player's hold.
+- **No piling up.** At most three journeys are on the road at once. No one is on two journeys. While three are
+  underway, the tension stays at its peak until one ends.
+  - A meeting agreed by letter is kept where the player is (`EncounterRequest::here`), so there is no road to travel.
+    The man is still brought in by the game from out of sight, never placed beside the player.
+  - Allies and debtors use the same machinery: an ally journey (`Journey::ally`) ends with `SpawnRequest::ally`.
+  - A debtor who is already present (inn, arrest, near death) and a patrol joining a fight are handed to the game at
+    once with `Approach::urgent`. They still come from out of sight, by road or through a door.
+- **Mounts.** Some people own a horse (`Person::horse`, the editor ID of a vanilla saddled horse; `horseTier`
+  records the rank it was decided at).
+  - It is decided once, deterministically, when he first sets out, and again only if he rises in rank (a horse is
+    never taken away).
+  - Never: the Falmer, dragons, Rieklings (Thirsk too), the Forsworn, the Skaal, broods, hordes and Powers.
+  - The rest by rank and kind:
+    - Armies (Legion, Stormcloaks, the holds' guards, Penitus Oculatus, Redoran): officers almost always ride,
+      soldiers seldom.
+    - The Thalmor: every officer and half their soldiers.
+    - The rich families (Battle-Born, Gray-Mane, Black-Briar...): most of them.
+    - The Khajiit caravans' guards: often.
+    - Orders and guilds: officers sometimes.
+    - Gangs and cults: their leaders sometimes, their men rarely.
+    - Orc strongholds: seldom.
+    - A rich outfit (money) adds a little.
+  - Bounty hunters and collectors ride more often.
+  - The horse is one of five verified bases: `EncHorseSaddledBlack` 068CFA, `...BlackAndWhite` 068D02, `...Grey`
+    068D03, `...Palomino` 068D04, `...Brown` 023AB2 (Skyrim.esm, checked with `tools/list_records.py NPC_`). The
+    Thalmor ride black, the Legion and Penitus Oculatus palomino, the Stormcloaks brown, everyone else by person.
+- **In game (`plugin/src/travel.cpp`)**: `SkyrimGame::approach` never puts anyone in the loaded area.
+  1. **Where he starts.** In the player's worldspace the plugin looks for a point outside every attached grid cell:
+     - It prefers his camp's Location marker (if he set out from a camp in this hold), then a map marker 15-60k units
+       away.
+     - It picks the marker whose direction from the player matches the side he comes from (the bearing of his origin
+       on the hold map), and likes markers behind the camera.
+     - Failing those, it uses a point on the road the player rode some minutes ago, also outside the loaded cells.
+     - In a small worldspace (a walled city) nothing is unloaded. There he comes through a load door: the city gate or
+       a door at least 20 m away and behind the camera, the way any NPC comes into town. Horses stay outside the
+       walls.
+  2. **The road in.** He is given a vanilla travel package aimed at the player, `WEDL06LouisLetrushTravelPlayer`
+     (Skyrim.esm 0B91BF: Travel, near PlayerRef, radius 64, no owner quest, no conditions). It is re-applied whenever
+     his own AI swaps it out.
+  3. **Riders.** A rider's horse is placed with him. Ownership goes to him, the horse becomes his last ridden mount,
+     and he is put in the saddle (`PutActorOnMountQuick`). Once loaded, if he is out of the saddle and not fighting,
+     he mounts again by activating the horse (three tries). Whether he dismounts to fight or fights from the saddle
+     is left to Skyrim's own combat AI.
+  4. **Keeping him moving.** Skyrim moves unloaded actors on their packages only roughly. If an unloaded man gains
+     less than 1000 units in 30 s, the plugin hops him forward to another anchor: closer, still unloaded, never
+     loaded, never in view. Once he is loaded he is only ever walking.
+  5. **Arrival** is within 50 m of the player while loaded, or in combat:
+     - The package is dropped and his own AI resumes.
+     - A hostile man starts combat with the player (or with the follower he came for). A follower who wants him dead
+       goes for him.
+     - His patron's blessing is cast and his patron's rescue is armed.
+     - An ally joins the player's side.
+  6. **Giving up in game.** If he has not arrived after 8 minutes of real time with the player outdoors (6 for
+     riders) and he is unloaded, he and his horse are removed: he lost the trail. While the player is indoors the
+     clock stops. Trackers live only for the session. After a reload, a man still on his way is an ordinary NPC
+     wherever he got to.
+
+Funeral mourners are still placed in the Hall of the Dead as the player walks in (they were "already gathered").
+Camp guards and caravans keep the camps branch's placement. Neither of those comes for the player.
+
+**Unverified in game** (built, `sim_test` passes):
+- `PlaceObjectAtMe` + `MoveTo` onto a map marker or a Location marker in an unloaded cell.
+- `SetPosition` onto a trail point in an unloaded cell, and the ground height there.
+- Whether Skyrim moves an unloaded actor along a travel package at all (the hop fallback assumes it may not).
+- `PutCreatedPackage` with a vanilla package, and how often his AI swaps it out.
+- `PutActorOnMountQuick` with an ownership-only link to the horse, and re-mounting by activation.
+- Whether a rider dismounts because the vanilla package has "Ride horse if possible" off. If he does, a tiny package
+  with that flag on is the fix.
+- Mounted combat.
+- Coming through a city gate door.
+- Editor IDs aren't needed: forms are looked up by verified form ID.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

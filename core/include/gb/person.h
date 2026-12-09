@@ -69,6 +69,10 @@ struct Person {
     std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)
     std::uint32_t gameBase = 0;         // actor base FormID used to spawn him again
     std::string lastSeenHold;
+    // his own horse (world_travel.cpp): editor ID of a vanilla saddled horse, "" = on foot. horseRank: the rank (Tier
+    // as int) it was decided at, -1 = not yet; decided again only when he rises (a horse is never taken away).
+    std::string horse;
+    int horseRank = -1;
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

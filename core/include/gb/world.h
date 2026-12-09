@@ -34,12 +34,44 @@ struct PlayerContext {
 // The sim asks the game layer to put someone in front of the player.
 enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath, Meeting };  // Meeting: an honest meeting agreed by letter
 struct EncounterRequest {
-    EncounterKind kind;
+    EncounterKind kind = EncounterKind::RoadAmbush;
     PersonId lead = kNoPerson;
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
     FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
+    bool here = false;                        // already where the player is (a meeting kept): no road to travel
+};
+
+// Someone on the road to the player (world_travel.cpp). Map points are on the couriers' 0..100 hold map.
+struct Journey {
+    std::uint32_t id = 0;
+    EncounterRequest req;               // who goes and why (lead, crew, outfit, kind, target follower)
+    bool ally = false;                  // a debtor coming to warn or help the player
+    std::string fromHold;               // where he set out
+    std::string fromLocation;           // his camp's Location editor ID, if he set out from a camp
+    std::string toHold;                 // the hold he is heading for (the player's, as last known)
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // this leg on the map: from, to (the seat of toHold)
+    bool mapped = false;                // both ends are on the map (else the leg is a flat number of hours)
+    std::int64_t setOut = 0;            // hour he set out
+    std::int64_t legStart = 0, legEnd = 0;  // on the road this leg between these hours
+    std::int64_t arrives = 0;           // reaches the player's hold (legEnd + the last stretch)
+    std::int64_t givesUp = 0;           // patience: gone home if not there by then
+    std::int64_t waitingSince = 0;      // in the player's hold, waiting for him to step out (0 = not yet)
+    bool mounted = false;               // the whole party rides
+    int retargets = 0;                  // times the player moved on and he followed
+};
+
+// A journey that reached the player: the game brings these people in from out of sight.
+struct Arrival {
+    EncounterRequest req;
+    std::uint32_t journey = 0;
+    bool ally = false;
+    bool mounted = false;
+    std::string fromHold, fromLocation;
+    float bearing = 0;                  // radians clockwise from north (Skyrim's heading) toward where he came from
+    bool bearingKnown = false;
+    float hoursOnRoad = 0;
 };
 
 // A Power asks the game to act (heal the player, cast a spell, change the weather...). See PowerIntervention.
@@ -285,6 +317,25 @@ public:
     float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
     std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
 
+    // ---- travelling to the player (world_travel.cpp) ----
+    // He (and his crew) set out for the player's hold. Nothing is placed: pollArrival hands him to the game when he
+    // gets there. Members already on another journey leave it. Returns the journey (nullptr: nobody could go).
+    const Journey* setOut(const EncounterRequest& req, const PlayerContext& ctx);
+    const Journey* setOutAlly(PersonId debtor, const PlayerContext& ctx);  // a debtor coming to warn or help
+    // Every poll: follow the player to a new hold, wait, give up, or arrive (at most one arrival per call).
+    std::optional<Arrival> pollArrival(const PlayerContext& ctx);
+    bool onJourney(PersonId id) const;
+    int hunting() const;                // journeys underway that come for the player (allies not counted)
+    const std::vector<Journey>& journeys() const { return journeys_; }
+    // Hours from one hold to another (the last stretch inside the hold included), on foot or mounted.
+    float travelHours(const std::string& fromHold, const std::string& toHold, bool mounted, bool limp = false) const;
+    // Does he own a horse? Decided once (again only if he rises in rank); never the Falmer, dragons, Rieklings...
+    const std::string& horseOf(PersonId id, EncounterKind kind = EncounterKind::RoadAmbush);
+    std::function<void(const std::string&)> onTravelNote;  // set out, changed course, waits, gave up (for the log)
+    float mountChance(const Person& p, EncounterKind kind = EncounterKind::RoadAmbush) const;
+    std::string startHold(const Person& p, const std::string& toward, std::string* location = nullptr) const;
+    std::string outfitStart(OutfitId o, const std::string& toward, std::string* location = nullptr) const;
+
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
     void log(EventKind kind, std::string text, std::vector<PersonId> people = {}, OutfitId a = kNoOutfit, OutfitId b = kNoOutfit,
@@ -367,6 +418,15 @@ private:
     std::string personHold(const Person& p) const;
     void lettersToJson(nlohmann::json& root) const;
     void lettersFromJson(const nlohmann::json& root);
+    // world_travel.cpp
+    std::optional<std::pair<float, float>> seat(const std::string& hold) const;
+    std::string nearestHold(float x, float y) const;
+    const Journey* depart(const EncounterRequest& req, const PlayerContext& ctx, bool ally);
+    void plotLeg(Journey& j, float fx, float fy, bool fromMapped, const std::string& fromHold, const std::string& toHold, std::int64_t start, bool limp) const;
+    std::pair<float, float> whereNow(const Journey& j) const;
+    bool partyLimps(const Journey& j) const;
+    void journeysToJson(nlohmann::json& root) const;
+    void journeysFromJson(const nlohmann::json& root);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -442,6 +502,9 @@ private:
     std::uint32_t nextCaravanId_ = 1;
     std::map<PersonId, float> suspicion_;
     std::map<OutfitId, std::int64_t> burnedUntil_;  // supplies burned: no stocking up past rules::kBurnedSupplyCap until then
+    // world_travel.cpp
+    std::vector<Journey> journeys_;
+    std::uint32_t nextJourneyId_ = 1;
 };
 
 }  // namespace gb

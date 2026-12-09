@@ -152,6 +152,29 @@ struct SpawnRequest {
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string horse;                // his own horse: editor ID of a vanilla saddled horse ("" = on foot)
+};
+
+// How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
+// he starts out of sight, on the side he comes from, and walks or rides in.
+struct Approach {
+    std::uint32_t journey = 0;        // the sim's journey (0: none, e.g. an urgent call)
+    std::string fromHold;             // where he set out ("" unknown)
+    std::string fromLocation;         // his camp's Location editor ID, when he set out from a camp in the player's hold
+    float bearing = 0;                // radians clockwise from north (Skyrim's heading): the side he comes from
+    bool bearingKnown = false;
+    bool lead = false;                // the one the party follows
+    bool urgent = false;              // already close (a debtor present, a patrol joining a fight): nearest way in
+    float hoursOnRoad = 0;            // how long the sim's journey took (logs)
+};
+
+// Someone on the road to the player, for the UI and logs.
+struct JourneyView {
+    std::uint32_t id = 0;
+    std::string who, why, fromHold, toHold;
+    bool mounted = false, ally = false, waiting = false;
+    std::int64_t setOut = 0, arrives = 0, givesUp = 0;
+    int people = 0;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -239,6 +262,10 @@ public:
     virtual void notify(const std::string& text) = 0;                       // top-left message
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
+    // Someone coming for (or to) the player: started out of sight and brought in on foot or horseback (async; answer
+    // via Simulation::onSpawned). Everyone the sim sends goes through here. A game without travel may fall back to
+    // placing him, which is what this default does.
+    virtual void approach(const SpawnRequest& req, const Approach& how) { (void)how; spawnNear(req, 60.0f, 110.0f); }
     virtual void log(const std::string& line) = 0;
     virtual void giveGold(int amount) = 0;                                  // a debtor's gift or the price of a room: into the purse
     virtual void courierGold(int amount) { giveGold(amount); }              // gold sent back by letter: the courier brings it
@@ -315,6 +342,7 @@ public:
     virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
     virtual std::vector<PlaceStanding> standings() const { return {}; }  // the player's standing per place, best known first
+    virtual std::vector<JourneyView> journeys() const { return {}; }     // who is on the road to the player
 
     // news (news.h): innkeepers' rumours and the broadsheet. Defaults: a backend without news says nothing.
     virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }

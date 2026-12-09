@@ -4,6 +4,7 @@
 
 #include "gb/calendar.h"
 #include "rules.h"
+#include "rules_travel.h"
 
 #include <algorithm>
 #include <format>
@@ -340,7 +341,7 @@ std::optional<EncounterRequest> World::followerEncounter(const PlayerContext& ct
     std::vector<FollowerId> targets;
     std::vector<float> weights;
     for (const auto& [pid, p] : people_) {
-        if (p.followerGrudges.empty() || !p.active() || p.crippled) continue;
+        if (p.followerGrudges.empty() || !p.active() || p.crippled || onJourney(pid)) continue;  // one road at a time (world_travel.cpp)
         if (const Outfit* o = outfit(p.outfit); o && o->away()) continue;
         for (const auto& [fid, g] : p.followerGrudges) {
             const Follower* f = followerById(fid);
@@ -353,7 +354,8 @@ std::optional<EncounterRequest> World::followerEncounter(const PlayerContext& ct
     if (hunters.empty()) return std::nullopt;
     followerTension_ += rules::kFollowerTensionPerHour * (ctx.night ? 1.5f : 1.0f) * (1.0f + 0.3f * static_cast<float>(hunters.size() - 1)) *
                         settings_.tensionScale * dtHours;
-    if (followerTension_ < 1.0f) return std::nullopt;
+    if (hunting() >= rules::travel::kMaxJourneys) followerTension_ = std::min(followerTension_, 1.0f);
+    if (followerTension_ < 1.0f || hunting() >= rules::travel::kMaxJourneys) return std::nullopt;
     followerTension_ = rng_.range(-0.3f, 0.1f);
 
     const std::size_t pick = rng_.weighted(weights);
@@ -370,10 +372,10 @@ std::optional<EncounterRequest> World::followerEncounter(const PlayerContext& ct
     if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood) {
         for (PersonId id : roster(req.outfit)) {
             if (req.crew.size() >= (g.hate >= Hate::Vengeful ? 2u : 1u)) break;
-            if (id != req.lead && people_.at(id).tier == Tier::Soldier) req.crew.push_back(id);
+            if (id != req.lead && people_.at(id).tier == Tier::Soldier && !onJourney(id)) req.crew.push_back(id);
         }
     }
-    log(EventKind::Grudge, std::format("{} has come for {}.", lead.displayName(), f.displayName()), { lead.id }, lead.outfit, kNoOutfit, ctx.hold, true);
+    log(EventKind::Grudge, std::format("{} has set out after {}.", lead.displayName(), f.displayName()), { lead.id }, lead.outfit, kNoOutfit, ctx.hold, true);
     return req;
 }
 

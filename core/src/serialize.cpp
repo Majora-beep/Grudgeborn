@@ -48,6 +48,7 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.horseRank >= 0) out["horse"] = { p.horse, p.horseRank };  // world_travel.cpp; older saves lack it
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -168,6 +169,10 @@ Person personFromJson(const json& j) {
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");
     p.regard = j.value("regard", 0.0f);
+    if (auto h = j.find("horse"); h != j.end() && h->size() == 2) {
+        p.horse = (*h)[0].get<std::string>();
+        p.horseRank = (*h)[1].get<int>();
+    }
     for (const auto& g : j.value("fg", json::array()))
         p.followerGrudges[g[0].get<FollowerId>()] = { g[1].get<float>(), static_cast<Hate>(g[2].get<int>()), g[3].get<bool>(), g[4].get<int>() };
     return p;
@@ -233,6 +238,7 @@ std::string World::toJson() const {
     }
     lettersToJson(root);
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
+    journeysToJson(root);  // on the road to the player (world_travel.cpp)
     return root.dump();
 }
 
@@ -370,6 +376,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     }
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->hideoutsFromJson(root, remap);
+    w->journeysFromJson(root);  // outfits by key; older saves have none
     return w;
 }
 

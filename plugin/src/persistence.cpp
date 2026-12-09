@@ -65,6 +65,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     st.worldReady = false;
     st.loadedFromSave = false;
     camps::Revert();
+    travel::Reset();
 }
 
 }  // namespace

@@ -5,6 +5,7 @@
 #include "gb/history.h"
 #include "gb/names.h"
 #include "rules.h"
+#include "rules_travel.h"
 
 #include <algorithm>
 #include <format>
@@ -479,6 +480,11 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
 
     const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;
     tension_ += rate * dtHours;
+    // Enough on the road already (world_travel.cpp): the tension waits at its peak until one of them gets there.
+    if (hunting() >= rules::travel::kMaxJourneys) {
+        tension_ = std::min(tension_, 1.0f);
+        return std::nullopt;
+    }
     if (tension_ < 1.0f) return std::nullopt;
     tension_ = rng_.range(-0.3f, 0.1f);
 
@@ -486,7 +492,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     std::vector<PersonId> candidates;
     std::vector<float> weights;
     for (const auto& [id, p] : people_) {
-        if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p)) continue;
+        if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p) || onJourney(id)) continue;
         candidates.push_back(id);
         weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
     }
@@ -514,14 +520,14 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         req.reason = std::format("{} send men after you ({})", hunter->name, toString(hunter->notoriety()));
         auto r = roster(hunter->id);
         for (PersonId id : r)
-            if (people_.at(id).tier == Tier::Lieutenant) { req.lead = id; break; }
+            if (people_.at(id).tier == Tier::Lieutenant && !onJourney(id)) { req.lead = id; break; }
     }
     // Crew: men of the same outfit, more the higher the notoriety.
     if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood) {
         const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
         for (PersonId id : roster(req.outfit)) {
             if (static_cast<int>(req.crew.size()) >= crewSize) break;
-            if (id != req.lead && people_.at(id).tier == Tier::Soldier) req.crew.push_back(id);
+            if (id != req.lead && people_.at(id).tier == Tier::Soldier && !onJourney(id)) req.crew.push_back(id);
         }
     }
     if (req.lead) ++people_.at(req.lead).encounters;
