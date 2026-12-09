@@ -480,6 +480,7 @@ void World::vacancyDaily() {
         std::vector<float> w;
         for (const auto& x : outfits_) {
             if (!x.present() || x.lastStand() || x.id == v.from || x.kind == OutfitKind::Brood || x.kind == OutfitKind::Horde) continue;
+            if (!onGround(x, v.hold)) continue;  // Solstheim's outfits keep to the island
             const bool there = std::ranges::find(x.holds, v.hold) != x.holds.end();
             // Who takes ground at all: gangs, clans, cults, the covert ones who aren't a guild in all but name, and an
             // army only on its own ground (the hold garrisons a redoubt). Guilds and families don't seize camps.

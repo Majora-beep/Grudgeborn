@@ -179,6 +179,10 @@ struct Outfit {
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
     std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests
+    // Kept to an island (Solstheim's outfits): never acts, seizes ground or recruits off it. abroad: the rare exceptions
+    // ("contracts": the Morag Tong takes writs and contracts on marks in Skyrim). World::onGround / abroadAllows.
+    std::string island;
+    std::vector<std::string> abroad;
     std::vector<std::string> nameHints; // name fragments that pick this outfit when several share a game faction ("Reaver")
     std::string requiresPlugin;               // master/plugin it needs ("Dawnguard.esm"); dropped when that isn't loaded
 

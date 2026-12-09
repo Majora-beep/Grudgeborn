@@ -1198,6 +1198,202 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## Recruitment: people joining, leaving and being turned (branch npc-recruitment, 2026-12-09)
+
+What the user asked for: NPCs join other factions within reason, and factors decide it (poverty can make a bandit).
+Factions recruit, and how well they do depends on factors. The Stormcloaks recruit, the Imperial Legion just as
+actively, and so do the guilds. Admission is strict per faction: the Thalmor take only Altmer. The Frostmoon pack always
+turns its recruits into werewolves or werebears. A Companion raised to the inner Circle is given the werewolf blood, in
+the sim and in game.
+
+Where the code and data live:
+
+- Core: `core/src/world_recruit.cpp`, the types in `core/include/gb/recruit.h`, the rates in `core/src/rules_recruit.h`,
+  and the loader in `core/src/recruit_load.cpp`.
+- Data: `data/recruitment.json`.
+- Plugin: `plugin/src/recruit.cpp`.
+- INI: `[Recruitment]` with `bEnabled`, `fScale` and `iCommonersPerHold`.
+
+### Admission: the hard rule, checked first
+
+`World::admits(person, outfit, &why, approached)` decides who an outfit takes at all. The soft factors below only choose
+among the people who pass it. Every rule carries its lore reason ("why") in the data. An outfit's `races` list in
+outfits.json is the mix of its roster, not its admission rule, but rosters are filtered through admission too
+(`rosterRace`), so every Thalmor born in the sim is an Altmer.
+
+Each outfit's entry is laid over its kind's defaults. An outfit's `admit` replaces its kind's whole; its `ranks` replace
+the kind's if it gives its own. Rule kinds:
+
+- **Races.** `races` and `racesNot`, plus `raceHolds` (that race only if born in these holds).
+  - `rare`: rare exceptions for the devout of a faith, a fixed per-person roll. The Stormcloaks take an outlander who
+    keeps Talos 5% of the time, never a Dunmer, an Argonian or an Altmer.
+  - `spouseAnyRace`: an orc stronghold's wives pass the race rule.
+- **Closed.** `bloodOnly`: only kin or in-laws of a living member (the families, the clans, the Skaal). Their spouses come
+  in through marriages (`marriagesDaily`), and a family's spouse takes the family name.
+- **By transformation.**
+  - `turnedOnly`: the covens and the Volkihar take only those they turned themselves. The vampire branch calls
+    `World::turnedBy(person, outfit, blood)`.
+  - `turns`: joining is taking the blood. The Frostmoon pack makes every recruit a werewolf, or a werebear for
+    `werebearShare` (30%) of them.
+  - `bloodNot`: orders, the Silver Hand and the Dawnguard refuse beasts.
+- **Ranks.** `ranks: [{tier, needs, grants, grantText}]` sets a rank's own rule and its power. The Companions take any
+  worthy fighter of any race after a trial of honour. Only promotion to the Circle (captain) grants the werewolf blood,
+  with a story line. The rule is general: any outfit or rank can grant a blood.
+- **Faith.** `faiths` with `minPiety`. `converts` lets the lost in: stress above 0.55 or want above 0.6, and not devout
+  elsewhere; they are converted on the way in. `faithsNot`, optionally only for the devout (`faithNotDevout`), keeps out
+  Talos worshippers from the Thalmor and Daedra worshippers from the Vigilants.
+- **Deed or sponsor.**
+  - `deeds`: killed, sacrament, sought, theft or outlaw. The Dark Brotherhood needs one of the first three. A duel death,
+    a Black Sacrament job or the Brotherhood's own seeking sets them.
+  - `sponsor`: kin or a friend inside, or the recruiter's own approach. The Thieves Guild, the Penitus Oculatus, the
+    Blades and the Morag Tong use it.
+  - `test`: magic, voice or honour against a bar, worked out from traits, race, temper, quirks and an innate roll. The
+    College (magic 0.45), the Companions (honour 0.3), the Bards (voice) and the orc strongholds use it.
+- **Gates.** `gate` is a quest stage: the Blades are closed until MQ203 280 (Alduin's Wall found). `lawful` turns away
+  outlaws, deserters and the jailed, and `pardons` lets the Legion take a jailed man who serves instead of the block.
+- **Never.** Dragons, the Falmer, the Rieklings, the Thirsk, the Psijics and the Powers take no one.
+
+Hard limits outside the data: lore leaders, outfit leaders, Power members, untouchables and a wipeable outfit's shielded
+last seat never move (`movable`). Rank resets to soldier on joining. An outfit with all the men it can keep
+(`men >= menCap`) stops recruiting.
+
+### The soft side: pushes, fit and drives
+
+- **Push** (`pushOn`, 0..2): what drives a man out. Poverty (`Calling.want`), grief, revenge, crime, faith, a lost home
+  or outfit, and a grudge against the player, each weighted per outfit. Loyalty damps it for members: rank, temper,
+  kin inside. A losing war, an empty treasury or a traitor's quirk loosen it.
+- **Fit** (`fitFor`, 0..5): how well he suits the outfit. Race, hold, faith, trade and temper weights, and trait leans.
+  Kin inside counts ×1.8 and a friend ×1.3, kin on the enemy side ×0.4. It also weighs his outfit's standing with this
+  one, pay against his want, and the player's regard or menace.
+- **Drive** (`recruitDrive`): the effort an outfit puts into finding men each day. It is zero when the outfit is at its
+  cap, absent, in a last stand or gated.
+  - It scales with the INI scale, falls ×0.3 when the outfit can't pay, rises ×1.6 in wartime for `warDrives` outfits,
+    and rises ×1.4 within 14 days of a battle.
+  - A quest boost applies: the Thieves Guild recruits ×1.6 after TG09.
+  - Each day it samples people in the outfit's holds, keeps those it admits, and weights them by fit × push. Acceptance
+    falls when the war goes badly (`warFortune`, -1..1).
+- **Banditry.** Plain bandits have no outfit, so banditry is `Calling.outlaw` plus a lair from the data ("took up with
+  the bandits at Valtheim Towers").
+  - Want drifts up in poor trades (farmer, miner, beggar...) and with vices, rises after a raid on the hold (+0.25) or
+    when his outfit is wiped out (+0.3), and eases otherwise.
+  - Past 0.5 a man may take to a gang that admits him, or to a lair.
+- **Ordinary folk.** Genesis seeds 5 unaffiliated commoners per hold, refilled over time, so poverty and the drives have
+  people to work on.
+- **Leaving.** Restlessness, desertion when a war goes badly, and defection to the enemy (a turncoat).
+  - Deserters of an army or a hold guard are hunted: hanged or dragged back.
+  - A Loyal or treacherous turncoat may stay a spy for his old outfit, and may be caught.
+- **Losses.** Men are lost to attrition and the war's toll each day. A battle the game decides costs the loser 2 to 5 men.
+  Both make room for new blood.
+
+### The civil war
+
+Both sides run drives with `warDrives`. `World::warTurn(winner, loser, hold, text)` records a battle the game decided: it
+logs it, swings the fortune ±0.25 and costs the loser men. Fortune fades 2% a day.
+
+The plugin polls `warQuests()` for CWFortSiegeFort stage 9000 ("We have succeeded in taking <Fort>"). The side the player
+joined (CW01A or CW01B stage 200) wins it. CWResolution has no logged stage text, so peace is not read from it.
+
+Sim wars feed the same fortune through `noteBattle`. The losing side fills its ranks more slowly: the tests show a legion
+that lost three battles less manned than one that won them.
+
+### The blood
+
+`Calling` (saved) holds:
+
+- the blood (werewolf, werebear or vampire), who gave it and when, whether it is known, and whether he was cured;
+- the deeds and the want;
+- the former outfit, when he joined, and the deserter, spy and outlaw flags with the lair;
+- `newLook`.
+
+Taking the blood makes Hircine his patron, or raises the favour if Hircine already is.
+
+The secret: in the sim a beast is now and then seen turning (`sawTurn`), and the plugin reports BeastSeen when the player
+is near. Either way the chronicle and the rumours pick it up ("folk near Windhelm swear they saw..."). The Silver Hand,
+and the Vigilants less often, hunt known beasts. They are not hunted during genesis.
+
+Cures: after C06 stage 200 (Kodlak cleansed) Circle members are slowly cured, three times as fast after CR13 stage 100
+(Purity). A cured man leaves an outfit that keeps only beasts.
+
+### Consequences
+
+- The chronicle gets new kinds: `Joined`, `Deserted` and `Turned`. The rumours and the broadsheet talk of joinings,
+  desertions and sightings, never of a secret turning.
+- A defector is called a turncoat; his old outfit's relation and grievance suffer.
+- A nemesis keeps his grudge in his new outfit (+3 heat on it).
+- Kin may follow a man into his new outfit. Brothers on opposite sides are logged as a feud.
+- `JoinRecord`s (the latest 200) and `RecruitHooks::onJoin` and `onBlood` are there for other systems.
+- Everything round-trips in the save under "recruit". Old saves get their ordinary folk and their members' blood once.
+
+### In game (plugin/src/recruit.cpp)
+
+Every spawn goes through `NativeSimulation::dress`. A man whose outfit is not the one his game base was made for
+(`newLook`) leaves his old outfit's factions and joins the new one's, and his look is set with `SetDefaultOutfit`. The
+looks are verified OTFT editor IDs in `data/recruitment.json` "gear". It runs before gear progression's `gear::Apply`,
+which it would otherwise undo. A bandit joins `BanditFaction`.
+
+Beasts:
+
+- A werewolf or werebear in combat at low health (below half), or at night, casts the change effect and switches to the
+  beast race, then turns back after 30 s calm. The forms, all verified:
+  - werewolves: `WerewolfChangeFX` 0F8208 and `WerewolfBeastRace` 0CDD84 (Skyrim.esm);
+  - werebears: `DLC2WerebearChangeFX` 01E178 and `DLC2WerebearBeastRace` 01E17B (Dragonborn.esm).
+- A vampire is switched to his race's vampire race (`NordRaceVampire` 088794 and the others in Skyrim.esm).
+
+**Only the game can verify:**
+
+- the transform and the turn back (whether SwitchRace on a spawned NPC keeps his AI and package), and that his gear
+  survives it;
+- `SetDefaultOutfit` changing a spawned actor's look at once;
+- faction swaps sticking on a placed reference;
+- editor-ID lookups for outfits and factions, which need po3 Tweaks;
+- the CWFortSiegeFort poll catching stage 9000.
+
+### Tests (sim_test "recruitment")
+
+- Every rule kind is probed on a clean copy of an ordinary man: the Thalmor, Ulfric's refusals with the rare exception,
+  the Legion, outlaws and deserters, families and clans, covens, the never-outfits, the guild tests, the Brotherhood's
+  deed, the Guild's sponsor, the Blades' gate and the hold guards.
+- The Legion recruits harder at war, an outfit at its cap stops, and each army favours its own kind.
+- Poverty brings banditry gradually, and comfort doesn't.
+- Rosters still obey the rules after the drives have run (no non-Altmer or Talos Thalmor, no Dunmer Stormcloak, vampires
+  in the covens, beasts in the pack and the Circle). Every join is checked against its outfit's rule.
+- Lore leaders stay put, and the losing side struggles.
+- turnedBy, the pack turning a man, the turning being seen, and the cure all behave.
+- A turncoat is a deserter with a new look, and a nemesis carries his grudge. Joinings reach the chronicle.
+- The save round trip passes, and bEnabled=0 stops everything.
+
+## Solstheim keeps to itself (branch npc-recruitment, 2026-12-09)
+
+The user asked that Solstheim's factions operate only on Solstheim, with rare exceptions such as the Morag Tong taking
+contracts on targets in Skyrim.
+
+In `data/outfits.json`, `"island": "Solstheim"` marks the nine Solstheim outfits: the Rieklings, the Thirsk, the
+Frostmoon pack, House Redoran, the Skaal, Miraak's cult, the Reavers, the Blackblood Marauders and the Morag Tong. Their
+`holds` must all be the island, and loading refuses data that breaks this. The Morag Tong lost its Eastmarch ground.
+`"abroad"` lists an island outfit's rare exceptions; today only the Tong has one, `"contracts"`.
+
+`World::onGround(outfit, hold)` and `World::abroadAllows(outfit, what)` check the rule wherever an outfit could act off
+its ground:
+
+- **Shared ground** (`sharesGround`), and so flashpoints, wars, repaid favours and job reach, counts only holds both
+  outfits may act in.
+- **Ground left by a wiped outfit**: an island outfit never takes it off the island. Before this, the Blackblood
+  Marauders moved into Falkreath after the Forsworn fell. Mainland outfits still never cross the sea for it.
+- **Empty camps** are resettled only by outfits allowed on that ground.
+- **Jobs.** An island outfit is hired by a mainland employer, or commissioned by someone off the island, only for a
+  killing (contract, writ, contract on the player), and only where `abroad` allows it. Such offers carry
+  `rules::kAbroadContract` (0.15) of the usual weight. Island outfits offer the player work only on Solstheim.
+- **Recruitment**: an island outfit takes only people on the island ("the Reavers keep to Solstheim").
+- **Coming for the player.** An island outfit sends no warband off the island. A nemesis of one crosses the sea after
+  the player only rarely (`rules::kAbroadNemesis`, 0.15 of his weight) and comes alone.
+
+sim_test checks:
+
+- no island outfit holds ground off Solstheim;
+- no camp taken, flashpoint or war of one happens elsewhere;
+- every contract an island outfit takes on a mark in Skyrim is a killing it is allowed abroad;
+- a Solstheim gang refuses a mainlander and takes an islander.
+
 ## The player joins outfits the game never let him join (branch player-membership, 2026-12-09)
 
 The Thalmor, the Alik'r, plain bandits, the Forsworn, the Silver Hand, the Vigilants, the Penitus Oculatus, the four
