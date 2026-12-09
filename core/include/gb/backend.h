@@ -60,6 +60,18 @@ struct PlayerState {
     bool inQuestScene = false;
     bool night = false;
     float speed = 0;
+    std::string hall;                 // town of the Hall of the Dead the player stands in ("" = none): funerals
+};
+
+// The broadsheet on sale where the player is (news.h), ready for the game's book reader.
+struct BroadsheetInfo {
+    std::string paper;                // key ("bellman")
+    std::string name;                 // "The Windhelm Bellman"
+    int number = 0;
+    int price = 0;                    // septims
+    bool owned = false;               // bought already: reading again is free
+    std::string bookText;             // Skyrim book markup
+    std::string plainText;            // for the log
 };
 
 // ---- simulation -> game ------------------------------------------------------
@@ -106,6 +118,12 @@ public:
     // queries the game UI needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
+
+    // news (news.h): innkeepers' rumours and the broadsheet. Defaults: a backend without news says nothing.
+    virtual void setPlayerName(const std::string& name) { (void)name; }   // who may (rarely) be named in rumours
+    virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }
+    virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
+    virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
 };
 
 struct WorldData;

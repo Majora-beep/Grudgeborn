@@ -2,6 +2,7 @@
 // The plugin talks only to Simulation, so another backend can replace this file.
 #include "gb/backend.h"
 #include "gb/calendar.h"
+#include "gb/news.h"
 #include "gb/world.h"
 
 #include <algorithm>
@@ -69,6 +70,7 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
+        if (!st.hall.empty()) funeral(st.hall);
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
         auto req = world_->pollEncounter(ctx, dtHours);
         if (!req) return;
@@ -123,8 +125,70 @@ public:
                            world_->chronicle().size());
     }
 
+    // ---- news ----
+    void setPlayerName(const std::string& name) override {
+        playerName_ = name;
+        if (world_) world_->news().playerName = name;
+    }
+
+    std::optional<std::string> rumour(const std::string& hold) override {
+        if (!world_) return std::nullopt;
+        auto r = tellRumour(*world_, hold);
+        if (!r) return std::nullopt;
+        api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
+        return r->text;
+    }
+
+    std::optional<BroadsheetInfo> broadsheet(const std::string& hold) override {
+        if (!world_) return std::nullopt;
+        const Issue& is = currentIssue(*world_, hold);
+        BroadsheetInfo b;
+        b.paper = is.paper;
+        b.name = paperFor(hold).name;
+        b.number = is.number;
+        b.price = kBroadsheetPrice;
+        b.owned = world_->news().owns(is.paper, is.number);
+        const BookText text = renderIssue(is, *world_);
+        b.bookText = text.str(BookText::Format::Skyrim);
+        b.plainText = text.str(BookText::Format::Plain);
+        return b;
+    }
+
+    void broadsheetBought(const std::string& paper, int number) override {
+        if (!world_ || world_->news().owns(paper, number)) return;
+        world_->news().bought.push_back(std::format("{}:{}", paper, number));
+        if (world_->news().bought.size() > 64) world_->news().bought.erase(world_->news().bought.begin());
+    }
+
 private:
+    // A printed funeral under way where the player stands: the mourners gather, and a nemesis among them makes a scene.
+    void funeral(const std::string& hallTown) {
+        auto g = attendFuneral(*world_, hallTown);
+        if (!g) return;
+        api_.notify(std::format("Mourners have gathered for {}.", g->notice.name));
+        api_.log(std::format("funeral: {} in {}, {} mourners, {} softened{}", g->notice.name, g->notice.hall, g->mourners.size(), g->softened.size(),
+                             g->nemesis ? ", a nemesis among them" : ""));
+        for (PersonId id : g->mourners) {
+            const Person* p = world_->person(id);
+            if (!p) continue;
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.person = id;
+            s.gameBase = p->gameBase;
+            const Outfit* o = world_->outfit(p->outfit);
+            s.outfitKey = o ? o->key : std::string{};
+            s.race = p->race;
+            s.female = p->female;
+            s.displayName = p->displayName();
+            s.hate = p->hate;
+            s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
+            pending_[s.requestId] = id;
+            api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
+        }
+    }
+
     void hook() {
+        world_->news().playerName = playerName_;
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));
@@ -162,6 +226,7 @@ private:
     std::unordered_map<std::uint32_t, PersonId> pending_;
     std::uint32_t nextRequest_ = 1;
     bool quiet_ = false;
+    std::string playerName_;
 };
 
 }  // namespace

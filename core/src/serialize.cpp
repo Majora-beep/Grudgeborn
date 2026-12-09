@@ -1,6 +1,7 @@
 // World <-> JSON. The static data (outfits.json etc.) is not saved; only what
 // changed in this save's world. Field names are stable: bump "format" on change.
 #include "gb/world.h"
+#include "news_json.h"
 
 #include <algorithm>
 #include <format>
@@ -111,6 +112,7 @@ std::string World::toJson() const {
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
+        { "seed", seed_ }, { "news", newsToJson(news_) },
     };
     return root.dump();
 }
@@ -124,6 +126,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->nextPersonId_ = root.at("nextPerson");
     w->nextWarId_ = root.at("nextWar");
     w->rng_.restore(root.at("rng")[0], root.at("rng")[1]);
+    w->seed_ = root.value("seed", std::uint64_t{ 0 });
+    if (auto n = root.find("news"); n != root.end()) newsFromJson(*n, w->news_);
     for (const auto& pj : root.at("people")) {
         Person p = personFromJson(pj);
         w->people_.emplace(p.id, std::move(p));

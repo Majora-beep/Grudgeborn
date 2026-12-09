@@ -1,5 +1,6 @@
 #pragma once
 #include "gb/data.h"
+#include "gb/news.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -91,6 +92,11 @@ public:
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
 
+    // ---- news: rumours and broadsheets (news.cpp) ----
+    NewsDesk& news() { return news_; }
+    const NewsDesk& news() const { return news_; }
+    std::uint64_t seed() const { return seed_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -141,6 +147,8 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    std::uint64_t seed_ = 0;    // the world's seed (salts news picks; saved)
+    NewsDesk news_;
 };
 
 }  // namespace gb

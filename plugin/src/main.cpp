@@ -63,6 +63,7 @@ void StartNewWorld(const char* why) {
     s.sim->newWorld(seed, NowHour());
     s.worldReady = true;
     ticker::ResetClock();
+    news::ResetSession();
     spdlog::info("world: new ({}) - {}", why, s.sim->summary());
 }
 
@@ -74,6 +75,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             DropMissingContent();
             factions::Resolve(s.data);
             events::Install();
+            news::Install();
             ticker::Start();
         }
         break;
@@ -86,6 +88,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         else {
             s.worldReady = true;
             ticker::ResetClock();
+            news::ResetSession();
             spdlog::info("world: loaded - {}", s.sim->summary());
         }
         break;
