@@ -1,8 +1,9 @@
 // Portraits of the people Grudgeborn knows, taken during play with Phantasm and kept per save.
 //
 // When a known person (a sim Person linked to a loaded actor) is within fPortraitRange of the player, Phantasm takes a
-// head-and-shoulders still of him. It is written as two PNGs under My Games/.../SKSE/Grudgeborn/Portraits/<world>/:
-// the picture and his black silhouette. The save's co-save record names the files each person has, so every save
+// head-and-shoulders still and a full standing figure (Cutout) of him, for the menu's character lineup when he is too
+// far for a live view. Each is written as two PNGs under My Games/.../SKSE/Grudgeborn/Portraits/<world>/: the picture
+// and the same picture blacked out. The save's co-save record names the files each person has, so every save
 // shows the portraits taken by the time it was made. A new portrait replaces the old one when his tier, outfit or
 // scars change, or after 30 game days.
 // The player has *seen* someone once he met him (sim: metPlayer or an encounter) or had him in line of sight within
@@ -23,8 +24,9 @@
 namespace grudge::portraits {
 namespace {
 
-constexpr std::uint32_t kVersion = 1;
+constexpr std::uint32_t kVersion = 2;  // 2: the full figure (Cutout) beside the portrait
 constexpr std::uint32_t kWidth = 256, kHeight = 320;
+constexpr std::uint32_t kFigureWidth = 320, kFigureHeight = 640;
 constexpr std::int64_t kRetakeHours = 24 * 30;
 constexpr float kUnitsPerMetre = 70.0f;
 
@@ -35,6 +37,8 @@ struct Entry {
     std::uint32_t scars = 0;
     std::int64_t taken = 0;
     bool seen = false;
+    std::uint32_t figW = 0, figH = 0;  // the figure picture ("-figure.png"); 0: none yet (a v1 save)
+    float standingPx = 0;
 };
 std::unordered_map<std::uint32_t, Entry> g_entries;  // by PersonId
 std::unordered_map<std::string, std::string> g_urls;  // file -> data URL, read once
@@ -120,37 +124,71 @@ bool WritePng(const std::filesystem::path& path, std::uint32_t w, std::uint32_t 
     return SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
 }
 
-// Off the game thread: encode and write both PNGs, then hand the result back to the game thread.
-void WriteAsync(phantasm::Portrait pic, std::uint32_t person, Entry e, std::uint32_t generation, std::string name) {
-    std::thread([pic = std::move(pic), person, e = std::move(e), generation, name = std::move(name)]() mutable {
+// One capture: the portrait and the full figure, asked for together (Phantasm shoots one actor's stills in a row
+// from one loaded look) and written once both are in.
+struct Capture {
+    std::uint32_t person = 0;
+    Entry next;
+    std::uint32_t generation = 0;
+    std::string name;
+    phantasm::Portrait head, figure;
+    int pending = 2;
+    std::string failed;  // why a shot failed, "" if none
+};
+
+// Off the game thread: encode and write the four PNGs, then hand the result back to the game thread.
+void WriteAsync(std::shared_ptr<Capture> c) {
+    std::thread([c] {
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         bool ok = false;
         try {
-            const auto base = Root() / e.file;
-            std::filesystem::create_directories(base.parent_path());
-            ok = WritePng(base.string() + ".png", pic.width, pic.height, ToBgra(pic.rgba, false)) &&
-                 WritePng(base.string() + "-s.png", pic.width, pic.height, ToBgra(pic.rgba, true));
+            const auto base = (Root() / c->next.file).string();
+            std::filesystem::create_directories(std::filesystem::path(base).parent_path());
+            const auto& h = c->head;
+            const auto& f = c->figure;
+            ok = WritePng(base + ".png", h.width, h.height, ToBgra(h.rgba, false)) && WritePng(base + "-s.png", h.width, h.height, ToBgra(h.rgba, true)) &&
+                 WritePng(base + "-figure.png", f.width, f.height, ToBgra(f.rgba, false)) &&
+                 WritePng(base + "-figure-s.png", f.width, f.height, ToBgra(f.rgba, true));
         } catch (const std::exception& ex) {
             spdlog::warn("portrait: {}", ex.what());
         }
         if (SUCCEEDED(co)) CoUninitialize();
-        auto done = [person, e, generation, ok, name] {
+        auto done = [c, ok] {
             g_inFlight = false;
-            if (generation != g_generation) return;
+            if (c->generation != g_generation) return;
             if (!ok) {
-                spdlog::warn("portrait: could not write {} ({})", e.file, name);
-                g_backoff[person] = std::chrono::steady_clock::now() + 5min;
+                spdlog::warn("portrait: could not write {} ({})", c->next.file, c->name);
+                g_backoff[c->person] = std::chrono::steady_clock::now() + 5min;
                 return;
             }
-            auto& cur = g_entries[person];
-            const bool seen = cur.seen || e.seen;
-            cur = e;
+            auto& cur = g_entries[c->person];
+            const bool seen = cur.seen || c->next.seen;
+            cur = c->next;
             cur.seen = seen;
-            spdlog::info("portrait: {} (person {}) -> {}.png{}", name, person, e.file, seen ? "" : ", unseen: silhouette");
+            cur.figW = c->figure.width;
+            cur.figH = c->figure.height;
+            cur.standingPx = c->figure.standingPx;
+            spdlog::info("portrait: {} (person {}) -> {}.png and -figure.png{}", c->name, c->person, c->next.file, seen ? "" : ", unseen: silhouette");
         };
         if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask(done);
         else g_inFlight = false;
     }).detach();
+}
+
+// A shot came back (or could not be asked for): once both are in, write them or give up for a while.
+void Landed(const std::shared_ptr<Capture>& c) {
+    if (--c->pending > 0) return;
+    if (c->generation != g_generation) {
+        g_inFlight = false;
+        return;
+    }
+    if (!c->failed.empty() || c->head.rgba.empty() || c->figure.rgba.empty()) {
+        g_inFlight = false;
+        g_backoff[c->person] = std::chrono::steady_clock::now() + 60s;
+        spdlog::info("portrait: {} not taken ({})", c->name, c->failed.empty() ? "empty" : c->failed);
+        return;
+    }
+    WriteAsync(c);
 }
 
 }  // namespace
@@ -180,7 +218,7 @@ void Tick() {
         bool los = false;
         if (!e.seen && (key->met || (d < seenRange && player->HasLineOfSight(a.get(), los)))) e.seen = true;
         const bool stale = e.file.empty() || e.tier != key->tier || e.outfit != key->outfit || e.scars != key->scars ||
-                           hour - e.taken > kRetakeHours;
+                           e.figW == 0 || hour - e.taken > kRetakeHours;
         if (!stale || d >= bestDist) continue;
         if (auto b = g_backoff.find(key->person); b != g_backoff.end() && now < b->second) continue;
         best = a.get();
@@ -189,35 +227,55 @@ void Tick() {
     }
     if (!best || g_inFlight) return;
 
-    Entry next;
-    next.tier = bestKey.tier;
-    next.outfit = bestKey.outfit;
-    next.scars = bestKey.scars;
-    next.taken = hour;
-    next.seen = g_entries[bestKey.person].seen;
-    next.file = fmt::format("{:016X}/{}-{}", s.sim->worldSeed(), bestKey.person, hour);
-    const auto person = bestKey.person;
-    const auto generation = g_generation;
-    const std::string name = s.sim->nameFor(best->GetFormID()).value_or(best->GetDisplayFullName());
-    const bool asked = phantasm::RequestPortrait(best->GetFormID(), kWidth, kHeight, true, [person, next, generation, name](const phantasm::Portrait& p) {
-        if (generation != g_generation) {
-            g_inFlight = false;
-            return;
-        }
-        if (!p.ok || p.rgba.empty()) {
-            g_inFlight = false;
-            g_backoff[person] = std::chrono::steady_clock::now() + 60s;
-            spdlog::info("portrait: {} not taken ({})", name, p.reason);
-            return;
-        }
-        WriteAsync(p, person, next, generation, name);
-    });
-    if (asked) {
-        g_inFlight = true;
-        g_inFlightAt = now;
-    } else {
-        g_backoff[person] = now + 60s;
+    auto c = std::make_shared<Capture>();
+    c->person = bestKey.person;
+    c->next.tier = bestKey.tier;
+    c->next.outfit = bestKey.outfit;
+    c->next.scars = bestKey.scars;
+    c->next.taken = hour;
+    c->next.seen = g_entries[bestKey.person].seen;
+    c->next.file = fmt::format("{:016X}/{}-{}", s.sim->worldSeed(), bestKey.person, hour);
+    c->generation = g_generation;
+    c->name = s.sim->nameFor(best->GetFormID()).value_or(best->GetDisplayFullName());
+    auto take = [c](phantasm::Portrait& slot) {
+        return [c, &slot](const phantasm::Portrait& p) {
+            if (p.ok && !p.rgba.empty()) slot = p;
+            else if (c->failed.empty()) c->failed = p.reason.empty() ? "failed" : p.reason;
+            Landed(c);
+        };
+    };
+    const bool headAsked = phantasm::RequestPortrait(best->GetFormID(), kWidth, kHeight, true, take(c->head));
+    const bool figureAsked = headAsked && phantasm::RequestCutout(best->GetFormID(), kFigureWidth, kFigureHeight, take(c->figure));
+    if (!headAsked) {
+        g_backoff[c->person] = now + 60s;
+        return;
     }
+    g_inFlight = true;
+    g_inFlightAt = now;
+    if (!figureAsked) {
+        c->failed = "cutout refused";
+        Landed(c);  // the portrait's answer still comes and finishes the capture
+    }
+}
+
+std::optional<Figure> FigureFor(std::uint32_t person, bool known) {
+    const auto it = g_entries.find(person);
+    if (it == g_entries.end() || it->second.file.empty() || !it->second.figW) return std::nullopt;
+    const auto& e = it->second;
+    Figure f;
+    f.silhouette = !(known || e.seen);
+    const std::string file = e.file + (f.silhouette ? "-figure-s.png" : "-figure.png");
+    if (const auto u = g_urls.find(file); u != g_urls.end()) f.url = u->second;
+    else {
+        std::ifstream in(Root() / file, std::ios::binary);
+        if (!in) return std::nullopt;  // the files were deleted
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        f.url = g_urls[file] = "data:image/png;base64," + Base64(bytes);
+    }
+    f.width = e.figW;
+    f.height = e.figH;
+    f.standingPx = e.standingPx;
+    return f;
 }
 
 std::string ImageUrl(std::uint32_t person, bool known) {
@@ -257,13 +315,16 @@ void Save(SKSE::SerializationInterface* s) {
         s->WriteRecordData(&seen, sizeof(seen));
         s->WriteRecordData(&len, sizeof(len));
         s->WriteRecordData(e.file.data(), len);
+        s->WriteRecordData(&e.figW, sizeof(e.figW));
+        s->WriteRecordData(&e.figH, sizeof(e.figH));
+        s->WriteRecordData(&e.standingPx, sizeof(e.standingPx));
     }
 }
 
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
     if (type != kRecord) return false;
     std::uint32_t n = 0;
-    if (version != kVersion || !s->ReadRecordData(&n, sizeof(n))) return true;
+    if ((version != 1 && version != kVersion) || !s->ReadRecordData(&n, sizeof(n))) return true;
     for (std::uint32_t i = 0; i < n; ++i) {
         std::uint32_t person = 0;
         Entry e;
@@ -275,6 +336,9 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
             break;
         e.file.resize(len);
         if (len && s->ReadRecordData(e.file.data(), len) != len) break;
+        if (version >= 2 && (!s->ReadRecordData(&e.figW, sizeof(e.figW)) || !s->ReadRecordData(&e.figH, sizeof(e.figH)) ||
+                             !s->ReadRecordData(&e.standingPx, sizeof(e.standingPx))))
+            break;
         e.seen = seen != 0;
         g_entries[person] = std::move(e);
     }

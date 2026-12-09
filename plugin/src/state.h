@@ -154,6 +154,7 @@ struct Portrait {
     std::string reason;
     std::uint32_t width = 0, height = 0;
     std::vector<std::uint8_t> rgba;  // premultiplied alpha, transparent ground
+    float standingPx = 0;            // the figure's standing height in the picture's pixels
 };
 using PortraitFn = std::function<void(const Portrait&)>;
 
@@ -181,6 +182,8 @@ void RefreshActor(RE::FormID actor);  // their look changed: our open views take
 // One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
 // loaded (near the player); a far one answers "not-loaded".
 bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
+// The whole figure standing on his own, transparent ground (Phantasm's Cutout), weapons drawn as carried.
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done);
 }
 
 // liveview.cpp: Phantasm's live views of people drawn under the PrismaUI menu (the page leaves each stage see-through
@@ -218,6 +221,15 @@ void Tick();  // from the ticker
 // For the menu's <img src>: a data: URL of his Phantasm portrait once the player has seen him (or `known`: the caller
 // knows he has), of that portrait blacked out until then, or "" when Phantasm never pictured him.
 std::string ImageUrl(std::uint32_t person, bool known = false);
+// The whole standing figure for the character lineup (Phantasm's Cutout, 320x640), the same seen / blacked-out rule.
+// standingPx: how tall he stands in the picture, so the page can stand everyone on one floor at true relative heights.
+struct Figure {
+    std::string url;  // data: URL
+    std::uint32_t width = 0, height = 0;
+    float standingPx = 0;
+    bool silhouette = false;
+};
+std::optional<Figure> FigureFor(std::uint32_t person, bool known = false);
 bool Seen(std::uint32_t person);
 bool HasPicture(std::uint32_t person);
 void Save(SKSE::SerializationInterface* s);

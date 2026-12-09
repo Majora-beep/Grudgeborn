@@ -87,6 +87,7 @@ void OnStill(const abi::Still* s, void*) {
         p.width = s->width;
         p.height = s->height;
         p.rgba.assign(s->rgba, s->rgba + static_cast<std::size_t>(s->width) * s->height * 4);
+        p.standingPx = s->standingPx;
     }
     if (done) done(p);
 }
@@ -229,6 +230,19 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
     const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Portrait, hints, &OnStill, nullptr, &req);
     if (r != abi::Result::Ok) {
         spdlog::warn("phantasm: portrait of {:08X} refused ({})", actor, static_cast<int>(r));
+        return false;
+    }
+    g_stills[req] = PendingStill{std::move(done)};
+    return true;
+}
+
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done) {
+    if (!g_api || !actor || !width || !height || !GB_PHANTASM_HAS(g_api, RequestStillHinted)) return false;
+    // The whole figure on his own: his standing idle, a neutral face, Phantasm's default light, what he carries.
+    std::uint32_t req = 0;
+    const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Cutout, "weapons=on", &OnStill, nullptr, &req);
+    if (r != abi::Result::Ok) {
+        spdlog::warn("phantasm: cutout of {:08X} refused ({})", actor, static_cast<int>(r));
         return false;
     }
     g_stills[req] = PendingStill{std::move(done)};

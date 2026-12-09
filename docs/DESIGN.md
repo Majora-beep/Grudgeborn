@@ -932,8 +932,15 @@ character part of the menu only:
   verified against the data) on someone alive, and the dead need another answer (see below).
 - *A person's page*: one figure large on the right (face on, orbit and zoom by dragging), the name and badge top
   left, his story (temper, grudge, scars, what he did to the player) beside it, and what he carries.
-- Open question for the user: people too far away to draw live (most of a lineup, usually). Phantasm cannot draw
-  them; see the hand-over.
+- *Four at a time* (the user, 2026-12-09): the lineup shows four people per page, Phantasm's live limit.
+- *Too far to draw live* (the user chose Phantasm's stored stills, 2026-12-09): each capture now takes two stills
+  together, the portrait and a full standing figure (Cutout, 320x640, weapons drawn, `-figure.png` and its
+  blacked-out `-figure-s.png`). `portraits::FigureFor(person, known)` gives the figure's data URL, its size, whether
+  it is the silhouette, and `standingPx` (how tall he stands in the picture), so the page stands everyone on one floor
+  at true relative heights. The page shows the live view when `OpenPerson` reports "shown", and his stored figure
+  when it ends "not-loaded" or was never opened. Never pictured by Phantasm: no figure (the slot stays empty or shows
+  only his name). Saves from before keep their portraits and get a figure at the next capture (co-save `PORT` v2,
+  v1 still read).
 
 Unverified in game: the shot itself and the live view (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
 Games, outside the VFS), the line-of-sight call. The PNG encoder was checked outside the game on a synthetic image.
