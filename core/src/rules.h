@@ -352,6 +352,12 @@ constexpr float kCheatDeath = 0.01f;
 constexpr std::array<float, 7> kCheatDeathTemper{ 1.5f, 1.5f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f };
 constexpr int kCheatDeathDaysMin = 20, kCheatDeathDaysMax = 45;  // until he turns up again
 constexpr float kCheatDeathGrudge = 30, kCheatDeathInjury = 0.7f;
+// Death threats (world_threats.cpp).
+constexpr float kThreatTakenGrudge = 10;   // a threatened man's grudge: at least his breaking point plus this
+constexpr float kThreatTakenGear = 1.0f;   // gear xp: one step, readied for the player
+constexpr float kThreatWeight = 6;         // added to his weight among the nemeses who might come
+constexpr int kThreatAmbushMen = 2;        // the cold bring this many more to their ambush
+constexpr float kThreatKeptHeat = 10, kThreatKeptStress = 0.25f;  // kill him anyway: his outfit is shaken
 constexpr float kComebackNemesis = 0.08f;
 constexpr float kComebackBriarheart = 0.6f;     // a Forsworn back from the dead: this often a Briarheart
 constexpr float kComebackBargain = 0.5f, kComebackBargainFavour = 25;  // a man his Power favours: a bargain

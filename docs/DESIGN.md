@@ -1581,3 +1581,21 @@ From `docs/NEMESIS_IDEAS.md`, proposal 5 (`core/src/world_comeback.cpp`).
   none. 400 executed nemeses: 5 lived (plain luck, as before).
 - **Not done:** the change shows in his record and his words only. A Briarheart's look, a vampire's race or powers,
   a Prince's mark in game wait for combat traits (proposal 3) to turn `returnedAs` into effects.
+
+## Death threats (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 7 (`core/src/world_threats.cpp`). It builds on the threat letter courier-letters
+already had (`LetterKind::Threat`), so there is no new menu: the stakes come from what the answer means.
+
+- **Taking it as a death threat.** When the reply to a threat reaches the player and it angered him, or a proud man
+  or a hothead shrugged it off, he takes it as a death threat (`Person::threatenedAt`, saved as "threatened").
+  Frightened men (backed off, quit the life) are untouched, as before.
+- **By temper.** Cowards pay others to come (they become schemers at once). The cold lay an ambush: when they lead an
+  encounter it brings two more men and is a road ambush or a sniper. Everyone else comes in person: grudge to his
+  breaking point plus 10 (a nemesis), no resting, a gear step ("readied"). Each gets a story line and a chronicle line.
+- **When he comes.** He weighs 6 more among the nemeses who might come; his shield-brother always comes (not two in
+  three); his bodyguards ride with him as always. Taunt tag `threatened` with its own lines ("I got your letter").
+- **Kill him anyway.** "You promised X death in a letter, and kept your word." His outfit's heat rises 10 and every
+  man of it gains 0.25 stress (the stressed snap, desert or quit by the rules already there).
+- **Not done:** a note pinned to his camp's door (needs an activator and a placed note), a better gear drop on his
+  body (the game side of gear).

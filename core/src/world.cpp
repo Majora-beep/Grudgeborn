@@ -459,6 +459,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
     if (byPlayer) playerKilled(*p, hold);  // world_reputation.cpp
+    if (byPlayer) threatKept(*p, hold);    // world_threats.cpp
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
         // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
         const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
@@ -500,7 +501,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     for (const auto& [id, p] : people_) {
         if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p)) continue;
         candidates.push_back(id);
-        weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
+        weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f) + (threatened(p) ? rules::kThreatWeight : 0.0f));
     }
     EncounterRequest req{};
     if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {

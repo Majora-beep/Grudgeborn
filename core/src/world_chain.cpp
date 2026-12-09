@@ -181,9 +181,20 @@ void World::bringSworn(EncounterRequest& req) {
     // His bodyguards ride with him, first in the crew.
     for (PersonId g : bodyguardsOf(lead->id))
         if (!riding(g) && inSkyrim(people_.at(g))) req.crew.insert(req.crew.begin(), g);
-    // His shield-brother, if he hears of it.
+    // Threatened by the player (world_threats.cpp): the cold lay an ambush with more men; everyone brings his brother.
+    const bool threat = threatened(*lead);
+    if (threat && lead->temper == Temper::Cold && req.outfit != kNoOutfit) {
+        int more = rules::kThreatAmbushMen;
+        for (PersonId id : roster(req.outfit))
+            if (more > 0 && !riding(id) && people_.at(id).tier == Tier::Soldier && people_.at(id).active()) {
+                req.crew.push_back(id);
+                --more;
+            }
+        if (req.kind != EncounterKind::TownGrudge) req.kind = roll(seed_, lead->id, static_cast<std::uint64_t>(now_), 8) < 0.5f ? EncounterKind::RoadAmbush : EncounterKind::Sniper;
+    }
+    // His shield-brother, if he hears of it (always, when the player threatened him).
     const auto when = static_cast<std::uint64_t>(now_);
-    if (const PersonId s = swornOf(lead->id); s && !riding(s) && inSkyrim(people_.at(s)) && roll(seed_, lead->id, when, 3) < kSwornComes) {
+    if (const PersonId s = swornOf(lead->id); s && !riding(s) && inSkyrim(people_.at(s)) && (threat || roll(seed_, lead->id, when, 3) < kSwornComes)) {
         const Person& q = people_.at(s);
         req.late.push_back({ s, 0.15f + 0.2f * roll(seed_, s, when, 4), false, std::format("{} has come to stand by {} shield-brother {}!", q.displayName(), q.female ? "her" : "his", lead->first) });
     }

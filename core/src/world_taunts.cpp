@@ -154,6 +154,7 @@ std::vector<std::string> World::tauntTags(const Person& p) const {
     add(cameBack(p), "cameBack");
     add(!p.returnedAs.empty(), "returned:" + p.returnedAs);
     add(p.returns >= 2, "cameBackOften");
+    add(threatened(p), "threatened");
     add(title_.holder == p.id, "title");
     add(!p.held.empty(), "holds");
     add(p.debt == Debt::Resented, "resentedDebt");

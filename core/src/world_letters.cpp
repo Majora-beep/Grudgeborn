@@ -248,6 +248,10 @@ void World::lettersHourly() {
         }
         if (e.meeting) meetings_.push_back({ p->id, e.meetHold, e.meetTown, now_ + std::int64_t{ L::kMeetWaitDays } * kHoursPerDay, e.trap, false });
         updateHate(*p);
+        // A threat that angered him, or that a proud man or a hothead shrugged off: a death threat (world_threats.cpp).
+        if (const Letter* asked = letter(l.replyTo); asked && asked->kind == LetterKind::Threat &&
+            (e.outcome == LetterOutcome::Angered || (e.outcome == LetterOutcome::Refused && (p->temper == Temper::Proud || p->temper == Temper::Hothead))))
+            takeThreat(*p);
     }
 }
 

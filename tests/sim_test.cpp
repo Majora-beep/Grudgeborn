@@ -4654,7 +4654,7 @@ int main(int argc, char** argv) {
                                                   "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
                                                   "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
                                                   "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
-                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften" };
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened" };
         static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
                                                    "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
         World tw(77, data);
@@ -4798,6 +4798,44 @@ int main(int argc, char** argv) {
         check(unsure >= 6, "a nemesis cut down and left often isn't dead");
         check(returned > 0, "...and comes back changed");
         check(sure == 0, "a soul in the player's gem stays dead");
+    }
+
+    // ---- death threats (world_threats.cpp) ------------------------------------------------------------------------
+    {
+        World dw(95, data);
+        dw.genesis(start);
+        Person* proud = nullptr;
+        Person* coward = nullptr;
+        for (const auto& [id, p] : dw.people()) {
+            if (!p.active() || !p.civilized() || p.outfit == kNoOutfit || p.tier == Tier::Leader) continue;
+            if (!proud && p.temper == Temper::Proud) proud = dw.person(id);
+            if (!coward && p.temper == Temper::Coward) coward = dw.person(id);
+        }
+        check(proud && coward, "a proud man and a coward to threaten");
+        if (proud && coward) {
+            proud->metPlayer = coward->metPlayer = true;
+            const int edge = proud->gear.edge;
+            dw.takeThreat(*proud);
+            dw.takeThreat(*coward);
+            check(proud->nemesis && proud->resolve == Resolve::Hunts, "a threatened proud man comes for the player himself");
+            check(proud->gear.edge >= edge, "...readied (never worse armed)");
+            check(coward->resolve == Resolve::Schemer, "a threatened coward pays others to come");
+            const auto tags = dw.tauntTags(*proud);
+            check(std::ranges::find(tags, "threatened") != tags.end(), "...and the proud man speaks of the letter");
+            const std::string blob = dw.toJson();
+            auto dw2 = World::fromJson(blob, data);
+            check(dw2 && dw2->person(proud->id)->threatenedAt == proud->threatenedAt, "a death threat survives a save");
+            Outfit* o = dw.outfit(proud->outfit);
+            const float heat = o->playerHeat;
+            float stressBefore = 0, stressAfter = 0;
+            for (PersonId id : dw.roster(o->id)) stressBefore += dw.person(id)->stress;
+            dw.deathConfirmed(proud->id, true, false);
+            dw.recordDeath(proud->id, true, proud->lastSeenHold);
+            for (PersonId id : dw.roster(o->id)) stressAfter += dw.person(id)->stress;
+            bool kept = false;
+            for (const auto& e : dw.chronicle()) kept |= e.text.find("kept your word") != std::string::npos;
+            check(kept && o->playerHeat > heat && stressAfter > stressBefore, "kill a threatened man anyway: his outfit is shaken, the world remembers");
+        }
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

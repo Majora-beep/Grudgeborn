@@ -348,6 +348,11 @@ public:
     // The game saw how he died: his soul went into the player's gem, or he burned. Such a death is sure: he will not
     // crawl away from it. Call before recordDeath; it applies to that one death.
     void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
+
+    // ---- death threats (world_threats.cpp) ----
+    bool threatened(const Person& p) const;
+    void takeThreat(Person& p);                          // he takes the player's letter as a death threat
+    void threatKept(Person& p, const std::string& hold); // the player killed him anyway
     std::string taunt(PersonId id, TauntMoment m) const;
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
