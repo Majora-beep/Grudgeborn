@@ -391,6 +391,7 @@ void World::recordDowned(PersonId victim, bool spine) {
     } else {
         log(EventKind::PlayerDeed, std::format("{} survived you, scarred and angrier.", p->displayName()), { p->id }, p->outfit, kNoOutfit, {}, true);
     }
+    scarWounds(*p, true);
     updateHate(*p);
 }
 

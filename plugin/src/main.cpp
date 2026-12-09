@@ -63,6 +63,7 @@ void StartNewWorld(const char* why) {
     s.sim->newWorld(seed, NowHour());
     s.worldReady = true;
     ticker::ResetClock();
+    xray::OnWorldReady();
     spdlog::info("world: new ({}) - {}", why, s.sim->summary());
 }
 
@@ -74,6 +75,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             DropMissingContent();
             factions::Resolve(s.data);
             events::Install();
+            xray::Install();
             ticker::Start();
         }
         break;
@@ -86,6 +88,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         else {
             s.worldReady = true;
             ticker::ResetClock();
+            xray::OnWorldReady();
             spdlog::info("world: loaded - {}", s.sim->summary());
         }
         break;
@@ -110,6 +113,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     } catch (const std::exception& e) {
         spdlog::error("data: {} - Grudgeborn stays off", e.what());
     }
+    grudge::xray::LoadSettings();
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

@@ -1,6 +1,7 @@
 // World <-> JSON. The static data (outfits.json etc.) is not saved; only what
 // changed in this save's world. Field names are stable: bump "format" on change.
 #include "gb/world.h"
+#include "xray_json.h"
 
 #include <algorithm>
 #include <format>
@@ -35,6 +36,7 @@ json personToJson(const Person& p) {
         { "death", p.deathHour }, { "scars", p.scars },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
+        { "wounds", xray::woundsToJson(p.wounds) },
     };
 }
 
@@ -67,6 +69,7 @@ Person personFromJson(const json& j) {
     p.quit = j.value("quit", false);
     p.deathHour = j.value("death", std::int64_t{ -1 });
     p.scars = j.value("scars", 0u);
+    if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));
@@ -110,7 +113,7 @@ std::string World::toJson() const {
     json root{
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
-        { "wars", wars }, { "camps", camps }, { "chronicle", chron },
+        { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "xray", xray::logToJson(xray_) },
     };
     return root.dump();
 }
@@ -200,6 +203,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
                                   map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
     }
+    w->xray_.cap = static_cast<std::size_t>(std::max(1, w->settings_.xrayCap));
+    if (root.contains("xray")) xray::logFromJson(root["xray"], w->xray_);
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

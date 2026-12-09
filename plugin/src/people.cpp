@@ -117,6 +117,7 @@ public:
     }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+    void xrayLogged(const std::string& text) override { xray::AppendLog(text); }
 };
 
 }  // namespace

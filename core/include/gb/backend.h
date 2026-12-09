@@ -12,6 +12,7 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/types.h"
+#include "gb/xray.h"
 
 #include <cstdint>
 #include <memory>
@@ -43,6 +44,7 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
+        Shot,         // the X-ray of a hit by the player or a follower (shot); actor = the one hit
     };
     Kind kind;
     ActorInfo actor;
@@ -52,6 +54,7 @@ struct GameEvent {
     OffenseContext ctx;
     std::string quest;                // QuestStage: quest editor ID
     int stage = 0;
+    xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
 };
 
 struct PlayerState {
@@ -84,6 +87,7 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -106,6 +110,7 @@ public:
     // queries the game UI needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
+    virtual std::string xrayText(std::size_t lastN = 0) const { (void)lastN; return {}; }  // the save's X-ray log, readable
 };
 
 struct WorldData;

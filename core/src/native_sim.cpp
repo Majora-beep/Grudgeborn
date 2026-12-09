@@ -49,6 +49,10 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        if (ev.kind == GameEvent::Kind::Shot) {
+            recordShot(ev);
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
@@ -64,6 +68,7 @@ public:
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
         case GameEvent::Kind::QuestStage: break;
+        case GameEvent::Kind::Shot: break;
         }
     }
 
@@ -111,6 +116,8 @@ public:
         return std::nullopt;
     }
 
+    std::string xrayText(std::size_t lastN) const override { return world_ ? xray::format(world_->xrayLog(), lastN) : std::string{}; }
+
     std::string summary() const override {
         if (!world_) return "no world";
         int alive = 0, nemeses = 0, wars = 0;
@@ -124,6 +131,23 @@ public:
     }
 
 private:
+    // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
+    // NPCs only go in the log.
+    void recordShot(const GameEvent& ev) {
+        xray::Entry e = ev.shot;
+        if (!e.animal) {
+            Person* p = world_->personByGameRef(ev.actor.gameRef);
+            if (!p && !ev.actor.unique && e.byPlayer) {
+                p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
+                api_.setDisplayName(p->gameRef, p->displayName());
+            }
+            if (p) e.person = p->id;
+        }
+        if (e.target.empty()) e.target = ev.actor.gameName;
+        if (e.hold.empty()) e.hold = ev.actor.hold;
+        api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
+    }
+
     void hook() {
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;

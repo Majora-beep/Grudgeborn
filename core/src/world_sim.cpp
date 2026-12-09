@@ -19,6 +19,7 @@ void World::daily() {
     for (auto& [id, p] : people_)
         if (p.active()) needsAndStress(p);
     grudgeDecay();
+    healWounds();
 
     for (auto& o : outfits_) {
         if (!o.alive) continue;

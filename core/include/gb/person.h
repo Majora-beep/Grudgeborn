@@ -1,5 +1,6 @@
 #pragma once
 #include "gb/types.h"
+#include "gb/xray.h"
 
 namespace gb {
 
@@ -35,6 +36,7 @@ struct Person {
     bool quit = false;                  // left the life
     std::int64_t deathHour = -1;
     std::uint32_t scars = 0;            // times he survived being shot down by the player
+    std::vector<xray::Wound> wounds;    // what the X-ray saw land on him; scarred once he lived through it
 
     // toward the player
     bool metPlayer = false;             // knows the player's face and name

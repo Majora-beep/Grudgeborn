@@ -37,6 +37,7 @@ struct WorldSettings {
     bool lockLoreLeaders = true;
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
+    int xrayCap = 200;                  // X-ray log entries kept per save
 };
 
 class World {
@@ -68,6 +69,14 @@ public:
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
     void questStage(const std::string& quest, int stage);
+
+    // ---- the X-ray (world_xray.cpp) ----
+    // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
+    const xray::Entry& recordShot(xray::Entry entry);
+    const xray::Log& xrayLog() const { return xray_; }
+    xray::Log& xrayLog() { return xray_; }
+    // He lived: fresh wounds become scars and lines in his story ("took an arrow in the knee from the Dragonborn").
+    void scarWounds(Person& p, bool downed);
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -112,6 +121,7 @@ private:
     void fillSeat(Outfit& o, Tier tier, PersonId replacing);
     void grudgeDecay();
     void raids();  // dragons and Falmer strike at towns
+    void healWounds();  // daily: the living carry yesterday's wounds as scars (world_xray.cpp)
     void returns();  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
@@ -141,6 +151,7 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    xray::Log xray_;
 };
 
 }  // namespace gb
