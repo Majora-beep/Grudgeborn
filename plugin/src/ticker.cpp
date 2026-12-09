@@ -132,6 +132,7 @@ void Tick() {
         PollQuests();
         ScanFollowers();
         PollMainQuest();
+        story::Poll();
     }
 
     const float hours = cal->GetHoursPassed();
@@ -186,6 +187,7 @@ void ResetClock() {
     g_followers.clear();
     g_mqSent.clear();
     jobs::Reset();
+    story::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

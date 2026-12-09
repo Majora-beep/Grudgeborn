@@ -48,13 +48,19 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Story")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
                 else if (key == "PatrolChance") st.patrolChance = std::stof(value);
+                continue;
+            }
+            if (section == "Story") {
+                if (key == "Enabled") st.playerStory = std::stoi(value) != 0;
+                else if (key == "Deeds") st.storyDeeds = std::stoi(value) != 0;
+                else if (key == "DeedsMax") st.storyDeedsMax = std::max(1, std::stoi(value));
                 continue;
             }
             if (key == "DownedMode") st.downedMode = std::stoi(value);
@@ -68,6 +74,7 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
+    spdlog::info("ini: Story {}, Deeds {}, DeedsMax {}", st.playerStory, st.storyDeeds, st.storyDeedsMax);
 }
 
 std::int64_t NowHour() {
