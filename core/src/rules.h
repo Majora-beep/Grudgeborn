@@ -124,4 +124,29 @@ inline int dailyStipend(OutfitKind k) {
 // Seats per outfit come from outfits.json (officers / soldiers). Shake-ups every few days.
 constexpr int kShakeupDays = 3;
 
+// ---- camps, treasuries, supplies, caravans (world_camps.cpp) ----
+constexpr int kEmptyDaysMin = 3, kEmptyDaysMax = 7;   // a cleared camp stands empty this long before anyone moves in
+constexpr float kResettleChancePerDay = 0.4f;
+constexpr float kLawfulRaidChance = 0.0001f;           // per outlaw camp and lawful outfit on that ground, per day (~one raid in three weeks)
+constexpr float kTreasuryShare = 0.4f;                 // of an outfit's coin kept in its strongbox
+constexpr int kTreasuryMaxCoin = 3000;
+constexpr float kTreasuryRobbedHeat = 25;              // notoriety jump when its treasury is robbed
+constexpr float kSuppliesBurnedHeat = 10;
+constexpr float kClearedHeat = 15;
+constexpr float kSupplyLoss = 50;                      // supplies lost when the whole cache goes
+constexpr int kBurnedDaysMin = 6, kBurnedDaysMax = 10; // after losing its cache an outfit can't stock up...
+constexpr int kBurnedSupplyCap = 20;                   // ...past this (below 25 it can't start a war)
+constexpr float kCaravanChancePerDay = 0.3f;
+constexpr int kCaravanCost = 60;
+constexpr float kCaravanAmbushChance = 0.08f;          // a rival on the road
+constexpr float kCaravanRaidedHeat = 12;
+
+inline int treasuryCoin(int money) { return std::clamp(static_cast<int>(money * kTreasuryShare) / 5 * 5, 0, kTreasuryMaxCoin); }
+// Coin taken from the strongbox -> money the outfit loses (the chest held kTreasuryShare of it).
+inline int treasuryDrain(int coinTaken, int money) { return std::min(money, static_cast<int>(coinTaken / kTreasuryShare)); }
+// Who runs supply carts: not dragons, not the Falmer.
+inline bool runsCaravans(OutfitKind k) { return k != OutfitKind::Brood && k != OutfitKind::Horde; }
+// Who raids outlaw camps: the armies and orders on that ground.
+inline bool lawful(OutfitKind k) { return k == OutfitKind::Army || k == OutfitKind::Order; }
+
 }  // namespace gb::rules

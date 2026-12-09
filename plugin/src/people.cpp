@@ -94,6 +94,7 @@ public:
         // Until then, only people who were met in the world (gameBase known) can be brought back.
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+        if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
             return;
@@ -112,6 +113,7 @@ public:
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
         actor->SetDisplayName(req.displayName.c_str(), true);
+        if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }

@@ -43,6 +43,18 @@ namespace persistence {
 void Register();
 }
 
+// camps.cpp: cleared flags, strongboxes, supply caches, wary outlaw camps, supply caravans on the road.
+namespace camps {
+constexpr std::uint32_t kRecord = 'CAMP';  // co-save record: wary men's own aggression
+void Install();
+void Tick(const gb::PlayerState& st);
+RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // a leveled list from forms.json, or null
+void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

@@ -5,6 +5,7 @@
 #include "gb/rng.h"
 
 #include <functional>
+#include <nlohmann/json_fwd.hpp>
 #include <map>
 #include <memory>
 #include <optional>
@@ -84,6 +85,29 @@ public:
     // A locked lore leader (Tullius, Ulfric, Madanach...): only the game's own quests decide his fate.
     bool untouchable(const Person& p) const;
 
+    // ---- camps, hideouts, treasuries, supplies, caravans (world_camps.cpp) ----
+    bool outlaw(OutfitId id) const;     // camps.json "outlaws": no bounty for killing their men
+    int campIndex(std::string_view nameOrLocation) const;  // -1 if none
+    int treasuryCamp(OutfitId id) const;   // -1: carried, no camp
+    int suppliesCamp(OutfitId id) const;
+    int treasuryCoin(OutfitId id) const;   // septims its strongbox holds now
+    bool campHostile(int camp) const;      // the holder hates the player, or a nemesis of theirs is on that ground
+    bool suppliesBurned(OutfitId id) const;
+    // The game (or a raid) emptied a camp: the outfit loses it and its ground there; it stands empty for days.
+    void campCleared(int camp, bool byPlayer);
+    // The game's own respawn filled the location again: whoever claims it now holds it (or nobody: plain bandits).
+    void campReset(int camp);
+    void campSeen(int camp, bool gameCleared);  // the plugin's first look at the cleared flag (no event)
+    void treasuryStocked(int camp, int coin, std::uint32_t strongboxRef);  // the plugin put coin in the strongbox
+    int robTreasury(int camp, int coinTaken);    // the player took coin; returns the outfit money drained
+    void destroySupplies(int camp, float share);  // 0..1 of the cache burned, emptied or scattered
+    void raidCaravan(std::uint32_t id, bool byPlayer);
+    const Caravan* caravanThrough(const std::string& hold) const;  // underway on a road in that hold now
+    void caravanEncountered(std::uint32_t id);
+    const std::vector<Caravan>& caravans() const { return caravans_; }
+    float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
+    std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
+
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
     void log(EventKind kind, std::string text, std::vector<PersonId> people = {}, OutfitId a = kNoOutfit, OutfitId b = kNoOutfit,
@@ -126,6 +150,21 @@ private:
     void battle(War& w);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
     bool sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const;
+    // world_camps.cpp
+    void ensureCampDuties();            // every outfit with camps keeps its treasury and supplies at one of them
+    void pickKnowers(Camp& c, const Outfit& o);
+    void moveTreasury(Outfit& o, int fromCamp, bool robbed);
+    void campTaken(Camp& c, OutfitId from, OutfitId to);  // a war won it
+    void campsDaily();
+    void resettle(Camp& c, bool now);
+    void lawfulRaids();
+    void caravansDaily();
+    void caravansHourly();
+    void suspectsDaily();
+    nlohmann::json campsToJson() const;
+    void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
+    void hideoutsToJson(nlohmann::json& root) const;
+    void hideoutsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -141,6 +180,11 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    // world_camps.cpp
+    std::vector<Caravan> caravans_;
+    std::uint32_t nextCaravanId_ = 1;
+    std::map<PersonId, float> suspicion_;
+    std::map<OutfitId, std::int64_t> burnedUntil_;  // supplies burned: no stocking up past rules::kBurnedSupplyCap until then
 };
 
 }  // namespace gb

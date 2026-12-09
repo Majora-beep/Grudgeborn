@@ -26,6 +26,7 @@ struct WorldData {
     std::vector<OutfitDef> outfits;
     std::vector<Camp> camps;            // holder given by outfit key below
     std::vector<std::string> campHolders;
+    std::vector<std::string> outlaws;   // camps.json "outlaws": killing their men is no crime; lawful outfits raid their camps
     std::vector<std::pair<std::pair<std::string, std::string>, float>> relations;  // (keyA,keyB) -> value
     std::map<Race, NameSet> names;
     std::vector<std::string> holds;

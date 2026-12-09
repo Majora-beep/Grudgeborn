@@ -13,6 +13,8 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <nlohmann/json.hpp>
+#include <optional>
 
 using namespace gb;
 
@@ -146,6 +148,208 @@ int main(int argc, char** argv) {
     check(sim2->load(blob, &err), "save loads: " + err);
     check(sim2->save() == blob, "save -> load -> save is identical");
     std::cout << std::format("save: {:.1f} KB\n", blob.size() / 1024.0);
+
+    // ---- 3c. camps, treasuries, supplies, caravans -------------------------------------
+    {
+        World c(21, data);
+        c.genesis(start);
+        // Every camp resolved to a real Location; every outfit with camps keeps one treasury and one supply cache.
+        for (const auto& camp : c.camps()) check(!camp.location.empty() && !camp.form.empty(), std::format("{} has a Location", camp.name));
+        for (const auto& o : c.outfits()) {
+            int own = 0, tr = 0, su = 0;
+            for (const auto& camp : c.camps()) {
+                own += camp.holder == o.id;
+                tr += camp.holder == o.id && camp.treasury;
+                su += camp.holder == o.id && camp.supplies;
+            }
+            if (own) check(tr == 1 && su == 1, std::format("{} keeps one treasury and one supply cache ({} / {})", o.key, tr, su));
+        }
+        const OutfitId fw = c.outfitByKey("forsworn")->id;
+        check(c.outlaw(fw) && !c.outlaw(c.outfitByKey("legion")->id), "the Forsworn are outlaws, the Legion are not");
+
+        // Clearing: the camp empties, stays empty for days, then the old owner or a rival moves in.
+        const int red = c.campIndex("Druadach Redoubt");
+        check(red >= 0, "Druadach Redoubt is a camp");
+        c.camps()[static_cast<std::size_t>(red)].holder = fw;
+        const float heat0 = c.outfit(fw)->playerHeat;
+        c.campCleared(red, true);
+        check(c.camps()[static_cast<std::size_t>(red)].holder == kNoOutfit, "a cleared camp is empty");
+        check(c.outfit(fw)->playerHeat > heat0, "clearing a camp makes its outfit notice the player");
+        check(c.treasuryCamp(fw) != red && c.suppliesCamp(fw) != red, "a cleared camp keeps no treasury or supplies");
+        const std::int64_t t0 = c.now();
+        c.advanceTo(t0 + 2 * 24);
+        check(c.camps()[static_cast<std::size_t>(red)].holder == kNoOutfit, "still empty two days later");
+        for (int d = 3; d <= 40 && c.camps()[static_cast<std::size_t>(red)].holder == kNoOutfit; ++d) c.advanceTo(t0 + d * 24);
+        const OutfitId newHolder = c.camps()[static_cast<std::size_t>(red)].holder;
+        check(newHolder != kNoOutfit, "someone moves into the empty camp within weeks");
+        check(newHolder == kNoOutfit || newHolder == fw || (c.outlaw(newHolder) && c.relationValue(newHolder, fw) < 0),
+              "the old owner or an outlaw rival moves in");
+        std::cout << std::format("camps: Druadach Redoubt cleared, then held by {} after {} days\n",
+                                 newHolder != kNoOutfit ? c.outfit(newHolder)->name : "(nobody)", (c.now() - t0) / 24);
+        // The game's respawn fills a cleared camp at once.
+        const int lost = c.campIndex("Lost Valley Redoubt");
+        c.campCleared(lost, true);
+        c.campReset(lost);
+        check(c.camps()[static_cast<std::size_t>(lost)].holder != kNoOutfit, "the game's respawn puts a holder back in a cleared camp");
+
+        // Treasury: robbing it drains money and moves it; officers who knew fall under suspicion. Pick an outlaw outfit
+        // holding two camps or more (six years of history moved camps around).
+        OutfitId rich = kNoOutfit;
+        for (const auto& o : c.outfits()) {
+            int own = 0;
+            for (const auto& camp : c.camps()) own += camp.holder == o.id;
+            if (o.present() && c.outlaw(o.id) && own >= 2 && c.roster(o.id).size() > 4) { rich = o.id; break; }
+        }
+        check(rich != kNoOutfit, "an outlaw outfit holds two camps");
+        if (rich == kNoOutfit) rich = fw;
+        Outfit& f = *c.outfit(rich);
+        f.money = 2000;
+        int tc = c.treasuryCamp(rich);
+        check(tc >= 0, std::format("{} keep a treasury at a camp", f.name));
+        if (tc < 0) tc = 0;
+        const std::vector<PersonId> knew = c.camps()[static_cast<std::size_t>(tc)].knowers;
+        check(!knew.empty() && knew.size() < c.roster(rich).size(), std::format("only some of {} know where the treasury is", f.name));
+        const int coin = c.treasuryCoin(rich);
+        c.treasuryStocked(tc, coin, 0xFF001234);
+        const float heat1 = f.playerHeat;
+        const int drained = c.robTreasury(tc, coin);
+        check(drained > 0 && f.money == 2000 - drained, std::format("robbing the strongbox drains their money ({} coin, {} drained)", coin, drained));
+        check(c.treasuryCamp(rich) >= 0 && c.treasuryCamp(rich) != tc, "the treasury moves to another camp");
+        std::cout << std::format("treasury: robbed {} at {} ({} septims), moved to {}\n", f.name, c.camps()[static_cast<std::size_t>(tc)].name, coin,
+                                 c.treasuryCamp(rich) >= 0 ? c.camps()[static_cast<std::size_t>(c.treasuryCamp(rich))].name : "(none)");
+        check(f.playerHeat >= heat1 + 20, "their notoriety jumps after the robbery");
+        bool suspected = false;
+        for (PersonId id : knew) suspected |= id != f.leader && c.suspicion(id) > 0;
+        check(suspected, "the officers who knew fall under suspicion");
+
+        // Supplies: burning the cache stops a war start. Two outfits with supply camps on shared ground, free to fight.
+        OutfitId fa = kNoOutfit, leg = kNoOutfit;
+        for (const auto& a : c.outfits()) {
+            for (const auto& b : c.outfits()) {
+                if (fa != kNoOutfit) break;
+                if (a.id >= b.id || !a.present() || !b.present() || c.suppliesCamp(a.id) < 0 || c.suppliesCamp(b.id) < 0) continue;
+                if (a.kind == OutfitKind::Brood || a.kind == OutfitKind::Horde || b.kind == OutfitKind::Brood || b.kind == OutfitKind::Horde) continue;
+                if (!a.storyWar.empty() && a.storyWar == b.storyWar) continue;
+                if (std::ranges::none_of(a.holds, [&](const std::string& h) { return std::ranges::find(b.holds, h) != b.holds.end(); })) continue;
+                fa = a.id;
+                leg = b.id;
+            }
+        }
+        check(fa != kNoOutfit, "two outfits with supply camps share ground");
+        if (fa == kNoOutfit) { fa = fw; leg = c.outfitByKey("legion")->id; }
+        std::cout << std::format("supplies: burning the caches of {} and {}\n", c.outfit(fa)->name, c.outfit(leg)->name);
+        for (OutfitId id : { fa, leg }) {
+            Outfit& o = *c.outfit(id);
+            o.supplies = 80;
+            o.agenda = Agenda::Expand;
+            const int sc = c.suppliesCamp(id);
+            check(sc >= 0, std::format("{} keep supplies at a camp", o.key));
+            c.destroySupplies(sc, 1.0f);
+            check(o.supplies < 25 && c.suppliesBurned(id), std::format("{} lose their supplies", o.key));
+        }
+        Relation& rel = c.relation(fa, leg);
+        rel.value = -95;
+        rel.grievance = 80;
+        rel.truceUntil = 0;
+        if (War* w = c.warBetween(fa, leg)) w->ended = c.now();
+        const std::size_t warsBefore = c.wars().size();
+        c.advanceTo(c.now() + 5 * 24);
+        bool warStarted = false;
+        for (std::size_t i = warsBefore; i < c.wars().size(); ++i) {
+            const War& w = c.wars()[i];
+            warStarted |= (w.attacker == fa || w.attacker == leg) && (w.defender == fa || w.defender == leg);
+        }
+        check(!warStarted, "an outfit with burned supplies starts no war");
+        check(c.outfit(fa)->supplies <= 20 && c.outfit(leg)->supplies <= 20, "burned supplies can't be restocked for days");
+
+        // Caravans: supplies go by road to the supply camp.
+        World k(22, data);
+        k.genesis(start);
+        for (const auto& o : k.outfits()) {
+            Outfit* m = k.outfit(o.id);
+            m->supplies = std::min(m->supplies, 40);
+            m->money = std::max(m->money, 600);
+        }
+        k.advanceTo(start + 6 * 24);
+        int arrived = 0, raided = 0, underway = 0;
+        for (const auto& cv : k.caravans()) {
+            arrived += cv.state == Caravan::State::Arrived;
+            raided += cv.state == Caravan::State::Raided;
+            underway += cv.state == Caravan::State::Underway;
+        }
+        check(arrived > 0, "supply caravans reach their camps");
+        std::cout << std::format("caravans: {} arrived, {} raided by rivals, {} on the road after 6 days\n", arrived, raided, underway);
+        // Through the seam: a caravan on the road where the player rides becomes an encounter with riders.
+        FakeGame cg;
+        auto cs = makeNativeSimulation(cg, data, settings);
+        cs->newWorld(23, start);
+        std::optional<CaravanEncounter> enc;
+        for (int h = 1; h <= 24 * 10 && !enc; ++h) {
+            cs->advanceTo(start + h);
+            for (const auto& hold : data.holds) {
+                PlayerState st;
+                st.hold = hold;
+                if ((enc = cs->pollCaravan(st))) break;
+            }
+        }
+        check(enc.has_value() && !enc->riders.empty(), "a supply caravan can be met on the road, with riders");
+        if (enc) {
+            std::cout << std::format("caravan met: {} from {} to {}, {} riders\n", enc->outfitKey, enc->from, enc->to, enc->riders.size());
+            CampEvent raid{ CampEvent::Kind::CaravanRaided };
+            raid.caravan = enc->caravan;
+            cs->campEvent(raid);
+        }
+        // The plugin's view of the camps.
+        const auto views = cs->camps();
+        check(views.size() == data.camps.size(), "the game sees every camp");
+        check(std::ranges::any_of(views, [](const CampView& v) { return v.treasury && v.treasuryCoin > 0 && !v.strongbox.empty(); }),
+              "some treasury sits in a camp with a known strongbox");
+
+        // Save round trip with camp state, caravans, suspects and burned supplies.
+        const std::string campBlob = c.toJson();
+        auto c2 = World::fromJson(campBlob, data);
+        check(c2 && c2->toJson() == campBlob, "camp state survives a save");
+        const std::string simBlob = cs->save();
+        auto cs2 = makeNativeSimulation(cg, data, settings);
+        check(cs2->load(simBlob, &err) && cs2->save() == simBlob, "caravans survive a save");
+
+        // An old save: no camp fields, no hideouts, and none of the resolver's proposed camps.
+        nlohmann::json old = nlohmann::json::parse(campBlob);
+        old.erase("hideouts");
+        nlohmann::json oldCamps = nlohmann::json::array();
+        for (const auto& cj : old["camps"]) {
+            const int ci = c.campIndex(cj["name"].get<std::string>());
+            if (ci >= 0 && c.camps()[static_cast<std::size_t>(ci)].proposed) continue;
+            oldCamps.push_back({ { "name", cj["name"] }, { "holder", cj["holder"] }, { "cleared", 0 }, { "treasury", cj["treasury"] }, { "supplies", cj["supplies"] } });
+        }
+        old["camps"] = oldCamps;
+        std::unique_ptr<World> o2;
+        try {
+            o2 = World::fromJson(old.dump(), data);
+        } catch (const std::exception& e) {
+            std::cout << "old save: " << e.what() << "\n";
+        }
+        check(o2 != nullptr, "an old save without camp state loads");
+        if (o2) {
+            int proposedHeld = 0, proposed = 0;
+            for (const auto& camp : o2->camps()) {
+                proposed += camp.proposed;
+                proposedHeld += camp.proposed && camp.holder != kNoOutfit;
+            }
+            check(proposed > 0 && proposedHeld == proposed, "camps added since an old save get their holders from the data");
+            bool duties = true;
+            for (const auto& o : o2->outfits()) {
+                int own = 0, tr = 0;
+                for (const auto& camp : o2->camps()) {
+                    own += camp.holder == o.id;
+                    tr += camp.holder == o.id && camp.treasury;
+                }
+                duties &= own == 0 || tr == 1;
+            }
+            check(duties, "an old save's outfits keep their treasuries");
+            o2->advanceTo(o2->now() + 3 * 24);
+        }
+    }
 
     // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------
     if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "alikr"; })) {

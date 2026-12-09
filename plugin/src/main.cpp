@@ -74,6 +74,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             DropMissingContent();
             factions::Resolve(s.data);
             events::Install();
+            camps::Install();
             ticker::Start();
         }
         break;

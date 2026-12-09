@@ -106,6 +106,35 @@ struct Camp {
     std::int64_t clearedUntil = 0;  // absolute hour; empty until then
     bool treasury = false;
     bool supplies = false;
+    // From the data (tools/resolve_forms.py), not saved:
+    std::string form;        // "Skyrim.esm:01916F": the Location by plugin + local id (when editor IDs aren't loaded)
+    std::string strongbox;   // the location's boss container ref, same notation ("" = the plugin looks for one)
+    bool proposed = false;   // added by the resolver from the location's LocType keyword
+    // Saved (world_camps.cpp):
+    OutfitId formerHolder = kNoOutfit;  // who held it before it was cleared or taken
+    std::int64_t clearedAt = 0;         // when it was last emptied (0 = never)
+    std::int8_t gameCleared = -1;       // the game's own cleared flag when the plugin last looked (-1 = not seen yet)
+    std::vector<PersonId> knowers;      // treasury: the officers who know it is kept here
+    int stocked = 0;                    // treasury: septims the plugin put in the strongbox and still in it
+    int taken = 0;                      // treasury: septims the player took since it was stocked
+    std::uint32_t strongboxRef = 0;     // treasury: the container the coin went into
+    float suppliesLost = 0;             // share of the supply cache destroyed on this visit (0..1)
+};
+
+// A supply run between an outfit's camps (or from a town market to its supply camp), along the roads.
+struct Caravan {
+    std::uint32_t id = 0;
+    OutfitId outfit = kNoOutfit;
+    std::string from, to;               // camp names ("" from = a town market)
+    std::string fromHold, toHold, fromTown;
+    std::int64_t departs = 0, arrives = 0;
+    int cargo = 0;                      // supplies it carries
+    int coin = 0;                       // septims for the camp
+    std::vector<PersonId> guards;
+    enum class State : std::uint8_t { Underway, Arrived, Raided } state = State::Underway;
+    OutfitId ambusher = kNoOutfit;      // a rival waiting on the road (decided when it sets out)
+    bool encountered = false;           // the game put it in front of the player
+    bool raidedByPlayer = false;
 };
 
 // ---- the record of everything -------------------------------------------------

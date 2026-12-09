@@ -293,15 +293,8 @@ void World::genesis(std::int64_t nowHour) {
     for (std::size_t c = 0; c < camps_.size() && c < data_.campHolders.size(); ++c) {
         if (Outfit* o = outfitByKey(data_.campHolders[c])) camps_[c].holder = o->id;
     }
-    // Each outfit keeps its treasury and its supplies at one camp each.
-    for (const auto& o : outfits_) {
-        std::vector<std::size_t> own;
-        for (std::size_t c = 0; c < camps_.size(); ++c)
-            if (camps_[c].holder == o.id) own.push_back(c);
-        if (own.empty()) continue;
-        camps_[own[static_cast<std::size_t>(rng_.range(0, static_cast<int>(own.size()) - 1))]].treasury = true;
-        camps_[own[static_cast<std::size_t>(rng_.range(0, static_cast<int>(own.size()) - 1))]].supplies = true;
-    }
+    // Each outfit keeps its treasury and its supplies at one camp each (world_camps.cpp).
+    ensureCampDuties();
 
     for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
 

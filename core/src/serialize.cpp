@@ -101,8 +101,7 @@ std::string World::toJson() const {
                          { "heat", w.heat }, { "start", w.started }, { "end", w.ended }, { "battles", w.battles }, { "deadA", w.deadAttacker },
                          { "deadD", w.deadDefender }, { "outcome", w.outcome } });
     }
-    json camps = json::array();
-    for (const auto& c : camps_) camps.push_back({ { "name", c.name }, { "holder", c.holder }, { "cleared", c.clearedUntil }, { "treasury", c.treasury }, { "supplies", c.supplies } });
+    json camps = campsToJson();  // world_camps.cpp
     json chron = json::array();
     for (const auto& e : chronicle_) {
         chron.push_back({ { "h", e.hour }, { "k", static_cast<int>(e.kind) }, { "t", e.text }, { "p", e.people }, { "a", e.a }, { "b", e.b }, { "hold", e.hold }, { "pl", e.player } });
@@ -112,6 +111,7 @@ std::string World::toJson() const {
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
+    hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     return root.dump();
 }
 
@@ -185,17 +185,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         war.outcome = wj.value("outcome", "");
         w->wars_.push_back(std::move(war));
     }
-    // Camps: from the data, state matched by name.
-    w->camps_ = w->data_.camps;
-    for (const auto& cj : root.at("camps")) {
-        for (auto& c : w->camps_) {
-            if (c.name != cj.value("name", "")) continue;
-            c.holder = map(cj.value("holder", kNoOutfit));
-            c.clearedUntil = cj.value("cleared", std::int64_t{ 0 });
-            c.treasury = cj.value("treasury", false);
-            c.supplies = cj.value("supplies", false);
-        }
-    }
+    // Camps: from the data, state matched by name (world_camps.cpp).
+    w->campsFromJson(root.at("camps"), remap);
     for (const auto& e : root.at("chronicle")) {
         w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
                                   map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
@@ -209,6 +200,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
             if (w->data_.campHolders[c] == w->outfits_[id].key && w->camps_[c].holder == kNoOutfit) w->camps_[c].holder = id;
         w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
+    w->hideoutsFromJson(root, remap);
     return w;
 }
 
