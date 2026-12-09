@@ -2,6 +2,7 @@
 // changed in this save's world. Field names are stable: bump "format" on change.
 #include "gb/world.h"
 #include "news_json.h"
+#include "xray_json.h"
 
 #include <algorithm>
 #include <format>
@@ -44,6 +45,7 @@ json personToJson(const Person& p) {
         { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
         { "presumedDead", p.presumedDead },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
+        { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
@@ -144,6 +146,7 @@ Person personFromJson(const json& j) {
     p.quit = j.value("quit", false);
     p.deathHour = j.value("death", std::int64_t{ -1 });
     p.scars = j.value("scars", 0u);
+    if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));
@@ -203,7 +206,7 @@ std::string World::toJson() const {
     json root{
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
-        { "wars", wars }, { "camps", camps }, { "chronicle", chron },
+        { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "xray", xray::logToJson(xray_) },
         { "seed", seed_ }, { "news", newsToJson(news_) },
     };
     favoursToJson(&root);  // the ledger (world_favors.cpp)
@@ -363,6 +366,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         for (auto [o, h] : w->lastSummons_) if (OutfitId m = map(o); m != kNoOutfit) summons[m] = h;
         w->lastSummons_ = std::move(summons);
     }
+    w->xray_.cap = static_cast<std::size_t>(std::max(1, w->settings_.xrayCap));
+    if (root.contains("xray")) xray::logFromJson(root["xray"], w->xray_);
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

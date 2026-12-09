@@ -13,6 +13,7 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/types.h"
+#include "gb/xray.h"
 
 #include <cstdint>
 #include <memory>
@@ -66,6 +67,7 @@ struct GameEvent {
         Kindness,        // offense = Drink / Coin / Gift to actor at `place`
         MainQuest,       // the main quest is at `quest` (stage, with = completed); no actor
         PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
+        Shot,         // the X-ray of a hit by the player or a follower (shot); actor = the one hit
     };
     Kind kind;
     ActorInfo actor;
@@ -90,6 +92,7 @@ struct GameEvent {
     Deed deed = Deed::Rescue;         // GoodDeed
     std::string place;                // town, or hold outside towns
     std::string campName;             // GoodDeed CampCleared: the location cleared
+    xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
 };
 
 // How a place sees the player (for logs now, the map/UI later).
@@ -191,6 +194,7 @@ public:
     virtual void courierGold(int amount) { giveGold(amount); }              // gold sent back by letter: the courier brings it
     virtual void addBounty(const std::string& hold, int gold, bool violent) { (void)hold, (void)gold, (void)violent; }  // a witness reported a crime
     virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
+    virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -266,6 +270,7 @@ public:
     virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
+    virtual std::string xrayText(std::size_t lastN = 0) const { (void)lastN; return {}; }  // the save's X-ray log, readable
 };
 
 struct WorldData;

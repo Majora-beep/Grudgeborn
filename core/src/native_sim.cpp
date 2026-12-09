@@ -95,6 +95,10 @@ public:
         }
         const bool byFollower = fol && ev.kind != GameEvent::Kind::FollowerHurt;
         const Blame blame{ !byFollower || ev.alsoPlayer, byFollower ? fol->id : kNoFollower };
+        if (ev.kind == GameEvent::Kind::Shot) {
+            recordShot(ev);
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique &&
@@ -132,6 +136,7 @@ public:
             api_.log(std::format("mercy: {} -> {}", p->displayName(), toString(out)));
             break;
         }
+        case GameEvent::Kind::Shot: break;
         case GameEvent::Kind::FollowerStatus: break;
         case GameEvent::Kind::FollowerHurt:
             if (fol) world_->recordFollowerHurt(fol->id, p->id, ev.downed, ev.actor.hold);
@@ -455,6 +460,7 @@ public:
         playerName_ = name;
         if (world_ && !name.empty()) world_->setPlayerName(name);
     }
+    std::string xrayText(std::size_t lastN) const override { return world_ ? xray::format(world_->xrayLog(), lastN) : std::string{}; }
 
     std::string summary() const override {
         if (!world_) return "no world";
@@ -582,6 +588,23 @@ private:
             pending_[s.requestId] = id;
             api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
+    }
+
+    // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
+    // NPCs only go in the log.
+    void recordShot(const GameEvent& ev) {
+        xray::Entry e = ev.shot;
+        if (!e.animal) {
+            Person* p = world_->personByGameRef(ev.actor.gameRef);
+            if (!p && !ev.actor.unique && e.byPlayer) {
+                p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
+                api_.setDisplayName(p->gameRef, p->displayName());
+            }
+            if (p) e.person = p->id;
+        }
+        if (e.target.empty()) e.target = ev.actor.gameName;
+        if (e.hold.empty()) e.hold = ev.actor.hold;
+        api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
     }
 
     void hook() {

@@ -30,6 +30,8 @@ add_library(gb_core STATIC
     core/src/world_letters.cpp
     core/src/news.cpp
     core/src/book_text.cpp
+    core/src/xray.cpp
+    core/src/world_xray.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -71,6 +73,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/reputation_events.cpp
             plugin/src/letters.cpp
             plugin/src/news.cpp
+            plugin/src/xray.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

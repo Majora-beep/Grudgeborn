@@ -95,6 +95,14 @@ void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
 }
 
+// xray.cpp: every hit by the player or a follower, measured and traced (gb/xray.h); vital arrows drop animals.
+namespace xray {
+void LoadSettings();                    // Grudgeborn.ini [XRay]; before the simulation is made (log cap)
+void Install();                         // the hit sink
+void OnWorldReady();                    // rewrite Grudgeborn_XRay.log from this save's log
+void AppendLog(const std::string& text);
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

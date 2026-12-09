@@ -570,6 +570,7 @@ public:
         }
         spdlog::info("intervene: {} did {}", iv.power, iv.action);
     }
+    void xrayLogged(const std::string& text) override { xray::AppendLog(text); }
 };
 
 }  // namespace

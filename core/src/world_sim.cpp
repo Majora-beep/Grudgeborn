@@ -21,6 +21,7 @@ void World::daily() {
     for (auto& [id, p] : people_)
         if (p.active()) needsAndStress(p);
     grudgeDecay();
+    healWounds();
 
     for (auto& o : outfits_) {
         if (!o.alive || o.power()) continue;  // Powers: no coin, no men, no shake-ups (powersDaily)

@@ -70,6 +70,7 @@ struct WorldSettings {
     bool aidEnabled = true;
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
+    int xrayCap = 200;                  // X-ray log entries kept per save
 };
 
 class World {
@@ -205,6 +206,14 @@ public:
     // Called when a report reaches the guards (the plugin adds the bounty).
     std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
+    // ---- the X-ray (world_xray.cpp) ----
+    // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
+    const xray::Entry& recordShot(xray::Entry entry);
+    const xray::Log& xrayLog() const { return xray_; }
+    xray::Log& xrayLog() { return xray_; }
+    // He lived: fresh wounds become scars and lines in his story ("took an arrow in the knee from the Dragonborn").
+    void scarWounds(Person& p, bool downed);
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -295,7 +304,8 @@ private:
     void kinHearOfKill(const Person& dead, const Blame& blame);
     void earnTitle(Follower& f);
     void spreadFame(Follower& f, const std::string& hold);
-    std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);  // outfits that left Skyrim come back when their time is up
+    std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);
+    void healWounds();  // daily: the living carry yesterday's wounds as scars (world_xray.cpp)
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
     void powersQuestStage(const std::string& quest, int stage);
@@ -387,6 +397,7 @@ private:
     std::string playerName_ = "traveller";
     std::uint64_t seed_ = 0;    // the world's seed (salts news picks; saved)
     NewsDesk news_;
+    xray::Log xray_;
 };
 
 }  // namespace gb
