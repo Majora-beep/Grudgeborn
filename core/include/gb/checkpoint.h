@@ -67,17 +67,6 @@ enum class PostState : std::uint8_t {
 };
 std::string_view toString(PostState);
 
-// The enemy means to fall on a post: planned ahead, with a window (resolved off-screen when the window passes, unless the
-// player is there: then the game plays it and reports the end). A minimal plan of its own until the shared planned-event
-// model lands (docs/DESIGN.md "Checkpoints", "Raids").
-struct PostRaid {
-    OutfitId by = kNoOutfit;
-    std::int64_t start = 0, end = 0;    // the window
-    int men = 0;                        // raiders (unnamed)
-    std::vector<PersonId> leaders;      // named raiders
-    bool live = false;                  // the game is playing it
-};
-
 struct CheckpointPost {
     std::uint32_t id = 0;
     OutfitId outfit = kNoOutfit;
@@ -89,7 +78,7 @@ struct CheckpointPost {
     PostState state = PostState::Manned;
     std::int64_t since = 0, ended = 0;
     float strictness = 0.5f;            // the rule's, raised by the war's heat
-    PostRaid raid;                      // raid.by == kNoOutfit: none planned
+    std::uint32_t raid = 0;             // the enemy's planned raid on it: a PlannedEvent (gb/planned.h, kind "checkpoint_raid"); 0 = none
     // what it has done
     int stopped = 0, searched = 0, turnedBack = 0, arrested = 0, seized = 0, caught = 0, tolls = 0;
     bool manned() const { return state == PostState::Manned; }

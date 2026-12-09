@@ -1340,13 +1340,12 @@ each post.
 - **Overrun** in three ways:
   - when the hold falls to the enemy;
   - each of the loser's posts in the contested hold, 30% after a lost battle;
-  - by a planned raid. The enemy plans a raid 10 to 40 hours ahead, with a 6-hour window. Off-screen it is resolved
-    by strength, the defenders behind the barricade counting ×1.3. If the player is near when the window opens, the
-    game plays it instead.
+  - by a planned raid (a shared planned event, below), resolved off-screen by strength, or played by the game if
+    the player is near when its window opens.
 
 **Off-screen effects:**
 - **Caravans:** an enemy caravan (or an outlaw's at a law post) is seized at 0.2 + strictness × 0.6, or else goes the
-  long way round (3 to 6 hours late). Anyone else's loses an hour at most, and pays the toll only at a strict post.
+  long way round (3 to 6 hours late). Anyone else's loses an hour at most in each hold however many posts it passes, and pays one toll there, only on a strict road.
 - **Couriers and travellers:** a quarter-hour per post, an hour at most. An enemy traveller loses 6 hours a post and
   counts as stopped.
 - **Enemy men caught:** a named man of the enemy's who was last seen in the hold is taken to jail, at 6% × strictness
@@ -1411,8 +1410,23 @@ The game reports back to the world:
 - the caravans already checked;
 - the checkpoints' own RNG, kept apart so the other systems' draws are unchanged.
 
-**Raids and the planned-event model.** A raid is a minimal `PostRaid` on each post: who, the window, the men, the
-named leaders, whether it is live. The shared model is night-crimes' `gb/planned.h` and `world_planned.cpp` (branch faction-night-crimes). It was still an unbuilt work-in-progress commit when this was written. Once it builds, port the raid to a `PlannedEvent` (kind `checkpoint_raid`, spot `Road` in the post's hold, the leaders as actors, the men as unnamed), with any extra fields added at the end of its structs and marked `// war-checkpoints`.
+**Raids and the planned-event model.** A raid is a `PlannedEvent` of the shared model (`gb/planned.h`, merged from
+planned-model), kind `checkpoint_raid`:
+- the raiding outfit, its named leaders as actors and its men as unnamed, `against` the post's outfit;
+- a Road spot in the post's hold, a window 10 to 40 hours ahead lasting 6 hours, and a verb for leads and rumours;
+- the post keeps only the event's id, so the model's structs are unchanged.
+
+The handler (`World::checkpointsRegister`, from the constructor) does this:
+- it voids the raid when the post or the raiders are gone;
+- it gives a hint in town while the window is open;
+- off-screen (the window passed with the player elsewhere, or a wait, sleep or journey), strength decides it, the
+  defenders behind the barricade counting ×1.3;
+- an overrun post leaves Scorch evidence: the burned barricade and the dead.
+
+`stageable` is always false, because a Road spot is the whole hold and `pollPlanned` would play the raid far from
+the post. The checkpoint plugin plays it at the post instead: `CheckpointView::raidLive` while the window is open,
+`RaidLive` makes the event Live, and `RaidEnded` goes through `plannedEnded` (completed = the raiders took it). The
+model's live grace still settles a live raid the game never reports.
 
 **What only the game can verify** (sim_test covers the world side):
 - whether the barricade, barrier, fire and tent sit square and on the ground at every site (they are placed from the

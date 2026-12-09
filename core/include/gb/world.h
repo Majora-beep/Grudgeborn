@@ -666,7 +666,8 @@ private:
     void checkpointsHourly();
     void checkpointsAfterBattle(const War& w, bool attackerWins);
     void endPost(CheckpointPost& p, PostState how, const std::string& why);
-    void resolveRaid(CheckpointPost& p, bool live, bool held);
+    void checkpointsRegister();  // the "checkpoint_raid" planned-event handler (from the constructor)
+    void resolveRaid(PlannedEvent& e, const PlannedReport* report);
     float computeSeverity(const Outfit& o, const std::string& hold, WarId* driver, const std::vector<std::pair<OutfitId, std::string>>& nemeses) const;
     void checkpointsToJson(nlohmann::json& root) const;
     void checkpointsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);

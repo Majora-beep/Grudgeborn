@@ -4128,7 +4128,9 @@ int main(int argc, char** argv) {
             // Caravans: the enemy's seized or turned the long way, an outsider's barely held up.
             OutfitId neutral = kNoOutfit;
             for (const auto& o : cw.outfits())
-                if (o.present() && o.id != H && o.id != F && !cw.warBetween(o.id, H) && !cw.outlaw(o.id) && o.kind == OutfitKind::Family) neutral = o.id;
+                if (o.present() && o.id != H && o.id != F && !cw.outlaw(o.id) && o.kind == OutfitKind::Family &&
+                    std::ranges::none_of(cw.postsIn("Reach"), [&](const CheckpointPost* p) { return cw.warBetween(o.id, p->outfit) != nullptr; }))
+                    neutral = o.id;
             auto caravan = [&](std::uint32_t id, OutfitId o) {
                 Caravan k;
                 k.id = id;
@@ -4153,7 +4155,9 @@ int main(int argc, char** argv) {
                 if (k.id == 0xC0FFEE02) nk = &k;
             }
             check(ek && (ek->state == Caravan::State::Raided || ek->arrives >= due + hot * 3), "an enemy caravan is seized or sent the long way round");
-            check(neutral == kNoOutfit || (nk && nk->state == Caravan::State::Underway && nk->arrives <= due + hot), "an outsider's caravan is barely held up");
+            if (nk) std::cout << std::format("outsider caravan of {}: state {} arrives +{} h; enemy caravan state {} arrives +{} h\n", cw.outfits()[neutral].key, static_cast<int>(nk->state),
+                                             nk->arrives - due, ek ? static_cast<int>(ek->state) : -1, ek ? ek->arrives - due : 0);
+            check(neutral == kNoOutfit || (nk && nk->state == Caravan::State::Underway && nk->arrives <= due + 1), "an outsider's caravan is barely held up (an hour at most a hold)");
 
             // Enemies caught on the road: their named men about in the Reach.
             int caught = 0;
@@ -4165,6 +4169,39 @@ int main(int argc, char** argv) {
                 for (const auto& p : cw.posts()) caught += p.caught;
             }
             check(caught > 0, std::format("roadblocks catch the enemy's men on the road ({})", caught));
+
+            // Raids on posts: planned events of the shared model (gb/planned.h), settled off-screen when the window passes.
+            auto raidCount = [&](bool settled) {
+                return static_cast<int>(std::ranges::count_if(cw.plannedEvents(), [&](const PlannedEvent& e) {
+                    return e.kind == "checkpoint_raid" && (!settled || e.state == PlannedState::Done || e.state == PlannedState::Foiled);
+                }));
+            };
+            for (int i = 0; i < 20 && raidCount(true) == 0; ++i) days(1, 95);
+            const PlannedEvent* settledRaid = nullptr;
+            for (const auto& e : cw.plannedEvents())
+                if (e.kind == "checkpoint_raid" && (e.state == PlannedState::Done || e.state == PlannedState::Foiled)) settledRaid = &e;
+            check(settledRaid && !settledRaid->outcome.empty() && !settledRaid->live, std::format("the enemy plans raids on the roadblocks and they are settled off-screen ({} planned, {} settled)",
+                                                                                                  raidCount(false), raidCount(true)));
+            // ...or played at the post: the game says it began, and that the post held.
+            const CheckpointPost* raided = nullptr;
+            for (int i = 0; i < 20 && !raided; ++i) {
+                for (const auto& p : cw.posts())
+                    if (p.manned() && p.outfit == H && p.raid)
+                        if (const PlannedEvent* e = cw.plannedEvent(p.raid); e && e->state == PlannedState::Planned) raided = &p;
+                if (!raided) days(1, 95);
+            }
+            check(raided != nullptr, "a raid is waiting on one of the guard's posts");
+            if (raided) {
+                const std::uint32_t pid = raided->id;
+                const PlannedId rid = raided->raid;
+                check(cw.raidLeaders(pid).size() <= 2, "a raid has at most two named leaders");
+                cw.checkpointEvent({ CheckpointEvent::Kind::RaidLive, pid, false, false });
+                check(cw.plannedEvent(rid) && cw.plannedEvent(rid)->state == PlannedState::Live, "the game playing a raid makes it live");
+                cw.checkpointEvent({ CheckpointEvent::Kind::RaidEnded, pid, true, true });
+                const PlannedEvent* e = cw.plannedEvent(rid);
+                check(e && e->state == PlannedState::Foiled && e->live && cw.post(pid)->manned() && cw.post(pid)->raid == 0,
+                      "a raid the post held off ends foiled, and the post still stands");
+            }
 
             // The player at the gate: by who he is to them.
             const CheckpointPost* gp = nullptr;

@@ -38,6 +38,13 @@ float siteRank(const CheckpointSite& s) {
 
 bool has(const std::vector<std::string>& v, std::string_view x) { return std::ranges::find(v, x) != v.end(); }
 
+// FNV-1a: the same on every machine (a hold's name in saved caravan keys).
+std::uint32_t fnv(std::string_view s) {
+    std::uint32_t h = 2166136261u;
+    for (unsigned char c : s) h = (h ^ c) * 16777619u;
+    return h;
+}
+
 const Outfit* outfitByKeyConst(const World& w, std::string_view key) {
     for (const auto& o : w.outfits())
         if (o.key == key) return &o;
@@ -127,7 +134,8 @@ void World::endPost(CheckpointPost& p, PostState how, const std::string& why) {
     if (!p.manned()) return;
     p.state = how;
     p.ended = now_;
-    p.raid = {};
+    if (p.raid) callOffPlanned(p.raid, "The roadblock was gone before they came.");
+    p.raid = 0;
     const Outfit& o = outfits_[p.outfit];
     const CheckpointSite* s = data_.checkpoints.site(p.site);
     const std::string where = s ? s->name : p.site;
@@ -309,16 +317,25 @@ void World::checkpointsDaily() {
             }
         }
         // The enemy plans to fall on it.
-        if (p.raid.by == kNoOutfit && enemy.present() && strength(enemy) >= 8 && cpRng_.chance(R::kRaidChance + severity(o.id, p.hold) / 1000.0f)) {
-            p.raid.by = enemyId;
-            p.raid.start = now_ + cpRng_.range(R::kRaidLeadMinHours, R::kRaidLeadMaxHours);
-            p.raid.end = p.raid.start + R::kRaidWindowHours;
-            p.raid.men = cpRng_.range(3, 8);
+        if (p.raid == 0 && enemy.present() && strength(enemy) >= 8 && cpRng_.chance(R::kRaidChance + severity(o.id, p.hold) / 1000.0f)) {
+            PlannedEvent e;
+            e.kind = "checkpoint_raid";
+            e.outfit = enemyId;
+            e.against = o.id;
+            e.unnamed = cpRng_.range(3, 8);
             for (PersonId id : roster(enemyId)) {
                 const Person& m = people_.at(id);
-                if (p.raid.leaders.size() >= 2) break;
-                if ((m.tier == Tier::Lieutenant || m.tier == Tier::Soldier) && !untouchable(m) && !m.crippled) p.raid.leaders.push_back(id);
+                if (e.actors.size() >= 2) break;
+                if ((m.tier == Tier::Lieutenant || m.tier == Tier::Soldier) && !untouchable(m) && !m.crippled) e.actors.push_back(id);
             }
+            e.spot.kind = SpotKind::Road;
+            e.spot.name = where;
+            e.spot.hold = p.hold;
+            e.from = now_ + cpRng_.range(R::kRaidLeadMinHours, R::kRaidLeadMaxHours);
+            e.until = e.from + R::kRaidWindowHours;
+            e.verb = std::format("fall on {}'s roadblock at {}", o.name, where);
+            e.targetWho = std::format("{}'s roadblock", o.name);
+            p.raid = planEvent(std::move(e)).id;
         }
     }
     // Smugglers lose trade on the watched roads; folk grumble now and then.
@@ -346,8 +363,6 @@ void World::checkpointsDaily() {
 
 void World::checkpointsHourly() {
     if (!data_.checkpoints.loaded) return;
-    for (auto& p : posts_)
-        if (p.manned() && p.raid.by != kNoOutfit && !p.raid.live && now_ >= p.raid.end) resolveRaid(p, false, false);
 
     // Caravans through a hold with posts: each meets each post once.
     for (auto& k : caravans_) {
@@ -376,7 +391,12 @@ void World::checkpointsHourly() {
                 break;
             }
             // Questioned, searched, tolled: it goes on, late (an enemy one that got away, the long way round).
-            // Not the enemy's: waved on with a word, an hour lost at most, and a toll only on a strict road.
+            // Not the enemy's: waved on with a word, an hour lost at most in each hold however many posts it passes, and a
+            // toll only once a hold, on a strict road. (Key: the caravan, high bit set, the hold's name hashed.)
+            const std::uint64_t holdKey = (static_cast<std::uint64_t>(k.id) << 32) | 0x80000000u | (fnv(p.hold) & 0x7FFFFFFFu);
+            const bool firstInHold = enemy || std::ranges::find(caravanChecked_, holdKey) == caravanChecked_.end();
+            if (!enemy && firstInHold) caravanChecked_.push_back(holdKey);
+            if (!firstInHold) continue;
             k.arrives += enemy ? cpRng_.range(3, 6) : cpRng_.range(0, 1);
             const int toll = rule && (enemy || p.strictness >= 0.7f) ? std::min(rule->toll, co.money) : 0;
             co.money -= toll;
@@ -390,35 +410,77 @@ void World::checkpointsHourly() {
     });
 }
 
-void World::resolveRaid(CheckpointPost& p, bool live, bool held) {
-    if (p.raid.by == kNoOutfit) return;
-    Outfit& o = outfits_[p.outfit];
-    Outfit& enemy = outfits_[p.raid.by];
-    const CheckpointSite* s = data_.checkpoints.site(p.site);
-    const std::string where = s ? s->name : p.site;
-    if (!live) {
-        const float attack = (static_cast<float>(p.raid.men) + static_cast<float>(p.raid.leaders.size()) * 2.5f) * cpRng_.range(0.7f, 1.3f);
-        const float defence = (static_cast<float>(p.men) + static_cast<float>(postGarrison(p.id).size()) * 2.5f) * R::kBarricade * cpRng_.range(0.7f, 1.3f);
+// A raid on a post, settled by the planned-event model (world_planned.cpp): report is nullptr when its window passed with
+// the player elsewhere (strength decides it), else the game played it at the post and says whether the raiders took it.
+void World::resolveRaid(PlannedEvent& e, const PlannedReport* report) {
+    CheckpointPost* p = nullptr;
+    for (auto& q : posts_)
+        if (q.raid == e.id && q.manned()) p = &q;
+    if (!p || e.outfit >= outfits_.size()) {
+        e.state = PlannedState::Void;
+        e.outcome = "The roadblock was gone before they came.";
+        return;
+    }
+    Outfit& o = outfits_[p->outfit];
+    Outfit& enemy = outfits_[e.outfit];
+    const CheckpointSite* s = data_.checkpoints.site(p->site);
+    const std::string where = s ? s->name : p->site;
+    bool held;
+    if (report) {
+        held = !report->completed;
+    } else {
+        std::size_t leaders = 0;
+        for (PersonId id : e.actors)
+            if (const Person* m = person(id); m && m->active()) ++leaders;
+        const float attack = (static_cast<float>(e.unnamed) + static_cast<float>(leaders) * 2.5f) * cpRng_.range(0.7f, 1.3f);
+        const float defence = (static_cast<float>(p->men) + static_cast<float>(postGarrison(p->id).size()) * 2.5f) * R::kBarricade * cpRng_.range(0.7f, 1.3f);
         held = defence >= attack || !enemy.present();
     }
-    const PostRaid raid = p.raid;
-    p.raid = {};
+    p->raid = 0;
     Relation& r = relation(o.id, enemy.id);
     r.value -= 3;
     r.grievance += 2;
+    const bool live = report != nullptr;
     if (held) {
         std::vector<PersonId> fallen;
-        if (enemy.present()) killMembers(enemy.id, cpRng_.range(1, 3), nullptr, &fallen);
-        log(EventKind::Checkpoint, std::format("{} fell on {}'s roadblock at {} and were driven off{}.", enemy.name, o.name, where, live ? " (you were there)" : ""), fallen,
-            enemy.id, o.id, p.hold);
+        if (enemy.present() && !live) killMembers(enemy.id, cpRng_.range(1, 3), nullptr, &fallen);
+        e.state = PlannedState::Foiled;
+        e.foiledByPlayer = report && report->byPlayer;
+        e.result |= RCaught;
+        e.outcome = std::format("{} fell on {}'s roadblock at {} and were driven off.", enemy.name, o.name, where);
+        log(EventKind::Checkpoint, e.outcome, fallen, enemy.id, o.id, p->hold, live);
         return;
     }
     std::vector<PersonId> fallen;
-    killMembers(o.id, cpRng_.range(1, std::max(1, p.men / 2 + 1)), nullptr, &fallen);
-    endPost(p, PostState::Overrun, {});
-    log(EventKind::Checkpoint, std::format("{} overran {}'s roadblock at {} and burned the barricade{}.", enemy.name, o.name, where, live ? " (you were there)" : ""), fallen,
-        enemy.id, o.id, p.hold);
-    (void)raid;
+    if (!live) killMembers(o.id, cpRng_.range(1, std::max(1, p->men / 2 + 1)), nullptr, &fallen);
+    endPost(*p, PostState::Overrun, {});
+    e.state = PlannedState::Done;
+    e.outcome = std::format("{} overran {}'s roadblock at {} and burned the barricade.", enemy.name, o.name, where);
+    log(EventKind::Checkpoint, e.outcome, fallen, enemy.id, o.id, p->hold, live);
+    Evidence ev;
+    ev.event = e.id;
+    ev.kind = EvidenceKind::Scorch;
+    ev.spot = e.spot;
+    ev.text = std::format("At {} the barricade is burned black and {}'s men lie where they fell.", where, o.name);
+    leaveEvidence(std::move(ev));
+}
+
+void World::checkpointsRegister() {
+    PlannedHandler h;
+    h.resolve = [this](PlannedEvent& e, const PlannedReport* report) { resolveRaid(e, report); };
+    // Still on: the post stands and the raiders are still about.
+    h.still = [this](const PlannedEvent& e) {
+        const Outfit* by = outfit(e.outfit);
+        return by && by->present() && std::ranges::any_of(posts_, [&](const CheckpointPost& p) { return p.raid == e.id && p.manned(); });
+    };
+    // A Road spot is the whole hold: pollPlanned never stages it. The checkpoint plugin plays it at the post itself
+    // (CheckpointView::raidLive, CheckpointEvent RaidLive / RaidEnded).
+    h.stageable = [](const PlannedEvent&) { return false; };
+    h.hint = [this](const PlannedEvent& e) {
+        const Outfit* by = outfit(e.outfit);
+        return by ? std::format("They say {} are gathering in the hills to {}.", by->name, e.verb) : std::string{};
+    };
+    addPlannedHandler("checkpoint_raid", std::move(h));
 }
 
 void World::checkpointsAfterBattle(const War& w, bool attackerWins) {
@@ -659,10 +721,19 @@ void World::checkpointEvent(const CheckpointEvent& ev) {
         }
         break;
     case CheckpointEvent::Kind::RaidLive:
-        if (p->raid.by != kNoOutfit) p->raid.live = true;
+        if (PlannedEvent* e = plannedEvent(p->raid); e && e->state == PlannedState::Planned) {
+            e->state = PlannedState::Live;
+            e->live = true;
+        }
         break;
     case CheckpointEvent::Kind::RaidEnded:
-        if (p->raid.by != kNoOutfit) resolveRaid(*p, true, ev.held);
+        if (PlannedEvent* e = plannedEvent(p->raid); e && e->state == PlannedState::Live) {
+            PlannedReport r;
+            r.completed = !ev.held;
+            r.interrupted = ev.held;
+            r.byPlayer = ev.held && ev.byPlayer;
+            plannedEnded(e->id, r);
+        }
         break;
     case CheckpointEvent::Kind::Sneaked:
         break;
@@ -680,7 +751,8 @@ std::vector<PersonId> World::postGarrison(std::uint32_t id) const {
 std::vector<PersonId> World::raidLeaders(std::uint32_t id) const {
     std::vector<PersonId> out;
     if (const CheckpointPost* p = post(id))
-        for (PersonId g : p->raid.leaders)
+        if (const PlannedEvent* e = plannedEvent(p->raid))
+            for (PersonId g : e->actors)
             if (const Person* m = person(g); m && m->active()) out.push_back(g);
     return out;
 }
@@ -713,10 +785,10 @@ std::vector<CheckpointView> World::checkpointViews() const {
             if (pick != rule->soldiers.end()) v.soldier = pick->second;
         }
         v.hostile = o.playerHeat >= R::kHostileHeat;
-        v.raidLive = p.raid.by != kNoOutfit && now_ >= p.raid.start && now_ < p.raid.end;
-        if (p.raid.by != kNoOutfit) {
-            v.raiderKey = outfits_[p.raid.by].key;
-            v.raiders = p.raid.men;
+        if (const PlannedEvent* e = plannedEvent(p.raid); e && (e->state == PlannedState::Planned || e->state == PlannedState::Live)) {
+            v.raidLive = now_ >= e->from && now_ < e->until;
+            if (const Outfit* by = outfit(e->outfit)) v.raiderKey = by->key;
+            v.raiders = e->unnamed;
         }
         out.push_back(std::move(v));
     }
@@ -728,11 +800,8 @@ std::vector<CheckpointView> World::checkpointViews() const {
 void World::checkpointsToJson(json& root) const {
     json posts = json::array();
     for (const auto& p : posts_) {
-        json r = json::object();
-        if (p.raid.by != kNoOutfit)
-            r = { { "by", p.raid.by }, { "start", p.raid.start }, { "end", p.raid.end }, { "men", p.raid.men }, { "leaders", p.raid.leaders }, { "live", p.raid.live } };
         posts.push_back({ { "id", p.id }, { "outfit", p.outfit }, { "war", p.war }, { "site", p.site }, { "hold", p.hold }, { "men", p.men }, { "garrison", p.garrison },
-                          { "state", static_cast<int>(p.state) }, { "since", p.since }, { "ended", p.ended }, { "strictness", p.strictness }, { "raid", r },
+                          { "state", static_cast<int>(p.state) }, { "since", p.since }, { "ended", p.ended }, { "strictness", p.strictness }, { "raid", p.raid },
                           { "stats", { p.stopped, p.searched, p.turnedBack, p.arrested, p.seized, p.caught, p.tolls } } });
     }
     json watch = json::array();
@@ -762,14 +831,7 @@ void World::checkpointsFromJson(const json& root, const std::vector<OutfitId>& r
         p.since = pj.value("since", std::int64_t{ 0 });
         p.ended = pj.value("ended", std::int64_t{ 0 });
         p.strictness = pj.value("strictness", 0.5f);
-        if (const auto& r = pj.value("raid", json::object()); r.contains("by")) {
-            p.raid.by = map(r.value("by", kNoOutfit));
-            p.raid.start = r.value("start", std::int64_t{ 0 });
-            p.raid.end = r.value("end", std::int64_t{ 0 });
-            p.raid.men = r.value("men", 0);
-            p.raid.leaders = r.value("leaders", std::vector<PersonId>{});
-            p.raid.live = r.value("live", false);
-        }
+        if (const auto r = pj.find("raid"); r != pj.end() && r->is_number_unsigned()) p.raid = r->get<std::uint32_t>();
         if (const auto& st = pj.value("stats", json::array()); st.size() == 7) {
             p.stopped = st[0];
             p.searched = st[1];
