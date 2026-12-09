@@ -2,7 +2,7 @@
 // Politics and word of mouth (core/src/world_politics.cpp): the civil war in the streets, the Black-Briars' quiet
 // business, the Battle-Born and Gray-Mane feud, orc chiefs and their challengers, the Khajiit caravans, and the Bards
 // College's songs. Every behaviour is a planned event (gb/planned.h). Data in data/politics.json, tuning in
-// core/src/rules_politics.h, the game side in plugin/src/planned.cpp.
+// core/src/rules_politics.h, the game side in plugin/src/politics.cpp.
 #include "gb/planned.h"
 #include "gb/types.h"
 
@@ -51,7 +51,7 @@ struct PoliticDef {
     int fromHour = 10, toHour = 16;     // the window's hours of the day (toHour < fromHour: through midnight)
     int leadDays = 1;                   // planned this many days ahead (0: the same day)
     int officers = 0, soldiers = 1, unnamed = 0;  // the party
-    std::string direction;              // the live scene's direction (gb/planned.h SceneCast)
+    std::string direction;              // the live scene's direction (PoliticsCast)
     std::string verb;                   // "{lead} means to speak against the Empire in {place}"
     std::string done, stopped;          // chronicle lines ({lead} {outfit} {against} {place} {town} {hold} {target} {who} {n} {subject})
     std::vector<std::string> evidence;  // left to find when it happened
@@ -65,7 +65,7 @@ struct PoliticDef {
 
 // A named place a behaviour can happen at.
 struct PoliticPlace {
-    EventPlace place;
+    Spot place;
     std::string owner;                  // a farm's or a business's family (outfit key), "" = townsfolk
     std::string rivalOf;                // the outfit that wants it ruined (businesses, farms)
 };
@@ -122,6 +122,33 @@ struct Ballad {
     std::int64_t made = 0;
     std::vector<std::string> holds;     // where it is sung now (it spreads by the day)
     int sung = 0;                       // times sung in inns
+};
+
+// Who the game puts in front of the player when a politics event goes live (native_sim.cpp spawns them).
+struct PoliticsMember {
+    PersonId person = kNoPerson;        // a named sim person, or kNoPerson for a man without a name
+    OutfitId outfit = kNoOutfit;
+    Race race = Race::Nord;
+    bool female = false;
+    std::string name;                   // the name over his head ("Imperial Courier" for the unnamed)
+    std::string role;                   // "speaker", "courier", "headsman", "bard"... (spawnAs picks his base)
+    int side = 0;                       // 0 doers, 1 those it falls on, 2 the law, 3 captives
+    bool hostileToPlayer = false;
+};
+struct PoliticsCast {
+    std::string direction;              // speech, ambush, escort, collect, execution, meet, sabotage, burn, brawl, argue, shove,
+                                        // duel, gate, driveoff, perform, handoff, refuse, raid, shrine
+    std::string place;
+    std::vector<PoliticsMember> members;
+};
+// How a live politics event ended, by side (from PlannedReport and its faction-politics fields).
+struct PoliticsReport {
+    int doers = 0, doersDown = 0;
+    int victims = 0, victimsDown = 0;
+    int captives = 0, captivesDown = 0;
+    bool playerStopped = false;         // the player struck the doers (or freed the captives)
+    bool playerJoined = false;          // the player struck those it fell on
+    bool playerLeft = false;            // he walked away before the end: it ran its course without him
 };
 
 // Hooks into other branches' systems. Unset: politics does without.

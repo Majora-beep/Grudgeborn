@@ -38,6 +38,8 @@ add_library(gb_core STATIC
     core/src/defeat_data.cpp
     core/src/world_title.cpp
     core/src/renown_data.cpp
+    core/src/gear_data.cpp
+    core/src/world_gear.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
     core/src/world_planned.cpp
@@ -87,8 +89,10 @@ if (GB_BUILD_PLUGIN)
             plugin/src/xray.cpp
             plugin/src/camps.cpp
             plugin/src/defeat.cpp
+            plugin/src/gear.cpp
             plugin/src/jobs.cpp
             plugin/src/planned.cpp
+            plugin/src/politics.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

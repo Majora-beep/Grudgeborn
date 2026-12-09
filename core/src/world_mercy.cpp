@@ -206,6 +206,8 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     p->memories.push_back({ now_, what.empty() ? std::string("spared by the player") : "spared by the player, who " + what, std::abs(delta) / 20.0f + 1.0f });
     if (r.robbed) {
         if (Outfit* o = outfit(p->outfit)) o->playerHeat = std::min(100.0f, o->playerHeat + cruelty * 0.1f);
+        // Stripped of his weapon or a real purse: he'll be worse armed until he earns it back (world_gear.cpp).
+        if (r.tookWeapon || r.robbedValue >= 120) gearLoss(*p, 1, r.tookWeapon ? std::format(" since you took {} weapon", his(*p)) : std::format(" since you robbed {}", him(*p)));
     }
     const std::string you = what.empty() ? std::string("You let ") + p->displayName() + " live" : "You " + what + " and let " + std::string(him(*p)) + " live";
 

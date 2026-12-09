@@ -18,7 +18,6 @@ namespace gb {
 namespace {
 using nlohmann::json;
 namespace rp = rules::pol;
-constexpr const char* kSystem = "politics";
 
 std::string replaceAll(std::string s, std::string_view from, std::string_view to) {
     if (from.empty()) return s;
@@ -43,18 +42,41 @@ EventKind chronicleKind(Politic p) {
     }
 }
 
-bool politicOf(const PlannedEvent& e, Politic& out) { return e.system == kSystem && politicFromString(e.behaviour, out); }
+bool politicOf(const PlannedEvent& e, Politic& out) { return politicFromString(e.kind, out); }
+bool isPolitic(const PlannedEvent& e) {
+    Politic k;
+    return politicOf(e, k);
+}
+bool pendingEvent(const PlannedEvent& e) { return e.state == PlannedState::Planned || e.state == PlannedState::Live; }
+PersonId leadOf(const PlannedEvent& e) { return e.actors.empty() ? kNoPerson : e.actors.front(); }
 
 std::uint64_t mix(std::uint64_t a, std::uint64_t b) { return (a ^ (b + 0x9e3779b97f4a7c15ULL + (a << 6) + (a >> 2))); }
 }  // namespace
 
+// On the shared model (gb/planned.h): a handler for every behaviour, keyed by its data key.
 void World::registerPolitics() {
     PlannedHandler h;
-    h.stillOn = &World::politicsStillOn;
-    h.resolve = &World::politicsResolve;
-    h.resolveLive = &World::politicsResolveLive;
-    h.cast = &World::politicsCast;
-    addPlannedHandler(kSystem, h);
+    h.still = [this](const PlannedEvent& e) { return politicsStillOn(e); };
+    h.stageable = [this](const PlannedEvent&) { return settings_.politics.live; };
+    h.scene = [this](const PlannedEvent& e, PlannedScene& sc) { politicsScene(e, sc); };
+    h.resolve = [this](PlannedEvent& e, const PlannedReport* r) {
+        if (!r) {
+            politicsResolve(e);
+            return;
+        }
+        PoliticsReport pr;
+        pr.doers = r->doers;
+        pr.doersDown = r->actorsKilled;
+        pr.victims = r->victims;
+        pr.victimsDown = r->victimsDown;
+        pr.captives = r->captives;
+        pr.captivesDown = r->captivesDown;
+        pr.playerStopped = r->byPlayer && (r->interrupted || r->actorsKilledByPlayer > 0);
+        pr.playerJoined = r->playerJoined;
+        pr.playerLeft = r->playerLeft;
+        politicsResolveLive(e, pr);
+    };
+    for (int i = 0; i < static_cast<int>(Politic::Count); ++i) addPlannedHandler(std::string(toString(static_cast<Politic>(i))), h);
 }
 
 // ---- small helpers ----------------------------------------------------------------------------------------------
@@ -78,8 +100,8 @@ bool World::wartime() const {
 bool World::busy(PersonId id, std::int64_t from) const {
     if (id == kNoPerson) return false;
     for (const auto& e : planned_) {
-        if (!e.pending() || std::abs(e.from - from) >= kHoursPerDay) continue;
-        if (e.lead == id || e.target == id || std::ranges::find(e.party, id) != e.party.end() || std::ranges::find(e.victims, id) != e.victims.end())
+        if (!pendingEvent(e) || std::abs(e.from - from) >= kHoursPerDay) continue;
+        if (leadOf(e) == id || e.target == id || std::ranges::find(e.actors, id) != e.actors.end() || std::ranges::find(e.victims, id) != e.victims.end())
             return true;
     }
     return false;
@@ -156,12 +178,12 @@ struct PolCtx {
         };
         const Outfit* o = w.outfit(e.outfit);
         const Outfit* a = w.outfit(e.against);
-        t = replaceAll(t, "{lead}", e.lead ? name(e.lead) : std::string("someone"));
+        t = replaceAll(t, "{lead}", leadOf(e) ? name(leadOf(e)) : std::string("someone"));
         t = replaceAll(t, "{outfit}", o ? o->name : std::string("bandits"));
         t = replaceAll(t, "{against}", a ? a->name : std::string("the townsfolk"));
-        t = replaceAll(t, "{place}", e.place.name);
-        t = replaceAll(t, "{town}", e.place.town.empty() ? e.place.hold : e.place.town);
-        t = replaceAll(t, "{hold}", e.place.hold);
+        t = replaceAll(t, "{place}", e.spot.name);
+        t = replaceAll(t, "{town}", e.spot.town.empty() ? e.spot.hold : e.spot.town);
+        t = replaceAll(t, "{hold}", e.spot.hold);
         t = replaceAll(t, "{target}", e.target ? name(e.target) : std::string("someone"));
         t = replaceAll(t, "{who}", e.who);
         t = replaceAll(t, "{n}", std::to_string(e.value));
@@ -180,16 +202,16 @@ std::vector<std::string> fillAll(const PolCtx& c, const std::vector<std::string>
 bool World::politicDue(Politic kind, const Outfit& o) const {
     int mine = 0;
     for (const auto& e : planned_) {
-        if (!e.pending() || e.system != kSystem) continue;
+        if (!pendingEvent(e) || !isPolitic(e)) continue;
         const bool ours = e.outfit == o.id || (kind == Politic::CaravanRaid && e.against == o.id);
         if (!ours) continue;
-        if (e.behaviour == toString(kind)) return false;  // one of each at a time
+        if (e.kind == toString(kind)) return false;  // one of each at a time
         ++mine;
     }
     return mine < rp::kMaxPendingPerOutfit;
 }
 
-std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
+std::optional<PlannedId> World::planPolitic(Politic kind, OutfitId want) {
     const PoliticsData& d = data_.politics;
     const PoliticDef& def = d.def(kind);
     if (!d.loaded || !def.present || !settings_.politics.on(kind) || kind == Politic::Execution) return std::nullopt;
@@ -204,8 +226,7 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
     Outfit& o = *candidates[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(candidates.size()) - 1))];
 
     PlannedEvent e;
-    e.system = kSystem;
-    e.behaviour = std::string(toString(kind));
+    e.kind = std::string(toString(kind));
     e.outfit = o.id;
     if (!def.against.empty() && kind != Politic::CaravanRaid)
         if (Outfit* a = outfitByKey(def.against.front()); a && a->present()) e.against = a->id;
@@ -225,8 +246,8 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         return pool.empty() ? std::string{} : polRng_.pick(pool);
     };
     auto roadIn = [&](const std::string& hold) {
-        EventPlace p;
-        p.kind = PlaceKind::Road;
+        Spot p;
+        p.kind = SpotKind::Road;
         p.hold = hold;
         auto it = d.roads.find(hold);
         p.name = it != d.roads.end() && !it->second.empty() ? polRng_.pick(it->second) : std::format("the roads of {}", hold);
@@ -239,8 +260,7 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         return out;
     };
     auto setParty = [&](std::vector<PersonId> party) {
-        e.party = std::move(party);
-        e.lead = e.party.empty() ? kNoPerson : e.party.front();
+        e.actors = std::move(party);
     };
     auto inHolds = [](const Outfit* of, const std::string& hold) { return of && std::ranges::find(of->holds, hold) != of->holds.end(); };
     Outfit* legion = outfitByKey("legion");
@@ -256,9 +276,9 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         for (const auto& t : towns)
             if (auto s = d.sympathy.find(t); s != d.sympathy.end() && s->second == o.key) warm.push_back(t);
         const std::string town = !warm.empty() && polRng_.chance(0.6f) ? polRng_.pick(warm) : polRng_.pick(towns);
-        e.place = d.squares.at(town).place;
+        e.spot = d.squares.at(town).place;
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
@@ -266,11 +286,11 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         if (!wartime() || !legion || !legion->present()) return std::nullopt;
         const std::string hold = pickHold(holdsOf(o), [&](const std::string&) { return true; });
         if (hold.empty()) return std::nullopt;
-        e.place = roadIn(hold);
+        e.spot = roadIn(hold);
         e.against = legion->id;
         e.who = "an Imperial courier";
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
@@ -284,19 +304,19 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
                 }
         if (spots.empty()) return std::nullopt;
         const auto& [hold, town] = spots[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(spots.size()) - 1))];
-        e.place.kind = PlaceKind::Shrine;
-        e.place.hold = hold;
-        e.place.town = town;
-        e.place.name = std::format("a quiet corner of {}", town);
+        e.spot.kind = SpotKind::Town;
+        e.spot.hold = hold;
+        e.spot.town = town;
+        e.spot.name = std::format("a quiet corner of {}", town);
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
     case Politic::PrisonerWagon: {
         const std::string hold = pickHold(holdsOf(o), [&](const std::string&) { return true; });
         if (hold.empty()) return std::nullopt;
-        e.place = roadIn(hold);
+        e.spot = roadIn(hold);
         if (sons) e.against = sons->id;
         // Named Stormcloaks in Legion hands ride first; the rest are men without names.
         for (PersonId id : prisoners_) {
@@ -306,17 +326,17 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         e.value = static_cast<int>(e.victims.size()) + (e.victims.empty() ? polRng_.range(2, 3) : polRng_.range(0, 1));
         e.who = "Stormcloak prisoners";
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
     case Politic::TaxCollection: {
         const std::string hold = pickHold(holdsOf(o), [&](const std::string& h) { return !townsWith(d.squares, h).empty(); });
         if (hold.empty()) return std::nullopt;
-        e.place = d.squares.at(polRng_.pick(townsWith(d.squares, hold))).place;
+        e.spot = d.squares.at(polRng_.pick(townsWith(d.squares, hold))).place;
         e.who = "an Imperial tax collector";
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
@@ -343,9 +363,9 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         std::string town = inns.front();
         if (auto ht = data_.holdTowns.find(hold); ht != data_.holdTowns.end() && !ht->second.empty() && d.inns.contains(ht->second.front()))
             town = ht->second.front();
-        e.place = d.inns.at(town).place;
+        e.spot = d.inns.at(town).place;
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         break;
     }
     case Politic::Sabotage:
@@ -356,12 +376,12 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
             if (pp.rivalOf == o.key && !(kind == Politic::Sabotage ? businessSpoiled(pp.place.name) : farmBurned(pp.place.name))) pool.push_back(&pp);
         if (pool.empty()) return std::nullopt;
         const PoliticPlace& pp = *pool[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(pool.size()) - 1))];
-        e.place = pp.place;
+        e.spot = pp.place;
         e.subject = pp.place.name;
         if (Outfit* owner = outfitByKey(pp.owner); owner && owner->present()) e.against = owner->id;
         e.who = kind == Politic::FarmBurning ? std::format("the family at {}", pp.place.name) : pp.place.name;
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
@@ -377,9 +397,9 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         const auto& places = kind == Politic::Brawl ? d.inns : d.squares;
         auto it = places.find("Whiterun");
         if (it == places.end()) return std::nullopt;
-        e.place = it->second.place;
+        e.spot = it->second.place;
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         if (kind == Politic::Stall) {
             e.who = std::format("a stallholder who sells to {}", other->name);
             e.unnamed = def.unnamed;
@@ -410,7 +430,7 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
             }
         }
         if (!best) return std::nullopt;
-        e.place = sh->second.place;
+        e.spot = sh->second.place;
         e.target = chief->id;
         setParty({ best });
         e.announced = true;  // word of a challenge travels
@@ -419,7 +439,7 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
     case Politic::Outcast: {
         auto sh = d.strongholds.find(o.key);
         if (sh == d.strongholds.end()) return std::nullopt;
-        e.place = sh->second.place;
+        e.spot = sh->second.place;
         // An orc with nowhere to go: no outfit, or out of the life, from anywhere in Skyrim.
         std::vector<PersonId> pool;
         for (const auto& [id, p] : people_)
@@ -438,10 +458,10 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
     case Politic::Poachers: {
         auto sh = d.strongholds.find(o.key);
         if (sh == d.strongholds.end()) return std::nullopt;
-        e.place = sh->second.place;
+        e.spot = sh->second.place;
         e.who = "poachers";
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         break;
     }
     case Politic::Song: {
@@ -457,7 +477,7 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         auto sung = [&](const Subject& s) {
             return std::ranges::any_of(ballads_, [&](const Ballad& b) { return b.about == s.about && b.aboutPlayer == s.player && b.deed == s.deed; }) ||
                    std::ranges::any_of(planned_, [&](const PlannedEvent& p) {
-                       return p.pending() && p.behaviour == "song" && p.target == s.about && (p.outcome == 1) == s.player && p.detail == s.deed;
+                       return pendingEvent(p) && p.kind == "song" && p.target == s.about && (p.won == 1) == s.player && p.detail == s.deed;
                    });
         };
         std::string stranger = titleFor("", kNoOutfit);
@@ -513,16 +533,16 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         }
         if (inns.empty()) return std::nullopt;
         town = polRng_.pick(inns);
-        e.place = d.inns.at(town).place;
+        e.spot = d.inns.at(town).place;
         e.target = s.about;
-        e.outcome = s.player ? 1 : 0;
+        e.won = s.player ? 1 : 0;
         e.who = s.name;
         e.detail = s.deed;
         std::string title = d.songTitles.empty() ? "The Ballad of {subject}" : polRng_.pick(d.songTitles);
-        title = replaceAll(replaceAll(title, "{subject}", s.name), "{place}", e.place.town.empty() ? e.place.hold : e.place.town);
+        title = replaceAll(replaceAll(title, "{subject}", s.name), "{place}", e.spot.town.empty() ? e.spot.hold : e.spot.town);
         e.subject = capital(title);
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.announced = true;
         break;
     }
@@ -532,11 +552,11 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
             if (inHolds(&o, pp.place.hold)) towns.push_back(t);
         if (towns.empty()) return std::nullopt;
         const std::string town = polRng_.pick(towns);
-        e.place = d.caravanCamps.at(town).place;
-        e.place.town = town;
+        e.spot = d.caravanCamps.at(town).place;
+        e.spot.town = town;
         e.who = "a skooma dealer";
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         e.unnamed = def.unnamed;
         break;
     }
@@ -545,16 +565,16 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
         for (const auto& [t, pp] : d.gates)
             if (inHolds(&o, pp.place.hold)) towns.push_back(t);
         if (towns.empty()) return std::nullopt;
-        e.place = d.gates.at(polRng_.pick(towns)).place;
+        e.spot = d.gates.at(polRng_.pick(towns)).place;
         setParty(pickParty(o.id, def.officers, def.soldiers, e.from));
-        if (!e.lead) return std::nullopt;
+        if (!leadOf(e)) return std::nullopt;
         break;
     }
     case Politic::CaravanRaid: {
         // o is the caravans. The raiders: an outlaw band holding that ground, or bandits without a name.
         const std::string hold = pickHold(def.holds.empty() ? o.holds : def.holds, [&](const std::string& h) { return inHolds(&o, h); });
         if (hold.empty()) return std::nullopt;
-        e.place = roadIn(hold);
+        e.spot = roadIn(hold);
         e.against = o.id;
         e.outfit = kNoOutfit;
         for (const auto& k : def.outfits)
@@ -573,10 +593,10 @@ std::optional<EventId> World::planPolitic(Politic kind, OutfitId want) {
     e.verb = c.fill(def.verb, e);
     e.rumour = def.rumour.empty() ? std::string{} : c.fill(def.rumour, e);
     if (!e.rumour.empty()) e.announced = true;
-    return schedule(std::move(e)).id;
+    return planEvent(std::move(e)).id;
 }
 
-std::optional<EventId> World::planExecution(PersonId prisoner) {
+std::optional<PlannedId> World::planExecution(PersonId prisoner) {
     const PoliticsData& d = data_.politics;
     const PoliticDef& def = d.def(Politic::Execution);
     Outfit* legion = outfitByKey("legion");
@@ -585,25 +605,23 @@ std::optional<EventId> World::planExecution(PersonId prisoner) {
     auto at = d.executions.find(legion->key);
     if (at == d.executions.end()) return std::nullopt;
     for (const auto& e : planned_)
-        if (e.pending() && e.behaviour == "execution" && e.target == prisoner) return std::nullopt;
+        if (pendingEvent(e) && e.kind == "execution" && e.target == prisoner) return std::nullopt;
     PolCtx c{ *this, d };
     PlannedEvent e;
-    e.system = kSystem;
-    e.behaviour = "execution";
+    e.kind = "execution";
     e.outfit = legion->id;
     e.against = p->outfit;
     e.target = prisoner;
-    e.place = at->second.place;
+    e.spot = at->second.place;
     const std::int64_t day = now_ - now_ % kHoursPerDay + std::int64_t{ std::max(1, def.leadDays) } * kHoursPerDay;
     e.from = day + def.fromHour;
     e.until = day + def.toHour;
-    e.party = pickParty(legion->id, def.officers, def.soldiers, e.from);
-    e.lead = e.party.empty() ? kNoPerson : e.party.front();
+    e.actors = pickParty(legion->id, def.officers, def.soldiers, e.from);
     e.unnamed = def.unnamed;
     e.announced = true;
     e.verb = c.fill(def.verb, e);
     e.rumour = c.fill(def.rumour, e);
-    return schedule(std::move(e)).id;
+    return planEvent(std::move(e)).id;
 }
 
 void World::politicsDaily() {
@@ -675,8 +693,8 @@ bool World::politicsStillOn(const PlannedEvent& e) const {
     if (!politicOf(e, kind)) return false;
     if (!settings_.politics.on(kind)) return false;
     if (const Outfit* o = outfit(e.outfit); e.outfit != kNoOutfit && (!o || !o->present())) return false;
-    if (e.lead) {
-        const Person* l = person(e.lead);
+    if (leadOf(e)) {
+        const Person* l = person(leadOf(e));
         if (!l || !l->active()) return false;
     }
     if (e.target) {
@@ -701,20 +719,20 @@ float World::politicChance(const PlannedEvent& e) const {
     if (!politicOf(e, kind)) return 0;
     const PoliticsData& d = data_.politics;
     float watch = 0.5f;
-    if (auto it = d.watch.find(e.place.hold); it != d.watch.end()) watch = it->second;
+    if (auto it = d.watch.find(e.spot.hold); it != d.watch.end()) watch = it->second;
     // The Legion on alert after an ambush or an execution in that hold.
-    if (auto a = alarm_.find(e.place.hold); a != alarm_.end() && a->second > now_ && kind != Politic::Execution) watch = std::min(1.0f, watch + 0.25f);
+    if (auto a = alarm_.find(e.spot.hold); a != alarm_.end() && a->second > now_ && kind != Politic::Execution) watch = std::min(1.0f, watch + 0.25f);
     // Guards in the doers' pocket look the other way.
     for (const auto& [id, by] : bought_)
         if (by == e.outfit && by != kNoOutfit)
             if (const Person* g = person(id); g && g->alive)
-                if (const Outfit* go = outfit(g->outfit); go && std::ranges::find(go->holds, e.place.hold) != go->holds.end()) watch *= 0.4f;
+                if (const Outfit* go = outfit(g->outfit); go && std::ranges::find(go->holds, e.spot.hold) != go->holds.end()) watch *= 0.4f;
     auto holds = [&](const char* key) {
         const Outfit* o = const_cast<World*>(this)->outfitByKey(key);
-        return o && o->present() && std::ranges::find(o->holds, e.place.hold) != o->holds.end();
+        return o && o->present() && std::ranges::find(o->holds, e.spot.hold) != o->holds.end();
     };
     auto leans = [&](const char* key) {
-        auto it = d.sympathy.find(e.place.town);
+        auto it = d.sympathy.find(e.spot.town);
         return it != d.sympathy.end() && it->second == key;
     };
     switch (kind) {
@@ -750,7 +768,7 @@ void World::politicsResolve(PlannedEvent& e) {
     applyPolitic(e, fate.chance(politicChance(e)), nullptr);
 }
 
-void World::politicsResolveLive(PlannedEvent& e, const SceneReport& r) {
+void World::politicsResolveLive(PlannedEvent& e, const PoliticsReport& r) {
     Politic kind;
     if (!politicOf(e, kind)) return;
     if (r.playerLeft) {  // it ran its course without him
@@ -763,11 +781,11 @@ void World::politicsResolveLive(PlannedEvent& e, const SceneReport& r) {
     switch (kind) {
     case Politic::ChiefChallenge:
         // Who walked away decides it; the player striking either side spoils the honour of it, not the result.
-        e.outcome = r.victimsDown > 0 && r.doersDown == 0 ? 1 : (r.doersDown > 0 ? 2 : 0);
-        happened = e.outcome != 0 || !r.playerStopped;
+        e.won = r.victimsDown > 0 && r.doersDown == 0 ? 1 : (r.doersDown > 0 ? 2 : 0);
+        happened = e.won != 0 || !r.playerStopped;
         break;
     case Politic::Brawl:
-        e.outcome = r.doersDown > r.victimsDown ? 2 : (r.victimsDown > r.doersDown ? 1 : 0);
+        e.won = r.doersDown > r.victimsDown ? 2 : (r.victimsDown > r.doersDown ? 1 : 0);
         happened = !(r.playerStopped && r.doersDown == 0 && r.victimsDown == 0);
         break;
     case Politic::Execution:
@@ -783,7 +801,7 @@ void World::politicsResolveLive(PlannedEvent& e, const SceneReport& r) {
     applyPolitic(e, happened, &r);
 }
 
-void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live) {
+void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* live) {
     Politic kind;
     if (!politicOf(e, kind)) return;
     const PoliticsData& d = data_.politics;
@@ -791,8 +809,8 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
     PolCtx c{ *this, d };
     Outfit* o = outfit(e.outfit);
     Outfit* a = outfit(e.against);
-    const std::string& hold = e.place.hold;
-    std::vector<PersonId> who = e.party;
+    const std::string& hold = e.spot.hold;
+    std::vector<PersonId> who = e.actors;
     if (e.target) who.push_back(e.target);
     auto kill = [&](PersonId id) {
         Person* p = person(id);
@@ -824,15 +842,15 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
     case Politic::Speech:
         if (happened && o) {
             int n = polRng_.range(rp::kSpeechRecruitsMin, rp::kSpeechRecruitsMax);
-            if (auto s = d.sympathy.find(e.place.town); s != d.sympathy.end()) n += s->second == o->key ? 1 : (s->second == "legion" ? -1 : 0);
+            if (auto s = d.sympathy.find(e.spot.town); s != d.sympathy.end()) n += s->second == o->key ? 1 : (s->second == "legion" ? -1 : 0);
             n = std::max(0, std::min(n, o->menCap - o->men));
             o->men += n;
-            if (politicsHooks_.recruit) n += politicsHooks_.recruit(o->id, e.lead, hold, e.place.town);  // npc-recruitment's named recruits
+            if (politicsHooks_.recruit) n += politicsHooks_.recruit(o->id, leadOf(e), hold, e.spot.town);  // npc-recruitment's named recruits
             e.value = n;
             relate(o, legion, -1);
         } else if (!happened) {
             const bool imperial = legion && std::ranges::find(legion->holds, hold) != legion->holds.end();
-            if (imperial && e.lead && jail(e.lead, true)) extra = " He was thrown in the cells.";
+            if (imperial && leadOf(e) && jail(leadOf(e), true)) extra = " He was thrown in the cells.";
         }
         break;
     case Politic::CourierAmbush:
@@ -840,8 +858,8 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             if (a) a->supplies = std::max(0, a->supplies - 3);
             relate(o, a, -2);
             alarm_[hold] = now_ + std::int64_t{ rp::kAlarmDays } * kHoursPerDay;
-        } else if (!e.party.empty()) {
-            const PersonId unlucky = e.party[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(e.party.size()) - 1))];
+        } else if (!e.actors.empty()) {
+            const PersonId unlucky = e.actors[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(e.actors.size()) - 1))];
             if (polRng_.chance(rp::kAmbushCaptured)) {
                 if (jail(unlucky, true)) extra = std::format(" {} was taken alive.", people_.at(unlucky).displayName());
             } else if (polRng_.chance(0.3f) && kill(unlucky)) {
@@ -851,12 +869,12 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
         break;
     case Politic::Shrine:
         if (happened) {
-            std::erase_if(shrines_, [&](const TalosShrine& s) { return s.town == e.place.town; });
-            shrines_.push_back({ e.place.town, hold, now_, e.lead, false, 0 });
+            std::erase_if(shrines_, [&](const TalosShrine& s) { return s.town == e.spot.town; });
+            shrines_.push_back({ e.spot.town, hold, now_, leadOf(e), false, 0 });
             for (auto& [id, p] : people_)
                 if (p.active() && p.faith == "Talos" && p.homeHold == hold) p.stress = std::max(0.0f, p.stress - 0.05f);
-        } else if (e.lead) {
-            jail(e.lead, legion && std::ranges::find(legion->holds, hold) != legion->holds.end());
+        } else if (leadOf(e)) {
+            jail(leadOf(e), legion && std::ranges::find(legion->holds, hold) != legion->holds.end());
         }
         break;
     case Politic::PrisonerWagon:
@@ -921,8 +939,8 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
                 a->money -= e.value;
                 relate(a, o, -3);
             }
-        } else if (e.lead) {
-            if (jail(e.lead, false)) releaseAt_[e.lead] = now_ + std::int64_t{ polRng_.range(2, 6) } * kHoursPerDay;  // Maven buys him out
+        } else if (leadOf(e)) {
+            if (jail(leadOf(e), false)) releaseAt_[leadOf(e)] = now_ + std::int64_t{ polRng_.range(2, 6) } * kHoursPerDay;  // Maven buys him out
         }
         break;
     case Politic::FarmBurning:
@@ -930,24 +948,24 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             burned_[e.subject] = now_ + std::int64_t{ rp::kBurnedDays } * kHoursPerDay;
             if (polRng_.chance(rp::kBurnFarmhandDies)) extra = " A farmhand died in the flames.";
             if (Outfit* g = holdGuard(); g && boughtBy(g->leader) != e.outfit) relate(g, o, -2);
-        } else if (e.party.size() > 1 && polRng_.chance(0.3f)) {
-            if (kill(e.party.back())) extra = std::format(" {} was killed.", people_.at(e.party.back()).displayName());
+        } else if (e.actors.size() > 1 && polRng_.chance(0.3f)) {
+            if (kill(e.actors.back())) extra = std::format(" {} was killed.", people_.at(e.actors.back()).displayName());
         }
         break;
     case Politic::Brawl:
         if (happened) {
             // Who came off worse: decided live by who went down, else by temper and luck.
-            Person* l = person(e.lead);
+            Person* l = person(leadOf(e));
             Person* t = person(e.target);
-            if (e.outcome == 0 && l && t) e.outcome = (l->traits.violence + polRng_.signedUnit()) >= (t->traits.violence + polRng_.signedUnit()) ? 1 : 2;
-            Person* loser = e.outcome == 1 ? t : l;
+            if (e.won == 0 && l && t) e.won = (l->traits.violence + polRng_.signedUnit()) >= (t->traits.violence + polRng_.signedUnit()) ? 1 : 2;
+            Person* loser = e.won == 1 ? t : l;
             if (loser) {
                 e.who = loser->displayName();
                 loser->stress = std::min(1.0f, loser->stress + 0.1f);
-                loser->memories.push_back({ now_, std::format("beaten in a brawl at {}", e.place.name), 0.3f });
+                loser->memories.push_back({ now_, std::format("beaten in a brawl at {}", e.spot.name), 0.3f });
             }
             if (polRng_.chance(rp::kBrawlJailed))
-                for (PersonId id : { e.lead, e.target })
+                for (PersonId id : { leadOf(e), e.target })
                     if (jail(id, false)) releaseAt_[id] = now_ + rp::kBrawlJailHours;
             relate(o, a, -2);
         } else {
@@ -955,11 +973,11 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
         }
         break;
     case Politic::Insult:
-        if (Person* l = person(e.lead); l && e.target) {
+        if (Person* l = person(leadOf(e)); l && e.target) {
             if (!std::ranges::any_of(l->bonds, [&](const Bond& b) { return b.other == e.target && b.kind == BondKind::Rival; }))
                 l->bonds.push_back({ BondKind::Rival, e.target });
-            if (Person* t = person(e.target); t && !std::ranges::any_of(t->bonds, [&](const Bond& b) { return b.other == e.lead && b.kind == BondKind::Rival; }))
-                t->bonds.push_back({ BondKind::Rival, e.lead });
+            if (Person* t = person(e.target); t && !std::ranges::any_of(t->bonds, [&](const Bond& b) { return b.other == leadOf(e) && b.kind == BondKind::Rival; }))
+                t->bonds.push_back({ BondKind::Rival, leadOf(e) });
         }
         relate(o, a, -1);
         break;
@@ -971,31 +989,31 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
         }
         break;
     case Politic::ChiefChallenge: {
-        Person* chal = person(e.lead);
+        Person* chal = person(leadOf(e));
         Person* chief = person(e.target);
         if (!chal || !chief || !o) break;
-        if (e.outcome == 0) {
+        if (e.won == 0) {
             if (untouchable(*chief) || !canHarm(*chief)) {
-                e.outcome = 2;  // a locked lore chief never falls off-screen: the challenger dies
+                e.won = 2;  // a locked lore chief never falls off-screen: the challenger dies
             } else {
                 auto might = [&](const Person& p) {
                     return (p.tier == Tier::Leader ? 0.3f : 0.0f) + static_cast<float>(p.might) * 0.1f + p.traits.violence * 0.3f -
                            (p.age(dateOf(now_).year) > 55 ? 0.3f : 0.0f) + polRng_.unit();
                 };
-                e.outcome = might(*chal) > might(*chief) ? 1 : 2;
+                e.won = might(*chal) > might(*chief) ? 1 : 2;
             }
         }
-        Person* winner = e.outcome == 1 ? chal : chief;
-        Person* loser = e.outcome == 1 ? chief : chal;
+        Person* winner = e.won == 1 ? chal : chief;
+        Person* loser = e.won == 1 ? chief : chal;
         e.who = winner->displayName();
         e.subject = loser->displayName();
         const bool died = kill(loser->id) || !loser->alive;
-        if (e.outcome == 1 && died) {
+        if (e.won == 1 && died) {
             o->leader = chal->id;
             chal->tier = Tier::Leader;
             log(EventKind::NewLeader, std::format("{} is chief of {} now, by right of combat.", chal->displayName(), o->name), { chal->id }, o->id, kNoOutfit, hold);
-        } else if (e.outcome == 1) {
-            e.outcome = 2;  // the old chief could not be killed (protected): the challenge failed after all
+        } else if (e.won == 1) {
+            e.won = 2;  // the old chief could not be killed (protected): the challenge failed after all
             e.who = chief->displayName();
             e.subject = chal->displayName();
             kill(chal->id);
@@ -1031,9 +1049,9 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             Ballad b;
             b.id = nextBallad_++;
             b.title = e.subject;
-            b.bard = e.lead;
+            b.bard = leadOf(e);
             b.about = e.target;
-            b.aboutPlayer = e.outcome == 1;
+            b.aboutPlayer = e.won == 1;
             b.deed = e.detail;
             b.made = now_;
             b.holds = { hold };
@@ -1044,7 +1062,7 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             for (int i = 0; i < 3 && !pool.empty(); ++i) {
                 const auto at = static_cast<std::size_t>(local.range(0, static_cast<int>(pool.size()) - 1));
                 std::string v = replaceAll(replaceAll(replaceAll(pool[at], "{subject}", e.who), "{deed}", e.detail), "{place}",
-                                           e.place.town.empty() ? hold : e.place.town);
+                                           e.spot.town.empty() ? hold : e.spot.town);
                 b.verses.push_back(capital(v));
                 pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(at));
             }
@@ -1068,7 +1086,7 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             }
         } else if (o) {
             o->money = std::max(0, o->money - 50);
-            if (e.lead && polRng_.chance(0.5f)) jail(e.lead, false);
+            if (leadOf(e) && polRng_.chance(0.5f)) jail(leadOf(e), false);
             relate(holdGuard(), o, -2);
         }
         break;
@@ -1081,8 +1099,8 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
             a->money -= e.value;
             if (o) o->money += e.value / 2;
             if (e.target && polRng_.chance(rp::kRaidKhajiitDies) && kill(e.target)) extra = std::format(" {} was killed.", people_.at(e.target).displayName());
-        } else if (!happened && !e.party.empty() && polRng_.chance(0.4f)) {
-            if (kill(e.party.front())) extra = std::format(" {} was killed.", people_.at(e.party.front()).displayName());
+        } else if (!happened && !e.actors.empty() && polRng_.chance(0.4f)) {
+            if (kill(e.actors.front())) extra = std::format(" {} was killed.", people_.at(e.actors.front()).displayName());
         }
         break;
     default: break;
@@ -1090,7 +1108,9 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
 
     // The player's hand in it, when he was there.
     if (live && !live->playerLeft) {
-        const std::string origin = std::format("{} at {}", e.verb.empty() ? e.behaviour : e.verb, e.place.name);
+        e.foiledByPlayer = live->playerStopped && !happened;
+        e.playerJoined = live->playerJoined;
+        const std::string origin = std::format("{} at {}", e.verb.empty() ? e.kind : e.verb, e.spot.name);
         Outfit* saved = a ? a : holdGuard();
         if (live->playerStopped) {
             if (o && !o->power()) o->playerHeat = std::min(100.0f, o->playerHeat + 8.0f);
@@ -1107,24 +1127,25 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live
     if (!text.empty()) text += extra;
     auto evidence = fillAll(c, happened ? def.evidence : def.evidenceStopped, e);
     if (!text.empty()) log(chronicleKind(kind), text, who, e.outfit, e.against, hold, live && (live->playerStopped || live->playerJoined));
-    endPlanned(e, happened ? PlanState::Happened : PlanState::Stopped, std::move(text), std::move(evidence), def.evidenceDays);
+    closePolitic(e, happened, std::move(text), evidence, def.evidenceDays);
 }
 
 // ---- live: who stands in front of the player ----------------------------------------------------------------------
 
-SceneCast World::politicsCast(const PlannedEvent& e) const {
-    SceneCast c;
+PoliticsCast World::castOf(const PlannedEvent& e, std::vector<std::string>* linesOut, std::string* textOut) const {
+    PoliticsCast c;
     Politic kind;
     if (!politicOf(e, kind)) return c;
     const PoliticsData& d = data_.politics;
     const PoliticDef& def = d.def(kind);
     PolCtx pc{ const_cast<World&>(*this), d };
     c.direction = def.direction;
-    c.text = def.text;
+    c.place = e.spot.name;
+    std::vector<std::string> lines;
     auto named = [&](PersonId id, const std::string& role, int side) {
         const Person* p = person(id);
         if (!p || !p->active()) return;
-        SceneMember m;
+        PoliticsMember m;
         m.person = id;
         m.outfit = p->outfit;
         m.race = p->race;
@@ -1136,7 +1157,7 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
     };
     auto unnamed = [&](const std::string& role, int side, OutfitId of, Race race, int n, bool hostile = false) {
         for (int i = 0; i < n; ++i) {
-            SceneMember m;
+            PoliticsMember m;
             m.outfit = of;
             m.race = race;
             m.role = role;
@@ -1150,7 +1171,7 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
     const Outfit* o = outfit(e.outfit);
     const Race ownRace = o && !o->races.empty() ? o->races.front() : Race::Nord;
     auto party = [&](const std::string& leadRole, const std::string& rest, const std::string& unnamedRole) {
-        for (std::size_t i = 0; i < e.party.size(); ++i) named(e.party[i], i == 0 ? leadRole : rest, 0);
+        for (std::size_t i = 0; i < e.actors.size(); ++i) named(e.actors[i], i == 0 ? leadRole : rest, 0);
         unnamed(unnamedRole, 0, e.outfit, ownRace, e.unnamed);
     };
     switch (kind) {
@@ -1172,10 +1193,10 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
     }
     case Politic::TaxCollection:
         unnamed("collector", 0, e.outfit, Race::Imperial, 1);
-        for (PersonId id : e.party) named(id, "legionary", 0);
+        for (PersonId id : e.actors) named(id, "legionary", 0);
         break;
     case Politic::Execution:
-        for (std::size_t i = 0; i < e.party.size(); ++i) named(e.party[i], i == 0 ? "officer" : "legionary", 0);
+        for (std::size_t i = 0; i < e.actors.size(); ++i) named(e.actors[i], i == 0 ? "officer" : "legionary", 0);
         unnamed("headsman", 0, e.outfit, Race::Imperial, std::max(1, e.unnamed));
         named(e.target, "condemned", 3);
         break;
@@ -1190,7 +1211,7 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
         break;
     case Politic::Brawl:
     case Politic::Insult:
-        named(e.lead, "clansman", 0);
+        named(leadOf(e), "clansman", 0);
         named(e.target, "clansman", 1);
         break;
     case Politic::Stall:
@@ -1201,12 +1222,12 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
         // Only between people of the sim: a lore chief is the game's own man, and his fate is the game's.
         const Person* chief = person(e.target);
         if (!chief || untouchable(*chief)) return {};
-        named(e.lead, "challenger", 0);
+        named(leadOf(e), "challenger", 0);
         named(e.target, "chief", 1);
         break;
     }
     case Politic::Outcast:
-        for (PersonId id : e.party) named(id, "orc", 0);
+        for (PersonId id : e.actors) named(id, "orc", 0);
         if (e.target) named(e.target, "outcast", 1);
         else unnamed("outcast", 1, kNoOutfit, Race::Orsimer, 1);
         break;
@@ -1215,15 +1236,15 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
         unnamed("poacher", 1, kNoOutfit, Race::Nord, 2);
         break;
     case Politic::Song: {
-        named(e.lead, "bard", 0);
+        named(leadOf(e), "bard", 0);
         // The verses the bard sings are the song's own (the same draw as when it is remembered).
         Rng local(mix(seed_, e.id), 0x2545F4914F6CDD1DULL);
         std::vector<std::string> pool = d.songVerses;
-        c.lines.push_back(std::format("\"{}\"", e.subject));
+        lines.push_back(std::format("\"{}\"", e.subject));
         for (int i = 0; i < 3 && !pool.empty(); ++i) {
             const auto at = static_cast<std::size_t>(local.range(0, static_cast<int>(pool.size()) - 1));
-            c.lines.push_back(capital(replaceAll(replaceAll(replaceAll(pool[at], "{subject}", e.who), "{deed}", e.detail), "{place}",
-                                                 e.place.town.empty() ? e.place.hold : e.place.town)));
+            lines.push_back(capital(replaceAll(replaceAll(replaceAll(pool[at], "{subject}", e.who), "{deed}", e.detail), "{place}",
+                                                 e.spot.town.empty() ? e.spot.hold : e.spot.town)));
             pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(at));
         }
         break;
@@ -1233,16 +1254,95 @@ SceneCast World::politicsCast(const PlannedEvent& e) const {
         break;
     case Politic::GateRefused: party("khajiit", "khajiit", "caravan"); break;
     case Politic::CaravanRaid:
-        for (PersonId id : e.party) named(id, "bandit", 0);
+        for (PersonId id : e.actors) named(id, "bandit", 0);
         unnamed("bandit", 0, e.outfit, Race::Nord, e.unnamed, true);
         for (PersonId id : e.victims) named(id, "khajiit", 1);
         unnamed("caravan", 1, e.against, Race::Khajiit, 1);
         break;
     default: break;
     }
-    if (kind != Politic::Song) c.lines = fillAll(pc, def.lines, e);
-    c.text = pc.fill(def.text, e);
+    if (kind != Politic::Song) lines = fillAll(pc, def.lines, e);
+    if (linesOut) *linesOut = std::move(lines);
+    if (textOut) *textOut = pc.fill(def.text, e);
     return c;
+}
+
+std::optional<PoliticsCast> World::politicsCast(PlannedId id) const {
+    const PlannedEvent* e = plannedEvent(id);
+    if (!e || !isPolitic(*e)) return std::nullopt;
+    return castOf(*e, nullptr, nullptr);
+}
+
+// The shared model's scene hook: how the game stages it, and how long it runs (game minutes).
+void World::politicsScene(const PlannedEvent& e, PlannedScene& sc) const {
+    std::vector<std::string> lines;
+    std::string text;
+    const PoliticsCast c = castOf(e, &lines, &text);
+    sc.direction = c.direction;
+    sc.lines = std::move(lines);
+    sc.text = std::move(text);
+    sc.unnamed = 0;  // the cast carries its own men without names
+    sc.hostile = std::ranges::any_of(c.members, [](const PoliticsMember& m) { return m.hostileToPlayer; });
+    const bool fight = c.direction == "ambush" || c.direction == "duel" || c.direction == "driveoff" || c.direction == "raid" ||
+                       c.direction == "burn" || c.direction == "brawl";
+    sc.minutes = c.direction == "execution" ? 20.0f : fight ? 80.0f : 30.0f;
+}
+
+// Ends a politics event on the shared model: its state, what happened, and what it left behind to find.
+void World::closePolitic(PlannedEvent& e, bool happened, std::string text, const std::vector<std::string>& evidence, int evidenceDays) {
+    e.state = happened ? PlannedState::Done : PlannedState::Foiled;
+    e.outcome = text.empty() ? std::string(happened ? "It went ahead." : "It came to nothing.") : std::move(text);
+    e.ended = now_;
+    EvidenceKind kind = EvidenceKind::Fear;
+    if (e.kind == "farm_burning" && happened) kind = EvidenceKind::Scorch;
+    else if (e.kind == "sabotage" && happened) kind = EvidenceKind::Burgled;
+    else if (e.kind == "shrine" || e.kind == "song") kind = EvidenceKind::Note;
+    else if (e.kind == "tax_collection" || e.kind == "execution") kind = EvidenceKind::Guards;
+    for (const auto& line : evidence) {
+        if (line.empty()) continue;
+        Evidence ev;
+        ev.event = e.id;
+        ev.kind = kind;
+        ev.spot = e.spot;
+        ev.text = line;
+        ev.from = now_;
+        ev.until = now_ + std::int64_t{ std::max(1, evidenceDays) } * kHoursPerDay;
+        leaveEvidence(std::move(ev));
+    }
+}
+
+// ---- knowable: rumours of what is coming ---------------------------------------------------------------------------
+
+std::optional<std::string> World::plannedRumour(const std::string& hold) {
+    std::vector<PlannedEvent*> pool;
+    for (auto& e : planned_)
+        if (e.state == PlannedState::Planned && isPolitic(e) && !e.rumour.empty() && !e.knownToPlayer && e.spot.hold == hold && e.from > now_ &&
+            e.from - now_ <= rp::kRumourAheadHours)
+            pool.push_back(&e);
+    if (pool.empty()) return std::nullopt;
+    // Asking never moves the world's own dice: the pick comes from the question itself.
+    std::uint64_t h = 1469598103934665603ULL;
+    for (char ch : hold) h = (h ^ static_cast<unsigned char>(ch)) * 1099511628211ULL;
+    Rng local(seed_ ^ h ^ static_cast<std::uint64_t>(now_), 0x5bd1e995ULL);
+    if (!local.chance(rp::kRumourChance)) return std::nullopt;
+    PlannedEvent& e = *pool[static_cast<std::size_t>(local.range(0, static_cast<int>(pool.size()) - 1))];
+    e.knownToPlayer = true;
+    return e.rumour;
+}
+
+std::string World::windowText(std::int64_t from, std::int64_t until) const {
+    const Date a = dateOf(from), b = dateOf(until);
+    auto hourText = [](int h) {
+        if (h == 0) return std::string("midnight");
+        if (h == 12) return std::string("midday");
+        return std::format("{}{}", h % 12 == 0 ? 12 : h % 12, h < 12 ? " in the morning" : (h < 18 ? " in the afternoon" : " at night"));
+    };
+    auto dayText = [](int d) {
+        const char* suffix = (d % 10 == 1 && d != 11) ? "st" : (d % 10 == 2 && d != 12) ? "nd" : (d % 10 == 3 && d != 13) ? "rd" : "th";
+        return std::format("{}{}", d, suffix);
+    };
+    return std::format("{}, {} of {}, from {} until {}", weekdayName(a.weekday), dayText(a.day), monthName(a.month), hourText(a.hour),
+                       hourText(b.hour));
 }
 
 // ---- save ----------------------------------------------------------------------------------------------------------
@@ -1262,12 +1362,43 @@ void World::politicsToJson(json& root) const {
     root["politics"] = { { "shrines", std::move(shrines) }, { "songs", std::move(songs) }, { "nextSong", nextBallad_ }, { "prisoners", prisoners_ },
                          { "bought", std::move(bought) }, { "spoiled", spoiled_ }, { "burned", burned_ }, { "release", std::move(release) }, { "alarm", alarm_ },
                          { "rng", { polRng_.state(), polRng_.inc() } } };
+    // The faction-politics fields of each politics event on the shared model (gb/planned.h), by event id.
+    json events = json::array();
+    for (const auto& e : planned_) {
+        if (!isPolitic(e)) continue;
+        json j{ { "id", e.id } };
+        if (!e.victims.empty()) j["v"] = e.victims;
+        if (!e.who.empty()) j["w"] = e.who;
+        if (!e.subject.empty()) j["s"] = e.subject;
+        if (!e.detail.empty()) j["d"] = e.detail;
+        if (!e.rumour.empty()) j["r"] = e.rumour;
+        if (e.value) j["n"] = e.value;
+        if (e.won) j["won"] = e.won;
+        const std::uint32_t fl = (e.announced ? 1u : 0u) | (e.knownToPlayer ? 2u : 0u) | (e.playerJoined ? 4u : 0u);
+        if (fl) j["fl"] = fl;
+        events.push_back(std::move(j));
+    }
+    root["politics"]["events"] = std::move(events);
 }
 
 void World::politicsFromJson(const json& root, const std::vector<OutfitId>& remap) {
     auto it = root.find("politics");
     if (it == root.end()) return;  // a save from before politics
     const json& pj = *it;
+    for (const auto& j : pj.value("events", json::array()))  // after the "planned" block: the events are there already
+        if (PlannedEvent* e = plannedEvent(j.value("id", PlannedId{ 0 }))) {
+            e->victims = j.value("v", std::vector<PersonId>{});
+            e->who = j.value("w", "");
+            e->subject = j.value("s", "");
+            e->detail = j.value("d", "");
+            e->rumour = j.value("r", "");
+            e->value = j.value("n", 0);
+            e->won = j.value("won", 0);
+            const std::uint32_t fl = j.value("fl", std::uint32_t{ 0 });
+            e->announced = fl & 1u;
+            e->knownToPlayer = fl & 2u;
+            e->playerJoined = fl & 4u;
+        }
     if (auto r = pj.find("rng"); r != pj.end() && r->is_array() && r->size() == 2) polRng_.restore((*r)[0], (*r)[1]);
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
     for (const auto& s : pj.value("shrines", json::array()))

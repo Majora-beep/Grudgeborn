@@ -248,6 +248,7 @@ public:
             s.hate = p->hate;
             s.injuries = p->injuries;
             s.might = p->might;
+            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
             s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
             if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
             if (req->kind == EncounterKind::HiredBlades || req->kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
@@ -336,6 +337,7 @@ public:
             s.female = p->female;
             s.aid = true;
             s.existingRef = p->gameRef;
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = m;
             api_.spawnNear(s, 25.0f, 40.0f);
         }
@@ -386,11 +388,6 @@ public:
     }
 
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
-        if (auto sc = sceneReq_.find(requestId); sc != sceneReq_.end()) {
-            sc->second.ref = gameRef;
-            sceneActors_[sceneEventOf_[requestId]].push_back(sc->second);
-            sceneReq_.erase(sc);
-        }
         auto it = pending_.find(requestId);
         if (it == pending_.end() || !world_) return;
         if (Person* p = world_->person(it->second)) {
@@ -699,6 +696,22 @@ public:
         return enc;
     }
 
+    std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive) return std::nullopt;
+        Loadout l = world_->loadout(*p);
+        if (l.tier < 0) return std::nullopt;
+        return l;
+    }
+
+    std::optional<GearView> gearView(std::uint32_t person) const override {
+        const Person* p = world_ ? world_->person(static_cast<PersonId>(person)) : nullptr;
+        if (!p) return std::nullopt;
+        GearView v = world_->gearView(*p);
+        if (v.tierIndex < 0) return std::nullopt;
+        return v;
+    }
+
     std::vector<SpawnRequest> campGuards(int camp, int count) override {
         std::vector<SpawnRequest> out;
         if (!world_) return out;
@@ -744,6 +757,7 @@ private:
         s.female = p->female;
         s.ally = true;
         s.existingRef = p->gameRef;
+        s.gear = world_->loadout(*p);
         pending_[s.requestId] = id;
         api_.spawnNear(s, 8.0f, 15.0f);
     }
@@ -769,6 +783,7 @@ private:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = id == g->nemesis && p->hate >= Hate::Murderous;  // a Vengeful nemesis glares; a Murderous one draws steel
+            s.gear = world_->loadout(*p);
             pending_[s.requestId] = id;
             api_.spawnNear(s, 3.0f, 8.0f);  // inside the hall
         }
@@ -812,78 +827,37 @@ private:
         return gates;
     }
 
-    // ---- planned events (world_planned.cpp) ----
-    std::optional<PlannedScene> pollPlanned(const SceneContext& ctx) override {
-        if (!world_ || !settings_.politics.live) return std::nullopt;
-        auto cast = world_->plannedScene(ctx);
-        if (!cast) return std::nullopt;
-        PlannedScene sc;
-        sc.event = cast->event;
-        sc.system = cast->system;
-        sc.behaviour = cast->behaviour;
-        sc.direction = cast->direction;
-        sc.text = cast->text;
-        sc.lines = cast->lines;
-        sc.place = cast->place.name;
-        sceneActors_.erase(cast->event);
-        const auto& spawnAs = data_.politics.spawnAs;
-        auto baseFor = [&](const std::string& role, const std::string& outfitKey) {
-            if (auto it = spawnAs.find(role); it != spawnAs.end()) return it->second;
-            if (auto it = spawnAs.find("outfit:" + outfitKey); it != spawnAs.end()) return it->second;
-            return std::string{};
-        };
-        for (const SceneMember& m : cast->members) {
-            SpawnRequest s;
-            s.requestId = nextRequest_++;
-            const Outfit* o = world_->outfit(m.outfit);
-            s.outfitKey = o ? o->key : std::string{};
-            s.race = m.race;
-            s.female = m.female;
-            s.displayName = m.name;
-            s.hostile = m.hostileToPlayer;
-            s.role = "planned:" + m.role;
-            s.scene = sc.direction;
-            s.side = m.side;
-            if (const Person* p = world_->person(m.person)) {
-                s.person = p->id;
-                s.gameBase = p->gameBase;
-                s.injuries = p->injuries;
-                s.might = p->might;
-                s.hate = p->hate;
-                s.outlaw = world_->outlaw(p->outfit);
-                if (!s.gameBase) s.baseForm = baseFor("outfit:" + s.outfitKey, s.outfitKey);
-                if (s.baseForm.empty() && !s.gameBase) s.baseForm = baseFor(m.role, s.outfitKey);
-                pending_[s.requestId] = p->id;
-            } else {
-                s.baseForm = baseFor(m.role, s.outfitKey);
-            }
-            sceneReq_[s.requestId] = SceneActor{ 0, m.side, m.role };
-            sceneEventOf_[s.requestId] = sc.event;
-            sc.spawns.push_back(s);
-            sc.sides.push_back(m.side);
+    // ---- planned events (gb/planned.h) ----
+    // The named actors of an event going live are placed here (role "planned"); a behaviour's own part of the scene
+    // (unnamed men, spells, a body) is the plugin's. Evidence comes back for the plugin to show or lay out.
+    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> who;
+        auto scene = world_->plannedScene(ctx, &who);
+        if (!scene) return std::nullopt;
+        if (scene->hint) {
+            if (!scene->text.empty()) api_.notify(scene->text);
+            return scene;
         }
-        api_.log(std::format("planned scene {} ({} {}) at {}: {} actors", sc.event, sc.system, sc.behaviour, sc.place, sc.spawns.size()));
-        for (const SpawnRequest& s : sc.spawns) api_.spawnNear(s, 18.0f, 35.0f);
-        return sc;
+        if (auto cast = world_->politicsCast(scene->id)) {
+            spawnCast(*cast, scene->id);  // faction-politics: its own cast (roles, sides, men without names)
+        } else {
+            for (std::size_t i = 0; i < who.size(); ++i) {
+                const Person* p = world_->person(who[i]);
+                if (!p || !p->active()) continue;
+                SpawnRequest s = request(*p, "planned", scene->hostile);
+                s.planned = scene->id;
+                api_.spawnNear(s, i == 0 ? 45.0f : 50.0f, i == 0 ? 75.0f : 85.0f);
+            }
+        }
+        if (!scene->text.empty()) api_.notify(scene->text);
+        return scene;
     }
-
-    void plannedEnded(const SceneReport& r) override {
-        if (!world_) return;
-        world_->plannedSceneEnded(r);
-        sceneActors_.erase(r.event);
-        std::erase_if(sceneEventOf_, [&](const auto& kv) { return kv.second == r.event; });
-        std::erase_if(sceneReq_, [&](const auto& kv) { return !sceneEventOf_.contains(kv.first); });
-        if (const PlannedEvent* e = world_->plannedEvent(r.event)) api_.log(std::format("planned scene {} ended: {}", r.event, e->text));
+    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
+        if (world_) world_->plannedEnded(id, r);
     }
-
-    std::vector<SceneActor> sceneActors(EventId event) const override {
-        auto it = sceneActors_.find(event);
-        return it != sceneActors_.end() ? it->second : std::vector<SceneActor>{};
-    }
-
-    std::vector<std::string> evidenceHere(const SceneContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<std::string>{}; }
-
-    std::vector<PlannedView> plannedEvents(bool knownOnly) const override { return world_ ? world_->plannedViews(knownOnly) : std::vector<PlannedView>{}; }
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<Evidence>{}; }
+    std::vector<PlannedEvent> plannedEvents() const override { return world_ ? world_->plannedEvents() : std::vector<PlannedEvent>{}; }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
@@ -902,6 +876,41 @@ private:
         api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
     }
 
+    // faction-politics: a politics scene's people, named and not, each with a side and a role (data/politics.json spawnAs).
+    void spawnCast(const PoliticsCast& cast, PlannedId id) {
+        const auto& spawnAs = data_.politics.spawnAs;
+        auto baseFor = [&](const std::string& key) {
+            auto it = spawnAs.find(key);
+            return it != spawnAs.end() ? it->second : std::string{};
+        };
+        for (const PoliticsMember& m : cast.members) {
+            const Outfit* o = world_->outfit(m.outfit);
+            const std::string outfitKey = o ? o->key : std::string{};
+            SpawnRequest s;
+            if (const Person* p = world_->person(m.person); p && p->active()) {
+                s = request(*p, "planned", m.hostileToPlayer);
+                if (!s.gameBase) s.baseForm = baseFor("outfit:" + s.outfitKey);
+                if (!s.gameBase && s.baseForm.empty()) s.baseForm = baseFor(m.role);
+            } else {
+                s.requestId = nextRequest_++;
+                s.role = "planned";
+                s.outfitKey = outfitKey;
+                s.race = m.race;
+                s.female = m.female;
+                s.displayName = m.name;
+                s.hostile = m.hostileToPlayer;
+                s.baseForm = baseFor(m.role);
+                if (s.baseForm.empty()) s.baseForm = baseFor("outfit:" + outfitKey);
+            }
+            s.planned = id;
+            s.scene = cast.direction;
+            s.side = m.side;
+            s.sceneRole = m.role;
+            api_.spawnNear(s, 18.0f, 35.0f);
+        }
+        api_.log(std::format("planned scene {} ({}) at {}: {} actors", id, cast.direction, cast.place, cast.members.size()));
+    }
+
     SpawnRequest request(const Person& p, const char* role, bool hostile) {
         SpawnRequest s;
         s.requestId = nextRequest_++;
@@ -916,6 +925,7 @@ private:
         s.hostile = hostile || p.hate >= Hate::Vengeful;
         s.outlaw = world_->outlaw(p.outfit);
         s.role = role;
+        s.gear = world_->loadout(p);
         pending_[s.requestId] = p.id;
         return s;
     }
@@ -976,9 +986,6 @@ private:
     WorldSettings settings_;
     std::unique_ptr<World> world_;
     std::unordered_map<std::uint32_t, PersonId> pending_;
-    std::unordered_map<std::uint32_t, SceneActor> sceneReq_;        // planned-scene spawns not yet answered
-    std::unordered_map<std::uint32_t, EventId> sceneEventOf_;      // request -> its planned event
-    std::unordered_map<EventId, std::vector<SceneActor>> sceneActors_;
     std::unordered_map<FollowerId, std::int64_t> mentioned_;  // last hour a follower called out his nemesis
     std::uint32_t nextRequest_ = 1;
     bool quiet_ = false;

@@ -128,6 +128,17 @@ void Tick();                            // every ticker pass
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
 }
 
+// gear.cpp: what a known person wears (gb/gear.h): tiers, spoils, trophies; the load order's own items by material.
+namespace gear {
+void LoadSettings();                    // Grudgeborn.ini [Gear], before the simulation is made
+void PrepareData(gb::GearData& gear);   // kDataLoaded, before the world: cut lines at missing masters, runtime form ids
+void Install();                         // kDataLoaded: the material pools, the actor-loaded sink
+void Apply(RE::Actor* a, const gb::Loadout& l);
+void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);  // after they were put in his pack
+void Tick();                            // actors that loaded in: dress the ones we know
+void Reset();                           // new game / load
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();
@@ -141,9 +152,23 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
-namespace planned {  // planned events in front of the player (faction politics)
+// planned.cpp: the one in-game pipeline of the shared planned-event model (gb/planned.h), the same interface as
+// faction-night-crimes' planned.cpp; each system stages its own part through hooks (politics:: below).
+namespace planned {
+void Install();
 void Reset();
-void Tick();      // every ticker pass
+void Tick(const gb::PlayerState& st);
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);  // people.cpp spawnNear: an actor of a planned event placed
+bool LiveActor(RE::Actor* a);
+}
+
+// politics.cpp: faction politics' scenes (directions: fights between sides, an execution, talk as lines).
+namespace politics {
+void Extend(gb::PlanContext& ctx);                            // the politics places in the player's Location chain
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);    // a politics scene's actor, with his side
+bool SceneStarted(const gb::PlannedScene& scene);             // true: a politics scene, staged and watched here
+std::optional<gb::PlannedReport> Watch();                     // every pass while it plays: the report once it ended
+void Reset();
 }
 
 }  // namespace grudge

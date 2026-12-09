@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/gear.h"
 #include "gb/types.h"
 
 #include <map>
@@ -224,6 +225,7 @@ struct Outfit {
     WipeRule wipe;                      // from the data
     WipeState fate;                     // saved
     float regard = 0;                   // -100..100: how it feels about the player beyond notoriety (saved)
+    OutfitGear gear;                    // world_gear.cpp: the standard its men wear (saved)
     bool lastStand() const { return fate.stage == WipeStage::LastStand; }
     bool wipedByPlayer() const { return fate.stage == WipeStage::Wiped && fate.byPlayer; }
 

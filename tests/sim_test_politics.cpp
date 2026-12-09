@@ -1,4 +1,4 @@
-// sim_test: faction politics and the planned-event model (world_planned.cpp, world_politics.cpp).
+// sim_test: faction politics on the shared planned-event model (world_politics.cpp on world_planned.cpp).
 // Called from sim_test.cpp's main with its check().
 #include "gb/backend.h"
 #include "gb/calendar.h"
@@ -24,6 +24,22 @@ struct SceneGame final : GameApi {
     void giveGold(int) override {}
 };
 
+bool isPolitic(const PlannedEvent& e) {
+    Politic k;
+    return politicFromString(e.kind, k);
+}
+bool pending(const PlannedEvent& e) { return e.state == PlannedState::Planned || e.state == PlannedState::Live; }
+
+// Standing at an event's place, as the game would report it.
+PlanContext contextAt(const Spot& s) {
+    PlanContext ctx;
+    ctx.hold = s.hold;
+    ctx.outdoors = s.kind == SpotKind::Road || s.kind == SpotKind::Field || s.kind == SpotKind::Town || s.kind == SpotKind::Farm;
+    ctx.town = s.kind == SpotKind::Road || s.kind == SpotKind::Field ? std::string{} : s.town;
+    if (!s.location.empty()) ctx.locations.push_back(s.location);
+    return ctx;
+}
+
 bool harmful(const std::string& b) {
     return b == "execution" || b == "chief_challenge" || b == "farm_burning" || b == "courier_ambush" || b == "caravan_raid" || b == "prisoner_wagon";
 }
@@ -31,30 +47,30 @@ bool harmful(const std::string& b) {
 // Step a world day by day, remembering every politics event it ever planned (planned_ is trimmed over time).
 struct Tally {
     std::map<std::string, int> planned, happened, stopped, fell;
-    std::map<EventId, PlannedEvent> seen;
+    std::map<PlannedId, PlannedEvent> seen;
     bool noEvidence = false, noText = false, protectedHarmed = false, child = false, leftPending = false;
     std::string firstBad;
     void scan(const World& w) {
         for (const auto& e : w.plannedEvents()) {
-            if (e.system != "politics") continue;
+            if (!isPolitic(e)) continue;
             auto [it, fresh] = seen.try_emplace(e.id, e);
-            if (fresh) ++planned[e.behaviour];
-            const bool wasPending = it->second.pending();
+            if (fresh) ++planned[e.kind];
+            const bool wasPending = pending(it->second);
             it->second = e;
-            if (!wasPending || e.pending()) continue;
-            if (e.state == PlanState::Happened) ++happened[e.behaviour];
-            else if (e.state == PlanState::Stopped) ++stopped[e.behaviour];
-            else ++fell[e.behaviour];
-            if (e.state != PlanState::FellThrough && e.evidence.empty() && e.behaviour != "song" && e.behaviour != "insult") {
+            if (!wasPending || pending(e)) continue;
+            if (e.state == PlannedState::Done) ++happened[e.kind];
+            else if (e.state == PlannedState::Foiled) ++stopped[e.kind];
+            else ++fell[e.kind];
+            if (e.state != PlannedState::Void && !e.evidence && e.kind != "song" && e.kind != "insult") {
                 noEvidence = true;
-                if (firstBad.empty()) firstBad = e.behaviour;
+                if (firstBad.empty()) firstBad = e.kind;
             }
-            if (e.state != PlanState::FellThrough && e.text.empty()) noText = true;
-            if (harmful(e.behaviour)) {
+            if (e.state != PlannedState::Void && e.outcome.empty()) noText = true;
+            if (harmful(e.kind)) {
                 std::vector<PersonId> hurt = e.victims;
                 if (e.target) hurt.push_back(e.target);
                 for (PersonId id : hurt)
-                    if (const Person* p = w.person(id); p && !p->alive && e.state == PlanState::Happened) {
+                    if (const Person* p = w.person(id); p && !p->alive && e.state == PlannedState::Done) {
                         if (w.untouchable(*p)) protectedHarmed = true;
                         if (p->age(dateOf(w.now()).year) < 16) child = true;
                     }
@@ -105,7 +121,7 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
     {
         bool stuck = false;
         for (const auto& e : w.plannedEvents())
-            if (e.system == "politics" && e.pending() && e.until + 6 < w.now()) stuck = true;
+            if (isPolitic(e) && pending(e) && e.until + 6 < w.now()) stuck = true;
         check(!stuck, "no politics event is left pending after its window");
     }
 
@@ -127,7 +143,7 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
                         pw->person(pid)->nemesis = true;
                         break;
                     }
-            std::optional<EventId> id = pw->planPolitic(k);
+            std::optional<PlannedId> id = pw->planPolitic(k);
             for (int tries = 0; !id && tries < 6; ++tries) {
                 pw->advanceTo(pw->now() + 24);
                 id = pw->planPolitic(k);
@@ -137,37 +153,31 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
                 continue;
             }
             const PlannedEvent before = *pw->plannedEvent(*id);
-            check(before.until > before.from && before.from >= pw->now() && !before.place.name.empty() && !before.place.hold.empty(),
+            check(before.until > before.from && before.from >= pw->now() && !before.spot.name.empty() && !before.spot.hold.empty(),
                   std::format("{} is planned with a place and a window", toString(k)));
-            check(pw->plannedState(*id) == 0 && !pw->windowText(before.from, before.until).empty(), std::format("{} is still to come and knowable", toString(k)));
+            check(pw->plannedEvent(*id)->state == PlannedState::Planned && !pw->windowText(before.from, before.until).empty(), std::format("{} is still to come and knowable", toString(k)));
             pw->advanceTo(before.until + 1);
             const PlannedEvent* e = pw->plannedEvent(*id);
-            check(e && !e->pending(), std::format("{} resolves when its window passes unseen", toString(k)));
-            if (!e || e->pending()) continue;
+            check(e && !pending(*e), std::format("{} resolves when its window passes unseen", toString(k)));
+            if (!e || pending(*e)) continue;
             check(e->skipped, std::format("{} is marked as settled off-screen", toString(k)));
-            if (e->state != PlanState::FellThrough && k != Politic::Insult && k != Politic::Song)
-                check(!e->evidence.empty(), std::format("missed {} leaves evidence", toString(k)));
+            if (e->state != PlannedState::Void && k != Politic::Insult && k != Politic::Song)
+                check(e->evidence != 0, std::format("missed {} leaves evidence", toString(k)));
             // Standing there afterwards, the player finds the signs, once.
-            if (!e->evidence.empty()) {
-                SceneContext ctx;
-                ctx.hold = e->place.hold;
-                ctx.town = e->place.town;
-                ctx.onRoad = e->place.kind == PlaceKind::Road;
-                ctx.interior = e->place.kind == PlaceKind::Inn || e->place.kind == PlaceKind::Business;
-                if (!e->place.form.empty()) ctx.locations.push_back(e->place.form);
-                if (!e->place.location.empty()) ctx.locations.push_back(e->place.location);
+            if (e->evidence != 0) {
+                const PlanContext ctx = contextAt(e->spot);
                 const auto signs = pw->evidenceAt(ctx);
                 check(!signs.empty() && pw->evidenceAt(ctx).empty(), std::format("{}'s evidence is found where it happened, once", toString(k)));
             }
-            const bool happened = e->state == PlanState::Happened;
+            const bool happened = e->state == PlannedState::Done;
             switch (k) {
             case Politic::Shrine:
                 if (happened)
-                    check(std::ranges::any_of(pw->talosShrines(), [&](const TalosShrine& s) { return s.town == e->place.town && !s.torn; }),
+                    check(std::ranges::any_of(pw->talosShrines(), [&](const TalosShrine& s) { return s.town == e->spot.town && !s.torn; }),
                           "a Talos shrine set up stands in its town");
                 break;
             case Politic::FarmBurning:
-                if (happened) check(pw->farmBurned(e->place.name) || pw->farmBurned(e->subject) || !pw->politicsPatterns().empty(), "a burned farm is remembered");
+                if (happened) check(pw->farmBurned(e->spot.name) || pw->farmBurned(e->subject) || !pw->politicsPatterns().empty(), "a burned farm is remembered");
                 break;
             case Politic::Song:
                 if (happened) check(!pw->ballads().empty() && !pw->ballads().back().verses.empty(), "a song made has verses");
@@ -199,14 +209,14 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
             check(id.has_value(), "a captured Stormcloak can be sent to the block");
             if (id) {
                 const PlannedEvent ev = *pw.plannedEvent(*id);
-                check(ev.announced && ev.place.hold == "Haafingar", "an execution is announced, at Castle Dour");
+                check(ev.announced && ev.spot.hold == "Haafingar", "an execution is announced, at Castle Dour");
                 pw.advanceTo(ev.until + 1);
                 const PlannedEvent* e = pw.plannedEvent(*id);
                 const Person* p = pw.person(prisoner);
-                check(e && ((e->state == PlanState::Happened && !p->alive) || (e->state == PlanState::Stopped && p->alive && !p->jailed) ||
-                                (e->state == PlanState::FellThrough && p->alive && !p->jailed)),
+                check(e && ((e->state == PlannedState::Done && !p->alive) || (e->state == PlannedState::Foiled && p->alive && !p->jailed) ||
+                                (e->state == PlannedState::Void && p->alive && !p->jailed)),
                       std::format("an execution kills the prisoner, or a rescue frees him ({}, alive {}, jailed {}: {})", e ? toString(e->state) : "gone",
-                                  p->alive, p->jailed, e ? e->text : ""));
+                                  p->alive, p->jailed, e ? e->outcome : ""));
             }
         }
         if (sons && sons->leader) {
@@ -244,7 +254,7 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
         World& pw = *pwPtr;
         pw.genesis(start);
         pw.advanceTo(pw.now() + 24 * 15);
-        check(std::ranges::none_of(pw.plannedEvents(), [](const PlannedEvent& e) { return e.system == "politics"; }), "Politics Enabled=0 plans nothing");
+        check(std::ranges::none_of(pw.plannedEvents(), [](const PlannedEvent& e) { return isPolitic(e); }), "Politics Enabled=0 plans nothing");
         WorldSettings noSpeech;
         noSpeech.politics.off["Speech"] = true;
         noSpeech.politics.rate = 4;
@@ -252,9 +262,9 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
         World& ps = *psPtr;
         ps.genesis(start);
         ps.advanceTo(ps.now() + 24 * 15);
-        check(std::ranges::none_of(ps.plannedEvents(), [](const PlannedEvent& e) { return e.behaviour == "speech"; }) && !ps.planPolitic(Politic::Speech),
+        check(std::ranges::none_of(ps.plannedEvents(), [](const PlannedEvent& e) { return e.kind == "speech"; }) && !ps.planPolitic(Politic::Speech),
               "bSpeech=0 switches speeches off alone");
-        check(std::ranges::any_of(ps.plannedEvents(), [](const PlannedEvent& e) { return e.system == "politics"; }), "the other behaviours still run");
+        check(std::ranges::any_of(ps.plannedEvents(), [](const PlannedEvent& e) { return isPolitic(e); }), "the other behaviours still run");
     }
 
     // ---- live through the seam: spawned, stopped by the player, reported ------------------------------------------
@@ -264,53 +274,50 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
         st.politics.rate = 4;
         auto sim = makeNativeSimulation(game, data, st);
         sim->newWorld(2027, start);
-        std::optional<PlannedView> pick;
+        std::optional<PlannedEvent> pick;
         for (int d = 0; d < 20 && !pick; ++d) {
             sim->advanceTo(start + (d + 1) * 24);
-            for (const auto& v : sim->plannedEvents(false))
-                if (v.state == PlanState::Planned && (v.behaviour == "speech" || v.behaviour == "tax_collection" || v.behaviour == "stall") && !v.town.empty()) {
+            for (const auto& v : sim->plannedEvents())
+                if (v.state == PlannedState::Planned && (v.kind == "speech" || v.kind == "tax_collection" || v.kind == "stall") && !v.spot.town.empty()) {
                     pick = v;
                     break;
                 }
         }
         check(pick.has_value(), "a town-square event is planned for the seam test");
         if (pick) {
-            SceneContext ctx;
-            ctx.hold = pick->hold;
-            ctx.town = pick->town;
+            const PlanContext ctx = contextAt(pick->spot);
             sim->advanceTo(pick->from - 3);
             check(!sim->pollPlanned(ctx), "nothing goes live before its window");
             sim->advanceTo(pick->from);
-            SceneContext elsewhere = ctx;
+            PlanContext elsewhere = ctx;
             elsewhere.town = "Nowhere";
             check(!sim->pollPlanned(elsewhere), "nothing goes live away from its place");
-            SceneContext busy = ctx;
+            PlanContext busy = ctx;
             busy.inQuestScene = true;
             check(!sim->pollPlanned(busy), "nothing goes live in the middle of a quest scene");
             auto sc = sim->pollPlanned(ctx);
-            check(sc && sc->event == pick->id && !sc->spawns.empty() && game.spawned.size() == sc->spawns.size(),
-                  std::format("{} goes live with its people when the player is there", pick->behaviour));
-            if (sc) {
-                check(std::ranges::all_of(sc->spawns, [](const SpawnRequest& s) { return s.role.starts_with("planned:") && !s.scene.empty(); }),
-                      "planned-scene spawns carry their role and direction");
+            check(sc && !sc->hint && sc->id == pick->id && !sc->direction.empty() && !game.spawned.empty(),
+                  std::format("{} goes live with its people when the player is there", pick->kind));
+            if (sc && !sc->hint) {
+                check(std::ranges::all_of(game.spawned, [&](const SpawnRequest& s) { return s.role == "planned" && s.planned == sc->id && !s.scene.empty(); }),
+                      "a politics scene's spawns carry their event, side and direction");
                 check(!sim->pollPlanned(ctx), "a live event is not started twice");
                 std::uint32_t ref = 0xFF000800;
                 for (const auto& s : game.spawned) sim->onSpawned(s.requestId, ref++);
-                const auto actors = sim->sceneActors(sc->event);
-                check(actors.size() == sc->spawns.size(), "the game learns which spawned actor stands on which side");
-                SceneReport r;
-                r.event = sc->event;
-                for (const auto& a : actors) {
-                    if (a.side == 0) ++r.doers, ++r.doersDown;
-                    if (a.side == 1) ++r.victims;
+                PlannedReport r;
+                for (const auto& s : game.spawned) {
+                    if (s.side == 0) ++r.doers, ++r.actorsKilled;
+                    if (s.side == 1) ++r.victims;
                 }
-                r.playerStopped = true;
-                sim->plannedEnded(r);
+                r.interrupted = true;
+                r.byPlayer = true;
+                r.actorsKilledByPlayer = r.actorsKilled;
+                sim->plannedEnded(sc->id, r);
                 bool stopped = false;
                 std::string state = "gone";
-                for (const auto& v : sim->plannedEvents(false))
-                    if (v.id == sc->event) {
-                        stopped = v.state == PlanState::Stopped && v.live;
+                for (const auto& v : sim->plannedEvents())
+                    if (v.id == sc->id) {
+                        stopped = v.state == PlannedState::Foiled && v.live && v.foiledByPlayer;
                         state = std::format("{}, live {}", toString(v.state), v.live);
                     }
                 check(stopped, std::format("the player beating the doers stops it ({})", state));

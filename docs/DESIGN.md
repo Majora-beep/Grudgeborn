@@ -973,6 +973,106 @@ Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
 - **Not done:** a band of his own is told, not split off into an outfit of its own (outfits come from the data and
   saves remap them by key; a runtime outfit needs that first), so alliances are always outfit to outfit.
 
+## Gear: what they wear, and how it gets better or worse (branch gear-progression, 2026-12-09)
+
+Inspired by the idea of RDR2's enRAGE that enemies are kitted out by what they've been through; no code or files of
+it. Core `core/src/world_gear.cpp` (tuning `core/src/rules_gear.h`, types `gb/gear.h`), data `data/gear.json`,
+plugin `plugin/src/gear.cpp`, resolver `tools/resolve_gear.py` (writes `data/gear_forms.json`).
+
+### The model
+- **Gear lines** (`gear.json "lines"`): an ordered list of tiers per kind of kit, made of vanilla forms only, each
+  piece checked against the masters by `tools/resolve_gear.py` (339 forms, 0 missing). Bandit (hide → fur → iron →
+  banded/steel → steel plate → dwarven/orcish → ebony), Forsworn (bones and hide, never plate), Legion, Stormcloak,
+  Thalmor, Orcish, Nord, Falmer (Dawnguard tiers), vampire, necromancer, warlock, cultist (Dragonborn), Mythic Dawn,
+  Dawnguard, Companions (Skyforge steel → wolf armour), mage robes, thief, Brotherhood, Morag Tong, Penitus, Blades,
+  Redoran (Dunmer Reavers too), Skaal, Alik'r, caravan guards, hunters, the ragged (Afflicted, Namira's). A tier has
+  `items` (`A|B` alternatives, picked per person by a hash of his id, so the same man always draws the same pieces),
+  a `rank` on the `materialRanks` scale, `materials` (vanilla material keywords: for modded stand-ins), `requires`
+  (a DLC master), and `byRace` overrides (Orcs in orcish, Dunmer in chitin, Nords in Nordic where it fits).
+- **Who wears which line** (`"outfits"` → `"holdGuards"` for every `hold_*` → `"kinds"` → `"loner"`): a start
+  standard and caps by rank (soldier / officer / leader). A line by race inside an outfit (`"races"`: Dunmer Reavers
+  wear Redoran bonemold). Dragons, rieklings, the Powers, broods and hordes wear nothing (`none`).
+- **The armoury** (`Outfit::gear`): a fractional standard per outfit. Coin buys it up (a refit every 3 days for 3
+  septims per head per tier, from the earmarked contract `fund` first, then the chest above a reserve of 1000 + 15
+  per head so jobs and wars keep their purse: real money spent. The years of genesis history neither buy nor wear
+  kit, so purses enter play as before; `gearGenesis` arms everyone when the player arrives); it wears down a little each day, faster when the outfit is poor (under 80 septims).
+- **The edge** (`Person::gear`, −2..+2, +3 with a Power's blessing): one man above or below his outfit's standard.
+  Worn tier = `clamp(floor(armoury) + rank bonus (leader 2, captain/lieutenant 1) + edge, 0, his rank's cap)`.
+- **Gains are gradual**: `xp` builds toward a step; at most one step per 12 days (`kGearStepDays`), never past his
+  cap, xp capped at 1.5. The daily round catches up on gains made in between. INI `fPace` scales every gain.
+- **Uniforms** (`"uniform": true`: Legion, Stormcloak, Thalmor, Penitus, Blades, Dawnguard, Redoran, Morag Tong,
+  Mythic Dawn, Miraak's cult): no modded stand-ins, never a dead enemy's armour (the kill's loot turns into xp), and a
+  trophy of the player's is worn only when it is one of their own line's forms (`GearData::lineForms`, filled by the
+  plugin at load). Weapons are anyone's. `weaponsOnly` lines (hold guards, Vigilants, households) keep the game's
+  armour, so a guard's hold livery is never replaced; only their weapons climb.
+
+### What moves it
+| Up | Down |
+|---|---|
+| a contract done (world_jobs.cpp): each man on it spends his cut of the fee, plus loot for theft, tribute, recovery, clearing and kills (`gearJobPaid`) | robbed by the player of his weapon or 120+ septims: −1 edge at once (`world_mercy.cpp`) |
+| ...and 25% of the fee is earmarked for the outfit's arms (`gearContractPaid`) | treasury robbed: armoury −0.10 (`world_camps.cpp`) |
+| a carriage robbed: purse → xp | supplies burned: armoury −0.35 × the share lost |
+| beating the player: xp, gold taken, a worn trophy +0.6 | a caravan raided: armoury −0.06 |
+| a kill's loot: a duel or a battle; 25% a **spoil** (the dead man's line's armour piece, at his tier: `"spoils"`), otherwise xp | a battle lost: armoury −0.05, and the winners strip up to two of the losers' dead |
+| a caravan arrives: armoury +0.04 | poverty: armoury −0.012 a day under 80 septims |
+| treasury spending: refits | a loss pops his newest spoil |
+| promotion: the rank bonus and a higher cap | |
+| a Power's blessing (1% a day at favour 60+, once): +1 edge, may pass the cap by one, a line in his story | |
+
+Spoils never raise his tier: they're pieces of a foreign kit worn on top ("a Legion helmet taken off a dead man"), at
+most two; a uniform or weapons-only line never wears them, nor his own line's.
+
+### Trophies
+When a person robs the player (`playerDefeated` → Robbed), the player's weapons and armour go to his `held` with their
+kind; each one he may wear is marked `worn` (a weapon always; armour unless his line is weapons-only; for a uniform only
+its own line's pieces). The chronicle says so with `player = true` ("Hroki of the Blackblood Marauders wears your
+Ebony Helmet now. Anyone who sees him knows whose it was."), his story gains "Took the stranger's own ...", innkeepers
+tell it ("walking about in your own ..."), and his `Loadout::trophies` lists the forms. In game `defeat::GiveItems` puts
+them in his pack and `gear::EquipTrophies` equips the worn ones; his corpse carries them (they are in his inventory,
+nothing is duplicated). Taking them back works as before (`held`).
+
+### In game (`plugin/src/gear.cpp`)
+- Every `SpawnRequest` carries a `Loadout` (encounters, patrols, aid, debtors brought in, camp guards, caravan riders,
+  funeral mourners); `gear::Apply` dresses the actor right after placing it, and again when his actor loads in later
+  (`TESObjectLoadedEvent`, `bOnLoad`: cell resets re-equip the base outfit).
+- **No duplicates**: a piece is added only if he hasn't one; the default-outfit piece in the same slot
+  (`ExtraOutfitItem`) is removed when replaced, so the corpse holds one cuirass, not two. A better worn piece is kept
+  unless the man is worse off than his outfit (`downgrade`, INI `bDowngrade`).
+- **Mod compatibility**: forms are `Plugin.esm:local` strings from `gear_forms.json` (no editor-ID lookup needed;
+  falls back to po3's editor IDs if present). Tiers whose `requires` master is missing are cut at load
+  (`PrepareData`); lines left empty are dropped. Material stand-ins: at kDataLoaded the plugin builds a pool of every
+  armour and weapon in the load order that is obtainable (in a leveled list or a recipe), playable, unenchanted and
+  not a template, by material keyword; a non-uniform piece may be swapped for a random pool item of the same material
+  and slot (INI `iModdedGear` 0 / 1 ≈ half / 2 ≈ most). So LoreRim's, Requiem's and armour mods' items turn up
+  where they fit, with their own stats and balance, never something outside the leveled lists.
+- **His weapon kind and heirlooms**: a right-hand weapon with its own name (`ExtraTextDisplayData`: an heirloom from
+  the menu branch's `kit.cpp`, or another mod's named piece) is never replaced, not even by a trophy. A tier weapon of
+  another kind than the one he holds gives way to one of his kind with the tier's materials, or he keeps his own.
+- Left alone: the player, followers and teammates, summons, commanded actors, the dead, and unique NPCs (quest
+  people keep exactly what the game gives them).
+- **The menu**: `Simulation::gearView(person)` → `GearView` (line, tier name, index, max, outfit standard, trophies,
+  spoils, a note); `Simulation::loadoutFor(gameRef)` for any actor the world knows.
+- **INI** `[Gear]`: `bEnabled`, `fPace`, `iModdedGear`, `bDowngrade`, `bOnLoad`, `bEquipTrophies`.
+
+### Chronicle and news
+`EventKind::Gear` (notability 0.3): a notable man's step up or down ("wears steel plate now, paid for out of a job's
+wages" / "is down to hides since you took his weapon"), an outfit's standard ("have been buying arms", "are short of
+arms: their supplies burned"), spoils, blessings, trophies. Only notable people (met the player, nemeses, officers) and
+never during genesis history. Rumour clauses in `news.cpp`.
+
+### Saves
+A `"gear"` block: its own rng (gear's dice never shift the world's other draws), each outfit's armoury/refit/fund,
+each person's edge/xp/last step/blessing/spoils. Held items gain `kind` and `worn` (optional on load). A save from
+before gear seeds it as genesis would.
+
+### Unverified in game
+- Equipping right after `PlaceObjectAtMe` and after a cell reset (the actor may re-equip his base outfit on 3D load;
+  `bOnLoad` re-applies).
+- `ExtraOutfitItem` removal leaving exactly one piece per slot on the corpse.
+- The material pool under LoreRim (how many pieces per material; Requiem's reworked items and keywords).
+- Trophies equipped on the robber and visible; uniformed robbers keeping their uniform.
+- Requiem's armour weight and NPC perks with higher tiers (balance comes from the items' own records).
+
 ## Jobs (branch faction-jobs, 2026-12-08)
 
 Factions hire each other, ordinary people commission them, and they offer work to the player: only work that faction
@@ -1100,42 +1200,41 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
 
 ## Faction politics on planned events (branch faction-politics, 2026-12-09)
 
-Files: `core/include/gb/planned.h` + `core/src/world_planned.cpp` (the planned-event model), `core/include/gb/politics.h`,
-`core/src/politics_load.cpp`, `core/src/rules_politics.h`, `core/src/world_politics.cpp`, `data/politics.json`,
-`plugin/src/planned.cpp`, `tests/sim_test_politics.cpp`, INI `[Politics]`.
+Files: `core/include/gb/politics.h`, `core/src/politics_load.cpp`, `core/src/rules_politics.h`,
+`core/src/world_politics.cpp`, `data/politics.json`, `plugin/src/politics.cpp` (staging) and `plugin/src/planned.cpp`
+(the pipeline), `tests/sim_test_politics.cpp`, INI `[Politics]`. Built on the shared planned-event model
+(`gb/planned.h`, `world_planned.cpp`, merged from `planned-model`).
 
-### The planned-event model
+### On the shared model
 
-Every behaviour is a `PlannedEvent`: a system ("politics") and behaviour key, the outfit doing it and the one it is
-against, the people (lead, party, victims, a target), a place (`EventPlace`: kind Road / Square / Inn / Market / Farm /
-Business / Shrine / Gate / Stronghold / Castle / Camp, a name, hold, town, Location editor ID and form) and a window
-(`from`..`until`, absolute hours). Systems plug in with a `World::PlannedHandler` (member-function pointers, so World
-stays copyable): `stillOn` (false: it falls through before its window: the lead died, the prisoner was freed),
-`resolve` (missed: the sim decides and leaves evidence), `resolveLive` (played in front of the player, from a
-`SceneReport`) and `cast` (who the game puts in front of him).
+Every behaviour is a `PlannedEvent` whose `kind` is the behaviour's data key ("speech", "courier_ambush"...); politics
+registers one `PlannedHandler` per key: `still` (false: it falls through before its window, Void: the lead died, the
+prisoner was freed), `stageable` (INI Live), `scene` (fills the `PlannedScene`) and `resolve` (missed: the sim decides;
+with a `PlannedReport`: how it went in front of the player). An event ends Done (it happened) or Foiled (stopped),
+with `outcome` (the chronicle sentence) and its evidence lines left with `leaveEvidence` for `evidenceDays`.
 
-- **Missed or skipped**: hourly, an event whose window has passed unseen is resolved off-screen (`skipped`), the same
-  way during waits, sleep and fast travel (they all go through `advanceTo`). It ends Happened, Stopped or FellThrough,
-  with a sentence (`text`, to the chronicle) and `evidence` lines kept for `evidenceDays`. `evidenceAt(SceneContext)`
-  shows each event's signs once, to a player standing at its place.
-- **Live**: `plannedScene(SceneContext)` returns a `SceneCast` when the player is at a planned place inside its window
-  (roads: same hold, outdoors, outside towns; squares, gates, shrines, markets: same town, outdoors; inns, farms,
-  businesses, strongholds, the castle: the place's Location form or editor ID in the player's Location chain). Never
-  during dialogue, combat or a quest scene, one at a time. The game reports the end (`plannedSceneEnded`); a player who
-  walks away leaves the rest to the sim. Saved as Planned if a save catches it live.
-- **Knowable**: `plannedRumour(hold)` (talk of something within 48 hours there; the seam's `rumour()` offers it before
-  the news, and a bard's verse after), `politicsPatterns()` (what folk know of each outfit's habits, for the menu),
-  `plannedViews()` (the menu: verb, place, `windowText`, state, evidence), announced events (executions, challenges,
-  songs), and for `interrogation-leads` the intel branch's PlanSource shape: `upcomingOf(outfit)`, `plannedState(id)`
-  (0 still to come, 1 happened, 2 stopped or fell through), `foilPlanned(id)`, `movePlanned(id)` (moved once when the
-  outfit learns it was given away).
-- Saved in a "planned" block (pending ones plus the last 40 days of finished ones, at most 400), politics state in a
-  "politics" block (shrines, ballads, prisoners, bought people, spoiled businesses, burned farms, releases, alerts).
-- Dice: politics plans with its own `polRng_` (saved in the "politics" block), so it never shifts the other systems'
-  draws, and an event missed off-screen is decided by its own draw (world seed and event id), whatever else ended
-  that hour.
-- Hard limits for every system on it: `World::canHarm` (alive, never `untouchable` (lore leaders, the game's named
-  quest NPCs), never `shieldedFromSim`, never under 16). Nothing is planned during genesis.
+- **Fields appended for politics** (`// faction-politics`, at the end of the shared structs; saved in the "politics"
+  block by event id, after the "planned" block loads): `PlannedEvent` victims, who, subject, detail, rumour, value,
+  won, announced, knownToPlayer, playerJoined; `PlannedScene` direction and lines; `PlannedReport` doers, victims,
+  victimsDown, captives, captivesDown, playerJoined (its `actorsKilled` counts the doers down). `SpawnRequest` gained
+  baseForm, scene, side and sceneRole. The lead is `actors.front()`.
+- **Places**: politics.json's places are `Spot`s. Squares, gates and shrines are `Town` (same town); inns `Inn`,
+  businesses `Shop`, strongholds and Castle Dour `Keep`, farms and the caravans' stables `Farm` (all matched by their
+  Location editor ID), roads `Road`.
+- **The cast**: `World::politicsCast(id)` gives a live event's people (`PoliticsCast`: named sim people and men without
+  names, each with a role and a side: 0 doers, 1 those it falls on, 2 the law, 3 captives). The native sim's
+  `pollPlanned` spawns that cast instead of the generic named actors when the event is a politics one (`baseForm` from
+  politics.json `spawnAs`, by role or "outfit:<key>").
+- **Knowable**: `plannedRumour(hold)` (an innkeeper's word of something within 48 hours there; the seam's `rumour()`
+  offers it before the news, and a bard's verse after), `politicsPatterns()` (what folk know of each outfit's habits,
+  for the menu), `windowText`, announced events (executions, challenges, songs), and the shared model's
+  `upcomingPlanned` / `foilPlanned` / `callOffPlanned` / `evidenceAt` for leads and the menu.
+- Politics state of its own in the "politics" block: shrines, ballads, prisoners, bought people, spoiled businesses,
+  burned farms, releases, alerts, its dice.
+- Dice: politics plans with its own `polRng_`, so it never shifts the other systems' draws, and an event missed
+  off-screen is decided by its own draw (world seed and event id), whatever else ended that hour.
+- Hard limits: `World::canHarm` (alive, never `untouchable` (lore leaders, the game's named quest NPCs), never
+  `shieldedFromSim`, never under 16). Nothing is planned during genesis.
 
 ### The behaviours (data/politics.json; tuning in rules_politics.h)
 
@@ -1182,19 +1281,23 @@ Chronicle kinds (appended after the jobs kinds; saved as numbers): Unrest, Ambus
 Challenge, Song. The news tells them as rumours (notability 0.4-0.8), the broadsheet puts executions, ambushes,
 sabotage and challenges on the front page and brawls, unrest and songs in its gossip.
 
-### In game (plugin/src/planned.cpp)
+### In game (plugin/src/planned.cpp, plugin/src/politics.cpp)
 
-Every 3 s the plugin builds a `SceneContext` (hold, town, the Location chain as "Plugin.esm:XXXXXX" forms and editor
-IDs, interior, road, night, dialogue/combat) and polls `pollPlanned`. The native sim spawns the cast through
-`GameApi::spawnNear` (`SpawnRequest::role` "planned:<role>", `baseForm` from politics.json `spawnAs`, `scene`, `side`)
-ahead of the player, and `sceneActors(event)` says who stands on which side. Staging by direction: ambush, raid,
-burn, driveoff, duel and brawl set side 0 on side 1 (StartCombat both ways; a brawler under 25% health is taken out
-of the fight); an execution kills the condemned (`KillImmediate`) after 25 s unless the player has stepped in; the
-rest (speech, collect, escort, meet, sabotage, argue, shove, gate, perform, handoff, refuse, shrine) play as their
-lines shown every 8 s. The player striking side 0 is `playerStopped`, striking side 1 or 3 `playerJoined`. A fight
-ends when a side is down or after 4 minutes, talk after 90 s, and walking 7000 units away hands it back to the sim.
-Leftover actors are removed once the player is far away. Elsewhere the plugin shows `evidenceHere` every 9 s. The
-seam also returns the civil war's end (`CWFinale` stage 500) as a quest gate so wartime behaviours stop.
+`planned.cpp` is the shared model's pipeline with faction-night-crimes' interface (`Install`, `Reset`,
+`Tick(PlayerState)`, `NoteSpawn`, `LiveActor`): every 2 s it builds a `PlanContext` (hold, town, outdoors, night,
+dialogue/combat, and `politics::Extend` adds the politics places in the player's Location chain as editor IDs, mapped
+from their forms in politics.json), shows evidence found there, and polls `pollPlanned`. A politics scene (its
+`direction` set) is handed to `politics.cpp`; others get a generic watch. When faction-night-crimes' planned.cpp
+becomes the one pipeline, it calls `politics::Extend`, `NoteSpawn`, `SceneStarted` and `Watch` the way it calls its
+own night-crimes hooks.
+
+Staging by direction: ambush, raid, burn, driveoff, duel and brawl set side 0 on side 1 (StartCombat both ways; a
+brawler under 25% health is taken out of the fight); an execution kills the condemned (`KillImmediate`) after 25 s
+unless the player has stepped in; the rest (speech, collect, escort, meet, sabotage, argue, shove, gate, perform,
+handoff, refuse, shrine) play as their lines shown every 8 s. The player striking side 0 is `byPlayer`, striking side 1
+or 3 `playerJoined`. A fight ends when a side is down or after 4 minutes, talk after 90 s, and walking 7000 units away
+hands it back to the sim (`playerLeft`). Leftover actors are removed once the player is far away. The seam also returns
+the civil war's end (`CWFinale` stage 500) as a quest gate so wartime behaviours stop.
 
 INI `[Politics]`: Enabled, Live (0: everything is settled off-screen), Rate, and one `b<Key>` per behaviour (bSpeech,
 bCourierAmbush, bShrine, bPrisonerWagon, bTaxCollection, bExecution, bBribe, bSabotage, bFarmBurning, bBrawl, bInsult,
@@ -1215,12 +1318,8 @@ Every Location editor ID, form and spawn base in politics.json was checked again
   directions map onto it: walk to the square and speak (speech, perform), escort along the road (wagon), set fires
   (burn), plant/take items (sabotage, skooma, bribe), knock out and carry (ambush captives), idles and kill moves
   (execution), and a GB package per role through a `data/plugin/politics.json` spec.
-- The planned-event model: siblings wrote theirs too (`faction-hunts` gb/event.h, `faction-night-crimes` gb/planned.h,
-  `action-layer` gb/plan.h); vampire-hunger had none committed. One of them should become the shared one and the
-  others port onto it; this branch's `PlannedHandler` is the narrow part to port.
-- `npc-recruitment` (named recruits at speeches, `PoliticsHooks::recruit`), `player-story` (`songOfPlayer`),
-  `grudgeborn-menu` (`plannedViews`, `politicsPatterns`), `interrogation-leads` (upcomingOf / plannedState /
-  foilPlanned / movePlanned), `war-checkpoints` (checkpoints; a prisoner caught there could ride the wagon).
+- The pipeline: `plugin/src/planned.cpp` here and faction-night-crimes' are the same interface; when the branches meet,
+  keep one and have it call the `politics::` hooks (state.h).
 
 ## Next
 

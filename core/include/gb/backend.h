@@ -13,6 +13,7 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
 #include "gb/planned.h"
@@ -158,29 +159,16 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned:<role>" in a planned scene
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
+    // faction-politics: a planned scene's actor
     std::string baseForm;             // "Skyrim.esm:1065F0": the base to place when gameBase is 0 ("" = by outfit/race)
-    std::string scene;                // planned scene direction (PlannedScene::direction), "" = not in one
-    int side = 0;                     // its side in that scene
+    std::string scene;                // the scene's direction (PlannedScene::direction), "" = not a politics scene
+    int side = 0;                     // its side there: 0 doers, 1 those it falls on, 2 the law, 3 captives
+    std::string sceneRole;            // "courier", "headsman", "bard"...
 };
 
-// A planned event going live where the player stands (gb/planned.h): who to put in front of him and how to stage it.
-struct PlannedScene {
-    EventId event = 0;
-    std::string system, behaviour;
-    std::string direction;            // speech | ambush | escort | collect | execution | bribe | sabotage | burning | brawl |
-                                      // insult | stall | duel | outcast | poachers | song | smuggling | gate | raid | shrine
-    std::string text;                 // shown when it begins ("" = none)
-    std::vector<std::string> lines;   // said while it plays, by whoever stands for the doers
-    std::string place;
-    std::vector<SpawnRequest> spawns; // role "planned:<role>"; answer each via Simulation::onSpawned
-    std::vector<int> sides;           // per spawn: 0 doers, 1 those it falls on, 2 the law, 3 captives
-};
-struct SceneActor {
-    std::uint32_t ref = 0;
-    int side = 0;
-    std::string role;
-};
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
 // spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID> | gold:<+n|-n> | item:<EditorID>:<n> | spawn:<EditorID>:<n>
@@ -374,6 +362,10 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
+    virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // what the menu shows of a person's gear (by person id)
+    virtual std::optional<GearView> gearView(std::uint32_t person) const { (void)person; return std::nullopt; }
     // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
     virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
@@ -381,12 +373,15 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
-    // Planned events (gb/planned.h): faction politics and anything else on the planned-event model.
-    virtual std::optional<PlannedScene> pollPlanned(const SceneContext& ctx) { (void)ctx; return std::nullopt; }  // one goes live here
-    virtual void plannedEnded(const SceneReport& r) { (void)r; }         // how the game saw it end (or the player left)
-    virtual std::vector<SceneActor> sceneActors(EventId event) const { (void)event; return {}; }  // spawned for it so far
-    virtual std::vector<std::string> evidenceHere(const SceneContext& ctx) { (void)ctx; return {}; }  // signs of what happened here
-    virtual std::vector<PlannedView> plannedEvents(bool knownOnly) const { (void)knownOnly; return {}; }  // the menu
+
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
 };
 
 struct WorldData;

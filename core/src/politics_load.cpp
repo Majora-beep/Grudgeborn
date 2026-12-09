@@ -16,8 +16,8 @@ constexpr std::string_view kPoliticKeys[]{ "speech",     "courier_ambush", "shri
                                            "outcast",    "poachers",       "song",   "skooma",         "gate_refused", "caravan_raid" };
 static_assert(std::size(kPoliticKeys) == static_cast<std::size_t>(Politic::Count), "a key for every behaviour");
 
-EventPlace placeOf(const json& j, PlaceKind kind, const std::string& town) {
-    EventPlace p;
+Spot placeOf(const json& j, SpotKind kind, const std::string& town) {
+    Spot p;
     p.kind = kind;
     p.name = j.value("name", "");
     p.hold = j.value("hold", "");
@@ -27,7 +27,7 @@ EventPlace placeOf(const json& j, PlaceKind kind, const std::string& town) {
     return p;
 }
 
-PoliticPlace politicPlace(const json& j, PlaceKind kind, const std::string& town = {}) {
+PoliticPlace politicPlace(const json& j, SpotKind kind, const std::string& town = {}) {
     PoliticPlace p;
     p.place = placeOf(j, kind, town);
     p.owner = j.value("owner", "");
@@ -35,7 +35,7 @@ PoliticPlace politicPlace(const json& j, PlaceKind kind, const std::string& town
     return p;
 }
 
-std::map<std::string, PoliticPlace> byTown(const json& j, PlaceKind kind) {
+std::map<std::string, PoliticPlace> byTown(const json& j, SpotKind kind) {
     std::map<std::string, PoliticPlace> out;
     if (!j.is_object()) return out;
     for (auto it = j.begin(); it != j.end(); ++it) out[it.key()] = politicPlace(it.value(), kind, it.key());
@@ -52,18 +52,6 @@ bool politicFromString(std::string_view key, Politic& out) {
             return true;
         }
     return false;
-}
-
-std::string_view toString(PlaceKind k) {
-    static constexpr std::string_view n[]{ "road", "square", "inn", "market", "farm", "business", "shrine", "gate", "stronghold", "castle", "camp" };
-    static_assert(std::size(n) == static_cast<std::size_t>(PlaceKind::Count));
-    return k < PlaceKind::Count ? n[static_cast<int>(k)] : "?";
-}
-
-std::string_view toString(PlanState s) {
-    static constexpr std::string_view n[]{ "planned", "live", "happened", "stopped", "fell through" };
-    static_assert(std::size(n) == static_cast<std::size_t>(PlanState::Count));
-    return s < PlanState::Count ? n[static_cast<int>(s)] : "?";
 }
 
 bool PoliticsRules::on(Politic p) const {
@@ -126,16 +114,16 @@ PoliticsData loadPoliticsData(const std::filesystem::path& folder) {
             def.evidenceDays = b.value("evidenceDays", def.evidenceDays);
         }
         const json places = j.value("places", json::object());
-        d.squares = byTown(places.value("squares", json::object()), PlaceKind::Square);
-        d.inns = byTown(places.value("inns", json::object()), PlaceKind::Inn);
-        d.gates = byTown(places.value("gates", json::object()), PlaceKind::Gate);
-        d.caravanCamps = byTown(places.value("caravanCamps", json::object()), PlaceKind::Camp);
-        d.executions = byTown(places.value("executions", json::object()), PlaceKind::Square);
-        d.strongholds = byTown(places.value("strongholds", json::object()), PlaceKind::Stronghold);
+        d.squares = byTown(places.value("squares", json::object()), SpotKind::Town);
+        d.inns = byTown(places.value("inns", json::object()), SpotKind::Inn);
+        d.gates = byTown(places.value("gates", json::object()), SpotKind::Town);
+        d.caravanCamps = byTown(places.value("caravanCamps", json::object()), SpotKind::Farm);  // the stables: matched by Location, outside the walls
+        d.executions = byTown(places.value("executions", json::object()), SpotKind::Town);
+        d.strongholds = byTown(places.value("strongholds", json::object()), SpotKind::Keep);
         for (auto& [key, p] : d.executions) p.place.town = places["executions"][key].value("town", "");  // keyed by outfit, not town
         for (auto& [key, p] : d.strongholds) p.place.town.clear();
-        for (const auto& f : places.value("farms", json::array())) d.farms.push_back(politicPlace(f, PlaceKind::Farm));
-        for (const auto& b : places.value("businesses", json::array())) d.businesses.push_back(politicPlace(b, PlaceKind::Business));
+        for (const auto& f : places.value("farms", json::array())) d.farms.push_back(politicPlace(f, SpotKind::Farm));
+        for (const auto& b : places.value("businesses", json::array())) d.businesses.push_back(politicPlace(b, SpotKind::Shop));
         d.roads = places.value("roads", std::map<std::string, std::vector<std::string>>{});
         d.shrineTowns = places.value("shrineTowns", std::map<std::string, std::vector<std::string>>{});
         d.watch = j.value("watch", std::map<std::string, float>{});

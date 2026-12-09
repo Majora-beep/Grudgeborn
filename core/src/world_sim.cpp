@@ -17,7 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
-    plannedHourly();   // world_planned.cpp: windows open and close, missed events resolved
+    plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
 }
 
@@ -49,6 +49,7 @@ void World::daily() {
         // everyone else regroups. Only the player wipes an outfit out (world_wipeout.cpp), or a quest's outcome.
         if (!o.lastStand() && o.men <= 0 && roster(o.id).empty()) o.men = std::max(o.wipe.floorMen, 3);
     }
+    gearDaily();  // armouries bought up or worn down, people re-armed (world_gear.cpp)
     wipeDaily();
     vacancyDaily();
 
@@ -190,6 +191,7 @@ void World::lifeEvents() {
                     log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
                                                      loser.displayName()),
                         { winner.id, loser.id }, winner.outfit, loser.outfit, where);
+                    gearSpoils(winner, loser, where);
                     recordDeath(loser.id, false, where);
                 }
             } else {
@@ -209,6 +211,7 @@ void World::lifeEvents() {
         Outfit& o = outfits_[p->outfit];
         const int take = rng_.range(30, 250);
         o.money += take;
+        gearGain(*p, static_cast<float>(take) * (1.0f / 500.0f), ", bought with a carriage's purses");
         log(EventKind::Robbery, std::format("{} of {} robbed a carriage on the road{} and got away with {} septims.", p->displayName(), o.name,
                                             town.empty() ? "" : " outside " + town, take),
             { p->id }, o.id, kNoOutfit, where);

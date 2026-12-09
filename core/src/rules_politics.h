@@ -1,22 +1,12 @@
 #pragma once
-// Tuning for planned events (world_planned.cpp) and politics (world_politics.cpp). Rates per behaviour live in
+// Tuning for politics (world_politics.cpp); the shared planned-event model has its own (rules_planned.h). Rates per behaviour live in
 // data/politics.json ("everyDays"); these are the odds and sizes behind them.
 #include <cstdint>
 
-namespace gb::rules::plan {
-
-constexpr int kKeepDays = 40;               // ended events kept this long (rumours, the menu, leads, evidence)
-constexpr int kMaxKept = 400;               // and never more than this many ended ones
-constexpr int kArriveEarlyHours = 1;        // the cast is already gathering an hour before the window
-constexpr int kLiveGraceHours = 3;          // a live scene the game never reported ends this long after its window
-constexpr int kRumourAheadHours = 48;       // innkeepers tell of events this close
-constexpr int kSceneCooldownHours = 1;      // between two live scenes
-constexpr float kRumourChance = 0.6f;       // an innkeeper tells of an announced event rather than old news
-
-}  // namespace gb::rules::plan
-
 namespace gb::rules::pol {
 
+constexpr int kRumourAheadHours = 48;       // innkeepers tell of events this close
+constexpr float kRumourChance = 0.6f;       // an innkeeper tells of a coming event rather than old news
 constexpr int kMinAge = 16;                 // nobody younger is ever harmed, taken or jailed by these
 constexpr int kMaxPendingPerOutfit = 3;     // planned events of one outfit at a time (all behaviours)
 
