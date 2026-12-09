@@ -160,12 +160,22 @@ void World::lifeEvents() {
             p->bonds.push_back({ BondKind::Rival, q.id });
             q.bonds.push_back({ BondKind::Rival, p->id });
             if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {
-                Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f) ? q : *p;
+                Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f + rules::kDuelMightEdge * static_cast<float>(p->might - q.might)) ? q : *p;
                 Person& winner = &loser == p ? q : *p;
-                log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
-                                                 loser.displayName()),
-                    { winner.id, loser.id }, winner.outfit, loser.outfit, where);
-                recordDeath(loser.id, false, where);
+                if (rng_.chance(rules::kDuelSpared)) {  // lost, and lived to carry it
+                    const std::string before = loser.displayName();
+                    const int i = injure(loser, rng_.chance(0.7f) ? BeatenBy::Blade : BeatenBy::Unarmed);
+                    if (rng_.chance(rules::kDuelWinnerGrows)) winner.might = std::min(rules::kMightMax, winner.might + 1);
+                    if (i >= 0) loser.story.push_back({ dateOf(now_).year, std::format("Lost a duel to {} and carries {} for it.", winner.displayName(), rules::kInjuryWhat[i]) });
+                    log(EventKind::Duel, std::format("{} and {} fell out over cards; {} lost the duel that followed{}.", winner.displayName(), before, before,
+                                                     i >= 0 ? std::format(" and carries {} for it", rules::kInjuryWhat[i]) : std::string{}),
+                        { winner.id, loser.id }, winner.outfit, loser.outfit, where);
+                } else {
+                    log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
+                                                     loser.displayName()),
+                        { winner.id, loser.id }, winner.outfit, loser.outfit, where);
+                    recordDeath(loser.id, false, where);
+                }
             } else {
                 log(EventKind::Feud, std::format("{} and {} fell out over a game of cards.", p->displayName(), q.displayName()), { p->id, q.id }, p->outfit,
                     q.outfit, where);
@@ -285,11 +295,13 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
 }
 
 void World::grudgeDecay() {
+    wakeBiding();
     for (auto& [id, p] : people_) {
         if (!p.alive || p.grudge <= 0) continue;
-        const float fade = rules::grudgeFadePerDay(p.temper) * (p.nemesis ? 0.25f : 1.0f);
+        const bool hating = p.nemesis || biding(p);
+        const float fade = rules::grudgeFadePerDay(p.temper) * (hating ? 0.25f : 1.0f);
         p.grudge = std::max(0.0f, p.grudge - fade);
-        if (p.nemesis) updateHate(p);
+        if (hating) updateHate(p);
     }
 }
 

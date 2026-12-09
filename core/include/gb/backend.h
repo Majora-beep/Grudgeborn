@@ -42,6 +42,8 @@ struct GameEvent {
         Killed,       // actor died (byPlayer says who)
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
+        Defeated,       // a man who goes down (Simulation::goesDown) went down at the player's hand
+        MercyResolved,  // ...and the player decided: mercy holds what he did (killed, healed, robbed, kicked)
     };
     Kind kind;
     ActorInfo actor;
@@ -49,6 +51,7 @@ struct GameEvent {
     bool byPlayer = false;
     bool spine = false;
     OffenseContext ctx;
+    MercyReport mercy;                // MercyResolved
 };
 
 struct PlayerState {
@@ -71,6 +74,8 @@ struct SpawnRequest {
     std::string displayName;
     Hate hate = Hate::None;
     bool hostile = false;
+    std::uint32_t injuries = 0;       // Injury flags (limp: slower; maimed hand: worse with weapons; one eye: worse with a bow)
+    int might = 0;                    // strength steps: health and skills up or down
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -100,8 +105,9 @@ public:
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
 
-    // queries the game UI needs
+    // queries the game needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
+    virtual bool goesDown(std::uint32_t gameRef) const = 0;  // beaten, he drops to his knees instead of dying (nemeses, grudges)
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
 };
 

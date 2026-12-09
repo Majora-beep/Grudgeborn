@@ -21,6 +21,7 @@ add_library(gb_core STATIC
     core/src/serialize.cpp
     core/src/data_load.cpp
     core/src/native_sim.cpp
+    core/src/world_mercy.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -30,6 +31,7 @@ endif ()
 
 add_executable(sim_test tests/sim_test.cpp)
 target_link_libraries(sim_test PRIVATE gb_core)
+target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
     target_compile_options(sim_test PRIVATE /utf-8)
 endif ()
@@ -56,6 +58,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/events.cpp
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp
+            plugin/src/mercy.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

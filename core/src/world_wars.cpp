@@ -109,6 +109,15 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
             std::erase_if(r, [&](PersonId id) { return id == o.leader && !o.loreLeader.empty() && o.loreLeaderLocked; });
             if (!r.empty()) {
                 const PersonId victim = r[static_cast<std::size_t>(rng_.range(0, static_cast<int>(r.size()) - 1))];
+                if (rng_.chance(rules::kBattleWounded)) {  // carried off the field alive, marked for life
+                    Person& v = people_.at(victim);
+                    static constexpr BeatenBy kField[]{ BeatenBy::Blade, BeatenBy::Blade, BeatenBy::Blunt, BeatenBy::Arrow };
+                    if (const int i = injure(v, kField[rng_.range(0, 3)]); i >= 0)
+                        v.story.push_back({ dateOf(now_).year, std::format("Wounded fighting for {}{}; carries {} since.", o.name, w ? " in " + w->hold : std::string{},
+                                                                           rules::kInjuryWhat[i]) });
+                    o.men = std::max(0, o.men - 1);
+                    continue;
+                }
                 if (named) named->push_back(victim);
                 recordDeath(victim, false, w ? w->hold : std::string{});
                 if (o.leader == victim) o.leader = kNoPerson;

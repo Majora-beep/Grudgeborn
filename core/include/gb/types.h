@@ -79,8 +79,57 @@ enum class Offense : std::uint8_t {
     HorseAttacked, HorseStolen, KilledFriend, KilledKin, KilledComrade, Spared,
     // kindness lowers the score
     Greeting, Gift, Help, Defused, Mercy,
+    // a beaten man at the player's feet (world_mercy.cpp)
+    KickedWhileDown, LootedWhileDown, Healed,
     Count
 };
+
+// ---- mercy: a beaten nemesis at the player's feet (world_mercy.cpp) ---------------
+
+enum class HealKind : std::uint8_t { None, Spell, Potion };
+enum class BeatenBy : std::uint8_t { Blade, Blunt, Arrow, Fire, Frost, Shock, Unarmed, Count };
+
+// Marks for life a spared man may carry (Person::injuries, bit flags). Order matches rules::kInjuryWeights.
+enum Injury : std::uint32_t {
+    IScarredFace = 1u << 0, IOneEye = 1u << 1, ILimp = 1u << 2, IMaimedHand = 1u << 3, IBrokenJaw = 1u << 4, IBurned = 1u << 5,
+};
+constexpr int kInjuryKinds = 6;
+
+// Everything the player did while he lay beaten. One report per defeat.
+struct MercyReport {
+    bool killed = false;       // finished off where he lay
+    HealKind heal = HealKind::None;
+    bool robbed = false;       // took anything from him
+    int robbedValue = 0;       // septims' worth taken
+    bool tookWeapon = false;   // took his weapon
+    int strikes = 0;           // hit again without killing him (a kick, a punch)
+    bool witnessed = false;    // his own people saw it
+    // how the fight went
+    BeatenBy beatenBy = BeatenBy::Blade;  // what put him down
+    float playerHealth = 1.0f;            // the player's health share when he went down (low = a close fight)
+    float fightSeconds = 30;              // from the first blow to his fall
+};
+
+enum class MercyOutcome : std::uint8_t {
+    Killed,        // finished off
+    Softened,      // the grudge fell
+    Rested,        // barely moved, but he needs time before he can come again
+    Humiliated,    // being spared fed his hatred
+    Enraged,       // robbed or kicked while down: worse than before
+    LifeDebt,      // owes his life and means it: he's done hunting you
+    ResentedDebt,  // owes his life and hates you for it: honour holds his blade for a while
+    Broken,        // a coward who has had enough: leaves the life
+    Forgiven,      // let it go entirely
+    // utterly beaten in a one-sided fight, rarely he abandons hope of ever harming the player himself:
+    GaveUp,        // stops coming after you
+    Devoted,       // in awe: worships you
+    Schemer,       // won't face you again, pays others to (bounty hunters, gangs, assassins)
+};
+
+// What a nemesis does about the player after abandoning hope (Person::resolve).
+enum class Resolve : std::uint8_t { Hunts, GaveUp, Devoted, Schemer };
+
+enum class Debt : std::uint8_t { None, Sworn, Resented };
 
 struct OffenseContext {
     bool faceSeen = true;    // masked/hooded/unseen: no grudge
@@ -129,6 +178,7 @@ struct ChronicleEntry {
 std::string_view toString(Race);
 std::string_view toString(Temper);
 std::string_view toString(Hate);
+std::string_view toString(MercyOutcome);
 std::string_view toString(Notoriety);
 std::string_view toString(Tier);
 std::string_view toString(Offense);

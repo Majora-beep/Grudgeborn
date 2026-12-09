@@ -33,6 +33,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         if (!e || !e->target || !e->cause) return RE::BSEventNotifyControl::kContinue;
         auto* target = e->target->As<RE::Actor>();
         auto* cause = e->cause->As<RE::Actor>();
+        if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
         if (!target || !cause || cause != RE::PlayerCharacter::GetSingleton() || IsPlayerSide(target) || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
         if (!target->HasKeywordString("ActorTypeDragon") && (target->HasKeywordString("ActorTypeAnimal") || target->HasKeywordString("ActorTypeCreature"))) {
             return RE::BSEventNotifyControl::kContinue;  // TODO: horses (HorseAttacked against the owner)
@@ -86,7 +87,8 @@ void Install() {
     events->AddEventSink<RE::TESHitEvent>(&hit);
     events->AddEventSink<RE::TESDeathEvent>(&death);
     spdlog::info("events: hit and death sinks installed");
-    // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket, bleedout (Downed), surrender (Spared / Mercy).
+    mercy::Install();
+    // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket.
 }
 
 }  // namespace grudge::events

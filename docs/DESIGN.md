@@ -52,6 +52,52 @@
 To do: follow the game's own Jarl changes and the player's guild memberships (a Companion shouldn't be hunted by the
 Companions); use the guilds' real named members as their roster instead of invented ones.
 
+## Mercy: a beaten man at the player's feet (`core/src/world_mercy.cpp`, `plugin/src/mercy.cpp`)
+
+Who goes down instead of dying (`World::goesDown`): nemeses, anyone whose grudge is past 60% of his breaking point, and
+strangers the world knows who yield by temper (cowards 60%, the proud 8%; rolled afresh after each defeat). Unique NPCs
+and the game's own essentials are never touched. The plugin sets the engine's per-actor essential flag on those actors,
+so at zero health they fall into bleedout, then holds them there (`kNoBleedoutRecovery`) while the player decides:
+
+- **Strike** with a weapon or spell: he dies. A punch or shield bash only kicks him while he's down (`strikes`).
+- **Walk away** (25 m) or leave him two minutes: spared; he gets up with some health and runs.
+- **Heal** him: a restoring spell cast on him, or a potion given from the choice box (counts for more).
+- **Rob** him: anything taken from his inventory, by pickpocket or "Search" in the choice box.
+- Activate near him opens the choice box (Finish it / Search / Give a potion / Let live).
+
+How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
+
+- Sparing softens cowards, the loyal and drifters; it humiliates the proud, and hotheads who already hate you. The
+  deeper the hate, the less a kindness moves him. At Murderous, spare and heal lowers it only slightly, but any spared
+  man needs days to mend (`restUntil`) before he comes again: wounds, plus thinking over a kindness that moved him.
+- Healing on top of sparing softens further, except the proud: patched up by the one who beat him.
+- Spared and robbed is worse than either (not even worth killing, only robbing): it always makes a man who hates you
+  angrier. Healed and robbed: the Cold and Greedy call it a fair trade; others take it as an insult. Taking his weapon
+  and the value taken add more; kicking a beaten man too.
+- Repeated mercy pushes further the same way: a growing debt for those who soften, growing humiliation for the proud.
+- Seen by his own people: softening counts less, shame counts more.
+- Outcomes: Softened, Rested, Humiliated, Enraged, LifeDebt (sworn off the hunt; void if you wrong him), ResentedDebt
+  (the proud: honour holds his blade for 30+ days), Broken (cowards leave the life), Forgiven. Strangers spared can owe
+  you their lives too.
+- **Marks for life**: a spared man may carry an injury chosen by what beat him (blade: scarred face, maimed hand; mace:
+  limp, crooked jaw; fire: burns; frost: frostbitten fingers). Healing lowers the odds, kicking raises them, every
+  beating risks more. He gets a name for it ("One-Eye", "the Lame") if he has none, and a limp, a maimed hand or one eye
+  weakens him (`might`).
+- **Stronger or weaker**: a close fight (player low on health, a long fight) teaches him: hotheads, the proud and the
+  cold come back stronger. A one-sided beating breaks the nerve of cowards and drifters. `might` (-3..+5) scales his
+  health and skills when he is spawned again.
+- **Abandoning hope** (a low chance, only after a one-sided beating): he gives up the hunt, comes to worship you, or
+  turns schemer: never comes in person again but pays gangs and assassins every week or two (their heat for the player
+  rises, so their crews come instead).
+- **Cheating death** (about 1 in 100 kills of someone who'd have gone down): logged like any death; 20-45 days later
+  "X, whom you left for dead, is alive", angrier, usually scarred.
+- Off-screen, the world's own fights use the same marks: a duel loser may live with an injury (the winner may grow
+  stronger, and `might` tips duels), and a named man in a battle may be carried off wounded instead of killed.
+
+Not verified in game yet: the bleedout hold and release (essential flag + kNoBleedoutRecovery), whether the crosshair
+picks a downed hostile (the choice box falls back to the nearest one within 4 m), KillImmediate crediting, the potion
+removal, and the flee after release.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction

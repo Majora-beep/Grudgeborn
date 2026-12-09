@@ -112,6 +112,17 @@ public:
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
         actor->SetDisplayName(req.displayName.c_str(), true);
+        // His fights with the player left their mark: strength up or down, and the injuries he carries.
+        if (auto* av = actor->AsActorValueOwner()) {
+            auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
+            const float health = av->GetBaseActorValue(RE::ActorValue::kHealth);
+            mod(RE::ActorValue::kHealth, health * 0.1f * static_cast<float>(req.might));
+            for (auto skill : { RE::ActorValue::kOneHanded, RE::ActorValue::kTwoHanded, RE::ActorValue::kArchery, RE::ActorValue::kBlock })
+                mod(skill, 5.0f * static_cast<float>(req.might));
+            if (req.injuries & gb::ILimp) mod(RE::ActorValue::kSpeedMult, -20);
+            if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
+            if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
+        }
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }

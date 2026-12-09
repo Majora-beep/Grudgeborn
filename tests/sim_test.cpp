@@ -5,7 +5,9 @@
 #include "gb/backend.h"
 #include "gb/calendar.h"
 #include "gb/world.h"
+#include "rules.h"
 
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -179,6 +181,204 @@ int main(int argc, char** argv) {
     std::cout << "\nlast chronicle entries:\n";
     const auto& ch = w.chronicle();
     for (std::size_t i = ch.size() > 10 ? ch.size() - 10 : 0; i < ch.size(); ++i) std::cout << "  " << formatDate(ch[i].hour) << ": " << ch[i].text << "\n";
+
+    // ---- 5. mercy: a beaten nemesis at the player's feet --------------------------------
+    std::cout << "\nmercy (grudge change, before grudgeScale):\n";
+    {
+        const std::array<Temper, 7> tempers{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        MercyReport spare, spareRob, spareHeal, spareHealRob, kicked;
+        spareRob.robbed = true;
+        spareRob.robbedValue = 120;
+        spareHeal.heal = HealKind::Spell;
+        spareHealRob = spareHeal;
+        spareHealRob.robbed = true;
+        kicked.strikes = 2;
+        auto d = [](Temper t, Hate h, const MercyReport& r, int n = 0) { return rules::mercyDelta(t, h, r, n).total(); };
+        std::cout << std::format("  {:<8} {:>22} {:>22} {:>22} {:>22}\n", "temper", "spare R/V/M", "spare+heal R/V/M", "spare+rob R/V/M", "heal+rob R/V/M");
+        for (Temper t : tempers) {
+            auto row = [&](const MercyReport& r) {
+                return std::format("{:>6.0f}{:>6.0f}{:>6.0f}    ", d(t, Hate::Resentful, r), d(t, Hate::Vengeful, r), d(t, Hate::Murderous, r));
+            };
+            std::cout << std::format("  {:<8} {}{}{}{}\n", toString(t), row(spare), row(spareHeal), row(spareRob), row(spareHealRob));
+            for (Hate h : { Hate::Resentful, Hate::Vengeful, Hate::Murderous }) {
+                const std::string who = std::format("{} at {}", toString(t), toString(h));
+                check(d(t, h, spareRob) > d(t, h, spare), who + ": spared and robbed is worse than spared");
+                check(d(t, h, spareRob) > 0, who + ": sparing and robbing a man who hates you makes him angrier");
+                check(d(t, h, kicked) > d(t, h, spare), who + ": kicking him while he's down is worse than walking away");
+                check(d(t, h, spare, 2) * d(t, h, spare) >= 0 && std::abs(d(t, h, spare, 2)) >= std::abs(d(t, h, spare)),
+                      who + ": repeated mercy pushes further the same way");
+            }
+        }
+        check(d(Temper::Proud, Hate::Vengeful, spare) > 0, "sparing a proud man who hates you humiliates him");
+        check(d(Temper::Proud, Hate::Vengeful, spareHeal) > d(Temper::Proud, Hate::Vengeful, spare), "healing a proud man humiliates him further");
+        check(d(Temper::Loyal, Hate::Vengeful, spareHeal) < d(Temper::Loyal, Hate::Vengeful, spare) && d(Temper::Loyal, Hate::Vengeful, spare) < 0,
+              "healing a loyal man softens him further");
+        check(d(Temper::Coward, Hate::Vengeful, spare) < -15, "a coward is relieved to be spared");
+        for (Temper t : { Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter }) {
+            const float m = d(t, Hate::Murderous, spareHeal);
+            check(m < 0 && m > -30, std::format("{}: at Murderous, spare and heal lowers the grudge only slightly", toString(t)));
+        }
+        check(d(Temper::Hothead, Hate::Murderous, spareHeal) > 0, "a murderous hothead is angered even by being healed");
+        MercyReport seen = spare;
+        seen.witnessed = true;
+        check(d(Temper::Proud, Hate::Vengeful, seen) > d(Temper::Proud, Hate::Vengeful, spare), "a proud man shamed in front of his own hates it more");
+        MercyReport potion = spareHeal;
+        potion.heal = HealKind::Potion;
+        check(d(Temper::Loyal, Hate::Vengeful, potion) < d(Temper::Loyal, Hate::Vengeful, spareHeal), "the player's own potion counts for more than a spell");
+
+        // In a world: going down, killing, mending, coming back, life debts, the save.
+        World m(99, data);
+        m.genesis(start);
+        auto make = [&](Temper t, float grudge) -> Person& {
+            Person& p = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = t;
+            p.grudge = grudge;
+            p.lastSeenHold = "Whiterun";
+            m.recordDefeat(p.id);
+            return p;
+        };
+        int cowardsYield = 0, proudYield = 0;
+        for (int i = 0; i < 100; ++i) {
+            Person& c = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            c.temper = Temper::Coward;
+            cowardsYield += m.goesDown(c) ? 1 : 0;
+            Person& pr = m.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            pr.temper = Temper::Proud;
+            proudYield += m.goesDown(pr) ? 1 : 0;
+        }
+        std::cout << std::format("  strangers with no grudge who yield when beaten: {} of 100 cowards, {} of 100 proud men\n", cowardsYield, proudYield);
+        check(cowardsYield > proudYield && proudYield < 100 && cowardsYield > 0, "strangers may yield too, cowards far more than the proud");
+        Person& doomed = make(Temper::Proud, 150);
+        check(m.goesDown(doomed), "a nemesis goes down instead of dying");
+        MercyReport kill;
+        kill.killed = true;
+        check(m.resolveMercy(doomed.id, kill) == MercyOutcome::Killed && !doomed.alive, "a downed nemesis can be finished");
+
+        Person& hot = make(Temper::Hothead, 150);
+        check(hot.nemesis && hot.hate == Hate::Murderous, "a murderous hothead nemesis");
+        const float before = hot.grudge;
+        const MercyOutcome out = m.resolveMercy(hot.id, spareRob);
+        check(out == MercyOutcome::Enraged && hot.grudge > before, std::format("spared and robbed, he is enraged (got {})", toString(out)));
+        check(!hot.nemesis && m.biding(hot) && m.goesDown(hot), "a spared nemesis goes off to mend before coming again");
+        m.advanceTo(m.now() + std::int64_t{ 12 } * 24);
+        check(hot.nemesis && !m.biding(hot), "mended, he comes for the player again");
+
+        // Mercy shown again and again to loyal men: some end up owing their lives.
+        std::map<MercyOutcome, int> outcomes;
+        PersonId debtor = kNoPerson;
+        for (int i = 0; i < 30; ++i) {
+            Person& p = make(Temper::Loyal, 95);
+            for (int k = 0; k < 3 && p.alive && !p.quit && p.debt == Debt::None; ++k) {
+                if (k > 0) m.recordDefeat(p.id);
+                const MercyOutcome o = m.resolveMercy(p.id, spareHeal);
+                ++outcomes[o];
+                if (o == MercyOutcome::LifeDebt) debtor = p.id;
+            }
+        }
+        std::cout << "  30 loyal men, spared and healed up to 3 times:";
+        for (auto [o, c] : outcomes) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(debtor != kNoPerson, "repeated mercy can make a life debt");
+        check(outcomes[MercyOutcome::Enraged] == 0 && outcomes[MercyOutcome::Humiliated] == 0, "mercy never enrages a loyal man");
+        if (Person* p = m.person(debtor)) {
+            check(!p->nemesis && !m.goesDown(*p), "a man who owes you his life stops hunting you");
+            m.recordOffense(p->id, Offense::Assault, OffenseContext{});
+            check(p->debt == Debt::None, "wronging him voids the debt");
+        }
+        std::map<MercyOutcome, int> proud;
+        for (int i = 0; i < 30; ++i) {
+            Person& p = make(Temper::Proud, 120);
+            ++proud[m.resolveMercy(p.id, spareHeal)];
+        }
+        std::cout << "  30 proud men at Vengeful, spared and healed once:";
+        for (auto [o, c] : proud) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(proud[MercyOutcome::LifeDebt] == 0 && proud[MercyOutcome::Softened] == 0, "the proud never soften for mercy");
+
+        // Marks for life, and coming back stronger or weaker.
+        MercyReport healed = spare;
+        healed.heal = HealKind::Potion;
+        check(rules::injuryChance(1, healed) < rules::injuryChance(1, spare), "healing him makes a lasting injury less likely");
+        check(rules::injuryChance(1, kicked) > rules::injuryChance(1, spare), "kicking him makes a lasting injury more likely");
+        check(rules::injuryChance(4, spare) > rules::injuryChance(1, spare), "every beating risks more");
+        MercyReport close = spare, stomp = spare;
+        close.playerHealth = 0.1f;
+        close.fightSeconds = 120;
+        stomp.playerHealth = 0.95f;
+        stomp.fightSeconds = 8;
+        check(rules::growChance(Temper::Hothead, close, 1) > rules::growChance(Temper::Hothead, stomp, 1), "a close fight makes him likelier to come back stronger");
+        check(rules::wiltChance(Temper::Coward, stomp) > rules::wiltChance(Temper::Coward, close), "a one-sided beating makes him likelier to lose his nerve");
+        check(rules::wiltChance(Temper::Coward, stomp) > rules::wiltChance(Temper::Proud, stomp), "cowards lose their nerve, the proud don't");
+        int marked = 0, named = 0, stronger = 0, weaker = 0;
+        MercyReport mace = spare;
+        mace.beatenBy = BeatenBy::Blunt;
+        for (int i = 0; i < 40; ++i) {
+            Person& p = make(Temper::Hothead, 150);
+            p.epithet.clear();
+            m.recordDefeat(p.id);
+            m.recordDefeat(p.id);  // his third beating
+            m.resolveMercy(p.id, i % 2 ? mace : close);
+            marked += p.injuries ? 1 : 0;
+            named += !p.epithet.empty() ? 1 : 0;
+            stronger += p.might > 0 ? 1 : 0;
+            weaker += p.might < 0 ? 1 : 0;
+            check(p.might >= rules::kMightMin && p.might <= rules::kMightMax, "strength stays within its bounds");
+        }
+        std::cout << std::format("  40 hotheads spared after a third beating: {} marked for life ({} renamed for it), {} stronger, {} weaker\n", marked, named,
+                                 stronger, weaker);
+        check(marked > 0 && named > 0, "some spared nemeses carry a mark for life, and a name for it");
+        check(stronger > 0, "some spared nemeses come back stronger");
+
+        // Utterly beaten, some abandon hope: give up, worship you, or pay others.
+        check(rules::abandonChance(1, close) == 0, "nobody abandons hope after a close fight");
+        check(rules::abandonChance(1, stomp) > 0.05f && rules::abandonChance(1, stomp) < 0.2f, "after a one-sided beating, a low chance to abandon hope");
+        std::map<MercyOutcome, int> hope;
+        PersonId schemer = kNoPerson;
+        const std::array<Temper, 6> mixed{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        for (int i = 0; i < 120; ++i) {
+            Person& p = make(mixed[static_cast<std::size_t>(i) % mixed.size()], 140);
+            const MercyOutcome o = m.resolveMercy(p.id, stomp);
+            ++hope[o];
+            if (o == MercyOutcome::Schemer) schemer = p.id;
+            if (o == MercyOutcome::GaveUp || o == MercyOutcome::Devoted || o == MercyOutcome::Schemer)
+                check(!p.nemesis, "who abandons hope never comes in person again");
+        }
+        std::cout << "  120 nemeses stomped and spared:";
+        for (auto [o, c] : hope) std::cout << std::format(" {}={}", toString(o), c);
+        std::cout << "\n";
+        check(hope[MercyOutcome::GaveUp] + hope[MercyOutcome::Devoted] + hope[MercyOutcome::Schemer] > 0, "some abandon hope after a one-sided beating");
+        if (Person* s = m.person(schemer)) {
+            const std::size_t before = m.chronicle().size();
+            m.advanceTo(m.now() + std::int64_t{ 45 } * 24);
+            bool paid = false;
+            for (std::size_t i = before; i < m.chronicle().size(); ++i) paid |= m.chronicle()[i].text.find(s->displayName() + " paid") != std::string::npos;
+            check(paid && !s->nemesis, "a schemer never comes himself, but pays others to come for you");
+        } else {
+            std::cout << "  (no schemer this run)\n";
+        }
+
+        // Extremely rarely, a nemesis the player killed wasn't dead.
+        int cheated = 0;
+        PersonId ghost = kNoPerson;
+        for (int i = 0; i < 400; ++i) {
+            Person& p = make(Temper::Proud, 130);
+            m.resolveMercy(p.id, kill);
+            if (p.alive) {
+                ++cheated;
+                ghost = p.id;
+                check(p.presumedDead && !p.nemesis && p.gameRef == 0, "the one who cheated death lies low first");
+            }
+        }
+        std::cout << std::format("  400 nemeses killed: {} weren't quite dead\n", cheated);
+        check(cheated > 0 && cheated < 30, "cheating death is extremely rare, but happens");
+        if (Person* g = m.person(ghost)) {
+            m.advanceTo(m.now() + std::int64_t{ 50 } * 24);
+            check(g->alive && !g->presumedDead && g->nemesis, "the nemesis you left for dead turns up again");
+        }
+
+        const std::string mj = m.toJson();
+        check(World::fromJson(mj, data)->toJson() == mj, "mercy state survives the save");
+    }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;

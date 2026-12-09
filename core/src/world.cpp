@@ -38,9 +38,15 @@ std::string_view toString(Tier t) {
     default: return "None";
     }
 }
+std::string_view toString(MercyOutcome o) {
+    static constexpr std::string_view n[]{ "Killed", "Softened", "Rested", "Humiliated", "Enraged", "LifeDebt", "ResentedDebt", "Broken", "Forgiven",
+                                           "GaveUp", "Devoted", "Schemer" };
+    return n[static_cast<int>(o)];
+}
 std::string_view toString(Offense o) {
     static constexpr std::string_view n[]{ "Insult", "Brawl", "Assault", "ShotAt", "Robbery", "Theft", "Pickpocket", "Intimidate", "HorseAttacked",
-                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy" };
+                                           "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy",
+                                           "KickedWhileDown", "LootedWhileDown", "Healed" };
     return o < Offense::Count ? n[static_cast<int>(o)] : "?";
 }
 std::string_view toString(EventKind k) {
@@ -345,6 +351,14 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     p->grudge = std::clamp(p->grudge + base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what), 0.0f, 200.0f);
     if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
+    if (!kindness && p->debt != Debt::None) {  // wronged by the one he owed: the debt is void
+        if (p->debt == Debt::Sworn) p->grudge = std::min(200.0f, p->grudge + 15 * settings_.grudgeScale);
+        p->debt = Debt::None;
+        p->debtUntil = 0;
+        p->story.push_back({ dateOf(now_).year, "The one who spared him broke the peace between them." });
+        log(EventKind::Grudge, std::format("You wronged {}, who owed you his life. He owes you nothing now.", p->displayName()), { p->id }, p->outfit,
+            kNoOutfit, p->lastSeenHold, true);
+    }
 
     if (Outfit* o = outfit(p->outfit); o && !kindness) o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f);
     if (ctx.witnessed && !kindness) {
@@ -356,6 +370,18 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
 
 void World::updateHate(Person& p) {
     const float brk = rules::breakingPoint(p.temper);
+    if (p.resolve != Resolve::Hunts) {  // abandoned hope: never comes in person again (a schemer pays others)
+        p.nemesis = false;
+        p.hate = p.resolve == Resolve::Schemer ? (p.grudge < brk ? Hate::None : p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous)
+                                               : Hate::None;
+        return;
+    }
+    if (biding(p) && p.grudge >= brk * 0.35f) {
+        // Mending, or bound by a resented debt: the hate is kept, but he isn't hunting (wakeBiding brings him back).
+        p.nemesis = false;
+        p.hate = p.grudge < brk ? Hate::None : p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous;
+        return;
+    }
     const Hate oldHate = p.hate;
     const bool wasNemesis = p.nemesis;
     if (!p.nemesis && p.grudge >= brk) {
@@ -398,6 +424,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     Person* p = person(victim);
     if (!p || !p->alive) return;
     if (!byPlayer && untouchable(*p)) return;  // the world never kills a locked lore leader off-screen
+    if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
     p->deathHour = now_;
     log(byPlayer ? EventKind::Killed : EventKind::Death,

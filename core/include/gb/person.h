@@ -42,6 +42,16 @@ struct Person {
     Hate hate = Hate::None;
     bool nemesis = false;
     int encounters = 0;
+    int defeats = 0;                    // times the player beat him and he lived to remember it
+    int mercies = 0;                    // times the player spared him
+    Debt debt = Debt::None;             // owes the player his life
+    std::int64_t debtUntil = 0;         // Resented debt: honour binds him until this hour
+    std::int64_t restUntil = 0;         // licking his wounds: won't come for the player before this hour
+    std::uint32_t injuries = 0;         // Injury flags: marks for life from being beaten and spared
+    int might = 0;                      // strength steps from his fights with the player (-3 weaker .. +5 stronger)
+    Resolve resolve = Resolve::Hunts;   // what he does about the player (abandoned hope: gave up, devoted, schemes)
+    std::int64_t schemeAt = 0;          // Schemer: next time he pays someone to come for the player
+    bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)
 
     // link to the game; 0 = not placed in the world yet
     std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)

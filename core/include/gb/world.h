@@ -67,6 +67,14 @@ public:
     void recordDowned(PersonId victim, bool spine);  // shot down but lived: scars, maybe crippled
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
 
+    // ---- mercy (world_mercy.cpp): a beaten nemesis at the player's feet ----
+    // Should this man go down instead of dying when the player beats him? (nemeses and real grudges)
+    bool goesDown(const Person& p) const;
+    bool goesDown(std::uint32_t gameRef) const;
+    void recordDefeat(PersonId victim);                                   // he went down at the player's hand
+    MercyOutcome resolveMercy(PersonId victim, const MercyReport& report);  // what the player did before walking away
+    bool biding(const Person& p) const;  // mending or honour-bound: won't come for the player for now
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -112,6 +120,9 @@ private:
     void raids();  // dragons and Falmer strike at towns
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
+    void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
+    bool cheatsDeath(Person& p);
+    int injure(Person& p, BeatenBy by);  // world_mercy.cpp: a mark for life (Injury index, -1 if none left); duels and battles too  // world_mercy.cpp: the player's kill didn't take (extremely rare)
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();

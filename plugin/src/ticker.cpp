@@ -20,6 +20,7 @@ void Tick() {
     auto* ui = RE::UI::GetSingleton();
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
+    mercy::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
 
     const float hours = cal->GetHoursPassed();

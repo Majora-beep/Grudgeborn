@@ -34,6 +34,9 @@ json personToJson(const Person& p) {
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
         { "death", p.deathHour }, { "scars", p.scars },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
+        { "defeats", p.defeats }, { "mercies", p.mercies }, { "debt", static_cast<int>(p.debt) }, { "debtUntil", p.debtUntil }, { "restUntil", p.restUntil },
+        { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
+        { "presumedDead", p.presumedDead },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
     };
 }
@@ -72,6 +75,16 @@ Person personFromJson(const json& j) {
     p.hate = static_cast<Hate>(j.value("hate", 0));
     p.nemesis = j.value("nemesis", false);
     p.encounters = j.value("encounters", 0);
+    p.defeats = j.value("defeats", 0);
+    p.mercies = j.value("mercies", 0);
+    p.debt = static_cast<Debt>(j.value("debt", 0));
+    p.debtUntil = j.value("debtUntil", std::int64_t{ 0 });
+    p.restUntil = j.value("restUntil", std::int64_t{ 0 });
+    p.injuries = j.value("injuries", 0u);
+    p.might = j.value("might", 0);
+    p.resolve = static_cast<Resolve>(j.value("resolve", 0));
+    p.schemeAt = j.value("schemeAt", std::int64_t{ 0 });
+    p.presumedDead = j.value("presumedDead", false);
     p.gameRef = j.value("ref", 0u);
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");

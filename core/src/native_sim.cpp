@@ -59,6 +59,14 @@ public:
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
+        case GameEvent::Kind::Defeated: world_->recordDefeat(p->id); break;
+        case GameEvent::Kind::MercyResolved: {
+            const std::string oldName = p->displayName();
+            const MercyOutcome out = world_->resolveMercy(p->id, ev.mercy);
+            if (p->alive && p->displayName() != oldName) api_.setDisplayName(p->gameRef, p->displayName());  // a new epithet: "One-Eye"
+            api_.log(std::format("mercy: {} -> {}", p->displayName(), toString(out)));
+            break;
+        }
         }
     }
 
@@ -81,6 +89,8 @@ public:
             s.female = p->female;
             s.displayName = p->displayName();
             s.hate = p->hate;
+            s.injuries = p->injuries;
+            s.might = p->might;
             s.hostile = lead ? p->hate >= Hate::Vengeful : true;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
@@ -105,6 +115,8 @@ public:
             if (p.gameRef == gameRef) return p.displayName();
         return std::nullopt;
     }
+
+    bool goesDown(std::uint32_t gameRef) const override { return world_ && world_->goesDown(gameRef); }
 
     std::string summary() const override {
         if (!world_) return "no world";
