@@ -1,0 +1,947 @@
+{
+ "_comment": [
+  "Interrogation leads (docs/DESIGN.md 'Interrogation and leads'): a pool of journal quests the DLL fills at runtime",
+  "(plugin/src/intel.cpp). Each slot: the quest's name and objective text are set from the lead, the Place alias",
+  "takes the place's map marker (or the Target alias the person), GB_LeadNNUntil holds the deadline (GameDaysPassed).",
+  "Stage 10 opens it; 100 foiled (complete); 200 missed, 210 a lie, 220 a trap, 230 moved, 240 fell through (failed).",
+  "No scripts: stages and objectives go through the game's own Quest natives from the DLL."
+ ],
+ "records": [
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead00Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead00 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead00",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead01Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead01 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead01",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead02Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead02 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead02",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead03Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead03 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead03",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead04Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead04 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead04",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead05Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead05 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead05",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead06Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead06 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead06",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Lead07Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the lead in GB_Lead07 must be acted on before this GameDaysPassed (the DLL sets it)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Lead07",
+   "name": "A lead",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Leads\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I made a beaten man talk, and he gave up what his people mean to do. If I want to stop it, I have to be there in time."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got there in time, and their plan came to nothing."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I was too late. Whatever they meant to do, they have done it."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "There was nothing there. He lied to me to save his skin."
+      }
+     ]
+    },
+    {
+     "index": 220,
+     "log": [
+      {
+       "fail": true,
+       "text": "It was a lie, and a trap: they were waiting for me."
+      }
+     ]
+    },
+    {
+     "index": 230,
+     "log": [
+      {
+       "fail": true,
+       "text": "They learned that he talked and changed their plans. What he told me is worth nothing now."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "fail": true,
+       "text": "Their plan fell through without me. There is nothing left to stop."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Act on what the man told me.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -10,8 +10,24 @@ inline constexpr const char* kPlugin = "Grudgeborn.esp";
 inline constexpr std::uint32_t GB_LinkTarget = 0x800;  // KYWD
 inline constexpr std::uint32_t GB_LinkHome = 0x801;  // KYWD
 inline constexpr std::uint32_t GB_LinkLeader = 0x802;  // KYWD
+inline constexpr std::uint32_t GB_Lead00Until = 0x811;  // GLOB
+inline constexpr std::uint32_t GB_Lead01Until = 0x813;  // GLOB
+inline constexpr std::uint32_t GB_Lead02Until = 0x815;  // GLOB
+inline constexpr std::uint32_t GB_Lead03Until = 0x817;  // GLOB
+inline constexpr std::uint32_t GB_Lead04Until = 0x819;  // GLOB
+inline constexpr std::uint32_t GB_Lead05Until = 0x81B;  // GLOB
+inline constexpr std::uint32_t GB_Lead06Until = 0x81D;  // GLOB
+inline constexpr std::uint32_t GB_Lead07Until = 0x81F;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
 inline constexpr std::uint32_t GB_ActionsQuest = 0x810;  // QUST
+inline constexpr std::uint32_t GB_Lead00 = 0x812;  // QUST
+inline constexpr std::uint32_t GB_Lead01 = 0x814;  // QUST
+inline constexpr std::uint32_t GB_Lead02 = 0x816;  // QUST
+inline constexpr std::uint32_t GB_Lead03 = 0x818;  // QUST
+inline constexpr std::uint32_t GB_Lead04 = 0x81A;  // QUST
+inline constexpr std::uint32_t GB_Lead05 = 0x81C;  // QUST
+inline constexpr std::uint32_t GB_Lead06 = 0x81E;  // QUST
+inline constexpr std::uint32_t GB_Lead07 = 0x820;  // QUST
 inline constexpr std::uint32_t GB_ActTravelWalk = 0x804;  // PACK
 inline constexpr std::uint32_t GB_ActTravelRun = 0x805;  // PACK
 inline constexpr std::uint32_t GB_ActSneakTo = 0x806;  // PACK
@@ -54,5 +70,29 @@ inline constexpr std::uint32_t GB_ActionsQuest_Actor12 = 12;  // alias id
 inline constexpr std::uint32_t GB_ActionsQuest_Actor13 = 13;  // alias id
 inline constexpr std::uint32_t GB_ActionsQuest_Actor14 = 14;  // alias id
 inline constexpr std::uint32_t GB_ActionsQuest_Actor15 = 15;  // alias id
+
+inline constexpr std::uint32_t GB_Lead00_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead00_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead01_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead01_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead02_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead02_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead03_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead03_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead04_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead04_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead05_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead05_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead06_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead06_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Lead07_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Lead07_Target = 1;  // alias id
 
 }  // namespace grudge::forms
