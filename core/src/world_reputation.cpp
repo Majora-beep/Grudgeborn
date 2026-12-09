@@ -1,0 +1,217 @@
+// The player's standing in the towns and holds, the people who saw his crimes, the good he does, and his own page.
+// Followers use the same Standing model (world_followers.cpp).
+#include "gb/world.h"
+
+#include "gb/calendar.h"
+#include "rules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+
+namespace gb {
+
+std::string_view describe(const Standing& s) {
+    const float net = s.net();
+    if (s.fear >= 25 && s.fear > s.renown) return "feared";
+    if (net >= 60) return "a hero";
+    if (net >= 20) return "admired";
+    if (net >= 5) return "liked";
+    if (net <= -60) return "hated";
+    if (net <= -20) return "distrusted";
+    if (net <= -5) return "looked at sideways";
+    return s.empty() ? "unknown" : "known";
+}
+std::string_view toString(Crime c) {
+    static constexpr std::array<std::string_view, 6> n{ "assault", "murder", "theft", "pickpocketing", "trespass", "horse theft" };
+    return n[static_cast<std::size_t>(c) % n.size()];
+}
+std::string_view toString(WitnessReaction r) {
+    static constexpr std::array<std::string_view, 3> n{ "report", "fear", "quiet" };
+    return n[static_cast<std::size_t>(r) % n.size()];
+}
+std::string_view toString(Deed d) {
+    static constexpr std::array<std::string_view, 5> n{ "rescue", "charity", "healing", "camp cleared", "mercy" };
+    return n[static_cast<std::size_t>(d) % n.size()];
+}
+
+namespace {
+bool same(const Witness& a, const Witness& b) {
+    return (a.person != kNoPerson && a.person == b.person) || (a.gameRef != 0 && a.gameRef == b.gameRef);
+}
+}  // namespace
+
+// ---- witnesses ------------------------------------------------------------------------------
+
+WitnessReaction World::rollWitness(const Witness& w, Crime crime) {
+    auto odds = rules::witnessOdds(w.temper);
+    const float sev = rules::crimeSeverity(crime);
+    odds[0] *= std::sqrt(sev);  // the worse the crime, the likelier he talks...
+    odds[1] *= sev;             // ...or is scared stiff
+    if (const Person* p = person(w.person)) {
+        if (p->nemesis || p->grudge > 40) odds[0] *= 3;      // he has been waiting for this
+        if (p->regard > 30) odds[2] *= 1 + p->regard / 30;   // a friend looks the other way
+    }
+    return static_cast<WitnessReaction>(rng_.weighted(std::span<const float>(odds)));
+}
+
+void World::witnessed(const Witness& w, Crime crime, WitnessReaction reaction, const std::string& place, const std::string& hold) {
+    ++player_.crimesSeen;
+    const float sev = rules::crimeSeverity(crime);
+    Standing& st = standing(place);
+    st.infamy += 2 * sev;  // whatever he does, he knows, and so will others
+    if (Person* p = person(w.person)) {
+        p->metPlayer = true;
+        p->regard = std::max(0.0f, p->regard - 10 * sev);
+        p->memories.push_back({ now_, std::format("saw the player's {}", toString(crime)), sev / 2 });
+    }
+    switch (reaction) {
+    case WitnessReaction::Report:
+        reports_.push_back({ w, crime, place, hold, now_ + rng_.range(1, 4), false });
+        break;
+    case WitnessReaction::Fear:
+        st.fear += 2 * sev;
+        break;
+    case WitnessReaction::Quiet: break;
+    }
+}
+
+bool World::intimidated(const Witness& w, const std::string& place) {
+    bool stopped = false;
+    for (auto& r : reports_)
+        if (!r.silenced && same(r.witness, w)) {
+            r.silenced = true;
+            stopped = true;
+        }
+    if (stopped) ++player_.silenced;
+    standing(place).fear += 1;
+    if (Person* p = person(w.person)) {
+        if (p->temper == Temper::Proud || p->temper == Temper::Hothead) {
+            // He kept quiet. He won't forget being made to.
+            OffenseContext ctx;
+            ctx.hold = place;
+            recordOffense(p->id, Offense::Intimidate, ctx);
+            recordOffense(p->id, Offense::Intimidate, ctx);
+            if (stopped) log(EventKind::Grudge, std::format("{} kept quiet, but hates you for making him.", p->displayName()), { p->id }, p->outfit, kNoOutfit, place, true);
+        }
+    }
+    return stopped;
+}
+
+bool World::bribed(const Witness& w) {
+    bool stopped = false;
+    for (auto& r : reports_)
+        if (!r.silenced && same(r.witness, w)) {
+            r.silenced = true;
+            stopped = true;
+        }
+    if (stopped) ++player_.silenced;
+    return stopped;
+}
+
+void World::reportsHourly() {
+    if (reports_.empty()) return;
+    for (auto& r : reports_) {
+        if (r.silenced || now_ < r.due) continue;
+        const Person* p = person(r.witness.person);
+        if (p && !p->active()) {  // dead, jailed or gone before he got there
+            r.silenced = true;
+            continue;
+        }
+        r.silenced = true;  // done either way
+        ++player_.reported;
+        const float sev = rules::crimeSeverity(r.crime);
+        Standing& st = standing(r.place);
+        st.infamy += 2 * sev;
+        // Word spreads: his kin and friends in town hear it from him.
+        std::vector<PersonId> heard;
+        if (p) {
+            for (const auto& b : p->bonds)
+                if (Person* q = person(b.other); q && q->active() && b.kind != BondKind::Rival) {
+                    q->regard = std::max(0.0f, q->regard - 5 * sev);
+                    st.infamy += 0.5f;
+                    heard.push_back(q->id);
+                }
+        }
+        if (onBounty && !r.hold.empty()) onBounty(r.hold, rules::reportBounty(r.crime), rules::violent(r.crime));
+        log(EventKind::PlayerDeed, std::format("{} told the guards of {} about your {}.", r.witness.name.empty() ? std::string("A witness") : r.witness.name, r.hold.empty() ? r.place : r.hold, toString(r.crime)),
+            p ? std::vector<PersonId>{ p->id } : std::vector<PersonId>{}, p ? p->outfit : kNoOutfit, kNoOutfit, r.place, true);
+    }
+    std::erase_if(reports_, [](const PendingReport& r) { return r.silenced; });
+}
+
+// ---- kills and deeds ------------------------------------------------------------------------
+
+void World::playerKilled(const Person& victim, const std::string& hold) {
+    const std::string place = hold.empty() ? victim.lastSeenHold : hold;
+    if (place.empty()) return;
+    const Outfit* o = outfit(victim.outfit);
+    Standing& st = standing(place);
+    if (victim.race == Race::Dragon) st.renown += 25;
+    else if (o && rules::lawful(o->kind)) {
+        st.infamy += 4;
+        st.fear += 1;
+    } else if (!o || rules::outlaw(o->kind)) st.renown += 1.5f;
+}
+
+void World::deed(Deed d, const std::string& place, PersonId helped, const std::string& campName) {
+    Standing& st = standing(place);
+    st.renown += rules::deedRenown(d);
+    switch (d) {
+    case Deed::Rescue: ++player_.rescues; break;
+    case Deed::Charity: ++player_.charity; break;
+    case Deed::Healed: ++player_.heals; break;
+    case Deed::CampCleared: ++player_.campsCleared; break;
+    case Deed::Mercy: break;
+    default: break;
+    }
+    if (Person* p = person(helped)) {
+        const Offense k = d == Deed::Charity ? Offense::Coin : d == Deed::Mercy ? Offense::Mercy : Offense::Help;
+        OffenseContext ctx;
+        ctx.hold = place;
+        recordOffense(p->id, k, ctx);
+        p->regard = std::min(100.0f, p->regard + (d == Deed::Rescue ? 40.0f : 10.0f));
+        if (d == Deed::Rescue) {
+            p->story.push_back({ dateOf(now_).year, "Was saved from death by a stranger, and has not forgotten." });
+            log(EventKind::PlayerDeed, std::format("You saved {} in {}. Word gets around.", p->displayName(), place), { p->id }, p->outfit, kNoOutfit, place, true);
+        }
+    }
+    if (d == Deed::CampCleared && !campName.empty()) {
+        for (auto& c : camps_) {
+            if (c.name != campName) continue;
+            c.clearedUntil = now_ + std::int64_t{ 30 } * kHoursPerDay;
+            st.renown += 5;
+            if (Outfit* o = outfit(c.holder)) {
+                o->playerHeat = std::min(100.0f, o->playerHeat + 15);
+                log(EventKind::CampCleared, std::format("You drove {} out of {}.", o->name, c.name), {}, o->id, kNoOutfit, c.hold, true);
+            }
+        }
+    }
+}
+
+void World::kindness(PersonId who, Offense kind, const std::string& place) {
+    ++player_.kindnesses;
+    standing(place).renown += -rules::offenseWeight(kind) * 0.05f;
+    Person* p = person(who);
+    if (!p || !p->alive) return;
+    const float before = p->grudge;
+    OffenseContext ctx;
+    ctx.hold = place;
+    recordOffense(p->id, kind, ctx);  // kindness weighs negative: it softens a grudge
+    if (before <= 0) p->regard = std::min(100.0f, p->regard - rules::offenseWeight(kind) * 0.5f);
+}
+
+// ---- the player's page ----------------------------------------------------------------------
+
+void World::mainQuestProgress(const std::string& quest, int stage, bool completed) {
+    for (int i = 0; i < static_cast<int>(data_.mainQuest.size()); ++i) {
+        if (data_.mainQuest[static_cast<std::size_t>(i)].quest != quest) continue;
+        if (i < player_.mainQuestIndex) return;  // an old step, already past it
+        player_.mainQuestIndex = i;
+        player_.mainQuestStage = stage;
+        player_.mainQuestDone = completed;
+        return;
+    }
+}
+
+}  // namespace gb

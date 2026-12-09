@@ -16,6 +16,59 @@ std::chrono::steady_clock::time_point g_lastReal;
 int g_questPoll = 0;
 std::set<std::string> g_questsSent;  // this session; the world also applies each outcome only once
 
+// Followers joining and leaving. Teammates are found among the loaded actors; once known, a follower is checked by
+// reference, so one left behind far away (unloaded) still counts as with the player until dismissed.
+std::set<RE::FormID> g_followers;
+void ScanFollowers() {
+    auto& s = S();
+    std::set<RE::FormID> now;
+    if (auto* lists = RE::ProcessLists::GetSingleton()) {
+        for (auto& h : lists->highActorHandles)
+            if (auto a = h.get(); a && people::IsFollower(a.get())) now.insert(a->GetFormID());
+    }
+    for (RE::FormID ref : g_followers)
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref); a && people::IsFollower(a)) now.insert(ref);
+    for (RE::FormID ref : now) {
+        if (g_followers.contains(ref)) continue;
+        gb::GameEvent ev{ gb::GameEvent::Kind::FollowerStatus };
+        ev.follower = people::DescribeFollower(RE::TESForm::LookupByID<RE::Actor>(ref));
+        ev.with = true;
+        s.sim->handle(ev);
+        spdlog::info("follower: {} joined", ev.follower.name);
+    }
+    for (RE::FormID ref : g_followers) {
+        if (now.contains(ref)) continue;
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+        if (!a) continue;
+        gb::GameEvent ev{ gb::GameEvent::Kind::FollowerStatus };
+        ev.follower = people::DescribeFollower(a);  // where: the place he was left
+        ev.with = false;
+        s.sim->handle(ev);
+        spdlog::info("follower: {} left, at {}", ev.follower.name, ev.follower.where);
+    }
+    g_followers = std::move(now);
+}
+
+// How far the main quest has come: the furthest step (world.json "mainQuest") that is running or done.
+std::string g_mqSent;
+void PollMainQuest() {
+    auto& s = S();
+    const auto& steps = s.data.mainQuest;
+    for (int i = static_cast<int>(steps.size()) - 1; i >= 0; --i) {
+        auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(steps[static_cast<std::size_t>(i)].quest);
+        if (!q || !(q->IsRunning() || q->IsCompleted())) continue;
+        const std::string tag = std::format("{}:{}:{}", q->GetFormEditorID(), q->GetCurrentStageID(), q->IsCompleted());
+        if (tag == g_mqSent) return;
+        g_mqSent = tag;
+        gb::GameEvent ev{ gb::GameEvent::Kind::MainQuest };
+        ev.quest = steps[static_cast<std::size_t>(i)].quest;
+        ev.stage = q->GetCurrentStageID();
+        ev.with = q->IsCompleted();
+        s.sim->handle(ev);
+        return;
+    }
+}
+
 // Quest outcomes the outfits care about (outfits.json "questRules"). MS08's endings just Stop() the quest without
 // setting a later stage, so the current stage still names the ending when we look. Quests keep their editor IDs.
 void PollQuests() {
@@ -49,6 +102,8 @@ void Tick() {
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();
+        ScanFollowers();
+        PollMainQuest();
     }
 
     const float hours = cal->GetHoursPassed();
@@ -80,6 +135,8 @@ void Tick() {
 void ResetClock() {
     g_lastHours = -1;
     g_questsSent.clear();
+    g_followers.clear();
+    g_mqSent.clear();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

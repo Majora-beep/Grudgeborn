@@ -279,6 +279,64 @@ Not verified in game: every trigger above. In particular the death sink seeing t
 SetCrimeGold clearing the bounty mid-dialogue and closing the dialogue, the teammate flag making an ally fight and then
 let go, MoveTo for a brought-in debtor (and a gang debtor turning hostile once released), StopCombat holding for a safe
 haven, the Speech bonus as a discount, SetCrimeGold putting back a minor bounty, and the inn keyword on modded inns.
+## Followers (world_followers.cpp, follower.h)
+
+Followers live in the world as much as the player does.
+
+- **Blame.** The plugin credits a hit or a kill to a follower when the attacker is a player teammate or in
+  CurrentFollowerFaction (summons excluded). If the player struck the same victim in the last 15 s, the blame is shared:
+  player and follower each take 60% (`rules::kSharedBlame`). Otherwise the follower alone carries it: the victim, his
+  witnesses and his grieving kin hate the follower (`Person::followerGrudges`), not the player. The victim's outfit
+  heats up toward the follower (`Follower::outfitHeat`) and only a little toward the player ("a man's follower is his").
+- **Grudges against a follower** use the same breaking points and hate levels as grudges against the player, fade the
+  same way, and can make a nemesis who swears to make the follower pay.
+- **A follower's own grudges.** Whoever hurts a follower is remembered (`Follower::hatred`); beat him down twice and you
+  are his nemesis. When he sees his nemesis he says so (a notification, at most once a day), and when that man is
+  spawned near the player, the follower attacks him (`SpawnRequest::avengerRef`).
+- **Encounters.** A follower's nemesis comes for him while he travels with the player (own tension, about a third as
+  often as the player's; the spawn is aimed at the follower via `SpawnRequest::targetRef`). A dismissed follower can be
+  ambushed where he was left (4% a day per nemesis); that only reaches the chronicle: the follower wounds or kills his
+  attacker, or is laid up for a few days with a scar. Follower deaths stay with the game.
+- **Reputation.** Renown for outlaws, monsters and dragons; infamy for lawful men (armies, orders, guilds, families);
+  per town or hold too (`places`, the same `Standing` model as the player's). Fame steps (50/120/250) get a chronicle line. Deeds earn a title shown only in Grudgeborn's
+  own text, never on the actor: Dragonbane, Grudge-Ender, Kinslayer, Bandit-Bane, the Unbroken, the Merciful,
+  Light-Fingers, the Red, the Bold (`rules::followerTitle`, first match wins).
+- **Saves.** Followers and follower grudges are new keys; saves from before simply lack them and load as player-only.
+
+Unverified in game: the teammate scan (Serana, Hearthfire housecarls, mod followers in CurrentFollowerFaction), the
+20%-health "downed" guess for a follower beaten into bleedout, and StartCombat on a freshly placed actor.
+Not yet fed by the plugin: robbery and mercy by followers (the core counts them when told).
+
+## The player's reputation, witnesses and kindness (world_reputation.cpp, reputation.h)
+
+- **One model.** `Standing` = renown, infamy, fear, per place (the town the deed happened in, or the hold outside towns).
+  The player's live in `PlayerRecord::places`, a follower's in `Follower::places`. `describe()` turns one into a word
+  ("liked", "a hero", "distrusted", "feared"...). The plugin logs the best-known places in the world summary on every
+  load; `Simulation::standings()` is the hook for the later map/UI.
+- **Crime witnesses.** When Skyrim counts a crime (tracked stats: Murders, Assaults, Items Stolen, Pockets Picked,
+  Trespasses, Horses Stolen), the plugin finds bystanders within ~35 m who detect the player: not guards (they are the
+  law already), not followers, not anyone fighting him. Each witness reacts by temper, crime and how he feels about the
+  player (`rules::witnessOdds`; a nemesis always talks, a friend looks away): **report** (a few hours later the guards
+  hear of it: extra bounty on top of the game's own, `rules::reportBounty`, more infamy, and his kin and friends hear it
+  too), **fear** (the town's fear rises) or **quiet**. Every witnessed crime costs infamy in that town either way.
+  A successful Speech intimidation or a bribe before the report stops it; intimidated proud or hot-headed men keep a
+  grudge for it. Named game NPCs can witness too: they never become Persons; their temper comes from their reference.
+- **Good deeds** raise renown where they happen: rescues (the player's side kills someone who was fighting a bystander),
+  charity (gold handed over in dialogue with a beggar), healing a hurt NPC with a restoration effect, clearing a
+  location (Skyrim's cleared-location event; if it is an outfit's camp, the camp is emptied for 30 days and the outfit
+  is angry), mercy (from the downed-nemesis work after the merge). The one helped remembers it.
+- **Small kindnesses** (`World::kindness`: Drink, Coin, Gift) soften a grudge, warm a stranger (`Person::regard`) and
+  feed the town's renown a little. A small payment to an innkeeper or server counts as a round for up to four people
+  close by. They are plain events, ready to feed the favour ledger from the downed-nemesis branch after the merge.
+- **The player's page** (`PlayerRecord`): standing per place, the furthest main quest step (world.json `mainQuest`, quest
+  IDs and titles read from Skyrim.esm), counts of crimes seen/reported/silenced, rescues, charity, heals, cleared camps,
+  kindnesses. Followers carry `daysWithPlayer` for the companions list.
+- **Saves.** `player`, `reports` and a person's `regard` are new keys; older saves load without them.
+
+Unverified in game: the tracked-stat names firing when the crime happens (and only then), `RequestDetectionLevel` as
+"saw it", the innkeeper round heuristic (renting a room costs about the same), gold handed over in dialogue showing up
+as a container change with no destination, the healing filter, cleared-location timing, and `ModCrimeGold` adding to
+the right hold.
 
 ## Next
 

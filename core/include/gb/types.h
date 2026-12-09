@@ -81,6 +81,7 @@ enum class Offense : std::uint8_t {
     Greeting, Gift, Help, Defused, Mercy,
     // a beaten man at the player's feet (world_mercy.cpp)
     KickedWhileDown, LootedWhileDown, Healed,
+    Drink, Coin,  // bought him a drink; gave him coin
     Count
 };
 
@@ -299,6 +300,16 @@ struct RepayAction {
     int gold = 0;                 // Coin / Hospitality: septims for the player
     bool cancelAmbush = false;    // Information: the ambush is called off
     bool bringIn = false;         // he isn't in the scene yet: the game brings him to the player
+};
+
+// A grudge aimed at one of the player's followers instead of the player (Person::followerGrudges).
+using FollowerId = std::uint32_t;
+constexpr FollowerId kNoFollower = 0;
+struct FollowerGrudge {
+    float grudge = 0;
+    Hate hate = Hate::None;
+    bool nemesis = false;
+    int encounters = 0;
 };
 
 struct OffenseContext {

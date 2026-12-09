@@ -2,6 +2,7 @@
 // Every tuning number of the simulation lives here, so the rules can be read,
 // tweaked or swapped (e.g. for enRAGE's own rules, once permitted) in one place.
 #include "gb/outfit.h"
+#include "gb/reputation.h"
 #include "gb/rng.h"
 
 #include <algorithm>
@@ -28,6 +29,8 @@ inline float offenseWeight(Offense o) {
     case Offense::Spared: return 10;  // humiliation: a proud man hates being let go
     case Offense::Greeting: return -2;
     case Offense::Gift: return -15;
+    case Offense::Drink: return -8;
+    case Offense::Coin: return -10;
     case Offense::Help: return -20;
     case Offense::Defused: return -12;
     case Offense::Mercy: return -18;
@@ -58,6 +61,69 @@ inline float temperGrudgeScale(Temper t, Offense o) {
     if (o == Offense::KilledKin || o == Offense::KilledFriend) return t == Temper::Loyal ? 1.6f : t == Temper::Drifter ? 0.6f : 1.0f;
     return t == Temper::Hothead ? 1.3f : 1.0f;
 }
+
+// ---- witnesses and reputation ----
+// Odds of report / fear / quiet by temper (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter).
+inline std::array<float, 3> witnessOdds(Temper t) {
+    static constexpr std::array<std::array<float, 3>, 7> odds{ { { 0.55f, 0.05f, 0.40f }, { 0.60f, 0.10f, 0.30f }, { 0.25f, 0.05f, 0.70f },
+                                                                 { 0.20f, 0.65f, 0.15f }, { 0.20f, 0.10f, 0.70f }, { 0.70f, 0.10f, 0.20f },
+                                                                 { 0.25f, 0.15f, 0.60f } } };
+    return odds[static_cast<std::size_t>(std::min<int>(static_cast<int>(t), 6))];
+}
+inline float crimeSeverity(Crime c) {  // scales report and fear odds, infamy, the reported bounty
+    switch (c) {
+    case Crime::Murder: return 3.0f;
+    case Crime::Assault: return 1.5f;
+    case Crime::HorseTheft: return 1.2f;
+    case Crime::Theft: case Crime::Pickpocket: return 0.8f;
+    default: return 0.4f;
+    }
+}
+inline int reportBounty(Crime c) {  // on top of the game's own bounty: the story reached the jarl's steward
+    switch (c) {
+    case Crime::Murder: return 100;
+    case Crime::Assault: return 20;
+    case Crime::HorseTheft: return 25;
+    case Crime::Theft: case Crime::Pickpocket: return 15;
+    default: return 5;
+    }
+}
+inline bool violent(Crime c) { return c == Crime::Murder || c == Crime::Assault; }
+inline float deedRenown(Deed d) {
+    switch (d) {
+    case Deed::Rescue: return 6;
+    case Deed::Charity: return 1;
+    case Deed::Healed: return 2;
+    case Deed::CampCleared: return 10;
+    case Deed::Mercy: return 2;
+    default: return 0;
+    }
+}
+
+// ---- followers ----
+constexpr float kSharedBlame = 0.6f;       // each of player and follower, when both did it
+constexpr float kFollowerTensionPerHour = 1.0f / 96;  // a follower's nemesis turns up less often than the player's
+constexpr float kAmbushAtHomePerDay = 0.04f;  // a dismissed follower's nemesis catches him at home
+
+// Lawful outfits: killing their men is infamy. Outlaws and monsters: renown.
+inline bool lawful(OutfitKind k) { return k == OutfitKind::Army || k == OutfitKind::Order || k == OutfitKind::Guild || k == OutfitKind::Family; }
+inline bool outlaw(OutfitKind k) { return k == OutfitKind::Gang || k == OutfitKind::Cult || k == OutfitKind::Horde || k == OutfitKind::Brood; }
+
+// What the world calls a follower, first match wins ("" = no title yet).
+template <class F>
+inline std::string followerTitle(const F& f) {
+    if (f.dragonKills >= 1) return "Dragonbane";
+    if (f.nemesisKills >= 2) return "Grudge-Ender";
+    if (f.lawfulKills >= 8) return "Kinslayer";
+    if (f.outlawKills >= 12) return "Bandit-Bane";
+    if (f.downs >= 4) return "the Unbroken";
+    if (f.mercies >= 3) return "the Merciful";
+    if (f.robberies >= 4) return "Light-Fingers";
+    if (f.infamy >= 60) return "the Red";
+    if (f.renown >= 60) return "the Bold";
+    return {};
+}
+constexpr std::array<float, 3> kFameSteps{ 50, 120, 250 };  // renown + infamy that gets a chronicle mention
 
 inline float killHeat(Tier t) {
     switch (t) {

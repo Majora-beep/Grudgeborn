@@ -46,7 +46,8 @@ std::string_view toString(MercyOutcome o) {
 std::string_view toString(Offense o) {
     static constexpr std::string_view n[]{ "Insult", "Brawl", "Assault", "ShotAt", "Robbery", "Theft", "Pickpocket", "Intimidate", "HorseAttacked",
                                            "HorseStolen", "KilledFriend", "KilledKin", "KilledComrade", "Spared", "Greeting", "Gift", "Help", "Defused", "Mercy",
-                                           "KickedWhileDown", "LootedWhileDown", "Healed" };
+                                           "KickedWhileDown", "LootedWhileDown", "Healed", "Drink", "Coin" };
+    static_assert(std::size(n) == static_cast<std::size_t>(Offense::Count), "a name for every offense");
     return o < Offense::Count ? n[static_cast<int>(o)] : "?";
 }
 std::string_view toString(EventKind k) {
@@ -443,6 +444,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
         byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
+    if (byPlayer) playerKilled(*p, hold);  // world_reputation.cpp
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
         // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
         const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
@@ -456,6 +458,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
 
 std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, float dtHours) {
     if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
+    if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
     float worst = 0;
     for (const auto& o : outfits_)
         if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);

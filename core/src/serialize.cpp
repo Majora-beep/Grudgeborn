@@ -20,7 +20,7 @@ json personToJson(const Person& p) {
     for (const auto& m : p.memories) mem.push_back({ { "h", m.hour }, { "w", m.what }, { "v", m.weight } });
     json story = json::array();
     for (const auto& s : p.story) story.push_back({ s.year, s.text });
-    return {
+    json out = {
         { "id", p.id }, { "first", p.first }, { "last", p.last }, { "epithet", p.epithet },
         { "race", static_cast<int>(p.race) }, { "female", p.female }, { "born", p.birthYear },
         { "home", p.homeHold }, { "trade", p.trade }, { "faith", p.faith },
@@ -39,6 +39,71 @@ json personToJson(const Person& p) {
         { "presumedDead", p.presumedDead },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
     };
+    if (p.regard != 0) out["regard"] = p.regard;
+    if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
+        json fg = json::array();
+        for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
+        out["fg"] = fg;
+    }
+    return out;
+}
+
+json placesToJson(const std::map<std::string, Standing>& places) {
+    json out = json::object();
+    for (const auto& [name, s] : places) out[name] = { s.renown, s.infamy, s.fear };
+    return out;
+}
+std::map<std::string, Standing> placesFromJson(const json& j) {
+    std::map<std::string, Standing> out;
+    for (const auto& [name, v] : j.items())
+        if (v.is_array() && v.size() == 3) out[name] = { v[0].get<float>(), v[1].get<float>(), v[2].get<float>() };
+    return out;
+}
+
+json followerToJson(const Follower& f) {
+    json deeds = json::array();
+    for (const auto& d : f.deeds) deeds.push_back({ d.year, d.text });
+    json hatred = json::array();
+    for (const auto& [pid, h] : f.hatred) hatred.push_back({ pid, h });
+    return {
+        { "id", f.id }, { "ref", f.gameRef }, { "base", f.gameBase }, { "name", f.name }, { "female", f.female }, { "title", f.title },
+        { "with", f.withPlayer }, { "home", f.home }, { "seen", f.lastSeen },
+        { "kills", { f.kills, f.namedKills, f.lawfulKills, f.outlawKills, f.dragonKills, f.nemesisKills } },
+        { "downs", f.downs }, { "mercies", f.mercies }, { "robberies", f.robberies }, { "scars", f.scars }, { "wounded", f.woundedUntil },
+        { "renown", f.renown }, { "infamy", f.infamy }, { "places", placesToJson(f.places) }, { "days", f.daysWithPlayer }, { "outfitHeat", f.outfitHeat }, { "fame", f.fameLogged },
+        { "hatred", hatred }, { "nemesis", f.nemesis }, { "deeds", deeds },
+    };
+}
+
+Follower followerFromJson(const json& j) {
+    Follower f;
+    f.id = j.at("id");
+    f.gameRef = j.value("ref", 0u);
+    f.gameBase = j.value("base", 0u);
+    f.name = j.value("name", "");
+    f.female = j.value("female", false);
+    f.title = j.value("title", "");
+    f.withPlayer = j.value("with", false);
+    f.home = j.value("home", "");
+    f.lastSeen = j.value("seen", std::int64_t{ 0 });
+    if (auto k = j.find("kills"); k != j.end() && k->size() == 6) {
+        f.kills = (*k)[0]; f.namedKills = (*k)[1]; f.lawfulKills = (*k)[2]; f.outlawKills = (*k)[3]; f.dragonKills = (*k)[4]; f.nemesisKills = (*k)[5];
+    }
+    f.downs = j.value("downs", 0);
+    f.mercies = j.value("mercies", 0);
+    f.robberies = j.value("robberies", 0);
+    f.scars = j.value("scars", 0);
+    f.woundedUntil = j.value("wounded", std::int64_t{ 0 });
+    f.renown = j.value("renown", 0.0f);
+    f.infamy = j.value("infamy", 0.0f);
+    f.places = placesFromJson(j.value("places", json::object()));
+    f.daysWithPlayer = j.value("days", 0);
+    f.outfitHeat = j.value("outfitHeat", std::map<std::string, float>{});
+    f.fameLogged = j.value("fame", 0);
+    for (const auto& h : j.value("hatred", json::array())) f.hatred[h[0].get<PersonId>()] = h[1].get<float>();
+    f.nemesis = j.value("nemesis", kNoPerson);
+    for (const auto& d : j.value("deeds", json::array())) f.deeds.push_back({ d[0], d[1] });
+    return f;
 }
 
 Person personFromJson(const json& j) {
@@ -90,6 +155,9 @@ Person personFromJson(const json& j) {
     p.gameRef = j.value("ref", 0u);
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");
+    p.regard = j.value("regard", 0.0f);
+    for (const auto& g : j.value("fg", json::array()))
+        p.followerGrudges[g[0].get<FollowerId>()] = { g[1].get<float>(), static_cast<Hate>(g[2].get<int>()), g[3].get<bool>(), g[4].get<int>() };
     return p;
 }
 
@@ -128,6 +196,28 @@ std::string World::toJson() const {
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
     favoursToJson(&root);  // the ledger (world_favors.cpp)
+    // The player's page and reports on their way: only when there is something (older saves lack both).
+    const PlayerRecord blank;
+    if (!player_.places.empty() || player_.mainQuestIndex != blank.mainQuestIndex || player_.crimesSeen || player_.kindnesses || player_.rescues ||
+        player_.charity || player_.heals || player_.campsCleared) {
+        root["player"] = { { "places", placesToJson(player_.places) },
+                           { "mq", { player_.mainQuestIndex, player_.mainQuestStage, player_.mainQuestDone } },
+                           { "counts", { player_.crimesSeen, player_.reported, player_.silenced, player_.rescues, player_.charity, player_.heals,
+                                         player_.campsCleared, player_.kindnesses } } };
+    }
+    if (!reports_.empty()) {
+        json rs = json::array();
+        for (const auto& r : reports_)
+            rs.push_back({ r.witness.person, r.witness.gameRef, r.witness.name, static_cast<int>(r.witness.temper), static_cast<int>(r.crime), r.place, r.hold, r.due, r.silenced });
+        root["reports"] = rs;
+    }
+    if (!followers_.empty() || nextFollowerId_ != 1) {
+        json fs = json::array();
+        for (const auto& [id, f] : followers_) fs.push_back(followerToJson(f));
+        root["followers"] = fs;
+        root["nextFollower"] = nextFollowerId_;
+        root["followerTension"] = followerTension_;
+    }
     return root.dump();
 }
 
@@ -140,6 +230,28 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->nextPersonId_ = root.at("nextPerson");
     w->nextWarId_ = root.at("nextWar");
     w->rng_.restore(root.at("rng")[0], root.at("rng")[1]);
+    for (const auto& fj : root.value("followers", json::array())) {  // absent in saves from before followers
+        Follower f = followerFromJson(fj);
+        w->followers_.emplace(f.id, std::move(f));
+    }
+    w->nextFollowerId_ = root.value("nextFollower", FollowerId{ 1 });
+    if (auto pj = root.find("player"); pj != root.end()) {
+        w->player_.places = placesFromJson(pj->value("places", json::object()));
+        if (auto mq = pj->find("mq"); mq != pj->end() && mq->size() == 3) {
+            w->player_.mainQuestIndex = (*mq)[0];
+            w->player_.mainQuestStage = (*mq)[1];
+            w->player_.mainQuestDone = (*mq)[2];
+        }
+        if (auto c = pj->find("counts"); c != pj->end() && c->size() == 8) {
+            auto& r = w->player_;
+            r.crimesSeen = (*c)[0]; r.reported = (*c)[1]; r.silenced = (*c)[2]; r.rescues = (*c)[3];
+            r.charity = (*c)[4]; r.heals = (*c)[5]; r.campsCleared = (*c)[6]; r.kindnesses = (*c)[7];
+        }
+    }
+    for (const auto& rj : root.value("reports", json::array()))
+        w->reports_.push_back({ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },
+                                static_cast<Crime>(rj[4].get<int>()), rj[5].get<std::string>(), rj[6].get<std::string>(), rj[7].get<std::int64_t>(), rj[8].get<bool>() });
+    w->followerTension_ = root.value("followerTension", 0.0f);
     for (const auto& pj : root.at("people")) {
         Person p = personFromJson(pj);
         w->people_.emplace(p.id, std::move(p));

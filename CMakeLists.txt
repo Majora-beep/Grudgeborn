@@ -24,6 +24,8 @@ add_library(gb_core STATIC
     core/src/world_quests.cpp
     core/src/world_mercy.cpp
     core/src/world_favors.cpp
+    core/src/world_followers.cpp
+    core/src/world_reputation.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -62,6 +64,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/ticker.cpp
             plugin/src/mercy.cpp
     plugin/src/favors.cpp
+            plugin/src/reputation_events.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

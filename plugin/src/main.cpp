@@ -120,6 +120,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             DropMissingContent();
             factions::Resolve(s.data);
             events::Install();
+            reputation::Install();
             ticker::Start();
         }
         break;

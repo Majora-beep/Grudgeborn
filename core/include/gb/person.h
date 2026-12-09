@@ -1,6 +1,8 @@
 #pragma once
 #include "gb/types.h"
 
+#include <map>
+
 namespace gb {
 
 struct Person {
@@ -54,6 +56,9 @@ struct Person {
     std::int64_t turnedOn = 0;          // last time he turned on the player while his patrol helped him (a breach)
     std::int64_t framedAt = 0;          // last time he weighed paying a guard to accuse the player (cowards)
     bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)
+    float regard = 0;                   // a good opinion of the player, 0..100 (kindness to someone with no grudge)
+    // toward the player's followers (empty in old saves): follower id -> grudge
+    std::map<FollowerId, FollowerGrudge> followerGrudges;
 
     // link to the game; 0 = not placed in the world yet
     std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)

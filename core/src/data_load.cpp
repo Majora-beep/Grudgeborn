@@ -64,6 +64,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     for (auto& [hold, towns] : world.at("towns").items()) d.holdTowns[hold] = towns.get<std::vector<std::string>>();
     d.divines = world.value("divines", std::vector<std::string>{});
     d.princes = world.value("princes", std::vector<std::string>{});
+    for (const auto& q : world.value("mainQuest", nlohmann::json::array())) d.mainQuest.push_back({ q.at(0).get<std::string>(), q.at(1).get<std::string>() });
 
     const json outfits = readJson(folder / "outfits.json");
     for (const auto& oj : outfits.at("outfits")) {

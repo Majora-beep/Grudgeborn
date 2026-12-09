@@ -1,5 +1,7 @@
 #pragma once
 #include "gb/data.h"
+#include "gb/follower.h"
+#include "gb/reputation.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -29,6 +31,7 @@ struct EncounterRequest {
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
+    FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
 };
 
 struct WorldSettings {
@@ -130,6 +133,39 @@ public:
     bool turncoatSurvived(PersonId id);                        // after the fight: true if he becomes a nemesis
     static bool lawful(const Outfit& o);
     static bool armed(const Outfit& o);
+    // ---- the player's followers (world_followers.cpp) ----
+    // Registers a follower on first sight (by reference), refreshes name/base after that.
+    Follower& follower(std::uint32_t gameRef, std::uint32_t gameBase, const std::string& name, bool female);
+    Follower* followerById(FollowerId id);
+    const Follower* followerById(FollowerId id) const;
+    Follower* followerByRef(std::uint32_t gameRef);
+    const std::map<FollowerId, Follower>& followers() const { return followers_; }
+    void setFollowerWithPlayer(FollowerId id, bool with, const std::string& where);
+    // Deeds with blame: the player alone goes through recordOffense / recordDeath; a follower (alone or with the player)
+    // through these. Shared blame splits the weight (rules::kSharedBlame each).
+    void recordOffense(PersonId victim, const Blame& blame, Offense what, const OffenseContext& ctx);
+    void recordKill(PersonId victim, const Blame& blame, const std::string& hold);
+    // Someone hurt (or beat down) a follower: the follower holds it against him.
+    void recordFollowerHurt(FollowerId id, PersonId attacker, bool downed, const std::string& hold);
+    const FollowerGrudge* grudgeAgainst(const Person& p, FollowerId id) const;
+
+    // ---- the player's reputation, witnesses, deeds (world_reputation.cpp) ----
+    PlayerRecord& player() { return player_; }
+    const PlayerRecord& player() const { return player_; }
+    Standing& standing(const std::string& place) { return player_.places[place]; }
+    // Someone saw the player commit a crime. Roll what he does (by temper, crime and how he feels about the player),
+    // then apply it: a report reaches the guards in a few hours unless the witness is intimidated or bribed first.
+    WitnessReaction rollWitness(const Witness& w, Crime crime);
+    void witnessed(const Witness& w, Crime crime, WitnessReaction reaction, const std::string& place, const std::string& hold);
+    bool intimidated(const Witness& w, const std::string& place);  // true if it stopped a report
+    bool bribed(const Witness& w);
+    // A good deed where it happened; the one helped (if a Grudgeborn person) remembers it. campName for CampCleared.
+    void deed(Deed d, const std::string& place, PersonId helped, const std::string& campName = {});
+    // A small kindness (Drink, Coin, Gift): softens a grudge, warms a stranger, and the place notices a little.
+    void kindness(PersonId who, Offense kind, const std::string& place);
+    void mainQuestProgress(const std::string& quest, int stage, bool completed);
+    // Called when a report reaches the guards (the plugin adds the bounty).
+    std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -174,7 +210,17 @@ private:
     void fillSeat(Outfit& o, Tier tier, PersonId replacing);
     void grudgeDecay();
     void raids();  // dragons and Falmer strike at towns
-    void returns();  // outfits that left Skyrim come back when their time is up
+    void returns();
+    // world_reputation.cpp
+    void reportsHourly();
+    void playerKilled(const Person& victim, const std::string& hold);  // reputation side of recordDeath
+    // world_followers.cpp
+    void followersDaily();
+    void updateFollowerHate(Person& p, FollowerId id);
+    void kinHearOfKill(const Person& dead, const Blame& blame);
+    void earnTitle(Follower& f);
+    void spreadFame(Follower& f, const std::string& hold);
+    std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
@@ -228,6 +274,11 @@ private:
     std::map<std::string, float> renown_;       // word of the player's deeds, by hold
     std::map<std::uint32_t, std::int64_t> crossWeighed_;  // ledger entry -> hour its debtor last weighed repaying in passing (not saved)
     std::vector<std::pair<std::string, std::string>> tales_;  // told in the taverns at the next daily round
+    std::map<FollowerId, Follower> followers_;
+    PlayerRecord player_;
+    std::vector<PendingReport> reports_;
+    FollowerId nextFollowerId_ = 1;
+    float followerTension_ = 0;
 };
 
 }  // namespace gb

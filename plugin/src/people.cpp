@@ -81,9 +81,61 @@ gb::ActorInfo Describe(RE::Actor* a) {
 
 namespace {
 
+}  // namespace
+
+bool IsFollower(RE::Actor* a) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!a || a == player || a->IsDead() || a->IsSummoned() || a->IsCommandedActor()) return false;
+    if (a->IsPlayerTeammate()) return true;
+    static auto* current = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
+    return current && a->IsInFaction(current);
+}
+
+gb::FollowerInfo DescribeFollower(RE::Actor* a) {
+    gb::FollowerInfo f;
+    if (!a) return f;
+    f.gameRef = a->GetFormID();
+    auto* base = a->GetActorBase();
+    f.gameBase = base ? base->GetFormID() : 0;
+    f.name = a->GetDisplayFullName() ? a->GetDisplayFullName() : "";
+    f.female = base && base->GetSex() == RE::SEX::kFemale;
+    if (auto* loc = a->GetCurrentLocation(); loc && loc->GetName() && *loc->GetName()) f.where = loc->GetName();
+    else f.where = HoldOf(a);
+    return f;
+}
+
+std::string PlaceOf(RE::TESObjectREFR* ref) {
+    for (auto* loc = ref ? ref->GetCurrentLocation() : nullptr; loc; loc = loc->parentLoc)
+        if ((loc->HasKeywordString("LocTypeCity") || loc->HasKeywordString("LocTypeTown")) && loc->GetName() && *loc->GetName()) return loc->GetName();
+    return HoldOf(ref);
+}
+
+float HealthFraction(RE::Actor* a) {
+    auto* av = a ? a->AsActorValueOwner() : nullptr;
+    if (!av) return 1.0f;
+    const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    return max > 0 ? av->GetActorValue(RE::ActorValue::kHealth) / max : 1.0f;
+}
+
+namespace {
+
 class SkyrimGame final : public gb::GameApi {
 public:
     void notify(const std::string& text) override { RE::SendHUDMessage::ShowHUDMessage(text.c_str()); }
+
+    // A witness reached the guards: add to that hold's bounty. The hold's crime faction comes from its outfit in
+    // outfits.json (hold_* outfits list their crime faction first).
+    void addBounty(const std::string& hold, int gold, bool violent) override {
+        for (const auto& def : S().data.outfits) {
+            const auto& o = def.outfit;
+            if (o.key.rfind("hold_", 0) != 0 || o.holds.size() != 1 || o.holds[0] != hold || o.gameFactions.empty()) continue;
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(o.gameFactions[0])) {
+                f->ModCrimeGold(gold, violent);
+                spdlog::info("bounty: +{} in {} ({})", gold, hold, o.gameFactions[0]);
+            }
+            return;
+        }
+    }
 
     void setDisplayName(std::uint32_t gameRef, const std::string& name) override {
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) a->SetDisplayName(name.c_str(), true);
@@ -143,6 +195,10 @@ public:
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
+        // He came for a follower: go for him. A follower who wants him dead goes for him too.
+        // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)
+        if (auto* target = req.targetRef ? RE::TESForm::LookupByID<RE::Actor>(req.targetRef) : nullptr; target && !target->IsDead()) actor->StartCombat(target);
+        if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 

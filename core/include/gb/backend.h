@@ -11,6 +11,7 @@
 //
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
+#include "gb/reputation.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -35,6 +36,15 @@ struct ActorInfo {
     std::string hold;
 };
 
+// One of the player's followers, as the game describes him.
+struct FollowerInfo {
+    std::uint32_t gameRef = 0;        // 0 = no follower involved
+    std::uint32_t gameBase = 0;
+    std::string name;
+    bool female = false;
+    std::string where;                // FollowerStatus: where he was left (a town or hold)
+};
+
 struct GameEvent {
     enum class Kind : std::uint8_t {
         Met,          // player greeted / talked to / first noticed an actor
@@ -47,6 +57,14 @@ struct GameEvent {
         SparedPlayer,   // an honourable enemy (actor) spared the beaten player
         Defeated,       // a man who goes down (Simulation::goesDown) went down at the player's hand
         MercyResolved,  // ...and the player decided: mercy holds what he did (killed, healed, robbed, kicked)
+        FollowerStatus,  // a follower joined (with = true) or was dismissed (follower); no actor
+        FollowerHurt,    // actor hit or beat down (downed) the follower
+        Witnessed,       // actor saw the player commit `crime` at `place` (hold in ctx)
+        Intimidated,     // the player intimidated actor (Speech)
+        Bribed,          // the player bribed actor
+        GoodDeed,        // `deed` at `place`; actor = the one helped (optional: gameRef 0)
+        Kindness,        // offense = Drink / Coin / Gift to actor at `place`
+        MainQuest,       // the main quest is at `quest` (stage, with = completed); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -61,6 +79,23 @@ struct GameEvent {
     ActorInfo other, third;
     bool rescuerIsPlayer = false, rescuedIsPlayer = false, attackerKnown = true, lifeSaved = false;
     bool witnessed = false;           // Rescue: others saw it (word spreads)
+    // Offense / Killed done by a follower (follower.gameRef != 0); alsoPlayer = the player joined in (shared blame).
+    // FollowerStatus / FollowerHurt: the follower concerned.
+    FollowerInfo follower;
+    bool alsoPlayer = false;
+    bool with = false;                // FollowerStatus
+    bool downed = false;              // FollowerHurt
+    Crime crime = Crime::Assault;     // Witnessed
+    Deed deed = Deed::Rescue;         // GoodDeed
+    std::string place;                // town, or hold outside towns
+    std::string campName;             // GoodDeed CampCleared: the location cleared
+};
+
+// How a place sees the player (for logs now, the map/UI later).
+struct PlaceStanding {
+    std::string place;
+    float renown = 0, infamy = 0, fear = 0;
+    std::string word;                 // "admired", "feared"...
 };
 
 struct PlayerState {
@@ -88,6 +123,8 @@ struct SpawnRequest {
     bool aid = false;                 // a patrol joining the player's fight: fights his attackers, never a follower
     std::uint32_t injuries = 0;       // Injury flags (limp: slower; maimed hand: worse with weapons; one eye: worse with a bow)
     int might = 0;                    // strength steps: health and skills up or down
+    std::uint32_t targetRef = 0;      // he came for this follower: attack him (0 = the player, as usual)
+    std::uint32_t avengerRef = 0;     // a follower who wants him dead: that follower goes for him on sight
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -99,6 +136,7 @@ public:
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
     virtual void giveGold(int amount) = 0;                                  // a debtor's gift or the price of a room
+    virtual void addBounty(const std::string& hold, int gold, bool violent) { (void)hold, (void)gold, (void)violent; }  // a witness reported a crime
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -151,6 +189,7 @@ public:
     virtual int borrow(std::uint32_t lenderRef, int gold) = 0;
     virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
+    virtual std::vector<PlaceStanding> standings() const { return {}; }  // the player's standing per place, best known first
 };
 
 struct WorldData;

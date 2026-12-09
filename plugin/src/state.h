@@ -26,6 +26,11 @@ std::vector<std::string> KeysOf(RE::Actor* a);
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
+// Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
+bool IsFollower(RE::Actor* a);
+gb::FollowerInfo DescribeFollower(RE::Actor* a);
+float HealthFraction(RE::Actor* a);
+std::string PlaceOf(RE::TESObjectREFR* ref);  // the town he is in, or the hold outside towns
 std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();
@@ -53,6 +58,9 @@ void OnDeath(RE::Actor* dying, RE::Actor* killer);
 void MakeAlly(RE::Actor* a);
 void JoinAid(RE::Actor* a, bool sentBySim);  // a patrolman fights the player's attackers (never a follower)
 void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a while
+// reputation_events.cpp: crimes and witnesses, intimidation, kindness, healing, rescues, cleared camps.
+namespace reputation {
+void CheckRescue(RE::Actor* dying, RE::Actor* killer);
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
