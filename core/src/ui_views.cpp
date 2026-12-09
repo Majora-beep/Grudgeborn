@@ -614,6 +614,12 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             }
             c.state = !c.hate.empty() ? c.hate : c.owes ? std::string("Owes you") : p.crippled ? std::string("Crippled")
                     : p.metPlayer ? std::string("Knows you") : std::string("Stranger");
+            c.under = static_cast<std::uint32_t>(p.under);
+            c.guardOf = static_cast<std::uint32_t>(p.guardOf);
+            c.sworn = static_cast<std::uint32_t>(w.swornOf(id));
+            if (const Person* m = w.person(p.guardOf); m && m->active()) c.role = "Bodyguard of " + m->displayName();
+            else if (const Person* b = w.person(p.under); b && b->active() && p.tier != Tier::Captain) c.role = "Answers to " + b->displayName();
+            if (const Person* s = w.person(w.swornOf(id))) c.role += (c.role.empty() ? "" : ". ") + std::string(p.female ? "Shield-sister of " : "Shield-brother of ") + s->displayName();
             out.push_back(std::move(c));
             ++n;
         }
@@ -629,6 +635,22 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
     tier(Tier::Captain, "Captain", o.seatCaptains);
     tier(Tier::Lieutenant, "Lieutenant", o.seatLieutenants);
     tier(Tier::Soldier, "", 0);
+    // Each rank's cards in the order of the men they answer to, so a captain's lieutenants sit together under him
+    // (vacant seats last in their rank).
+    std::map<std::uint32_t, std::size_t> at;
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (out[i].person) at[out[i].person] = i;
+    const auto order = [&](const ChainLink& c) {
+        if (c.vacant) return out.size() + 1;
+        const std::uint32_t boss = c.guardOf ? c.guardOf : c.under;
+        const auto it = at.find(boss);
+        return it == at.end() ? out.size() : it->second;
+    };
+    for (const char* rank : { "Lieutenant", "" }) {
+        auto first = std::ranges::find_if(out, [&](const ChainLink& c) { return c.rank == rank; });
+        auto last = std::find_if(first, out.end(), [&](const ChainLink& c) { return c.rank != rank; });
+        std::stable_sort(first, last, [&](const ChainLink& a, const ChainLink& b) { return order(a) < order(b); });
+    }
     return out;
 }
 

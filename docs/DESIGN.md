@@ -1527,3 +1527,36 @@ during the hold, Phantasm's live portrait in the corner for the in-combat case (
 **Unverified in game:** the free camera's angle order and pitch sign (`bSwapRotation`, `bInvertPitch` if it looks the
 wrong way), that toggling the free camera keeps the HUD view drawn, that `SetControlsState` restores exactly, the
 time multiplier restore when Slow Time was active, and whether `GetLookingAtLocation` gives his eyes on spawned actors.
+
+## The chain of command: who answers to whom, bodyguards, shield-brothers, rivals (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposals 2 and 8 (`core/src/world_chain.cpp`).
+
+- **Who answers to whom** (`Person::under`, saved as "under"). Captains answer to the leader, lieutenants to a captain
+  (the one with the fewest men, of their own race if one is free), soldiers to a lieutenant, or the next rank up when
+  that one is empty. A link that still holds is kept, so the tree changes only when the outfit does. Set after every
+  shake-up; a daily pass repairs links broken by deaths and departures (and fills them in for older saves).
+- **Bodyguards** (`Person::guardOf`, saved as "guard"). A leader keeps up to two, a captain one about a third of the
+  time (decided at a shake-up): soldiers, the loyal and the quick to violence first, never a nemesis or a cripple. A
+  bodyguard answers to his master and rides with him: `World::bringSworn` puts him first in the crew of any encounter
+  his master leads. Broods, hordes and the Powers keep none.
+- **Shield-brothers** (`BondKind::Sworn`, appended to the bond kinds). At a shake-up, two friends, brothers or cousins
+  of the same outfit may swear to stand by each other (one each; never cowards or traitors). When one leads an
+  encounter, the other comes into the fight 9-21 game minutes later, about two times in three (`EncounterRequest::late`,
+  sent by the sim once the fight is on, 40-70 m out, with a Major notice: "X has come to stand by his shield-brother
+  Y!"). When one dies at the player's hand, the other takes up the grudge at once and always, past his breaking point,
+  and says so ("swore over the body of his shield-brother"). Taunt tags `bodyguard` and `sworn`, placeholders
+  `{master}` and `{brother}`.
+- **Rivals crash the fight** (proposal 8). When a nemesis comes for the player, about one time in eight another
+  nemesis of a different outfit comes too: one with a Rival bond to the lead (four times as likely), or one last seen
+  in the same hold. A rival goes for the lead as well as the player (`SpawnRequest::targetRef` = the lead's actor).
+- **Dice of its own.** The chain rolls from a hash of the world seed, the people and the hour, not the world's random
+  stream, so adding it changed no other system's sequence (the sim tests that hang on particular rolls still pass).
+- **In the menu.** `ui::ChainLink` gains `under`, `guardOf`, `sworn` and `role`; each rank's cards sit in the order of
+  the men they answer to; bodyguards and shield-brothers carry a small mark ("Guard", "Sworn"); the selected card's
+  note says whom he answers to or guards and his shield-brother, and lights his officer (solid), his men (dashed) and
+  his shield-brother (blue).
+- **Measured** (sim_test, 8 days after genesis): 483 of 485 men answer to someone above them, 51 of 55 leaders keep
+  bodyguards, 44 shield-brothers.
+- **Unverified in game:** late arrivals placed 40-70 m away while the player fights (nemesis-travel, when merged, may
+  want them brought in as journeys instead), a rival's `StartCombat` on the lead.
