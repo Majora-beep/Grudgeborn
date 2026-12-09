@@ -50,6 +50,17 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        if (ev.kind >= GameEvent::Kind::PlayerLockpick && ev.kind <= GameEvent::Kind::PlayerCourting) {
+            using W = PowerIntervention::When;
+            const W when = ev.kind == GameEvent::Kind::PlayerLockpick ? W::Lockpick
+                         : ev.kind == GameEvent::Kind::PlayerUnlocked ? W::Unlocked
+                         : ev.kind == GameEvent::Kind::PlayerOpened   ? W::Open
+                         : ev.kind == GameEvent::Kind::PlayerLooted   ? W::Looted
+                                                                      : W::Courting;
+            if (auto iv = world_->interventionOn(when, ev.ctx.hold))
+                if (const Outfit* o = world_->outfit(iv->power)) api_.intervene({ o->key, iv->action, iv->text });
+            return;
+        }
         if (ev.kind == GameEvent::Kind::Rescue) return rescue(ev);
         if (ev.kind == GameEvent::Kind::MainQuest) {
             world_->mainQuestProgress(ev.quest, ev.stage, ev.with);
@@ -147,7 +158,14 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
-        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed };
+        PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
+        auto iv = world_->pollIntervention(ctx, dtHours);
+        if (!iv) iv = world_->pollInvocation(ctx, dtHours);
+        if (iv) {
+            const Outfit* power = world_->outfit(iv->power);
+            api_.log(std::format("intervention: {} -> {}", power ? power->key : std::string{ "?" }, iv->action));
+            api_.intervene({ power ? power->key : std::string{}, iv->action, iv->text });
+        }
         auto req = world_->pollCollectors(st.hold);  // an overdue loan comes first
         const bool collecting = req.has_value();
         if (!req) {
@@ -187,6 +205,11 @@ public:
             }
             for (const auto& [fid, f] : world_->followers())
                 if (f.withPlayer && f.nemesis == id) s.avengerRef = f.gameRef;
+            const MortalAid aid = world_->aidFor(id);
+            s.blessing = aid.blessing;
+            s.blessingText = aid.blessingText;
+            s.rescue = aid.rescue;
+            s.rescueText = aid.rescueText;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };

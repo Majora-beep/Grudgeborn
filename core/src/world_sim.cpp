@@ -22,7 +22,7 @@ void World::daily() {
     grudgeDecay();
 
     for (auto& o : outfits_) {
-        if (!o.alive) continue;
+        if (!o.alive || o.power()) continue;  // Powers: no coin, no men, no shake-ups (powersDaily)
         // Economy: raids and tithes bring coin, coin hires men, men eat supplies.
         const int named = static_cast<int>(roster(o.id).size());
         o.money += std::max(0, o.men) * 2 + rules::dailyStipend(o.kind) + rng_.range(0, 15);  // raids, tithes, pay chests
@@ -52,6 +52,7 @@ void World::daily() {
     raids();
     followersDaily();
     returns();
+    powersDaily();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
@@ -126,6 +127,7 @@ void World::lifeEvents() {
     if (!p) return;
     if (untouchable(*p)) return;  // lore leaders live their lives in the game's quests
     if (!p->civilized()) return;  // no taverns, card games or temples for dragons and Falmer
+    if (const Outfit* o = outfit(p->outfit); o && o->power()) return;  // Psijic monks keep to Artaeum
     const std::string where = p->lastSeenHold;
     const std::string town = [&] {
         auto it = data_.holdTowns.find(where);
@@ -159,7 +161,7 @@ void World::lifeEvents() {
             auto it = people_.begin();
             std::advance(it, rng_.range(0, static_cast<int>(people_.size()) - 1));
             Person& q = it->second;
-            if (q.id == p->id || !q.active() || untouchable(q) || !q.civilized() || q.lastSeenHold != p->lastSeenHold) continue;
+            if (q.id == p->id || !q.active() || untouchable(q) || !q.civilized() || (outfit(q.outfit) && outfit(q.outfit)->power()) || q.lastSeenHold != p->lastSeenHold) continue;
             p->bonds.push_back({ BondKind::Rival, q.id });
             q.bonds.push_back({ BondKind::Rival, p->id });
             if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {
@@ -173,7 +175,7 @@ void World::lifeEvents() {
                     log(EventKind::Duel, std::format("{} and {} fell out over cards; {} lost the duel that followed{}.", winner.displayName(), before, before,
                                                      i >= 0 ? std::format(" and carries {} for it", rules::kInjuryWhat[i]) : std::string{}),
                         { winner.id, loser.id }, winner.outfit, loser.outfit, where);
-                } else {
+                } else if (!patronSaves(loser)) {
                     log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
                                                      loser.displayName()),
                         { winner.id, loser.id }, winner.outfit, loser.outfit, where);
@@ -215,8 +217,10 @@ void World::lifeEvents() {
         static const std::vector<std::string> ills{ "rockjoint", "brain rot", "the Witbane", "Ataxia", "a fever from a skeever bite" };
         const std::string ill = rng_.pick(ills);
         if (rng_.chance(0.03f)) {
-            log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
-            recordDeath(p->id, false, where);
+            if (!patronSaves(*p)) {
+                log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
+                recordDeath(p->id, false, where);
+            }
         } else if (p->tier <= Tier::Lieutenant) {
             log(EventKind::Sick, std::format("{} caught {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
         }

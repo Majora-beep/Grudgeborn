@@ -23,6 +23,7 @@ void World::questStage(const std::string& quest, int stage) {
             break;
         }
     }
+    powersQuestStage(quest, stage);
 }
 
 // Sided with them: they go home with what they came for, owe the player nothing, and come back in time.

@@ -148,6 +148,7 @@ inline Temper rollTemper(Rng& rng, OutfitKind kind, Tier tier) {
 }
 
 inline float defaultRelation(const Outfit& a, const Outfit& b) {
+    if (a.kind == OutfitKind::Power || b.kind == OutfitKind::Power) return 0;  // Powers stand apart (followers carry their mood)
     if (a.kind == OutfitKind::Brood || b.kind == OutfitKind::Brood) return -60;
     if (a.kind == OutfitKind::Horde || b.kind == OutfitKind::Horde) return -75;
     // Families deal with everyone; gangs and cults prey on them.

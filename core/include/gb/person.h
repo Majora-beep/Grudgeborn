@@ -16,6 +16,9 @@ struct Person {
     std::string homeHold;
     std::string trade;
     std::string faith;                  // a Divine, a Daedric prince, or "none"
+    OutfitId patron = kNoOutfit;        // the Power (kind power) that favours him most, if any (world_powers.cpp)
+    float patronFavour = 0;             // -100..100
+    std::int64_t lastInvoked = -100000; // last time he called on his patron against the player
 
     // character
     Temper temper = Temper::Drifter;

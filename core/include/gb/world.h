@@ -21,6 +21,11 @@ struct PlayerContext {
     bool inQuestScene = false;          // a story quest is running a scene: stay out of the way
     bool night = false;
     float speed = 0;                    // riding raises tension faster
+    float health = 1;                   // player health, 0..1
+    bool inCombat = false;
+    bool inDialogue = false;
+    bool outdoors = true;
+    bool undeadNear = false;            // hostile undead close by in this fight
 };
 
 // The sim asks the game layer to put someone in front of the player.
@@ -32,6 +37,19 @@ struct EncounterRequest {
     OutfitId outfit = kNoOutfit;
     std::string reason;
     FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
+};
+
+// A Power asks the game to act (heal the player, cast a spell, change the weather...). See PowerIntervention.
+struct InterventionRequest {
+    OutfitId power = kNoOutfit;
+    std::string action;
+    std::string text;
+};
+
+// What a favoured mortal's patron does for him in a fight with the player (decided when he is spawned).
+struct MortalAid {
+    std::string blessing, blessingText;  // at once
+    std::string rescue, rescueText;      // when the player has him nearly beaten
 };
 
 struct WorldSettings {
@@ -81,6 +99,23 @@ public:
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
     void questStage(const std::string& quest, int stage);
+    // The Powers (world_powers.cpp): quest deeds, kills, favour and wrath.
+    void powersNoteKill(OutfitId victimOutfit);
+    // Called with every player poll: a Power may step in (low health in a fight, a fight starting, the open road).
+    std::optional<InterventionRequest> pollIntervention(const PlayerContext& ctx, float dtHours);
+    // Mortals and the Powers: each person may have a patron Power and a favour score with it.
+    void assignPatron(Person& p);
+    MortalAid aidFor(PersonId id);      // rolled when he is put in front of the player
+    bool patronSaves(Person& p);
+    // Extremely rare: a nemesis high in an awake Power's favour calls on it against the player. If the player stands
+    // higher with that Power, it backfires on him instead (and nothing reaches the game).
+    std::optional<InterventionRequest> pollInvocation(const PlayerContext& ctx, float dtHours);
+    // An event trigger (Lockpick, Unlocked, Open, Looted): one roll per event, the usual cooldowns.
+    std::optional<InterventionRequest> interventionOn(PowerIntervention::When when, const std::string& hold);
+    void resetInterventionCooldown() { lastIntervention_ = -100000; }  // tests
+    const PoolEffect* drawPool(const Outfit& power, const std::string& pool);  // one effect from a Power's named pool
+    std::optional<InterventionRequest> invokePatron(Person& nemesis);        // off-screen: his patron turns a death away (logs it); used by the sim
+    void changeFavour(Outfit& power, float delta);
 
     // ---- mercy (world_mercy.cpp): a beaten nemesis at the player's feet ----
     // Should this man go down instead of dying when the player beats him? (nemeses and real grudges)
@@ -223,6 +258,13 @@ private:
     std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
+    void powersQuestStage(const std::string& quest, int stage);
+    void applyDeed(Outfit& power, std::size_t deed);
+    void powersDaily();
+    float patronScore(const Outfit& power, const Person& p) const;
+    std::optional<InterventionRequest> chooseIntervention(const std::function<bool(PowerIntervention::When)>& fires, float dtHours,
+                                                          const std::string& hold);
+    void mortalDeed(PersonId who, EventKind kind);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
@@ -255,6 +297,9 @@ private:
     WarId nextWarId_ = 1;
     std::int64_t now_ = 0;
     float tension_ = 0;
+    std::int64_t lastIntervention_ = -100000;  // any Power (saved)
+    std::int64_t lastInvocation_ = -100000;    // any nemesis calling on his patron (saved)
+    bool lowLatch_ = false, wasInCombat_ = false, undeadLatch_ = false;  // trigger edges (not saved)
     bool historyMode_ = false;  // genesis: only notable events go in the chronicle
     Rng rng_;
     WorldData data_;

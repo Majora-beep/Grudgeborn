@@ -8,6 +8,11 @@
 
 namespace gb {
 
+namespace {
+constexpr float kPatronUnknown = -999.0f;
+}  // namespace
+
+
 using nlohmann::json;
 constexpr int kFormat = 1;
 
@@ -30,7 +35,7 @@ json personToJson(const Person& p) {
         { "needs", { p.needs.drink, p.needs.company, p.needs.worship, p.needs.coin, p.needs.violence } },
         { "stress", p.stress }, { "goal", { static_cast<int>(p.goal.kind), p.goal.target } },
         { "memories", mem }, { "story", story }, { "bonds", bonds },
-        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) },
+        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour }, { "invoked", p.lastInvoked },
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
         { "death", p.deathHour }, { "scars", p.scars },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
@@ -128,6 +133,9 @@ Person personFromJson(const json& j) {
     for (const auto& s : j.value("story", json::array())) p.story.push_back({ s[0], s[1] });
     for (const auto& b : j.value("bonds", json::array())) p.bonds.push_back({ static_cast<BondKind>(b[0].get<int>()), b[1].get<PersonId>() });
     p.outfit = j.value("outfit", kNoOutfit);
+    p.patron = j.value("patron", kNoOutfit);
+    p.lastInvoked = j.value("invoked", std::int64_t{ -100000 });
+    p.patronFavour = j.value("patronFavour", kPatronUnknown);  // a save from before patrons: assigned after load
     p.tier = static_cast<Tier>(j.value("tier", 255));
     p.alive = j.value("alive", true);
     p.crippled = j.value("crippled", false);
@@ -174,7 +182,8 @@ std::string World::toJson() const {
         outfits.push_back({ { "key", o.key }, { "leader", o.leader }, { "agenda", static_cast<int>(o.agenda) }, { "agendaTarget", o.agendaTarget },
                             { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat },
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
-                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds } });
+                            { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
+                            { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts }, { "lastIntervention", o.lastIntervention } });
     }
     json relations = json::array();
     for (const auto& [pair, r] : relations_) relations.push_back({ pair.first, pair.second, r.value, r.grievance, r.truceUntil });
@@ -191,7 +200,7 @@ std::string World::toJson() const {
         chron.push_back({ { "h", e.hour }, { "k", static_cast<int>(e.kind) }, { "t", e.text }, { "p", e.people }, { "a", e.a }, { "b", e.b }, { "hold", e.hold }, { "pl", e.player } });
     }
     json root{
-        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
+        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
     };
@@ -227,6 +236,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     auto w = std::make_unique<World>(0, std::move(data), settings);
     w->now_ = root.at("now");
     w->tension_ = root.value("tension", 0.0f);
+    w->lastIntervention_ = root.value("lastIntervention", std::int64_t{ -100000 });
+    w->lastInvocation_ = root.value("lastInvocation", std::int64_t{ -100000 });
     w->nextPersonId_ = root.at("nextPerson");
     w->nextWarId_ = root.at("nextWar");
     w->rng_.restore(root.at("rng")[0], root.at("rng")[1]);
@@ -285,12 +296,24 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->questsDone = oj.value("questsDone", std::vector<std::string>{});
         o->awayUntil = oj.value("awayUntil", std::int64_t{ 0 });
         o->awayTo = oj.value("awayTo", std::string{});
+        o->awake = oj.value("awake", false);
+        o->favour = oj.value("favour", 0.0f);
+        o->lastIntervention = oj.value("lastIntervention", std::int64_t{ -100000 });
+        if (auto counts = oj.value("deedCounts", std::vector<int>{}); counts.size() == o->deeds.size()) o->deedCounts = counts;  // deeds edited: start over
         if (oj.contains("holds")) o->holds = oj["holds"].get<std::vector<std::string>>();  // ground can change (a return)
     }
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
     for (auto& [id, p] : w->people_) {
         p.outfit = map(p.outfit);
         if (p.outfit == kNoOutfit) p.tier = Tier::None;
+        p.patron = map(p.patron);
+    }
+    {
+        std::vector<PersonId> ids;  // id order, so the result doesn't depend on hash order
+        for (const auto& [id, p] : w->people_)
+            if (p.patronFavour == kPatronUnknown) ids.push_back(id);
+        std::ranges::sort(ids);
+        for (PersonId id : ids) w->assignPatron(w->people_.at(id));
     }
     for (const auto& r : root.at("relations")) {
         const OutfitId a = map(r[0].get<OutfitId>()), b = map(r[1].get<OutfitId>());

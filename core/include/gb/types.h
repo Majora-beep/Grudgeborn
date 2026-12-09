@@ -320,7 +320,8 @@ struct OffenseContext {
 
 // ---- outfits ------------------------------------------------------------------
 
-enum class OutfitKind : std::uint8_t { Army, Gang, Clan, Cult, Order, Covert, Guild, Brood, Horde, Family };  // Brood: Alduin's dragons; Horde: Falmer, Rieklings; Family: Battle-Born...
+enum class OutfitKind : std::uint8_t { Army, Gang, Clan, Cult, Order, Covert, Guild, Brood, Horde, Family, Power };  // Brood: Alduin's dragons; Horde: Falmer, Rieklings; Family: Battle-Born...;
+// Power: the Psijic Order, the Daedric Princes, the Divines (dormant until unlocked; favour, not grudges)
 
 enum class Tier : std::uint8_t { Leader = 0, Captain = 1, Lieutenant = 2, Soldier = 3, None = 255 };
 
@@ -345,6 +346,7 @@ enum class EventKind : std::uint8_t {
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     Rescue, Favour,
+    Omen  // a Power stirs
 };
 
 struct ChronicleEntry {

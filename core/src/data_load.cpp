@@ -1,6 +1,7 @@
 #include "gb/data.h"
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -22,6 +23,20 @@ std::optional<Race> raceFromString(std::string_view s) {
 
 namespace {
 
+// The effects the plugin knows how to carry out (plugin/src/people.cpp).
+// "a;b" runs several at once; each must be known.
+bool knownAction(const std::string& action) {
+    static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn", "forget",
+                                                 "unlock", "relock", "loot", "unloot", "learn", "allies", "ash", "romance", "size", "av", "rain" };
+    std::size_t start = 0;
+    for (auto at = action.find(';'); ; at = action.find(';', start)) {
+        const std::string part = action.substr(start, at == std::string::npos ? std::string::npos : at - start);
+        if (std::ranges::find(verbs, part.substr(0, part.find(':'))) == verbs.end()) return false;
+        if (at == std::string::npos) return true;
+        start = at + 1;
+    }
+}
+
 json readJson(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + file.string());
@@ -42,6 +57,7 @@ OutfitKind kindFrom(const std::string& s) {
     if (s == "brood") return OutfitKind::Brood;
     if (s == "horde") return OutfitKind::Horde;
     if (s == "family") return OutfitKind::Family;
+    if (s == "power") return OutfitKind::Power;
     return OutfitKind::Gang;
 }
 
@@ -77,7 +93,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.gameFactions = oj.value("factions", std::vector<std::string>{});
         o.alsoFactions = oj.value("alsoFactions", std::vector<std::string>{});
         o.holds = oj.value("holds", std::vector<std::string>{});
-        for (const auto& r : oj.value("races", std::vector<std::string>{ "Nord" })) {
+        // Powers without "races" (Princes, Divines) have no mortal roster; everyone else defaults to Nords.
+        const bool isPower = oj.value("kind", "") == "power";
+        for (const auto& r : oj.value("races", isPower ? std::vector<std::string>{} : std::vector<std::string>{ "Nord" })) {
             auto race = raceFromString(r);
             if (!race) throw std::runtime_error("outfits.json: unknown race '" + r + "' in " + o.key);
             o.races.push_back(*race);
@@ -106,6 +124,117 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             r.avengerChance = rj.value("avengerChance", 0.0f);
             o.questRules.push_back(std::move(r));
         }
+        o.deity = oj.value("deity", "");
+        o.followers = oj.value("followers", std::vector<std::string>{});
+        o.wakeText = oj.value("wakeText", "");
+        if (oj.contains("omens")) {
+            o.omensFavour = oj["omens"].value("favour", std::vector<std::string>{});
+            o.omensWrath = oj["omens"].value("wrath", std::vector<std::string>{});
+        }
+        for (const auto& mj : oj.value("marks", nlohmann::json::array())) o.marks.push_back({ mj.at("at").get<float>(), mj.at("text").get<std::string>() });
+        for (const auto& dj : oj.value("deeds", nlohmann::json::array())) {
+            PowerDeed deed;
+            deed.quest = dj.value("quest", "");
+            deed.stage = dj.value("stage", 0);
+            deed.orLater = dj.value("orLater", false);
+            deed.killsOf = dj.value("kills", std::vector<std::string>{});
+            deed.favour = dj.value("favour", 0.0f);
+            deed.wakes = dj.value("wakes", true);
+            deed.wakeAt = dj.value("wakeAt", 1);
+            deed.text = dj.value("text", "");
+            if (deed.quest.empty() == deed.killsOf.empty())
+                throw std::runtime_error(std::format("outfits.json: {}: a deed needs either a quest or kills", o.key));
+            o.deeds.push_back(std::move(deed));
+        }
+        o.deedCounts.assign(o.deeds.size(), 0);
+        if (oj.contains("mortals")) {
+            const auto& mj = oj["mortals"];
+            for (const auto& r : mj.value("races", std::vector<std::string>{}))
+                if (auto race = raceFromString(r)) o.mortals.races.push_back(*race);
+                else throw std::runtime_error(std::format("outfits.json: {}: unknown race '{}' in mortals", o.key, r));
+            for (const auto& t : mj.value("tempers", std::vector<std::string>{})) {
+                bool found = false;
+                for (int i = 0; i < static_cast<int>(Temper::Count); ++i)
+                    if (toString(static_cast<Temper>(i)) == t) { o.mortals.tempers.push_back(static_cast<Temper>(i)); found = true; }
+                if (!found) throw std::runtime_error(std::format("outfits.json: {}: unknown temper '{}'", o.key, t));
+            }
+            static const std::vector<std::pair<std::string, Quirk>> quirkNames{ { "Drunk", QDrunk }, { "Gambler", QGambler }, { "Braggart", QBraggart },
+                { "Traitor", QTraitor }, { "Honest", QHonest }, { "Superstitious", QSuperstitious }, { "Sadist", QSadist }, { "Family", QFamily },
+                { "SkoomaFiend", QSkoomaFiend } };
+            for (const auto& q : mj.value("quirks", std::vector<std::string>{})) {
+                auto it = std::ranges::find_if(quirkNames, [&](const auto& kv) { return kv.first == q; });
+                if (it == quirkNames.end()) throw std::runtime_error(std::format("outfits.json: {}: unknown quirk '{}'", o.key, q));
+                o.mortals.quirks |= it->second;
+            }
+            o.mortals.trades = mj.value("trades", std::vector<std::string>{});
+            o.mortals.pious = mj.value("pious", false);
+            o.mortals.sharp = mj.value("sharp", false);
+            for (const auto& [kindName, delta] : mj.value("deeds", nlohmann::json::object()).items()) {
+                bool found = false;
+                for (int i = 0; i <= static_cast<int>(EventKind::Omen); ++i)
+                    if (toString(static_cast<EventKind>(i)) == kindName) { o.mortals.deeds.push_back({ static_cast<EventKind>(i), delta.get<float>() }); found = true; }
+                if (!found) throw std::runtime_error(std::format("outfits.json: {}: unknown deed '{}'", o.key, kindName));
+            }
+        }
+        for (const auto& [name, entries] : oj.value("pools", nlohmann::json::object()).items()) {
+            auto& pool = o.pools[name];
+            for (const auto& e : entries) {
+                PoolEffect fx{ e.value("action", ""), e.value("text", "") };
+                if (!fx.action.empty() && !knownAction(fx.action))
+                    throw std::runtime_error(std::format("outfits.json: {}: pool {}: unknown action '{}'", o.key, name, fx.action));
+                pool.push_back(std::move(fx));
+            }
+            if (pool.empty()) throw std::runtime_error(std::format("outfits.json: {}: pool {} is empty", o.key, name));
+        }
+        auto checkPool = [&](const std::string& name) {
+            if (!name.empty() && !o.pools.contains(name)) throw std::runtime_error(std::format("outfits.json: {}: no pool named '{}'", o.key, name));
+            return name;
+        };
+        for (const auto& ij : oj.value("mortalInterventions", nlohmann::json::array())) {
+            MortalIntervention mi;
+            const std::string when = ij.at("when").get<std::string>();
+            if (when == "spawn") mi.when = MortalIntervention::When::Spawn;
+            else if (when == "lowHealth") mi.when = MortalIntervention::When::LowHealth;
+            else if (when == "death") mi.when = MortalIntervention::When::Death;
+            else throw std::runtime_error(std::format("outfits.json: {}: unknown mortal intervention trigger '{}'", o.key, when));
+            mi.mood = ij.value("mood", 50.0f);
+            mi.chance = ij.value("chance", 0.3f);
+            mi.action = ij.value("action", "");
+            mi.text = ij.value("text", "");
+            mi.pool = checkPool(ij.value("pool", ""));
+            o.mortalInterventions.push_back(std::move(mi));
+        }
+        for (const auto& cj : oj.value("curses", nlohmann::json::array())) {
+            PowerCurse curse{ cj.value("action", ""), cj.value("text", ""), cj.value("backfire", "") };
+            curse.pool = checkPool(cj.value("pool", ""));
+            curse.backfires = cj.value("backfires", std::vector<std::string>{});
+            if (curse.pool.empty() && !knownAction(curse.action))
+                throw std::runtime_error(std::format("outfits.json: {}: unknown curse action '{}'", o.key, curse.action));
+            o.curses.push_back(std::move(curse));
+        }
+        for (const auto& ij : oj.value("interventions", nlohmann::json::array())) {
+            PowerIntervention iv;
+            const std::string when = ij.at("when").get<std::string>();
+            if (when == "lowHealth") iv.when = PowerIntervention::When::LowHealth;
+            else if (when == "combat") iv.when = PowerIntervention::When::CombatStart;
+            else if (when == "road") iv.when = PowerIntervention::When::Road;
+            else if (when == "night") iv.when = PowerIntervention::When::Night;
+            else if (when == "lockpick") iv.when = PowerIntervention::When::Lockpick;
+            else if (when == "unlocked") iv.when = PowerIntervention::When::Unlocked;
+            else if (when == "open") iv.when = PowerIntervention::When::Open;
+            else if (when == "looted") iv.when = PowerIntervention::When::Looted;
+            else if (when == "undead") iv.when = PowerIntervention::When::Undead;
+            else if (when == "courting") iv.when = PowerIntervention::When::Courting;
+            else throw std::runtime_error(std::format("outfits.json: {}: unknown intervention trigger '{}'", o.key, when));
+            iv.mood = ij.value("mood", 30.0f);
+            iv.chance = ij.value("chance", 0.2f);
+            iv.action = ij.value("action", "");
+            iv.pool = checkPool(ij.value("pool", ""));
+            if (iv.pool.empty() && !knownAction(iv.action))
+                throw std::runtime_error(std::format("outfits.json: {}: unknown intervention action '{}'", o.key, iv.action));
+            iv.text = ij.value("text", "");
+            o.interventions.push_back(std::move(iv));
+        }
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);
@@ -115,6 +244,8 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.seatCaptains = std::max(1, def.officers / 3);
         o.seatLieutenants = std::max(0, def.officers - o.seatCaptains);
         o.namedSoldiers = def.soldiers;
+        for (const auto& other : d.outfits)  // saves find outfits by key: two with one key would swap people
+            if (other.outfit.key == def.outfit.key) throw std::runtime_error(std::format("outfits.json: key '{}' is used twice", def.outfit.key));
         d.outfits.push_back(std::move(def));
     }
     for (const auto& r : outfits.value("relations", json::array())) d.relations.push_back({ { r[0], r[1] }, r[2] });

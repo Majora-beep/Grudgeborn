@@ -65,6 +65,7 @@ struct GameEvent {
         GoodDeed,        // `deed` at `place`; actor = the one helped (optional: gameRef 0)
         Kindness,        // offense = Drink / Coin / Gift to actor at `place`
         MainQuest,       // the main quest is at `quest` (stage, with = completed); no actor
+        PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -104,6 +105,11 @@ struct PlayerState {
     bool inQuestScene = false;
     bool night = false;
     float speed = 0;
+    float health = 1;                 // 0..1
+    bool inCombat = false;
+    bool inDialogue = false;
+    bool outdoors = true;
+    bool undeadNear = false;          // hostile undead within ~25 m
 };
 
 // ---- simulation -> game ------------------------------------------------------
@@ -125,6 +131,18 @@ struct SpawnRequest {
     int might = 0;                    // strength steps: health and skills up or down
     std::uint32_t targetRef = 0;      // he came for this follower: attack him (0 = the player, as usual)
     std::uint32_t avengerRef = 0;     // a follower who wants him dead: that follower goes for him on sight
+    // His patron Power's help in this fight (empty = none): cast at once / when the player has him nearly beaten.
+    // Actions: heal | restore:<AV> | spell:<SpellEditorID>[@player|@enemies]; the texts are shown when they happen.
+    std::string blessing, blessingText;
+    std::string rescue, rescueText;
+};
+
+// A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
+// spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID> | gold:<+n|-n> | item:<EditorID>:<n> | spawn:<EditorID>:<n>
+struct Intervention {
+    std::string power;                // outfit key ("prince_hircine")
+    std::string action;
+    std::string text;                 // already shown through the chronicle
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -137,6 +155,7 @@ public:
     virtual void log(const std::string& line) = 0;
     virtual void giveGold(int amount) = 0;                                  // a debtor's gift or the price of a room
     virtual void addBounty(const std::string& hold, int gold, bool violent) { (void)hold, (void)gold, (void)violent; }  // a witness reported a crime
+    virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.

@@ -1,6 +1,9 @@
 // Skyrim actors <-> the simulation's people, and the GameApi the simulation calls.
 #include "state.h"
 
+#include <functional>
+#include <random>
+
 namespace grudge::people {
 namespace {
 
@@ -118,6 +121,103 @@ float HealthFraction(RE::Actor* a) {
 }
 
 namespace {
+// ---- helpers for the Powers' effects ----
+
+// Undo something after a while (a size change, a speed change, summoned allies vanishing). Main thread only.
+struct Timed {
+    std::chrono::steady_clock::time_point at;
+    std::function<void()> run;
+};
+std::vector<Timed> g_timed;
+void Later(float seconds, std::function<void()> run) {
+    g_timed.push_back({ std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int>(seconds * 1000)), std::move(run) });
+}
+
+// A Papyrus native on a reference (SetRelationshipRank, SetCriticalStage, AttachAshPile): queued on the VM.
+template <class... Args>
+void CallPapyrus(RE::TESObjectREFR* ref, const char* scriptClass, const char* fn, Args&&... args) {
+    auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+    if (!vm || !ref) return;
+    const auto handle = vm->GetObjectHandlePolicy()->GetHandleForObject(ref->GetFormType(), ref);
+    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+    vm->DispatchMethodCall(handle, scriptClass, fn, RE::MakeFunctionArguments(static_cast<std::decay_t<Args>>(args)...), none);
+}
+
+std::vector<std::string> SplitArgs(const std::string& s) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    for (auto at = s.find(':'); ; at = s.find(':', start)) {
+        out.push_back(s.substr(start, at == std::string::npos ? std::string::npos : at - start));
+        if (at == std::string::npos) break;
+        start = at + 1;
+    }
+    return out;
+}
+
+// Grow or shrink someone for a while ("size:<scale>:<seconds>").
+void Resize(RE::Actor* a, const std::string& arg) {
+    const auto p = SplitArgs(arg);
+    const float scale = p.empty() ? 1.0f : std::clamp(static_cast<float>(std::atof(p[0].c_str())), 0.2f, 4.0f);
+    const float secs = p.size() > 1 ? static_cast<float>(std::atof(p[1].c_str())) : 60.0f;
+    const float before = a->GetScale();
+    a->SetScale(scale);
+    Later(secs, [h = a->GetHandle(), before] {
+        if (auto x = h.get()) x->SetScale(before);
+    });
+}
+
+// A patron Power acting for an NPC: heal | restore:<AV> | spell:<ID> (on himself) | spell:<ID>@player | spell:<ID>@enemies.
+void ActFor(RE::Actor* npc, const std::string& action) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!npc || !player || action.empty()) return;
+    const auto colon = action.find(':');
+    const std::string verb = action.substr(0, colon);
+    std::string arg = colon == std::string::npos ? std::string{} : action.substr(colon + 1);
+    auto* av = npc->AsActorValueOwner();
+    auto avOf = [](const std::string& n) { return n == "Magicka" ? RE::ActorValue::kMagicka : n == "Stamina" ? RE::ActorValue::kStamina : RE::ActorValue::kHealth; };
+    if (verb == "heal") {
+        av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth));
+    } else if (verb == "restore") {
+        av->RestoreActorValue(avOf(arg), av->GetPermanentActorValue(avOf(arg)));
+    } else if (verb == "size") {
+        Resize(npc, arg);
+    } else if (verb == "spell") {
+        std::string target = "self";
+        if (const auto at = arg.find('@'); at != std::string::npos) {
+            target = arg.substr(at + 1);
+            arg.resize(at);
+        }
+        auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(arg);
+        auto* caster = npc->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant);
+        if (!spell || !caster) {
+            spdlog::warn("patron: spell {} not found", arg);
+            return;
+        }
+        if (target == "player") {
+            caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, npc);
+        } else if (target == "enemies") {
+            if (auto* lists = RE::ProcessLists::GetSingleton())
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (a && a.get() != npc && !a->IsDead() && a->IsHostileToActor(npc) && a->GetPosition().GetDistance(npc->GetPosition()) < 2500.0f)
+                        caster->CastSpellImmediate(spell, false, a.get(), 1.0f, false, 0.0f, npc);
+                }
+            if (npc->IsHostileToActor(player)) caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, npc);
+        } else {
+            caster->CastSpellImmediate(spell, false, npc, 1.0f, false, 0.0f, npc);
+        }
+    } else {
+        spdlog::warn("patron: unknown action '{}'", action);
+        return;
+    }
+    spdlog::info("patron: {:08X} {}", npc->GetFormID(), action);
+}
+
+struct Rescue {
+    RE::ActorHandle actor;
+    std::string action, text;
+};
+std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both run there)
 
 class SkyrimGame final : public gb::GameApi {
 public:
@@ -199,6 +299,11 @@ public:
         // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)
         if (auto* target = req.targetRef ? RE::TESForm::LookupByID<RE::Actor>(req.targetRef) : nullptr; target && !target->IsDead()) actor->StartCombat(target);
         if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
+        if (!req.blessing.empty()) {
+            ActFor(actor, req.blessing);
+            if (!req.blessingText.empty()) RE::SendHUDMessage::ShowHUDMessage(req.blessingText.c_str());
+        }
+        if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
@@ -208,11 +313,285 @@ public:
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
         if (player && gold && amount > 0) player->AddObjectToContainer(gold, nullptr, amount, nullptr);
+    // A Power steps in. Every form is looked up by editor ID (checked against the masters with tools/list_records.py);
+    // a missing one is logged and skipped, never guessed.
+    void intervene(const gb::Intervention& iv) override {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        if (const auto semi = iv.action.find(';'); semi != std::string::npos) {  // several effects at once
+            std::size_t start = 0;
+            for (auto at = semi; ; at = iv.action.find(';', start)) {
+                intervene({ iv.power, iv.action.substr(start, at == std::string::npos ? std::string::npos : at - start), iv.text });
+                if (at == std::string::npos) break;
+                start = at + 1;
+            }
+            return;
+        }
+        const auto colon = iv.action.find(':');
+        const std::string verb = iv.action.substr(0, colon);
+        std::string arg = colon == std::string::npos ? std::string{} : iv.action.substr(colon + 1);
+        auto avOf = [](const std::string& n) {
+            return n == "Magicka" ? RE::ActorValue::kMagicka : n == "Stamina" ? RE::ActorValue::kStamina : RE::ActorValue::kHealth;
+        };
+        auto* av = player->AsActorValueOwner();
+        if (verb == "heal") {
+            av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth));
+        } else if (verb == "restore") {
+            av->RestoreActorValue(avOf(arg), av->GetPermanentActorValue(avOf(arg)));
+        } else if (verb == "drain") {
+            av->DamageActorValue(avOf(arg), av->GetActorValue(avOf(arg)) * 0.9f);
+        } else if (verb == "spell") {
+            const bool atEnemies = arg.ends_with("@enemies");
+            if (atEnemies) arg.resize(arg.size() - 8);
+            auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(arg);
+            auto* caster = player->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant);
+            if (!spell || !caster) {
+                spdlog::warn("intervene: spell {} not found ({})", arg, iv.power);
+                return;
+            }
+            if (!atEnemies) {
+                caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, player);
+            } else if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                int hit = 0;
+                for (auto& handle : lists->highActorHandles) {
+                    auto actor = handle.get();
+                    if (!actor || actor.get() == player || actor->IsDead() || !actor->IsHostileToActor(player)) continue;
+                    if (actor->GetPosition().GetDistance(player->GetPosition()) > 2500.0f) continue;  // ~35 m
+                    caster->CastSpellImmediate(spell, false, actor.get(), 1.0f, false, 0.0f, player);
+                    ++hit;
+                }
+                spdlog::info("intervene: {} on {} enemies", arg, hit);
+            }
+        } else if (verb == "learn") {
+            // Hermaeus Mora's gift, the inverse of forget: half a level's progress in N skills (never a whole level).
+            static constexpr const char* kNames[] = { "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor",
+                                                      "Light Armor", "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speech",
+                                                      "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting" };
+            auto* skills = player->GetPlayerRuntimeData().skills;
+            if (!skills || !skills->data) return;
+            std::vector<std::size_t> open;
+            for (std::size_t i = 0; i < std::size(kNames); ++i)
+                if (skills->data->skills[i].levelThreshold > 0 && skills->data->skills[i].xp < skills->data->skills[i].levelThreshold * 0.99f) open.push_back(i);
+            std::ranges::shuffle(open, std::mt19937{ std::random_device{}() });
+            const std::size_t n = std::min<std::size_t>(open.size(), arg.empty() ? 5 : static_cast<std::size_t>(std::max(1, std::atoi(arg.c_str()))));
+            std::string learned;
+            for (std::size_t k = 0; k < n; ++k) {
+                auto& sk = skills->data->skills[open[k]];
+                sk.xp = std::min(sk.xp + sk.levelThreshold * 0.5f, sk.levelThreshold * 0.99f);
+                learned += (k ? ", " : "") + std::string{ kNames[open[k]] };
+            }
+            if (!learned.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Learned: {}", learned).c_str());
+        } else if (verb == "allies") {
+            // "allies:<NPC>:<n>:<seconds>": creatures that fight beside the player for a while, then fade.
+            const auto p = SplitArgs(arg);
+            auto* base = p.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESNPC>(p[0]);
+            auto* playerFaction = RE::TESForm::LookupByID<RE::TESFaction>(0x00000DB1);
+            if (!base || !playerFaction) {
+                spdlog::warn("intervene: allies {} not found", arg);
+                return;
+            }
+            const int n = p.size() > 1 ? std::clamp(std::atoi(p[1].c_str()), 1, 8) : 1;
+            const float secs = p.size() > 2 ? static_cast<float>(std::atof(p[2].c_str())) : 60.0f;
+            for (int i = 0; i < n; ++i) {
+                auto placed = player->PlaceObjectAtMe(base, false);
+                auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+                if (!a) continue;
+                a->AddToFaction(playerFaction, 0);
+                const float ang = player->GetAngleZ() + 6.2832f * static_cast<float>(i) / static_cast<float>(n);
+                RE::NiPoint3 pos = player->GetPosition();
+                pos.x += 220.0f * std::sin(ang);
+                pos.y += 220.0f * std::cos(ang);
+                a->SetPosition(pos, true);
+                Later(secs, [h = a->GetHandle()] {
+                    if (auto x = h.get()) {
+                        x->Disable();
+                        x->SetDelete(true);
+                    }
+                });
+            }
+        } else if (verb == "ash") {
+            // Meridia: every undead within the radius burns to ash at once (essential and protected ones are spared).
+            const float radius = arg.empty() ? 2500.0f : static_cast<float>(std::atof(arg.c_str()));
+            auto* ashPile = RE::TESForm::LookupByEditorID("DefaultAshPile1");
+            int burned = 0;
+            if (auto* lists = RE::ProcessLists::GetSingleton())
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (!a || a->IsDead() || a->IsPlayerTeammate() || a->IsEssential() || a->IsProtected() || !a->HasKeywordString("ActorTypeUndead")) continue;
+                    if (a->GetPosition().GetDistance(player->GetPosition()) > radius) continue;
+                    a->KillImmediate();
+                    CallPapyrus(a.get(), "Actor", "SetCriticalStage", 3);  // CritStage_DisintegrateStart
+                    if (ashPile) CallPapyrus(a.get(), "Actor", "AttachAshPile", ashPile);
+                    Later(1.5f, [h = a->GetHandle()] {
+                        if (auto x = h.get()) CallPapyrus(x.get(), "Actor", "SetCriticalStage", 4);  // CritStage_DisintegrateEnd
+                    });
+                    ++burned;
+                }
+            spdlog::info("intervene: ash burned {} undead", burned);
+        } else if (verb == "romance") {
+            // Mara: the person the player is courting warms to him (Confidant, enough for the marriage talk).
+            auto* topics = RE::MenuTopicManager::GetSingleton();
+            auto speaker = topics ? topics->speaker.get() : nullptr;
+            auto* npc = speaker ? speaker->As<RE::Actor>() : nullptr;
+            if (!npc) return;
+            if (auto* rel = RE::BGSRelationship::GetRelationship(npc->GetActorBase(), player->GetActorBase());
+                rel && static_cast<int>(rel->level.get()) <= static_cast<int>(RE::BGSRelationship::RELATIONSHIP_LEVEL::kConfidant))
+                return;  // already close
+            CallPapyrus(npc, "Actor", "SetRelationshipRank", static_cast<RE::Actor*>(player), 2);
+        } else if (verb == "size") {
+            Resize(player, arg);
+        } else if (verb == "av") {
+            // "av:<ActorValue>:<delta>:<seconds>" (SpeedMult...): changed for a while, then put back.
+            const auto p = SplitArgs(arg);
+            const RE::ActorValue which = p.empty() ? RE::ActorValue::kNone : RE::ActorValueList::LookupActorValueByName(p[0].c_str());
+            if (which == RE::ActorValue::kNone) return;
+            const float delta = p.size() > 1 ? static_cast<float>(std::atof(p[1].c_str())) : 0.0f;
+            const float secs = p.size() > 2 ? static_cast<float>(std::atof(p[2].c_str())) : 60.0f;
+            auto nudge = [](RE::Actor* a) {  // speed changes only apply once the carry weight is recalculated
+                a->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kCarryWeight, 0.1f);
+                a->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, RE::ActorValue::kCarryWeight, -0.1f);
+            };
+            av->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, which, delta);
+            nudge(player);
+            Later(secs, [which, delta, nudge] {
+                if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+                    pc->AsActorValueOwner()->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, which, -delta);
+                    nudge(pc);
+                }
+            });
+        } else if (verb == "rain") {
+            // "rain:<item>:<n>": things fall out of the sky around the player.
+            const auto p = SplitArgs(arg);
+            auto* obj = p.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESBoundObject>(p[0]);
+            if (!obj) return;
+            const int n = p.size() > 1 ? std::clamp(std::atoi(p[1].c_str()), 1, 40) : 10;
+            std::mt19937 rng{ std::random_device{}() };
+            std::uniform_real_distribution<float> off(-250.0f, 250.0f), up(350.0f, 700.0f);
+            for (int i = 0; i < n; ++i)
+                if (auto placed = player->PlaceObjectAtMe(obj, false)) {
+                    RE::NiPoint3 pos = player->GetPosition();
+                    pos.x += off(rng);
+                    pos.y += off(rng);
+                    pos.z += up(rng);
+                    placed->SetPosition(pos);
+                }
+        } else if (verb == "unlock") {
+            // Nocturnal opens the lock he is picking, and the lockpicking screen goes away.
+            auto ref = events::LastLock().get();
+            if (!ref || !ref->IsLocked()) return;
+            if (auto* lock = ref->GetLock()) lock->SetLocked(false);
+            if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(RE::LockpickingMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+        } else if (verb == "relock") {
+            auto ref = events::LastLock().get();
+            if (!ref || ref->IsLocked()) return;
+            if (auto* lock = ref->GetLock()) lock->SetLocked(true);
+        } else if (verb == "loot") {
+            // More in the chest. The container screen is usually already open and won't refresh, so the coin
+            // goes straight to the player's purse (the text says it was found in there).
+            auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
+            const int n = arg.empty() ? 100 : std::max(1, std::atoi(arg.c_str()));
+            if (gold) player->AddObjectToContainer(gold, nullptr, n, nullptr);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("{} gold added", n).c_str());
+        } else if (verb == "unloot") {
+            // The most valuable thing he just took from that container, gone. Quest items are never touched.
+            const auto loot = events::RecentLoot();
+            RE::TESBoundObject* best = nullptr;
+            std::int32_t count = 0;
+            auto inv = player->GetInventory();
+            for (const auto& l : loot) {
+                auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(l.item);
+                if (!obj) continue;
+                auto it = inv.find(obj);
+                if (it == inv.end() || it->second.first <= 0 || (it->second.second && it->second.second->IsQuestObject())) continue;
+                if (!best || obj->GetGoldValue() * l.count > best->GetGoldValue() * count) {
+                    best = obj;
+                    count = std::min(l.count, it->second.first);
+                }
+            }
+            if (!best) return;
+            player->RemoveItem(best, count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("{} removed", best->GetName()).c_str());
+        } else if (verb == "forget") {
+            // Progress toward the next level in N skills, gone (levels themselves stay).
+            static constexpr const char* kSkillNames[] = { "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor",
+                                                           "Light Armor", "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speech",
+                                                           "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting" };
+            auto* skills = player->GetPlayerRuntimeData().skills;
+            if (!skills || !skills->data) return;
+            std::vector<std::size_t> learning;
+            for (std::size_t i = 0; i < std::size(kSkillNames); ++i)
+                if (skills->data->skills[i].xp > 0) learning.push_back(i);
+            std::ranges::shuffle(learning, std::mt19937{ std::random_device{}() });
+            const std::size_t n = std::min<std::size_t>(learning.size(), arg.empty() ? 5 : static_cast<std::size_t>(std::max(1, std::atoi(arg.c_str()))));
+            std::string lost;
+            for (std::size_t k = 0; k < n; ++k) {
+                skills->data->skills[learning[k]].xp = 0;
+                lost += (k ? ", " : "") + std::string{ kSkillNames[learning[k]] };
+            }
+            if (!lost.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Forgotten: {}", lost).c_str());
+        } else if (verb == "weather") {
+            if (auto* w = RE::TESForm::LookupByEditorID<RE::TESWeather>(arg); w && RE::Sky::GetSingleton()) RE::Sky::GetSingleton()->SetWeather(w, false, true);
+            else spdlog::warn("intervene: weather {} not found", arg);
+        } else if (verb == "gold") {
+            auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
+            const int n = std::atoi(arg.c_str());
+            if (gold && n > 0) player->AddObjectToContainer(gold, nullptr, n, nullptr);
+            if (gold && n < 0) player->RemoveItem(gold, std::min(-n, player->GetGoldAmount()), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        } else if (verb == "item" || verb == "spawn") {
+            const auto c2 = arg.find(':');
+            const std::string id = arg.substr(0, c2);
+            const int n = c2 == std::string::npos ? 1 : std::max(1, std::atoi(arg.c_str() + c2 + 1));
+            auto* form = RE::TESForm::LookupByEditorID<RE::TESBoundObject>(id);
+            if (!form) {
+                spdlog::warn("intervene: {} {} not found ({})", verb, id, iv.power);
+                return;
+            }
+            if (verb == "item") {
+                player->AddObjectToContainer(form, nullptr, n, nullptr);
+            } else {
+                for (int k = 0; k < n; ++k) {
+                    auto placed = player->PlaceObjectAtMe(form, false);
+                    if (!placed) continue;
+                    const float angle = player->GetAngleZ() + static_cast<float>(k) * 2.1f;  // around the player, a few metres out
+                    auto pos = player->GetPosition();
+                    pos.x += std::sin(angle) * 500.0f;
+                    pos.y += std::cos(angle) * 500.0f;
+                    if (auto* a = placed->As<RE::Actor>()) a->SetPosition(pos, true);
+                    else placed->SetPosition(pos);
+                }
+            }
+        } else {
+            spdlog::warn("intervene: unknown action '{}' ({})", iv.action, iv.power);
+            return;
+        }
+        spdlog::info("intervene: {} did {}", iv.power, iv.action);
     }
 };
 
 }  // namespace
 
 std::unique_ptr<gb::GameApi> MakeGameApi() { return std::make_unique<SkyrimGame>(); }
+
+// Favoured NPCs whose patron will step in once the player has them nearly beaten. Called by the ticker.
+void TickRescues() {
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<Timed> due;
+    std::erase_if(g_timed, [&](Timed& t) {
+        if (t.at > now) return false;
+        due.push_back(std::move(t));
+        return true;
+    });
+    for (auto& t : due) t.run();
+    std::erase_if(g_rescues, [](const Rescue& r) {
+        auto a = r.actor.get();
+        if (!a || a->IsDead() || !a->Is3DLoaded()) return true;  // gone: the chance passed
+        auto* av = a->AsActorValueOwner();
+        const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+        if (maxHealth <= 0 || av->GetActorValue(RE::ActorValue::kHealth) / maxHealth >= 0.25f) return false;
+        ActFor(a.get(), r.action);
+        if (!r.text.empty()) RE::SendHUDMessage::ShowHUDMessage(r.text.c_str());
+        return true;
+    });
+}
 
 }  // namespace grudge::people

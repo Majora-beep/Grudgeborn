@@ -71,21 +71,28 @@ void PollMainQuest() {
 
 // Quest outcomes the outfits care about (outfits.json "questRules"). MS08's endings just Stop() the quest without
 // setting a later stage, so the current stage still names the ending when we look. Quests keep their editor IDs.
+// The Powers' quest deeds work the same way: their endings sit on the stage the quest stopped at.
 void PollQuests() {
     auto& s = S();
-    for (const auto& def : s.data.outfits)
-        for (const auto& r : def.outfit.questRules) {
-            const std::string tag = std::format("{}:{}", r.quest, r.stage);
-            if (g_questsSent.contains(tag)) continue;
-            auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(r.quest);
-            if (!q || q->GetCurrentStageID() != r.stage) continue;
-            g_questsSent.insert(tag);
-            gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
-            ev.quest = r.quest;
-            ev.stage = r.stage;
-            s.sim->handle(ev);
-            spdlog::info("quest: {} reached stage {} ({})", r.quest, r.stage, def.outfit.key);
-        }
+    auto watch = [&](const std::string& quest, int stage, const std::string& who, bool orLater = false) {
+        const std::string tag = std::format("{}:{}", quest, stage);
+        if (g_questsSent.contains(tag)) return;
+        auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(quest);
+        if (!q) return;
+        const int now = q->GetCurrentStageID();
+        if (orLater ? now < stage : now != stage) return;
+        g_questsSent.insert(tag);
+        gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
+        ev.quest = quest;
+        ev.stage = stage;
+        s.sim->handle(ev);
+        spdlog::info("quest: {} reached stage {} ({})", quest, stage, who);
+    };
+    for (const auto& def : s.data.outfits) {
+        for (const auto& r : def.outfit.questRules) watch(r.quest, r.stage, def.outfit.key);
+        for (const auto& d : def.outfit.deeds)
+            if (!d.quest.empty()) watch(d.quest, d.stage, def.outfit.key, d.orLater);
+    }
 }
 
 void Tick() {
@@ -99,6 +106,7 @@ void Tick() {
     mercy::Tick();
     favors::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
+    people::TickRescues();
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();
@@ -127,6 +135,23 @@ void Tick() {
     // Stay out of the game's own scenes: dialogue, combat already under way, interiors for now.
     auto* cell = player->GetParentCell();
     st.inQuestScene = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || player->IsInCombat() || (cell && cell->IsInteriorCell());
+    st.inDialogue = ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME);
+    st.inCombat = player->IsInCombat();
+    st.outdoors = !(cell && cell->IsInteriorCell());
+    st.undeadNear = false;
+    if (st.inCombat)
+        if (auto* lists = RE::ProcessLists::GetSingleton())
+            for (auto& handle : lists->highActorHandles) {
+                auto a = handle.get();
+                if (a && !a->IsDead() && a->HasKeywordString("ActorTypeUndead") && a->IsHostileToActor(player) &&
+                    a->GetPosition().GetDistance(player->GetPosition()) < 2500.0f) {
+                    st.undeadNear = true;
+                    break;
+                }
+            }
+    auto* av = player->AsActorValueOwner();
+    const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    st.health = maxHealth > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / maxHealth, 0.0f, 1.0f) : 1.0f;
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
 }
 

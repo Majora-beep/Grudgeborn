@@ -19,6 +19,83 @@ struct QuestRule {
     float avengerChance = 0;            // Break: chance a survivor swears vengeance on the player
 };
 
+// Something the player does that a Power notices (outfits.json "deeds"). A quest deed fires once when the plugin sees
+// the quest at that stage; a kill deed counts every player kill of a member of the listed outfits.
+struct PowerDeed {
+    std::string quest;                  // quest editor ID, or empty for a kill deed
+    int stage = 0;
+    bool orLater = false;               // also fires when the quest is already past that stage (an old save)
+    std::vector<std::string> killsOf;   // outfit keys
+    float favour = 0;                   // change in favour (per kill for kill deeds); negative = wrath
+    bool wakes = true;                  // counts toward waking the Power
+    int wakeAt = 1;                     // kill deeds: kills needed before it wakes
+    std::string text;                   // chronicle line (quest deeds)
+};
+
+// A Power reaching into the player's life (outfits.json "interventions"). Rare by design: each Power acts at most once
+// a week and all of them together at most once a day. The action is carried out by the game layer:
+//   heal | restore:<Health|Magicka|Stamina> | drain:<...> | spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID>
+//   gold:<+n|-n> | item:<EditorID>:<n> | spawn:<ActorOrLeveledEditorID>:<n>
+// One effect in a named pool ("pools" per Power): interventions, curses and mortal interventions may name a pool
+// instead of a fixed action, and one entry is drawn at random each time (Sheogorath's whims).
+struct PoolEffect {
+    std::string action, text;
+};
+
+struct PowerIntervention {
+    // Lockpick: the player starts picking a lock; Unlocked: he just picked one; Open: he opened a container;
+    // Looted: he took something out of one. These four come from game events, one chance each time.
+    // Undead: undead join a fight the player is in. Courting: he starts talking to someone he could marry.
+    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night, Lockpick, Unlocked, Open, Looted, Undead, Courting };
+    When when = When::LowHealth;
+    float mood = 30;                    // > 0: favour at least this; < 0: favour at most this (wrath)
+    float chance = 0.2f;                // per trigger (Road/Night: per game hour)
+    std::string action;
+    std::string text;                   // what the player is told (chronicle + notification)
+    std::string pool;                   // instead of action/text: draw one from this pool
+};
+
+// Which mortals a Power takes to (outfits.json "mortals"), and the life deeds that please or anger it.
+struct MortalFavour {
+    std::vector<Race> races;
+    std::vector<Temper> tempers;
+    std::uint32_t quirks = 0;           // any of these Quirk bits
+    std::vector<std::string> trades;
+    bool pious = false;                 // the devout
+    bool sharp = false;                 // the quick-witted
+    std::vector<std::pair<EventKind, float>> deeds;  // the person's own chronicle deeds: Duel (won), Robbery, Marriage...
+};
+
+// A Power stepping in for one of its favoured mortals ("mortalInterventions"). {} in the text is the person's name.
+//   spawn: as he comes at the player (spell on himself)   lowHealth: when the player has him nearly beaten
+//   death: off-screen, a death in a duel, a battle or a sickness is turned away
+// Actions: heal | restore:<AV> | spell:<SpellEditorID>[@player|@enemies]
+struct MortalIntervention {
+    enum class When : std::uint8_t { Spawn, LowHealth, Death };
+    When when = When::LowHealth;
+    float mood = 50;                    // the person's favour needed
+    float chance = 0.3f;
+    std::string action;
+    std::string text;
+    std::string pool;                   // instead of action/text: draw one ({} = his name)
+};
+
+// What a favoured nemesis can ask of his patron against the player ("curses"). {} in the texts is the nemesis's name.
+// It works only if he stands higher with the Power than the player does; otherwise it backfires on him.
+struct PowerCurse {
+    std::string action;                 // as PowerIntervention::action, done to the player
+    std::string text;                   // "{} used his favour with Hircine to send a werewolf after you."
+    std::string backfire;               // "{} begged Hircine for a werewolf, but Hircine favours you. It found {} instead."
+    std::string pool;                   // instead of action: draw one; its text follows this one's
+    std::vector<std::string> backfires; // more backfire lines, one drawn at random
+};
+
+// A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
+struct PowerMark {
+    float at = 0;                       // > 0: favour at least this; < 0: favour at most this
+    std::string text;
+};
+
 // A faction that runs its own affairs: leader, officers, men, coin, supplies, ground.
 struct Outfit {
     OutfitId id = kNoOutfit;
@@ -55,7 +132,25 @@ struct Outfit {
     std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
     std::string awayTo;
     bool away() const { return awayUntil != 0; }
-    bool present() const { return alive && !away(); }
+
+    // ---- Powers only (kind Power): the Psijic Order, the Daedric Princes, the Divines ----
+    std::string deity;                  // name as in world.json "princes"/"divines": worshippers follow its mood
+    std::vector<PowerDeed> deeds;
+    std::vector<std::string> followers; // outfits that act for it (Molag Bal: the vampires)
+    std::vector<std::string> omensFavour, omensWrath;
+    std::vector<PowerMark> marks;
+    std::string wakeText;               // chronicle line when it wakes
+    bool awake = false;                 // dormant until a deed wakes it (saved)
+    float favour = 0;                   // -100 wrath .. +100 favour toward the player (saved)
+    std::vector<int> deedCounts;        // per deed (saved)
+    std::vector<PowerIntervention> interventions;
+    MortalFavour mortals;
+    std::vector<MortalIntervention> mortalInterventions;
+    std::vector<PowerCurse> curses;
+    std::map<std::string, std::vector<PoolEffect>> pools;
+    std::int64_t lastIntervention = -100000;  // saved
+    bool power() const { return kind == OutfitKind::Power; }
+    bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit
 
     Notoriety notoriety() const;
 };

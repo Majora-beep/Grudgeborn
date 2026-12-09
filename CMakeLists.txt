@@ -26,6 +26,7 @@ add_library(gb_core STATIC
     core/src/world_favors.cpp
     core/src/world_followers.cpp
     core/src/world_reputation.cpp
+    core/src/world_powers.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
