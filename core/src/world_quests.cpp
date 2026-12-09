@@ -10,16 +10,41 @@
 
 namespace gb {
 
-void World::questStage(const std::string& quest, int stage) {
+// The leader a quest kills: the game's own (Madanach, Harkon, Miraak) while he still leads; never his successor, when a
+// later stage of the same quest comes round again.
+Person* World::questLeader(Outfit& o) {
+    Person* l = person(o.leader);
+    if (!l || !l->alive) return nullptr;
+    return o.loreLeader.empty() || l->first == o.loreLeader ? l : nullptr;
+}
+
+void World::questStage(const std::string& quest, int stage, std::string_view onlyOutfit) {
     const std::string tag = std::format("{}:{}", quest, stage);
     for (auto& o : outfits_) {
+        if (!onlyOutfit.empty() && o.key != onlyOutfit) continue;
         if (std::ranges::find(o.questsDone, tag) != o.questsDone.end()) continue;
         for (const auto& r : o.questRules) {
             if (r.quest != quest || r.stage != stage) continue;
+            if (!r.global.empty() && onlyOutfit.empty()) continue;  // conditional: only when the game says it held
             o.questsDone.push_back(tag);
             if (!o.alive) break;
-            if (r.effect == QuestRule::Effect::Leave) leave(o, r);
-            else breakUp(o, r);
+            switch (r.effect) {
+            case QuestRule::Effect::Leave: leave(o, r); break;
+            case QuestRule::Effect::Break: breakUp(o, r); break;
+            case QuestRule::Effect::LeaderDies:
+                if (Person* l = questLeader(o)) recordDeath(l->id, true, {});
+                break;
+            case QuestRule::Effect::LastStand:
+                if (r.leaderDies)
+                    if (Person* l = questLeader(o)) recordDeath(l->id, true, {});  // may already finish them
+                if (o.alive && o.wipeable && o.fate.stage == WipeStage::Standing) enterLastStand(o, r.text);
+                else if (o.alive && !r.text.empty()) log(EventKind::History, r.text, {}, o.id, kNoOutfit, {}, true);
+                break;
+            case QuestRule::Effect::Wipe:
+                if (o.wipeable) wipeOut(o, false, r.text, 0.8f);  // the quest was the massacre (DBDestroy: kill everyone)
+                else breakUp(o, r);  // not wipeable in the data: the quest still breaks the band in Skyrim
+                break;
+            }
             break;
         }
     }
@@ -86,23 +111,11 @@ void World::breakUp(Outfit& o, const QuestRule& r) {
     log(EventKind::Death, r.text.empty() ? std::format("{} in Skyrim are no more.", o.name) : r.text, who, o.id, kNoOutfit, {}, true);
 
     PersonId avenger = kNoPerson;
-    if (!survivors.empty() && rng_.chance(r.avengerChance)) {
-        // The one most likely to hold a grudge: hotheads and the proud first, then rank.
-        std::ranges::sort(survivors, [&](PersonId a, PersonId b) {
-            auto score = [&](const Person& p) {
-                return (p.temper == Temper::Hothead || p.temper == Temper::Proud ? 10 : 0) + (p.temper == Temper::Coward ? -10 : 0) - static_cast<int>(p.tier);
-            };
-            return score(people_.at(a)) > score(people_.at(b));
-        });
-        avenger = survivors.front();
-    }
+    if (!survivors.empty() && rng_.chance(r.avengerChance)) avenger = pickAvenger(survivors);
     for (PersonId id : survivors) {
         Person& p = people_.at(id);
         if (id == avenger) {
-            p.metPlayer = true;
-            p.grudge = std::max(p.grudge, rules::breakingPoint(p.temper) + 45);
-            p.story.push_back({ dateOf(now_).year, std::format("Swore to avenge {} on the one who broke {}.", o.loreLeader.empty() ? "his captain" : o.loreLeader, o.name) });
-            updateHate(p);
+            swearVengeance(p, o);
         } else {
             p.quit = true;  // went home
             p.lastSeenHold = r.awayTo;

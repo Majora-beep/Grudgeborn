@@ -6,6 +6,7 @@
   // "outlaws": outfits whose men may be killed without a bounty; lawful outfits raid their camps.
   // "dark": the camp is under the earth, a Falmer "hive" or a Dwemer "ruin" (the location's LocType keyword).
   // "dwellers": outfits that keep to the dark: they hold only dark camps, and no one else holds a hive.
+  // "gate": a questline seals or scripts the place: closed until that quest is complete (its stage from the masters).
   "outlaws": ["forsworn", "silverhand", "vampires", "volkihar", "necromancers", "namira", "hircine", "afflicted", "falmer", "rieklings", "reavers", "blackblood", "miraakcult", "mythicdawn", "boethiahcult", "dragons"],
   "dwellers": ["falmer"],
   "camps": [
@@ -19,7 +20,7 @@
     {"name": "Fort Dunstad", "hold": "Pale", "holder": "stormcloaks", "location": "FortDunstadLocation", "form": "Skyrim.esm:01917E", "marker": "Skyrim.esm:01624B"},
     {"name": "Fort Kastav", "hold": "Winterhold", "holder": "stormcloaks", "location": "FortKastavLocation", "form": "Skyrim.esm:019182", "marker": "Skyrim.esm:01624F"},
     {"name": "Fort Greenwall", "hold": "Rift", "holder": "stormcloaks", "location": "FortGreenwallLocation", "form": "Skyrim.esm:019180", "marker": "Skyrim.esm:01624D"},
-    {"name": "Thalmor Embassy", "hold": "Haafingar", "holder": "thalmor", "location": "ThalmorEmbassyLocation", "form": "Skyrim.esm:018C92"},
+    {"name": "Thalmor Embassy", "hold": "Haafingar", "holder": "thalmor", "location": "ThalmorEmbassyLocation", "form": "Skyrim.esm:018C92", "gate": {"quest": "MQ201", "form": "Skyrim.esm:035D5F", "stage": 250}},
     {"name": "Northwatch Keep", "hold": "Haafingar", "holder": "thalmor", "location": "NorthwatchKeepLocation", "form": "Skyrim.esm:019285", "strongbox": "Skyrim.esm:0C1A4C", "marker": "Skyrim.esm:016290"},
     {"name": "Druadach Redoubt", "hold": "Reach", "holder": "forsworn", "location": "DruadachRedoubtLocation", "form": "Skyrim.esm:01916F", "strongbox": "Skyrim.esm:083B40", "marker": "Skyrim.esm:01623C"},
     {"name": "Red Eagle Redoubt", "hold": "Reach", "holder": "forsworn", "location": "RedEagleRedoubtLocation", "form": "Skyrim.esm:019170", "marker": "Skyrim.esm:01623D"},
@@ -33,11 +34,11 @@
     {"name": "College of Winterhold", "hold": "Winterhold", "holder": "college", "location": "WinterholdCollegeLocation", "form": "Skyrim.esm:076F3A", "marker": "Skyrim.esm:05DD6E"},
     {"name": "The Ragged Flagon", "hold": "Rift", "holder": "thievesguild", "location": "RiftenRaggedFlagonLocation", "form": "Skyrim.esm:02264A"},
     {"name": "Falkreath Sanctuary", "hold": "Falkreath", "holder": "darkbrotherhood", "location": "DarkBrotherhoodSanctuaryLocation", "form": "Skyrim.esm:03444E", "marker": "Skyrim.esm:01C3B0"},
-    {"name": "Dawnstar Sanctuary", "hold": "Pale", "holder": "darkbrotherhood", "location": "DawnstarSanctuaryLocation", "form": "Skyrim.esm:019429", "strongbox": "Skyrim.esm:06607D", "marker": "Skyrim.esm:0193EF"},
-    {"name": "Sky Haven Temple", "hold": "Reach", "holder": "blades", "location": "SkyHavenTempleLocation", "form": "Skyrim.esm:018E42", "marker": "Skyrim.esm:01637C"},
+    {"name": "Dawnstar Sanctuary", "hold": "Pale", "holder": "darkbrotherhood", "location": "DawnstarSanctuaryLocation", "form": "Skyrim.esm:019429", "strongbox": "Skyrim.esm:06607D", "marker": "Skyrim.esm:0193EF", "gate": {"quest": "DB10", "form": "Skyrim.esm:03CEDA", "stage": 200}},
+    {"name": "Sky Haven Temple", "hold": "Reach", "holder": "blades", "location": "SkyHavenTempleLocation", "form": "Skyrim.esm:018E42", "marker": "Skyrim.esm:01637C", "gate": {"quest": "MQ203", "form": "Skyrim.esm:036192", "stage": 280}},
     {"name": "Bards College", "hold": "Haafingar", "holder": "bards", "location": "SolitudeBardsCollegeLocation", "form": "Skyrim.esm:020082", "marker": "Skyrim.esm:020081"},
     {"name": "Alftand", "hold": "Winterhold", "holder": "falmer", "location": "AlftandLocation", "form": "Skyrim.esm:018EE1", "strongbox": "Skyrim.esm:0A9FD0", "marker": "Skyrim.esm:015D4A", "dark": "ruin"},
-    {"name": "Blackreach", "hold": "Winterhold", "holder": "falmer", "location": "BlackreachLocation", "form": "Skyrim.esm:018EE8", "dark": "hive"},
+    {"name": "Blackreach", "hold": "Winterhold", "holder": "falmer", "location": "BlackreachLocation", "form": "Skyrim.esm:018EE8", "dark": "hive", "gate": {"quest": "MQ205", "form": "Skyrim.esm:02D516", "stage": 100}},
     {"name": "Largashbur", "hold": "Rift", "holder": "largashbur", "location": "LargashburLocation", "form": "Skyrim.esm:019263", "marker": "Skyrim.esm:01626F"},
     {"name": "Dushnikh Yal", "hold": "Reach", "holder": "dushnikhyal", "location": "DushnikhYalLocation", "form": "Skyrim.esm:019171", "marker": "Skyrim.esm:02051F"},
     {"name": "Mor Khazgur", "hold": "Reach", "holder": "morkhazgur", "location": "MorKhazgurLocation", "form": "Skyrim.esm:01927C", "marker": "Skyrim.esm:020520"},
@@ -53,9 +54,9 @@
     {"name": "Bthardamz", "hold": "Reach", "holder": "afflicted", "location": "BthardamzLocation", "form": "Skyrim.esm:019152", "marker": "Skyrim.esm:01621D", "dark": "ruin"},
     {"name": "Thirsk Mead Hall", "hold": "Solstheim", "holder": "thirsk", "location": "DLC2ThirskMeadHallInteriorLocation", "form": "Dragonborn.esm:016FFE"},
     {"name": "Fort Dawnguard", "hold": "Rift", "holder": "dawnguard", "location": "DLC1HunterHQLocationInterior", "form": "Dawnguard.esm:0128FE"},
-    {"name": "Castle Volkihar", "hold": "Haafingar", "holder": "volkihar", "location": "DLC1VampireCastleLocation", "form": "Dawnguard.esm:004C20", "marker": "Dawnguard.esm:00BA4D"},
+    {"name": "Castle Volkihar", "hold": "Haafingar", "holder": "volkihar", "location": "DLC1VampireCastleLocation", "form": "Dawnguard.esm:004C20", "marker": "Dawnguard.esm:00BA4D", "gate": {"quest": "DLC1VQ02", "form": "Dawnguard.esm:002F65", "stage": 180}},
     {"name": "Raven Rock", "hold": "Solstheim", "holder": "redoran", "location": "DLC2RavenRockLocation", "form": "Dragonborn.esm:0143B9"},
-    {"name": "Temple of Miraak", "hold": "Solstheim", "holder": "miraakcult", "location": "DLC2TempleOfMiraakLocation", "form": "Dragonborn.esm:0142B6", "strongbox": "Dragonborn.esm:02895A"},
+    {"name": "Temple of Miraak", "hold": "Solstheim", "holder": "miraakcult", "location": "DLC2TempleOfMiraakLocation", "form": "Dragonborn.esm:0142B6", "strongbox": "Dragonborn.esm:02895A", "gate": {"quest": "DLC2MQ02", "form": "Dragonborn.esm:017F8F", "stage": 200}},
     {"name": "Skaal Village", "hold": "Solstheim", "holder": "skaal", "location": "DLC2SkaalVillageLocation", "form": "Dragonborn.esm:0143BB"},
     {"name": "Ansilvund", "hold": "Eastmarch", "holder": "necromancers", "location": "AnsilvundLocation", "form": "Skyrim.esm:01BDFD", "proposed": true, "strongbox": "Skyrim.esm:094A7A", "marker": "Skyrim.esm:015D56"},
     {"name": "Bloodlet Throne", "hold": "Falkreath", "holder": "volkihar", "location": "BloodletThroneLocation", "form": "Skyrim.esm:016F85", "proposed": true, "strongbox": "Skyrim.esm:0CBFAC", "marker": "Skyrim.esm:016EB2"},

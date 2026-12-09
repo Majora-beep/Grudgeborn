@@ -293,6 +293,23 @@ void HandleTreasury(const gb::CampView& v, RE::BGSLocation* loc, bool here) {
     for (const auto& req : sim.campGuards(v.index, g_ini.treasuryGuards)) PlaceAt(req, box, Around(box->GetPosition(), 150, 350));
 }
 
+// ---- quest gates ----------------------------------------------------------------------------------------------------
+
+}  // namespace
+
+bool QuestDone(const std::string& questForm, int stage) {
+    auto* f = LookupFormString(questForm);
+    auto* q = f ? f->As<RE::TESQuest>() : nullptr;
+    if (!q) return false;  // unknown quest (a master missing): keep the place closed
+    return q->IsCompleted() || q->GetCurrentStageID() >= stage;
+}
+
+bool CampOpen(const gb::CampView& v) {
+    return v.gateForm.empty() || QuestDone(v.gateForm, v.gateStage);
+}
+
+namespace {
+
 // ---- the supply cache ---------------------------------------------------------------------------------------------------
 
 struct Cache {
@@ -670,7 +687,9 @@ void Tick(const gb::PlayerState& st) {
     }
 
     RE::BGSLocation* loc = nullptr;
-    const int camp = CurrentCamp(views, &loc);
+    int camp = CurrentCamp(views, &loc);
+    // A camp its questline still seals is left as the game made it: no coin, no guards, no barrels, no wariness.
+    if (camp >= 0 && !CampOpen(views[static_cast<std::size_t>(camp)])) camp = -1;
     if (camp != g_waryCamp) {
         // Left a camp: everyone back to their own temper; suspicion cools.
         RestoreAll();
