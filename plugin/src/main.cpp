@@ -48,9 +48,16 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Politics")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
+            if (section == "Politics") {  // faction politics (docs/DESIGN.md, "Faction politics")
+                if (key == "Enabled") st.politics.enabled = std::stoi(value) != 0;
+                else if (key == "Live") st.politics.live = std::stoi(value) != 0;
+                else if (key == "Rate") st.politics.rate = std::clamp(std::stof(value), 0.0f, 10.0f);
+                else if (key.size() > 1 && key[0] == 'b') st.politics.off[key.substr(1)] = std::stoi(value) == 0;
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -68,6 +75,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
+    spdlog::info("ini: Politics {}, Live {}, Rate {}, {} behaviours off", st.politics.enabled, st.politics.live, st.politics.rate,
+                 std::ranges::count_if(st.politics.off, [](const auto& kv) { return kv.second; }));
 }
 
 std::int64_t NowHour() {

@@ -141,4 +141,9 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+namespace planned {  // planned events in front of the player (faction politics)
+void Reset();
+void Tick();      // every ticker pass
+}
+
 }  // namespace grudge

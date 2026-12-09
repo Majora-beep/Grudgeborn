@@ -17,6 +17,8 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plannedHourly();   // world_planned.cpp: windows open and close, missed events resolved
+    politicsHourly();  // world_politics.cpp: brawlers let out of the cells
 }
 
 void World::daily() {
@@ -58,6 +60,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    politicsDaily();  // world_politics.cpp: plan what the factions do next, songs spread, shrines torn down
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

@@ -7,6 +7,8 @@
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
+#include "gb/planned.h"
+#include "gb/politics.h"
 #include "gb/rng.h"
 
 #include <functional>
@@ -118,6 +120,7 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    PoliticsRules politics;             // INI [Politics]
 };
 
 class World {
@@ -438,6 +441,52 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- planned events (world_planned.cpp, gb/planned.h) ----
+    // A system gives its behaviours meaning through a handler (member functions, so a World stays copyable).
+    struct PlannedHandler {
+        bool (World::*stillOn)(const PlannedEvent&) const = nullptr;   // false: it falls through before its window
+        void (World::*resolve)(PlannedEvent&) = nullptr;               // missed or skipped: the sim decides, leaves evidence
+        void (World::*resolveLive)(PlannedEvent&, const SceneReport&) = nullptr;  // played in front of the player
+        SceneCast (World::*cast)(const PlannedEvent&) const = nullptr; // who the game puts in front of him
+    };
+    void addPlannedHandler(const std::string& system, PlannedHandler h) { plannedHandlers_[system] = h; }
+    PlannedEvent& schedule(PlannedEvent e);                  // gives it an id; state Planned
+    const std::vector<PlannedEvent>& plannedEvents() const { return planned_; }
+    const PlannedEvent* plannedEvent(EventId id) const;
+    std::vector<const PlannedEvent*> upcomingOf(OutfitId outfit) const;  // still to come (interrogation leads)
+    int plannedState(EventId id) const;                     // 0 still to come, 1 it happened, 2 stopped or fell through
+    bool foilPlanned(EventId id);                           // the player stopped it in time (a lead): resolved as stopped
+    bool movePlanned(EventId id);                           // its outfit learned it was given away: moved a day or two, once
+    // The player is at an event's place inside its window: the cast to put in front of him (it goes Live). nullopt: none.
+    std::optional<SceneCast> plannedScene(const SceneContext& ctx);
+    void plannedSceneEnded(const SceneReport& r);           // how the game saw it end
+    EventId liveEvent() const { return liveEvent_; }
+    // Evidence of missed events at the player's place, each told once ("An Imperial courier lies dead by the road...").
+    std::vector<std::string> evidenceAt(const SceneContext& ctx);
+    // An innkeeper's word of an event soon to come in this hold (an announced execution, a speech tomorrow). Marks it known.
+    std::optional<std::string> plannedRumour(const std::string& hold);
+    std::vector<PlannedView> plannedViews(bool knownOnly) const;  // the menu
+    PlannedView viewOf(const PlannedEvent& e) const;
+    std::string windowText(std::int64_t from, std::int64_t until) const;  // "Middas, 3rd of Frostfall, from 11 until 15"
+    static bool atPlace(const EventPlace& place, const SceneContext& ctx);
+
+    // ---- politics (world_politics.cpp, gb/politics.h) ----
+    // The civil war in the streets, the Black-Briars, the Battle-Born/Gray-Mane feud, orc chiefs, the caravans, songs.
+    // Planned by the daily round; tests and other systems may plan one now. nullopt: nothing fitting to plan.
+    std::optional<EventId> planPolitic(Politic kind, OutfitId outfit = kNoOutfit);
+    std::optional<EventId> planExecution(PersonId prisoner);  // a captured Stormcloak sent to the block
+    bool wartime() const;                                   // the civil war still on (no peace quest stage seen)
+    bool canHarm(const Person& p) const;                    // never lore leaders, shielded seats, or anyone under 16
+    const std::vector<TalosShrine>& talosShrines() const { return shrines_; }
+    const std::vector<Ballad>& ballads() const { return ballads_; }
+    const std::vector<PersonId>& legionPrisoners() const { return prisoners_; }  // Stormcloaks held for the wagon or the block
+    std::optional<std::string> songVerse(const std::string& hold) const;  // a verse of a song sung in that hold's inns
+    bool farmBurned(const std::string& farm) const;
+    bool businessSpoiled(const std::string& business) const;
+    OutfitId boughtBy(PersonId id) const;                   // a guard or steward in someone's pocket (kNoOutfit: honest)
+    std::vector<std::string> politicsPatterns() const;      // what a player can learn of the habits (the menu)
+    PoliticsHooks& politicsHooks() { return politicsHooks_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -595,6 +644,27 @@ private:
     void hiveDaily();
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
+    // world_planned.cpp
+    void plannedHourly();
+    void endPlanned(PlannedEvent& e, PlanState state, std::string text, std::vector<std::string> evidence, int evidenceDays);
+    const PlannedHandler* handlerOf(const PlannedEvent& e) const;
+    void plannedToJson(nlohmann::json& root) const;
+    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_politics.cpp
+    void registerPolitics();
+    void politicsDaily();
+    void politicsHourly();
+    bool politicsStillOn(const PlannedEvent& e) const;
+    void politicsResolve(PlannedEvent& e);
+    void politicsResolveLive(PlannedEvent& e, const SceneReport& r);
+    SceneCast politicsCast(const PlannedEvent& e) const;
+    void applyPolitic(PlannedEvent& e, bool happened, const SceneReport* live);
+    float politicChance(const PlannedEvent& e) const;
+    std::vector<PersonId> pickParty(OutfitId o, int officers, int soldiers, std::int64_t from);
+    bool busy(PersonId id, std::int64_t from) const;
+    bool politicDue(Politic kind, const Outfit& o) const;
+    void politicsToJson(nlohmann::json& root) const;
+    void politicsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -671,6 +741,24 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // planned events (world_planned.cpp)
+    std::vector<PlannedEvent> planned_;
+    EventId nextEvent_ = 1;
+    std::map<std::string, PlannedHandler> plannedHandlers_;  // not saved: registered by the constructor
+    EventId liveEvent_ = 0;                                  // not saved: a scene lasts while the player is there
+    std::int64_t lastScene_ = -100000;                       // not saved: a cooldown only
+    std::vector<EventId> evidenceTold_;                      // saved: evidence already pointed out to the player
+    // politics (world_politics.cpp)
+    std::vector<TalosShrine> shrines_;
+    std::vector<Ballad> ballads_;
+    std::uint32_t nextBallad_ = 1;
+    std::vector<PersonId> prisoners_;                        // captured Stormcloaks in Legion hands
+    std::map<PersonId, OutfitId> bought_;                    // guards and stewards in someone's pocket
+    std::map<std::string, std::int64_t> spoiled_, burned_;   // business / farm -> until this hour
+    std::map<PersonId, std::int64_t> releaseAt_;             // brawlers in the cells overnight
+    std::map<std::string, std::int64_t> alarm_;              // hold -> the Legion on alert until this hour
+    PoliticsHooks politicsHooks_;
+    Rng polRng_;                                             // politics' own dice: they never shift the other systems' draws
 };
 
 }  // namespace gb

@@ -25,6 +25,10 @@
 
 using namespace gb;
 
+namespace gb {
+void politicsChecks(const WorldData& data, int days, void (*check)(bool, const std::string&));  // sim_test_politics.cpp
+}
+
 namespace {
 int failures = 0;
 void check(bool ok, const std::string& what) {
@@ -3858,6 +3862,9 @@ int main(int argc, char** argv) {
         }
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
+
+    // ---- faction politics on the planned-event model (sim_test_politics.cpp) ----
+    politicsChecks(data, days, check);
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;

@@ -56,7 +56,9 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal" };
+                                           "Hired", "JobDone", "JobFailed", "Betrayal",
+                                           "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Song) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -93,7 +95,10 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    polRng_ = Rng(seed ^ 0x9E3779B97F4A7C15ULL, 0x632BE59BD9B4E019ULL);
+    registerPolitics();  // world_politics.cpp: its planned events' handler
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);

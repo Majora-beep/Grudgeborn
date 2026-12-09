@@ -1098,6 +1098,130 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+## Faction politics on planned events (branch faction-politics, 2026-12-09)
+
+Files: `core/include/gb/planned.h` + `core/src/world_planned.cpp` (the planned-event model), `core/include/gb/politics.h`,
+`core/src/politics_load.cpp`, `core/src/rules_politics.h`, `core/src/world_politics.cpp`, `data/politics.json`,
+`plugin/src/planned.cpp`, `tests/sim_test_politics.cpp`, INI `[Politics]`.
+
+### The planned-event model
+
+Every behaviour is a `PlannedEvent`: a system ("politics") and behaviour key, the outfit doing it and the one it is
+against, the people (lead, party, victims, a target), a place (`EventPlace`: kind Road / Square / Inn / Market / Farm /
+Business / Shrine / Gate / Stronghold / Castle / Camp, a name, hold, town, Location editor ID and form) and a window
+(`from`..`until`, absolute hours). Systems plug in with a `World::PlannedHandler` (member-function pointers, so World
+stays copyable): `stillOn` (false: it falls through before its window: the lead died, the prisoner was freed),
+`resolve` (missed: the sim decides and leaves evidence), `resolveLive` (played in front of the player, from a
+`SceneReport`) and `cast` (who the game puts in front of him).
+
+- **Missed or skipped**: hourly, an event whose window has passed unseen is resolved off-screen (`skipped`), the same
+  way during waits, sleep and fast travel (they all go through `advanceTo`). It ends Happened, Stopped or FellThrough,
+  with a sentence (`text`, to the chronicle) and `evidence` lines kept for `evidenceDays`. `evidenceAt(SceneContext)`
+  shows each event's signs once, to a player standing at its place.
+- **Live**: `plannedScene(SceneContext)` returns a `SceneCast` when the player is at a planned place inside its window
+  (roads: same hold, outdoors, outside towns; squares, gates, shrines, markets: same town, outdoors; inns, farms,
+  businesses, strongholds, the castle: the place's Location form or editor ID in the player's Location chain). Never
+  during dialogue, combat or a quest scene, one at a time. The game reports the end (`plannedSceneEnded`); a player who
+  walks away leaves the rest to the sim. Saved as Planned if a save catches it live.
+- **Knowable**: `plannedRumour(hold)` (talk of something within 48 hours there; the seam's `rumour()` offers it before
+  the news, and a bard's verse after), `politicsPatterns()` (what folk know of each outfit's habits, for the menu),
+  `plannedViews()` (the menu: verb, place, `windowText`, state, evidence), announced events (executions, challenges,
+  songs), and for `interrogation-leads` the intel branch's PlanSource shape: `upcomingOf(outfit)`, `plannedState(id)`
+  (0 still to come, 1 happened, 2 stopped or fell through), `foilPlanned(id)`, `movePlanned(id)` (moved once when the
+  outfit learns it was given away).
+- Saved in a "planned" block (pending ones plus the last 40 days of finished ones, at most 400), politics state in a
+  "politics" block (shrines, ballads, prisoners, bought people, spoiled businesses, burned farms, releases, alerts).
+- Dice: politics plans with its own `polRng_` (saved in the "politics" block), so it never shifts the other systems'
+  draws, and an event missed off-screen is decided by its own draw (world seed and event id), whatever else ended
+  that hour.
+- Hard limits for every system on it: `World::canHarm` (alive, never `untouchable` (lore leaders, the game's named
+  quest NPCs), never `shieldedFromSim`, never under 16). Nothing is planned during genesis.
+
+### The behaviours (data/politics.json; tuning in rules_politics.h)
+
+Each has outfits, holds, a habit (`everyDays`, scaled by INI `Rate`), hours, days of notice, how many officers,
+soldiers and men without names, the staging `direction`, texts with {lead} {place} {town} {who} {n}..., evidence for
+done and stopped, lines said live, a rumour and a pattern. At most 3 pending per outfit, one of each kind.
+
+- **Stormcloaks.** *Speech* in a town square (more in wartime): recruits on the spot: men without names join
+  (`Outfit::men`), and `PoliticsHooks::recruit` lets `npc-recruitment` add named recruits (its rules, not ours); in an
+  Imperial hold the watch may jail the speaker. *Courier ambush* (wartime only) on a road of a Legion hold: the Legion
+  loses supplies and puts the hold on alert (closer watch for 5 days); stopped, an ambusher may be taken alive (a
+  prisoner for the wagon) or killed. *Talos shrine* rebuilt at night in a town (`shrineTowns`): stands until the
+  Thalmor or the Legion find it (3% a day); eases the Talos faithful of the hold; the builder is jailed if caught.
+- **The Legion.** *Prisoner wagon* to Castle Dour along an Imperial road, carrying named Stormcloak prisoners first:
+  at Castle Dour each may be sent to the block; Stormcloaks may free them on the road. *Tax collection* in a town
+  square with legionaries: coin to the Legion, or Stormcloaks rob the chest on the road. *Execution*: announced, at
+  Castle Dour (Solitude), after a captured raid; the prisoner dies on the block or walks free after a rescue; a lore
+  leader is never executed (kept in the cells). Wartime checkpoints and roadblocks belong to the `war-checkpoints`
+  branch, not this one.
+- **The Black-Briars.** *Bribe*: a steward or guard of a Rift hold bought (honest or loyal men mostly refuse); bought
+  guards look away from Black-Briar work afterwards. *Sabotage*: a rival business spoiled Honningbrew-style
+  (`businesses`: Honningbrew Meadery, the Shatter-Shield offices): out of trade for a while and the rival loses coin;
+  a caught agent is jailed until Maven buys him out. *Farm burning*: their
+  mercenaries burn a rival farm at night (`farms`: Sarethi, Merryfair, Snow-Shod; Goldenglow left to the Thieves Guild
+  quest).
+- **Battle-Born and Gray-Mane.** *Brawl* at the Bannered Mare (the loser is shaken and remembers it, both may spend a
+  night in the cells, the clans' relation worsens), *insults* in the market (the two become rivals), a rival *pushed
+  off his stall* (coin from one clan to the other).
+- **Orc strongholds** (Largashbur, Dushnikh Yal, Mor Khazgur, Narzulbur). *Chief challenge*: an ambitious officer
+  challenges the chief to the death; the winner leads (a NewLeader entry). A lore chief (Yamarz and the others locked
+  by `lockLoreLeaders`) never falls off-screen and is never put in a live duel: the challenger dies instead. *Outcast*
+  taken in: a clanless or retired orc joins (`PoliticsHooks::joined`) or a nameless one swells the men. *Poachers*
+  driven off their hunting grounds.
+- **The Bards College.** *Song*: a bard makes a song about the player's great deeds (wiping out an outfit, killing a
+  chief or captain), a feared nemesis, or a death on the block, first sung at an inn of that hold; it spreads to more
+  holds by the day; `songVerse(hold)` is what the inns sing (rumour fallback). A song about the player adds renown and
+  calls `PoliticsHooks::songOfPlayer` for `player-story`.
+- **Khajiit caravans.** *Skooma* handed on behind the stables (coin, and now and then a townsman with a skooma habit;
+  caught: coin lost, the dealer may be jailed, the hold guard's mood sours), *refused at a city gate* (the guard and the
+  caravans fall out a little more), *raided by bandits* on the road (coin lost, half of it to the bandits, a Khajiit
+  may die; beaten off, a bandit may die).
+
+Chronicle kinds (appended after the jobs kinds; saved as numbers): Unrest, Ambush, Execution, Sabotage, Brawl,
+Challenge, Song. The news tells them as rumours (notability 0.4-0.8), the broadsheet puts executions, ambushes,
+sabotage and challenges on the front page and brawls, unrest and songs in its gossip.
+
+### In game (plugin/src/planned.cpp)
+
+Every 3 s the plugin builds a `SceneContext` (hold, town, the Location chain as "Plugin.esm:XXXXXX" forms and editor
+IDs, interior, road, night, dialogue/combat) and polls `pollPlanned`. The native sim spawns the cast through
+`GameApi::spawnNear` (`SpawnRequest::role` "planned:<role>", `baseForm` from politics.json `spawnAs`, `scene`, `side`)
+ahead of the player, and `sceneActors(event)` says who stands on which side. Staging by direction: ambush, raid,
+burn, driveoff, duel and brawl set side 0 on side 1 (StartCombat both ways; a brawler under 25% health is taken out
+of the fight); an execution kills the condemned (`KillImmediate`) after 25 s unless the player has stepped in; the
+rest (speech, collect, escort, meet, sabotage, argue, shove, gate, perform, handoff, refuse, shrine) play as their
+lines shown every 8 s. The player striking side 0 is `playerStopped`, striking side 1 or 3 `playerJoined`. A fight
+ends when a side is down or after 4 minutes, talk after 90 s, and walking 7000 units away hands it back to the sim.
+Leftover actors are removed once the player is far away. Elsewhere the plugin shows `evidenceHere` every 9 s. The
+seam also returns the civil war's end (`CWFinale` stage 500) as a quest gate so wartime behaviours stop.
+
+INI `[Politics]`: Enabled, Live (0: everything is settled off-screen), Rate, and one `b<Key>` per behaviour (bSpeech,
+bCourierAmbush, bShrine, bPrisonerWagon, bTaxCollection, bExecution, bBribe, bSabotage, bFarmBurning, bBrawl, bInsult,
+bStall, bChiefChallenge, bOutcast, bPoachers, bSong, bSkooma, bGateRefused, bCaravanRaid).
+
+Every Location editor ID, form and spawn base in politics.json was checked against the masters with
+`tools/list_locations.py` / `tools/list_records.py` (2026-12-09).
+
+### Not yet seen in game, and what waits on other branches
+
+- Only the game can tell: whether `CWFinale` 500 is the stage the war's end reaches; how the `spawnAs` bases look
+  (WERoadCourierImperial, WEDL11Headsman, CWPrisonerSonsA, WEBountyCollectorMaleNord...) and whether placed actors
+  stand where a scene should be (ahead of the player, not in a square's middle); whether StartCombat on freshly placed
+  actors sticks; whether brawls stay non-lethal; KillImmediate as an execution (no block, no animation); Location
+  matching inside inns and strongholds; the town names `PlaceOf` gives against politics.json's towns; notifications
+  as the only voice (no dialogue or idles yet).
+- `action-layer`: the scenes use the plugin's own spawning and StartCombat for now. Once the toolkit lands, the
+  directions map onto it: walk to the square and speak (speech, perform), escort along the road (wagon), set fires
+  (burn), plant/take items (sabotage, skooma, bribe), knock out and carry (ambush captives), idles and kill moves
+  (execution), and a GB package per role through a `data/plugin/politics.json` spec.
+- The planned-event model: siblings wrote theirs too (`faction-hunts` gb/event.h, `faction-night-crimes` gb/planned.h,
+  `action-layer` gb/plan.h); vampire-hunger had none committed. One of them should become the shared one and the
+  others port onto it; this branch's `PlannedHandler` is the narrow part to port.
+- `npc-recruitment` (named recruits at speeches, `PoliticsHooks::recruit`), `player-story` (`songOfPlayer`),
+  `grudgeborn-menu` (`plannedViews`, `politicsPatterns`), `interrogation-leads` (upcomingOf / plannedState /
+  foilPlanned / movePlanned), `war-checkpoints` (checkpoints; a prisoner caught there could ride the wagon).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

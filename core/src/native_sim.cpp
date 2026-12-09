@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <set>
 #include <unordered_map>
@@ -385,6 +386,11 @@ public:
     }
 
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
+        if (auto sc = sceneReq_.find(requestId); sc != sceneReq_.end()) {
+            sc->second.ref = gameRef;
+            sceneActors_[sceneEventOf_[requestId]].push_back(sc->second);
+            sceneReq_.erase(sc);
+        }
         auto it = pending_.find(requestId);
         if (it == pending_.end() || !world_) return;
         if (Person* p = world_->person(it->second)) {
@@ -581,8 +587,17 @@ public:
     // ---- news ----
     std::optional<std::string> rumour(const std::string& hold) override {
         if (!world_) return std::nullopt;
+        // Talk of something planned (a speech tomorrow, a wagon on the road) comes first when there is any; then the news;
+        // then a verse of whatever the bards are singing there.
+        if (auto planned = world_->plannedRumour(hold)) {
+            api_.log(std::format("rumour in {} (planned): {}", hold, *planned));
+            return planned;
+        }
         auto r = tellRumour(*world_, hold);
-        if (!r) return std::nullopt;
+        if (!r) {
+            if (auto verse = world_->songVerse(hold)) return verse;
+            return std::nullopt;
+        }
         api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
         return r->text;
     }
@@ -789,7 +804,86 @@ private:
     std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
-    std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
+    std::vector<QuestGate> jobGates() const override {
+        auto gates = data_.jobs.gates();
+        for (const auto& q : data_.politics.peaceQuests)   // the civil war's end shuts the wartime behaviours
+            if (const auto colon = q.find(':'); colon != std::string::npos)
+                gates.push_back(QuestGate{ q.substr(0, colon), { std::atoi(q.c_str() + colon + 1) }, false });
+        return gates;
+    }
+
+    // ---- planned events (world_planned.cpp) ----
+    std::optional<PlannedScene> pollPlanned(const SceneContext& ctx) override {
+        if (!world_ || !settings_.politics.live) return std::nullopt;
+        auto cast = world_->plannedScene(ctx);
+        if (!cast) return std::nullopt;
+        PlannedScene sc;
+        sc.event = cast->event;
+        sc.system = cast->system;
+        sc.behaviour = cast->behaviour;
+        sc.direction = cast->direction;
+        sc.text = cast->text;
+        sc.lines = cast->lines;
+        sc.place = cast->place.name;
+        sceneActors_.erase(cast->event);
+        const auto& spawnAs = data_.politics.spawnAs;
+        auto baseFor = [&](const std::string& role, const std::string& outfitKey) {
+            if (auto it = spawnAs.find(role); it != spawnAs.end()) return it->second;
+            if (auto it = spawnAs.find("outfit:" + outfitKey); it != spawnAs.end()) return it->second;
+            return std::string{};
+        };
+        for (const SceneMember& m : cast->members) {
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            const Outfit* o = world_->outfit(m.outfit);
+            s.outfitKey = o ? o->key : std::string{};
+            s.race = m.race;
+            s.female = m.female;
+            s.displayName = m.name;
+            s.hostile = m.hostileToPlayer;
+            s.role = "planned:" + m.role;
+            s.scene = sc.direction;
+            s.side = m.side;
+            if (const Person* p = world_->person(m.person)) {
+                s.person = p->id;
+                s.gameBase = p->gameBase;
+                s.injuries = p->injuries;
+                s.might = p->might;
+                s.hate = p->hate;
+                s.outlaw = world_->outlaw(p->outfit);
+                if (!s.gameBase) s.baseForm = baseFor("outfit:" + s.outfitKey, s.outfitKey);
+                if (s.baseForm.empty() && !s.gameBase) s.baseForm = baseFor(m.role, s.outfitKey);
+                pending_[s.requestId] = p->id;
+            } else {
+                s.baseForm = baseFor(m.role, s.outfitKey);
+            }
+            sceneReq_[s.requestId] = SceneActor{ 0, m.side, m.role };
+            sceneEventOf_[s.requestId] = sc.event;
+            sc.spawns.push_back(s);
+            sc.sides.push_back(m.side);
+        }
+        api_.log(std::format("planned scene {} ({} {}) at {}: {} actors", sc.event, sc.system, sc.behaviour, sc.place, sc.spawns.size()));
+        for (const SpawnRequest& s : sc.spawns) api_.spawnNear(s, 18.0f, 35.0f);
+        return sc;
+    }
+
+    void plannedEnded(const SceneReport& r) override {
+        if (!world_) return;
+        world_->plannedSceneEnded(r);
+        sceneActors_.erase(r.event);
+        std::erase_if(sceneEventOf_, [&](const auto& kv) { return kv.second == r.event; });
+        std::erase_if(sceneReq_, [&](const auto& kv) { return !sceneEventOf_.contains(kv.first); });
+        if (const PlannedEvent* e = world_->plannedEvent(r.event)) api_.log(std::format("planned scene {} ended: {}", r.event, e->text));
+    }
+
+    std::vector<SceneActor> sceneActors(EventId event) const override {
+        auto it = sceneActors_.find(event);
+        return it != sceneActors_.end() ? it->second : std::vector<SceneActor>{};
+    }
+
+    std::vector<std::string> evidenceHere(const SceneContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<std::string>{}; }
+
+    std::vector<PlannedView> plannedEvents(bool knownOnly) const override { return world_ ? world_->plannedViews(knownOnly) : std::vector<PlannedView>{}; }
 
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
@@ -882,6 +976,9 @@ private:
     WorldSettings settings_;
     std::unique_ptr<World> world_;
     std::unordered_map<std::uint32_t, PersonId> pending_;
+    std::unordered_map<std::uint32_t, SceneActor> sceneReq_;        // planned-scene spawns not yet answered
+    std::unordered_map<std::uint32_t, EventId> sceneEventOf_;      // request -> its planned event
+    std::unordered_map<EventId, std::vector<SceneActor>> sceneActors_;
     std::unordered_map<FollowerId, std::int64_t> mentioned_;  // last hour a follower called out his nemesis
     std::uint32_t nextRequest_ = 1;
     bool quiet_ = false;

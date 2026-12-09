@@ -263,6 +263,13 @@ public:
             }
         }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+        if (!base && !req.baseForm.empty()) {  // a planned scene's courier, headsman, bard...: "Skyrim.esm:1065F0"
+            const auto colon = req.baseForm.rfind(':');
+            auto* dh = RE::TESDataHandler::GetSingleton();
+            if (colon != std::string::npos && dh)
+                if (auto* f = dh->LookupForm(static_cast<RE::FormID>(std::strtoul(req.baseForm.c_str() + colon + 1, nullptr, 16)), req.baseForm.substr(0, colon)))
+                    base = f->IsBoundObject() ? static_cast<RE::TESBoundObject*>(f) : nullptr;
+        }
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -274,8 +281,8 @@ public:
             spdlog::warn("spawn: PlaceObjectAtMe failed for {:08X}", req.gameBase);
             return;
         }
-        // Out of sight, behind the player.
-        const float angle = player->GetAngleZ() + RE::NI_PI + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.6f;
+        // Out of sight, behind the player; a planned scene (a speech, a brawl) plays ahead of him, where he will see it.
+        const float angle = player->GetAngleZ() + (req.scene.empty() ? RE::NI_PI : 0.0f) + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.6f;
         const float dist = (minDist + (maxDist - minDist) * static_cast<float>(std::rand() % 1000) / 1000.0f) * 70.0f;  // metres -> units
         auto pos = player->GetPosition();
         pos.x += std::sin(angle) * dist;

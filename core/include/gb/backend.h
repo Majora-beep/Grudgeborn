@@ -15,6 +15,7 @@
 #include "gb/defeat.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -157,7 +158,28 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned:<role>" in a planned scene
+    std::string baseForm;             // "Skyrim.esm:1065F0": the base to place when gameBase is 0 ("" = by outfit/race)
+    std::string scene;                // planned scene direction (PlannedScene::direction), "" = not in one
+    int side = 0;                     // its side in that scene
+};
+
+// A planned event going live where the player stands (gb/planned.h): who to put in front of him and how to stage it.
+struct PlannedScene {
+    EventId event = 0;
+    std::string system, behaviour;
+    std::string direction;            // speech | ambush | escort | collect | execution | bribe | sabotage | burning | brawl |
+                                      // insult | stall | duel | outcast | poachers | song | smuggling | gate | raid | shrine
+    std::string text;                 // shown when it begins ("" = none)
+    std::vector<std::string> lines;   // said while it plays, by whoever stands for the doers
+    std::string place;
+    std::vector<SpawnRequest> spawns; // role "planned:<role>"; answer each via Simulation::onSpawned
+    std::vector<int> sides;           // per spawn: 0 doers, 1 those it falls on, 2 the law, 3 captives
+};
+struct SceneActor {
+    std::uint32_t ref = 0;
+    int side = 0;
+    std::string role;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -359,6 +381,12 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+    // Planned events (gb/planned.h): faction politics and anything else on the planned-event model.
+    virtual std::optional<PlannedScene> pollPlanned(const SceneContext& ctx) { (void)ctx; return std::nullopt; }  // one goes live here
+    virtual void plannedEnded(const SceneReport& r) { (void)r; }         // how the game saw it end (or the player left)
+    virtual std::vector<SceneActor> sceneActors(EventId event) const { (void)event; return {}; }  // spawned for it so far
+    virtual std::vector<std::string> evidenceHere(const SceneContext& ctx) { (void)ctx; return {}; }  // signs of what happened here
+    virtual std::vector<PlannedView> plannedEvents(bool knownOnly) const { (void)knownOnly; return {}; }  // the menu
 };
 
 struct WorldData;

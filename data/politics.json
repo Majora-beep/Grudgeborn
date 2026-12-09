@@ -1,0 +1,460 @@
+{
+  // Politics and word of mouth (docs/DESIGN.md "Politics and word of mouth"; core/src/world_politics.cpp).
+  // Every behaviour is a planned event (gb/planned.h): planned ahead at a real place and time, played live when the
+  // player is there, resolved with evidence when he isn't. Our own design and words.
+  //
+  // behaviours: key -> outfits (who carries it out), against, holds (empty: the outfit's own ground), everyDays (about
+  //   once in this many days per outfit, scaled by Grudgeborn.ini [Politics] Rate), hours [from, to] (to < from: through
+  //   midnight), leadDays (planned this many days ahead), party {officers, soldiers, unnamed}, direction (the live
+  //   scene), verb / done / stopped (chronicle lines), evidence / evidenceStopped (what is left to find), lines (said
+  //   live), rumour (an innkeeper's word of it beforehand; "" = a secret only leads tell), pattern (what can be learned
+  //   about the habit), text (when the player walks into it), evidenceDays.
+  //   Placeholders: {lead} {outfit} {against} {place} {town} {hold} {target} {who} {n} {subject}.
+  // places: every Location editor ID and form checked against Skyrim.esm with tools/list_locations.py (2026-12-09).
+  // spawnAs: actor bases for men without names, by role (or "outfit:<key>" for a named member whose base the game
+  //   doesn't know yet), every one checked with tools/list_records.py NPC_/LVLN (2026-12-09).
+  // peace: the civil war is over once the game reports this quest stage (courier ambushes are wartime only). CWFinale's
+  //   stages come from the masters (tools/list_quest_stages.py); 500 is its last, but the record flags no stage as
+  //   "complete", so this one is unverified in game.
+
+  "behaviours": {
+    "speech": {
+      "outfits": ["stormcloaks"],
+      "holds": ["Eastmarch", "Rift", "Pale", "Winterhold", "Whiterun", "Falkreath", "Hjaalmarch"],
+      "everyDays": 6, "hours": [11, 15], "leadDays": 1,
+      "party": {"officers": 1, "soldiers": 1, "unnamed": 1},
+      "direction": "speech",
+      "verb": "{lead} means to speak for Ulfric in {place}",
+      "done": "{lead} of {outfit} spoke against the Empire in {place}; {n} took up the blue on the spot.",
+      "stopped": "{lead} of {outfit} tried to speak against the Empire in {place}, but was shouted down and dragged off.",
+      "evidence": ["Stormcloak notices nailed to the doors around {town}.", "Folk in {town} are arguing about Ulfric again."],
+      "evidenceStopped": ["A torn Stormcloak notice trampled into the mud of {town}."],
+      "lines": ["Skyrim belongs to the Nords!", "The Empire sold our gods to the elves for a peace that keeps them fat!",
+                "Talos was a Nord. He was a man before he was a god, and they made you stop praying to him!",
+                "Ulfric needs every arm that can hold a blade. Who stands with us?"],
+      "rumour": "Ulfric's lot mean to speak in {town} around midday tomorrow. Bring your own rotten cabbages.",
+      "pattern": "Stormcloak officers speak in the town squares of the eastern holds and the contested ones around midday, about once a week.",
+      "text": "A Stormcloak is calling folk together in the square."
+    },
+    "courier_ambush": {
+      "outfits": ["stormcloaks"], "against": ["legion"],
+      "holds": ["Whiterun", "Falkreath", "Hjaalmarch", "Pale", "Reach", "Haafingar"],
+      "everyDays": 9, "hours": [16, 22], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 2, "unnamed": 1},
+      "direction": "ambush",
+      "verb": "{lead} and his men mean to waylay an Imperial courier on {place}",
+      "done": "Stormcloaks under {lead} waylaid an Imperial courier on {place} and took his dispatches.",
+      "stopped": "An Imperial courier got through an ambush by {lead}'s Stormcloaks on {place}.",
+      "evidence": ["An Imperial courier lies dead by {place}, his satchel slashed open.", "Hoofprints and blood on {place}."],
+      "evidenceStopped": ["Broken arrows and a dead Stormcloak's boots by {place}."],
+      "lines": ["Grab the satchel!", "For Ulfric!"],
+      "rumour": "",
+      "pattern": "Stormcloak bands lie in wait for Imperial couriers on the roads of the contested holds, toward dusk.",
+      "text": "Stormcloaks crouch by the road, watching for someone."
+    },
+    "shrine": {
+      "outfits": ["stormcloaks"],
+      "holds": ["Haafingar", "Reach", "Hjaalmarch", "Falkreath", "Whiterun"],
+      "everyDays": 14, "hours": [23, 3], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 1},
+      "direction": "shrine",
+      "verb": "{lead} means to set up a shrine to Talos in {town} after dark",
+      "done": "Someone set up a shrine to Talos again in {town} overnight; the Thalmor will be furious.",
+      "stopped": "{lead} of {outfit} was caught setting up a shrine to Talos in {town}.",
+      "evidence": ["A small shrine to Talos, candles still warm, tucked behind a house in {town}."],
+      "evidenceStopped": ["A broken Talos amulet in the gutter in {town}."],
+      "lines": ["Quiet. The patrol passes in a moment.", "There. Let them tear it down again. We'll build it again."],
+      "rumour": "",
+      "pattern": "Talos shrines in the Imperial holds are set up again at night, by Ulfric's sympathisers, after the Thalmor tear them down.",
+      "text": "Someone is working quietly in the dark between the houses."
+    },
+    "prisoner_wagon": {
+      "outfits": ["legion"], "against": ["stormcloaks"],
+      "holds": ["Whiterun", "Falkreath", "Hjaalmarch", "Reach", "Haafingar"],
+      "everyDays": 10, "hours": [8, 17], "leadDays": 1,
+      "party": {"officers": 1, "soldiers": 1, "unnamed": 2},
+      "direction": "escort",
+      "verb": "{lead} is to cart Stormcloak prisoners to Castle Dour along {place}",
+      "done": "{lead} brought {n} Stormcloak prisoners along {place} to Castle Dour.",
+      "stopped": "Stormcloak prisoners were freed from a Legion wagon on {place}.",
+      "evidence": ["Fresh wagon ruts and the marks of shackled feet along {place}."],
+      "evidenceStopped": ["A Legion prison wagon stands empty on {place}, its lock smashed."],
+      "lines": ["Keep moving, rebel.", "Castle Dour is waiting for you."],
+      "rumour": "The Legion's moving prisoners up the road tomorrow. Stay off it if you don't want to be searched.",
+      "pattern": "The Legion carts captured Stormcloaks along the roads of the Imperial holds to Castle Dour, by day.",
+      "text": "A Legion wagon rolls past with men in chains."
+    },
+    "tax_collection": {
+      "outfits": ["legion"],
+      "holds": ["Haafingar", "Reach", "Hjaalmarch", "Falkreath", "Whiterun"],
+      "everyDays": 10, "hours": [9, 15], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 2, "unnamed": 1},
+      "direction": "collect",
+      "verb": "an Imperial tax collector is due in {town} with {lead} and his guards",
+      "done": "An Imperial tax collector went through {town} with {lead}'s guards and left with {n} septims.",
+      "stopped": "The Imperial tax collector never left {town} with his chest.",
+      "evidence": ["Shopkeepers in {town} complain about the war tax.", "A tax notice with the Imperial seal is pinned up in {town}."],
+      "evidenceStopped": ["An empty Imperial strongbox lies in a ditch outside {town}."],
+      "lines": ["The Emperor's tax. In full, if you please.", "The war doesn't pay for itself."],
+      "rumour": "The tax man's coming to {town} tomorrow. Hide your coin.",
+      "pattern": "Imperial tax collectors go round the towns of the Imperial holds with a guard, by day, every week or two.",
+      "text": "An Imperial tax collector is going from door to door."
+    },
+    "execution": {
+      "outfits": ["legion"], "against": ["stormcloaks"],
+      "everyDays": 0, "hours": [10, 13], "leadDays": 2,
+      "party": {"officers": 1, "soldiers": 1, "unnamed": 1},
+      "direction": "execution",
+      "verb": "{target} is to be executed in {place}",
+      "done": "{target} of {against} was executed by the Legion in {place}.",
+      "stopped": "{target} of {against} escaped the headsman in {place}.",
+      "evidence": ["Fresh sawdust and a dark stain at the block in {place}.", "Folk in {town} talk quietly about the execution."],
+      "evidenceStopped": ["The block in {place} stands unused; guards are doubled at the gates."],
+      "lines": ["By order of General Tullius...", "Any last words?"],
+      "rumour": "They're executing one of Ulfric's men in {town} the day after tomorrow, before noon.",
+      "pattern": "The Legion executes captured Stormcloaks in public, below the Blue Palace in Solitude, a few days after they are taken.",
+      "text": "A crowd has gathered around the headsman's block."
+    },
+    "bribe": {
+      "outfits": ["blackbriar"],
+      "holds": ["Rift", "Whiterun", "Eastmarch"],
+      "everyDays": 12, "hours": [19, 23], "leadDays": 1,
+      "party": {"officers": 1, "soldiers": 0, "unnamed": 0},
+      "direction": "meet",
+      "verb": "{lead} means to buy {target} at {place}",
+      "done": "Black-Briar coin bought {target} at {place}; the guard will look the other way.",
+      "stopped": "{target} refused a Black-Briar bribe at {place}, and said so loudly.",
+      "evidence": ["{target} has new boots and an easy manner these days."],
+      "evidenceStopped": ["Talk in {town} of a guard who told Maven's man where to put his purse."],
+      "lines": ["Maven sends her regards.", "A small token. For your discretion."],
+      "rumour": "",
+      "pattern": "The Black-Briars buy stewards and guard captains over a drink in the inns of the Rift, Whiterun and Eastmarch.",
+      "text": "Two people talk low over a purse in a corner."
+    },
+    "sabotage": {
+      "outfits": ["blackbriar"],
+      "everyDays": 18, "hours": [0, 4], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "sabotage",
+      "verb": "{lead} means to spoil {subject} in the night",
+      "done": "{subject} was spoiled overnight; the Black-Briars are said to be pleased.",
+      "stopped": "{lead} of {outfit} was caught sneaking about {subject} in the night.",
+      "evidence": ["{subject} is shut: the vats are spoiled, and something dead floats in the mash."],
+      "evidenceStopped": ["Guards have been posted at {subject} after a break-in."],
+      "lines": [],
+      "rumour": "",
+      "pattern": "When a rival brewer or merchant crosses Maven, his stock spoils in the night.",
+      "text": "Someone is creeping about the place in the dark."
+    },
+    "farm_burning": {
+      "outfits": ["blackbriar"],
+      "everyDays": 30, "hours": [1, 4], "leadDays": 1,
+      "party": {"officers": 1, "soldiers": 1, "unnamed": 2},
+      "direction": "burn",
+      "verb": "{lead} and hired swords mean to burn {subject}",
+      "done": "Mercenaries burned {subject} in the night; everyone knows who pays them.",
+      "stopped": "Mercenaries tried to fire {subject} but were driven off.",
+      "evidence": ["The barn at {subject} is a heap of charred beams.", "The family of {subject} have fled to Riften."],
+      "evidenceStopped": ["Scorch marks on the wall of {subject}, and a dropped torch."],
+      "lines": ["Torch the barn first.", "Maven wants it ash by morning."],
+      "rumour": "",
+      "pattern": "Farms in the Rift that won't sell to the Black-Briars burn at night, by hired swords.",
+      "text": "Armed men with torches move toward the farm."
+    },
+    "brawl": {
+      "outfits": ["battleborn"], "against": ["graymane"],
+      "everyDays": 8, "hours": [19, 23], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "brawl",
+      "verb": "{lead} and {target} are bound to come to blows at {place}",
+      "done": "{lead} and {target} brawled at {place}; {who} came off worse.",
+      "stopped": "A brawl between the Battle-Borns and the Gray-Manes at {place} was broken up before it began.",
+      "evidence": ["A broken table and a cracked tankard at {place}.", "Hulda is still cursing the Battle-Borns and the Gray-Manes both."],
+      "evidenceStopped": ["The guards keep an eye on {place} tonight."],
+      "lines": ["Say that again, Gray-Mane!", "Your father licks Imperial boots!"],
+      "rumour": "Battle-Born and Gray-Mane drink at the Mare again tonight. Sit by the door.",
+      "pattern": "The Battle-Borns and the Gray-Manes come to blows at the Bannered Mare in the evenings, every week or so.",
+      "text": "Voices are raised between the Battle-Borns and the Gray-Manes."
+    },
+    "insult": {
+      "outfits": ["battleborn", "graymane"],
+      "everyDays": 8, "hours": [10, 16], "leadDays": 0,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "argue",
+      "verb": "{lead} has words saved for {target}",
+      "done": "{lead} and {target} traded insults in {place} for half the town to hear.",
+      "stopped": "",
+      "evidence": ["The market in {town} is still talking about what {lead} called {target}."],
+      "evidenceStopped": [],
+      "lines": ["Milk-drinker!", "At least my kin know which side they're on!"],
+      "rumour": "",
+      "pattern": "The feuding clans of Whiterun trade insults in the market most days.",
+      "text": "Two clansmen are shouting at each other."
+    },
+    "stall": {
+      "outfits": ["battleborn", "graymane"],
+      "everyDays": 12, "hours": [8, 12], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 1},
+      "direction": "shove",
+      "verb": "{lead} means to drive {who} off a stall in {place}",
+      "done": "{lead} drove {who} off a stall in {place}; the guards looked away.",
+      "stopped": "{lead} tried to drive {who} off a stall in {place}, but the guards stepped in.",
+      "evidence": ["An empty stall in {place}, its awning torn down.", "A stallholder in {town} says he won't be back."],
+      "evidenceStopped": ["A guard lounges by the stalls of {place}."],
+      "lines": ["This stall's ours now. Pack it up.", "Go and sell your turnips to the Gray-Manes."],
+      "rumour": "",
+      "pattern": "The feuding clans push each other's friends off the market stalls in the mornings.",
+      "text": "A clansman and a hired man are leaning on a stallholder."
+    },
+    "chief_challenge": {
+      "outfits": ["largashbur", "dushnikhyal", "morkhazgur", "narzulbur"],
+      "everyDays": 240, "hours": [5, 8], "leadDays": 2,
+      "party": {"officers": 1, "soldiers": 0, "unnamed": 0},
+      "direction": "duel",
+      "verb": "{lead} has challenged {target} for the chief's seat at {place}, at dawn",
+      "done": "{who} won the challenge at {place}; {subject} lies dead.",
+      "stopped": "The challenge at {place} came to nothing.",
+      "evidence": ["A fresh grave outside {place}, and a new voice giving orders.", "Blood in the dirt of the longhouse yard at {place}."],
+      "evidenceStopped": [],
+      "lines": ["Malacath watches. Only one of us walks away.", "Your strength is spent, old one."],
+      "rumour": "{lead} has challenged {target} for the chiefdom of {place}. They fight at dawn the day after tomorrow.",
+      "pattern": "An orc chief keeps his seat only by beating every challenger to death, at dawn, in his own stronghold.",
+      "text": "The stronghold has gathered to watch a challenge."
+    },
+    "outcast": {
+      "outfits": ["largashbur", "dushnikhyal", "morkhazgur", "narzulbur"],
+      "everyDays": 25, "hours": [9, 18], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "gate",
+      "verb": "{who} comes to the gate of {place} asking to be taken in",
+      "done": "{place} took in {who}.",
+      "stopped": "{place} turned {who} away.",
+      "evidence": ["A new face works the forge at {place}."],
+      "evidenceStopped": ["Footprints lead away from the gate of {place}."],
+      "lines": ["Prove your worth, outcast.", "Malacath gives the strong a home."],
+      "rumour": "",
+      "pattern": "The strongholds take in orcs with nowhere else to go, if they can prove themselves.",
+      "text": "An outsider stands at the stronghold gate."
+    },
+    "poachers": {
+      "outfits": ["largashbur", "dushnikhyal", "morkhazgur", "narzulbur"],
+      "everyDays": 20, "hours": [6, 18], "leadDays": 0,
+      "party": {"officers": 0, "soldiers": 2, "unnamed": 0},
+      "direction": "driveoff",
+      "verb": "{lead} goes after poachers on the hunting grounds of {place}",
+      "done": "Hunters from {place} drove poachers off their grounds; {n} did not walk away.",
+      "stopped": "Poachers got away with game from the hunting grounds of {place}.",
+      "evidence": ["A poachers' camp kicked apart near {place}, with orc arrows in the trees.", "Skinned deer left to rot near {place}."],
+      "evidenceStopped": ["Snares and a poacher's dropped knife near {place}."],
+      "lines": ["These are Malacath's grounds!", "Run, milk-drinkers!"],
+      "rumour": "",
+      "pattern": "Orc hunters patrol their grounds and drive poachers off, by day.",
+      "text": "Orc hunters are chasing someone through the trees."
+    },
+    "song": {
+      "outfits": ["bards"],
+      "everyDays": 5, "hours": [19, 23], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "perform",
+      "verb": "{lead} will sing a new song, \"{subject}\", at {place}",
+      "done": "{lead} of {outfit} first sang \"{subject}\" at {place}.",
+      "stopped": "{lead} never got to sing \"{subject}\" at {place}.",
+      "evidence": ["Folk at {place} are humming a new tune: \"{subject}\"."],
+      "evidenceStopped": [],
+      "lines": [],
+      "rumour": "There's a bard from Solitude singing something new at {place} tomorrow night. \"{subject}\", they call it.",
+      "pattern": "The Bards College makes songs of famous deeds and the most feared nemeses, and sings them first in the inns.",
+      "text": "A bard tunes up by the fire."
+    },
+    "skooma": {
+      "outfits": ["caravans"],
+      "everyDays": 9, "hours": [22, 3], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 1},
+      "direction": "handoff",
+      "verb": "{lead} means to hand skooma on behind {place}",
+      "done": "Skooma changed hands behind {place}; it will be in {town} by morning.",
+      "stopped": "The guard caught {lead} of {outfit} with skooma behind {place}.",
+      "evidence": ["Empty skooma bottles behind {place}.", "A man in {town} with moon-sugar eyes."],
+      "evidenceStopped": ["Guards have searched the caravan camp at {place}."],
+      "lines": ["Khajiit has what you need, friend.", "Quickly. The guards change soon."],
+      "rumour": "",
+      "pattern": "Some caravan hands pass skooma on behind the city stables late at night.",
+      "text": "Two figures trade something wrapped in cloth by the stables."
+    },
+    "gate_refused": {
+      "outfits": ["caravans"],
+      "everyDays": 7, "hours": [9, 17], "leadDays": 0,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 0},
+      "direction": "refuse",
+      "verb": "{lead} will try the gate of {town}",
+      "done": "The guard turned {lead} of {outfit} away from the gate of {town}.",
+      "stopped": "{lead} of {outfit} was let through the gate of {town}, for once.",
+      "evidence": ["The caravan hands camped outside {town} are in a foul mood."],
+      "evidenceStopped": ["Folk in {town} are muttering that the guard let a Khajiit through the gate."],
+      "lines": ["No Khajiit in the city. Jarl's orders.", "Khajiit only wishes to trade."],
+      "rumour": "",
+      "pattern": "The cities shut their gates on the Khajiit caravans; they trade outside the walls.",
+      "text": "A Khajiit is arguing with the gate guard."
+    },
+    "caravan_raid": {
+      "outfits": ["forsworn"], "against": ["caravans"],
+      "holds": ["Whiterun", "Pale", "Rift", "Eastmarch", "Reach", "Haafingar"],
+      "everyDays": 14, "hours": [10, 20], "leadDays": 1,
+      "party": {"officers": 0, "soldiers": 1, "unnamed": 3},
+      "direction": "raid",
+      "verb": "bandits mean to fall on a Khajiit caravan on {place}",
+      "done": "Bandits fell on a Khajiit caravan on {place} and made off with its goods.",
+      "stopped": "A Khajiit caravan beat off bandits on {place}.",
+      "evidence": ["A looted caravan cart on {place}, its bales slashed open.", "Khajiit tracks and dried blood by {place}."],
+      "evidenceStopped": ["Dead bandits by {place}, with Khajiit scimitar cuts."],
+      "lines": ["The cat's got moon sugar! Take it all!", "Khajiit will not die so easily!"],
+      "rumour": "",
+      "pattern": "Bandits watch the roads for Khajiit caravans; their moon sugar and silks sell well.",
+      "text": "Bandits are closing on a Khajiit caravan."
+    }
+  },
+
+  "places": {
+    "squares": {
+      "Whiterun": {"name": "the Plains District market in Whiterun", "hold": "Whiterun", "location": "WhiterunLocation", "form": "Skyrim.esm:018A56"},
+      "Riverwood": {"name": "the middle of Riverwood", "hold": "Whiterun", "location": "RiverwoodLocation", "form": "Skyrim.esm:013163"},
+      "Rorikstead": {"name": "the middle of Rorikstead", "hold": "Whiterun", "location": "RoriksteadLocation", "form": "Skyrim.esm:018A47"},
+      "Windhelm": {"name": "the market square of Windhelm", "hold": "Eastmarch", "location": "WindhelmLocation", "form": "Skyrim.esm:018A57"},
+      "Kynesgrove": {"name": "the middle of Kynesgrove", "hold": "Eastmarch", "location": "KynesgroveLocation", "form": "Skyrim.esm:018A4E"},
+      "Riften": {"name": "the Riften market by the canal", "hold": "Rift", "location": "RiftenLocation", "form": "Skyrim.esm:018A58"},
+      "Ivarstead": {"name": "the middle of Ivarstead", "hold": "Rift", "location": "IvarsteadLocation", "form": "Skyrim.esm:018A4B"},
+      "Shor's Stone": {"name": "the middle of Shor's Stone", "hold": "Rift", "location": "ShorsStoneLocation", "form": "Skyrim.esm:018A4C"},
+      "Solitude": {"name": "the square below the Blue Palace in Solitude", "hold": "Haafingar", "location": "SolitudeLocation", "form": "Skyrim.esm:018A5A"},
+      "Dragon Bridge": {"name": "the middle of Dragon Bridge", "hold": "Haafingar", "location": "DragonBridgeLocation", "form": "Skyrim.esm:018A46"},
+      "Markarth": {"name": "the Markarth market", "hold": "Reach", "location": "MarkarthLocation", "form": "Skyrim.esm:018A59"},
+      "Karthwasten": {"name": "the middle of Karthwasten", "hold": "Reach", "location": "KarthwastenLocation", "form": "Skyrim.esm:018A54"},
+      "Dawnstar": {"name": "the middle of Dawnstar", "hold": "Pale", "location": "DawnstarLocation", "form": "Skyrim.esm:018A50"},
+      "Winterhold": {"name": "the middle of Winterhold", "hold": "Winterhold", "location": "WinterholdLocation", "form": "Skyrim.esm:018A51"},
+      "Falkreath": {"name": "the middle of Falkreath", "hold": "Falkreath", "location": "FalkreathLocation", "form": "Skyrim.esm:018A49"},
+      "Morthal": {"name": "the middle of Morthal", "hold": "Hjaalmarch", "location": "MorthalLocation", "form": "Skyrim.esm:018A53"}
+    },
+    "inns": {
+      "Whiterun": {"name": "the Bannered Mare", "hold": "Whiterun", "location": "WhiterunBanneredMareLocation", "form": "Skyrim.esm:01F86D"},
+      "Riverwood": {"name": "the Sleeping Giant Inn", "hold": "Whiterun", "location": "RiverwoodSleepingGiantInnLocation", "form": "Skyrim.esm:01CB8C"},
+      "Rorikstead": {"name": "the Frostfruit Inn", "hold": "Whiterun", "location": "RoriksteadFrostfruitInnLocation", "form": "Skyrim.esm:01F883"},
+      "Windhelm": {"name": "Candlehearth Hall", "hold": "Eastmarch", "location": "WindhelmCandlehearthHallLocation", "form": "Skyrim.esm:0209EA"},
+      "Kynesgrove": {"name": "the Braidwood Inn", "hold": "Eastmarch", "location": "KynesgroveBraidwoodInnLocation", "form": "Skyrim.esm:020A02"},
+      "Riften": {"name": "the Bee and Barb", "hold": "Rift", "location": "RiftenBeeandBarbLocation", "form": "Skyrim.esm:02247E"},
+      "Ivarstead": {"name": "the Vilemyr Inn", "hold": "Rift", "location": "IvarsteadVilemyrInnLocation", "form": "Skyrim.esm:0226AA"},
+      "Solitude": {"name": "the Winking Skeever", "hold": "Haafingar", "location": "SolitudeWinkingSkeeverLocation", "form": "Skyrim.esm:0200A5"},
+      "Dragon Bridge": {"name": "the Four Shields Tavern", "hold": "Haafingar", "location": "DragonBridgeFourShieldsTavernLocation", "form": "Skyrim.esm:020008"},
+      "Markarth": {"name": "the Silver-Blood Inn", "hold": "Reach", "location": "MarkarthSilverBloodInnLocation", "form": "Skyrim.esm:01F30E"},
+      "Old Hroldan": {"name": "the Old Hroldan Inn", "hold": "Reach", "location": "OldHroldanInnLocation", "form": "Skyrim.esm:01F7CB"},
+      "Dawnstar": {"name": "the Windpeak Inn", "hold": "Pale", "location": "DawnstarWindpeakInnLocation", "form": "Skyrim.esm:020065"},
+      "Winterhold": {"name": "the Frozen Hearth", "hold": "Winterhold", "location": "WinterholdTheFrozenHearthLocation", "form": "Skyrim.esm:01EB7C"},
+      "Falkreath": {"name": "Dead Man's Drink", "hold": "Falkreath", "location": "FalkreathDeadMansDrinkLocation", "form": "Skyrim.esm:05CA26"},
+      "Morthal": {"name": "the Moorside Inn", "hold": "Hjaalmarch", "location": "MorthalMoorsideInnLocation", "form": "Skyrim.esm:01EB96"}
+    },
+    "gates": {
+      "Whiterun": {"name": "the gate of Whiterun", "hold": "Whiterun", "location": "WhiterunLocation", "form": "Skyrim.esm:018A56"},
+      "Windhelm": {"name": "the gate of Windhelm", "hold": "Eastmarch", "location": "WindhelmLocation", "form": "Skyrim.esm:018A57"},
+      "Riften": {"name": "the gate of Riften", "hold": "Rift", "location": "RiftenLocation", "form": "Skyrim.esm:018A58"},
+      "Markarth": {"name": "the gate of Markarth", "hold": "Reach", "location": "MarkarthLocation", "form": "Skyrim.esm:018A59"},
+      "Solitude": {"name": "the gate of Solitude", "hold": "Haafingar", "location": "SolitudeLocation", "form": "Skyrim.esm:018A5A"}
+    },
+    "caravanCamps": {
+      "Whiterun": {"name": "the Whiterun stables", "hold": "Whiterun", "location": "WhiterunStablesLocation", "form": "Skyrim.esm:01F87C"},
+      "Riften": {"name": "the Riften stables", "hold": "Rift", "location": "RiftenStablesLocation", "form": "Skyrim.esm:02264C"},
+      "Windhelm": {"name": "the Windhelm stables", "hold": "Eastmarch", "location": "WindhelmStablesLocation", "form": "Skyrim.esm:0209F5"},
+      "Markarth": {"name": "the Markarth stables", "hold": "Reach", "location": "MarkarthStablesLocation", "form": "Skyrim.esm:0C6C2A"},
+      "Solitude": {"name": "the Solitude stables", "hold": "Haafingar", "location": "SolitudeStablesLocation", "form": "Skyrim.esm:07046A"}
+    },
+    "executions": {
+      "legion": {"name": "the square below the Blue Palace in Solitude", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeLocation", "form": "Skyrim.esm:018A5A"}
+    },
+    "strongholds": {
+      "largashbur": {"name": "Largashbur", "hold": "Rift", "location": "LargashburLocation", "form": "Skyrim.esm:019263"},
+      "dushnikhyal": {"name": "Dushnikh Yal", "hold": "Reach", "location": "DushnikhYalLocation", "form": "Skyrim.esm:019171"},
+      "morkhazgur": {"name": "Mor Khazgur", "hold": "Reach", "location": "MorKhazgurLocation", "form": "Skyrim.esm:01927C"},
+      "narzulbur": {"name": "Narzulbur", "hold": "Eastmarch", "location": "NarzulburLocation", "form": "Skyrim.esm:019282"}
+    },
+    // Farms the Black-Briars' mercenaries may burn; businesses they may spoil (rivalOf: who wants them ruined).
+    // Goldenglow Estate is left out on purpose: the Thieves Guild's own quest burns its hives.
+    "farms": [
+      {"name": "Sarethi Farm", "hold": "Rift", "location": "SarethiFarmLocation", "form": "Skyrim.esm:018E41", "rivalOf": "blackbriar"},
+      {"name": "Merryfair Farm", "hold": "Rift", "location": "MerryfairFarmLocation", "form": "Skyrim.esm:018E3C", "rivalOf": "blackbriar"},
+      {"name": "Snow-Shod Farm", "hold": "Rift", "location": "SnowShodFarmLocation", "form": "Skyrim.esm:018E43", "rivalOf": "blackbriar"}
+    ],
+    "businesses": [
+      {"name": "the Honningbrew Meadery", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHonningbrewMeaderyLocation", "form": "Skyrim.esm:0DAB88", "rivalOf": "blackbriar"},
+      {"name": "the Shatter-Shield offices", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmClanShatterShieldOfficesLocation", "form": "Skyrim.esm:0209EB", "owner": "shattershield", "rivalOf": "blackbriar"}
+    ],
+    "roads": {
+      "Whiterun": ["the road from Whiterun to Riverwood", "the road from Whiterun to Rorikstead", "the road past the Honningbrew Meadery"],
+      "Falkreath": ["the road from Falkreath to Helgen", "the road through the Falkreath pines"],
+      "Hjaalmarch": ["the road from Morthal to the Dragon Bridge", "the causeway across the Hjaal marsh"],
+      "Pale": ["the road from Dawnstar to the Whiterun border", "the high road through the Pale"],
+      "Reach": ["the road from Markarth to Karthwasten", "the river road below Old Hroldan"],
+      "Haafingar": ["the road from Solitude to the Dragon Bridge", "the road below Fort Hraggstad"],
+      "Eastmarch": ["the road from Windhelm to Kynesgrove", "the road past the hot springs"],
+      "Rift": ["the road from Riften to Ivarstead", "the road from Riften to Shor's Stone"],
+      "Winterhold": ["the road from Winterhold to the Pale"]
+    },
+    "shrineTowns": {
+      "Haafingar": ["Solitude", "Dragon Bridge"],
+      "Reach": ["Markarth", "Karthwasten"],
+      "Hjaalmarch": ["Morthal"],
+      "Falkreath": ["Falkreath"],
+      "Whiterun": ["Whiterun", "Riverwood", "Rorikstead"]
+    }
+  },
+
+  // Guard presence by hold (0..1): how likely the law stops what it sees. The Rift's guard is mostly bought.
+  "watch": {"Haafingar": 0.7, "Whiterun": 0.6, "Eastmarch": 0.6, "Reach": 0.6, "Falkreath": 0.45, "Pale": 0.4,
+            "Hjaalmarch": 0.35, "Rift": 0.3, "Winterhold": 0.3, "Solstheim": 0.3},
+  // Who the townsfolk lean to (speeches recruit more, tax collectors meet more anger, shrines are hidden better).
+  "sympathy": {"Windhelm": "stormcloaks", "Riverwood": "stormcloaks", "Kynesgrove": "stormcloaks", "Dawnstar": "stormcloaks",
+               "Solitude": "legion", "Dragon Bridge": "legion", "Markarth": "legion", "Falkreath": "legion", "Morthal": "legion"},
+  "peace": ["CWFinale:500"],
+  "bandits": ["forsworn"],
+
+  // The name over an unnamed man's head, by role.
+  "names": {"courier": "Imperial Courier", "headsman": "Imperial Headsman", "collector": "Imperial Tax Collector",
+            "prisoner": "Stormcloak Prisoner", "listener": "Listener", "poacher": "Poacher", "bandit": "Bandit",
+            "dealer": "Skooma Dealer", "stallholder": "Stallholder", "outcast": "Outcast", "merc": "Mercenary",
+            "farmhand": "Farmhand", "guard": "Guard", "caravan": "Caravan Guard"},
+  // Actor bases (NPC_ or LVLN) for men without names, by role; "outfit:<key>" for named members the game hasn't met.
+  "spawnAs": {
+    "courier": "Skyrim.esm:1065F0",
+    "headsman": "Skyrim.esm:0BFB43",
+    "condemned": "Skyrim.esm:0BFB44",
+    "prisoner": "Skyrim.esm:10D4B6",
+    "legionary": "Skyrim.esm:01FC5B",
+    "collector": "Skyrim.esm:0F812A",
+    "stormcloak": "Skyrim.esm:01FC5C",
+    "bandit": "Skyrim.esm:03DECD",
+    "poacher": "Skyrim.esm:073FC2",
+    "merc": "Skyrim.esm:0D783B",
+    "dealer": "Skyrim.esm:103515",
+    "stallholder": "Skyrim.esm:1034E4",
+    "farmhand": "Skyrim.esm:1034E4",
+    "outcast": "Skyrim.esm:109A80",
+    "caravan": "Skyrim.esm:105551",
+    "outfit:battleborn": "Skyrim.esm:0D783B",
+    "outfit:graymane": "Skyrim.esm:0D783B",
+    "outfit:blackbriar": "Skyrim.esm:0D783B",
+    "outfit:bards": "Skyrim.esm:1034E6",
+    "outfit:caravans": "Skyrim.esm:105551",
+    "outfit:largashbur": "Skyrim.esm:109A80",
+    "outfit:dushnikhyal": "Skyrim.esm:109A80",
+    "outfit:morkhazgur": "Skyrim.esm:109A80",
+    "outfit:narzulbur": "Skyrim.esm:109A80"
+  },
+
+  // Songs: a title and verses, our own words. {subject} who it is about, {deed} what they did, {place} where.
+  "songTitles": ["The Ballad of {subject}", "{subject} at {place}", "A Lay for {subject}", "When {subject} Came to {place}",
+                 "The Song of the Stranger", "Cold Steel and {subject}"],
+  "songVerses": [
+    "Hear now of {subject}, whom the roads remember well, / who {deed}, as the drinkers tell.",
+    "At {place} the snow lay red that day, / and {subject} walked the hard man's way.",
+    "No jarl's coin and no priest's prayer / could turn aside what was waiting there.",
+    "So fill your cup, and fill it twice, / for {subject} paid the full of the price.",
+    "The wind will carry it hold to hold: / {deed}, and the tale grows old.",
+    "Mothers hush their children still / with {subject}'s name on the winter hill."
+  ]
+}
