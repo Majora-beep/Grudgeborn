@@ -43,8 +43,14 @@
   (Companions and Silver Hand), darkbrotherhood (Brotherhood and Penitus Oculatus), mainquest (Blades and dragons).
 - Orc strongholds (Largashbur, Dushnikh Yal, Mor Khazgur, Narzulbur) under their chiefs; the great families
   (Battle-Born, Gray-Mane, Black-Briar, Shatter-Shield, Cruel-Sea); the necromancers (with the warlocks); the cannibals
-  of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (should leave once MS08 is
-  done: TODO); the Rieklings and the Thirsk tribe.
+  of Namira, the Hunters of Hircine, Peryite's Afflicted; the Khajiit caravans; the Alik'r (see below); the Rieklings and the Thirsk tribe.
+- Quest outcomes (`questRules` in outfits.json; the plugin watches the quest's current stage every 2 s, and the world
+  applies each outcome once). The Alik'r and "In My Time of Need" (MS08): kill Kematu (stage 200) and the band breaks,
+  about half fall with him, the rest go home, and 40% of the time the most hot-headed survivor stays as your nemesis.
+  Hand Saadia over (stage 201) and they take her to Hammerfell, forgive you everything, and come back 90-150 days later
+  (weeks of road to Taneth each way plus the trial) on a new contract in Whiterun, the Reach and Falkreath.
+  An outfit away from Skyrim fights no wars, sends no one after you, and its nemeses stay home.
+  Stage numbers come from the masters via tools/list_quest_stages.py.
 - Named seats scale with each outfit (officers / soldiers in outfits.json), so the Blades stay a handful.
 - Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
 - Plain bandits have no outfit: they still get names and grudges.

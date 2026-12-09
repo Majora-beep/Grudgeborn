@@ -42,6 +42,7 @@ struct GameEvent {
         Killed,       // actor died (byPlayer says who)
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
+        QuestStage,   // a quest reached a stage (quest, stage); no actor
     };
     Kind kind;
     ActorInfo actor;
@@ -49,6 +50,8 @@ struct GameEvent {
     bool byPlayer = false;
     bool spine = false;
     OffenseContext ctx;
+    std::string quest;                // QuestStage: quest editor ID
+    int stage = 0;
 };
 
 struct PlayerState {

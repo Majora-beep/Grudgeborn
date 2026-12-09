@@ -6,6 +6,8 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 
+#include <algorithm>
+
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -144,6 +146,39 @@ int main(int argc, char** argv) {
     check(sim2->load(blob, &err), "save loads: " + err);
     check(sim2->save() == blob, "save -> load -> save is identical");
     std::cout << std::format("save: {:.1f} KB\n", blob.size() / 1024.0);
+
+    // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------
+    if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "alikr"; })) {
+        World q(11, data);
+        q.genesis(start);
+        const OutfitId ak = q.outfitByKey("alikr")->id;
+        q.outfit(ak)->playerHeat = 60;
+        q.questStage("MS08", 201);  // handed Saadia over
+        check(q.outfit(ak)->away() && q.outfit(ak)->awayTo == "Hammerfell", "siding with the Alik'r sends them home to Hammerfell");
+        check(q.outfit(ak)->playerHeat == 0, "the Alik'r hold nothing against the one who helped them");
+        q.questStage("MS08", 201);
+        int left = 0;
+        for (const auto& e : q.chronicle()) left += e.text.find("left Skyrim with Saadia") != std::string::npos;
+        check(left == 1, "a quest outcome is applied once");
+        const std::string awayBlob = q.toJson();
+        auto q2 = World::fromJson(awayBlob, data);
+        check(q2 && q2->outfit(ak)->away() && q2->toJson() == awayBlob, "being away survives a save");
+        q.advanceTo(start + std::int64_t{ 60 } * 24);
+        check(q.outfit(ak)->away(), "still away after two months");
+        q.advanceTo(start + std::int64_t{ 160 } * 24);
+        check(!q.outfit(ak)->away() && q.outfit(ak)->alive, "the Alik'r come back within half a year");
+        check(q.outfit(ak)->holds.size() == 3, "they come back to new ground");
+        std::cout << std::format("alik'r: left and came back, leader {}\n", q.person(q.outfit(ak)->leader) ? q.person(q.outfit(ak)->leader)->displayName() : "(none)");
+
+        World k(12, data);
+        k.genesis(start);
+        k.questStage("MS08", 200);  // killed Kematu
+        check(!k.outfit(ak)->alive, "killing Kematu breaks the Alik'r");
+        int avengers = 0;
+        for (const auto& [id, p] : k.people()) avengers += p.outfit == ak && p.alive && p.nemesis;
+        check(static_cast<int>(k.roster(ak).size()) == avengers && avengers <= 1, "only an avenger stays behind from the broken band");
+        std::cout << std::format("alik'r: broken, {} avenger(s)\n", avengers);
+    }
 
     // ---- 4. long run: the world keeps living ---------------------------------------
     World w(7, data);

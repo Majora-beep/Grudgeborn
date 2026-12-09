@@ -270,10 +270,20 @@
       "men": 8, "money": 200, "supplies": 60, "officers": 2, "soldiers": 4
     },
 
-    // The Alik'r: Kematu's band hunting Saadia. "quest": they leave Skyrim once that quest (MS08) is done
-    // (TODO: the plugin dissolves an outfit when its quest completes).
+    // The Alik'r: Kematu's band hunting Saadia ("In My Time of Need", MS08). Side with Saadia and kill Kematu (stage 200):
+    // the band breaks, and a survivor may stay to avenge him. Hand her over (stage 201): they take her home to Hammerfell
+    // for judgement and come back a season later on a new contract (the road to Taneth and back is weeks each way, then
+    // the trial; Hammerfell still hunts the ones who sold it to the Dominion in the Great War), and they owe you.
     {
-      "key": "alikr", "name": "the Alik'r", "kind": "covert", "quest": "MS08",
+      "key": "alikr", "name": "the Alik'r", "kind": "covert",
+      "questRules": [
+        { "quest": "MS08", "stage": 200, "effect": "break", "avengerChance": 0.4, "awayTo": "Hammerfell",
+          "text": "With Kematu dead at Swindler's Den, the Alik'r in Skyrim scattered. Saadia is safe, for now." },
+        { "quest": "MS08", "stage": 201, "effect": "leave", "awayTo": "Hammerfell", "awayDays": [ 90, 150 ],
+          "returnHolds": [ "Whiterun", "Reach", "Falkreath" ],
+          "text": "Kematu's Alik'r left Skyrim with Saadia in chains, bound for judgement in Hammerfell.",
+          "returnText": "The Alik'r are back in Skyrim, hunting another of the Dominion's collaborators. Kematu has not forgotten who helped him." }
+      ],
       "factions": [ "MS08AlikrFaction", "MS08KematuFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Redguard" ],

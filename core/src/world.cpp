@@ -417,10 +417,11 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
     float worst = 0;
     for (const auto& o : outfits_)
-        if (!o.provokedOnly || o.playerHeat >= 30) worst = std::max(worst, o.playerHeat);
+        if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);
+    auto inSkyrim = [&](const Person& p) { const Outfit* o = outfit(p.outfit); return !o || !o->away(); };
     int nemeses = 0;
     for (const auto& [id, p] : people_)
-        if (p.nemesis && p.active() && !p.crippled) ++nemeses;
+        if (p.nemesis && p.active() && !p.crippled && inSkyrim(p)) ++nemeses;
     if (nemeses == 0 && worst < 30) return std::nullopt;
 
     const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;
@@ -432,7 +433,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     std::vector<PersonId> candidates;
     std::vector<float> weights;
     for (const auto& [id, p] : people_) {
-        if (!p.nemesis || !p.active() || p.crippled) continue;
+        if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p)) continue;
         candidates.push_back(id);
         weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
     }
@@ -453,7 +454,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         // The most notorious grudge-holding outfit sends a crew.
         const Outfit* hunter = nullptr;
         for (const auto& o : outfits_)
-            if (o.alive && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
+            if (o.present() && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
         if (!hunter || hunter->playerHeat < 30) return std::nullopt;
         req.outfit = hunter->id;
         req.kind = ctx.inTown ? EncounterKind::TownGrudge : EncounterKind::Warband;

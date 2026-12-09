@@ -5,6 +5,20 @@
 
 namespace gb {
 
+// What a game quest's outcome does to an outfit (from outfits.json "questRules"). Example: the Alik'r leave Skyrim with
+// Saadia when the player sides with them (MS08 stage 201), and scatter when he kills Kematu (stage 200).
+struct QuestRule {
+    std::string quest;                  // quest editor ID ("MS08")
+    int stage = 0;                      // the stage that means this outcome
+    enum class Effect : std::uint8_t { Leave, Break } effect = Effect::Leave;
+    std::string text;                   // chronicle line when it happens
+    std::string awayTo;                 // Leave: where they go ("Hammerfell")
+    int awayDaysMin = 0, awayDaysMax = 0;  // Leave: how long until they come back (0 = never)
+    std::vector<std::string> returnHolds;  // Leave: ground on their return (empty = as before)
+    std::string returnText;             // Leave: chronicle line on their return
+    float avengerChance = 0;            // Break: chance a survivor swears vengeance on the player
+};
+
 // A faction that runs its own affairs: leader, officers, men, coin, supplies, ground.
 struct Outfit {
     OutfitId id = kNoOutfit;
@@ -35,6 +49,13 @@ struct Outfit {
     float playerHeat = 0;               // notoriety score 0..100
     std::int64_t lastShakeup = 0;
     bool alive = true;
+
+    std::vector<QuestRule> questRules;  // from the data
+    std::vector<std::string> questsDone;  // "MS08:201" once applied (saved)
+    std::int64_t awayUntil = 0;         // gone from Skyrim until this hour (-1 = for good); 0 = here
+    std::string awayTo;
+    bool away() const { return awayUntil != 0; }
+    bool present() const { return alive && !away(); }
 
     Notoriety notoriety() const;
 };

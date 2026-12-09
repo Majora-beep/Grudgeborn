@@ -86,6 +86,25 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.storyWar = oj.value("storyWar", "");
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});
         o.requiresPlugin = oj.value("requires", "");
+        for (const auto& rj : oj.value("questRules", nlohmann::json::array())) {
+            QuestRule r;
+            r.quest = rj.at("quest").get<std::string>();
+            r.stage = rj.at("stage").get<int>();
+            const std::string effect = rj.value("effect", "leave");
+            if (effect == "leave") r.effect = QuestRule::Effect::Leave;
+            else if (effect == "break") r.effect = QuestRule::Effect::Break;
+            else throw std::runtime_error(std::format("outfits.json: {}: unknown quest effect '{}'", o.key, effect));
+            r.text = rj.value("text", "");
+            r.awayTo = rj.value("awayTo", "");
+            if (rj.contains("awayDays")) {
+                r.awayDaysMin = rj["awayDays"].at(0).get<int>();
+                r.awayDaysMax = rj["awayDays"].at(1).get<int>();
+            }
+            r.returnHolds = rj.value("returnHolds", std::vector<std::string>{});
+            r.returnText = rj.value("returnText", "");
+            r.avengerChance = rj.value("avengerChance", 0.0f);
+            o.questRules.push_back(std::move(r));
+        }
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);

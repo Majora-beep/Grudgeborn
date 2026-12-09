@@ -66,6 +66,8 @@ public:
     void recordDeath(PersonId victim, bool byPlayer, const std::string& hold);
     void recordDowned(PersonId victim, bool spine);  // shot down but lived: scars, maybe crippled
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
+    // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
+    void questStage(const std::string& quest, int stage);
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -110,6 +112,9 @@ private:
     void fillSeat(Outfit& o, Tier tier, PersonId replacing);
     void grudgeDecay();
     void raids();  // dragons and Falmer strike at towns
+    void returns();  // outfits that left Skyrim come back when their time is up
+    void leave(Outfit& o, const QuestRule& r);
+    void breakUp(Outfit& o, const QuestRule& r);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     // world_wars.cpp

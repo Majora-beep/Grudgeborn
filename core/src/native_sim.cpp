@@ -45,6 +45,10 @@ public:
 
     void handle(const GameEvent& ev) override {
         if (!world_) return;
+        if (ev.kind == GameEvent::Kind::QuestStage) {
+            world_->questStage(ev.quest, ev.stage);
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
@@ -59,6 +63,7 @@ public:
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
+        case GameEvent::Kind::QuestStage: break;
         }
     }
 

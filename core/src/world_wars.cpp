@@ -10,6 +10,7 @@
 namespace gb {
 
 bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const {
+    if (a.away() || b.away()) return false;  // gone from Skyrim
     std::vector<std::string> shared;
     for (const auto& h : a.holds)
         if (std::ranges::find(b.holds, h) != b.holds.end()) shared.push_back(h);

@@ -49,6 +49,7 @@ void World::daily() {
         if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
 
     raids();
+    returns();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
@@ -60,7 +61,7 @@ void World::daily() {
 void World::raids() {
     for (auto& brood : outfits_) {
         const bool dragons = brood.kind == OutfitKind::Brood;
-        if ((!dragons && brood.kind != OutfitKind::Horde) || !brood.alive || brood.holds.empty()) continue;
+        if ((!dragons && brood.kind != OutfitKind::Horde) || !brood.present() || brood.holds.empty()) continue;
         if (dragons && now_ < fromSkyrimHours(0)) continue;
         if (!rng_.chance(dragons ? 0.12f : 0.06f)) continue;
         std::vector<PersonId> pool;
@@ -75,10 +76,10 @@ void World::raids() {
         // The hold's own guard answers first, then any army or order on that ground.
         Outfit* defender = nullptr;
         for (auto& o : outfits_)
-            if (o.alive && o.kind == OutfitKind::Army && o.holds.size() == 1 && o.holds[0] == hold) { defender = &o; break; }
+            if (o.present() && o.kind == OutfitKind::Army && o.holds.size() == 1 && o.holds[0] == hold) { defender = &o; break; }
         for (auto& o : outfits_) {
             if (defender) break;
-            if (o.alive && (o.kind == OutfitKind::Army || o.kind == OutfitKind::Order) && std::ranges::find(o.holds, hold) != o.holds.end()) defender = &o;
+            if (o.present() && (o.kind == OutfitKind::Army || o.kind == OutfitKind::Order) && std::ranges::find(o.holds, hold) != o.holds.end()) defender = &o;
         }
         std::vector<PersonId> fallen;
         const int losses = rng_.range(1, dragons ? 4 : 3);

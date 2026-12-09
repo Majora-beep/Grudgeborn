@@ -3,6 +3,8 @@
 
 #include "gb/calendar.h"
 
+#include <set>
+
 namespace grudge::ticker {
 namespace {
 
@@ -11,6 +13,27 @@ std::atomic_bool g_queued{ false };
 float g_lastHours = -1;
 RE::NiPoint3 g_lastPos;
 std::chrono::steady_clock::time_point g_lastReal;
+int g_questPoll = 0;
+std::set<std::string> g_questsSent;  // this session; the world also applies each outcome only once
+
+// Quest outcomes the outfits care about (outfits.json "questRules"). MS08's endings just Stop() the quest without
+// setting a later stage, so the current stage still names the ending when we look. Quests keep their editor IDs.
+void PollQuests() {
+    auto& s = S();
+    for (const auto& def : s.data.outfits)
+        for (const auto& r : def.outfit.questRules) {
+            const std::string tag = std::format("{}:{}", r.quest, r.stage);
+            if (g_questsSent.contains(tag)) continue;
+            auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(r.quest);
+            if (!q || q->GetCurrentStageID() != r.stage) continue;
+            g_questsSent.insert(tag);
+            gb::GameEvent ev{ gb::GameEvent::Kind::QuestStage };
+            ev.quest = r.quest;
+            ev.stage = r.stage;
+            s.sim->handle(ev);
+            spdlog::info("quest: {} reached stage {} ({})", r.quest, r.stage, def.outfit.key);
+        }
+}
 
 void Tick() {
     g_queued = false;
@@ -21,6 +44,10 @@ void Tick() {
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
     for (auto& ev : events::Drain()) s.sim->handle(ev);
+    if (++g_questPoll >= 4) {  // every 2 s
+        g_questPoll = 0;
+        PollQuests();
+    }
 
     const float hours = cal->GetHoursPassed();
     s.sim->advanceTo(gb::fromSkyrimHours(hours));
@@ -50,6 +77,7 @@ void Tick() {
 
 void ResetClock() {
     g_lastHours = -1;
+    g_questsSent.clear();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }
