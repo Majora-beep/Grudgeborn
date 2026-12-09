@@ -45,6 +45,7 @@ public:
 
     void handle(const GameEvent& ev) override {
         if (!world_) return;
+        if (ev.kind == GameEvent::Kind::Rescue) return rescue(ev);
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
@@ -60,6 +61,8 @@ public:
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
         case GameEvent::Kind::Defeated: world_->recordDefeat(p->id); break;
+        case GameEvent::Kind::SparedPlayer: world_->recordSparedPlayer(p->id); break;
+        case GameEvent::Kind::Rescue: break;
         case GameEvent::Kind::MercyResolved: {
             const std::string oldName = p->displayName();
             const MercyOutcome out = world_->resolveMercy(p->id, ev.mercy);
@@ -76,7 +79,11 @@ public:
         auto req = world_->pollEncounter(ctx, dtHours);
         if (!req) return;
         api_.log(std::format("encounter: {}", req->reason));
-        auto spawn = [&](PersonId id, bool lead) {
+        // Someone who owes the player may warn him off it, or turn up to fight at his side.
+        std::optional<RepayAction> help = world_->ambushFavour(*req, st.hold);
+        if (help) api_.log(std::format("favour: {} ({})", help->text, toString(help->kind)));
+        if (help && help->cancelAmbush) return;
+        auto spawn = [&](PersonId id, bool lead, bool ally = false) {
             const Person* p = world_->person(id);
             if (!p) return;
             SpawnRequest s;
@@ -91,12 +98,33 @@ public:
             s.hate = p->hate;
             s.injuries = p->injuries;
             s.might = p->might;
-            s.hostile = lead ? p->hate >= Hate::Vengeful : true;
+            s.hostile = ally ? false : lead ? p->hate >= Hate::Vengeful : true;
+            s.ally = ally;
+            if (ally) s.existingRef = p->gameRef;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
         if (req->lead) spawn(req->lead, true);
         for (PersonId id : req->crew) spawn(id, false);
+        if (help && help->kind == Repayment::Muscle) spawn(help->debtor, false, true);
+        for (auto& a : world_->takeFavourActions()) {
+            if (a.gold > 0) api_.giveGold(a.gold);
+        }
+    }
+
+    std::optional<FalseAccusation> townSighting(const MomentInfo& m) override {
+        if (!world_) return std::nullopt;
+        auto a = world_->townSighting(m);
+        if (a) api_.log(std::format("framed: {} gold ({})", a->bounty, a->text));
+        return a;
+    }
+
+    std::optional<RepayAction> moment(const MomentInfo& m) override {
+        if (!world_) return std::nullopt;
+        auto a = world_->repayAt(m);
+        if (a && a->gold > 0) api_.giveGold(a->gold);
+        if (a) api_.log(std::format("favour: {} ({})", a->text, toString(a->kind)));
+        return a;
     }
 
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
@@ -118,6 +146,13 @@ public:
 
     bool goesDown(std::uint32_t gameRef) const override { return world_ && world_->goesDown(gameRef); }
 
+    std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const override {
+        if (!world_) return std::nullopt;
+        for (const auto& [id, p] : world_->people())
+            if (p.gameRef == gameRef && p.alive) return world_->downedLine(p, kick);
+        return std::nullopt;
+    }
+
     std::string summary() const override {
         if (!world_) return "no world";
         int alive = 0, nemeses = 0, wars = 0;
@@ -131,6 +166,29 @@ public:
     }
 
 private:
+    // Who saved whom from whom. Strangers become people (they can hold a debt); the attacker, if he is nobody the world
+    // knows, stands for his outfit.
+    void rescue(const GameEvent& ev) {
+        auto partyOf = [&](const ActorInfo& a, bool isPlayer, bool makePerson) -> std::optional<Party> {
+            if (isPlayer) return Party::player();
+            if (!a.gameRef) return std::nullopt;
+            if (Person* p = world_->personByGameRef(a.gameRef)) return Party::person(p->id);
+            if (!makePerson || a.unique) {
+                const OutfitId o = outfitFor(a);
+                return o != kNoOutfit ? std::optional<Party>(Party::outfit(o)) : std::nullopt;
+            }
+            Person& p = world_->meetStranger(a.race, a.female, outfitFor(a), a.hold, a.gameRef, a.gameBase);
+            api_.setDisplayName(p.gameRef, p.displayName());
+            return Party::person(p.id);
+        };
+        const auto rescuer = partyOf(ev.actor, ev.rescuerIsPlayer, true);
+        const auto rescued = partyOf(ev.other, ev.rescuedIsPlayer, true);
+        if (!rescuer || !rescued || (!rescuer->isPlayer() && !rescued->isPlayer() && rescuer->kind == PartyKind::Outfit)) return;
+        const auto attacker = ev.attackerKnown ? partyOf(ev.third, false, false) : std::nullopt;
+        const std::string hold = !ev.actor.hold.empty() ? ev.actor.hold : ev.other.hold;
+        world_->recordRescue(*rescuer, *rescued, attacker, ev.lifeSaved, hold);
+    }
+
     void hook() {
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;

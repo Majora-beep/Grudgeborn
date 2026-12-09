@@ -131,6 +131,74 @@ enum class Resolve : std::uint8_t { Hunts, GaveUp, Devoted, Schemer };
 
 enum class Debt : std::uint8_t { None, Sworn, Resented };
 
+// ---- favours and debts between the player, people and outfits (world_favors.cpp) -----------------
+
+// A side of a debt. Follower is reserved for the followers work (follower records).
+enum class PartyKind : std::uint8_t { Player, Person, Outfit, Follower };
+struct Party {
+    PartyKind kind = PartyKind::Player;
+    std::uint32_t id = 0;  // PersonId / OutfitId / follower id; 0 for the player
+    static Party player() { return {}; }
+    static Party person(PersonId p) { return { PartyKind::Person, p }; }
+    static Party outfit(OutfitId o) { return { PartyKind::Outfit, o }; }
+    bool isPlayer() const { return kind == PartyKind::Player; }
+    bool operator==(const Party&) const = default;
+};
+
+// What the debt is for. Life: saved from death (and the mercy debts: sworn, resented).
+enum class FavourKind : std::uint8_t { Life, Rescue, Bail, Gift, Healing, Service, Count };
+
+// How a debtor pays the player back.
+enum class Repayment : std::uint8_t {
+    Hospitality,  // in the same inn: pays for your room or drink
+    Information,  // warns you of an ambush, or tells you where a nemesis was seen
+    Muscle,       // comes to your aid when you're ambushed nearby
+    Influence,    // has standing in the hold: pays off your bounty, talks the guards down
+    Coin,         // a gift
+    Life,         // pulls you out of a fight you were losing
+    Count
+};
+
+// One debt: debtor owes creditor `favour` points (0..200). Entries of the same pair and kind merge.
+struct LedgerEntry {
+    std::uint32_t id = 0;
+    Party debtor, creditor;
+    FavourKind kind = FavourKind::Service;
+    float favour = 0;
+    std::string origin;           // "saved him from the Forsworn near Markarth"
+    std::int64_t made = 0;        // absolute hour
+    std::int64_t lastRepaid = 0;  // 0 = never
+    int repaid = 0;               // times paid back in part
+    bool resented = false;        // owed, and hated for it (the proud spared): clears by saving the player once
+};
+
+// Moments the game asks debtors about (Simulation::moment).
+enum class Moment : std::uint8_t { Inn, Arrest, NearDeath, Town };
+struct MomentInfo {
+    Moment kind = Moment::Inn;
+    std::string hold;
+    std::vector<std::uint32_t> nearby;  // game refs of the people around the player
+    int bounty = 0;                     // Arrest: the player's bounty in this hold
+};
+
+// A coward who saw the player in his town paid a guard to name him for a crime he didn't commit.
+struct FalseAccusation {
+    PersonId by = kNoPerson;
+    int bounty = 0;
+    std::string text;
+};
+
+// A debtor paying the player back, for the game to carry out.
+struct RepayAction {
+    Repayment kind = Repayment::Coin;
+    PersonId debtor = kNoPerson;
+    std::uint32_t debtorRef = 0;  // his actor, if he is in the world
+    std::string debtorName;
+    std::string text;             // what the player is told
+    int gold = 0;                 // Coin / Hospitality: septims for the player
+    bool cancelAmbush = false;    // Information: the ambush is called off
+};
+
 struct OffenseContext {
     bool faceSeen = true;    // masked/hooded/unseen: no grudge
     bool witnessed = false;  // someone else saw it (word spreads)
@@ -162,7 +230,8 @@ struct Camp {
 enum class EventKind : std::uint8_t {
     History, Birth, Death, Killed, Duel, Marriage, Jailed, Sick, Drunk, Robbery,
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
-    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife
+    CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
+    Rescue, Favour,
 };
 
 struct ChronicleEntry {
@@ -179,6 +248,8 @@ std::string_view toString(Race);
 std::string_view toString(Temper);
 std::string_view toString(Hate);
 std::string_view toString(MercyOutcome);
+std::string_view toString(FavourKind);
+std::string_view toString(Repayment);
 std::string_view toString(Notoriety);
 std::string_view toString(Tier);
 std::string_view toString(Offense);

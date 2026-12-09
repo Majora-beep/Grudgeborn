@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string_view>
 
 namespace gb::rules {
 
@@ -308,5 +309,100 @@ inline MercyDelta mercyDelta(Temper temper, Hate hate, const MercyReport& r, int
     if (r.witnessed) d.cruelty *= kWitnessHardScale;
     return d;
 }
+
+
+// ---- favours and debts (world_favors.cpp) ---------------------------------------------------------------------------
+// Temper order everywhere: Hothead Proud Cold Coward Greedy Loyal Drifter.
+
+// What a rescue is worth to the one saved (x gratitude by temper). The rescued's outfit owes a share too.
+constexpr float kRescueFavour = 35, kLifeFavour = 80, kOutfitShare = 0.25f;
+constexpr std::array<float, 7> kGratitude{ 1.0f, 0.8f, 0.8f, 1.2f, 0.7f, 1.3f, 0.9f };
+// Saved by the player while hating him: the grudge falls by this much (x gratitude); the proud owe it resentfully.
+constexpr float kRescueSoftens = 25;
+constexpr float kRescueHeat = 5;  // the attacker's outfit holds it against the rescuer
+// The mercy debts as ledger entries.
+constexpr float kSwornLifeFavour = 100, kResentedLifeFavour = 60, kSparedPlayerFavour = 100;
+
+// Daily fade of favour owed, by the debtor's temper: the loyal remember, the greedy and cold forget. Life debts fade at
+// half speed; outfits forget slowly; the player's own debts don't fade (the creditor's patience runs out instead).
+constexpr std::array<float, 7> kFavourFade{ 0.6f, 0.4f, 1.2f, 0.5f, 1.5f, 0.1f, 0.8f };
+constexpr float kOutfitFavourFade = 0.3f, kLifeFadeScale = 0.5f;
+
+// Repayment costs (favour spent) and what a debtor needs to pay that way.
+constexpr std::array<float, static_cast<std::size_t>(Repayment::Count)> kRepayCost{ 5, 15, 25, 0 /* by bounty */, 0 /* by gold */, 50 };
+constexpr float kInfluencePerBounty = 1.0f / 25.0f, kInfluenceMin = 10, kInfluenceMax = 80;
+constexpr float kLifeRepayMin = 40;            // only a big debt pulls you out of a lost fight
+constexpr int kRoomPrice = 10, kDrinkPrice = 5;
+constexpr float kCoinPerFavour = 3, kCoinMin = 25, kCoinMax = 400, kGoldPerFavourSpent = 8;
+constexpr float kDailyGift = 0.04f, kDailyTip = 0.03f;  // chance a debtor sends coin / word of a nemesis, per day
+constexpr float kAmbushHelp = 0.5f, kAmbushCancel = 0.5f;  // a debtor in the hold acts; a warning calls it off this often
+
+// The player's debts: ignored past the creditor's patience, they turn into a grudge (an ingrate).
+constexpr std::array<float, 7> kIngratePatienceDays{ 10, 12, 30, 40, 8, 45, 20 };
+constexpr std::array<float, 7> kIngrateScale{ 0.5f, 0.6f, 0.3f, 0.2f, 0.5f, 0.4f, 0.3f };
+constexpr float kWrongedCreditorScale = 0.5f;  // wronging someone you owe: favour x this, as grudge, on top
+constexpr float kGiftRepays = 1.0f;            // a kindness to your creditor repays |offenseWeight| x this
+
+// Oaths under pressure: a sworn debtor whose outfit is after the player (heat >= kOathPressureHeat) may break his oath
+// (Oathbreaker, nemesis again) or, if loyal, leave his outfit rather than break it. Daily chance x heat/100.
+constexpr float kOathPressureHeat = 40;
+constexpr std::array<float, 7> kOathPressure{ 0.04f, 0.03f, 0.03f, 0.05f, 0.05f, 0.03f, 0.04f };
+
+// Indebted officers soften their outfit's heat for the player; an indebted leader keeps it from hunting unprovoked.
+constexpr float kOfficerSoften = 1.5f, kLeaderOwesCap = 25, kProvoked = 10;
+
+// Debts between outfits and people feed relations; an outfit deep in another's debt joins its wars.
+constexpr float kOutfitDebtRelation = 0.01f, kPersonDebtRelation = 0.002f;
+constexpr float kAllyThreshold = 30, kAllyChance = 0.3f, kAllyCost = 20, kAllyEnemyRelation = 15;
+// Off-screen: rescues between named comrades in a war, and a third outfit relieving a hard-pressed one.
+constexpr float kWarRescue = 0.15f, kWarRescueLife = 0.4f, kWarRelief = 0.05f, kReliefFavour = 30, kReliefRelation = 10;
+
+
+// ---- what a beaten man says (World::downedLine) -----------------------------------------------------------------
+// By temper (Hothead Proud Cold Coward Greedy Loyal Drifter); [0] when he doesn't hate the player, [1] when he does.
+using Lines3 = std::array<std::string_view, 3>;
+inline constexpr std::array<std::array<Lines3, 2>, 7> kDownedLines{ {
+    { { { "Enough! Enough, I yield!", "Gah... you got lucky.", "Finish it, or get out of my sight." },
+        { "Curse you!", "Go ahead, do it! I'll see you in Sovngarde.", "This isn't over. You hear me? It's never over." } } },
+    { { { "I yield. You fought well.", "Do it quickly, if you've any honour.", "Beaten... by you." },
+        { "Go ahead, do it.", "I won't beg. Not to you.", "Kill me, or I'll never stop." } } },
+    { { { "Well. Get on with it.", "You've made your point.", "Do what you came to do." },
+        { "Finish it. You'll regret it if you don't.", "Remember my face.", "Go on, then." } } },
+    { { { "Spare me, please!", "Don't kill me! I'll go, I swear!", "Please! I have gold, take it!" },
+        { "I won't ever come after you again, I swear it!", "Mercy! Please, it was a mistake!", "Spare me, please, I beg you!" } } },
+    { { { "Take my coin, just let me live!", "Wait, wait! We can make a deal!", "Gold? I've got gold. Name it." },
+        { "Alright, you win! What's my life worth to you?", "Spare me and I'll pay. Anything.", "Curse you... how much?" } } },
+    { { { "I yield. Do with me what you will.", "Spare me, and I'll not forget it.", "Tell my kin I fought well." },
+        { "Do it. My brothers will avenge me.", "Kill me, and they'll come for you.", "Curse you. Go ahead." } } },
+    { { { "Easy, easy. I'm done.", "Spare me. I'm leaving these parts.", "You win. I won't ever come after you again." },
+        { "Curse you!", "Spare me... please.", "Go ahead, do it." } } },
+} };
+// Beaten by the player before: what he says the second time round.
+inline constexpr std::array<Lines3, 7> kDownedAgain{ {
+    { "Again?! Curse you!", "You again... just end it.", "Every time. Every damned time." },
+    { "Twice now. Don't shame me with mercy again.", "Finish it this time.", "You again. Do it properly." },
+    { "So. Again.", "You should have killed me last time.", "Get it over with." },
+    { "Not again, please! I learned, I swear!", "Spare me again, I'll never cross you!", "Please, not again!" },
+    { "Last time I paid you nothing. This time, name a price!", "Again? Let's talk.", "Spare me once more, it'll be worth your while." },
+    { "Spare me again, and I owe you twice.", "You again. Do what you must.", "My brothers warned me about you." },
+    { "Should've left these parts. Spare me?", "Alright, alright, I'm done for good.", "You again. I'm finished." },
+} };
+// Kicked while he's down.
+inline constexpr std::array<std::array<std::string_view, 2>, 7> kDownedKicked{ {
+    { "Coward! Fight me standing!", "Curse you!" },
+    { "Have you no honour?", "Just kill me already!" },
+    { "Are you done?", "I'll remember that." },
+    { "Please, stop! Please!", "I yield, I yield!" },
+    { "Stop! I'll pay!", "Bastard!" },
+    { "My kin will hear of this.", "Curse you!" },
+    { "Ow! Enough!", "Just kill me already!" },
+} };
+// A coward whose grudge would make him a nemesis mostly pays others instead (Resolve::Schemer): he rarely comes himself.
+constexpr float kCowardSchemes = 0.85f;
+// ...and, seeing the player in his town, he may pay a guard to accuse him of a crime he didn't commit. Weighed once a
+// day per coward who sees him; after it works, not again for a while. Bounty by hate (Resentful, Vengeful, Murderous).
+constexpr float kFrameChance = 0.12f, kFrameCooldownDays = 10;
+constexpr std::array<int, 3> kFrameBounty{ 40, 100, 250 };
+inline constexpr std::array<std::string_view, 3> kFrameCrime{ "theft", "pickpocketing", "trespassing" };
 
 }  // namespace gb::rules

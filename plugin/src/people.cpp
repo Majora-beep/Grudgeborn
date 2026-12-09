@@ -93,6 +93,21 @@ public:
         // Framework stage: spawning needs per-outfit actor bases (a resolved table, see docs/DESIGN.md).
         // Until then, only people who were met in the world (gameBase known) can be brought back.
         auto* player = RE::PlayerCharacter::GetSingleton();
+        // A debtor already in the world comes himself, from behind the player.
+        if (req.ally && req.existingRef) {
+            auto* existing = RE::TESForm::LookupByID<RE::Actor>(req.existingRef);
+            if (player && existing && !existing->IsDead() && !existing->IsDisabled()) {
+                existing->MoveTo(player);
+                const float angle = player->GetAngleZ() + RE::NI_PI;
+                auto pos = player->GetPosition();
+                pos.x += std::sin(angle) * minDist * 70.0f;
+                pos.y += std::cos(angle) * minDist * 70.0f;
+                existing->SetPosition(pos, true);
+                favors::MakeAlly(existing);
+                spdlog::info("spawn: ally {} brought as {:08X}", req.displayName, existing->GetFormID());
+                return;
+            }
+        }
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -123,11 +138,18 @@ public:
             if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
+        if (req.ally) favors::MakeAlly(actor);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+
+    void giveGold(int amount) override {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
+        if (player && gold && amount > 0) player->AddObjectToContainer(gold, nullptr, amount, nullptr);
+    }
 };
 
 }  // namespace

@@ -4,6 +4,10 @@
 //   * Who goes down: Simulation::goesDown (nemeses, real grudges, and some strangers who yield). Those actors get the
 //     engine's per-actor essential flag, so at zero health they fall into bleedout instead of dying. Unique NPCs and the
 //     game's own essentials are never touched.
+//   * Health is pinned at 1: a blow that takes him to 1 or below sets his health to exactly 1 and puts him in bleedout
+//     (Actor::SetLifeState, the engine's own call), and while he lies there he is held at 1 every tick, so neither a
+//     burning or poison tick nor a follower's blow can kill him, and he can't regenerate. The essential flag stays on as
+//     the backstop for a blow that lands before our hit sink runs.
 //   * Once he is down (and the player put him there): kNoBleedoutRecovery keeps him down while the player chooses.
 //       - strike him with a weapon or spell: he dies (a kick or punch only humiliates him: MercyReport::strikes)
 //       - walk away (or wait): he is spared, gets up and runs
@@ -73,6 +77,22 @@ float HealthShare(RE::Actor* a) {
     auto* av = a->AsActorValueOwner();
     const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
     return max > 0 ? std::clamp(av->GetActorValue(RE::ActorValue::kHealth) / max, 0.0f, 1.0f) : 1.0f;
+}
+
+float Health(RE::Actor* a) { return a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth); }
+
+// Exactly 1 health: never 0 (dead), never regenerating his way back up.
+void PinHealth(RE::Actor* a) {
+    auto* av = a->AsActorValueOwner();
+    const float cur = av->GetActorValue(RE::ActorValue::kHealth);
+    if (cur < 1.0f) av->RestoreActorValue(RE::ActorValue::kHealth, 1.0f - cur);
+    else if (cur > 1.5f) av->DamageActorValue(RE::ActorValue::kHealth, cur - 1.0f);
+}
+
+// To his knees at 1 health, whatever the blow was.
+void KnockDown(RE::Actor* a) {
+    PinHealth(a);
+    if (!IsDown(a)) a->SetLifeState(RE::ACTOR_LIFE_STATE::kEssentialDown);
 }
 
 std::string NameOf(RE::Actor* a) {
@@ -181,6 +201,14 @@ void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     RE::SendHUDMessage::ShowHUDMessage(std::format("You healed {}.", NameOf(a)).c_str());
 }
 
+// What he says on his knees (by temper and hate: the sim picks it). Shown as a line on the HUD for now.
+void Say(RE::Actor* a, int kick) {
+    auto& s = S();
+    if (!s.sim) return;
+    if (auto line = s.sim->downedLine(a->GetFormID(), kick))
+        RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", NameOf(a), *line).c_str());
+}
+
 void Begin(RE::Actor* a, Clock::time_point now) {
     const auto id = a->GetFormID();
     auto f = g_fights.find(id);
@@ -196,6 +224,7 @@ void Begin(RE::Actor* a, Clock::time_point now) {
     d.report.witnessed = Witnessed(a, d.info);
     SetFlag(a, Flags::kNoBleedoutRecovery, true);
     events::Push(gb::GameEvent{ gb::GameEvent::Kind::Defeated, d.info });
+    Say(a, 0);
     RE::SendHUDMessage::ShowHUDMessage(std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)).c_str());
     spdlog::info("mercy: {} down (by {}, player at {:.0f}%, {:.0f}s fight{})", NameOf(a), static_cast<int>(d.report.beatenBy), d.report.playerHealth * 100,
                  d.report.fightSeconds, d.report.witnessed ? ", witnessed" : "");
@@ -350,11 +379,21 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
         f.lastBlow = blow;
     }
     auto it = g_down.find(target->GetFormID());
-    if (it == g_down.end()) return false;
+    if (it == g_down.end()) {
+        // This blow took one of ours to 1 health or below: he goes down at 1, and the blow doesn't also finish him.
+        if (g_flagged.contains(target->GetFormID()) && Health(target) <= 1.0f) {
+            KnockDown(target);
+            Begin(target, now);
+            return true;
+        }
+        return false;
+    }
+    PinHealth(target);
     if (cause != Player()) return true;  // a follower's blow on a beaten man changes nothing: the choice is the player's
     if (blow == gb::BeatenBy::Unarmed || e.flags.any(RE::TESHitEvent::Flag::kBashAttack)) {
         ++it->second.report.strikes;
         RE::SendHUDMessage::ShowHUDMessage(std::format("You kick {} while {} is down.", NameOf(target), it->second.info.female ? "she" : "he").c_str());
+        Say(target, it->second.report.strikes);
         return true;
     }
     Kill(it->second, target);
@@ -392,7 +431,11 @@ void Tick() {
             SetFlag(a, Flags::kEssential, false);
             g_flagged.erase(id);
         }
-        if (want && IsDown(a)) Begin(a, now);
+        if (want && !IsDown(a) && Health(a) <= 1.0f) KnockDown(a);  // burned or poisoned down between hits
+        if (want && IsDown(a)) {
+            PinHealth(a);
+            Begin(a, now);
+        }
     }
 
     // The ones lying there: walked away from, or left long enough to crawl off.
@@ -404,6 +447,7 @@ void Tick() {
             it = g_down.erase(it);
             continue;
         }
+        PinHealth(a);  // held at 1 while he lies there
         if (!choosing && (a->GetPosition().GetDistance(player->GetPosition()) > kWalkAwayUnits || now - it->second.since > kWindow)) {
             spdlog::info("mercy: {} spared ({}{})", NameOf(a), it->second.report.robbed ? "robbed" : "untouched", it->second.report.strikes ? ", kicked" : "");
             Spare(it->second, a);

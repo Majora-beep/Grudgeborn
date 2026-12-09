@@ -38,6 +38,40 @@ std::string deeds(const Person& p, const MercyReport& r) {
 
 }  // namespace
 
+std::string World::downedLine(const Person& p, int kick) const {
+    using namespace rules;
+    const std::uint64_t h = (static_cast<std::uint64_t>(p.id) * 2654435761u) ^ (static_cast<std::uint64_t>(p.defeats) * 40503u) ^
+                            (static_cast<std::uint64_t>(kick) * 9176u) ^ static_cast<std::uint64_t>(now_);
+    const std::size_t t = ti(p.temper);
+    if (kick > 0) return std::string(kDownedKicked[t][h % 2]);
+    if (p.mercies > 0) return std::string(kDownedAgain[t][h % 3]);
+    return std::string(kDownedLines[t][p.hate != Hate::None || p.nemesis ? 1 : 0][h % 3]);
+}
+
+std::optional<FalseAccusation> World::townSighting(const MomentInfo& m) {
+    using namespace rules;
+    for (auto& [id, p] : people_) {
+        if (p.temper != Temper::Coward || !p.alive || !p.active() || p.presumedDead || !p.gameRef || p.hate == Hate::None) continue;
+        if (p.resolve == Resolve::GaveUp || p.resolve == Resolve::Devoted) continue;
+        if (std::ranges::find(m.nearby, p.gameRef) == m.nearby.end()) continue;  // he has to see you
+        if (p.framedAt > 0 && now_ - p.framedAt < kHoursPerDay) continue;      // weighed it today already
+        if (p.framedAt < 0 && now_ < -p.framedAt) continue;                       // it worked lately: lying low
+        p.framedAt = now_;
+        if (!rng_.chance(kFrameChance)) continue;
+        p.framedAt = -(now_ + static_cast<std::int64_t>(kFrameCooldownDays * kHoursPerDay));
+        FalseAccusation a;
+        a.by = id;
+        a.bounty = kFrameBounty[std::clamp(static_cast<int>(p.hate) - 1, 0, 2)];
+        const std::string_view crime = kFrameCrime[static_cast<std::size_t>(rng_.range(0, 2))];
+        a.text = std::format("A guard has been told you're guilty of {}. {} gold on your head in {}. You catch sight of {} slipping away.", crime, a.bounty,
+                             m.hold.empty() ? std::string("this hold") : m.hold, p.displayName());
+        p.story.push_back({ dateOf(now_).year, std::format("Paid a guard to accuse the player of {}.", crime) });
+        log(EventKind::Grudge, a.text, { id }, p.outfit, kNoOutfit, m.hold, true);
+        return a;
+    }
+    return std::nullopt;
+}
+
 bool World::biding(const Person& p) const {
     return (p.restUntil > 0 && now_ < p.restUntil) || (p.debt == Debt::Resented && now_ < p.debtUntil);
 }
@@ -199,6 +233,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
         const float scale = (r.heal != HealKind::None ? kDebtHealScale : 1.0f) * (h0 == Hate::Murderous ? kDebtMurderousScale : 1.0f);
         if (rng_.chance(std::min(1.0f, (kSwornDebtBase[t] + kSwornDebtPer[t] * static_cast<float>(n)) * scale))) {
             p->debt = Debt::Sworn;
+            owe(Party::person(p->id), Party::player(), FavourKind::Life, kSwornLifeFavour, "spared by you");
             p->grudge = std::min(p->grudge, brk * 0.3f);
             p->nemesis = false;
             p->hate = Hate::None;
@@ -210,6 +245,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
         }
         if (h0 != Hate::None && rng_.chance(std::min(1.0f, (kResentedDebtBase[t] + kResentedDebtPer[t] * static_cast<float>(n)) * scale))) {
             p->debt = Debt::Resented;
+            owe(Party::person(p->id), Party::player(), FavourKind::Life, kResentedLifeFavour, "spared by you, and hates you for it", true);
             p->debtUntil = now_ + static_cast<std::int64_t>((kResentedDebtDays + kResentedDebtDaysPerMercy * static_cast<float>(n)) * kHoursPerDay);
             updateHate(*p);
             return finish(MercyOutcome::ResentedDebt,
@@ -305,6 +341,7 @@ void World::wakeBiding() {
         if (p.debt == Debt::Resented && now_ >= p.debtUntil) {
             p.debt = Debt::None;
             p.debtUntil = 0;
+            std::erase_if(ledger_, [&](const LedgerEntry& e) { return e.resented && e.debtor == Party::person(p.id); });
             woke = true;
             log(EventKind::Grudge, std::format("{} counts {} debt to you paid.", p.displayName(), his(p)), { p.id }, p.outfit, kNoOutfit, {}, true);
         }

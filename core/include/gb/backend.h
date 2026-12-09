@@ -42,6 +42,8 @@ struct GameEvent {
         Killed,       // actor died (byPlayer says who)
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
+        Rescue,         // someone was saved from an attacker: actor = rescuer, other = rescued, third = attacker (see flags)
+        SparedPlayer,   // an honourable enemy (actor) spared the beaten player
         Defeated,       // a man who goes down (Simulation::goesDown) went down at the player's hand
         MercyResolved,  // ...and the player decided: mercy holds what he did (killed, healed, robbed, kicked)
     };
@@ -52,6 +54,9 @@ struct GameEvent {
     bool spine = false;
     OffenseContext ctx;
     MercyReport mercy;                // MercyResolved
+    // Rescue: who saved whom from whom. The player has no ActorInfo, so these flags stand in for him.
+    ActorInfo other, third;
+    bool rescuerIsPlayer = false, rescuedIsPlayer = false, attackerKnown = true, lifeSaved = false;
 };
 
 struct PlayerState {
@@ -74,6 +79,8 @@ struct SpawnRequest {
     std::string displayName;
     Hate hate = Hate::None;
     bool hostile = false;
+    bool ally = false;                // on the player's side (a debtor coming to his aid)
+    std::uint32_t existingRef = 0;    // ally already in the world: bring that actor, don't make another
     std::uint32_t injuries = 0;       // Injury flags (limp: slower; maimed hand: worse with weapons; one eye: worse with a bow)
     int might = 0;                    // strength steps: health and skills up or down
 };
@@ -86,6 +93,7 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
+    virtual void giveGold(int amount) = 0;                                  // a debtor's gift or the price of a room
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
@@ -108,6 +116,13 @@ public:
     // queries the game needs
     virtual std::optional<std::string> nameFor(std::uint32_t gameRef) const = 0;
     virtual bool goesDown(std::uint32_t gameRef) const = 0;  // beaten, he drops to his knees instead of dying (nemeses, grudges)
+    virtual std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const = 0;  // what he says down there
+    // An inn, an arrest, a fight being lost: does anyone owe the player enough to step in? The game carries out the
+    // answer (clears the bounty, heals the player...); gold, if any, is already given through GameApi::giveGold.
+    virtual std::optional<RepayAction> moment(const MomentInfo& m) = 0;
+    // The player in town (m.kind Town, m.nearby): a false accusation, if a coward who hates him is there. The game adds
+    // the bounty to the hold's crime faction.
+    virtual std::optional<FalseAccusation> townSighting(const MomentInfo& m) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
 };
 

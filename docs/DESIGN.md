@@ -57,13 +57,19 @@ Companions); use the guilds' real named members as their roster instead of inven
 Who goes down instead of dying (`World::goesDown`): nemeses, anyone whose grudge is past 60% of his breaking point, and
 strangers the world knows who yield by temper (cowards 60%, the proud 8%; rolled afresh after each defeat). Unique NPCs
 and the game's own essentials are never touched. The plugin sets the engine's per-actor essential flag on those actors,
-so at zero health they fall into bleedout, then holds them there (`kNoBleedoutRecovery`) while the player decides:
+and pins their health at 1: a blow that takes one to 1 or below sets him to exactly 1 and puts him in bleedout
+(`Actor::SetLifeState`), and while he lies there he is held at 1 every tick, so a burning or poison tick or a follower's
+blow can't kill him and he can't regenerate. The essential flag stays as the backstop for a blow that lands before the
+hit sink runs. `kNoBleedoutRecovery` holds him down while the player decides:
 
 - **Strike** with a weapon or spell: he dies. A punch or shield bash only kicks him while he's down (`strikes`).
 - **Walk away** (25 m) or leave him two minutes: spared; he gets up with some health and runs.
 - **Heal** him: a restoring spell cast on him, or a potion given from the choice box (counts for more).
 - **Rob** him: anything taken from his inventory, by pickpocket or "Search" in the choice box.
 - Activate near him opens the choice box (Finish it / Search / Give a potion / Let live).
+- **He talks** (`World::downedLine`, tables in `rules.h`): by temper, and by whether he hates you. A coward begs ("Spare
+  me, please!", "I won't ever come after you again, I swear it!"), a proud man won't ("Go ahead, do it."), a hothead
+  curses you. Beaten before, he says so ("You again..."); kicked, he answers that too. HUD lines for now, no voice.
 
 How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
 
@@ -89,14 +95,93 @@ How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
 - **Abandoning hope** (a low chance, only after a one-sided beating): he gives up the hunt, comes to worship you, or
   turns schemer: never comes in person again but pays gangs and assassins every week or two (their heat for the player
   rises, so their crews come instead).
+- **Cowards rarely come themselves**: a coward whose grudge would make him a nemesis turns schemer instead, 85% of the
+  time (`kCowardSchemes`): he pays others, as above. And if he sees the player in his town, he may (12% a day, then not
+  for 10 days) pay a guard to accuse the player of theft, pickpocketing or trespass: a bounty in that hold by his hate
+  (40 / 100 / 250), added to a nearby guard's crime faction (`TESFaction::ModCrimeGold`, non-violent). The player
+  catches sight of him slipping away.
 - **Cheating death** (about 1 in 100 kills of someone who'd have gone down): logged like any death; 20-45 days later
   "X, whom you left for dead, is alive", angrier, usually scarred.
 - Off-screen, the world's own fights use the same marks: a duel loser may live with an injury (the winner may grow
   stronger, and `might` tips duels), and a named man in a battle may be carried off wounded instead of killed.
 
-Not verified in game yet: the bleedout hold and release (essential flag + kNoBleedoutRecovery), whether the crosshair
+Not verified in game yet: the bleedout hold and release (essential flag, health pinned at 1, SetLifeState,
+kNoBleedoutRecovery), whether the crosshair
 picks a downed hostile (the choice box falls back to the nearest one within 4 m), KillImmediate crediting, the potion
 removal, and the flee after release.
+
+## Favours and debts (`core/src/world_favors.cpp`, `plugin/src/favors.cpp`)
+
+A ledger of who owes whom (`World::ledger`). A party is the player, a person or an outfit (`PartyKind::Follower` is
+reserved for the followers work). Each entry: debtor, creditor, favour (0-200), kind (Life, Rescue, Bail, Gift,
+Healing, Service), where it came from, when it was made and last paid on. Entries of the same pair and kind merge. An
+outfit's standing with someone (`World::standing`) is its own debt plus its members'. Numbers are in `rules.h`
+(the favours section).
+
+**Earning it.**
+- A rescue: A kills C while C is fighting B (C's combat target at the moment of death), and B and A aren't hostile to
+  each other. B owes A (x gratitude by temper); a life debt if B was in bleedout or under a quarter health. B's outfit
+  owes A a quarter of that, and C's side holds it against A (outfit heat for the player, relations between outfits,
+  and the man himself if he lives). Player to NPC, NPC to player, NPC to NPC (near the player only); followers' rescues
+  are left for their own records.
+- Saved by the one he hates: most soften; the proud and hotheads owe it resentfully (see below).
+- A gift or help to someone the player doesn't owe: he owes a little.
+- The mercy debts are ledger entries: a sworn debt (LifeDebt) is 100 favour, a resented one 60. Old saves get theirs
+  converted on load.
+- An honourable enemy who spares the beaten player (`recordSparedPlayer`, GameEvent::SparedPlayer) is owed a life.
+- Off-screen: comrades in a war save each other (15% a day per war, 40% of those a life); a third outfit holding the
+  ground and friendly to the defender relieves it (5%), and the defender owes it.
+
+**Fading.** Favour owed fades daily by the debtor's temper: the loyal keep it (0.1 a day), the greedy (1.5) and cold
+(1.2) forget fast; life debts fade at half speed, outfits slowly. The player's own debts don't fade: the creditor's
+patience runs out instead.
+
+**Paying back** (`World::repayAt`, `World::ambushFavour`, the daily round), picked by the debtor's means:
+- **Hospitality** (5 favour): in the same inn as the player (LocTypeInn, same cell), he pays room and drink (15 gold).
+- **Information** (15): one of the outfit sending an ambush, or a man of a covert outfit, a gang or a guild, or a greedy
+  or drifting one: warns of the ambush (it's called off, or he names who sent it), or sends word where a nemesis was
+  last seen (3% a day).
+- **Muscle** (25): ambushed in a hold where he was last seen, he comes to the player's aid (brought in as an ally:
+  teammate for the fight). Not cowards, not men still mending.
+- **Influence** (1 per 25 gold of bounty, 10-80): the player meets a guard with a bounty in a hold where the debtor's
+  outfit has ground and pull (a hold's own, a family, a guild, or he's a captain or better): the bounty is paid
+  (`TESFaction::SetCrimeGold`) and the guards stand down.
+- **Coin** (gold / 8): a lieutenant or better, or one of a rich outfit, sends a purse (4% a day).
+- **Life** (50, only with 40+ owed): the player under a fifth of his health in a fight with the debtor right there:
+  he pulls the player out (half health back) and joins the fight.
+- Repaying uses up favour; a big debt pays several times. At zero: "We're even."
+
+**Debts the player owes.** Someone who saves the player or spares him is owed. A kindness to him (a gift, help) pays it
+back; saving one of his crew pays a share of it. Ignored past his patience (greedy 8 days ... loyal 45), it becomes a
+grudge: "ingrate". Wronging him turns what's owed into grudge on the spot. Killing one who spared the player's life
+earns the title "Oathbreaker" (the loyal and proud think half as much of what they owe him; his outfit's heat rises).
+
+**The mercy ideas, folded in.**
+- A sworn debtor repays: aid, a warning, a gift (above).
+- A resented debtor won't buy you a drink, but he clears his debt by saving the player once: "Now we're even. Next
+  time we meet, it's with swords." Then he's free to hunt with honour (the debt also lapses after its days run out).
+- Under pressure: a sworn debtor whose outfit's heat for the player is 40+ may break his oath (he becomes "Oathbreaker",
+  a nemesis again, in shame) or, if loyal, leave his outfit rather than break it.
+- Indebted officers soften their outfit's heat for the player (1.5 a day each); an outfit whose leader owes the player
+  his life keeps its heat at 25 or below unless provoked (+10 heat since yesterday).
+- Debts between outfits and between their men raise relations; an outfit 30+ in a warring outfit's debt may send it men
+  (30% a day; worsens its relation with the enemy).
+
+Plugin triggers (`plugin/src/favors.cpp`): rescues from the death sink (C's combat target), inns by the LocTypeInn
+location keyword, arrests when a guard opens dialogue while the player has a bounty with his crime faction, near death
+from the player's health in combat, framing in town (guards nearby), allies through `GameApi::spawnNear` with `ally`
+(an actor already in the world is moved in behind the player, otherwise one is placed) and released 20 s after the
+fight. Gold through `GameApi::giveGold` (Gold001).
+
+Not wired yet: a rescue by driving the attacker off (only kills count); an honourable enemy sparing the downed player
+(the core takes `SparedPlayer`, but the player never goes down yet); paying someone's bounty, curing disease, healing a
+stranger as earned favour (the core's `owe()` takes them; no game triggers yet); hospitality from a debtor who isn't in
+the inn already (no placing).
+
+Not verified in game: every trigger above. In particular the death sink seeing the dead man's combat target still set,
+SetCrimeGold clearing the bounty mid-dialogue and closing the dialogue (the guard's arrest scene may carry on), the
+teammate flag making an ally fight and then let go, MoveTo for an existing ally, and the inn keyword on every inn
+location (some mod inns may lack it).
 
 ## Next
 

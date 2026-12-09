@@ -45,6 +45,14 @@ void Tick();
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
 }
 
+// favors.cpp: rescues, inns, arrests, near death; allies brought in by a debt.
+namespace favors {
+void Install();
+void Tick();
+void OnDeath(RE::Actor* dying, RE::Actor* killer);
+void MakeAlly(RE::Actor* a);
+}
+
 // persistence.cpp: the world rides in the SKSE co-save.
 namespace persistence {
 void Register();

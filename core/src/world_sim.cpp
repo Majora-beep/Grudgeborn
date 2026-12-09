@@ -296,6 +296,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
 
 void World::grudgeDecay() {
     wakeBiding();
+    favoursDaily();
     for (auto& [id, p] : people_) {
         if (!p.alive || p.grudge <= 0) continue;
         const bool hating = p.nemesis || biding(p);

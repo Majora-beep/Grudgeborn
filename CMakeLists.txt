@@ -22,6 +22,7 @@ add_library(gb_core STATIC
     core/src/data_load.cpp
     core/src/native_sim.cpp
     core/src/world_mercy.cpp
+    core/src/world_favors.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -59,6 +60,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp
             plugin/src/mercy.cpp
+    plugin/src/favors.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

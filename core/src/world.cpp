@@ -52,7 +52,8 @@ std::string_view toString(Offense o) {
 std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
-                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife" };
+                                           "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
+                                           "Rescue", "Favour" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -351,14 +352,7 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     p->grudge = std::clamp(p->grudge + base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what), 0.0f, 200.0f);
     if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
-    if (!kindness && p->debt != Debt::None) {  // wronged by the one he owed: the debt is void
-        if (p->debt == Debt::Sworn) p->grudge = std::min(200.0f, p->grudge + 15 * settings_.grudgeScale);
-        p->debt = Debt::None;
-        p->debtUntil = 0;
-        p->story.push_back({ dateOf(now_).year, "The one who spared him broke the peace between them." });
-        log(EventKind::Grudge, std::format("You wronged {}, who owed you his life. He owes you nothing now.", p->displayName()), { p->id }, p->outfit,
-            kNoOutfit, p->lastSeenHold, true);
-    }
+    onPlayerDeed(*p, what);  // debts both ways (world_favors.cpp)
 
     if (Outfit* o = outfit(p->outfit); o && !kindness) o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f);
     if (ctx.witnessed && !kindness) {
@@ -384,6 +378,17 @@ void World::updateHate(Person& p) {
     }
     const Hate oldHate = p.hate;
     const bool wasNemesis = p.nemesis;
+    if (!p.nemesis && p.grudge >= brk && p.temper == Temper::Coward && rng_.chance(rules::kCowardSchemes)) {
+        // Too afraid to come himself: he pays others to do it (wakeBiding runs his schemes).
+        p.resolve = Resolve::Schemer;
+        p.schemeAt = now_ + std::int64_t{ rng_.range(1, 4) } * kHoursPerDay;
+        p.goal = { GoalKind::Revenge, kNoPerson };
+        p.story.push_back({ dateOf(now_).year, "Swore revenge on the player, but would never face him himself." });
+        log(EventKind::Nemesis, std::format("{} hates you, but is too afraid to face you. {} will pay others to do it.", p.displayName(), p.female ? "She" : "He"),
+            { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+        updateHate(p);  // the schemer branch: hate kept, never a nemesis in person
+        return;
+    }
     if (!p.nemesis && p.grudge >= brk) {
         p.nemesis = true;
         p.goal = { GoalKind::Revenge, kNoPerson };
@@ -424,6 +429,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     Person* p = person(victim);
     if (!p || !p->alive) return;
     if (!byPlayer && untouchable(*p)) return;  // the world never kills a locked lore leader off-screen
+    if (byPlayer) onKilledByPlayer(*p);          // one who spared you: Oathbreaker
     if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
     p->deathHour = now_;

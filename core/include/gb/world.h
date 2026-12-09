@@ -74,6 +74,23 @@ public:
     void recordDefeat(PersonId victim);                                   // he went down at the player's hand
     MercyOutcome resolveMercy(PersonId victim, const MercyReport& report);  // what the player did before walking away
     bool biding(const Person& p) const;  // mending or honour-bound: won't come for the player for now
+    // What he says on his knees, by temper and hate (kick = 0: going down; n: the nth kick while he's down).
+    std::string downedLine(const Person& p, int kick) const;
+    // The player was seen in town (m.nearby): a coward who hates him may pay a guard to accuse him.
+    std::optional<FalseAccusation> townSighting(const MomentInfo& m);
+
+    // ---- favours and debts (world_favors.cpp): the player, people and outfits owe each other ----
+    LedgerEntry& owe(Party debtor, Party creditor, FavourKind kind, float favour, std::string origin, bool resented = false);
+    float owed(Party debtor, Party creditor) const;                 // all favour debtor owes creditor
+    float standing(OutfitId o, Party creditor) const;               // the outfit's own debt plus its members'
+    const std::vector<LedgerEntry>& ledger() const { return ledger_; }
+    // Someone was saved: rescuer saved rescued from attacker (any of them may be the player).
+    void recordRescue(Party rescuer, Party rescued, std::optional<Party> attacker, bool lifeSaved, const std::string& hold);
+    void recordSparedPlayer(PersonId enemy);                        // an honourable enemy spared the beaten player
+    std::optional<RepayAction> repayAt(const MomentInfo& m);         // inn, arrest, near death
+    std::optional<RepayAction> ambushFavour(const EncounterRequest& req, const std::string& hold);  // a warning, or a sword at your side
+    std::vector<RepayAction> takeFavourActions();                     // gifts and tips from the daily round, for the game to show
+    const std::vector<std::string>& playerTitles() const { return titles_; }
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -122,7 +139,17 @@ private:
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
     bool cheatsDeath(Person& p);
-    int injure(Person& p, BeatenBy by);  // world_mercy.cpp: a mark for life (Injury index, -1 if none left); duels and battles too  // world_mercy.cpp: the player's kill didn't take (extremely rare)
+    int injure(Person& p, BeatenBy by);
+    // world_favors.cpp
+    void favoursDaily();                       // fading, ingrates, oath pressure, heat, relations, war allies, off-screen rescues
+    void onPlayerDeed(Person& p, Offense what);  // a kindness repays the player's debt to him; a wrong voids his debts and makes an ingrate
+    void onKilledByPlayer(Person& p);          // killing one who spared you: Oathbreaker
+    bool repays(const Person& d, Repayment how, const MomentInfo* m, std::string_view hold) const;
+    void spend(LedgerEntry& e, float cost, std::string& text);
+    void dropDebts(PersonId p);                // he's dead or gone: his debts die with him
+    std::string partyName(Party p) const;
+    void favoursToJson(void* root) const;      // nlohmann::json*, kept out of this header
+    void favoursFromJson(const void* root);  // world_mercy.cpp: a mark for life (Injury index, -1 if none left); duels and battles too  // world_mercy.cpp: the player's kill didn't take (extremely rare)
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -147,6 +174,11 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    std::vector<LedgerEntry> ledger_;
+    std::uint32_t nextEntry_ = 1;
+    std::vector<RepayAction> favourActions_;
+    std::vector<std::string> titles_;           // what the world calls the player ("Oathbreaker")
+    std::map<OutfitId, float> heatSeen_;        // outfit heat at the last daily round (provocation check)
 };
 
 }  // namespace gb

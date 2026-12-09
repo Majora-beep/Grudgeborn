@@ -52,6 +52,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
+        favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         if (!dying->HasKeywordString("ActorTypeDragon") && (dying->HasKeywordString("ActorTypeAnimal") || dying->HasKeywordString("ActorTypeCreature")))
             return RE::BSEventNotifyControl::kContinue;
@@ -88,6 +89,7 @@ void Install() {
     events->AddEventSink<RE::TESDeathEvent>(&death);
     spdlog::info("events: hit and death sinks installed");
     mercy::Install();
+    favors::Install();
     // TODO: dialogue (Met / Insult / Intimidate / Defused), theft and pickpocket.
 }
 
