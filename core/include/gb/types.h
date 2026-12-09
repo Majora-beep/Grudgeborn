@@ -146,7 +146,8 @@ struct Party {
 };
 
 // What the debt is for. Life: saved from death (and the mercy debts: sworn, resented).
-enum class FavourKind : std::uint8_t { Life, Rescue, Bail, Gift, Healing, Service, Count };
+// Loan: coin lent to the player (gold and interest below); a sold debt becomes one.
+enum class FavourKind : std::uint8_t { Life, Rescue, Bail, Gift, Healing, Service, Loan, Count };
 
 // How a debtor pays the player back.
 enum class Repayment : std::uint8_t {
@@ -170,22 +171,47 @@ struct LedgerEntry {
     std::int64_t lastRepaid = 0;  // 0 = never
     int repaid = 0;               // times paid back in part
     bool resented = false;        // owed, and hated for it (the proud spared): clears by saving the player once
+    // Loans (and debts sold to a gang): septims owed, interest included; daily rate; when collectors come.
+    int gold = 0;
+    float rate = 0;
+    std::int64_t due = 0, lastCollect = 0;
+    bool sold = false;            // bought from the original creditor: the buyer collects his own way
+    std::string heirOf;           // inherited: whose claim (or debt) it was ("his father, Grimvar")
+};
+
+// Standing with an outfit (or a hold's own outfits) the player has earned through favours.
+struct StandingPerks {
+    bool safeHaven = false;       // its camps and men don't turn on him unprovoked
+    bool guardsLookAway = false;  // its guards forget minor crimes in its holds
+    float discount = 0;           // 0..1 off its merchants' prices
+    int minorCrimeGold = 0;       // what counts as minor
 };
 
 // Moments the game asks debtors about (Simulation::moment).
-enum class Moment : std::uint8_t { Inn, Arrest, NearDeath, Town };
+// Crossing: paths crossed (the people near the player, every few seconds): a debtor right there may repay in person.
+enum class Moment : std::uint8_t { Inn, Arrest, NearDeath, Town, Crossing };
+// Someone near the player: his ref, how far (metres), and whether he's in the same interior cell.
+struct Seen {
+    std::uint32_t ref = 0;
+    float metres = 0;
+    bool sameCell = true;
+    Seen() = default;
+    Seen(std::uint32_t r, float m = 0, bool cell = true) : ref(r), metres(m), sameCell(cell) {}
+};
 struct MomentInfo {
     Moment kind = Moment::Inn;
     std::string hold;
-    std::vector<std::uint32_t> nearby;  // game refs of the people around the player
+    std::vector<Seen> nearby;           // the people around the player
     int bounty = 0;                     // Arrest: the player's bounty in this hold
 };
 
 // A coward who saw the player in his town paid a guard to name him for a crime he didn't commit.
 struct FalseAccusation {
     PersonId by = kNoPerson;
+    std::uint32_t byRef = 0;      // his actor
     int bounty = 0;
     std::string text;
+    bool gloats = false;          // he'll be there when the guard comes, celebrating
 };
 
 // A debtor paying the player back, for the game to carry out.
@@ -197,6 +223,7 @@ struct RepayAction {
     std::string text;             // what the player is told
     int gold = 0;                 // Coin / Hospitality: septims for the player
     bool cancelAmbush = false;    // Information: the ambush is called off
+    bool bringIn = false;         // he isn't in the scene yet: the game brings him to the player
 };
 
 struct OffenseContext {

@@ -33,6 +33,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         if (!e || !e->target || !e->cause) return RE::BSEventNotifyControl::kContinue;
         auto* target = e->target->As<RE::Actor>();
         auto* cause = e->cause->As<RE::Actor>();
+        if (target && cause == RE::PlayerCharacter::GetSingleton()) favors::NoteHit(target);
         if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
         if (!target || !cause || cause != RE::PlayerCharacter::GetSingleton() || IsPlayerSide(target) || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
         if (!target->HasKeywordString("ActorTypeDragon") && (target->HasKeywordString("ActorTypeAnimal") || target->HasKeywordString("ActorTypeCreature"))) {

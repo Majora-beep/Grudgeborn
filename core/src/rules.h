@@ -334,7 +334,55 @@ constexpr float kInfluencePerBounty = 1.0f / 25.0f, kInfluenceMin = 10, kInfluen
 constexpr float kLifeRepayMin = 40;            // only a big debt pulls you out of a lost fight
 constexpr int kRoomPrice = 10, kDrinkPrice = 5;
 constexpr float kCoinPerFavour = 3, kCoinMin = 25, kCoinMax = 400, kGoldPerFavourSpent = 8;
-constexpr float kDailyGift = 0.04f, kDailyTip = 0.03f;  // chance a debtor sends coin / word of a nemesis, per day
+// Debts are repaid in person only. To the player: a loaded debtor within kRepayRange metres or in the same interior cell,
+// or a sim person last seen in the player's hold, brought into the scene by the game (Influence, Muscle, ambush
+// warnings). NPC to NPC off-screen: last seen in the same hold. Outfit to outfit: sharing ground; in a war, only on the
+// contested hold. Debts that never meet only fade.
+constexpr float kRepayRange = 30;
+constexpr float kCrossingRepay = 0.25f;     // paths crossed: chance a present debtor repays (x haste), once a day at most
+constexpr float kNpcRepay = 0.05f, kNpcRepayCost = 15;          // daily, NPC to NPC in the same hold (x haste)
+constexpr float kOutfitRepay = 0.03f, kOutfitRepayCost = 15;   // daily, outfits sharing ground: coin sent over
+constexpr int kOutfitRepayGold = 100;
+
+// Timing by temper. Weights per repayment (Hospitality Information Muscle Influence Coin Life): 0 = never that way.
+// Hotheads repay with violence; cowards only in safe ways (coin, warnings, a word or a room), never muscle.
+constexpr std::array<std::array<float, 6>, 7> kRepayWeight{ {
+    { 1, 0, 1.5f, 0, 0, 1.5f },  // Hothead
+    { 1, 1, 1, 1, 1, 1 },        // Proud
+    { 1, 1, 1, 1, 1, 1 },        // Cold
+    { 1, 1, 0, 1, 1, 0 },        // Coward
+    { 1, 1, 1, 1, 0.5f, 1 },     // Greedy
+    { 1, 1, 1, 1, 1, 1 },        // Loyal
+    { 1, 1, 1, 1, 1, 1 },        // Drifter
+} };
+// How eagerly he repays unprompted (crossing paths, off-screen): the proud hate owing, the cold wait for a fitting
+// moment (an inn, an arrest, a lost fight, an ambush) and never repay in passing.
+constexpr std::array<float, 7> kRepayHaste{ 1.0f, 3.0f, 0.0f, 1.0f, 0.5f, 1.5f, 1.0f };
+inline float repayWeight(Temper t, Repayment r) { return kRepayWeight[static_cast<std::size_t>(t)][static_cast<std::size_t>(r)]; }
+
+// Word spreads: a rescue others saw raises the player's renown in the hold and cools the rescued's outfit; the taverns
+// tell it the next day.
+constexpr float kRenownRescue = 10, kRenownLifeScale = 2, kRenownMax = 100, kRenownFade = 0.2f;
+constexpr float kWitnessedHeatDrop = 10, kWitnessedOutfitShare = 0.25f;
+
+// Debts outlive people: a dead creditor's claim passes to his nearest kin; a dead debtor's kin honour it by temper.
+constexpr std::array<float, 7> kHonourInherited{ 0.4f, 0.6f, 0.3f, 0.3f, 0.0f, 0.85f, 0.2f };
+constexpr float kInheritedScale = 0.75f;
+
+// Loans: the greedy (lieutenant or better, or rich outfits) and money-minded outfits lend to the player.
+inline constexpr std::array<std::string_view, 3> kLenderOutfits{ "blackbriar", "thievesguild", "caravans" };
+constexpr int kLoanMax = 2000, kPersonLoanMax = 500;
+constexpr float kLoanRatePerDay = 0.01f, kGreedyLoanRatePerDay = 0.02f, kSoldRatePerDay = 0.03f;
+constexpr float kLoanDays = 14, kSoldDays = 7, kCollectEveryDays = 3, kGoldPerFavour = 8;
+constexpr float kLoanRepaidFavour = 15, kLoanRepaidLateScale = 0.4f;
+// Selling a debt: a creditor short of coin (greedy, or his outfit poor) sells what the player owes him to a gang.
+constexpr float kSellDebt = 0.02f;
+constexpr int kPoorOutfit = 200;
+
+// Standing unlocks (World::perks): favour the outfit owes the player, less half its heat for him.
+constexpr float kHavenStanding = 60, kDiscountStanding = 30, kLookAwayStanding = 50;
+constexpr float kDiscountPerStanding = 0.002f, kDiscountMax = 0.25f;
+constexpr int kMinorCrimeGold = 100;
 constexpr float kAmbushHelp = 0.5f, kAmbushCancel = 0.5f;  // a debtor in the hold acts; a warning calls it off this often
 
 // The player's debts: ignored past the creditor's patience, they turn into a grudge (an ingrate).
@@ -402,7 +450,26 @@ constexpr float kCowardSchemes = 0.85f;
 // ...and, seeing the player in his town, he may pay a guard to accuse him of a crime he didn't commit. Weighed once a
 // day per coward who sees him; after it works, not again for a while. Bounty by hate (Resentful, Vengeful, Murderous).
 constexpr float kFrameChance = 0.12f, kFrameCooldownDays = 10;
+// ...and when the guard comes for the player, a bolder coward stands beside him clapping and cheering; a more cowardly one
+// slips away. His nerve: hate emboldens him, strength too; every beating the player gave him takes some away.
+constexpr float kGloatBase = 0.25f, kGloatPerHate = 0.15f, kGloatPerMight = 0.06f, kGloatPerDefeat = 0.1f, kGloatMax = 0.8f;
+inline float gloatChance(Hate h, int might, int defeats) {
+    const float nerve = kGloatBase + kGloatPerHate * static_cast<float>(static_cast<int>(h) - 1) + kGloatPerMight * static_cast<float>(might) -
+                        kGloatPerDefeat * static_cast<float>(defeats);
+    return std::clamp(nerve, 0.0f, kGloatMax);
+}
 constexpr std::array<int, 3> kFrameBounty{ 40, 100, 250 };
 inline constexpr std::array<std::string_view, 3> kFrameCrime{ "theft", "pickpocketing", "trespassing" };
+
+
+// ---- great men send others (World::shapeEncounter) -------------------------------------------------------------
+// A nemesis of rank or wealth mostly sends his people after the player; when he comes himself he brings his best.
+// By tier (Leader Captain Lieutenant Soldier): chance he sends others instead, and the escort he brings.
+constexpr std::array<float, 4> kSendOthers{ 0.7f, 0.5f, 0.25f, 0.0f };
+constexpr std::array<int, 4> kEscort{ 4, 3, 2, 0 };
+constexpr float kWealthySend = 0.15f;  // a rich outfit (or a family, or a guild he leads) makes sending easier...
+constexpr int kWealthyEscort = 1;      // ...and the escort bigger
+constexpr int kWealthyMoney = 2000, kMaxCrew = 6;
+inline std::size_t tierIndex(Tier t) { return t == Tier::None ? 3 : std::min<std::size_t>(static_cast<std::size_t>(t), 3); }
 
 }  // namespace gb::rules

@@ -51,6 +51,7 @@ void Install();
 void Tick();
 void OnDeath(RE::Actor* dying, RE::Actor* killer);
 void MakeAlly(RE::Actor* a);
+void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a while
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.

@@ -570,6 +570,222 @@ int main(int argc, char** argv) {
             f.recordDeath(honour.id, true, "Whiterun");
             check(std::ranges::find(f.playerTitles(), "Oathbreaker") != f.playerTitles().end(), "killing him makes the player an Oathbreaker");
 
+            // In person only: nothing while apart, repaid once together.
+            {
+                Person& proudD = stranger(Temper::Proud, 0x5101);
+                f.owe(Party::person(proudD.id), Party::player(), FavourKind::Rescue, 120, "test");
+                const MomentInfo far{ Moment::Crossing, "Whiterun", { Seen(proudD.gameRef, 200.0f, false) }, 0 };
+                const MomentInfo close{ Moment::Crossing, "Whiterun", { Seen(proudD.gameRef, 10.0f, false) }, 0 };
+                bool farPaid = false, closePaid = false;
+                for (int day = 0; day < 20; ++day) {
+                    if (auto a = f.repayAt(far); a && a->debtor == proudD.id) farPaid = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                for (int day = 0; day < 20 && !closePaid; ++day) {
+                    if (auto a = f.repayAt(close); a && a->debtor == proudD.id) closePaid = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                check(!farPaid, "a debtor 200 m away doesn't repay in passing");
+                check(closePaid, "the same debtor repays once paths cross (within reach)");
+                Person& saver = stranger(Temper::Loyal, 0x5102);
+                f.owe(Party::person(saver.id), Party::player(), FavourKind::Life, 120, "test");
+                check(!f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(saver.gameRef, 80.0f, false) }, 0 }),
+                      "a debtor 80 m away can't pull you out of a fight");
+                auto life = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(saver.gameRef, 12.0f, false) }, 0 });
+                check(life && life->debtor == saver.id, "close by, he can");
+                // Off-screen: two pairs of NPCs, one pair in the same hold, one apart.
+                Person& d1 = stranger(Temper::Loyal);
+                Person& c1 = stranger(Temper::Loyal);
+                Person& d2 = stranger(Temper::Loyal);
+                Person& c2 = stranger(Temper::Loyal);
+                c2.lastSeenHold = "Winterhold";
+                f.owe(Party::person(d1.id), Party::person(c1.id), FavourKind::Rescue, 150, "test");
+                f.owe(Party::person(d2.id), Party::person(c2.id), FavourKind::Rescue, 150, "test");
+                f.advanceTo(f.now() + std::int64_t{ 60 } * 24);
+                int near = 0, apart = -1;
+                for (const auto& e : f.ledger()) {
+                    if (e.debtor == Party::person(d1.id)) near = e.repaid;
+                    if (e.debtor == Party::person(d2.id)) apart = e.repaid;
+                }
+                check(near > 0, "NPCs in the same hold repay each other");
+                check(apart == 0, "NPCs who never meet don't: the debt only fades");
+            }
+
+            // Timing by temper: the cold never repay in passing; hotheads repay only with violence; cowards never fight for you.
+            {
+                Person& cold = stranger(Temper::Cold, 0x5201);
+                Person& hot = stranger(Temper::Hothead, 0x5202);
+                f.owe(Party::person(cold.id), Party::player(), FavourKind::Rescue, 150, "test");
+                f.owe(Party::person(hot.id), Party::player(), FavourKind::Rescue, 150, "test");
+                const MomentInfo here{ Moment::Crossing, "Whiterun", { Seen(cold.gameRef, 5.0f), Seen(hot.gameRef, 5.0f) }, 0 };
+                int coldPaid = 0, hotPaid = 0;
+                for (int day = 0; day < 30; ++day) {
+                    if (auto a = f.repayAt(here)) {
+                        if (a->debtor == cold.id) ++coldPaid;
+                        if (a->debtor == hot.id) ++hotPaid;
+                    }
+                    f.advanceTo(f.now() + 24);
+                }
+                check(coldPaid == 0, "the cold wait for a fitting moment: never in passing");
+                check(hotPaid == 0, "a hothead doesn't hand you coin or tips");
+                auto fight = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(hot.gameRef, 5.0f) }, 0 });
+                check(fight && fight->kind == Repayment::Life, "a debtor at hand repays by fighting for you");
+                Person& scared = stranger(Temper::Coward);
+                scared.lastSeenHold = holdName;
+                f.owe(Party::person(scared.id), Party::player(), FavourKind::Life, 150, "test");
+                bool muscle = false;
+                EncounterRequest amb2{ EncounterKind::RoadAmbush, f.roster(G).front(), {}, G, "test" };
+                for (int i = 0; i < 30; ++i)
+                    if (auto h = f.ambushFavour(amb2, holdName); h && h->debtor == scared.id && h->kind == Repayment::Muscle) muscle = true;
+                check(!muscle, "a coward never comes to fight at your side");
+            }
+
+            // Word spreads: a rescue someone saw.
+            {
+                Person& seen = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                f.outfit(H)->playerHeat = 30;
+                const float r0 = f.renown(holdName);
+                f.recordRescue(Party::player(), Party::person(seen.id), Party::outfit(G), true, holdName, true);
+                check(f.renown(holdName) > r0, "a rescue others saw raises the player's name in the hold");
+                check(f.outfit(H)->playerHeat < 30, "...and cools the rescued's outfit");
+                const std::size_t at = f.chronicle().size();
+                f.advanceTo(f.now() + 24);
+                check(said(at, "In the taverns"), "the taverns tell it the next day");
+                const float r1 = f.renown(holdName);
+                Person& unseen = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                f.recordRescue(Party::player(), Party::person(unseen.id), Party::outfit(G), true, holdName, false);
+                check(f.renown(holdName) <= r1, "no one saw it: no word spreads");
+            }
+
+            // Debts outlive people.
+            {
+                Person& saverD = stranger(Temper::Loyal);
+                Person& son = stranger(Temper::Loyal);
+                saverD.bonds.push_back({ BondKind::Child, son.id });
+                f.recordRescue(Party::person(saverD.id), Party::player(), Party::outfit(G), true, "Whiterun");
+                f.recordDeath(saverD.id, false, "Whiterun");
+                const std::size_t at = f.chronicle().size();
+                f.advanceTo(f.now() + 24);
+                check(f.owed(Party::player(), Party::person(son.id)) > 0, "a dead creditor's kin inherit the claim");
+                check(said(at, "saved your life"), "...and say so: he saved your life");
+                int honoured = 0, greedyHonoured = 0;
+                for (int i = 0; i < 12; ++i) {
+                    Person& debtorD = stranger(Temper::Drifter);
+                    Person& brother = stranger(i % 2 ? Temper::Loyal : Temper::Greedy);
+                    debtorD.bonds.push_back({ BondKind::Sibling, brother.id });
+                    f.owe(Party::person(debtorD.id), Party::player(), FavourKind::Life, 120, "test");
+                    f.recordDeath(debtorD.id, false, "Whiterun");
+                    f.advanceTo(f.now() + 24);
+                    if (f.owed(Party::person(brother.id), Party::player()) > 0) {
+                        if (brother.temper == Temper::Loyal) ++honoured;
+                        else ++greedyHonoured;
+                    }
+                }
+                check(honoured > 0, "a loyal brother honours a dead man's debt");
+                check(greedyHonoured == 0, "a greedy one never does");
+            }
+
+            // Loans with interest; collectors when overdue; paying back raises standing.
+            if (Outfit* bank = f.outfitByKey("blackbriar"); bank && bank->alive && f.roster(bank->id).size() >= 3) {
+                const OutfitId B = bank->id;
+                bank->money = std::max(bank->money, 5000);
+                check(f.lends(Party::outfit(B)), "the Black-Briars lend");
+                LedgerEntry* loan = f.borrow(Party::outfit(B), 500);
+                check(loan && loan->gold == 500, "borrowed 500 septims");
+                const float standingBefore = f.standing(B, Party::player());
+                check(!f.pollCollectors(holdName), "no collectors before it's due");
+                f.advanceTo(f.now() + std::int64_t{ 16 } * 24);
+                int owedGold = 0;
+                for (const auto& e : f.ledger())
+                    if (e.kind == FavourKind::Loan && e.creditor == Party::outfit(B)) owedGold = e.gold;
+                check(owedGold > 500, std::format("interest grows by the day ({} owed after 16 days)", owedGold));
+                auto col = f.pollCollectors(holdName);
+                check(col && col->outfit == B, "overdue: the lender sends collectors");
+                check(!f.pollCollectors(holdName), "...not every moment");
+                check(f.payDebt(Party::outfit(B), 10000) == owedGold, "paid in full");
+                check(f.standing(B, Party::player()) > standingBefore, "paying back raises standing with the lender");
+                Person& plain = stranger(Temper::Loyal);
+                check(!f.lends(Party::person(plain.id)), "a plain loyal man doesn't lend");
+            } else {
+                check(false, "favours: the Black-Briars to test loans with");
+            }
+
+            // A creditor short of coin sells the debt to a gang, who collect.
+            {
+                const std::string gangHold = foe->holds.front();
+                for (int i = 0; i < 20; ++i) {
+                    Person& c = stranger(Temper::Greedy);
+                    c.lastSeenHold = gangHold;
+                    f.recordRescue(Party::person(c.id), Party::player(), std::nullopt, false, gangHold);
+                }
+                bool sold = false;
+                for (int day = 0; day < 7 && !sold; ++day) {
+                    f.advanceTo(f.now() + 24);
+                    for (const auto& e : f.ledger()) sold |= e.sold && e.debtor.isPlayer() && e.creditor.kind == PartyKind::Outfit;
+                }
+                check(sold, "a greedy creditor sells what the player owes him to a gang");
+                f.advanceTo(f.now() + std::int64_t{ 8 } * 24);
+                bool gangCollects = false;
+                for (int i = 0; i < 30 && !gangCollects; ++i) {
+                    if (auto c = f.pollCollectors(gangHold); c && f.outfit(c->outfit)->kind == OutfitKind::Gang) gangCollects = true;
+                    f.advanceTo(f.now() + 24);
+                }
+                check(gangCollects, "the gang comes to collect it their own way");
+            }
+
+            // Standing unlocks.
+            {
+                f.owe(Party::outfit(H), Party::player(), FavourKind::Service, 150, "test");
+                f.outfit(H)->playerHeat = 0;
+                const StandingPerks after = f.perks(H);
+                check(after.safeHaven && after.discount > 0 && after.guardsLookAway, "high standing: safe haven, a discount, guards who look away");
+                check(f.holdPerks(holdName).guardsLookAway, "...in the outfit's hold");
+                Person& nobodyOutfit = stranger(Temper::Drifter);
+                (void)nobodyOutfit;
+                check(!f.perks(G).safeHaven, "no standing with the gang: no safe haven there");
+            }
+
+            // A nemesis of rank sends his best men more often than he comes; when he comes, he brings them.
+            {
+                const auto men = f.roster(H);
+                Person* chief = f.person(f.outfit(H)->leader);
+                check(chief && men.size() >= 5, "favours: a hold outfit leader with men to send");
+                if (chief && men.size() >= 5) {
+                    chief->nemesis = true;
+                    chief->hate = Hate::Vengeful;
+                    int sent = 0, came = 0, escorted = 0, officers = 0;
+                    for (int i = 0; i < 100; ++i) {
+                        EncounterRequest r{ EncounterKind::RoadAmbush, chief->id, {}, H, "test" };
+                        f.shapeEncounter(r);
+                        if (r.lead != chief->id) {
+                            ++sent;
+                            if (f.person(r.lead)->tier <= Tier::Lieutenant) ++officers;
+                        } else {
+                            ++came;
+                            if (r.crew.size() >= 3) ++escorted;
+                        }
+                    }
+                    std::cout << std::format("  a nemesis leading {}: sent others {} times, came himself {} ({} with an escort)\n", f.outfit(H)->name, sent, came, escorted);
+                    check(sent > came, "a nemesis of rank sends others more often than he comes himself");
+                    check(came == 0 || escorted == came, "when he comes, he doesn't come alone");
+                    check(officers > 0, "he sends his best: officers first");
+                    Person& grunt = f.createPerson(Race::Nord, false, H, Tier::Soldier, holdName);
+                    grunt.nemesis = true;
+                    grunt.hate = Hate::Vengeful;
+                    EncounterRequest r{ EncounterKind::RoadAmbush, grunt.id, {}, H, "test" };
+                    f.shapeEncounter(r);
+                    check(r.lead == grunt.id && r.crew.empty(), "a common soldier comes himself, with nobody to send");
+                    chief->nemesis = false;
+                    chief->hate = Hate::None;
+                    grunt.nemesis = false;
+                    grunt.hate = Hate::None;
+                }
+            }
+
+            // The framer's nerve.
+            check(rules::gloatChance(Hate::Murderous, 2, 0) > 0.5f && rules::gloatChance(Hate::Resentful, 0, 3) == 0.0f,
+                  "a bold coward stays to gloat; one the player has beaten slips away");
+
             // The sim does it too: rescues between comrades in wars.
             int rescues = 0;
             f.advanceTo(f.now() + std::int64_t{ days } * 24);

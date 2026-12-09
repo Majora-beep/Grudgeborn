@@ -57,6 +57,7 @@ public:
     Person* person(PersonId id);
     const Person* person(PersonId id) const;
     Person* personByGameRef(std::uint32_t ref);
+    const Person* personByGameRefConst(std::uint32_t ref) const;
     const std::unordered_map<PersonId, Person>& people() const { return people_; }
     // A stranger the player just met: give him a name, temper and life, optionally in an outfit.
     Person& meetStranger(Race race, bool female, OutfitId outfit, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase);
@@ -78,6 +79,8 @@ public:
     std::string downedLine(const Person& p, int kick) const;
     // The player was seen in town (m.nearby): a coward who hates him may pay a guard to accuse him.
     std::optional<FalseAccusation> townSighting(const MomentInfo& m);
+    // A nemesis of rank or wealth sends his best men instead of coming, or comes with them (call after pollEncounter).
+    void shapeEncounter(EncounterRequest& req);
 
     // ---- favours and debts (world_favors.cpp): the player, people and outfits owe each other ----
     LedgerEntry& owe(Party debtor, Party creditor, FavourKind kind, float favour, std::string origin, bool resented = false);
@@ -85,12 +88,19 @@ public:
     float standing(OutfitId o, Party creditor) const;               // the outfit's own debt plus its members'
     const std::vector<LedgerEntry>& ledger() const { return ledger_; }
     // Someone was saved: rescuer saved rescued from attacker (any of them may be the player).
-    void recordRescue(Party rescuer, Party rescued, std::optional<Party> attacker, bool lifeSaved, const std::string& hold);
+    void recordRescue(Party rescuer, Party rescued, std::optional<Party> attacker, bool lifeSaved, const std::string& hold, bool witnessed = false);
     void recordSparedPlayer(PersonId enemy);                        // an honourable enemy spared the beaten player
     std::optional<RepayAction> repayAt(const MomentInfo& m);         // inn, arrest, near death
     std::optional<RepayAction> ambushFavour(const EncounterRequest& req, const std::string& hold);  // a warning, or a sword at your side
     std::vector<RepayAction> takeFavourActions();                     // gifts and tips from the daily round, for the game to show
     const std::vector<std::string>& playerTitles() const { return titles_; }
+    float renown(std::string_view hold) const;                       // word of the player's deeds in a hold
+    bool lends(Party p) const;
+    LedgerEntry* borrow(Party lender, int gold);                     // nullptr: he won't, or can't
+    int payDebt(Party creditor, int gold);                           // coin toward what the player owes (loans first)
+    std::optional<EncounterRequest> pollCollectors(const std::string& hold);  // an overdue loan: collectors come
+    StandingPerks perks(OutfitId o) const;
+    StandingPerks holdPerks(std::string_view hold) const;
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -145,6 +155,9 @@ private:
     void onPlayerDeed(Person& p, Offense what);  // a kindness repays the player's debt to him; a wrong voids his debts and makes an ingrate
     void onKilledByPlayer(Person& p);          // killing one who spared you: Oathbreaker
     bool repays(const Person& d, Repayment how, const MomentInfo* m, std::string_view hold) const;
+    bool present(const Person& d, const MomentInfo& m, bool sameCellOnly = false) const;  // near enough to repay in person
+    void inheritDebts();                       // the dead pass their claims (and, if honourable heirs, their debts) to kin
+    std::optional<RepayAction> crossing(const MomentInfo& m);  // a debtor right there pays in person
     void spend(LedgerEntry& e, float cost, std::string& text);
     void dropDebts(PersonId p);                // he's dead or gone: his debts die with him
     std::string partyName(Party p) const;
@@ -179,6 +192,9 @@ private:
     std::vector<RepayAction> favourActions_;
     std::vector<std::string> titles_;           // what the world calls the player ("Oathbreaker")
     std::map<OutfitId, float> heatSeen_;        // outfit heat at the last daily round (provocation check)
+    std::map<std::string, float> renown_;       // word of the player's deeds, by hold
+    std::map<std::uint32_t, std::int64_t> crossWeighed_;  // ledger entry -> hour its debtor last weighed repaying in passing (not saved)
+    std::vector<std::pair<std::string, std::string>> tales_;  // told in the taverns at the next daily round
 };
 
 }  // namespace gb

@@ -53,7 +53,7 @@ std::optional<FalseAccusation> World::townSighting(const MomentInfo& m) {
     for (auto& [id, p] : people_) {
         if (p.temper != Temper::Coward || !p.alive || !p.active() || p.presumedDead || !p.gameRef || p.hate == Hate::None) continue;
         if (p.resolve == Resolve::GaveUp || p.resolve == Resolve::Devoted) continue;
-        if (std::ranges::find(m.nearby, p.gameRef) == m.nearby.end()) continue;  // he has to see you
+        if (std::ranges::find(m.nearby, p.gameRef, &Seen::ref) == m.nearby.end()) continue;  // he has to see you
         if (p.framedAt > 0 && now_ - p.framedAt < kHoursPerDay) continue;      // weighed it today already
         if (p.framedAt < 0 && now_ < -p.framedAt) continue;                       // it worked lately: lying low
         p.framedAt = now_;
@@ -61,15 +61,57 @@ std::optional<FalseAccusation> World::townSighting(const MomentInfo& m) {
         p.framedAt = -(now_ + static_cast<std::int64_t>(kFrameCooldownDays * kHoursPerDay));
         FalseAccusation a;
         a.by = id;
+        a.byRef = p.gameRef;
         a.bounty = kFrameBounty[std::clamp(static_cast<int>(p.hate) - 1, 0, 2)];
+        a.gloats = rng_.chance(gloatChance(p.hate, p.might, p.defeats));
         const std::string_view crime = kFrameCrime[static_cast<std::size_t>(rng_.range(0, 2))];
-        a.text = std::format("A guard has been told you're guilty of {}. {} gold on your head in {}. You catch sight of {} slipping away.", crime, a.bounty,
-                             m.hold.empty() ? std::string("this hold") : m.hold, p.displayName());
+        a.text = std::format("A guard has been told you're guilty of {}. {} gold on your head in {}. {}", crime, a.bounty,
+                             m.hold.empty() ? std::string("this hold") : m.hold,
+                             a.gloats ? std::format("{} is there with the guard, grinning.", p.displayName())
+                                      : std::format("You catch sight of {} slipping away.", p.displayName()));
         p.story.push_back({ dateOf(now_).year, std::format("Paid a guard to accuse the player of {}.", crime) });
         log(EventKind::Grudge, a.text, { id }, p.outfit, kNoOutfit, m.hold, true);
         return a;
     }
     return std::nullopt;
+}
+
+void World::shapeEncounter(EncounterRequest& req) {
+    using namespace rules;
+    Person* boss = person(req.lead);
+    if (!boss || !boss->nemesis || boss->outfit == kNoOutfit) return;
+    Outfit* o = outfit(boss->outfit);
+    if (!o || !o->alive || o->kind == OutfitKind::Brood || o->kind == OutfitKind::Horde) return;
+    const std::size_t t = tierIndex(boss->tier);
+    const bool wealthy = o->money >= kWealthyMoney || o->kind == OutfitKind::Family || (o->kind == OutfitKind::Guild && boss->tier == Tier::Leader);
+    const float send = t < 3 ? kSendOthers[t] + (wealthy ? kWealthySend : 0.0f) : 0.0f;
+    const int escort = kEscort[t] + (wealthy && t < 3 ? kWealthyEscort : 0);
+    if (send <= 0 && escort <= 0) return;
+    // His people, best first: rank, then strength.
+    std::vector<PersonId> men;
+    for (PersonId id : roster(o->id))
+        if (id != boss->id && !people_.at(id).nemesis) men.push_back(id);
+    std::ranges::stable_sort(men, [&](PersonId a, PersonId b) {
+        const Person& x = people_.at(a);
+        const Person& y = people_.at(b);
+        return tierIndex(x.tier) != tierIndex(y.tier) ? tierIndex(x.tier) < tierIndex(y.tier) : x.might > y.might;
+    });
+    if (men.empty()) return;
+    const std::size_t total = static_cast<std::size_t>(std::min(kMaxCrew, std::max(static_cast<int>(req.crew.size()), escort) + 1));
+    if (rng_.chance(send)) {
+        // He stays where he is and sends his best.
+        req.lead = men.front();
+        req.crew.assign(men.begin() + 1, men.begin() + static_cast<std::ptrdiff_t>(std::min(men.size(), total)));
+        req.kind = EncounterKind::BountyHunters;
+        req.reason = std::format("{} sends {} and {} more of {} after you", boss->displayName(), people_.at(req.lead).displayName(), req.crew.size(), o->name);
+        log(EventKind::Nemesis, std::format("{} won't come for you himself. {} sends {} of {}.", boss->displayName(), boss->female ? "She" : "He",
+                                            people_.at(req.lead).displayName(), o->name),
+            { boss->id, req.lead }, o->id, kNoOutfit, boss->lastSeenHold, true);
+        return;
+    }
+    // He comes, and not alone: his best ride with him.
+    req.crew.assign(men.begin(), men.begin() + static_cast<std::ptrdiff_t>(std::min(men.size(), total - 1)));
+    req.reason += std::format(", with {} of {}'s best", req.crew.size(), o->name);
 }
 
 bool World::biding(const Person& p) const {

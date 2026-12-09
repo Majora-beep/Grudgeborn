@@ -8,6 +8,7 @@
 #include "rules.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
 
@@ -85,7 +86,7 @@ float World::standing(OutfitId o, Party creditor) const {
 
 // ---- rescues ----------------------------------------------------------------------------------------------------
 
-void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> attacker, bool lifeSaved, const std::string& hold) {
+void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> attacker, bool lifeSaved, const std::string& hold, bool witnessed) {
     using namespace rules;
     if (rescuer == rescued) return;
     Person* rp = rescued.kind == PartyKind::Person ? person(rescued.id) : nullptr;
@@ -95,6 +96,7 @@ void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> atta
     const std::string where = hold.empty() ? std::string{} : " in " + hold;
     float worth = lifeSaved ? kLifeFavour : kRescueFavour;
     if (rp) worth *= kGratitude[ti(rp->temper)];
+    const float full = worth;
     std::string said;
 
     // A debtor saving his creditor pays his debt instead of making a new one.
@@ -111,10 +113,10 @@ void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> atta
         spend(e, pay, text);
         said = text;
     }
-    // The player helping his creditor's crew pays a share of what he owes the creditor.
+    // The player helping his creditor's crew pays a share of what he owes the creditor (not coin: loans want coin).
     if (rescuer.isPlayer() && rp && rp->outfit != kNoOutfit) {
         for (auto& e : ledger_) {
-            if (!e.debtor.isPlayer() || e.favour <= 0) continue;
+            if (!e.debtor.isPlayer() || e.favour <= 0 || e.kind == FavourKind::Loan) continue;
             const bool crew = (e.creditor.kind == PartyKind::Outfit && e.creditor.id == rp->outfit) ||
                               (e.creditor.kind == PartyKind::Person && person(e.creditor.id) && person(e.creditor.id)->outfit == rp->outfit &&
                                e.creditor.id != rp->id);
@@ -162,6 +164,17 @@ void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> atta
         }
     }
 
+    // Word spreads: seen saving someone, the player's name goes up in the hold and with the rescued's people.
+    if (witnessed && rescuer.isPlayer() && !rescued.isPlayer()) {
+        if (!hold.empty()) renown_[hold] = std::min(kRenownMax, renown_[hold] + kRenownRescue * (lifeSaved ? kRenownLifeScale : 1.0f));
+        if (Outfit* ro = rp ? outfit(rp->outfit) : rescued.kind == PartyKind::Outfit ? outfit(rescued.id) : nullptr) {
+            ro->playerHeat = std::max(0.0f, ro->playerHeat - kWitnessedHeatDrop);
+            owe(Party::outfit(ro->id), rescuer, FavourKind::Rescue, full * kWitnessedOutfitShare, "word of how you saved one of theirs");
+        }
+        tales_.push_back({ hold, std::format("In the taverns{} they tell how you saved {} from {}.", hold.empty() ? std::string{} : " of " + hold,
+                                             partyName(rescued), from) });
+    }
+
     // The attacker's side holds it against the rescuer.
     if (attacker) {
         Outfit* ao = attacker->kind == PartyKind::Outfit ? outfit(attacker->id)
@@ -199,23 +212,32 @@ void World::recordSparedPlayer(PersonId enemy) {
 
 // ---- paying back -------------------------------------------------------------------------------------------------
 
+bool World::present(const Person& d, const MomentInfo& m, bool sameCellOnly) const {
+    if (!d.gameRef) return false;
+    for (const auto& seen : m.nearby)
+        if (seen.ref == d.gameRef) return sameCellOnly ? seen.sameCell : (seen.sameCell || seen.metres <= rules::kRepayRange);
+    return false;
+}
+
+// Repaid in person only: here (within kRepayRange, or the same interior cell), or last seen in the player's hold so the
+// game can bring him into the scene (inHold). Hospitality needs the same inn; Life and Coin need him right there.
 bool World::repays(const Person& d, Repayment how, const MomentInfo* m, std::string_view hold) const {
     if (!d.alive || !d.active() || d.presumedDead || !d.civilized()) return false;
+    if (rules::repayWeight(d.temper, how) <= 0) return false;  // timing by temper: hotheads fight, cowards stay safe
     const Outfit* o = outfit(d.outfit);
-    const bool present = m && d.gameRef && std::ranges::find(m->nearby, d.gameRef) != m->nearby.end();
+    const bool here = m && present(d, *m);
+    const bool inHold = !hold.empty() && d.lastSeenHold == hold;
     const bool mending = d.restUntil > 0 && now_ < d.restUntil;
     switch (how) {
-    case Repayment::Hospitality: return present && m->kind == Moment::Inn;
+    case Repayment::Hospitality: return m && m->kind == Moment::Inn && present(d, *m, true);
     case Repayment::Influence:
-        return m && m->kind == Moment::Arrest && o && o->alive && holds(*o, m->hold) &&
+        return m && m->kind == Moment::Arrest && (here || inHold) && o && o->alive && holds(*o, m->hold) &&
                (o->key.starts_with("hold_") || o->kind == OutfitKind::Family || o->kind == OutfitKind::Guild || d.tier <= Tier::Captain);
-    case Repayment::Life: return present && m->kind == Moment::NearDeath && d.temper != Temper::Coward && !mending;
-    case Repayment::Muscle: return d.temper != Temper::Coward && !mending && !hold.empty() && d.lastSeenHold == hold;
-    case Repayment::Information:
-        return (o && (o->kind == OutfitKind::Covert || o->kind == OutfitKind::Gang || o->kind == OutfitKind::Guild)) || d.temper == Temper::Greedy ||
-               d.temper == Temper::Drifter;
+    case Repayment::Life: return m && m->kind == Moment::NearDeath && here && !mending;
+    case Repayment::Muscle: return !mending && (here || inHold);
+    case Repayment::Information: return here || inHold;
     case Repayment::Coin:
-        return d.tier <= Tier::Lieutenant || (o && (o->money >= 1000 || o->kind == OutfitKind::Family || o->kind == OutfitKind::Guild));
+        return here && (d.tier <= Tier::Lieutenant || (o && (o->money >= 1000 || o->kind == OutfitKind::Family || o->kind == OutfitKind::Guild)));
     default: return false;
     }
 }
@@ -248,6 +270,8 @@ void World::spend(LedgerEntry& e, float cost, std::string& text) {
 
 std::optional<RepayAction> World::repayAt(const MomentInfo& m) {
     using namespace rules;
+    if (m.kind == Moment::Crossing) return crossing(m);
+    if (m.kind == Moment::Town) return std::nullopt;
     const Repayment how = m.kind == Moment::Inn ? Repayment::Hospitality : m.kind == Moment::Arrest ? Repayment::Influence : Repayment::Life;
     const float cost = how == Repayment::Influence ? std::clamp(static_cast<float>(m.bounty) * kInfluencePerBounty, kInfluenceMin, kInfluenceMax)
                                                    : kRepayCost[static_cast<std::size_t>(how)];
@@ -274,12 +298,15 @@ std::optional<RepayAction> World::repayAt(const MomentInfo& m) {
     a.debtor = by->id;
     a.debtorRef = by->gameRef;
     a.debtorName = by->displayName();
+    a.bringIn = !present(*by, m);
     switch (how) {
     case Repayment::Hospitality:
         a.gold = kRoomPrice + kDrinkPrice;
         a.text = std::format("{} sees you come in and pays for your room and a drink.", a.debtorName);
         break;
-    case Repayment::Influence: a.text = std::format("{} has a word with the guards. Your bounty in {} is paid.", a.debtorName, m.hold); break;
+    case Repayment::Influence:
+        a.text = std::format("{} {}has a word with the guards. Your bounty in {} is paid.", a.debtorName, a.bringIn ? "turns up and " : "", m.hold);
+        break;
     default: a.text = std::format("{} drags you out of the fight.", a.debtorName); break;
     }
     if (best->resented) best->favour = cost;  // saving you once clears a resented debt
@@ -308,7 +335,10 @@ std::optional<RepayAction> World::ambushFavour(const EncounterRequest& req, cons
                 if (!best || e.favour > best->favour) best = &e, by = d, how = Repayment::Muscle, insider = false;
                 return;
             }
-            if ((in || repays(*d, Repayment::Information, nullptr, hold)) && (!best || in || e.favour > best->favour) && !(insider && !in))
+            const Outfit* od = outfit(d->outfit);
+            const bool connected = in || (od && (od->kind == OutfitKind::Covert || od->kind == OutfitKind::Gang || od->kind == OutfitKind::Guild)) ||
+                                   d->temper == Temper::Greedy || d->temper == Temper::Drifter;
+            if (connected && repays(*d, Repayment::Information, nullptr, hold) && (!best || in || e.favour > best->favour) && !(insider && !in))
                 best = &e, by = d, how = Repayment::Information, insider = in;
             else if (!insider && repays(*d, Repayment::Muscle, nullptr, hold) && e.favour >= kRepayCost[static_cast<std::size_t>(Repayment::Muscle)] &&
                      (!best || e.favour > best->favour))
@@ -318,18 +348,19 @@ std::optional<RepayAction> World::ambushFavour(const EncounterRequest& req, cons
         else if (e.debtor.kind == PartyKind::Outfit)
             for (PersonId id : roster(e.debtor.id)) consider(id);
     }
-    if (!best || !by || !rng_.chance(insider ? 0.9f : kAmbushHelp)) return std::nullopt;
+    if (!best || !by || !rng_.chance(insider ? 0.9f : std::min(1.0f, kAmbushHelp * repayWeight(by->temper, how)))) return std::nullopt;
     RepayAction a;
     a.kind = how;
     a.debtor = by->id;
     a.debtorRef = by->gameRef;
     a.debtorName = by->displayName();
+    a.bringIn = true;  // he finds the player on the road
     const std::string who = lead ? lead->displayName() : sender ? sender->name : std::string("someone");
     if (how == Repayment::Information) {
         a.cancelAmbush = rng_.chance(insider ? 0.8f : kAmbushCancel);
-        a.text = a.cancelAmbush ? std::format("{} sends word: {} {} waiting for you on the road ahead. You take another way.", a.debtorName,
+        a.text = a.cancelAmbush ? std::format("{} catches up with you: \"{} {} waiting for you on the road ahead.\" You take another way.", a.debtorName,
                                               sender ? sender->name : who, sender ? "are" : "is")
-                                : std::format("{} sends word: the ones coming for you were sent by {}.", a.debtorName, who);
+                                : std::format("{} catches up with you: \"The ones coming for you were sent by {}.\"", a.debtorName, who);
     } else {
         a.text = std::format("{} was nearby, and comes to your aid.", a.debtorName);
     }
@@ -342,6 +373,178 @@ std::optional<RepayAction> World::ambushFavour(const EncounterRequest& req, cons
 
 std::vector<RepayAction> World::takeFavourActions() { return std::exchange(favourActions_, {}); }
 
+// Paths crossed: a debtor right there may repay in person: word of a nemesis, or a purse. The cold never do it in
+// passing; the proud do it first chance they get. Each debtor weighs it once a day.
+std::optional<RepayAction> World::crossing(const MomentInfo& m) {
+    using namespace rules;
+    std::vector<const Person*> nemeses;
+    for (const auto& [id, q] : people_)
+        if (q.nemesis && q.active() && !q.lastSeenHold.empty()) nemeses.push_back(&q);
+    for (auto& e : ledger_) {
+        if (!e.creditor.isPlayer() || e.debtor.kind != PartyKind::Person || e.resented || e.favour <= 0 || e.kind == FavourKind::Loan) continue;
+        Person* d = person(e.debtor.id);
+        if (!d || !present(*d, m)) continue;
+        auto& weighed = crossWeighed_[e.id];
+        if (weighed > 0 && now_ - weighed < kHoursPerDay) continue;
+        weighed = now_;
+        if (!rng_.chance(std::min(1.0f, kCrossingRepay * kRepayHaste[ti(d->temper)]))) continue;
+        const Person* tip = nullptr;
+        for (const Person* n : nemeses)
+            if (n->id != d->id) tip = n;
+        std::array<float, 2> w{ tip && repays(*d, Repayment::Information, &m, m.hold) ? repayWeight(d->temper, Repayment::Information) : 0.0f,
+                                repays(*d, Repayment::Coin, &m, m.hold) ? repayWeight(d->temper, Repayment::Coin) : 0.0f };
+        if (w[0] + w[1] <= 0) continue;
+        RepayAction a;
+        a.debtor = d->id;
+        a.debtorRef = d->gameRef;
+        a.debtorName = d->displayName();
+        float cost = 0;
+        if (rng_.weighted(w) == 0) {
+            a.kind = Repayment::Information;
+            a.text = std::format("{} stops you: \"{} was seen in {}. Thought you'd want to know.\"", a.debtorName, tip->displayName(), tip->lastSeenHold);
+            cost = kRepayCost[static_cast<std::size_t>(Repayment::Information)];
+        } else {
+            a.kind = Repayment::Coin;
+            a.gold = static_cast<int>(std::clamp(e.favour * kCoinPerFavour, kCoinMin, kCoinMax));
+            a.text = std::format("{} stops you and presses {} septims into your hand: \"I owe you that much.\"", a.debtorName, a.gold);
+            cost = static_cast<float>(a.gold) / kGoldPerFavourSpent;
+        }
+        spend(e, cost, a.text);
+        log(EventKind::Favour, a.text, { d->id }, d->outfit, kNoOutfit, m.hold, true);
+        std::erase_if(ledger_, [](const LedgerEntry& x) { return x.favour <= 0; });
+        return a;
+    }
+    return std::nullopt;
+}
+
+float World::renown(std::string_view hold) const {
+    auto it = renown_.find(std::string(hold));
+    return it != renown_.end() ? it->second : 0.0f;
+}
+
+// ---- loans -----------------------------------------------------------------------------------------------------
+
+bool World::lends(Party p) const {
+    using namespace rules;
+    if (p.kind == PartyKind::Outfit) {
+        const Outfit* o = outfit(p.id);
+        return o && o->alive && std::ranges::find(kLenderOutfits, std::string_view(o->key)) != kLenderOutfits.end();
+    }
+    if (p.kind != PartyKind::Person) return false;
+    const Person* d = person(p.id);
+    if (!d || !d->active()) return false;
+    if (d->outfit != kNoOutfit && lends(Party::outfit(d->outfit))) return true;  // he lends the house's coin
+    const Outfit* o = outfit(d->outfit);
+    return d->temper == Temper::Greedy && (d->tier <= Tier::Lieutenant || (o && o->money >= 500));
+}
+
+LedgerEntry* World::borrow(Party lender, int gold) {
+    using namespace rules;
+    if (gold <= 0 || !lends(lender)) return nullptr;
+    const Person* d = lender.kind == PartyKind::Person ? person(lender.id) : nullptr;
+    Outfit* house = lender.kind == PartyKind::Outfit ? outfit(lender.id) : d && lends(Party::outfit(d->outfit)) ? outfit(d->outfit) : nullptr;
+    int already = 0;
+    for (const auto& e : ledger_)
+        if (e.debtor.isPlayer() && e.creditor == lender && e.kind == FavourKind::Loan) already += e.gold;
+    const int cap = house ? std::min(kLoanMax, house->money / 2) : kPersonLoanMax;
+    gold = std::min(gold, cap - already);
+    if (gold <= 0) return nullptr;
+    if (house) house->money -= gold;
+    LedgerEntry& e = owe(Party::player(), lender, FavourKind::Loan, static_cast<float>(gold) / kGoldPerFavour, std::format("lent you {} septims", gold));
+    e.gold += gold;
+    e.rate = house ? kLoanRatePerDay : kGreedyLoanRatePerDay;
+    if (!e.due) e.due = now_ + static_cast<std::int64_t>(kLoanDays * kHoursPerDay);
+    log(EventKind::Favour, std::format("{} lends you {} septims at {:.0f}% a day. Pay it back within {:.0f} days.", partyName(lender), gold, e.rate * 100, kLoanDays),
+        d ? std::vector<PersonId>{ d->id } : std::vector<PersonId>{}, house ? house->id : kNoOutfit, kNoOutfit, {}, true);
+    return &e;
+}
+
+int World::payDebt(Party creditor, int gold) {
+    using namespace rules;
+    int used = 0;
+    for (auto& e : ledger_) {
+        if (!e.debtor.isPlayer() || e.creditor != creditor || used >= gold || e.favour <= 0) continue;
+        if (e.kind == FavourKind::Loan) {
+            const int pay = std::min(e.gold, gold - used);
+            e.gold -= pay;
+            used += pay;
+            e.favour = std::min(200.0f, static_cast<float>(e.gold) / kGoldPerFavour);
+            if (e.gold > 0) continue;
+            e.favour = 0;
+            // Paid in full: standing with them rises (less if late).
+            const bool late = now_ > e.due;
+            const Person* c = creditor.kind == PartyKind::Person ? person(creditor.id) : nullptr;
+            const Party house = c && lends(Party::outfit(c->outfit)) ? Party::outfit(c->outfit) : creditor;
+            if (!e.sold) owe(house, Party::player(), FavourKind::Service, kLoanRepaidFavour * (late ? kLoanRepaidLateScale : 1.0f), "you paid back a loan");
+            if (Outfit* o = house.kind == PartyKind::Outfit ? outfit(house.id) : nullptr) o->playerHeat = std::max(0.0f, o->playerHeat - (late ? 0.0f : 5.0f));
+            log(EventKind::Favour, std::format("You've paid {} back in full{}.", partyName(creditor), e.sold ? ", and the collectors leave you be" : late ? ", late" : ""),
+                {}, house.kind == PartyKind::Outfit ? house.id : kNoOutfit, kNoOutfit, {}, true);
+        } else {
+            const float pay = std::min(e.favour, static_cast<float>(gold - used) / kGoldPerFavour);
+            std::string text = std::format("You paid {} what you owed.", partyName(creditor));
+            used += static_cast<int>(pay * kGoldPerFavour);
+            spend(e, pay, text);
+        }
+    }
+    std::erase_if(ledger_, [](const LedgerEntry& e) { return e.favour <= 0; });
+    return used;
+}
+
+std::optional<EncounterRequest> World::pollCollectors(const std::string& hold) {
+    using namespace rules;
+    for (auto& e : ledger_) {
+        if (!e.debtor.isPlayer() || e.kind != FavourKind::Loan || e.gold <= 0 || now_ < e.due) continue;
+        if (e.lastCollect && now_ - e.lastCollect < static_cast<std::int64_t>(kCollectEveryDays * kHoursPerDay)) continue;
+        const Person* c = e.creditor.kind == PartyKind::Person ? person(e.creditor.id) : nullptr;
+        OutfitId from = e.creditor.kind == PartyKind::Outfit ? e.creditor.id : c ? c->outfit : kNoOutfit;
+        if (from == kNoOutfit && c) {  // a lone lender hires a gang where he lives
+            for (const auto& o : outfits_)
+                if (o.alive && o.kind == OutfitKind::Gang && holds(o, c->lastSeenHold)) from = o.id;
+        }
+        auto men = roster(from);
+        if (men.size() < 2) continue;
+        e.lastCollect = now_;
+        EncounterRequest r{ EncounterKind::BountyHunters, men.back(), {}, from,
+                            std::format("collectors from {} for the {} septims you owe {}", outfits_[from].name, e.gold, partyName(e.creditor)) };
+        for (std::size_t i = men.size() - 2; i > 0 && r.crew.size() < 2; --i) r.crew.push_back(men[i]);
+        if (e.sold) outfits_[from].playerHeat = std::min(100.0f, outfits_[from].playerHeat + 5);
+        log(EventKind::Favour, std::format("{} send men to collect the {} septims you owe{}.", outfits_[from].name, e.gold,
+                                           e.creditor.kind == PartyKind::Person ? " " + partyName(e.creditor) : std::string{}),
+            {}, from, kNoOutfit, hold, true);
+        return r;
+    }
+    return std::nullopt;
+}
+
+// ---- standing unlocks --------------------------------------------------------------------------------------------
+
+StandingPerks World::perks(OutfitId id) const {
+    using namespace rules;
+    StandingPerks p;
+    p.minorCrimeGold = kMinorCrimeGold;
+    const Outfit* o = outfit(id);
+    if (!o || !o->alive) return p;
+    const float s = standing(id, Party::player()) - o->playerHeat * 0.5f;
+    p.safeHaven = s >= kHavenStanding;
+    p.discount = s >= kDiscountStanding ? std::min(kDiscountMax, s * kDiscountPerStanding) : 0.0f;
+    p.guardsLookAway = (o->key.starts_with("hold_") || o->kind == OutfitKind::Family) && s >= kLookAwayStanding;
+    return p;
+}
+
+StandingPerks World::holdPerks(std::string_view hold) const {
+    using namespace rules;
+    StandingPerks best;
+    best.minorCrimeGold = kMinorCrimeGold;
+    for (const auto& o : outfits_) {
+        if (!o.alive || !holds(o, hold) || !(o.key.starts_with("hold_") || o.kind == OutfitKind::Family)) continue;
+        const float s = standing(o.id, Party::player()) - o.playerHeat * 0.5f + renown(hold);
+        best.guardsLookAway |= s >= kLookAwayStanding;
+        best.safeHaven |= s >= kHavenStanding;
+        if (s >= kDiscountStanding) best.discount = std::max(best.discount, std::min(kDiscountMax, s * kDiscountPerStanding));
+    }
+    return best;
+}
+
 // ---- the player's deeds toward someone in the ledger ---------------------------------------------------------------
 
 void World::onPlayerDeed(Person& p, Offense what) {
@@ -353,7 +556,7 @@ void World::onPlayerDeed(Person& p, Offense what) {
         float pay = -weight * kGiftRepays;
         bool paidAny = false;
         for (auto& e : ledger_) {
-            if (e.debtor != me || e.creditor != him || e.favour <= 0 || pay <= 0) continue;
+            if (e.debtor != me || e.creditor != him || e.favour <= 0 || pay <= 0 || e.kind == FavourKind::Loan) continue;
             const float part = std::min(e.favour, pay);
             pay -= part;
             std::string text = std::format("You did {} a good turn.", p.displayName());
@@ -374,7 +577,7 @@ void World::onPlayerDeed(Person& p, Offense what) {
                 p.story.push_back({ dateOf(now_).year, "Wronged by the one he owed. He owes nothing now." });
                 log(EventKind::Grudge, std::format("You wronged {}, who owed you. {} owes you nothing now.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit,
                     p.lastSeenHold, true);
-            } else if (e.debtor == me && e.creditor == him) {
+            } else if (e.debtor == me && e.creditor == him && e.kind != FavourKind::Loan) {
                 p.grudge = std::min(200.0f, p.grudge + e.favour * kWrongedCreditorScale * settings_.grudgeScale);
                 e.favour = 0;
                 p.story.push_back({ dateOf(now_).year, "Wronged by the very one he once helped." });
@@ -421,7 +624,11 @@ void World::favoursDaily() {
         }
         return false;
     };
+    inheritDebts();  // kin take up the claims of the dead, and the honourable their debts
     std::erase_if(ledger_, [&](const LedgerEntry& e) { return gone(e.debtor) || gone(e.creditor); });
+    for (auto& [hold, r] : renown_) r = std::max(0.0f, r - kRenownFade);
+    for (auto& [hold, text] : tales_) log(EventKind::Favour, text, {}, kNoOutfit, kNoOutfit, hold, true);
+    tales_.clear();
 
     for (auto& e : ledger_) {
         Person* d = e.debtor.kind == PartyKind::Person ? person(e.debtor.id) : nullptr;
@@ -432,8 +639,60 @@ void World::favoursDaily() {
             e.favour -= fade;
             if (e.favour <= 0) continue;
         }
-        // Ingrates: the player never paid it back.
-        if (e.debtor.isPlayer() && e.creditor.kind == PartyKind::Person && e.repaid == 0) {
+        // Loans grow by the day.
+        if (e.kind == FavourKind::Loan) {
+            e.gold = static_cast<int>(std::ceil(static_cast<float>(e.gold) * (1.0f + e.rate)));
+            e.favour = std::min(200.0f, static_cast<float>(e.gold) / kGoldPerFavour);
+        }
+        // A creditor short of coin sells what the player owes him to a gang.
+        if (e.debtor.isPlayer() && e.creditor.kind == PartyKind::Person && !e.sold) {
+            Person* c = person(e.creditor.id);
+            const Outfit* co = c ? outfit(c->outfit) : nullptr;
+            if (c && (c->temper == Temper::Greedy || (co && co->money < kPoorOutfit)) && rng_.chance(kSellDebt)) {
+                const Outfit* gang = nullptr;
+                for (const auto& o : outfits_)
+                    if (o.alive && o.kind == OutfitKind::Gang && holds(o, c->lastSeenHold) && roster(o.id).size() >= 2) gang = &o;
+                if (gang) {
+                    e.gold = std::max(e.gold, static_cast<int>(e.favour * kGoldPerFavour));
+                    e.kind = FavourKind::Loan;
+                    e.rate = kSoldRatePerDay;
+                    e.due = now_ + static_cast<std::int64_t>(kSoldDays * kHoursPerDay);
+                    e.sold = true;
+                    e.creditor = Party::outfit(gang->id);
+                    log(EventKind::Favour, std::format("{} needed coin, and sold what you owe {} to {}. They want {} septims, and they'll collect it their own way.",
+                                                       c->displayName(), c->female ? "her" : "him", gang->name, e.gold),
+                        { c->id }, gang->id, kNoOutfit, c->lastSeenHold, true);
+                    continue;
+                }
+            }
+        }
+        // Debts between people are repaid when they're in the same place (off-screen: last seen in the same hold).
+        if (d && e.creditor.kind == PartyKind::Person) {
+            const Person* c = person(e.creditor.id);
+            if (c && c->active() && !d->lastSeenHold.empty() && d->lastSeenHold == c->lastSeenHold &&
+                rng_.chance(kNpcRepay * kRepayHaste[ti(d->temper)])) {
+                e.favour -= kNpcRepayCost;
+                ++e.repaid;
+                e.lastRepaid = now_;
+                if (e.favour <= 0) continue;
+            }
+        }
+        // Outfits repay on shared ground: coin sent over.
+        if (e.debtor.kind == PartyKind::Outfit && e.creditor.kind == PartyKind::Outfit && e.debtor.id != e.creditor.id) {
+            Outfit* a = outfit(e.debtor.id);
+            Outfit* b = outfit(e.creditor.id);
+            if (a && b && a->alive && b->alive && sharesGround(*a, *b, nullptr) && rng_.chance(kOutfitRepay)) {
+                const int coin = std::min(kOutfitRepayGold, a->money);
+                a->money -= coin;
+                b->money += coin;
+                e.favour -= kOutfitRepayCost;
+                ++e.repaid;
+                e.lastRepaid = now_;
+                if (e.favour <= 0) continue;
+            }
+        }
+        // Ingrates: the player never paid it back (loans get collectors instead).
+        if (e.debtor.isPlayer() && e.creditor.kind == PartyKind::Person && e.repaid == 0 && e.kind != FavourKind::Loan) {
             Person* c = person(e.creditor.id);
             if (c && static_cast<float>(now_ - e.made) / kHoursPerDay > kIngratePatienceDays[ti(c->temper)]) {
                 c->metPlayer = true;
@@ -519,7 +778,9 @@ void World::favoursDaily() {
             for (auto& e : ledger_) {
                 if (e.debtor.kind != PartyKind::Outfit || e.creditor != Party::outfit(side) || e.favour < kAllyThreshold) continue;
                 Outfit* ally = outfit(e.debtor.id);
-                if (!ally || !ally->alive || ally->id == enemy || relationValue(ally->id, enemy) >= 30 || !rng_.chance(kAllyChance)) continue;
+                // Only an outfit with ground in the contested hold can come to its creditor's side.
+                if (!ally || !ally->alive || ally->id == enemy || !holds(*ally, w.hold) || relationValue(ally->id, enemy) >= 30 || !rng_.chance(kAllyChance))
+                    continue;
                 const int men = std::clamp(ally->men / 4, 0, 6);
                 if (men < 2) continue;
                 ally->men -= men;
@@ -557,40 +818,47 @@ void World::favoursDaily() {
         }
     }
 
-    // Debtors far away pay in coin or in word.
-    std::vector<const Person*> nemeses;
-    for (const auto& [id, q] : people_)
-        if (q.nemesis && q.active() && !q.lastSeenHold.empty()) nemeses.push_back(&q);
+    // No repaying from afar: a debt whose parties never meet only fades.
+    std::erase_if(ledger_, [](const LedgerEntry& e) { return e.favour <= 0; });
+}
+
+// Debts outlive people. A dead creditor's claim passes to his nearest kin ("my father saved your life"); a dead debtor's
+// kin may honour what he owed, by temper (the loyal mostly do, the greedy never).
+void World::inheritDebts() {
+    using namespace rules;
     for (auto& e : ledger_) {
-        if (!e.creditor.isPlayer() || e.debtor.kind != PartyKind::Person || e.resented || e.favour <= 0) continue;
-        Person* d = person(e.debtor.id);
-        if (!d) continue;
-        if (repays(*d, Repayment::Coin, nullptr, {}) && rng_.chance(kDailyGift)) {
-            RepayAction a;
-            a.kind = Repayment::Coin;
-            a.debtor = d->id;
-            a.debtorRef = d->gameRef;
-            a.debtorName = d->displayName();
-            a.gold = static_cast<int>(std::clamp(e.favour * kCoinPerFavour, kCoinMin, kCoinMax));
-            a.text = std::format("A courier brings you a purse of {} septims from {}.", a.gold, a.debtorName);
-            spend(e, static_cast<float>(a.gold) / kGoldPerFavourSpent, a.text);
-            log(EventKind::Favour, a.text, { d->id }, d->outfit, kNoOutfit, {}, true);
-            favourActions_.push_back(std::move(a));
-        } else if (!nemeses.empty() && repays(*d, Repayment::Information, nullptr, {}) && rng_.chance(kDailyTip)) {
-            const Person* n = nemeses[static_cast<std::size_t>(rng_.range(0, static_cast<int>(nemeses.size()) - 1))];
-            if (n->id == d->id) continue;
-            RepayAction a;
-            a.kind = Repayment::Information;
-            a.debtor = d->id;
-            a.debtorRef = d->gameRef;
-            a.debtorName = d->displayName();
-            a.text = std::format("{} sends word: {} was last seen in {}.", a.debtorName, n->displayName(), n->lastSeenHold);
-            spend(e, kRepayCost[static_cast<std::size_t>(Repayment::Information)], a.text);
-            log(EventKind::Favour, a.text, { d->id, n->id }, d->outfit, kNoOutfit, {}, true);
-            favourActions_.push_back(std::move(a));
+        for (const bool creditorSide : { true, false }) {
+            Party& side = creditorSide ? e.creditor : e.debtor;
+            if (side.kind != PartyKind::Person) continue;
+            const Person* dead = person(side.id);
+            if (!dead || dead->alive || dead->presumedDead) continue;
+            Person* heir = nullptr;
+            for (const auto& bond : dead->bonds) {
+                if (bond.kind == BondKind::Friend || bond.kind == BondKind::Rival) continue;
+                Person* q = person(bond.other);
+                if (q && q->active()) {
+                    heir = q;
+                    break;
+                }
+            }
+            const Party other = creditorSide ? e.debtor : e.creditor;
+            if (!heir || other == Party::person(heir->id)) continue;  // no kin: the debt dies with him
+            if (!creditorSide && !rng_.chance(kHonourInherited[ti(heir->temper)])) continue;
+            side = Party::person(heir->id);
+            e.favour *= kInheritedScale;
+            e.heirOf = dead->displayName();
+            if (creditorSide && e.debtor.isPlayer()) {
+                e.made = now_;  // his patience starts anew
+                e.repaid = 0;
+                log(EventKind::Favour, std::format("{}, kin of the late {}, says you owe the family: \"{} {}.\"", heir->displayName(), dead->displayName(),
+                                                   dead->first, e.kind == FavourKind::Life ? "saved your life" : e.kind == FavourKind::Loan ? "lent you coin" : "helped you"),
+                    { heir->id, dead->id }, heir->outfit, kNoOutfit, heir->lastSeenHold, true);
+            } else if (!creditorSide && e.creditor.isPlayer()) {
+                log(EventKind::Favour, std::format("{} means to honour what {} owed you.", heir->displayName(), dead->displayName()), { heir->id, dead->id },
+                    heir->outfit, kNoOutfit, heir->lastSeenHold, true);
+            }
         }
     }
-    std::erase_if(ledger_, [](const LedgerEntry& e) { return e.favour <= 0; });
 }
 
 // ---- persistence (outfits by key: their ids are remapped on load) ---------------------------------------------------
@@ -604,12 +872,17 @@ void World::favoursToJson(void* rootPtr) const {
     json entries = json::array();
     for (const auto& e : ledger_) {
         entries.push_back({ { "id", e.id }, { "d", party(e.debtor) }, { "c", party(e.creditor) }, { "k", static_cast<int>(e.kind) }, { "f", e.favour },
-                            { "o", e.origin }, { "made", e.made }, { "paidAt", e.lastRepaid }, { "paid", e.repaid }, { "res", e.resented } });
+                            { "o", e.origin }, { "made", e.made }, { "paidAt", e.lastRepaid }, { "paid", e.repaid }, { "res", e.resented },
+                            { "g", e.gold }, { "r", e.rate }, { "due", e.due }, { "col", e.lastCollect }, { "sold", e.sold }, { "heir", e.heirOf } });
     }
     json heat = json::array();
     for (const auto& [id, h] : heatSeen_)
         if (const Outfit* o = outfit(id)) heat.push_back({ o->key, h });
-    root["favours"] = { { "next", nextEntry_ }, { "ledger", entries }, { "titles", titles_ }, { "heatSeen", heat } };
+    json renown = json::object();
+    for (const auto& [hold, r] : renown_) renown[hold] = r;
+    json tales = json::array();
+    for (const auto& [hold, text] : tales_) tales.push_back({ hold, text });
+    root["favours"] = { { "next", nextEntry_ }, { "ledger", entries }, { "titles", titles_ }, { "heatSeen", heat }, { "renown", renown }, { "tales", tales } };
 }
 
 void World::favoursFromJson(const void* rootPtr) {
@@ -648,11 +921,19 @@ void World::favoursFromJson(const void* rootPtr) {
         e.lastRepaid = ej.value("paidAt", std::int64_t{ 0 });
         e.repaid = ej.value("paid", 0);
         e.resented = ej.value("res", false);
+        e.gold = ej.value("g", 0);
+        e.rate = ej.value("r", 0.0f);
+        e.due = ej.value("due", std::int64_t{ 0 });
+        e.lastCollect = ej.value("col", std::int64_t{ 0 });
+        e.sold = ej.value("sold", false);
+        e.heirOf = ej.value("heir", "");
         ledger_.push_back(std::move(e));
     }
     titles_ = f.value("titles", std::vector<std::string>{});
     for (const auto& h : f.value("heatSeen", json::array()))
         if (const Outfit* o = outfitByKey(h.at(0).get<std::string>())) heatSeen_[o->id] = h.at(1).get<float>();
+    for (const auto& [hold, r] : f.value("renown", json::object()).items()) renown_[hold] = r.get<float>();
+    for (const auto& t : f.value("tales", json::array())) tales_.push_back({ t.at(0).get<std::string>(), t.at(1).get<std::string>() });
 }
 
 }  // namespace gb

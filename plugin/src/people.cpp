@@ -94,7 +94,7 @@ public:
         // Until then, only people who were met in the world (gameBase known) can be brought back.
         auto* player = RE::PlayerCharacter::GetSingleton();
         // A debtor already in the world comes himself, from behind the player.
-        if (req.ally && req.existingRef) {
+        if (req.existingRef) {
             auto* existing = RE::TESForm::LookupByID<RE::Actor>(req.existingRef);
             if (player && existing && !existing->IsDead() && !existing->IsDisabled()) {
                 existing->MoveTo(player);
@@ -103,8 +103,9 @@ public:
                 pos.x += std::sin(angle) * minDist * 70.0f;
                 pos.y += std::cos(angle) * minDist * 70.0f;
                 existing->SetPosition(pos, true);
-                favors::MakeAlly(existing);
-                spdlog::info("spawn: ally {} brought as {:08X}", req.displayName, existing->GetFormID());
+                if (req.ally) favors::MakeAlly(existing);
+                spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
+                if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
                 return;
             }
         }

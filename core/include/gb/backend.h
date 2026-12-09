@@ -57,6 +57,7 @@ struct GameEvent {
     // Rescue: who saved whom from whom. The player has no ActorInfo, so these flags stand in for him.
     ActorInfo other, third;
     bool rescuerIsPlayer = false, rescuedIsPlayer = false, attackerKnown = true, lifeSaved = false;
+    bool witnessed = false;           // Rescue: others saw it (word spreads)
 };
 
 struct PlayerState {
@@ -123,6 +124,13 @@ public:
     // The player in town (m.kind Town, m.nearby): a false accusation, if a coward who hates him is there. The game adds
     // the bounty to the hold's crime faction.
     virtual std::optional<FalseAccusation> townSighting(const MomentInfo& m) = 0;
+    // Standing the player has earned with the actor's outfit, and with a hold's own outfits.
+    virtual StandingPerks perksFor(const ActorInfo& a) const = 0;
+    virtual StandingPerks holdPerks(const std::string& hold) const = 0;
+    // Loans (hooks; no game UI yet): borrow from an actor (gold given via GameApi::giveGold), pay coin toward what the
+    // player owes him or his outfit. Return the septims lent / used.
+    virtual int borrow(std::uint32_t lenderRef, int gold) = 0;
+    virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
 };
 

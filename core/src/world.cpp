@@ -106,6 +106,12 @@ Person* World::personByGameRef(std::uint32_t ref) {
         if (p.gameRef == ref) return &p;
     return nullptr;
 }
+const Person* World::personByGameRefConst(std::uint32_t ref) const {
+    if (!ref) return nullptr;
+    for (const auto& [id, p] : people_)
+        if (p.gameRef == ref) return &p;
+    return nullptr;
+}
 Outfit* World::outfit(OutfitId id) { return id < outfits_.size() ? &outfits_[id] : nullptr; }
 const Outfit* World::outfit(OutfitId id) const { return id < outfits_.size() ? &outfits_[id] : nullptr; }
 Outfit* World::outfitByKey(std::string_view key) {
