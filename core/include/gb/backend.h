@@ -86,6 +86,8 @@ struct CampView {
     std::string name, hold, location, form, strongbox;  // location: editor ID; form/strongbox: "Plugin.esm:01916F"
     std::string holderKey;            // "" = empty
     bool outlaw = false;              // held by an outlaw outfit
+    bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
+    std::string dark;                 // "hive", "ruin" or "" (the surface)
     bool hostile = false;             // the holder hates the player (Wanted+) or a nemesis of theirs is on that ground
     bool treasury = false, supplies = false, suppliesBurned = false;
     int treasuryCoin = 0;             // septims its strongbox should hold

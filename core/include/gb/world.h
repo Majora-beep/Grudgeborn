@@ -87,6 +87,8 @@ public:
 
     // ---- camps, hideouts, treasuries, supplies, caravans (world_camps.cpp) ----
     bool outlaw(OutfitId id) const;     // camps.json "outlaws": no bounty for killing their men
+    bool dweller(OutfitId id) const;    // camps.json "dwellers": the Falmer, who keep to the dark
+    bool canHold(OutfitId id, const Camp& c) const;  // dwellers only under the earth; no one else in a Falmer hive
     int campIndex(std::string_view nameOrLocation) const;  // -1 if none
     int treasuryCamp(OutfitId id) const;   // -1: carried, no camp
     int suppliesCamp(OutfitId id) const;

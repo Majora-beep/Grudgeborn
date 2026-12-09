@@ -326,8 +326,8 @@ void ScanCache(const gb::CampView& v, RE::BGSLocation* loc) {
     };
     if (auto* cell = player->GetParentCell(); cell && cell->IsInteriorCell()) cell->ForEachReference(visit);
     else if (auto* tes = RE::TES::GetSingleton()) tes->ForEachReferenceInRange(player, 8000.0f, visit);
-    // None here: the outfit keeps a barrel and a sack by the strongbox.
-    if (g_cache.containers.empty() && g_forms.barrel && g_forms.sack) {
+    // None here: the outfit keeps a barrel and a sack by the strongbox (not the Falmer: their hives keep what they keep).
+    if (g_cache.containers.empty() && !v.dweller && g_forms.barrel && g_forms.sack) {
         if (auto* box = FindStrongbox(v, loc); box && box->Is3DLoaded()) {
             for (auto* base : { g_forms.barrel, g_forms.sack }) {
                 auto ref = box->PlaceObjectAtMe(base, false);
@@ -688,7 +688,8 @@ void Tick(const gb::PlayerState& st) {
         const auto& v = views[static_cast<std::size_t>(camp)];
         if (g_ini.treasury) HandleTreasury(v, loc, true);
         if (g_ini.supplies && v.supplies && !v.suppliesBurned && g_cache.camp != camp) ScanCache(v, loc);
-        if (g_ini.wary && v.outlaw && !v.hostile && !v.holderKey.empty() && !st.inQuestScene) TickWary(v, loc, dtReal);
+        // The Falmer are never wary: they fall on anyone who comes down into the dark.
+        if (g_ini.wary && v.outlaw && !v.dweller && !v.hostile && !v.holderKey.empty() && !st.inQuestScene) TickWary(v, loc, dtReal);
     }
     // Leftover coin in a strongbox the treasury left (another camp, loaded nearby).
     if (g_ini.treasury)

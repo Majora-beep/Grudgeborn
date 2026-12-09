@@ -71,7 +71,16 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   Falmer hives, Solstheim's bandit camps (Reavers). Never draugr crypts, dragon or dragon-priest lairs, or places a
   main, guild or Daedric quest runs through. Mainland bandit camps go to `data/camp_proposals.json` (plain bandits are
   no outfit). `data/forms.json` holds verified leveled actor lists per outfit (spawning men the player never met) and
-  the props (cart, food barrel, sack, horses, gold). 48 hand-made camps + 40 proposed = 88.
+  the props (cart, food barrel, sack, horses, gold). 48 hand-made camps + 39 proposed = 87.
+- **The Falmer keep to the dark** (`camps.json "dwellers"`). Every camp under the earth is tagged from its
+  Location's keyword: `"dark": "hive"` (LocTypeFalmerHive) or `"ruin"` (LocTypeDwarvenAutomatons). The Falmer hold
+  only those: Blackreach, Alftand and eight hives on their ground (Darkwater Pass, Duskglow Crevice, Gloomreach,
+  Kagrenzel, Liar's Retreat, Sightless Pit, Stillborn Cave, Tolvald's Cave). Frostflow Lighthouse carries the hive
+  keyword but is a lighthouse with a tunnel dug under it, so it is no Falmer camp. No one from above settles in a hive
+  (a Dwemer ruin may hold bandits or the Afflicted). A war the Falmer win takes no camp in the open, a cleared hive is
+  resettled only by the Falmer, lawful outfits never storm a hive, and a save where the Falmer held a camp in the open
+  gives it up on load. In game the Falmer are never wary (they fall on anyone who comes down) and get no barrel and
+  sack put by their strongbox.
 - **Outlaws** (`camps.json "outlaws"`): the Forsworn, the Silver Hand, the vampire covens, the necromancers, the
   Daedric cults, the Falmer, the Rieklings, the Reavers... Their men may be killed without a bounty; every spawn the
   plugin makes for them joins their factions and drops any crime faction. Lawful outfits (armies, orders) raid outlaw

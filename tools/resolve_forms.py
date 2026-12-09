@@ -45,6 +45,12 @@ NEVER = {"LocTypeDraugrCrypt", "LocTypeDragonLair", "LocTypeDragonPriestLair", "
 SOLSTHEIM_BANDITS = "reavers"
 # Places a main, guild or Daedric quest runs through: never proposed (their occupants belong to the story).
 QUEST_PLACES = {"Irkngthand", "Potema's Catacombs", "Bloodskal Barrow", "Nightcaller Temple", "Fellglow Keep", "Haemar's Shame"}
+# The dark: the Falmer live under the earth, in their hives and the Dwemer ruins they took. A camp is tagged "dark": "hive"
+# (LocTypeFalmerHive) or "ruin" (LocTypeDwarvenAutomatons); "dwellers" outfits hold only dark camps, others hold no hive.
+DARK = {"LocTypeFalmerHive": "hive", "LocTypeDwarvenAutomatons": "ruin"}
+DWELLERS = ["falmer"]
+# Hive-keyword places that are surface buildings with a Falmer tunnel dug under them: not a Falmer camp.
+SURFACE_HIVES = {"Frostflow Lighthouse"}
 
 # Camp names whose Location has a different full name in the game.
 NAME_OVERRIDES = {
@@ -398,6 +404,26 @@ def main():
         if loc["marker"]:
             c["marker"] = form(loc["marker"])
 
+    def dark(key):
+        loc = world.lctn.get(key)
+        if not loc or loc["name"] in SURFACE_HIVES:
+            return None
+        kws = world.kw(loc)
+        return next((v for k, v in DARK.items() if k in kws), None)
+
+    dwellers = camps_doc.get("dwellers", DWELLERS)
+    for c in camps:
+        if not c.get("form"):
+            continue
+        d = dark(world.by_edid.get(c["location"]))
+        if d:
+            c["dark"] = d
+        else:
+            c.pop("dark", None)
+        if c.get("holder") in dwellers and not d:
+            print(f"  dark: {c['name']} is held by {c['holder']} but is no hive or Dwemer ruin")
+            unresolved.append(f"{c['name']} (not under the earth)")
+
     proposed, wild = [], []
     for key, loc in sorted(world.lctn.items(), key=lambda kv: kv[1]["edid"]):
         if key in used or not loc["name"] or loc["name"] in QUEST_PLACES:
@@ -419,7 +445,12 @@ def main():
                 continue
         if not holder:
             continue
+        d = dark(key)
+        if holder in dwellers and not d:
+            continue
         entry = {"name": loc["name"], "hold": hold, "holder": holder, "location": loc["edid"], "form": form(key), "proposed": True}
+        if d:
+            entry["dark"] = d
         box = world.strongbox(key)
         if box:
             entry["strongbox"] = form(box)
@@ -477,9 +508,12 @@ def main():
         "  // marker. \"proposed\" camps come from the location's own LocType keyword on the outfit's ground. Hand edits to names,\n"
         "  // holders and \"outlaws\" survive a rerun; locations are looked up again.\n"
         "  // \"outlaws\": outfits whose men may be killed without a bounty; lawful outfits raid their camps.\n"
+        "  // \"dark\": the camp is under the earth, a Falmer \"hive\" or a Dwemer \"ruin\" (the location's LocType keyword).\n"
+        "  // \"dwellers\": outfits that keep to the dark: they hold only dark camps, and no one else holds a hive.\n"
     )
     out = {"outlaws": camps_doc.get("outlaws", []), "camps": camps + proposed}
-    lines = ["{", header.rstrip("\n"), f'  "outlaws": {json.dumps(out["outlaws"])},', '  "camps": [']
+    lines = ["{", header.rstrip("\n"), f'  "outlaws": {json.dumps(out["outlaws"])},', f'  "dwellers": {json.dumps(dwellers)},',
+             '  "camps": [']
     allc = out["camps"]
     for i, c in enumerate(allc):
         lines.append("    " + json.dumps(c, ensure_ascii=False) + ("," if i + 1 < len(allc) else ""))

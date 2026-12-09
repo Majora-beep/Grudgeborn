@@ -166,6 +166,35 @@ int main(int argc, char** argv) {
         }
         const OutfitId fw = c.outfitByKey("forsworn")->id;
         check(c.outlaw(fw) && !c.outlaw(c.outfitByKey("legion")->id), "the Forsworn are outlaws, the Legion are not");
+        // The Falmer keep to the dark: they hold only hives and Dwemer ruins, and no one else holds a hive.
+        const OutfitId fal = c.outfitByKey("falmer") ? c.outfitByKey("falmer")->id : kNoOutfit;
+        auto keptToTheDark = [](const World& w, const char* when) {
+            for (const auto& camp : w.camps()) {
+                if (camp.holder != kNoOutfit && !w.canHold(camp.holder, camp))
+                    check(false, std::format("{}: {} holds {} ({})", when, w.outfit(camp.holder)->key, camp.name, camp.dark.empty() ? "the surface" : camp.dark));
+            }
+        };
+        check(fal != kNoOutfit && c.dweller(fal) && !c.dweller(fw), "the Falmer dwell in the dark, the Forsworn do not");
+        keptToTheDark(c, "after six years");
+        int falmerCamps = 0;
+        for (std::size_t i = 0; i < c.camps().size() && i < c.data().campHolders.size(); ++i) {
+            if (c.data().campHolders[i] != "falmer") continue;
+            ++falmerCamps;
+            check(!c.camps()[i].dark.empty(), std::format("the Falmer camp {} is under the earth", c.camps()[i].name));
+        }
+        check(falmerCamps >= 3, "the Falmer have hives to hold");
+        if (auto h = World::fromJson(c.toJson(), data)) {  // a copy, so the checks below run on the same world
+            const int br = h->campIndex("Blackreach");
+            check(br >= 0 && h->camps()[static_cast<std::size_t>(br)].dark == "hive", "Blackreach is a Falmer hive");
+            if (br >= 0) {
+                h->camps()[static_cast<std::size_t>(br)].holder = fal;
+                h->campCleared(br, true);
+                const std::int64_t tb = h->now();
+                for (int d = 1; d <= 40 && h->camps()[static_cast<std::size_t>(br)].holder == kNoOutfit; ++d) h->advanceTo(tb + d * 24);
+                check(h->camps()[static_cast<std::size_t>(br)].holder == fal, "only the Falmer move back into a cleared hive");
+                keptToTheDark(*h, "forty days on");
+            }
+        }
 
         // Clearing: the camp empties, stays empty for days, then the old owner or a rival moves in.
         const int red = c.campIndex("Druadach Redoubt");
@@ -184,6 +213,7 @@ int main(int argc, char** argv) {
         check(newHolder != kNoOutfit, "someone moves into the empty camp within weeks");
         check(newHolder == kNoOutfit || newHolder == fw || (c.outlaw(newHolder) && c.relationValue(newHolder, fw) < 0),
               "the old owner or an outlaw rival moves in");
+        keptToTheDark(c, "after the clearing");
         std::cout << std::format("camps: Druadach Redoubt cleared, then held by {} after {} days\n",
                                  newHolder != kNoOutfit ? c.outfit(newHolder)->name : "(nobody)", (c.now() - t0) / 24);
         // The game's respawn fills a cleared camp at once.
@@ -305,6 +335,7 @@ int main(int argc, char** argv) {
         check(std::ranges::any_of(views, [](const CampView& v) { return v.treasury && v.treasuryCoin > 0 && !v.strongbox.empty(); }),
               "some treasury sits in a camp with a known strongbox");
 
+        keptToTheDark(c, "after the treasury, supplies and caravans");
         // Save round trip with camp state, caravans, suspects and burned supplies.
         const std::string campBlob = c.toJson();
         auto c2 = World::fromJson(campBlob, data);
@@ -320,7 +351,9 @@ int main(int argc, char** argv) {
         for (const auto& cj : old["camps"]) {
             const int ci = c.campIndex(cj["name"].get<std::string>());
             if (ci >= 0 && c.camps()[static_cast<std::size_t>(ci)].proposed) continue;
-            oldCamps.push_back({ { "name", cj["name"] }, { "holder", cj["holder"] }, { "cleared", 0 }, { "treasury", cj["treasury"] }, { "supplies", cj["supplies"] } });
+            // A save from before the Falmer kept to the dark: they had won a Forsworn redoubt in the open.
+            const nlohmann::json holder = cj["name"] == "Druadach Redoubt" ? nlohmann::json(fal) : cj["holder"];
+            oldCamps.push_back({ { "name", cj["name"] }, { "holder", holder }, { "cleared", 0 }, { "treasury", cj["treasury"] }, { "supplies", cj["supplies"] } });
         }
         old["camps"] = oldCamps;
         std::unique_ptr<World> o2;
@@ -347,6 +380,8 @@ int main(int argc, char** argv) {
                 duties &= own == 0 || tr == 1;
             }
             check(duties, "an old save's outfits keep their treasuries");
+            keptToTheDark(*o2, "an old save");
+            check(o2->camps()[static_cast<std::size_t>(o2->campIndex("Druadach Redoubt"))].holder != fal, "an old save's Falmer leave a camp in the open");
             o2->advanceTo(o2->now() + 3 * 24);
         }
     }

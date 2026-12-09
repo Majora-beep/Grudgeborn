@@ -20,6 +20,17 @@ bool World::outlaw(OutfitId id) const {
     return o && std::ranges::find(data_.outlaws, o->key) != data_.outlaws.end();
 }
 
+bool World::dweller(OutfitId id) const {
+    const Outfit* o = outfit(id);
+    return o && std::ranges::find(data_.dwellers, o->key) != data_.dwellers.end();
+}
+
+// The Falmer live under the earth, in their hives and the Dwemer ruins they took; they never come up to hold a camp in
+// the open. And no one from above settles in a Falmer hive (a Dwemer ruin may hold bandits or the Afflicted).
+bool World::canHold(OutfitId id, const Camp& c) const {
+    return dweller(id) ? !c.dark.empty() : c.dark != "hive";
+}
+
 int World::campIndex(std::string_view key) const {
     for (std::size_t i = 0; i < camps_.size(); ++i)
         if (camps_[i].name == key || (!camps_[i].location.empty() && camps_[i].location == key)) return static_cast<int>(i);
@@ -252,7 +263,7 @@ void World::resettle(Camp& c, bool now) {
     std::vector<OutfitId> pool;
     std::vector<float> weights;
     for (const auto& o : outfits_) {
-        if (!o.present() || o.kind == OutfitKind::Brood || outlaw(o.id) != wantOutlaw) continue;
+        if (!o.present() || o.kind == OutfitKind::Brood || outlaw(o.id) != wantOutlaw || !canHold(o.id, c)) continue;
         const bool isFormer = former && o.id == former->id;
         if (!isFormer) {
             if (std::ranges::find(o.holds, c.hold) == o.holds.end()) continue;
@@ -260,7 +271,6 @@ void World::resettle(Camp& c, bool now) {
                 if (relationValue(o.id, former->id) >= 0) continue;
                 if (!o.storyWar.empty() && o.storyWar == former->storyWar) continue;
             }
-            if (o.kind == OutfitKind::Horde && (!former || former->kind != OutfitKind::Horde)) continue;  // Falmer keep to the dark
         }
         float w = (isFormer ? 1.5f : 1.0f) + static_cast<float>(o.men) / 20.0f;
         if (!isFormer && o.agenda == Agenda::Expand) w += 1.0f;
@@ -285,7 +295,7 @@ void World::resettle(Camp& c, bool now) {
 void World::lawfulRaids() {
     for (std::size_t i = 0; i < camps_.size(); ++i) {
         Camp& c = camps_[i];
-        if (c.holder == kNoOutfit || !outlaw(c.holder) || c.hold.empty()) continue;
+        if (c.holder == kNoOutfit || !outlaw(c.holder) || c.hold.empty() || c.dark == "hive") continue;  // no one storms a hive
         Outfit& holder = outfits_[c.holder];
         if (!holder.present()) continue;
         for (auto& law : outfits_) {
@@ -589,6 +599,15 @@ void World::campsFromJson(const json& camps, const std::vector<OutfitId>& remap)
     for (std::size_t i = 0; i < camps_.size() && i < data_.campHolders.size(); ++i) {
         if (inSave[i]) continue;
         if (Outfit* o = outfitByKey(data_.campHolders[i])) camps_[i].holder = o->id;
+    }
+    // A holder that may not hold its camp (a save from before the Falmer kept to the dark) leaves it; it is resettled.
+    for (auto& c : camps_) {
+        if (c.holder == kNoOutfit || canHold(c.holder, c)) continue;
+        c.formerHolder = c.holder;
+        c.holder = kNoOutfit;
+        c.treasury = c.supplies = false;
+        c.knowers.clear();
+        c.clearedUntil = 0;
     }
 }
 
