@@ -2821,6 +2821,15 @@ int main(int argc, char** argv) {
                 if (named != f.named) chainOk = false;  // everyone on the roster has a seat in the tree
             }
             check(chainOk, "each outfit's chain of command runs leader, captains, lieutenants, sworn men, with the whole roster in it");
+            bool barsOk = true;
+            for (const auto& f : fac) {
+                if (f.power) continue;
+                for (float x : { f.strength, f.ground, f.menShare, f.money, f.supplyShare }) barsOk = barsOk && x >= 0 && x <= 1;
+                barsOk = barsOk && !f.strengthWord.empty() && static_cast<int>(f.fallen.size()) <= f.fallenCount && f.fallen.size() <= 24;
+                for (std::size_t k = 1; k < f.fallen.size(); ++k) barsOk = barsOk && sim->personPage(f.fallen[k].person).has_value();
+                for (const auto& c : f.chain) barsOk = barsOk && c.threat >= 1 && c.threat <= 5 && (c.vacant || !c.state.empty() || !c.person);
+            }
+            check(barsOk, "the Hierarchy bars stay in 0..1, the fallen are real people, every card has a state and 1-5 stars");
         }
 
         // Chronicle tab: newest first, from holds the player has been to (or about him).

@@ -74,15 +74,31 @@ struct PersonPage {
     std::vector<std::string> remembers;  // what he holds against the player (or for him), weightiest first
     std::vector<std::string> story;   // "4E 198: Joined the Forsworn."
     std::vector<std::string> kin;     // "brother Hrolf (dead)"
+    int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
+    float grudge = 0;                 // 0..1 of the way to his worst
+    bool nemesis = false, alive = true, met = false;
+    std::string why;                  // "you robbed him" ("" = nothing)
 };
 
 // One outfit that knows the player.
 // One seat in an outfit's chain of command (the Factions tab's tree).
 struct ChainLink {
     std::uint32_t person = 0;         // 0: a lore leader the sim doesn't play, or an empty seat
-    std::string name, rank;           // rank: "Leader", "Captain", "Lieutenant", "" (a sworn soldier)
+    std::string name, rank;           // name with epithet; rank: "Leader", "Captain", "Lieutenant", "" (a sworn soldier)
+    std::string fullName, epithet;    // the card's two lines: "Odilon Marchand" / "the Scarred"
     std::string hate;                 // what he holds against the player ("" = nothing he has shown)
-    bool nemesis = false, met = false, vacant = false;
+    std::string state;                // the card's status word: the hate, else "Owes you", "Hurt", "Stranger", ""
+    std::string line;                 // one line about him and the player: "remembers you robbed him" ("" = none)
+    int threat = 1;                   // 1..5 stars: rank, his might from fights with the player, scars, nemesis
+    bool nemesis = false, met = false, vacant = false, owes = false;
+};
+
+// Someone of the outfit who is dead.
+struct FallenLink {
+    std::uint32_t person = 0;
+    std::string name, epithet, rank;  // rank he held when he died ("" = a sworn soldier)
+    bool byPlayer = false;            // the player killed him
+    std::int64_t hour = 0;            // when he died (newest first)
 };
 
 struct FactionRow {
@@ -104,6 +120,12 @@ struct FactionRow {
     bool power = false;               // a Power (Psijics, a Prince, a Divine): favour, not grudges
     int members = 0;                  // people of his the player has met
     std::vector<ChainLink> chain;     // leader, captains, lieutenants (empty seats included), then the named soldiers
+    // the strength bars, 0..1 each
+    std::string strengthWord;         // "Strong", "Holding", "Weakened", "Weak", "Broken"
+    float strength = 0;               // men + named against what it started with
+    float ground = 0, menShare = 0, money = 0, supplyShare = 0;
+    std::vector<FallenLink> fallen;   // newest first, at most 24
+    int fallenCount = 0;              // all of them
 };
 
 struct ChronicleRow {

@@ -62,7 +62,16 @@ json rowJson(const FactionRow& r) {
                   json a = json::array();
                   for (const auto& c : r.chain)
                       a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
-                                    { "nemesis", c.nemesis }, { "met", c.met }, { "vacant", c.vacant } });
+                                    { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
+                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "vacant", c.vacant } });
+                  return a;
+              }() },
+             { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
+             { "money", r.money }, { "supplyShare", r.supplyShare }, { "fallenCount", r.fallenCount },
+             { "fallen", [&] {
+                  json a = json::array();
+                  for (const auto& f : r.fallen)
+                      a.push_back({ { "person", f.person }, { "name", f.name }, { "epithet", f.epithet }, { "rank", f.rank }, { "byPlayer", f.byPlayer } });
                   return a;
               }() } };
 }
@@ -151,7 +160,9 @@ std::string pageJson(const PersonPage& p) {
     const json j{ { "person", p.person },   { "name", p.name },   { "epithet", p.epithet }, { "outfit", p.outfit },   { "rank", p.rank },
                   { "race", p.race },       { "temper", p.temper }, { "trade", p.trade },   { "faith", p.faith },     { "patron", p.patron },
                   { "home", p.home },       { "age", p.age },     { "hate", p.hate },       { "status", p.status },   { "debt", p.debt },
-                  { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin } };
+                  { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
+                  { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
+                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "why", p.why } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

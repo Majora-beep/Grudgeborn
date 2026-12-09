@@ -894,15 +894,26 @@ used and what the fallen's friends call him instead. A wipe-out is a Major line,
 main, so not covered: player-defeat (captivity, the Dragonborn-Breaker title) and faction-jobs; Jobs go under Factions
 ("Work"), and defeat's titles into the same title list, when those branches land.
 
-**A faction's page** (the user's choice: a tree with the leader at the top). Selecting an outfit opens its chain
-of command: the leader on top with the largest face, the captains in a row under him, the lieutenants under them,
-joined by thin rules, then the sworn men by name and how many more are unnamed. Seats left empty since the last
-shake-up show as "Vacant" (dashed frame), so the player sees where a death opened a gap; a lore leader the sim doesn't
-play shows by name without a face. People the player never met are dimmed (their faces stay black); a nemesis has a
-blood-red frame, anyone who hates the player his hatred under his name. A name opens his life story, with a link back
-to the outfit. Below the tree: wars, camps and what standing gets the player, each shown only when there is any. The
-sim has ranks but no "serves under" link, so the tree is by rank, not by who answers to which captain
-(`FactionRow::chain`, `chainOf` in ui_views.cpp). Built from scratch in this menu's style; nothing from enRAGE.
+**The layout** (the user's choice, after screenshots of another mod's menu: its arrangement, drawn from scratch here
+in CSS, with Skyrim's colours; no files, art or code of that mod). A bar of sections at the top (Hierarchy, Nemeses,
+World, Letters, X-ray Log; You and Settings on the right) with the page's title in the middle; under it a strip to
+switch between outfits (or a section's parts); a footer of button hints that follow the device last used.
+- **Hierarchy**: one outfit at a time. Notoriety as a bar with a mark at each threshold (10/30/55/80) and its
+  number, plus the favour owed, a war or a last stand beside it; strength (men and named against what it started
+  with: Strong, Holding, Weakened, Weak, Broken) with bars for ground, men, money and supplies. Then the chain of
+  command: rank labels on the left (Leader, Captains, Lieutenants, Sworn), each rank a row of cards joined by elbow
+  lines; a card holds the name, the epithet, a status word (his hatred, "Owes you", "Stranger", "Nemesis") and his
+  threat as five diamonds (rank sets the floor; his might from fights with the player, scars and being a nemesis
+  raise it). Hatred makes the card red, a debt blue; empty seats since the last shake-up are "Vacant". The chosen
+  card gets a note beside it ("Leader of the Forsworn. Remembers you robbed him."). Below: the Fallen, newest first,
+  "by you" where the player killed them. The sim has ranks but no "serves under" link, so the tree is by rank.
+- **A person's page** (A on a card): who he is (role, race, age, temper, trade, faith, home), ties as tagged rows,
+  marks, then what he holds against the player (hatred, grudge, threat), what he remembers, meetings / beaten /
+  spared / scars as number tiles, and his story by year. B or Back returns to the card it came from.
+- **Nemeses**: a list on the left, the chosen one's face, grudge and record on the right. **World**: the chronicle
+  and the camps. **You**: titles, standing per place, companions, debts, and the player's record as tiles.
+- Data: `FactionRow::chain` (`ChainLink`: state, line, threat), `strength`/`ground`/`menShare`/`money`/
+  `supplyShare`/`strengthWord`, `fallen`/`fallenCount`; `PersonPage` gained the counts, threat, grudge and `why`.
 
 **Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
 the nemesis title card (and prompts). The menu's Settings tab writes `GrudgebornUI.json` next to the data.
@@ -910,8 +921,8 @@ the nemesis title card (and prompts). The menu's Settings tab writes `Grudgeborn
 **Opening it.** Keyboard: `iMenuKey`, a DirectInput scan code, default 0x16 (U). U is bound by no vanilla control,
 and a scan of the LoreRim list's mod configs found no mod using it; K, the first choice, is taken by two (Dragonborn's
 Bestiary, Know Your Roads). The key can be changed in the INI or in the menu (Settings, "Change", then press a key;
-Esc cancels, and Esc and Tab are never accepted because they close the menu). The same key, Esc, Tab, B or Start
-closes it. Gamepad: holding Start for `fStartHoldSeconds` (0.5 s) opens Grudgeborn's menu, and a tap still opens the
+Esc cancels, and Esc and Tab are never accepted because they close the menu). The same key, Tab or Start closes it, and so do Esc and B at the top level (on a page they go back).
+Gamepad: holding Start for `fStartHoldSeconds` (0.5 s) opens Grudgeborn's menu, and a tap still opens the
 Journal (`bGamepadHold=0` gives Start back to the game untouched). This is a vtable hook on the game's
 `MenuOpenHandler` (`CanProcess`, `ProcessButton`): when Start goes down and the game would act on it, the handler
 swallows the press and keeps tracking it; at the hold time it opens Grudgeborn's menu (once), and on release before
@@ -919,11 +930,14 @@ it opens the Journal itself through `UIMessageQueue` (`JournalMenu`, kShow), whi
 So a hold never opens both, and a tap is never lost. When the game wouldn't act on Start (another menu open, the
 world not loaded) the hook stays out of the way.
 
-**The look.** Styled after the game's own menus with CSS only (no game assets): black with a vignette, the title in
-spaced serif capitals, pale rules that fade at both ends with a small diamond, tabs in condensed capitals with
-diamond separators and a soft glow on the chosen one, section headings set between fading rules, the selected row a
-band of light with a diamond marker, diamond checkboxes, key caps in the footer. It uses the game's fonts when
-installed (Futura Condensed, Sovngarde) and falls back to Arial Narrow and Georgia.
+**The look.** Skyrim's palette, CSS only (no game assets): smoke-blue backdrop with mist at the edges and a
+vignette; bone-white text; aged gold for rules, frames, rank labels and the threat diamonds; dragon-blood red for
+hatred; frost blue for debts; the title in a spaced serif (Sovngarde or Trajan when installed, else Georgia), the rest
+in Futura Condensed when installed (else Bahnschrift Condensed, which every Windows has). Letters are shown on parchment.
+
+**Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
+the section, the menu key closes; gamepad: the plugin forwards the buttons while the menu is open (`gbPad`, W3C
+numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, View the section, Start closes.
 
 **How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
 `core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
@@ -952,5 +966,5 @@ portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replace
 tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
 `UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
-closing the menu while PrismaUI has focus, PrismaUI loading and focusing the views at all, the name card on hostile
+closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, PrismaUI loading and focusing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).

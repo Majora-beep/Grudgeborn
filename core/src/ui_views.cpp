@@ -93,6 +93,15 @@ std::string rankOf(const Person& p) {
     }
 }
 
+// The stars on his card, 1..5: how dangerous he is to the player. Rank sets the floor; what his fights with
+// the player made of him (might), the scars he carries from them and being a nemesis raise it.
+int threatOf(const Person& p) {
+    int t = p.tier == Tier::Leader ? 3 : p.tier == Tier::Captain ? 2 : p.tier == Tier::Lieutenant ? 2 : 1;
+    t += std::max(0, p.might) / 2 + (p.scars >= 2 ? 1 : 0) + (p.nemesis ? 1 : 0);
+    if (p.might <= -2 || p.crippled) --t;
+    return std::clamp(t, 1, 5);
+}
+
 float grudgeShare(const Person& p) {
     const float worst = rules::breakingPoint(p.temper) + 60.0f;  // Murderous from here (World::updateHate)
     return std::clamp(p.grudge / std::max(1.0f, worst), 0.0f, 1.0f);
@@ -353,6 +362,16 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
         const auto& word = kKin[static_cast<int>(b.kind)][q->female ? 1 : 0];
         pg.kin.push_back(std::format("{} {}{}", word, q->displayName(), q->alive ? "" : " (dead)"));
     }
+    pg.encounters = p->encounters;
+    pg.defeats = p->defeats;
+    pg.mercies = p->mercies;
+    pg.scars = static_cast<int>(p->scars);
+    pg.threat = threatOf(*p);
+    pg.grudge = grudgeShare(*p);
+    pg.nemesis = p->nemesis;
+    pg.alive = p->alive;
+    pg.met = p->metPlayer;
+    if (p->metPlayer) pg.why = why(w, *p);
     return pg;
 }
 
@@ -369,10 +388,19 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             ChainLink c;
             c.person = static_cast<std::uint32_t>(id);
             c.name = p.displayName();
+            c.fullName = p.fullName();
+            c.epithet = p.epithet;
             c.rank = rankOf(p);
             c.met = p.metPlayer;
             c.nemesis = p.nemesis;
-            if (p.metPlayer) c.hate = hateWord(p);
+            c.owes = p.debt != Debt::None;
+            c.threat = threatOf(p);
+            if (p.metPlayer) {
+                c.hate = hateWord(p);
+                c.line = why(w, p);
+            }
+            c.state = !c.hate.empty() ? c.hate : c.owes ? std::string("Owes you") : p.crippled ? std::string("Crippled")
+                    : p.metPlayer ? std::string("Knows you") : std::string("Stranger");
             out.push_back(std::move(c));
             ++n;
         }
@@ -382,7 +410,8 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
     const std::size_t before = out.size();
     tier(Tier::Leader, "Leader", 0);
     if (out.size() == before)  // no leader the sim plays: the lore leader by name, or the seat empty
-        out.push_back(o.loreLeader.empty() ? ChainLink{ .rank = "Leader", .vacant = true } : ChainLink{ .name = o.loreLeader, .rank = "Leader" });
+        out.push_back(o.loreLeader.empty() ? ChainLink{ .rank = "Leader", .vacant = true }
+                                           : ChainLink{ .name = o.loreLeader, .rank = "Leader", .fullName = o.loreLeader, .threat = 3 });
     tier(Tier::Captain, "Captain", o.seatCaptains);
     tier(Tier::Lieutenant, "Lieutenant", o.seatLieutenants);
     tier(Tier::Soldier, "", 0);
@@ -394,6 +423,9 @@ std::vector<FactionRow> factionList(const World& w) {
     std::map<OutfitId, int> met;
     for (const auto& [id, p] : w.people())
         if (p.metPlayer && p.outfit != kNoOutfit) ++met[p.outfit];
+    std::set<PersonId> killedByPlayer;
+    for (const auto& e : w.chronicle())
+        if (e.player && e.kind == EventKind::Killed && !e.people.empty()) killedByPlayer.insert(e.people.front());
     for (const auto& o : w.outfits()) {
         if (!o.alive) continue;
         FactionRow r;
@@ -420,6 +452,27 @@ std::vector<FactionRow> factionList(const World& w) {
         else r.leader = o.loreLeader;
         r.named = static_cast<int>(w.roster(o.id).size());
         r.chain = chainOf(w, o);
+        {  // the strength bars
+            const OutfitDef* def = o.id < w.data().outfits.size() ? &w.data().outfits[o.id] : nullptr;
+            const int start = def ? def->startMen + def->officers + def->soldiers + 1 : 20;
+            r.strength = std::clamp(static_cast<float>(w.strength(o)) / static_cast<float>(std::max(1, start)), 0.0f, 1.0f);
+            r.strengthWord = o.lastStand() ? "Broken" : r.strength >= 0.85f ? "Strong" : r.strength >= 0.6f ? "Holding" : r.strength >= 0.35f ? "Weakened" : "Weak";
+            int camps = 0;
+            for (const auto& c : w.camps()) camps += c.holder == o.id;
+            const std::size_t startHolds = def ? std::max<std::size_t>(1, def->outfit.holds.size()) : std::max<std::size_t>(1, o.holds.size());
+            r.ground = std::clamp((static_cast<float>(o.holds.size()) + 0.25f * static_cast<float>(camps)) / (static_cast<float>(startHolds) + 0.75f), 0.0f, 1.0f);
+            r.menShare = std::clamp(static_cast<float>(o.men) / static_cast<float>(std::max(1, o.menCap)), 0.0f, 1.0f);
+            r.money = std::clamp(static_cast<float>(o.money) / 3000.0f, 0.0f, 1.0f);
+            r.supplyShare = std::clamp(static_cast<float>(o.supplies) / 100.0f, 0.0f, 1.0f);
+        }
+        for (const auto& [pid, p] : w.people()) {  // the fallen, newest first
+            if (p.outfit != o.id || p.alive) continue;
+            ++r.fallenCount;
+            r.fallen.push_back(FallenLink{ .person = static_cast<std::uint32_t>(pid), .name = p.fullName(), .epithet = p.epithet, .rank = rankOf(p),
+                                           .byPlayer = killedByPlayer.contains(pid), .hour = p.deathHour });
+        }
+        std::ranges::sort(r.fallen, [](const FallenLink& a, const FallenLink& b) { return a.hour > b.hour; });
+        if (r.fallen.size() > 24) r.fallen.resize(24);
         r.men = o.men;
         for (const auto& h : o.holds) r.holds += (r.holds.empty() ? "" : ", ") + holdName(h);
         for (const auto& war : w.wars()) {

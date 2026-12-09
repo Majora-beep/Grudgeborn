@@ -331,9 +331,32 @@ public:
         for (auto* e = events ? *events : nullptr; e; e = e->next) {
             if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) continue;
             auto* b = static_cast<RE::ButtonEvent*>(e);
-            if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {  // Start or B while the menu is open: close it
+            if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
+                // While the menu is open: Start closes it; the other buttons go to the page as W3C button numbers
+                // (gbPad), which moves the selection, opens a card (A), goes back or closes (B), switches outfit (LB/RB).
+                if (!g_menuOpen || !b->IsDown()) continue;
+                using K = RE::BSWin32GamepadDevice::Key;
                 const auto id = b->GetIDCode();
-                if (g_menuOpen && b->IsDown() && (id == RE::BSWin32GamepadDevice::Key::kStart || id == RE::BSWin32GamepadDevice::Key::kB)) Task(CloseMenu);
+                if (id == K::kStart) {
+                    Task(CloseMenu);
+                    continue;
+                }
+                int w3c = -1;
+                switch (id) {
+                case K::kA: w3c = 0; break;
+                case K::kB: w3c = 1; break;
+                case K::kX: w3c = 2; break;
+                case K::kY: w3c = 3; break;
+                case K::kLeftShoulder: w3c = 4; break;
+                case K::kRightShoulder: w3c = 5; break;
+                case K::kBack: w3c = 8; break;
+                case K::kUp: w3c = 12; break;
+                case K::kDown: w3c = 13; break;
+                case K::kLeft: w3c = 14; break;
+                case K::kRight: w3c = 15; break;
+                default: break;
+                }
+                if (w3c >= 0) Task([w3c] { Call(g_menu, "gbPad", std::to_string(w3c)); });
                 continue;
             }
             if (e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
