@@ -5,6 +5,7 @@
 #include "gb/letters.h"
 #include "gb/news.h"
 #include "gb/jobs.h"
+#include "gb/intel.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -39,7 +40,9 @@ enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Snipe
                                           DesperateStrike,  // an outfit in its last stand throws its last men at the player
                                           HitSquad,       // sent from abroad after a wipe-out (Thalmor Justiciars)
                                           HiredBlades, JobMark,    // jobs: a contract on the player; the mark of a player job
-                                          JobAmbush };             // ...and those who come to free the man he escorts
+                                          JobAmbush,               // ...and those who come to free the man he escorts
+                                          Intercept,               // leads: the men of a plan the player was told of, where he was told
+                                          LeadAmbush };            // ...or the friends of a liar, waiting for him there
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
@@ -118,6 +121,7 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    IntelRules intel;                   // INI [Interrogation]
 };
 
 class World {
@@ -438,6 +442,27 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- interrogation and leads (world_intel.cpp, gb/intel.h) ----
+    // A man at the player's mercy made to talk: whether he does, and what he gives up (a real plan, or a lie).
+    bool interrogable(const Person& p) const;               // in an outfit he could betray, and not pressed out yet
+    InterrogationResult interrogate(PersonId who, const InterrogationContext& ctx);
+    float talkChance(const Person& p, const InterrogationContext& ctx, int press = 0) const;
+    float lieChance(const Person& p, const InterrogationContext& ctx) const;
+    std::vector<Plan> plansOf(OutfitId outfit) const;        // what the outfit has scheduled now (all kinds, sources too)
+    std::vector<Plan> plansKnownBy(const Person& p) const;   // ...of which he knows these, best lead first
+    bool planPending(const Plan& plan) const;               // still to come (not happened, not fallen through)
+    std::string planText(const Plan& plan) const;           // "The Dark Brotherhood mean to kill X at Y before dawn on Z"
+    const std::vector<Lead>& leads() const { return leads_; }
+    const Lead* lead(LeadId id) const;
+    std::vector<LeadView> leadViews() const;                // active leads and those ended in the last days
+    // The player is at a lead's place: inside the window, the plan's men (or a liar's friends) are put in front of him.
+    std::optional<EncounterRequest> reachLead(LeadId id);
+    void leadFightOver(LeadId id, bool playerWon);          // the game: everyone put there is dead or gone (won) / he fled
+    void addPlanSource(PlanSource src) { planSources_.push_back(std::move(src)); }
+    const std::vector<PlanSource>& planSources() const { return planSources_; }
+    const std::vector<Informant>& informants() const { return informants_; }
+    IntelHooks& intelHooks() { return intelHooks_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -595,6 +620,24 @@ private:
     void hiveDaily();
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
+    // world_intel.cpp
+    void leadsHourly();
+    void informantsDaily();
+    void leadsOnDown(PersonId who);                         // dead or beaten: one of the men at a lead's place
+    void leadsOnCaravan(const Caravan& k, bool arrived);    // raided (by the player?) or arrived (met on the road?)
+    void leadsOnCamp(int camp, PlanKind kind);              // the player robbed a treasury / burned supplies there
+    void leadsOnTreasuryMoved(OutfitId outfit);
+    Lead& newLead(Plan plan, PersonId informant, bool real, bool ambush);
+    void endLead(Lead& l, LeadState state, std::string outcome);
+    void foilLead(Lead& l);
+    void moveLead(Lead& l, const Person& informant);
+    Plan falsePlan(const Person& p);
+    std::string leadTitle(const Lead& l) const;
+    std::string deadlineText(std::int64_t until) const;
+    void talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out);
+    void punishInformant(Informant& inf);
+    void intelToJson(nlohmann::json& root) const;
+    void intelFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -671,6 +714,19 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // interrogation and leads (world_intel.cpp)
+    std::vector<Lead> leads_;
+    LeadId nextLead_ = 1;
+    std::vector<Informant> informants_;
+    std::map<PersonId, int> talked_;                      // times each man was made to talk (saved)
+    struct Pressing {
+        int defeats = -1;                                 // the beating it belongs to (Person::defeats)
+        int presses = 0;
+        bool done = false;                                // talked, lied, spat or knew nothing
+    };
+    std::map<PersonId, Pressing> pressed_;                // not saved: lasts while he lies there
+    std::vector<PlanSource> planSources_;                 // not saved: registered by other systems at start
+    IntelHooks intelHooks_;
 };
 
 }  // namespace gb

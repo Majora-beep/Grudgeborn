@@ -15,6 +15,7 @@
 #include "gb/defeat.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/intel.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -359,6 +360,15 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
+
+    // interrogation and leads (gb/intel.h). Defaults do nothing.
+    // A man at the player's mercy (downed) who could be made to talk, and pressing him. The result's line is what he says.
+    virtual bool interrogable(std::uint32_t gameRef) const { (void)gameRef; return false; }
+    virtual std::optional<InterrogationResult> interrogate(std::uint32_t gameRef, const InterrogationContext& ctx) { (void)gameRef, (void)ctx; return std::nullopt; }
+    virtual std::vector<LeadView> leads() const { return {}; }          // the journal quests to show, by slot
+    // The player is at a lead's place inside its window: the plan's men (or a liar's friends) come through spawnNear.
+    virtual void leadReached(std::uint32_t lead) { (void)lead; }
+    virtual void leadFightOver(std::uint32_t lead, bool won) { (void)lead, (void)won; }  // all of them dead or gone (won), or he fled
 };
 
 struct WorldData;

@@ -451,6 +451,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
     p->deathHour = now_;
+    leadsOnDown(p->id);  // world_intel.cpp: one of the men at a lead's place
     log(byPlayer ? EventKind::Killed : EventKind::Death,
         byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
                  : std::format("{} is dead.", p->displayName()),

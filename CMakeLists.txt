@@ -40,6 +40,7 @@ add_library(gb_core STATIC
     core/src/renown_data.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
+    core/src/world_intel.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)

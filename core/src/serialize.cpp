@@ -275,6 +275,7 @@ std::string World::toJson() const {
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     defeatToJson(root);
     jobsToJson(root);  // world_jobs.cpp
+    intelToJson(root);  // world_intel.cpp
     return root.dump();
 }
 
@@ -456,6 +457,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->hideoutsFromJson(root, remap);
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
+    w->intelFromJson(root, remap);   // world_intel.cpp; absent in older saves
     return w;
 }
 

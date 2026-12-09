@@ -373,6 +373,7 @@ int World::robTreasury(int camp, int coinTaken) {
     Camp& c = camps_[static_cast<std::size_t>(camp)];
     Outfit* o = outfit(c.holder != kNoOutfit ? c.holder : c.formerHolder);
     if (!o) return 0;
+    if (c.treasury) leadsOnCamp(camp, PlanKind::Treasury);  // world_intel.cpp: before they move it
     const int drained = rules::treasuryDrain(coinTaken, o->money);
     o->money -= drained;
     const int before = c.stocked;
@@ -402,6 +403,7 @@ void World::destroySupplies(int camp, float share) {
     o->supplies = std::max(0, o->supplies - static_cast<int>(rules::kSupplyLoss * share + 0.5f));
     o->playerHeat = std::min(100.0f, o->playerHeat + rules::kSuppliesBurnedHeat * share);
     if (c.suppliesLost >= 0.5f) {
+        leadsOnCamp(camp, PlanKind::Supplies);  // world_intel.cpp
         // The cache is gone: they can't stock up for a while, and keep the next one elsewhere if they can.
         burnedUntil_[o->id] = now_ + std::int64_t{ rng_.range(rules::kBurnedDaysMin, rules::kBurnedDaysMax) } * kHoursPerDay;
         o->supplies = std::min(o->supplies, rules::kBurnedSupplyCap);
@@ -489,6 +491,7 @@ void World::caravansHourly() {
         }
         k.state = Caravan::State::Arrived;
         o.supplies = std::min(suppliesBurned(o.id) ? rules::kBurnedSupplyCap : 100, o.supplies + k.cargo);
+        leadsOnCaravan(k, true);  // world_intel.cpp: met on the road, its ambushers never struck
     }
 }
 
@@ -497,6 +500,7 @@ void World::raidCaravan(std::uint32_t id, bool byPlayer) {
         if (k.id != id || k.state != Caravan::State::Underway) continue;
         k.state = Caravan::State::Raided;
         k.raidedByPlayer = byPlayer;
+        leadsOnCaravan(k, false);  // world_intel.cpp
         Outfit& o = outfits_[k.outfit];
         if (byPlayer) o.playerHeat = std::min(100.0f, o.playerHeat + rules::kCaravanRaidedHeat);
         log(EventKind::PlayerDeed,
