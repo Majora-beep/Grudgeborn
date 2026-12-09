@@ -21,7 +21,7 @@ constexpr int kLeftBarDays = 30;                // left of his own accord
 
 // Joining: the outfit's foes hear of it.
 constexpr float kEnemyHeatOnJoin = 12;          // outfits at war with it, or hating it (relation <= kEnemyRelation)
-constexpr float kEnemyRelation = -40;
+constexpr float kEnemyRelation = -40;            // jobFeeling: never warmer than the lore
 constexpr float kHeatCapOnJoin = 5;             // the outfit forgets old trouble with a new member
 
 // Stipends and the leader's share.

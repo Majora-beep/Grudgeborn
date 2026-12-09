@@ -1469,7 +1469,8 @@ recruitment.json's lairs. He asks the work himself (as the job's client) and pay
   lore leader, met only in his quests, sends an officer.
   - Limits: types up to his rank (`jobs`: type → least rank), the hardest first half the time, one open at a time,
     a 2-day cooldown, a 50%-a-day chance (× fJobRate).
-  - Pay: ×1.2, then ×(1 + 0.35 × rank).
+  - Pay: ×1.2, then ×(1 + 0.35 × rank), out of the outfit's coin. A poor outfit gives no work, but still sets a
+    trial, which pays what there is.
   - Never against his own outfit or its leader. The offer says "<leader>'s own orders, for a <title>".
 - **Rank adds standing** (30 + 12 per rank, 90 as leader) to perks (safe haven, discounts, guards looking away) and to
   patrol aid. No outfit takes a contract on a member (`canHire`).
@@ -1491,6 +1492,9 @@ recruitment.json's lairs. He asks the work himself (as the job's client) and pay
   unique NPCs in their halls: the challenge job never places a mark. Their death reaches the sim by name
   (`loreLeaderNamed`).
 - **Appointment** (the rest): when the leader dies and he stands at the top rank with standing 20 or more, he is named.
+  A locked lore leader (Elenwen, Kematu...) never dies off-screen, and his death in game reaches the sim only when the
+  player or a follower kills him, which is betrayal. So these outfits appoint the player only once a sim leader holds
+  the seat.
 - A leader gives no more orders. He takes 8% of the outfit's coin a week (at most 600).
 - bSuccession=0 turns all of it off.
 

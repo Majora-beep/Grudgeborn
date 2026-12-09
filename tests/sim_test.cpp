@@ -4670,7 +4670,7 @@ int main(int argc, char** argv) {
 
         // -- joining the Thalmor: the trial, the enemies made --
         as(mw, Race::Altmer, plain);
-        const float stormHeat = mw.outfit(oid("stormcloaks")) ? mw.outfit(oid("stormcloaks"))->playerHeat : 0;
+        const float stormHeat = mw.outfitByKey("stormcloaks") ? mw.outfitByKey("stormcloaks")->playerHeat : 0;
         std::vector<std::string> canHireBefore;
         for (const auto& o : mw.outfits())
             if (o.present() && mw.canHire(oid("thalmor"), o.id, "contract_player")) canHireBefore.push_back(o.key);
@@ -4683,7 +4683,7 @@ int main(int argc, char** argv) {
         mw.membershipTick();
         check(state(mw, "thalmor") == MemberState::Member && mw.memberRank(oid("thalmor")) == 0, "the trial done, he is one of them");
         check(mw.memberTitle("thalmor") == "Informant of the Thalmor", std::format("his title: {}", mw.memberTitle("thalmor")));
-        check(mw.outfit(oid("stormcloaks"))->playerHeat > stormHeat, "the Thalmor's enemies count him among their foes");
+        check(mw.outfitByKey("stormcloaks")->playerHeat > stormHeat, "the Thalmor's enemies count him among their foes");
         for (const auto& k : canHireBefore) check(!mw.canHire(oid("thalmor"), mw.outfitByKey(k)->id, "contract_player"), std::format("the Thalmor will not have {} kill one of their own", k));
         {
             bool inFaction = false;
@@ -4744,7 +4744,7 @@ int main(int argc, char** argv) {
         {
             auto views = mw.membershipViews();
             const auto v = std::ranges::find_if(views, [](const MembershipView& x) { return x.key == "thalmor"; });
-            check(v != views.end() && v->state == "Member" && !v->rankTitle.empty() && v->ranks == 5 && v->perks.find("Thalmor Embassy") != std::string::npos,
+            check(v != views.end() && v->state == "member" && !v->rankTitle.empty() && v->ranks == 5 && v->perks.find("Thalmor Embassy") != std::string::npos,
                   std::format("the menu shows his rank and safe houses ({})", v != views.end() ? v->rankTitle + "; " + v->perks : ""));
             std::optional<MembershipPrompt> officer, soldier;
             if (const Outfit* ak = mw.outfit(oid("penitus")))
@@ -4772,6 +4772,7 @@ int main(int argc, char** argv) {
             auto j = nlohmann::json::parse(mw.toJson());
             j["membership"]["members"]["thalmor"]["rank"] = 4;
             auto aw = World::fromJson(j.dump(), data);
+            aw->outfitByKey("thalmor")->loreLeaderLocked = false;  // Elenwen dies only in the game; a sim-run seat may fall empty
             aw->owe(Party::outfit(aw->membershipOutfit("thalmor")), Party::player(), FavourKind::Service, 40, "test");
             const Outfit* th = aw->outfit(aw->membershipOutfit("thalmor"));
             aw->recordDeath(th->leader, false, "Haafingar");
@@ -4827,6 +4828,7 @@ int main(int argc, char** argv) {
             PersonId victimId = kNoPerson;
             for (PersonId id : ros)
                 if (!kw.untouchable(*kw.person(id))) victimId = id;
+            std::cout << std::format("membership: necromancer to betray: {}", victimId != kNoPerson) << std::endl;
             if (victimId != kNoPerson) {
                 kw.recordDeath(victimId, true, kw.person(victimId)->lastSeenHold);
                 check(state(kw, "necromancers") == MemberState::Expelled && kw.membership("necromancers")->barredUntil < 0, "killing one of his own is betrayal: out for good");
@@ -4848,6 +4850,7 @@ int main(int argc, char** argv) {
                 check(finish(kw, orc.trialJob), "the chief's test can be passed");
                 kw.membershipTick();
             }
+            std::cout << std::format("membership: Largashbur after the test: {} ({})", toString(state(kw, "largashbur")), orc.text.substr(0, 60)) << std::endl;
             if (state(kw, "largashbur") == MemberState::Member) {
                 check(kw.memberTitle("largashbur") == "Blood-Kin of Largashbur", std::format("his title: {}", kw.memberTitle("largashbur")));
                 check(!kw.challengeLeader("largashbur"), "no challenge before the top rank");
@@ -4882,6 +4885,7 @@ int main(int argc, char** argv) {
             as(kw, Race::Breton, [](PlayerProfile& p) { p.murders = 8; });
             JoinAnswer fw = kw.askToJoin("forsworn");
             if (fw.trial && finish(kw, fw.trialJob)) kw.membershipTick();
+            std::cout << std::format("membership: Forsworn after the trial: {} ({} {})", toString(state(kw, "forsworn")), fw.reason, fw.text) << std::endl;
             if (state(kw, "forsworn") == MemberState::Member) {
                 kw.outfitByKey("forsworn")->playerHeat = 80;
                 kw.advanceTo(kw.now() + 24);
@@ -4917,7 +4921,7 @@ int main(int argc, char** argv) {
             const auto views = msim->memberships();
             check(views.size() == 1 && views.front().key == "necromancers" && views.front().rankTitle == "Adept of Bones", "the seam shows the membership");
             check(!msim->membershipFactionNames().empty(), "the seam lists the factions it may change");
-            check(msim->leaveMembership("necromancers") && msim->memberships().front().state == "Left", "the seam lets him leave");
+            check(msim->leaveMembership("necromancers") && msim->memberships().front().state == "left", "the seam lets him leave");
         }
     }
 

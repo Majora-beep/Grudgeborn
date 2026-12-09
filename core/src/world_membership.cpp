@@ -366,7 +366,7 @@ void World::memberJoin(Membership& m, const MembershipDef& d, const std::string&
             bool war = false;
             for (const auto& w : wars_)
                 if (w.running() && ((w.attacker == oid && w.defender == x.id) || (w.attacker == x.id && w.defender == oid))) war = true;
-            if (!war && relationValue(oid, x.id) > M::kEnemyRelation) continue;
+            if (!war && jobFeeling(oid, x.id) > M::kEnemyRelation) continue;
             x.playerHeat = std::min(100.0f, x.playerHeat + M::kEnemyHeatOnJoin);
             if (foes.size() < 3) foes.push_back(x.name);
         }
@@ -600,7 +600,7 @@ std::optional<JobId> World::offerMemberJob(const std::string& key, const std::st
     const float mult = trial ? 1.0f : M::kPayMemberBonus * (1.0f + M::kPayPerRank * static_cast<float>(m.rank));
     int reward = static_cast<int>(static_cast<float>(memberRng_.range(t->payMin, t->payMax)) * mult);
     if (e) {
-        if (e->money < reward / 2) return std::nullopt;
+        if (!trial && e->money < reward / 2) return std::nullopt;  // a trial is set for honour, not coin: it pays what there is
         reward = std::min(reward, e->money);
     }
     PlayerJob j;
@@ -889,7 +889,7 @@ void World::membershipOnKill(OutfitId victimOutfit, const Person* victim) {
         bool war = false;
         for (const auto& w : wars_)
             if (w.running() && ((w.attacker == oid && w.defender == victimOutfit) || (w.attacker == victimOutfit && w.defender == oid))) war = true;
-        if (war || relationValue(oid, victimOutfit) <= rules::jobs::kEnemyRelation) ++m.deeds;
+        if (war || jobFeeling(oid, victimOutfit) <= M::kEnemyRelation) ++m.deeds;
     }
 }
 
