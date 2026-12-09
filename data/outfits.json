@@ -8,6 +8,14 @@
   // nameHints: name fragments that pick this outfit when several share a game faction (Solstheim's bandits).
   // requires: the master it needs; the outfit is dropped when that master isn't loaded.
   // Every faction editor ID here was checked against the masters with tools/list_factions.py (2026-12-08).
+  // wipeable: the player (and only the player) can wipe this outfit out; "wipe" tunes its last stand and what follows
+  // (docs/DESIGN.md "Wiped out by the player"). Every other outfit is endless: it regroups however hard it's hit.
+  // wipe: floorMen/floorSeats (what the sim always leaves), lastStandBelow, strikeChance, flee {to, chance, days},
+  // avengerChance, maxAvengers, campLoss, prince, patrons, grateful, headline, rumours, *Text, aftermath
+  // [text | strengthen {outfit, men, supplies} | hitSquads {name, from, outfit, afterDays, everyDays, times, crew} |
+  // setGlobal {global, value, restore}], resurgence {enabled (default false), years, text}.
+  // questRules effects besides leave/break: lastStand (leaderDies), wipe, leaderDies; "global": [editorID, value] makes
+  // a rule fire only on that ending (the plugin checks it). Stages checked with tools/list_quest_stages.py.
   "outfits": [
     {
       "key": "legion", "name": "the Imperial Legion", "kind": "army",
@@ -27,6 +35,24 @@
     },
     {
       "key": "thalmor", "name": "the Thalmor", "kind": "covert",
+      "wipeable": true,
+      "wipe": {
+        "title": "Talos's Sword",
+        "foeTitle": "the Heretic of Skyrim",
+        "floorMen": 4,
+        "headline": "THALMOR GONE FROM SKYRIM",
+        "flee": {"to": "Alinor", "chance": 0.6, "days": [6, 14]},
+        "fledText": "The Thalmor have closed their embassy and sailed for Alinor. You drove the Dominion out of Skyrim.",
+        "wipedText": "The Thalmor in Skyrim are dead to the last justiciar. The Dominion will hear of it.",
+        "rumours": [
+          "Someone saw a Talos shrine in Solitude with fresh flowers on it. In Solitude!",
+          "The Dominion won't let it go. Mark me, they'll send someone for whoever did it."
+        ],
+        "aftermath": [
+          {"kind": "text", "text": "Talos shrines are tended openly again; nobody comes knocking at night to ask who prays there."},
+          {"kind": "hitSquads", "name": "Thalmor Justiciars", "from": "Alinor", "outfit": "thalmor", "afterDays": [30, 90], "everyDays": [60, 150], "times": 4, "crew": [2, 4], "text": "A ship from Alinor put in at Solitude under a merchant's flag. The Dominion has sent Justiciars to answer for its dead."}
+        ]
+      },
       "factions": [ "ThalmorFaction" ],
       "holds": [ "Haafingar", "Reach", "Whiterun", "Rift" ],
       "races": [ "Altmer", "Altmer", "Altmer", "Altmer", "Bosmer" ],
@@ -35,6 +61,25 @@
     },
     {
       "key": "forsworn", "name": "the Forsworn", "kind": "clan",
+      "wipeable": true,
+      "wipe": {
+        "title": "Shield of the Reach",
+        "foeTitle": "Reachbreaker",
+        "avengerChance": 0.5,
+        "headline": "FORSWORN UPRISING CRUSHED",
+        "wipedText": "The Forsworn are no more. You ended the Reach's old war, and the hills are quiet for the first time since the Markarth Incident.",
+        "rumours": [
+          "Not a Briarheart left in the Reach, they say. The Silver-Bloods are already pricing the land.",
+          "My cousin's farm by the Karth hasn't been raided all season. All season!"
+        ],
+        "aftermath": [
+          {"kind": "strengthen", "outfit": "hold_reach", "men": 12, "supplies": 15, "text": "Nord settlers push up the Karth into the old Forsworn hills; the Reach has its quietest season in a generation."}
+        ],
+        "resurgence": {"enabled": false, "years": [8, 15], "text": "A hagraven has made a new Briarheart. The Forsworn have risen again in the Reach."}
+      },
+      "questRules": [
+        {"quest": "MS02", "stage": 250, "effect": "leaderDies"}
+      ],
       "factions": [ "ForswornFaction" ],
       "holds": [ "Reach", "Falkreath", "Hjaalmarch" ],
       "races": [ "Breton" ],
@@ -43,6 +88,16 @@
     },
     {
       "key": "silverhand", "name": "the Silver Hand", "kind": "gang",
+      "wipeable": true,
+      "wipe": {
+        "title": "Hunter of Hunters",
+        "foeTitle": "Wolf-Friend",
+        "headline": "SILVER HAND BROKEN",
+        "rumours": ["Haven't seen a Silver Hand brand on the roads in weeks. Somebody hunted the hunters."],
+        "aftermath": [
+          {"kind": "text", "text": "The werewolf hunters' fires are out from the Pale to Falkreath."}
+        ]
+      },
       "factions": [ "SilverHandFaction" ],
       "holds": [ "Whiterun", "Pale", "Falkreath" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton", "Redguard" ],
@@ -59,6 +114,17 @@
     },
     {
       "key": "vampires", "name": "the vampire covens", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "title": "Coven-Breaker",
+        "foeTitle": "Bloodspiller",
+        "prince": "Molag Bal",
+        "headline": "VAMPIRE COVENS DESTROYED",
+        "rumours": ["Folk are walking home after dark again. They say the covens are ash."],
+        "aftermath": [
+          {"kind": "text", "text": "Fewer people vanish from the roads at night; the covens that fed on the holds are ash."}
+        ]
+      },
       "factions": [ "VampireFaction" ],
       "holds": [ "Hjaalmarch", "Whiterun", "Rift", "Pale" ],
       "races": [ "Breton", "Nord", "Imperial", "Dunmer", "Altmer", "Redguard" ],
@@ -163,6 +229,14 @@
     // ---- Orc strongholds: each a clan under its chief ----
     {
       "key": "largashbur", "name": "Largashbur", "kind": "clan",
+      "wipeable": true,
+      "wipe": {
+        "foeTitle": "Orc-Butcher",
+        "prince": "Malacath",
+        "avengerChance": 0.6,
+        "headline": "LARGASHBUR PUT TO THE SWORD",
+        "floorMen": 2
+      },
       "factions": [ "TownLargashburFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Orsimer" ],
@@ -171,6 +245,14 @@
     },
     {
       "key": "dushnikhyal", "name": "Dushnikh Yal", "kind": "clan",
+      "wipeable": true,
+      "wipe": {
+        "foeTitle": "Orc-Butcher",
+        "prince": "Malacath",
+        "avengerChance": 0.6,
+        "headline": "DUSHNIKH YAL PUT TO THE SWORD",
+        "floorMen": 2
+      },
       "factions": [ "TownDushnikhYalFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Orsimer" ],
@@ -179,6 +261,14 @@
     },
     {
       "key": "morkhazgur", "name": "Mor Khazgur", "kind": "clan",
+      "wipeable": true,
+      "wipe": {
+        "foeTitle": "Orc-Butcher",
+        "prince": "Malacath",
+        "avengerChance": 0.6,
+        "headline": "MOR KHAZGUR PUT TO THE SWORD",
+        "floorMen": 2
+      },
       "factions": [ "TownMorKhazgurFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Orsimer" ],
@@ -187,6 +277,14 @@
     },
     {
       "key": "narzulbur", "name": "Narzulbur", "kind": "clan",
+      "wipeable": true,
+      "wipe": {
+        "foeTitle": "Orc-Butcher",
+        "prince": "Malacath",
+        "avengerChance": 0.6,
+        "headline": "NARZULBUR PUT TO THE SWORD",
+        "floorMen": 2
+      },
       "factions": [ "TownNarzulburFaction" ],
       "holds": [ "Eastmarch" ],
       "races": [ "Orsimer" ],
@@ -213,6 +311,19 @@
     },
     {
       "key": "blackbriar", "name": "the Black-Briars", "kind": "family",
+      "wipeable": true,
+      "wipe": {
+        "title": "Riften's Liberator",
+        "foeTitle": "Maven's Bane",
+        "headline": "BLACK-BRIAR FAMILY FALLS",
+        "floorMen": 2,
+        "rumours": [
+          "The meadery's shut. Half of Riften owed Maven something, and now nobody knows who to pay."
+        ],
+        "aftermath": [
+          {"kind": "text", "text": "In Riften, people who never dared open their mouths at the Jarl's court are suddenly talking."}
+        ]
+      },
       "factions": [ "RiftenBlackBriarHouseFaction", "RiftenBlackBriarMeaderyFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Dunmer" ],
@@ -239,6 +350,15 @@
     // ---- Necromancers (with the warlocks and conjurers), Daedric cults ----
     {
       "key": "necromancers", "name": "the necromancers", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "title": "Gravewarden",
+        "foeTitle": "Bonebreaker",
+        "floorMen": 4,
+        "headline": "NECROMANCERS PURGED FROM SKYRIM",
+        "rumours": ["The barrows are quiet. Nobody's found an open grave since spring."],
+        "aftermath": [{"kind": "text", "text": "No more graves are found open from Falkreath to Winterhold."}]
+      },
       "factions": [ "NecromancerFaction", "WarlockFaction" ],
       "holds": [ "Falkreath", "Hjaalmarch", "Pale", "Reach", "Winterhold", "Rift", "Whiterun", "Haafingar", "Eastmarch" ],
       "races": [ "Breton", "Imperial", "Nord", "Dunmer", "Altmer", "Redguard" ],
@@ -247,6 +367,12 @@
     },
     {
       "key": "namira", "name": "the cannibals of Namira", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "title": "Bane of the Cannibals",
+        "prince": "Namira",
+        "headline": "CANNIBAL CULT FOUND OUT AND DESTROYED"
+      },
       "factions": [ "DA11CannibalFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Breton", "Nord", "Imperial", "Bosmer" ],
@@ -255,6 +381,12 @@
     },
     {
       "key": "hircine", "name": "the Hunters of Hircine", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "title": "the Hunter Hunted",
+        "prince": "Hircine",
+        "headline": "HUNTERS OF HIRCINE HUNTED DOWN"
+      },
       "factions": [ "DA05HuntersOfHircineFaction" ],
       "holds": [ "Falkreath" ],
       "races": [ "Nord", "Bosmer", "Redguard", "Imperial", "Khajiit" ],
@@ -263,6 +395,11 @@
     },
     {
       "key": "afflicted", "name": "the Afflicted", "kind": "cult",
+      "wipeable": true,
+      "wipe": {
+        "prince": "Peryite",
+        "headline": "PLAGUE CULT PUT TO THE TORCH"
+      },
       "factions": [ "DA13AfflictedFaction" ],
       "holds": [ "Pale" ],
       "races": [ "Breton", "Nord", "Dunmer", "Imperial" ],
@@ -346,6 +483,18 @@
     },
     {
       "key": "darkbrotherhood", "name": "the Dark Brotherhood", "kind": "covert",
+      "wipeable": true,
+      "wipe": {
+        "title": "Bane of the Brotherhood",
+        "foeTitle": "Brotherhood-Slayer",
+        "headline": "DARK BROTHERHOOD DESTROYED",
+        "wipedText": "The Dark Brotherhood in Skyrim is destroyed. No one answers the Black Sacrament any more.",
+        "rumours": ["My aunt did the Black Sacrament on her landlord. Nothing happened. Nothing!"]
+      },
+      "questRules": [
+        {"quest": "DBDestroy", "stage": 40, "effect": "wipe", "text": "Every assassin in the Falkreath Sanctuary is dead. The Dark Brotherhood in Skyrim is destroyed."},
+        {"quest": "DBDestroy", "stage": 200, "effect": "wipe", "text": "Every assassin in the Falkreath Sanctuary is dead. The Dark Brotherhood in Skyrim is destroyed."}
+      ],
       "factions": [ "DarkBrotherhoodFaction" ],
       "holds": [ "Falkreath", "Pale" ],
       "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Khajiit", "Argonian", "Redguard", "Altmer" ],
@@ -380,6 +529,16 @@
     // ---- Dawnguard ----
     {
       "key": "dawnguard", "name": "the Dawnguard", "kind": "order", "requires": "Dawnguard.esm",
+      "wipeable": true,
+      "wipe": {
+        "title": "Bane of the Dawnguard",
+        "foeTitle": "Traitor to the Dawn",
+        "headline": "DAWNGUARD FALLS",
+        "rumours": ["Fort Dawnguard's gone dark. The vampires won, and nobody's left to say otherwise."]
+      },
+      "questRules": [
+        {"quest": "DLC1VQ08", "stage": 200, "effect": "lastStand", "global": ["DLC1PlayingVampireLine", 1], "text": "With Harkon gone and the Volkihar court yours, the Dawnguard have fallen back to Fort Dawnguard."}
+      ],
       "factions": [ "DLC1DawnguardFaction", "DLC1HunterFaction" ],
       "holds": [ "Rift", "Whiterun", "Pale", "Falkreath" ],
       "races": [ "Nord", "Nord", "Redguard", "Breton", "Imperial", "Orsimer", "Dunmer" ],
@@ -388,6 +547,20 @@
     },
     {
       "key": "volkihar", "name": "the Volkihar Clan", "kind": "cult", "requires": "Dawnguard.esm",
+      "wipeable": true,
+      "wipe": {
+        "title": "Bane of Volkihar",
+        "foeTitle": "Harkon's Bane",
+        "prince": "Molag Bal",
+        "headline": "VOLKIHAR CLAN DESTROYED",
+        "rumours": ["No vampire's come for the town since the castle on the sea fell dark."],
+        "aftermath": [
+          {"kind": "setGlobal", "global": "DLC1VQMinLevelVampireAttacks", "value": 1000, "restore": 8, "text": "The vampire raids on the towns have stopped."}
+        ]
+      },
+      "questRules": [
+        {"quest": "DLC1VQ08", "stage": 200, "effect": "lastStand", "leaderDies": true, "global": ["DLC1PlayingVampireLine", 0], "text": "Harkon is dead and his prophecy with him. What is left of the Volkihar Clan has shut itself up in Castle Volkihar."}
+      ],
       "factions": [ "DLC1VampireFaction" ],
       "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Falkreath", "Rift" ],
       "races": [ "Breton", "Nord", "Imperial", "Altmer", "Dunmer", "Redguard" ],
@@ -414,6 +587,20 @@
     },
     {
       "key": "miraakcult", "name": "Miraak's cult", "kind": "cult", "requires": "Dragonborn.esm",
+      "wipeable": true,
+      "wipe": {
+        "title": "Bane of Miraak's Cult",
+        "foeTitle": "Usurper of Miraak",
+        "prince": "Hermaeus Mora",
+        "headline": "MIRAAK'S CULT EXTINGUISHED",
+        "rumours": [
+          "The Skaal say the stones are clean, and nobody on Solstheim is building in their sleep any more."
+        ]
+      },
+      "questRules": [
+        {"quest": "DLC2MQ06", "stage": 550, "effect": "lastStand", "leaderDies": true, "text": "Miraak is dead in Apocrypha. His cultists on Solstheim have lost their master and gone to ground."},
+        {"quest": "DLC2MQ06", "stage": 1000, "effect": "lastStand", "leaderDies": true, "text": "Miraak is dead in Apocrypha. His cultists on Solstheim have lost their master and gone to ground."}
+      ],
       "factions": [ "DLC2CultistFaction" ],
       "holds": [ "Solstheim" ],
       "races": [ "Nord", "Dunmer", "Imperial", "Breton", "Redguard" ],
@@ -422,6 +609,10 @@
     },
     {
       "key": "reavers", "name": "the Reavers", "kind": "gang", "requires": "Dragonborn.esm",
+      "wipeable": true,
+      "wipe": {
+        "headline": "REAVERS CLEARED FROM SOLSTHEIM"
+      },
       "factions": [ "BanditFaction" ], "nameHints": [ "Reaver" ],
       "holds": [ "Solstheim" ],
       "races": [ "Nord", "Nord", "Dunmer", "Dunmer", "Imperial", "Redguard", "Orsimer" ],
@@ -430,6 +621,12 @@
     },
     {
       "key": "blackblood", "name": "the Blackblood Marauders", "kind": "gang", "requires": "Dragonborn.esm",
+      "wipeable": true,
+      "wipe": {
+        "headline": "BLACKBLOOD MARAUDERS SUNK",
+        "flee": {"to": "the Inner Sea", "chance": 0.3, "days": [4, 10]},
+        "fledText": "What was left of the Blackblood Marauders put out from Solstheim and didn't come back. You drove them off."
+      },
       "factions": [ "BanditFaction" ], "nameHints": [ "Blackblood" ],
       "holds": [ "Solstheim" ],
       "races": [ "Nord", "Dunmer", "Dunmer", "Argonian", "Imperial", "Redguard" ],
@@ -438,6 +635,13 @@
     },
     {
       "key": "moragtong", "name": "the Morag Tong", "kind": "covert", "requires": "Dragonborn.esm",
+      "wipeable": true,
+      "wipe": {
+        "foeTitle": "Writ-Breaker",
+        "headline": "MORAG TONG CELL ERASED",
+        "flee": {"to": "Morrowind", "chance": 0.5, "days": [5, 12]},
+        "fledText": "The Morag Tong pulled its last writ-bearers back to Morrowind. Skyrim is no longer worth the Tong's while."
+      },
       "factions": [ "DLC2MoragTongFaction" ],
       "holds": [ "Solstheim", "Eastmarch" ],
       "races": [ "Dunmer" ],
@@ -448,6 +652,13 @@
     // ---- Creation Club (Anniversary Edition) ----
     {
       "key": "mythicdawn", "name": "the Mythic Dawn", "kind": "cult", "requires": "ccbgssse067-daedinv.esm",
+      "wipeable": true,
+      "wipe": {
+        "prince": "Mehrunes Dagon",
+        "headline": "MYTHIC DAWN CELLS DESTROYED",
+        "flee": {"to": "Cyrodiil", "chance": 0.4, "days": [5, 12]},
+        "fledText": "The last of the Mythic Dawn slipped over the Jerall Mountains into Cyrodiil. You drove them out of Skyrim."
+      },
       "factions": [ "ccBGSSSE067_MythicDawnFaction" ],
       "holds": [ "Whiterun", "Falkreath", "Reach", "Pale", "Rift" ],
       "races": [ "Imperial", "Imperial", "Breton", "Nord", "Dunmer", "Altmer" ],
@@ -456,6 +667,11 @@
     },
     {
       "key": "boethiahcult", "name": "the cult of Boethiah", "kind": "cult", "requires": "ccbgssse005-goldbrand.esl",
+      "wipeable": true,
+      "wipe": {
+        "prince": "Boethiah",
+        "headline": "BOETHIAH'S CULT BETRAYED TO ITS END"
+      },
       "factions": [ "ccBGSSSE005_BoethiahCultistFaction" ],
       "holds": [ "Pale", "Winterhold", "Eastmarch" ],
       "races": [ "Dunmer", "Dunmer", "Nord", "Imperial", "Orsimer" ],
@@ -2327,6 +2543,18 @@
         ]
       }
     }
+  ],
+  // Titles for wiping out several outfits: after "count" wipe-outs, or once every outfit in "all" is gone (keys this
+  // load order lacks are skipped; at least two must be present). Per-outfit titles are "title"/"foeTitle" in "wipe".
+  "wipeTitles": [
+    { "count": 3, "title": "Breaker of Bands", "text": "Three outfits gone by one hand. The holds have a name for you now: Breaker of Bands." },
+    { "count": 6, "title": "the Scourge of Skyrim", "text": "Six outfits wiped from Skyrim. In every tavern they call you the Scourge of Skyrim, and lower their voices when they do." },
+    { "all": [ "namira", "hircine", "afflicted", "miraakcult", "mythicdawn", "boethiahcult" ], "title": "Bane of the Daedra",
+      "text": "Not one Daedric cult is left in Skyrim. The priests of the Nine call you Bane of the Daedra; the Princes call you nothing, yet." },
+    { "all": [ "largashbur", "dushnikhyal", "morkhazgur", "narzulbur" ], "title": "Malacath's Curse",
+      "text": "Every Orc stronghold in Skyrim has fallen. Orcs from High Rock to Morrowind will call you Malacath's Curse." },
+    { "all": [ "vampires", "volkihar" ], "title": "the Last Dawn", "text": "No vampire coven is left in Skyrim. They call you the Last Dawn." },
+    { "all": [ "reavers", "blackblood" ], "title": "Warden of Solstheim", "text": "The Reavers and the Blackblood Marauders are gone. On Solstheim they call you its Warden." }
   ],
   // Starting relations, -100 blood feud .. +100 sworn allies. Pairs not listed use defaults by kind.
   "relations": [
