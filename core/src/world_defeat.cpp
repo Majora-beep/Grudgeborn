@@ -84,17 +84,31 @@ bool World::pickCamp(OutfitId captor, const DefeatRule* rule, const std::string&
             if (c.name == name) return &c;
         return nullptr;
     };
-    // The rule's own places first (Northwatch Keep for the Thalmor), unless another outfit holds them or they lie empty.
-    if (rule)
+    // The rule's own places first (Northwatch Keep for the Thalmor), unless another outfit holds them or they lie empty:
+    // the first in his hold, else the first listed.
+    if (rule) {
+        std::string pickName, pickLoc;
+        bool pickNear = false;
         for (const auto& name : rule->camps) {
             const Camp* c = campNamed(name);
             if (c && ((c->holder != captor && c->holder != kNoOutfit) || c->clearedUntil > now_)) continue;
-            if (std::string l = locationOf(name, c); !l.empty()) {
-                *campOut = name;
-                *locOut = l;
-                return true;
+            const std::string l = locationOf(name, c);
+            if (l.empty()) continue;
+            std::string hold = c ? c->hold : std::string{};
+            if (auto h = d.campHolds.find(name); h != d.campHolds.end()) hold = h->second;
+            const bool near = !nearHold.empty() && hold == nearHold;
+            if (pickName.empty() || (near && !pickNear)) {
+                pickName = name;
+                pickLoc = l;
+                pickNear = near;
             }
         }
+        if (!pickName.empty()) {
+            *campOut = pickName;
+            *locOut = pickLoc;
+            return true;
+        }
+    }
     // Then any camp the outfit holds, nearest hold first.
     const Camp* best = nullptr;
     std::string bestLoc;
@@ -116,7 +130,7 @@ bool World::pickCamp(OutfitId captor, const DefeatRule* rule, const std::string&
 // ---- the victor ---------------------------------------------------------------------------------------------------
 
 void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
-    const DefeatData& d = data_.defeat;
+    const RenownData& rd = data_.renown;
     const std::string title = ctx.dragonborn ? "the Dragonborn" : "the stranger";
     ++v.beatPlayer;
     v.metPlayer = true;
@@ -133,22 +147,27 @@ void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
                 kNoOutfit, ctx.hold);
         }
     }
-    // A name to go with it.
-    if (!lore && !ctx.killerUnique) {
-        const auto& list = ctx.dragonborn && !d.epithetsDragonborn.empty() ? d.epithetsDragonborn : d.epithets;
-        if (!list.empty() && !contains(d.epithets, v.epithet) && !contains(d.epithetsDragonborn, v.epithet)) v.epithet = rng_.pick(list);
+    // His life story. Before the Greybeards have trained the player he only bested a wandering sellsword: a boast and a
+    // little fame. After, the title and its fame (world_title.cpp); a named game NPC keeps his own name and story.
+    const bool gate = titleGate();
+    if (!gate) {
+        fame_[v.id] = std::min(rd.fameCap, fameOf(v.id) + rd.preGateFame);
+        v.story.push_back({ dateOf(now_).year, fill(rd.boast, { { "where", wherePhrase(ctx.hold) } }) });
+        v.memories.push_back({ now_, "Bested a sellsword", 1.0f });
     }
-    // His life story.
     std::string verb;
     switch (plan.outcome) {
+    case DefeatOutcome::RealDeath: verb = "killed them"; break;
     case DefeatOutcome::Robbed: verb = "robbed them"; break;
     case DefeatOutcome::Captured: verb = "dragged them to " + plan.camp; break;
     case DefeatOutcome::Jailed: verb = "saw them jailed"; break;
     case DefeatOutcome::Safety: verb = "let them be carried off"; break;
     default: verb = "left them for dead"; break;
     }
-    v.story.push_back({ dateOf(now_).year, std::format("Beat {} {} and {}.", title, wherePhrase(ctx.hold), verb) });
-    v.memories.push_back({ now_, "Beat the player", 2.0f });
+    if (gate) {
+        v.story.push_back({ dateOf(now_).year, std::format("Beat {} {} and {}.", title, wherePhrase(ctx.hold), verb) });
+        v.memories.push_back({ now_, "Beat the player", 2.0f });
+    }
 
     // A nemesis gloats: sated, or hating all the more.
     if (v.nemesis) {
@@ -166,6 +185,7 @@ void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
         o->men = std::min(o->menCap, o->men + rules::kRecruitsPerWin);
         o->money += plan.goldTaken;
     }
+    if (gate && !lore && !ctx.killerUnique) titleWon(v, winWorth(), nullptr);
     plan.victor = v.id;
     plan.victorRef = v.gameRef;
     plan.victorName = v.displayName();
@@ -203,6 +223,8 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     if (d.realDeathChance > 0 && rng_.chance(d.realDeathChance)) return real("chance (realDeathChance)");
 
     // ---- the table: who beat him ----
+    std::optional<PersonId> debtor;
+    if (defeatHooks_.debtorAmong && !ctx.nearby.empty()) debtor = defeatHooks_.debtorAmong(ctx.nearby);
     const DefeatRule* rule = nullptr;
     DefeatOutcome out = DefeatOutcome::Wake;
     bool gloat = false;
@@ -232,11 +254,44 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         out = it != d.byKiller.end() ? it->second : DefeatOutcome::Wake;
         plan.why = std::string(toString(ctx.kind));
     }
-    if (out == DefeatOutcome::RealDeath) return real(plan.why + " (the table says death)");
+
+    // ---- or the real death: a chance by who did it, moved by the situation ----
+    float death = d.defaultDeath;
+    if (byPerson) {
+        if (rule && rule->death >= 0) death = rule->death;
+        else if (!o && ctx.killerIsGuard) death = d.guardDeath;
+        else if (!o && ctx.killerIsBandit) death = d.banditDeath;
+        else if (!o) death = d.strangerDeath;
+        if (gloat) death = d.gloatDeath;
+        else if (victor && victor->nemesis && victor->hate == Hate::Murderous) death = std::max(death, d.murderousNemesisDeath);
+    } else if (auto it = d.deathByKiller.find(ctx.kind); it != d.deathByKiller.end()) {
+        death = it->second;
+    }
+    const bool friends = !ctx.followers.empty() || debtor.has_value();
+    float shift = 0;
+    if (victor) {
+        if (victor->hate == Hate::Murderous) shift += d.shifts.murderous;
+        else if (victor->hate == Hate::Vengeful) shift += d.shifts.vengeful;
+        if (victor->temper == Temper::Greedy) shift += d.shifts.greedy;
+    }
+    if (friends) shift += d.shifts.friendsNear;
+    if (ctx.inTown) shift += d.shifts.inTown;
+    else if (ctx.nearTown) shift += d.shifts.nearTown;
+    if (ctx.inDungeon) shift += d.shifts.dungeon;
+    if (ctx.wilds && !friends) shift += d.shifts.wildsAlone;
+    shift += d.shifts.perRecentDefeat * static_cast<float>(recent);
+    plan.deathChance = rules::shiftedChance(death, shift);
+    if (out == DefeatOutcome::RealDeath || (d.situationalDeath && plan.deathChance > 0 && rng_.chance(plan.deathChance))) {
+        plan.outcome = DefeatOutcome::RealDeath;
+        plan.why += std::format(" (death {:.0f}%)", plan.deathChance * 100);
+        if (victor) victorWins(*victor, plan, ctx);  // his promotion and his title are recorded before the game ends
+        const std::string by = !plan.victorName.empty() ? plan.victorName : std::string(toString(ctx.kind));
+        log(EventKind::PlayerDefeated, std::format("{} killed {} {}.", capitalized(by), ctx.dragonborn ? "the Dragonborn" : "the stranger", wherePhrase(ctx.hold)),
+            victor ? std::vector<PersonId>{ victor->id } : std::vector<PersonId>{}, oid, kNoOutfit, ctx.hold, true);
+        return plan;
+    }
 
     // ---- where it happened, and who was near ----
-    std::optional<PersonId> debtor;
-    if (defeatHooks_.debtorAmong && !ctx.nearby.empty()) debtor = defeatHooks_.debtorAmong(ctx.nearby);
     if (out == DefeatOutcome::Captured && camp.empty() && !(o && pickCamp(oid, rule, ctx.hold, &camp, &campLoc))) {
         out = o && o->kind == OutfitKind::Horde ? DefeatOutcome::Wake : DefeatOutcome::Robbed;
         plan.why += ", no camp with a known Location";
@@ -331,6 +386,9 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         captivity_.captorLead = victor ? victor->id : kNoPerson;
         captivity_.ransom = plan.ransom;
         captivity_.since = now_ + static_cast<std::int64_t>(plan.hours);
+        for (const auto& h : hiveCaptives_)
+            if (h.location == campLoc)
+                if (const Person* f = person(h.who)) plan.fellows.push_back({ f->id, f->displayName(), f->gameBase, f->female });
         if (debtor || !ctx.followers.empty()) {  // someone saw where they took him
             captivity_.rescueAt = captivity_.since + static_cast<std::int64_t>(rng_.range(d.rescueHoursMin, d.rescueHoursMax));
             captivity_.rescuer = debtor ? *debtor : kNoPerson;
@@ -351,7 +409,7 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         plan.hours = rng_.range(d.wakeHoursMin, d.wakeHoursMax);
         plan.health = d.wakeHealth;
         plan.toEntrance = ctx.inDungeon && rng_.chance(d.entranceChance);
-        plan.injured = rng_.chance(d.injuryChance);
+        plan.injured = ctx.kind == KillerKind::Fall || rng_.chance(d.injuryChance);  // a fall he lived through always breaks something
         if (auto it = d.diseases.find(ctx.kind); it != d.diseases.end() && !it->second.empty() && rng_.chance(d.diseaseChance)) plan.disease = rng_.pick(it->second);
         if (rng_.chance(d.scavengeChance)) {  // a scavenger took something small
             const DefeatItem* small = nullptr;
@@ -389,6 +447,11 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
                                                                       : "{captors} dragged you to {camp}. {ransom} gold might buy your way out.";
         plan.text = fill(tmpl, { { "captors", capitalized(captors) }, { "camp", camp }, { "ransom", std::to_string(plan.ransom) }, { "victor", who } });
         plan.text += " Your gear lies in a chest nearby, guarded.";
+        if (!plan.fellows.empty()) {
+            std::vector<HeldItem> names;  // listOf takes items; only the names matter here
+            for (const auto& f : plan.fellows) names.push_back({ 0, f.name, 1, 0, 0 });
+            plan.text += std::format(" You are not alone down here: {} {} dragged below before you.", listOf(names), plan.fellows.size() == 1 ? "was" : "were");
+        }
         line = std::format("{} carried {} off to {}.", capitalized(captors), title, camp);
         break;
     }
@@ -441,6 +504,7 @@ void World::endCaptivity(CaptivityEnd how) {
     const std::string captors = o ? o->name : "your captors";
     switch (how) {
     case CaptivityEnd::Escaped:
+        freeCaptivesAt(c.location, true);
         if (o) o->playerHeat = std::min(100.0f, o->playerHeat + rules::kEscapeHeat);
         if (Person* lead = person(c.captorLead); lead && lead->alive) {
             lead->grudge = std::min(200.0f, lead->grudge + rules::kEscapeGrudge * settings_.grudgeScale);
@@ -453,6 +517,7 @@ void World::endCaptivity(CaptivityEnd how) {
         log(EventKind::PlayerDeed, std::format("You bought your freedom from {} for {} gold.", captors, c.ransom), {}, c.captor, kNoOutfit, {}, true);
         break;
     case CaptivityEnd::Rescued: {
+        freeCaptivesAt(c.location, true);
         if (c.rescuerRef && defeatHooks_.followerBond) defeatHooks_.followerBond(c.rescuerRef, rules::kFollowerRescueBond);
         if (c.rescuer && defeatHooks_.debtRepaid) defeatHooks_.debtRepaid(c.rescuer);
         const Person* r = person(c.rescuer);
@@ -523,6 +588,7 @@ void World::defeatToJson(json& root) const {
                 { "since", c.since }, { "rescueAt", c.rescueAt }, { "rescuerRef", c.rescuerRef }, { "rescuer", c.rescuer }, { "gear", c.gearHeld } };
     }
     root["defeat"] = { { "records", records }, { "people", people }, { "outfits", outfits }, { "captivity", cap } };
+    titleToJson(root["defeat"]);  // world_title.cpp: renown, title, fame, alliances, hive captives
 }
 
 void World::defeatFromJson(const json& root, const std::vector<OutfitId>& remap) {
@@ -555,6 +621,7 @@ void World::defeatFromJson(const json& root, const std::vector<OutfitId>& remap)
         captivity_.rescuer = c->value("rescuer", kNoPerson);
         captivity_.gearHeld = c->value("gear", true);
     }
+    titleFromJson(j, remap);
 }
 
 }  // namespace gb

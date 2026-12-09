@@ -21,8 +21,9 @@ enum class DefeatOutcome : std::uint8_t { RealDeath, Robbed, Captured, Jailed, S
 // PassOn: not Grudgeborn's death (DefeatMode 2 and the killer is not one of its people): the game leaves it to the
 // other death mod, or to the real death.
 
-enum class KillerKind : std::uint8_t { Person, Creature, Animal, Undead, Dragon, Fall, Unknown, Count };
-// Fall: no one hit him lately (a fall, a trap, drowning, the cold).
+enum class KillerKind : std::uint8_t { Person, Creature, Animal, Undead, Dragon, Fall, Unknown, Daedra, Hazard, Count };
+// Fall: a long fall onto rocks (no one hit him lately and he dropped far). Hazard: drowning or lava.
+// Unknown: no one hit him lately and nothing else explains it (a trap, the cold). Daedra: daedra and dremora.
 
 enum class ItemKind : std::uint8_t { Gold, Valuable, Weapon, Armor, Other };
 
@@ -47,6 +48,14 @@ struct HeldItem {
     std::uint32_t onRef = 0;            // the game reference that physically carries it now (0 = none yet)
 };
 
+// Someone else the captors keep at the same place (Falmer hives): found there, and freed when he gets out.
+struct FellowCaptive {
+    PersonId who = kNoPerson;
+    std::string name;
+    std::uint32_t gameBase = 0;         // 0 = never met in the game: only heard, not placed
+    bool female = false;
+};
+
 struct DefeatContext {
     // who
     KillerKind kind = KillerKind::Unknown;
@@ -67,6 +76,8 @@ struct DefeatContext {
     bool nearTown = false;              // within sight of a town's walls (the game decides)
     bool inDungeon = false;             // LocTypeDungeon / interior that is not a house or town
     bool inQuestScene = false;          // a scripted scene that needs the death
+    bool wilds = false;                 // out in the wilds: no town, no settlement, no road inn in sight
+    float fallHeight = 0;               // Fall: how far he dropped, in game units
     // who else
     std::vector<std::uint32_t> followers;   // follower refs close enough to drag him out
     std::vector<std::uint32_t> nearby;      // other living, non-hostile people close by (debtors, friends)
@@ -80,6 +91,7 @@ struct DefeatContext {
 struct DefeatPlan {
     DefeatOutcome outcome = DefeatOutcome::RealDeath;
     std::string why;                    // for the log: which rule picked it
+    float deathChance = 0;              // the chance of the real death the table and the situation gave (0..1)
     std::string text;                   // what the player is told on waking (a healer's note, a captor's words)
     float hours = 0;                    // time that passes before he wakes
     float health = 0.2f;                // health on waking, 0..1 of max
@@ -100,6 +112,7 @@ struct DefeatPlan {
     std::string campLocation;           // Location editor ID
     std::string reason;                 // captive, sacrifice, cattle, interrogation, slave, gloat
     int ransom = 0;
+    std::vector<FellowCaptive> fellows; // others kept there (a Falmer hive's captives)
 
     // Jailed
     std::string crimeFaction;           // the hold's crime faction editor ID
@@ -161,7 +174,16 @@ struct DefeatRule {
     DefeatOutcome outcome = DefeatOutcome::Wake;
     std::string reason;                 // captive, sacrifice, cattle, interrogation, slave
     std::string text;                   // line on waking
-    std::vector<std::string> camps;     // camps preferred, in order (names in camps.json)
+    std::vector<std::string> camps;     // camps preferred, in order (names in camps.json); the one in his hold first
+    float death = -1;                   // chance of the real death instead (0..1); -1 = the default for its category
+};
+
+// How the situation moves the chance of the real death. Added in log-odds, so a sure thing (1) or never (0) stays.
+struct DeathShifts {
+    float murderous = 1.2f, vengeful = 0.5f, greedy = -0.8f;  // the victor's hate and temper
+    float friendsNear = -1.2f;          // followers or debtors who could carry him off
+    float inTown = -1.5f, nearTown = -0.8f, dungeon = 0.5f, wildsAlone = 0.6f;
+    float perRecentDefeat = 0.4f;       // each defeat inside the repeat window
 };
 
 struct SafePlace {
@@ -176,11 +198,22 @@ struct DefeatData {
     std::map<KillerKind, DefeatOutcome> byKiller; // non-persons
     DefeatOutcome bandit = DefeatOutcome::Robbed, stranger = DefeatOutcome::Wake, guard = DefeatOutcome::Jailed;
     float nemesisCapture = 0.6f;        // a nemesis whose outfit holds a camp takes him alive to gloat
+    // The real death as an outcome of the table: a chance per killer category, then moved by the situation.
+    bool situationalDeath = true;
+    std::map<KillerKind, float> deathByKiller;   // non-persons
+    float banditDeath = 0.05f, guardDeath = 0.02f, strangerDeath = 0.1f, defaultDeath = 0.05f;  // persons
+    float gloatDeath = 0.05f;           // a nemesis who took him alive to gloat
+    float murderousNemesisDeath = 0.85f;  // a Murderous nemesis who doesn't gloat
+    DeathShifts shifts;
     std::map<std::string, std::string> campLocations;  // camp name -> Location editor ID (fallback until camps-hideouts)
+    std::map<std::string, std::string> campHolds;      // camp name -> hold, to take him to the nearest of a rule's camps
+    // Hives: captors that keep the people they drag below (Falmer raids), and how long those last down there.
+    std::vector<std::string> hiveOutfits;
+    float hiveTakeChance = 0.5f;        // a raid drags someone below
+    int hiveCaptiveDays = 20;           // then they die below, unless freed
     std::map<std::string, std::vector<SafePlace>> safePlaces;  // hold -> temples and inns
     std::vector<std::string> noDefeatLocations;  // the real death there (Sovngarde)
     std::map<KillerKind, std::vector<std::string>> diseases;
-    std::vector<std::string> epithetsDragonborn, epithets;
     std::map<std::string, std::string> reasonText;   // reason -> line on waking captive
     // robbery
     float goldMin = 0.4f, goldMax = 0.8f, gearChance = 0.35f;

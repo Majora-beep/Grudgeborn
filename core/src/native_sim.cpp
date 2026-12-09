@@ -145,6 +145,26 @@ public:
         if (world_) world_->endCaptivity(how);
     }
 
+    void playerRenown(const PlayerRenown& r) override {
+        if (!world_) return;
+        const bool gate = world_->titleGate();
+        world_->playerRenown(r);
+        if (gate != world_->titleGate()) api_.log(std::format("renown: the title's gate is {} (renown x{:.2f})", world_->titleGate() ? "open" : "closed", world_->renownFactor()));
+    }
+
+    std::vector<FellowCaptive> captivesAt(const std::string& location) const override {
+        std::vector<FellowCaptive> out;
+        if (!world_) return out;
+        for (const auto& h : world_->hiveCaptives())
+            if (h.location == location)
+                if (const Person* p = world_->person(h.who)) out.push_back({ p->id, p->displayName(), p->gameBase, p->female });
+        return out;
+    }
+
+    void freeCaptivesAt(const std::string& location) override {
+        if (world_) world_->freeCaptivesAt(location, false);
+    }
+
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {
         if (!world_) return std::nullopt;
         for (const auto& [id, p] : world_->people())

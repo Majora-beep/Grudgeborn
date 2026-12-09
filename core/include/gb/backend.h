@@ -12,6 +12,7 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/defeat.h"
+#include "gb/renown.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -114,6 +115,13 @@ public:
     virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
     virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress
     virtual void endCaptivity(CaptivityEnd how) { (void)how; }
+
+    // the player's renown (gb/renown.h): the plugin's quest poll and Game.QueryStat, whenever it changes and after a load
+    virtual void playerRenown(const PlayerRenown& r) { (void)r; }
+    // people dragged below to this Location (a Falmer hive) and still alive there
+    virtual std::vector<FellowCaptive> captivesAt(const std::string& location) const { (void)location; return {}; }
+    // the player cleared that place: they go free
+    virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 };
 
 struct WorldData;

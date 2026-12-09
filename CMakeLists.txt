@@ -24,6 +24,8 @@ add_library(gb_core STATIC
     core/src/world_quests.cpp
     core/src/world_defeat.cpp
     core/src/defeat_data.cpp
+    core/src/world_title.cpp
+    core/src/renown_data.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)

@@ -34,6 +34,7 @@ struct Person {
     bool crippled = false;
     bool jailed = false;
     bool quit = false;                  // left the life
+    bool captive = false;               // dragged below by the Falmer (World::hiveCaptives)
     std::int64_t deathHour = -1;
     std::uint32_t scars = 0;            // times he survived being shot down by the player
 
@@ -56,7 +57,7 @@ struct Person {
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any
     int age(int year) const { return year - birthYear; }
-    bool active() const { return alive && !jailed && !quit; }
+    bool active() const { return alive && !jailed && !quit && !captive; }
     bool civilized() const { return race != Race::Dragon && race != Race::Falmer && race != Race::Riekling; }  // taverns, temples, card games, marriage
     bool hasQuirk(Quirk q) const { return (quirks & q) != 0; }
     bool kinOf(PersonId other) const;

@@ -1,0 +1,101 @@
+{
+  // The player's renown and the title of the one who beat him (docs/DESIGN.md, "The Dragonborn-Breaker").
+  // Every quest editor ID, stage and reference below was checked against the masters (tools/list_quest_stages.py and
+  // the quest stage flags: "Complete Quest" on the log entry), and every stat name against SkyrimSE.exe's own strings.
+
+  // The title waits until the Greybeards have trained the player (The Way of the Voice, MQ105, completes at 160; it
+  // starts after Dragon Rising, MQ104, completes at 160). Before that a victor only boasts.
+  "gate": {
+    "dragonborn": { "quest": "MQ104", "stage": 160 },
+    "greybeards": { "quest": "MQ105", "stage": 160 },
+    "boast": "Bested a wandering sellsword {where}.",
+    "fame": 2
+  },
+
+  // Fame of a win = base x (1 + sum of stat weight x count, at most statCap, + sum of the quests' weights), at most renownCap x base and cap.
+  "fame": { "base": 20, "cap": 400, "renownCap": 8, "statCap": 2.0, "fadePerDay": 0.04, "freshDays": 7, "spreadChance": 0.4 },
+
+  // Misc stats (Game.QueryStat names).
+  "stats": {
+    "Quests Completed": 0.004, "Main Quests Completed": 0.03, "Side Quests Completed": 0.004, "Daedric Quests Completed": 0.03,
+    "Questlines Completed": 0.15, "Dawnguard Quests Completed": 0.02, "Dragonborn Quests Completed": 0.02,
+    "Civil War Quests Completed": 0.015, "The Companions Quests Completed": 0.01, "College of Winterhold Quests Completed": 0.01,
+    "Thieves' Guild Quests Completed": 0.01, "The Dark Brotherhood Quests Completed": 0.01
+  },
+
+  // Specific deeds. "stage": done once the quest's current stage reaches it; without one, only the quest's completion
+  // (not its failure) counts. "deadRef": done when that unique actor reference is dead.
+  "quests": [
+    // the biggest
+    { "key": "alduin", "quest": "MQ305", "stage": 200, "weight": 1.5, "category": "biggest", "what": "slew Alduin in Sovngarde" },
+    { "key": "miraak", "quest": "DLC2MQ06", "plugin": "Dragonborn.esm", "stage": 550, "weight": 1.2, "category": "biggest", "what": "defeated Miraak in Apocrypha" },
+    { "key": "harkon", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "weight": 1.0, "category": "biggest", "what": "ended Harkon's prophecy (Kindred Judgment, either side)" },
+    { "key": "ulfric", "deadRef": "01B131", "weight": 1.0, "category": "biggest", "what": "Ulfric Stormcloak is dead (the civil war won for the Empire)" },
+    { "key": "tullius", "deadRef": "0198BA", "weight": 1.0, "category": "biggest", "what": "General Tullius is dead (the civil war won for the Stormcloaks)" },
+    // large
+    { "key": "harbinger", "quest": "C06", "weight": 0.6, "category": "large", "what": "Harbinger of the Companions (Glory of the Dead)" },
+    { "key": "archmage", "quest": "MG08", "weight": 0.6, "category": "large", "what": "Arch-Mage, the Eye of Magnus contained" },
+    { "key": "listener", "quest": "DB11", "weight": 0.6, "category": "large", "what": "the Listener (Hail Sithis!)" },
+    { "key": "dbdestroyed", "quest": "DBDestroy", "weight": 0.6, "category": "large", "what": "destroyed the Dark Brotherhood" },
+    { "key": "guildmaster", "quest": "TGLeadership", "stage": 200, "weight": 0.5, "category": "large", "what": "Guild Master of the Thieves Guild" },
+    { "key": "nightingale", "quest": "TG08A", "weight": 0.4, "category": "large", "what": "Nightingale (Trinity Restored)" },
+    { "key": "paarthurnax", "quest": "MQPaarthurnax", "stage": 50, "weight": 0.4, "category": "large", "what": "killed Paarthurnax" },
+    // medium: the Daedric quests, by Prince
+    { "key": "da_azura", "quest": "DA01", "weight": 0.2, "category": "medium", "what": "The Black Star (Azura)" },
+    { "key": "da_boethiah", "quest": "DA02", "weight": 0.25, "category": "medium", "what": "Boethiah's Calling" },
+    { "key": "da_clavicus", "quest": "DA03", "weight": 0.2, "category": "medium", "what": "A Daedra's Best Friend (Clavicus Vile)" },
+    { "key": "da_hermaeus", "quest": "DA04", "weight": 0.25, "category": "medium", "what": "Discerning the Transmundane (Hermaeus Mora)" },
+    { "key": "da_hircine", "quest": "DA05", "weight": 0.25, "category": "medium", "what": "Ill Met By Moonlight (Hircine)" },
+    { "key": "da_malacath", "quest": "DA06", "weight": 0.2, "category": "medium", "what": "The Cursed Tribe (Malacath)" },
+    { "key": "da_dagon", "quest": "DA07", "weight": 0.3, "category": "medium", "what": "Pieces of the Past (Mehrunes Dagon)" },
+    { "key": "da_mephala", "quest": "DA08", "weight": 0.25, "category": "medium", "what": "The Whispering Door (Mephala)" },
+    { "key": "da_meridia", "quest": "DA09", "weight": 0.2, "category": "medium", "what": "The Break of Dawn (Meridia)" },
+    { "key": "da_molagbal", "quest": "DA10", "weight": 0.3, "category": "medium", "what": "The House of Horrors (Molag Bal)" },
+    { "key": "da_namira", "quest": "DA11", "weight": 0.2, "category": "medium", "what": "The Taste of Death (Namira)" },
+    { "key": "da_peryite", "quest": "DA13", "weight": 0.2, "category": "medium", "what": "The Only Cure (Peryite)" },
+    { "key": "da_sanguine", "quest": "DA14", "weight": 0.15, "category": "medium", "what": "A Night To Remember (Sanguine)" },
+    { "key": "da_sheogorath", "quest": "DA15", "weight": 0.2, "category": "medium", "what": "The Mind of Madness (Sheogorath)" },
+    { "key": "da_vaermina", "quest": "DA16", "weight": 0.2, "category": "medium", "what": "Waking Nightmare (Vaermina)" },
+    // medium: other notable deeds
+    { "key": "olaf", "quest": "MS05", "stage": 300, "weight": 0.2, "category": "medium", "what": "King Olaf's Verse recovered (Tending the Flames)" },
+    { "key": "ancestorglade", "quest": "DLC1VQ06", "plugin": "Dawnguard.esm", "stage": 200, "weight": 0.15, "category": "medium", "what": "read the Elder Scroll in the Ancestor Glade (Unseen Visions)" },
+    // story beats
+    { "key": "firstsoul", "quest": "MQ104", "stage": 160, "weight": 0.1, "category": "story", "what": "absorbed a dragon's soul (Dragon Rising)" },
+    { "key": "wayofvoice", "quest": "MQ105", "stage": 160, "weight": 0.1, "category": "story", "what": "trained by the Greybeards (The Way of the Voice)" },
+    { "key": "alduinswall", "quest": "MQ203", "stage": 280, "weight": 0.1, "category": "story", "what": "read Alduin's Wall" },
+    { "key": "throat", "quest": "MQ204", "stage": 200, "weight": 0.15, "category": "story", "what": "met Paarthurnax on the Throat of the World" },
+    { "key": "elderscroll", "quest": "MQ206", "stage": 100, "weight": 0.2, "category": "story", "what": "read the Elder Scroll at the Time-Wound" }
+  ],
+
+  // The holder's name, by his fame (rising order). "needs": quests the player must have done.
+  "epithets": [
+    { "fame": 0, "name": "Dragonborn-Breaker" },
+    { "fame": 150, "name": "Bane of the Dragonslayer", "needs": [ "alduin" ] },
+    { "fame": 300, "name": "the one who felled the World-Eater's Bane", "needs": [ "alduin" ] }
+  ],
+
+  // A day, at full fame. Glory hunters and worshippers come more often the more famous the player is.
+  "reactions": { "fear": 0.3, "rage": 0.25, "worship": 0.3, "glory": 0.25, "jealous": 0.12, "duelDeath": 0.6,
+                 "rivalLeaderFame": 120, "bandAdmirers": 5, "playerKillFame": 0.5, "admirerGrudge": 60 },
+
+  // Who a holder may court, by background.
+  "alliances": {
+    "chancePerDay": 0.12, "relationGain": 25, "enemyCool": 10, "truceDays": 30, "menGain": 2, "minRelation": -30,
+    "groups": {
+      "outlaw": [ "forsworn", "silverhand", "reavers", "blackblood" ],
+      "shady": [ "thievesguild", "blackbriar", "darkbrotherhood", "moragtong" ],
+      "cult": [ "vampires", "volkihar", "namira", "hircine", "afflicted", "miraakcult", "mythicdawn", "boethiahcult", "necromancers" ],
+      "imperial": [ "legion", "penitus", "thalmor", "hold_haafingar", "hold_hjaalmarch", "hold_reach", "hold_falkreath", "battleborn" ],
+      "stormcloak": [ "stormcloaks", "hold_eastmarch", "hold_pale", "hold_winterhold", "hold_rift", "graymane", "shattershield", "cruelsea" ],
+      "lawful": [ "companions", "college", "vigilants", "dawnguard", "bards", "caravans", "hold_whiterun", "largashbur", "dushnikhyal",
+                  "morkhazgur", "narzulbur", "skaal", "thirsk", "redoran", "blades", "alikr" ],
+      "never": [ "dragons", "falmer", "rieklings" ]
+    },
+    "princes": { "vampires": "Molag Bal", "volkihar": "Molag Bal", "namira": "Namira", "hircine": "Hircine", "afflicted": "Peryite",
+                 "miraakcult": "Hermaeus Mora", "mythicdawn": "Mehrunes Dagon", "boethiahcult": "Boethiah" },
+    // the House of Troubles
+    "friendlyPrinces": [ [ "Molag Bal", "Mehrunes Dagon" ], [ "Molag Bal", "Malacath" ], [ "Mehrunes Dagon", "Malacath" ] ],
+    "thalmor": "thalmor",
+    "thalmorSympathy": [ "Aldmeri Dominion" ]
+  }
+}

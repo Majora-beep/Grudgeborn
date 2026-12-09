@@ -4,6 +4,8 @@
 #include "gb/defeat.h"
 #include "gb/person.h"
 
+#include <cmath>
+
 namespace gb::rules {
 
 // A victor climbs one seat: a soldier on his first win over the player, a lieutenant on his second. Never to leader.
@@ -19,6 +21,14 @@ inline float gloatGrudge(const Person& p) {
     return -35.0f;  // Cold, Greedy, Loyal, Coward, Drifter: he has had his due
 }
 
+// The chance of the real death moved by the situation, in log-odds: a sure thing (1) or never (0) stays as it is.
+inline float shiftedChance(float base, float shift) {
+    if (base <= 0) return 0;
+    if (base >= 1) return 1;
+    const float l = std::log(base / (1 - base)) + shift;
+    return 1 / (1 + std::exp(-l));
+}
+
 inline constexpr int kRecruitsPerWin = 1;          // word spreads: men come to the outfit that beat the player
 inline constexpr float kEscapeHeat = 10.0f;        // a captive who breaks out shames his captors
 inline constexpr float kEscapeGrudge = 15.0f;
@@ -27,6 +37,7 @@ inline constexpr float kFollowerRescueBond = 10.0f;
 inline constexpr float kFollowerDragBond = 5.0f;
 inline constexpr float kTownRepLoss = -3.0f;       // the hold saw him carried in half dead
 inline constexpr float kTownFearLoss = -5.0f;
+inline constexpr float kHiveFreedGrudge = -40.0f;  // freed from a hive: whatever he held against the player is gone
 
 inline DefeatData defaultDefeatData() {
     DefeatData d;
@@ -38,9 +49,11 @@ inline DefeatData defaultDefeatData() {
         { OutfitKind::Family, { O::Safety } },
     };
     d.byKiller = { { KillerKind::Creature, O::Wake }, { KillerKind::Animal, O::Wake }, { KillerKind::Undead, O::Wake },
-                   { KillerKind::Dragon, O::Wake },   { KillerKind::Fall, O::Wake },   { KillerKind::Unknown, O::Wake } };
-    d.epithets = { "the Unbeaten", "Hero-Breaker" };
-    d.epithetsDragonborn = { "Dragonborn-Breaker" };
+                   { KillerKind::Dragon, O::Wake },   { KillerKind::Fall, O::Wake },   { KillerKind::Unknown, O::Wake },
+                   { KillerKind::Daedra, O::Wake },   { KillerKind::Hazard, O::Wake } };
+    // Dragons, daedra, drowning and lava want nothing but his death; a long fall mostly kills.
+    d.deathByKiller = { { KillerKind::Dragon, 0.95f }, { KillerKind::Daedra, 0.95f }, { KillerKind::Hazard, 1.0f }, { KillerKind::Fall, 0.8f },
+                        { KillerKind::Animal, 0.25f },  { KillerKind::Creature, 0.3f }, { KillerKind::Undead, 0.35f }, { KillerKind::Unknown, 0.1f } };
     d.noDefeatLocations = { "SovngardeLocation", "SovngardeHallofHeroesLocation" };
     return d;
 }

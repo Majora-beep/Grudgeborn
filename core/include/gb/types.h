@@ -115,6 +115,8 @@ enum class EventKind : std::uint8_t {
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     PlayerDefeated,  // the player was beaten and lived (gb/defeat.h)
+    Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
+    Alliance,        // a titled victor won his outfit a friend
 };
 
 struct ChronicleEntry {

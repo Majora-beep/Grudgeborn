@@ -18,7 +18,9 @@
 
 #include "gb/calendar.h"
 
+#include <deque>
 #include <fstream>
+#include <mutex>
 
 namespace grudge::defeat {
 namespace {
@@ -53,6 +55,7 @@ void ReadIni(gb::DefeatData& data) {
         try {
             if (key == "DefeatMode") g_modeIni = std::clamp(std::stoi(value), -1, 2);
             else if (key == "RealDeathChance") data.realDeathChance = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
+            else if (key == "SituationalDeath") data.situationalDeath = std::stoi(value) != 0;
             else if (key == "MaxDefeats") data.repeatMax = std::max(0, std::stoi(value));
             else if (key == "DefeatWindowHours") data.repeatWindowHours = std::max(1, std::stoi(value));
         } catch (...) {
@@ -244,9 +247,43 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
 
 // ---- describing the defeat -----------------------------------------------------------------------------------------------
 
+// The player's height over the last few seconds (sampled each tick), for falls. Cleared on a cell change, so a load
+// door or a MoveTo never reads as a drop.
+std::deque<std::pair<Clock::time_point, float>> g_heights;
+RE::TESObjectCELL* g_heightCell = nullptr;
+constexpr float kFallDrop = 1500.0f;  // game units (~21 m): a long fall onto rocks
+
+void SampleHeight() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !player->Is3DLoaded()) return;
+    auto* cell = player->GetParentCell();
+    if (cell != g_heightCell) {
+        g_heights.clear();
+        g_heightCell = cell;
+    }
+    const auto now = Clock::now();
+    g_heights.emplace_back(now, player->GetPosition().z);
+    while (!g_heights.empty() && now - g_heights.front().first > 4s) g_heights.pop_front();
+}
+
+float RecentDrop() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || g_heights.empty()) return 0;
+    float top = player->GetPosition().z;
+    for (const auto& [at, z] : g_heights) top = std::max(top, z);
+    return top - player->GetPosition().z;
+}
+
 gb::KillerKind KindOf(RE::Actor* a) {
-    if (!a) return gb::KillerKind::Fall;
+    if (!a) {
+        // No one hit him: drowning (lava is not told apart yet: it reads as unknown), a long fall, or something unseen.
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (auto* st = player ? player->AsActorState() : nullptr; st && st->IsSwimming()) return gb::KillerKind::Hazard;
+        if (RecentDrop() >= kFallDrop) return gb::KillerKind::Fall;
+        return gb::KillerKind::Unknown;
+    }
     if (a->HasKeywordString("ActorTypeDragon")) return gb::KillerKind::Dragon;
+    if (a->HasKeywordString("ActorTypeDaedra")) return gb::KillerKind::Daedra;  // before ActorTypeNPC: dremora
     if (a->HasKeywordString("ActorTypeUndead")) return gb::KillerKind::Undead;
     if (a->HasKeywordString("ActorTypeAnimal")) return gb::KillerKind::Animal;
     if (a->HasKeywordString("ActorTypeNPC")) return gb::KillerKind::Person;
@@ -297,6 +334,8 @@ gb::DefeatContext Describe(RE::Actor* killer) {
     c.nearTown = c.inTown || LocHas(loc, { "LocTypeHabitation", "LocTypeInn", "LocTypeFarm" });
     auto* cell = player->GetParentCell();
     c.inDungeon = LocHas(loc, { "LocTypeDungeon" }) || (cell && cell->IsInteriorCell() && !c.inTown && !LocHas(loc, { "LocTypeHouse", "LocTypeInn" }));
+    c.wilds = !c.inTown && !c.nearTown && !c.inDungeon && !(cell && cell->IsInteriorCell());
+    if (c.kind == gb::KillerKind::Fall) c.fallHeight = RecentDrop();
     c.inQuestScene = player->GetCurrentScene() != nullptr;
     if (auto* mq = RE::TESForm::LookupByEditorID<RE::TESQuest>("MQ104")) c.dragonborn = mq->IsCompleted();
     // Who is near: followers to drag him out, people who might owe him.
@@ -433,8 +472,19 @@ void Apply() {
         } else {
             spdlog::warn("defeat: {} has no boss container - the captive keeps his gear", plan.campLocation);
         }
-        if (auto* r = PlaceIn(plan.campLocation, { kCaptiveMarker, kLocationCenter })) player->MoveTo(r);
+        auto* where = PlaceIn(plan.campLocation, { kCaptiveMarker, kLocationCenter });
+        if (where) player->MoveTo(where);
         JoinCaptors(plan.captorFactions);
+        // Others the captors keep here (a Falmer hive): the ones met in the game stand chained beside him.
+        for (const auto& f : plan.fellows) {
+            auto* base = f.gameBase && where ? RE::TESForm::LookupByID<RE::TESBoundObject>(f.gameBase) : nullptr;
+            auto placed = base ? where->PlaceObjectAtMe(base, false) : nullptr;
+            if (auto* a = placed ? placed->As<RE::Actor>() : nullptr) {
+                a->SetDisplayName(f.name.c_str(), true);
+                for (auto* fac : g_captorFactions) a->AddToFaction(fac, 0);  // left alone by the captors, like him
+                spdlog::info("defeat: fellow captive {} placed as {:08X}", f.name, a->GetFormID());
+            }
+        }
         break;
     }
     default: break;  // Jailed: after the fade-in, the game's own jail
@@ -496,6 +546,100 @@ void OnBleedout() {
     }
     player->StopCombat();
     Fade(true, 1.5f);
+}
+
+// ---- the player's renown: the quest poll and Game.QueryStat --------------------------------------------------------------
+
+std::mutex g_statsMx;
+std::map<std::string, int> g_stats;  // filled by Game.QueryStat's answers, which come back later on the VM's thread
+
+class StatAnswer final : public RE::BSScript::IStackCallbackFunctor {
+public:
+    explicit StatAnswer(std::string name) : name_(std::move(name)) {}
+    void operator()(RE::BSScript::Variable result) override {
+        if (!result.IsInt()) return;
+        std::lock_guard lock(g_statsMx);
+        g_stats[name_] = result.GetSInt();
+    }
+    void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+private:
+    std::string name_;
+};
+
+void AskStats() {
+    auto* vm = VM();
+    if (!vm) return;
+    for (const auto& [name, weight] : S().data.renown.statWeights) {
+        std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(RE::BSFixedString(name)) };
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb{ new StatAnswer(name) };
+        vm->DispatchStaticCall("Game", "QueryStat", args.get(), cb);
+    }
+}
+
+// Done: completed (not failed), or its current stage reached `stage` when one is given.
+bool QuestDone(const std::string& edid, int stage) {
+    auto* q = edid.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESQuest>(edid);
+    if (!q) return false;
+    if (q->IsCompleted() && !q->data.flags.any(RE::QuestFlag::kFailed)) return true;
+    return stage > 0 && q->GetCurrentStageID() >= stage;
+}
+
+std::optional<gb::PlayerRenown> g_renownSent;
+int g_renownPoll = 0;
+
+void PollRenown() {
+    auto& s = S();
+    const gb::RenownData& rd = s.data.renown;
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    gb::PlayerRenown r;
+    r.dragonborn = QuestDone(rd.gateDragonbornQuest, rd.gateDragonbornStage);
+    r.greybeards = QuestDone(rd.gateGreybeardsQuest, rd.gateGreybeardsStage);
+    for (const auto& q : rd.quests) {
+        if (!dh || !(dh->LookupLoadedModByName(q.plugin) || dh->LookupLoadedLightModByName(q.plugin))) continue;
+        bool done = false;
+        if (q.deadRef) {
+            auto* a = dh->LookupForm<RE::Actor>(q.deadRef, q.plugin);
+            done = a && a->IsDead();
+        } else {
+            done = QuestDone(q.quest, q.stage);
+        }
+        if (done) r.questsDone.push_back(q.key);
+    }
+    {
+        std::lock_guard lock(g_statsMx);
+        r.stats = g_stats;
+    }
+    const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
+                      g_renownSent->questsDone == r.questsDone && g_renownSent->stats == r.stats;
+    if (!same) {
+        s.sim->playerRenown(r);
+        spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());
+        g_renownSent = std::move(r);
+    }
+    AskStats();  // answers arrive for the next poll
+}
+
+// ---- Falmer hives: people dragged below, found and freed ---------------------------------------------------------------------
+
+std::string g_heardIn;  // the hive where he last heard them
+
+void WatchHives() {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* loc = player ? player->GetCurrentLocation() : nullptr;
+    const char* e = loc ? loc->GetFormEditorID() : nullptr;
+    if (!e || !*e || g_captive) return;
+    const std::string edid = e;
+    const auto captives = s.sim->captivesAt(edid);
+    if (captives.empty()) return;
+    if (loc->IsCleared()) {
+        s.sim->freeCaptivesAt(edid);  // the chronicle tells the player who walks free
+        g_heardIn.clear();
+    } else if (g_heardIn != edid) {
+        g_heardIn = edid;
+        RE::SendHUDMessage::ShowHUDMessage(captives.size() == 1 ? "Someone is calling for help, deeper in." : "Voices call for help, deeper in.");
+    }
 }
 
 // ---- a captive in progress -------------------------------------------------------------------------------------------------
@@ -577,6 +721,14 @@ void OnGameLoaded() {
         g_captive = true;
         spdlog::info("defeat: still a captive of {} at {}", s.data.outfits[cap->captor].outfit.key, cap->camp);
     }
+    g_renownSent.reset();  // the new save's world hears the renown again at the next poll (old saves get the gate this way)
+    g_renownPoll = 1000;
+    {
+        std::lock_guard lock(g_statsMx);
+        g_stats.clear();
+    }
+    g_heights.clear();
+    g_heardIn.clear();
     if (g_mode != 0) SetEssential(true);
     else if (!g_others.respawn && !g_others.trickDeath) SetEssential(false);  // nobody else wants it: a mortal again
     if (g_others.respawn && !g_others.trickDeath) rs::Keep(g_mode);
@@ -590,7 +742,15 @@ void Tick() {
     } else if (g_stage.step == Step::FadingIn && Clock::now() >= g_stage.at) {
         Finish();
     }
-    if (g_stage.step == Step::Idle && S().worldReady && S().sim) WatchCaptivity();
+    SampleHeight();
+    if (g_stage.step == Step::Idle && S().worldReady && S().sim) {
+        WatchCaptivity();
+        if (++g_renownPoll >= 10) {  // every 5 s
+            g_renownPoll = 0;
+            PollRenown();
+            WatchHives();
+        }
+    }
 }
 
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) {

@@ -2,6 +2,7 @@
   // The player's defeat: what happens when he would die and Grudgeborn takes it instead (docs/DESIGN.md, "Defeat").
   // Outcomes: "robbed" (robbed and left), "captured" (taken to the captors' camp), "jailed" (the hold's own jail),
   // "safety" (carried to a temple or an inn), "wake" (where he fell, hours later, hurt), "death" (the real one).
+  // "death": 0..1 on a rule is the chance of the real death instead, before the situation moves it (see "death" below).
   // Every editor ID below was checked against the masters (tools/list_locations.py, tools/find_edid.py).
 
   // This many defeats inside the window: the next one is the real death.
@@ -9,6 +10,14 @@
   "realDeathChance": 0.0,
   // A nemesis whose outfit holds a camp wants him alive, to gloat.
   "nemesisCapture": 0.6,
+
+  // The real death as an outcome: each rule's "death" chance (else "default"), moved by the situation in log-odds
+  // (a chance of 1 or 0 never moves). A Murderous nemesis who doesn't gloat kills nearly always.
+  "death": {
+    "situational": true, "default": 0.05, "gloat": 0.05, "murderousNemesis": 0.85,
+    "shifts": { "murderous": 1.2, "vengeful": 0.5, "greedy": -0.8, "friendsNear": -1.2, "inTown": -1.5, "nearTown": -0.8,
+                "dungeon": 0.5, "wildsAlone": 0.6, "perRecentDefeat": 0.4 }
+  },
 
   // By the kind of outfit that beat him...
   "kinds": {
@@ -20,19 +29,23 @@
   "outfits": {
     "forsworn": { "outcome": "captured", "reason": "captive", "camps": [ "Druadach Redoubt", "Red Eagle Redoubt", "Lost Valley Redoubt" ] },
     "thalmor": { "outcome": "captured", "reason": "interrogation", "camps": [ "Northwatch Keep", "Thalmor Embassy" ] },
-    "necromancers": { "outcome": "captured", "reason": "sacrifice", "camps": [ "Brittleshin Pass" ] },
+    "necromancers": { "outcome": "captured", "reason": "sacrifice", "camps": [ "Brittleshin Pass" ], "death": 0.5 },
     "namira": { "outcome": "captured", "reason": "feast", "camps": [ "Reachcliff Cave" ] },
     "boethiahcult": { "outcome": "captured", "reason": "sacrifice", "camps": [ "Shrine of Boethiah" ] },
     "mythicdawn": { "outcome": "captured", "reason": "sacrifice" },
     "miraakcult": { "outcome": "captured", "reason": "sacrifice", "camps": [ "Temple of Miraak" ] },
     "afflicted": { "outcome": "captured", "reason": "sacrifice", "camps": [ "Bthardamz" ] },
-    "vampires": { "outcome": "captured", "reason": "cattle", "camps": [ "Movarth's Lair", "Broken Fang Cave" ] },
-    "volkihar": { "outcome": "captured", "reason": "cattle", "camps": [ "Castle Volkihar" ] },
-    "falmer": { "outcome": "captured", "reason": "slave", "camps": [ "Alftand", "Blackreach" ] },
+    "vampires": { "outcome": "captured", "reason": "cattle", "camps": [ "Movarth's Lair", "Broken Fang Cave" ], "death": 0.6 },
+    "volkihar": { "outcome": "captured", "reason": "cattle", "camps": [ "Castle Volkihar" ], "death": 0.6 },
+    // Falmer hives (LocTypeFalmerHive in Skyrim.esm, plus Alftand): the nearest in his hold, else the first.
+    "falmer": { "outcome": "captured", "reason": "slave", "death": 0.15,
+                "camps": [ "Blackreach", "Alftand", "Irkngthand", "Sightless Pit", "Shimmermist Cave", "Chillwind Depths", "Darkwater Cavern",
+                           "Gloomreach", "Duskglow Crevice", "Tolvald's Cave", "Stillborn Cave", "Lost Echo Cave" ] },
     "hircine": { "outcome": "wake", "text": "The Hunters let you live. Prey that runs makes the better hunt." },
     "rieklings": "robbed",
-    "darkbrotherhood": { "outcome": "wake", "text": "A note is pinned to your chest: \"Next time the contract is real.\"" },
-    "moragtong": { "outcome": "wake", "text": "A writ lies on your chest, unsealed. A warning, this time." },
+    // Assassins on a contract finish it; the rare one who doesn't leaves a warning.
+    "darkbrotherhood": { "outcome": "wake", "death": 0.95, "text": "A note is pinned to your chest: \"Next time the contract is real.\"" },
+    "moragtong": { "outcome": "wake", "death": 0.95, "text": "A writ lies on your chest, unsealed. A warning, this time." },
     "largashbur": { "outcome": "wake", "text": "The Orcs dragged you past the gate and left you there." },
     "dushnikhyal": { "outcome": "wake", "text": "The Orcs dragged you past the gate and left you there." },
     "morkhazgur": { "outcome": "wake", "text": "The Orcs dragged you past the gate and left you there." },
@@ -40,10 +53,21 @@
     "blackbriar": "robbed",
     "skaal": "safety", "thirsk": "safety", "blades": "safety"
   },
-  // Beasts, the undead, dragons, falls, and anything unseen.
-  "killers": { "creature": "wake", "animal": "wake", "undead": "wake", "dragon": "wake", "fall": "wake", "unknown": "wake" },
-  // People in no outfit: bandits (BanditFaction), hold guards, anyone else.
-  "strangers": { "bandit": "robbed", "guard": "jailed", "other": "wake" },
+  // Beasts, the undead, dragons, daedra, falls, drowning or lava ("hazard"), and anything unseen. Dragons and daedra
+  // want nothing but his death; a long fall onto rocks mostly kills (whoever lives wakes badly hurt); beasts kill
+  // more often deep in the wilds with nobody near (the "wildsAlone" shift).
+  "killers": {
+    "dragon": { "outcome": "wake", "death": 0.95 }, "daedra": { "outcome": "wake", "death": 0.95 },
+    "hazard": { "outcome": "wake", "death": 1.0 }, "fall": { "outcome": "wake", "death": 0.8 },
+    "animal": { "outcome": "wake", "death": 0.25 }, "creature": { "outcome": "wake", "death": 0.3 },
+    "undead": { "outcome": "wake", "death": 0.35 }, "unknown": { "outcome": "wake", "death": 0.1 }
+  },
+  // People in no outfit: bandits (BanditFaction) rob, hold guards jail; either rarely kills.
+  "strangers": { "bandit": { "outcome": "robbed", "death": 0.05 }, "guard": { "outcome": "jailed", "death": 0.02 },
+                 "other": { "outcome": "wake", "death": 0.1 } },
+
+  // Hives: Falmer raids drag people below to the hives above; the player may find them there and free them.
+  "hives": { "outfits": [ "falmer" ], "takeChance": 0.5, "captiveDays": 20 },
 
   // Captors' words on waking. {captors} {camp} {ransom}
   "reasons": {
@@ -52,7 +76,7 @@
     "sacrifice": "You wake in {camp}, kept for the altar. {captors} might take {ransom} gold instead. Might.",
     "feast": "You wake in {camp}. {captors} are hungry, and you are meat. {ransom} gold could buy another meal.",
     "cattle": "You wake in {camp}, kept like cattle by {captors}. A ransom of {ransom} gold, or the cellar.",
-    "slave": "{captors} dragged you below to {camp}. Your gear lies with their spoils.",
+    "slave": "{captors} dragged you below to {camp}, stripped, among the chaurus pens. Your gear lies with their spoils; get out.",
     "gloat": "You wake in {camp}. {victor} wanted you alive, to see you like this. {ransom} gold and you walk."
   },
 
@@ -65,8 +89,19 @@
     "Temple of Miraak": "DLC2TempleOfMiraakLocation", "Bthardamz": "BthardamzLocation",
     "Movarth's Lair": "MovarthsLairLocation", "Broken Fang Cave": "BrokenFangCaveLocation",
     "Castle Volkihar": "DLC1VampireCastleLocation", "Alftand": "AlftandLocation", "Blackreach": "BlackreachLocation",
+    "Irkngthand": "IrkngthandLocation", "Sightless Pit": "SightlessPitLocation", "Shimmermist Cave": "ShimmermistCaveLocation",
+    "Chillwind Depths": "ChillwindDepthsLocation", "Darkwater Cavern": "DarkwaterCavernLocation", "Gloomreach": "GloomreachLocation",
+    "Duskglow Crevice": "DuskglowCreviceLocation", "Tolvald's Cave": "TolvaldsCaveLocation", "Stillborn Cave": "StillbornCaveLocation",
+    "Lost Echo Cave": "LostEchoCaveLocation",
     "Gallows Rock": "GallowsRockLocation", "Driftshade Refuge": "DriftshadeSanctuaryLocation",
     "Bloated Man's Grotto": "BloatedMansGrottoLocation"
+  },
+
+  // The hold of camps not in camps.json (each Location's parent in Skyrim.esm), to take him to the nearest.
+  "campHolds": {
+    "Blackreach": "Winterhold", "Alftand": "Winterhold", "Irkngthand": "Pale", "Sightless Pit": "Winterhold", "Shimmermist Cave": "Whiterun",
+    "Chillwind Depths": "Hjaalmarch", "Darkwater Cavern": "Rift", "Gloomreach": "Reach", "Duskglow Crevice": "Pale",
+    "Tolvald's Cave": "Rift", "Stillborn Cave": "Winterhold", "Lost Echo Cave": "Falkreath"
   },
 
   // Where he is carried to: the hold's temple first, else an inn.
@@ -104,11 +139,6 @@
     "animal": [ "DiseaseBoneBreakFever", "DiseaseRockjoint", "DiseaseWitbane", "DiseaseRattles" ],
     "creature": [ "DiseaseRattles", "DiseaseAtaxia" ],
     "undead": [ "DiseaseBrainRot", "DiseaseAtaxia" ]
-  },
-
-  "epithets": {
-    "dragonborn": [ "Dragonborn-Breaker", "Dragonbane", "the Dragonborn's Bane" ],
-    "default": [ "Hero-Breaker", "the Unbeaten", "the Stranger's Bane" ]
   },
 
   "robbery": { "goldMin": 0.4, "goldMax": 0.8, "valuables": 3, "gearChance": 0.35 },

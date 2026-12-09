@@ -139,6 +139,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         ns.epithets = set.value("epithets", std::vector<std::string>{});
     }
     d.defeat = loadDefeatData(folder / "defeat.json");
+    d.renown = loadRenownData(folder / "renown.json");
     return d;
 }
 

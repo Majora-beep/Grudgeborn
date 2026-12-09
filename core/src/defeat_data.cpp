@@ -18,7 +18,7 @@ std::string_view toString(DefeatOutcome o) {
 }
 
 std::string_view toString(KillerKind k) {
-    static constexpr std::string_view n[]{ "person", "creature", "animal", "undead", "dragon", "fall", "unknown" };
+    static constexpr std::string_view n[]{ "person", "creature", "animal", "undead", "dragon", "fall", "unknown", "daedra", "hazard" };
     return k < KillerKind::Count ? n[static_cast<int>(k)] : "?";
 }
 
@@ -66,6 +66,7 @@ DefeatRule ruleFrom(const json& j) {
     r.reason = j.value("reason", "");
     r.text = j.value("text", "");
     r.camps = j.value("camps", std::vector<std::string>{});
+    r.death = j.value("death", -1.0f);
     return r;
 }
 
@@ -94,23 +95,62 @@ DefeatData loadDefeatData(const std::filesystem::path& file) {
     num(j, "nemesisCapture", d.nemesisCapture);
     for (auto& [k, v] : j.value("kinds", json::object()).items()) d.byKind[kindKey(k)] = ruleFrom(v);
     for (auto& [k, v] : j.value("outfits", json::object()).items()) d.byOutfit[k] = ruleFrom(v);
-    for (auto& [k, v] : j.value("killers", json::object()).items()) d.byKiller[killerKey(k)] = outcomeKey(v.get<std::string>());
+    // "dragon": "wake" or "dragon": { "outcome": "wake", "death": 0.95 }
+    for (auto& [k, v] : j.value("killers", json::object()).items()) {
+        const KillerKind kind = killerKey(k);
+        if (v.is_string()) {
+            d.byKiller[kind] = outcomeKey(v.get<std::string>());
+            continue;
+        }
+        d.byKiller[kind] = outcomeKey(v.at("outcome").get<std::string>());
+        if (v.contains("death")) d.deathByKiller[kind] = v["death"].get<float>();
+    }
+    // "bandit": "robbed" or "bandit": { "outcome": "robbed", "death": 0.05 }
+    auto stranger = [&](const json& s, const char* key, DefeatOutcome& out, float& death) {
+        auto it = s.find(key);
+        if (it == s.end()) return;
+        if (it->is_string()) {
+            out = outcomeKey(it->get<std::string>());
+            return;
+        }
+        out = outcomeKey(it->at("outcome").get<std::string>());
+        num(*it, "death", death);
+    };
     if (auto s = j.find("strangers"); s != j.end()) {
-        if (s->contains("bandit")) d.bandit = outcomeKey((*s)["bandit"].get<std::string>());
-        if (s->contains("guard")) d.guard = outcomeKey((*s)["guard"].get<std::string>());
-        if (s->contains("other")) d.stranger = outcomeKey((*s)["other"].get<std::string>());
+        stranger(*s, "bandit", d.bandit, d.banditDeath);
+        stranger(*s, "guard", d.guard, d.guardDeath);
+        stranger(*s, "other", d.stranger, d.strangerDeath);
+    }
+    if (auto dj = j.find("death"); dj != j.end()) {
+        num(*dj, "situational", d.situationalDeath);
+        num(*dj, "default", d.defaultDeath);
+        num(*dj, "gloat", d.gloatDeath);
+        num(*dj, "murderousNemesis", d.murderousNemesisDeath);
+        if (auto sh = dj->find("shifts"); sh != dj->end()) {
+            num(*sh, "murderous", d.shifts.murderous);
+            num(*sh, "vengeful", d.shifts.vengeful);
+            num(*sh, "greedy", d.shifts.greedy);
+            num(*sh, "friendsNear", d.shifts.friendsNear);
+            num(*sh, "inTown", d.shifts.inTown);
+            num(*sh, "nearTown", d.shifts.nearTown);
+            num(*sh, "dungeon", d.shifts.dungeon);
+            num(*sh, "wildsAlone", d.shifts.wildsAlone);
+            num(*sh, "perRecentDefeat", d.shifts.perRecentDefeat);
+        }
+    }
+    if (auto h = j.find("hives"); h != j.end()) {
+        num(*h, "outfits", d.hiveOutfits);
+        num(*h, "takeChance", d.hiveTakeChance);
+        num(*h, "captiveDays", d.hiveCaptiveDays);
     }
     for (auto& [k, v] : j.value("campLocations", json::object()).items()) d.campLocations[k] = v.get<std::string>();
+    for (auto& [k, v] : j.value("campHolds", json::object()).items()) d.campHolds[k] = v.get<std::string>();
     for (auto& [hold, list] : j.value("safePlaces", json::object()).items()) {
         auto& out = d.safePlaces[hold];
         for (const auto& p : list) out.push_back({ p.value("town", ""), p.at("location").get<std::string>(), p.value("kind", "inn") });
     }
     num(j, "noDefeatLocations", d.noDefeatLocations);
     for (auto& [k, v] : j.value("diseases", json::object()).items()) d.diseases[killerKey(k)] = v.get<std::vector<std::string>>();
-    if (auto e = j.find("epithets"); e != j.end()) {
-        num(*e, "dragonborn", d.epithetsDragonborn);
-        num(*e, "default", d.epithets);
-    }
     for (auto& [k, v] : j.value("reasons", json::object()).items()) d.reasonText[k] = v.get<std::string>();
     if (auto r = j.find("robbery"); r != j.end()) {
         num(*r, "goldMin", d.goldMin);

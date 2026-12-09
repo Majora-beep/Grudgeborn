@@ -189,6 +189,7 @@ int main(int argc, char** argv) {
         WorldData dd = data;
         dd.defeat.followerChance = 1.0f;   // a follower always drags him out (the dice are tested elsewhere)
         dd.defeat.nemesisCapture = 1.0f;
+        dd.defeat.situationalDeath = false;  // the table's own outcomes here; the death odds are tested in 3e
         World dw(21, dd);
         dw.genesis(start);
         auto pack = [] {
@@ -252,6 +253,9 @@ int main(int argc, char** argv) {
             fc.dragonborn = true;
             const PersonId fid = forsworn->id;
             const OutfitId fo = forsworn->outfit;
+            PlayerRenown trained;
+            trained.dragonborn = trained.greybeards = true;
+            dw.playerRenown(trained);  // past the Greybeards: the victor takes the title
             DefeatPlan cap = dw.playerDefeated(fc);
             const std::vector<std::string> redoubts{ "Druadach Redoubt", "Red Eagle Redoubt", "Lost Valley Redoubt" };
             check(cap.outcome == DefeatOutcome::Captured, "the Forsworn take the player captive: " + std::string(toString(cap.outcome)) + " " + cap.why);
@@ -261,7 +265,7 @@ int main(int argc, char** argv) {
             check(std::ranges::find(cap.captorFactions, "ForswornFaction") != cap.captorFactions.end(), "the captors' game factions");
             const Person* v = dw.person(fid);
             check(v->tier == Tier::Lieutenant, "the victor is promoted");
-            check(std::ranges::find(dd.defeat.epithetsDragonborn, v->epithet) != dd.defeat.epithetsDragonborn.end(), "...and named for it: " + v->displayName());
+            check(v->epithet == "Dragonborn-Breaker" && dw.title().holder == fid, "...and takes the title: " + v->displayName());
             check(!v->story.empty() && v->story.back().text.find("Beat the Dragonborn") != std::string::npos, "...and it goes in his life story");
             check(dw.outfit(fo)->beatPlayer == 1, "his outfit gains renown");
             check(dw.chronicle().back().kind == EventKind::PlayerDefeated || std::ranges::any_of(dw.chronicle(), [](const ChronicleEntry& e) {
@@ -408,6 +412,374 @@ int main(int argc, char** argv) {
             o2.kind = KillerKind::Animal;
             o2.onlyOurs = true;
             check(ds->playerDefeated(o2).outcome == DefeatOutcome::PassOn, "mode 2 through the seam");
+        }
+
+        // ---- 3e. the real death by situation; Falmer hives; the title, its fame, reactions, alliances ----
+        PlayerRenown trained;
+        trained.dragonborn = trained.greybeards = true;
+        auto quiet = [&](auto tweak) {  // no dice but the ones under test
+            WorldData x = data;
+            x.defeat.repeatMax = 0;
+            x.defeat.shifts.perRecentDefeat = 0;
+            x.renown.fearChance = x.renown.rageChance = x.renown.worshipChance = x.renown.gloryChance = x.renown.jealousChance = 0;
+            x.renown.alliances.chancePerDay = 0;
+            tweak(x);
+            return x;
+        };
+        auto groupOf = [&](const Outfit& o) {
+            auto it = data.renown.alliances.groupOf.find(o.key);
+            return it != data.renown.alliances.groupOf.end() ? it->second : std::string("?");
+        };
+        {
+            const WorldData od = quiet([](WorldData&) {});
+            World ow(31, od);
+            ow.genesis(start);
+            int dragonDeaths = 0, banditRobs = 0, banditDeaths = 0, falmerCaught = 0, falmerDeaths = 0;
+            for (int i = 0; i < 200; ++i) dragonDeaths += ow.playerDefeated(beast(KillerKind::Dragon, pack())).outcome == DefeatOutcome::RealDeath;
+            std::cout << std::format("odds: dragons killed {}/200\n", dragonDeaths);
+            check(dragonDeaths >= 180, std::format("dragons almost always kill ({}/200)", dragonDeaths));
+            Person* bandit2 = &ow.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", ref++, 0x0003DF08);
+            for (int i = 0; i < 200; ++i) {
+                DefeatContext c = byPerson(bandit2, pack());
+                c.killerIsBandit = true;
+                const auto out = ow.playerDefeated(c).outcome;
+                banditRobs += out == DefeatOutcome::Robbed;
+                banditDeaths += out == DefeatOutcome::RealDeath;
+            }
+            std::cout << std::format("odds: bandits robbed {} killed {} /200\n", banditRobs, banditDeaths);
+            check(banditRobs >= 160 && banditDeaths > 0, std::format("bandits mostly rob, rarely kill ({} robbed, {} killed /200)", banditRobs, banditDeaths));
+            const std::vector<std::string> winterholdHives{ "Blackreach", "Alftand", "Sightless Pit", "Stillborn Cave" };
+            bool hiveInHold = true;
+            if (Person* f = soldierOf(ow, "falmer")) {
+                for (int i = 0; i < 200; ++i) {
+                    DefeatContext c = byPerson(f, pack());
+                    c.hold = "Winterhold";
+                    const DefeatPlan p = ow.playerDefeated(c);
+                    falmerCaught += p.outcome == DefeatOutcome::Captured;
+                    falmerDeaths += p.outcome == DefeatOutcome::RealDeath;
+                    if (p.outcome == DefeatOutcome::Captured && p.camp != "Blackreach") hiveInHold = false;
+                }
+                std::cout << std::format("odds: Falmer caught {} killed {} /200\n", falmerCaught, falmerDeaths);
+                check(falmerCaught >= 120 && falmerDeaths > 0 && falmerDeaths < 70, std::format("the Falmer mostly capture, sometimes kill ({} caught, {} killed /200)", falmerCaught, falmerDeaths));
+                check(hiveInHold, "...to the hive in the hold where he fell (Blackreach for Winterhold)");
+            } else {
+                check(false, "a Falmer to lose to");
+            }
+        }
+        {
+            // The odds as numbers: the same wolf, different places and company.
+            const WorldData od = quiet([](WorldData& x) {
+                x.defeat.situationalDeath = false;
+                x.defeat.shifts = DeathShifts{};
+                x.defeat.nemesisCapture = 0;
+            });
+            World sw(32, od);
+            sw.genesis(start);
+            auto chance = [&](auto setup, bool fresh = true) {
+                if (fresh) advance(sw, 80);  // outside the window: no recent defeats
+                DefeatContext c = beast(KillerKind::Animal, pack());
+                c.hold = "";  // no safe place: he wakes, the record doesn't matter
+                setup(c);
+                return sw.playerDefeated(c).deathChance;
+            };
+            const float wild = chance([](DefeatContext& c) { c.wilds = true; });
+            const float friends = chance([](DefeatContext& c) { c.wilds = true; c.followers = { 0xCC000009 }; });
+            const float town = chance([](DefeatContext& c) { c.inTown = true; });
+            const float deep = chance([](DefeatContext& c) { c.inDungeon = true; });
+            std::cout << std::format("odds: wolf in the wilds {:.2f}, dungeon {:.2f}, town {:.2f}, with friends {:.2f}\n", wild, deep, town, friends);
+            check(wild > deep && deep > town && friends < wild, std::format("the odds move with the place and company (wilds {:.2f}, dungeon {:.2f}, town {:.2f}, friends {:.2f})", wild, deep, town, friends));
+            const float first = chance([](DefeatContext&) {});
+            const float again = chance([](DefeatContext&) {}, false);
+            check(again > first, std::format("...and with recent defeats ({:.2f} -> {:.2f})", first, again));
+            check(chance([](DefeatContext& c) { c.kind = KillerKind::Hazard; c.inTown = true; c.followers = { 1 }; }) == 1.0f, "drowning or lava: always the death");
+            Person* db = soldierOf(sw, "darkbrotherhood");
+            check(db != nullptr, "an assassin to lose to");
+            if (db) check(sw.playerDefeated(byPerson(db, pack())).deathChance >= 0.9f, "an assassin on a contract finishes it");
+            Person* nem = soldierOf(sw, "silverhand");
+            check(nem != nullptr, "a Silver Hand nemesis to lose to");
+            if (nem) {
+                nem->nemesis = true;
+                nem->hate = Hate::Murderous;
+                check(sw.playerDefeated(byPerson(nem, pack())).deathChance >= 0.85f, "a Murderous nemesis who doesn't gloat kills nearly always");
+            }
+            bool fallHurt = true;
+            int falls = 0;
+            const WorldData fd = quiet([](WorldData&) {});
+            World fw(33, fd);
+            fw.genesis(start);
+            for (int i = 0; i < 60; ++i) {
+                DefeatContext c = beast(KillerKind::Fall, pack());
+                c.hold = "";
+                const DefeatPlan p = fw.playerDefeated(c);
+                if (p.outcome == DefeatOutcome::RealDeath) ++falls;
+                else if (!p.injured) fallHurt = false;
+            }
+            check(falls >= 35 && falls < 60 && fallHurt, std::format("a long fall mostly kills, and whoever lives wakes hurt ({}/60 died)", falls));
+        }
+        {
+            // Falmer raids drag people below; captured in the same hive, the player finds them and they get out with him.
+            WorldData hd = quiet([](WorldData& x) {
+                x.defeat.situationalDeath = false;
+                x.defeat.hiveTakeChance = 1.0f;
+                x.defeat.hiveCaptiveDays = 1000;
+                x.defeat.byOutfit["falmer"].camps = { "Sightless Pit" };
+            });
+            World hw(34, hd);
+            hw.genesis(start);
+            for (int d = 0; d < 400 && hw.hiveCaptives().empty(); ++d) hw.advanceTo(hw.now() + 24);
+            check(!hw.hiveCaptives().empty(), "a Falmer raid dragged someone below");
+            if (!hw.hiveCaptives().empty()) {
+                const HiveCaptive first = hw.hiveCaptives().front();
+                check(first.location == "SightlessPitLocation" && hw.person(first.who)->captive && !hw.person(first.who)->active(), "...alive, in the hive, out of the world's affairs");
+                std::vector<PersonId> rescued;
+                hw.renownHooks().rescued = [&](PersonId p) { rescued.push_back(p); };
+                Person* f = soldierOf(hw, "falmer");
+                check(f != nullptr, "a Falmer to be dragged below by");
+                if (f) {
+                    DefeatContext c = byPerson(f, pack());
+                    c.hold = "Winterhold";
+                    const DefeatPlan p = hw.playerDefeated(c);
+                    check(p.outcome == DefeatOutcome::Captured && std::ranges::any_of(p.fellows, [&](const FellowCaptive& x) { return x.who == first.who; }),
+                          "captured in that hive, he finds them there: " + p.text);
+                    const std::string blob = hw.toJson();
+                    auto hw2 = World::fromJson(blob, hd);
+                    check(hw2 && hw2->toJson() == blob && hw2->person(first.who)->captive, "hive captives survive a save");
+                    hw.endCaptivity(CaptivityEnd::Escaped);
+                    check(hw.hiveCaptives().empty() && std::ranges::find(rescued, first.who) != rescued.end() && !hw.person(first.who)->captive,
+                          "breaking out frees them too: a rescue for the ledger");
+                }
+            }
+        }
+        {
+            // The gate: no title before the Greybeards; the title after.
+            const WorldData gd = quiet([](WorldData& x) { x.defeat.situationalDeath = false; });
+            World gw(35, gd);
+            gw.genesis(start);
+            Person* a = soldierOf(gw, "silverhand");
+            Person* b = soldierOf(gw, "silverhand");
+            check(a && b, "two Silver Hand soldiers");
+            if (a && b) {
+                const std::string before = a->epithet;
+                gw.playerDefeated(byPerson(a, pack()));
+                check(gw.title().holder == kNoPerson && a->epithet == before && gw.fameOf(a->id) > 0 && gw.fameOf(a->id) <= gd.renown.preGateFame,
+                      "before the Greybeards: no title, a little fame");
+                check(!a->story.empty() && a->story.back().text.find("sellsword") != std::string::npos, "...and a modest boast: " + a->story.back().text);
+                const std::string pre = gw.toJson();
+                gw.playerRenown(trained);
+                check(gw.titleGate(), "the gate opens when the Greybeards have trained him");
+                gw.playerDefeated(byPerson(b, pack()));
+                check(gw.title().holder == b->id && b->epithet == "Dragonborn-Breaker", "after: the victor takes the title");
+                // An old save from after MQ105 but before this version gets the gate from the first quest poll.
+                nlohmann::json old = nlohmann::json::parse(pre);
+                old["defeat"].erase("renown");
+                auto gw2 = World::fromJson(old.dump(), gd);
+                check(gw2 && !gw2->titleGate(), "an old save loads with the gate closed...");
+                if (gw2) gw2->playerRenown(trained);
+                check(gw2 && gw2->titleGate(), "...and the quest poll opens it");
+                const std::string blob = gw.toJson();
+                auto gw3 = World::fromJson(blob, gd);
+                check(gw3 && gw3->toJson() == blob && gw3->titleGate() && gw3->title().holder == b->id, "renown and the title survive a save");
+            }
+            // Fame grows with the player's deeds, capped; a finale outweighs many side quests.
+            PlayerRenown sides = trained, finale = trained, huge = trained;
+            sides.stats = { { "Side Quests Completed", 50 }, { "Quests Completed", 50 } };
+            finale.questsDone = { "alduin" };
+            huge.stats = { { "Quests Completed", 100000 } };
+            huge.questsDone = { "alduin", "miraak", "harkon", "harbinger", "archmage", "listener", "guildmaster" };
+            const float none = gw.winWorth();
+            gw.playerRenown(sides);
+            const float sideWorth = gw.winWorth();
+            gw.playerRenown(finale);
+            const float finaleWorth = gw.winWorth();
+            gw.playerRenown(huge);
+            const float hugeWorth = gw.winWorth();
+            check(sideWorth > none && finaleWorth > sideWorth, std::format("fame grows with quests; a finale outweighs fifty side quests ({:.0f} < {:.0f} < {:.0f})", none, sideWorth, finaleWorth));
+            check(hugeWorth <= gd.renown.fameCap && gw.renownFactor() <= gd.renown.renownCap, std::format("...and is capped ({:.0f})", hugeWorth));
+            bool verified = true;
+            for (const auto& q : gd.renown.quests)
+                if (q.quest.starts_with("Favor") || q.quest.starts_with("CW") || (q.quest.empty() && !q.deadRef)) verified = false;
+            check(verified && !gd.renown.quests.empty(), "no unverified quest in the data (thanes and the civil-war quests are left out)");
+        }
+        {
+            // Epithet tiers follow fame; fame fades without deeds.
+            const WorldData ed = quiet([](WorldData& x) { x.defeat.situationalDeath = false; });
+            World ew(36, ed);
+            ew.genesis(start);
+            PlayerRenown slayer = trained;
+            slayer.questsDone = { "alduin", "miraak", "harkon", "ulfric" };
+            slayer.stats = { { "Quests Completed", 1000 } };
+            ew.playerRenown(slayer);
+            Person* v = soldierOf(ew, "reavers");
+            check(v != nullptr, "a Reaver to take the title");
+            if (v) {
+                ew.playerDefeated(byPerson(v, pack()));
+                const std::string t1 = v->epithet;
+                ew.playerDefeated(byPerson(v, pack()));
+                const std::string t2 = v->epithet;
+                check(t1 == "Bane of the Dragonslayer" && t2 == "the one who felled the World-Eater's Bane", "epithet tiers follow fame: " + t1 + " -> " + t2);
+                const float f = ew.fameOf(v->id);
+                ew.advanceTo(ew.now() + 40 * 24);
+                check(ew.fameOf(v->id) < f * 0.5f, std::format("fame fades without new deeds ({:.0f} -> {:.0f})", f, ew.fameOf(v->id)));
+            }
+        }
+        {
+            // Reactions by temper. Full fame from one win; one reaction at a time.
+            auto reacting = [&](auto tweak) {
+                return quiet([&](WorldData& x) {
+                    x.defeat.situationalDeath = false;
+                    x.renown.fameCap = x.renown.fameBase;  // one win is full fame
+                    x.renown.fadePerDay = 0;
+                    x.renown.duelDeath = 0;               // duels scar, nobody dies: the title's path is what's tested
+                    tweak(x);
+                });
+            };
+            auto holderIn = [&](World& w, const char* key) -> Person* {
+                Person* v = soldierOf(w, key);
+                if (v) w.playerDefeated(byPerson(v, pack()));
+                return v;
+            };
+            auto days = [&](World& w, int n, auto until) {
+                for (int d = 0; d < n && !until(); ++d) w.advanceTo(w.now() + 24);
+                return until();
+            };
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.fearChance = 1; });
+                World rw(37, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* coward = nullptr;
+                for (PersonId id : rw.roster(v->outfit))
+                    if (Person* q = rw.person(id); q->tier < v->tier && q->tier != Tier::Leader && !rw.untouchable(*q)) coward = q;
+                check(coward != nullptr, "a coward above the holder to step aside");
+                if (coward) {
+                    coward->temper = Temper::Coward;
+                    const Tier was = v->tier;
+                    check(days(rw, 30, [&] { return v->tier != was; }) && coward->tier == was, "fear: a coward above him steps aside, and he rises");
+                }
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.rageChance = 1; });
+                World rw(38, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* friendOfPlayer = soldierOf(rw, "companions");
+                check(v && friendOfPlayer, "a holder and a friend of the player");
+                if (v && friendOfPlayer) {
+                    friendOfPlayer->temper = Temper::Loyal;
+                    friendOfPlayer->metPlayer = true;
+                    friendOfPlayer->grudge = 0;
+                    friendOfPlayer->lastSeenHold = v->lastSeenHold.empty() ? "Whiterun" : v->lastSeenHold;
+                    auto raged = [&] {
+                        return std::ranges::any_of(rw.chronicle(), [](const ChronicleEntry& e) { return e.kind == EventKind::Duel && e.text.find("pay for beating the Dragonborn") != std::string::npos; });
+                    };
+                    check(days(rw, 30, raged), "rage: those loyal to the player hunt him");
+                }
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.worshipChance = 1; });
+                World rw(39, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                const int men = v ? rw.outfit(v->outfit)->men : 0;
+                check(v && days(rw, 30, [&] { return !rw.title().admirers.empty(); }), "worship: the devout and the drifters follow him");
+                check(v && rw.outfit(v->outfit)->men >= std::min(men + 1, rw.outfit(v->outfit)->menCap), "...and men come to his outfit");
+                // The player kills him: the fame comes back, the admirers swear revenge.
+                float back = 0;
+                rw.renownHooks().playerRenown = [&](float f) { back = f; };
+                const PersonId admirer = rw.title().admirers.empty() ? kNoPerson : rw.title().admirers.front();
+                const float grudge = admirer ? rw.person(admirer)->grudge : 0;
+                if (v) rw.recordDeath(v->id, true, "Whiterun");
+                check(back > 0 && rw.title().holder == kNoPerson, "the player kills the holder and takes the fame back");
+                check(admirer && rw.person(admirer)->grudge > grudge && rw.person(admirer)->goal.kind == GoalKind::Revenge, "his admirers swear revenge");
+            }
+            {
+                const WorldData rd = reacting([](WorldData& x) { x.renown.gloryChance = 1; });
+                World rw(40, rd);
+                rw.genesis(start);
+                rw.playerRenown(trained);
+                Person* v = holderIn(rw, "silverhand");
+                Person* nem = soldierOf(rw, "forsworn");
+                check(v && nem, "a holder and a nemesis who wants the title");
+                if (v && nem) {
+                    v->crippled = true;
+                    v->traits.violence = -1;
+                    nem->nemesis = true;
+                    nem->hate = Hate::Vengeful;
+                    nem->temper = Temper::Hothead;
+                    nem->traits.violence = 1;
+                    nem->tier = Tier::Captain;
+                    const std::string vEpithet = v->epithet;
+                    check(days(rw, 30, [&] { return rw.title().holder == nem->id; }), "glory: one of the player's own nemeses beats the holder and takes the title");
+                    check(rw.title().passes == 1 && v->epithet != vEpithet && nem->epithet == "Dragonborn-Breaker", "...the title changed hands, with its name");
+                }
+            }
+        }
+        {
+            // Alliances that fit his background, within reach; they fade when he dies.
+            auto allying = [&] {
+                return quiet([](WorldData& x) {
+                    x.defeat.situationalDeath = false;
+                    x.renown.fameCap = x.renown.fameBase;
+                    x.renown.fadePerDay = 0;
+                    x.renown.spreadChance = 1;
+                    x.renown.alliances.chancePerDay = 10;
+                });
+            };
+            const WorldData ad = allying();
+            auto run = [&](std::uint64_t seed, const char* key, std::vector<std::string>* groups, bool* inReach, World** keep) {
+                auto* w = new World(seed, ad);
+                w->genesis(start);
+                w->playerRenown(trained);
+                Person* v = soldierOf(*w, key);
+                if (!v) return (Person*)nullptr;
+                w->playerDefeated(byPerson(v, pack()));
+                w->advanceTo(w->now() + 60 * 24);
+                *inReach = true;
+                for (const auto& a : w->alliances()) {
+                    const Outfit* with = w->outfit(a.with);
+                    groups->push_back(groupOf(*with));
+                    bool shares = false;
+                    for (const auto& h : with->holds)
+                        if (std::ranges::find(w->outfit(a.of)->holds, h) != w->outfit(a.of)->holds.end() || std::ranges::find(w->title().knownIn, h) != w->title().knownIn.end()) shares = true;
+                    if (!shares) *inReach = false;
+                }
+                *keep = w;
+                return v;
+            };
+            std::vector<std::string> g1, g2;
+            bool reach1 = false, reach2 = false;
+            World* w1 = nullptr;
+            World* w2 = nullptr;
+            Person* bandit3 = run(41, "silverhand", &g1, &reach1, &w1);
+            Person* storm = run(42, "stormcloaks", &g2, &reach2, &w2);
+            std::cout << std::format("alliances: outlaw holder {} ({}), Stormcloak holder {} ({})\n", g1.size(), g1.empty() ? "" : g1.front(), g2.size(), g2.empty() ? "" : g2.front());
+            check(bandit3 && std::ranges::none_of(g1, [](const std::string& g) { return g == "stormcloak" || g == "imperial" || g == "lawful"; }),
+                  std::format("an outlaw holder never courts Stormcloaks, the Legion or the holds ({} alliances)", g1.size()));
+            check(storm && !g2.empty() && std::ranges::all_of(g2, [](const std::string& g) { return g == "stormcloak" || g == "lawful"; }),
+                  std::format("a Stormcloak holder wins Stormcloak-leaning holds and families, never gangs ({} alliances)", g2.size()));
+            check(reach1 && reach2, "alliances form only within reach (shared ground, or ground that has heard of him)");
+            if (w2 && storm) {
+                const std::string blob = w2->toJson();
+                auto w3 = World::fromJson(blob, ad);
+                check(w3 && w3->toJson() == blob && w3->alliances().size() == w2->alliances().size(), "alliances survive a save");
+                std::vector<std::pair<OutfitId, OutfitId>> pairs;
+                std::vector<float> before;
+                for (const auto& a : w2->alliances())
+                    if (!a.outfitTied) {
+                        pairs.emplace_back(a.of, a.with);
+                        before.push_back(w2->relationValue(a.of, a.with));
+                    }
+                w2->recordDeath(storm->id, false, "Eastmarch");
+                bool cooled = true;
+                for (std::size_t i = 0; i < pairs.size(); ++i)
+                    if (w2->relationValue(pairs[i].first, pairs[i].second) >= before[i]) cooled = false;
+                check(std::ranges::none_of(w2->alliances(), [&](const Alliance& a) { return a.by == storm->id && !a.outfitTied; }) && cooled, "his alliances fade when he dies");
+            }
+            delete w1;
+            delete w2;
         }
     }
 
