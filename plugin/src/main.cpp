@@ -110,6 +110,7 @@ void StartNewWorld(const char* why) {
     s.worldReady = true;
     ticker::ResetClock();
     letters::Reset();
+    news::ResetSession();
     spdlog::info("world: new ({}) - {}", why, s.sim->summary());
 }
 
@@ -123,6 +124,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             events::Install();
             reputation::Install();
             letters::Install();
+            news::Install();
             ticker::Start();
         }
         break;
@@ -136,6 +138,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             s.worldReady = true;
             ticker::ResetClock();
             letters::Reset();
+            news::ResetSession();
             spdlog::info("world: loaded - {}", s.sim->summary());
         }
         break;

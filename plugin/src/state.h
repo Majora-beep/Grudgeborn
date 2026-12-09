@@ -88,6 +88,13 @@ namespace persistence {
 void Register();
 }
 
+// news.cpp: innkeepers' rumours (vanilla Rumors topics), the broadsheet offer and reader, Halls of the Dead.
+namespace news {
+void Install();
+void ResetSession();
+std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

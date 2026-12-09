@@ -110,6 +110,18 @@ struct PlayerState {
     bool inDialogue = false;
     bool outdoors = true;
     bool undeadNear = false;          // hostile undead within ~25 m
+    std::string hall;                 // town of the Hall of the Dead the player stands in ("" = none): funerals
+};
+
+// The broadsheet on sale where the player is (news.h), ready for the game's book reader.
+struct BroadsheetInfo {
+    std::string paper;                // key ("bellman")
+    std::string name;                 // "The Windhelm Bellman"
+    int number = 0;
+    int price = 0;                    // septims
+    bool owned = false;               // bought already: reading again is free
+    std::string bookText;             // Skyrim book markup
+    std::string plainText;            // for the log
 };
 
 // ---- simulation -> game ------------------------------------------------------
@@ -249,6 +261,11 @@ public:
     virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
     virtual std::vector<PlaceStanding> standings() const { return {}; }  // the player's standing per place, best known first
+
+    // news (news.h): innkeepers' rumours and the broadsheet. Defaults: a backend without news says nothing.
+    virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }
+    virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
+    virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
 };
 
 struct WorldData;

@@ -1,6 +1,7 @@
 // World <-> JSON. The static data (outfits.json etc.) is not saved; only what
 // changed in this save's world. Field names are stable: bump "format" on change.
 #include "gb/world.h"
+#include "news_json.h"
 
 #include <algorithm>
 #include <format>
@@ -203,6 +204,7 @@ std::string World::toJson() const {
         { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron },
+        { "seed", seed_ }, { "news", newsToJson(news_) },
     };
     favoursToJson(&root);  // the ledger (world_favors.cpp)
     // The player's page and reports on their way: only when there is something (older saves lack both).
@@ -264,6 +266,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->reports_.push_back({ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },
                                 static_cast<Crime>(rj[4].get<int>()), rj[5].get<std::string>(), rj[6].get<std::string>(), rj[7].get<std::int64_t>(), rj[8].get<bool>() });
     w->followerTension_ = root.value("followerTension", 0.0f);
+    w->seed_ = root.value("seed", std::uint64_t{ 0 });
+    if (auto n = root.find("news"); n != root.end()) newsFromJson(*n, w->news_);
     for (const auto& pj : root.at("people")) {
         Person p = personFromJson(pj);
         w->people_.emplace(p.id, std::move(p));

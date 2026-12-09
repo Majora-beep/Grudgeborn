@@ -3,6 +3,7 @@
 #include "gb/follower.h"
 #include "gb/reputation.h"
 #include "gb/letters.h"
+#include "gb/news.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -248,7 +249,7 @@ public:
     const std::vector<LetterMeeting>& meetings() const { return meetings_; }
     std::int64_t courierHours(const std::string& fromHold, const std::string& toHold) const;
     LetterHooks& letterHooks() { return letterHooks_; }
-    void setPlayerName(std::string name) { playerName_ = std::move(name); }
+    void setPlayerName(std::string name) { news_.playerName = name; playerName_ = std::move(name); }  // letters, and (rarely) rumours
     const std::string& playerName() const { return playerName_; }
 
     // ---- chronicle ----
@@ -257,6 +258,11 @@ public:
              std::string hold = {}, bool player = false);
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
+
+    // ---- news: rumours and broadsheets (news.cpp) ----
+    NewsDesk& news() { return news_; }
+    const NewsDesk& news() const { return news_; }
+    std::uint64_t seed() const { return seed_; }
 
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
@@ -379,6 +385,8 @@ private:
     std::int64_t lastHeardFrom_ = 0;  // the newest hour the player's mail was handed over
     LetterHooks letterHooks_;
     std::string playerName_ = "traveller";
+    std::uint64_t seed_ = 0;    // the world's seed (salts news picks; saved)
+    NewsDesk news_;
 };
 
 }  // namespace gb
