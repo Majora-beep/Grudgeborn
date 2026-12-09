@@ -13,9 +13,11 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
 #include "gb/plan.h"
+#include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
 
@@ -158,7 +160,9 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -353,6 +357,10 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
+    virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // what the menu shows of a person's gear (by person id)
+    virtual std::optional<GearView> gearView(std::uint32_t person) const { (void)person; return std::nullopt; }
     // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
     virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
@@ -361,22 +369,30 @@ public:
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 
-    // action plans (gb/plan.h): the action layer. Defaults: a backend without them plans nothing.
-    // Events to play out where the player is now, as of the step the sim has reached (Live ones included, so the game
-    // can pick them up again after a load). The game claims one with actionStart, reports every step (and at least once
-    // a game hour while it runs), and ends it with actionEnd; a live event left without word for two game hours (sleep,
-    // wait, fast travel, the player gone) is finished by the sim.
+    // action plans (gb/plan.h): the steps of planned events, played by the action layer. Defaults: nothing to play.
+    // Planned events with steps to play out where the player is now, as of the step the sim has reached (Live ones
+    // included, so the game can pick them up again after a load). The game claims one with actionStart, reports every
+    // step (and at least once a game hour while it runs), and ends it with actionEnd; one left without word for two game
+    // hours (sleep, wait, fast travel, the player gone) is finished by the sim. Ids are the events' PlannedIds.
     virtual std::vector<ActionView> pollActions(const ActionContext&) { return {}; }
     virtual bool actionStart(std::uint32_t id) { (void)id; return false; }
     virtual void actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef) { (void)id, (void)actor, (void)gameRef; }
     virtual void actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen) { (void)id, (void)step, (void)st, (void)note, (void)seen; }
     virtual void actionEnd(std::uint32_t id, PlanEnd how) { (void)id, (void)how; }
     virtual std::optional<ActionView> action(std::uint32_t id) const { (void)id; return std::nullopt; }  // its state now
-    // Clues finished plans left where the player is, not yet put in the world.
-    virtual std::vector<ClueView> cluesNear(const ActionContext&) const { return {}; }
-    virtual void cluePlaced(std::uint32_t plan, int index) { (void)plan, (void)index; }
+    // Evidence (gb/planned.h) at places of data/actions.json near the player, not yet put in the world.
+    virtual std::vector<EvidenceView> evidenceToPlace(const ActionContext&) const { return {}; }
+    virtual void evidencePlaced(std::uint32_t evidenceId) { (void)evidenceId; }
     // The test behaviour (INI [Actions] TestVisit=<place key>): a night visit to that place, planned for tonight.
     virtual std::uint32_t planTestVisit(const std::string& placeKey) { (void)placeKey; return 0; }
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
 };
 
 struct WorldData;

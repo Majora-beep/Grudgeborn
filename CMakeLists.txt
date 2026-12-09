@@ -38,9 +38,12 @@ add_library(gb_core STATIC
     core/src/defeat_data.cpp
     core/src/world_title.cpp
     core/src/renown_data.cpp
+    core/src/gear_data.cpp
+    core/src/world_gear.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
     core/src/world_plans.cpp
+    core/src/world_planned.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -103,6 +106,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/xray.cpp
             plugin/src/camps.cpp
             plugin/src/defeat.cpp
+            plugin/src/gear.cpp
             plugin/src/jobs.cpp
             plugin/src/actions.cpp
     )

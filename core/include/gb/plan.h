@@ -1,15 +1,15 @@
 #pragma once
-// Action plans (world_plans.cpp): the steps people carry out for a behaviour, at a real place inside a time window.
-// The plugin's action toolkit (plugin/src/actions.cpp) carries them out with real actors when the player is there; the
-// sim resolves them step by step (leaving clues behind) when he isn't, or when time skips (wait, sleep, fast travel).
-// A behaviour (vampire hunts, Justiciar arrests, burglaries, grave robbing...) only builds the steps and, if it wants,
-// decides how a step or the whole plan turns out off-screen (PlanBehaviour).
+// Action plans (world_plans.cpp): the steps the people of a planned event (gb/planned.h) carry out, at a real place.
+// The planned event is the "what": kind, actors, window, target, result, evidence. Its handler resolves it. The action
+// plan is the "how": where the men walk, when they wait, how they get through a door, what they do inside. It is keyed
+// by the event's PlannedId: one plan per event, made with World::planAction.
 //
-// This is the "how" layer. The "what" of an event (its kind, target, result, the evidence the player hears of) is the
-// planned-event model of gb/planned.h (faction-night-crimes, shared with vampire-hunger). A PlannedEvent's handler
-// hands its scene to an ActionPlan (ActionPlan::event names it) so its men really walk, enter and act. Until that
-// model is merged here an ActionPlan stands alone; docs/DESIGN.md, "The action layer", says how the two fold together.
+// The plugin's action toolkit (plugin/src/actions.cpp) carries the steps out with real actors when the player is there.
+// The sim moves them along by the hour when he isn't, or when time skips (wait, sleep, fast travel). Either way, when
+// the steps end the event is settled through its handler: with a PlannedReport if any of it played live, else with
+// none. The handler reads the steps (World::actionPlan) to decide how it went and what evidence to leave.
 // Places in data/actions.json; the game side's forms are checked against the masters.
+#include "gb/planned.h"
 #include "gb/types.h"
 
 #include <filesystem>
@@ -77,7 +77,7 @@ enum class StepKind : std::uint8_t {
     SetFire,      // set target alight
     Fight,        // start a fight with `other`
     StopFight,    // end his fight
-    Clue,         // leave a clue `param` (a ClueKind name) at target
+    Evidence,     // leave evidence `param` (an EvidenceKind as toString names it: "burgled", "mark"...) at target
     Count
 };
 enum class StepState : std::uint8_t { Pending, Running, Done, Failed, Skipped, Count };
@@ -99,20 +99,8 @@ struct ActionStep {
     std::string note;           // how it went ("lock picked", "door barred", "seen by a guard")
 };
 
-// What is left behind for the player, the guards and the gossips to find.
-enum class ClueKind : std::uint8_t { Body, Note, MissingGoods, MarkedDoor, PickedLock, Burned, Blood, Count };
-std::string_view toString(ClueKind);
-std::optional<ClueKind> clueKindNamed(std::string_view);
-
-struct Clue {
-    ClueKind kind = ClueKind::PickedLock;
-    std::string place;          // a place key ("" = only the hold/town)
-    std::string hold, town;
-    PersonId person = kNoPerson;  // the body; the note's writer
-    std::string text;           // the note's words, or what folk will say
-    std::int64_t hour = 0;
-    bool placed = false;        // the plugin put it in the world
-};
+// An EvidenceKind by the name toString gives it ("burgled", "open grave"); nothing for an unknown name.
+std::optional<EvidenceKind> evidenceKindNamed(std::string_view);
 
 enum class ActionState : std::uint8_t {
     Planned,      // before its window
@@ -133,34 +121,26 @@ enum class PlanEnd : std::uint8_t {
 std::string_view toString(ActionState);
 std::string_view toString(PlanEnd);
 
+// The steps of one planned event. Who, when and what for are the event's (actors, from/until, kind, outfit).
 struct ActionPlan {
-    std::uint32_t id = 0;
-    std::string kind;           // the behaviour that planned it ("night_visit")
-    std::uint32_t event = 0;    // the planned event (gb/planned.h PlannedId) this carries out; 0 = a plan of its own
-    OutfitId outfit = kNoOutfit;
-    std::vector<PersonId> people;  // [0] leads
-    std::string hold, town, place;  // where it happens (place key, "" if none)
+    PlannedId event = 0;        // the planned event these steps carry out
+    std::string place;          // the place in data/actions.json it happens at ("" if none): finer than the event's Spot
     std::string home;           // where they set out from and go back to ("camp:<name>")
-    std::int64_t start = 0, end = 0;  // the window, absolute hours
-    std::vector<ActionStep> steps;
+    std::vector<ActionStep> steps;  // `who` / `other` index the event's actors
     int step = 0;               // the step under way (steps.size(): all done)
     std::int64_t stepSince = 0; // when that step began
     ActionState state = ActionState::Planned;
     PlanEnd how = PlanEnd::None;
     std::int64_t lastReport = 0;  // live: the plugin's last word
     bool seen = false;          // the player saw some of it
-    std::vector<Clue> clues;
-    std::string outcome;        // one line, for the chronicle and the menu
     bool finished() const { return state == ActionState::Done || state == ActionState::Failed || state == ActionState::Cancelled; }
 };
 
-// A behaviour's say in how its events go off-screen (registered with World::registerBehaviour; not saved, so every
-// behaviour registers itself when the World is built). Both hooks are optional.
+// A behaviour's say in how a step goes off-screen (World::registerBehaviour, by the event's kind; not saved, so every
+// behaviour registers itself when the World is built). How the event as a whole went is its PlannedHandler's.
 struct PlanBehaviour {
     // A step done by the sim: return true if it worked (set step.note). Default: World::resolveStep.
-    std::function<bool(class World&, ActionPlan&, ActionStep&)> step;
-    // The event ended (any way): clues, chronicle, consequences.
-    std::function<void(class World&, ActionPlan&)> finish;
+    std::function<bool(class World&, const PlannedEvent&, ActionPlan&, ActionStep&)> step;
 };
 
 // ---- across the seam -----------------------------------------------------------------------------
@@ -184,9 +164,9 @@ struct ActionActor {
     bool female = false;
 };
 
-// An event the game may play out now, as of its current step.
+// A planned event with steps the game may play out now, as of its current step.
 struct ActionView {
-    std::uint32_t id = 0;
+    PlannedId id = 0;
     std::string kind;
     std::vector<ActionActor> actors;
     ActionPlace place;          // empty key: none
@@ -198,12 +178,10 @@ struct ActionView {
     ActionState state = ActionState::Planned;
 };
 
-// A clue a finished event left, for the plugin to put in the world when the player comes by.
-struct ClueView {
-    std::uint32_t plan = 0;
-    int index = 0;              // into the plan's clues
-    Clue clue;
-    ActionPlace place;          // where (empty key: only the hold/town)
+// Evidence at a place of data/actions.json, for the plugin to put in the world when the player comes by.
+struct EvidenceView {
+    Evidence evidence;
+    ActionPlace place;
     ActionActor person;         // the body, if any
 };
 

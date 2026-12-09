@@ -1,5 +1,5 @@
 #pragma once
-// Tuning for planned events (world_plans.cpp).
+// Tuning for action plans, the steps of planned events (world_plans.cpp).
 #include <cstdint>
 
 namespace gb::rules::plans {
@@ -12,7 +12,7 @@ inline constexpr float kHoursPerMapUnit = 0.25f;    // Whiterun to the Rift (~43
 inline constexpr float kRunFactor = 0.6f, kSneakFactor = 1.5f;
 inline constexpr float kUnknownTravelHours = 6.0f;
 
-// A live event the plugin stopped reporting on (the player slept, waited, fast travelled, quit): handed back to the
+// A live plan the plugin stopped reporting on (the player slept, waited, fast travelled, quit): handed back to the
 // sim after this many hours without a word.
 inline constexpr std::int64_t kLiveStaleHours = 2;
 
@@ -23,9 +23,9 @@ inline constexpr float kEnterNightBase = 0.8f;
 inline constexpr float kEnterPerLockLevel = 0.005f; // 25 (Apprentice) -0.125, 100 (Master) -0.5
 inline constexpr float kEnterCovertBonus = 0.1f;    // thieves, spies, assassins
 
-// Finished events are kept this long (their clues can still be found, the menu can still tell of them).
+// Finished step lists are kept this long (the menu can tell how it went); evidence the steps leave lasts this long.
 inline constexpr std::int64_t kKeepFinishedHours = 14 * 24;
-inline constexpr std::int64_t kClueHours = 7 * 24;
+inline constexpr std::int64_t kEvidenceHours = 7 * 24;
 
 // The test behaviour (night_visit): he is at the door by dusk, goes in at this hour, and stays this long.
 inline constexpr int kVisitDusk = 20;

@@ -4,7 +4,7 @@
 // own AI), his rank in GB_ActionFaction picks the package (travel, sneak, wait, sandbox, sleep, follow, flee, go home,
 // stand still, use something), and his linked references under GB_LinkTarget / GB_LinkHome / GB_LinkLeader say where
 // and whom. On top of that: through a load door (the lock picked or opened as he can), the game's own spells and idles,
-// knocking out, killing, taking and planting goods, setting fire, fights, and clues left behind.
+// knocking out, killing, taking and planting goods, setting fire, fights, and the evidence (gb/planned.h) left behind.
 //
 // The runner: planned events the sim offers where the player is (Simulation::pollActions) are claimed and played out
 // step by step from wherever the sim had got to, each step reported back; an event is handed back to the sim when its
@@ -575,24 +575,32 @@ bool Drive(Run& r) {
     case gb::StepKind::StopFight:
         a->StopCombat();
         return done();
-    case gb::StepKind::Clue:
-        return done();  // the sim lays it down when the event ends (cluesNear); here nothing more is needed
+    case gb::StepKind::Evidence:
+        return done();  // the sim records it on the report (a gb::Evidence) and evidenceToPlace lays it out
     default: return fail("not supported in game");
     }
 }
 
-// Traces finished plans left near the player: each put in the world once.
-void PlaceClues(const gb::ActionContext& ctx) {
-    for (const auto& ev : S().sim->cluesNear(ctx)) {
+// Evidence at places of data/actions.json near the player: each put in the world once.
+void PlaceEvidence(const gb::ActionContext& ctx) {
+    for (const auto& ev : S().sim->evidenceToPlace(ctx)) {
         auto* door = ev.place.key.empty() ? nullptr : PlaceRef(ev.place, "");
         bool placed = false;
-        switch (ev.clue.kind) {
-        case gb::ClueKind::PickedLock:
-            // The lock stays as he left it: open. The words go to the rumour mill through the chronicle.
+        switch (ev.evidence.kind) {
+        case gb::EvidenceKind::Burgled: {
+            // A forced lock stays as he left it: open. A ransacked room: the best thing in its container is gone (removed,
+            // not moved: what the thief took never reaches the player's hands).
             if (auto* lock = door ? door->GetLock() : nullptr) lock->SetLocked(false);
+            if (auto* box = ev.place.key.empty() ? nullptr : PlaceRef(ev.place, "container"))
+                for (auto& [obj, entry] : box->GetInventory())
+                    if (obj && entry.first > 0 && !entry.second->IsQuestObject() && obj->GetGoldValue() >= 10) {
+                        box->RemoveItem(obj, entry.first, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+                        break;
+                    }
             placed = door != nullptr;
             break;
-        case gb::ClueKind::Body: {
+        }
+        case gb::EvidenceKind::Body: {
             auto* at = ev.place.key.empty() ? nullptr : PlaceRef(ev.place, "marker");
             auto* base = ev.person.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(ev.person.gameBase) : camps::SpawnBaseFor(ev.person.outfitKey);
             if (at && base && at->Is3DLoaded())
@@ -604,27 +612,14 @@ void PlaceClues(const gb::ActionContext& ctx) {
                 }
             break;
         }
-        case gb::ClueKind::MissingGoods: {
-            auto* box = ev.place.key.empty() ? nullptr : PlaceRef(ev.place, "container");
-            if (box) {
-                // Gone: what the thief took never reaches the player's hands (removed, not moved).
-                for (auto& [obj, entry] : box->GetInventory())
-                    if (obj && entry.first > 0 && !entry.second->IsQuestObject() && obj->GetGoldValue() >= 10) {
-                        box->RemoveItem(obj, entry.first, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-                        break;
-                    }
-                placed = true;
-            }
-            break;
-        }
         default:
-            spdlog::info("actions: clue {} at {} has no form to place yet", gb::toString(ev.clue.kind), ev.place.key);
+            spdlog::info("actions: evidence '{}' at {} has no form to place yet", gb::toString(ev.evidence.kind), ev.place.key);
             placed = true;  // told once
             break;
         }
         if (placed) {
-            S().sim->cluePlaced(ev.plan, ev.index);
-            spdlog::info("actions: clue {} placed at {} ({})", gb::toString(ev.clue.kind), ev.place.key, ev.clue.text);
+            S().sim->evidencePlaced(ev.evidence.id);
+            spdlog::info("actions: evidence '{}' placed at {} ({})", gb::toString(ev.evidence.kind), ev.place.key, ev.evidence.text);
         }
     }
 }
@@ -744,7 +739,7 @@ void Tick(const gb::PlayerState& st, float dtHours) {
         if (std::chrono::steady_clock::now() - r.lastBeat > 20s) Report(r, r.step, gb::StepState::Running);  // still at it
         ++it;
     }
-    if (g_poll % 10 == 0) PlaceClues(ctx);
+    if (g_poll % 10 == 0) PlaceEvidence(ctx);
 }
 
 }  // namespace grudge::actions

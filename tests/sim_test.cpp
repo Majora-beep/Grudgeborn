@@ -2216,6 +2216,197 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- 3f. gear: work and loot buy it, robbery and lost fights take it; trophies; lore limits; uniforms -------
+    std::cout << "\n---- gear ----\n";
+    check(data.gear.loaded && !data.gear.lines.empty(), "gear.json loaded");
+    if (data.gear.loaded) {
+        World gw(77, data);
+        gw.genesis(start);
+        std::uint32_t gref = 0xBB000001;
+
+        // Lore limits: everyone wears a tier his rank allows, from his own outfit's line; the Forsworn never the Legion's.
+        int geared = 0, overCap = 0, crossed = 0;
+        std::set<std::string> legionItems;
+        if (auto it = data.gear.lines.find("legion"); it != data.gear.lines.end())
+            for (const auto& t : it->second.tiers)
+                for (const auto& i : t.items) legionItems.insert(i);
+        for (const auto& [id, p] : gw.people()) {
+            if (!p.active()) continue;
+            const GearLine* l = gw.gearLine(p);
+            if (!l) continue;
+            ++geared;
+            const int t = gw.gearTier(p);
+            if (t < 0 || t > gw.gearCap(p) || t >= static_cast<int>(l->tiers.size())) ++overCap;
+            const Outfit* o = gw.outfit(p.outfit);
+            if (o && o->key == "forsworn") {
+                const Loadout lo = gw.loadout(p);
+                if (l->key != "forsworn" || std::ranges::any_of(lo.items, [&](const std::string& i) { return legionItems.contains(i); })) ++crossed;
+            }
+        }
+        check(geared > 100 && overCap == 0, std::format("{} people geared, none above his rank's cap ({} over)", geared, overCap));
+        check(crossed == 0, "the Forsworn wear their own war-gear, never the Legion's");
+        if (const Outfit* dragons = gw.outfitByKey("dragons"))
+            check(std::ranges::none_of(gw.roster(dragons->id), [&](PersonId id) { return gw.gearRule(*gw.person(id)) != nullptr; }), "dragons wear nothing");
+
+        // A soldier with room to climb.
+        auto climber = [&](const char* key) -> Person* {
+            const Outfit* o = gw.outfitByKey(key);
+            if (!o) return nullptr;
+            for (PersonId id : gw.roster(o->id))
+                if (Person* p = gw.person(id); p && p->active() && p->tier == Tier::Soldier && !p->nemesis && gw.gearTier(*p) < gw.gearCap(*p) && p->gear.edge < 1) {
+                    p->gameRef = gref++;
+                    return p;
+                }
+            return nullptr;
+        };
+        Person* worker = climber("blackblood");
+        check(worker != nullptr, "a Blackblood soldier with room to climb");
+        if (worker) {
+            worker->gear.lastUp = gw.now() - 100 * 24;
+            worker->gear.xp = 0;
+            const int t0 = gw.gearTier(*worker), e0 = worker->gear.edge;
+            gw.gearJobPaid(worker->id, 100);
+            check(gw.gearTier(*worker) == t0 && worker->gear.edge == e0, "one small job buys nothing yet");
+            for (int i = 0; i < 6; ++i) gw.gearJobPaid(worker->id, 300, true);
+            check(worker->gear.edge == e0 + 1 && gw.gearTier(*worker) == t0 + 1, std::format("a run of paid jobs with loot: one step up (tier {} -> {})", t0, gw.gearTier(*worker)));
+            for (int i = 0; i < 20; ++i) gw.gearJobPaid(worker->id, 600, true);
+            check(worker->gear.edge == e0 + 1 && worker->gear.xp <= 1.5f, "...and no second step in the same days, however much he earns: gradual");
+            const auto loadUp = gw.loadout(*worker);
+            check(loadUp.tier == gw.gearTier(*worker) && !loadUp.items.empty() && !loadUp.uniform && !loadUp.materials.empty(),
+                  "his loadout names his tier's pieces, and material keywords for modded stand-ins");
+            const Loadout again = gw.loadout(*worker);
+            check(again.items == loadUp.items && again.revision == loadUp.revision, "the same man draws the same pieces every time");
+
+            // Robbed by the player of his weapon: down a step at once.
+            MercyReport rob;
+            rob.robbed = true;
+            rob.tookWeapon = true;
+            rob.robbedValue = 200;
+            const int before = gw.gearTier(*worker), edgeBefore = worker->gear.edge;
+            gw.resolveMercy(worker->id, rob);
+            check(worker->gear.edge == std::max(-2, edgeBefore - 1) && gw.gearTier(*worker) <= before && worker->gear.xp == 0,
+                  std::format("robbed of his weapon, he is worse armed (tier {} -> {})", before, gw.gearTier(*worker)));
+        }
+
+        // Spoils: a bandit wears what he strips off dead legionaries; never a higher tier for it; at most two pieces.
+        Person* stripper = climber("blackblood");
+        const Outfit* legionO = gw.outfitByKey("legion");
+        if (stripper && legionO) {
+            stripper->gear.lastUp = gw.now();  // no step up from the fights' pay, so the spoils alone are seen
+            const int t0 = gw.gearTier(*stripper);
+            for (PersonId id : gw.roster(legionO->id)) {
+                if (stripper->gear.spoils.size() >= 2) break;
+                if (const Person* d = gw.person(id); d && d->active()) gw.gearSpoils(*stripper, *d, "Whiterun");
+            }
+            const Loadout ls = gw.loadout(*stripper);
+            check(!stripper->gear.spoils.empty() && stripper->gear.spoils.size() <= 2 && !ls.spoils.empty() && gw.gearTier(*stripper) == t0,
+                  std::format("a bandit wears {} piece(s) stripped off dead legionaries, at his own tier", stripper->gear.spoils.size()));
+            if (!stripper->gear.spoils.empty()) std::cout << "  spoil: " << stripper->gear.spoils.back().look << " from " << stripper->gear.spoils.back().from << "\n";
+        }
+        // A legionary in strict uniform strips the Forsworn dead for coin, never wears their bones and hides.
+        Person* legionary = climber("legion");
+        const Outfit* forswornO = gw.outfitByKey("forsworn");
+        if (legionary && forswornO) {
+            for (PersonId id : gw.roster(forswornO->id))
+                if (const Person* d = gw.person(id); d && d->active()) gw.gearSpoils(*legionary, *d, "Reach");
+            const Loadout ll = gw.loadout(*legionary);
+            check(legionary->gear.spoils.empty() && ll.uniform && ll.materials.empty() && !ll.uniformItems.empty(),
+                  "a legionary keeps his uniform: no spoils, no modded stand-ins, only Legion pieces allowed");
+        }
+
+        // Trophies: robbed by a loner bandit, the player's sword and armour turn up on him, and the world says whose they were.
+        WorldData td = data;
+        td.defeat.situationalDeath = false;
+        td.defeat.followerChance = 0;
+        World tw(78, td);
+        tw.genesis(start);
+        Person* thief = &tw.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", gref++, 0x0003DF08);
+        DefeatContext tc;
+        tc.hold = "Whiterun";
+        tc.gold = 500;
+        tc.items = { { 0x1004, "Daedric Sword", 1, 2500, ItemKind::Weapon }, { 0x1005, "Ebony Helmet", 1, 1500, ItemKind::Armor } };
+        tc.kind = KillerKind::Person;
+        tc.hasKiller = true;
+        tc.killerRef = thief->gameRef;
+        tc.killerName = thief->displayName();
+        tc.killerIsBandit = true;
+        const std::size_t chronicleBefore = tw.chronicle().size();
+        const DefeatPlan tp = tw.playerDefeated(tc);
+        check(tp.outcome == DefeatOutcome::Robbed, "a loner bandit robs the player");
+        const bool tookArms = std::ranges::any_of(tp.taken, [](const HeldItem& h) { return h.kind == ItemKind::Weapon || h.kind == ItemKind::Armor; });
+        if (tp.outcome == DefeatOutcome::Robbed && tookArms) {
+            const Loadout tl = tw.loadout(*thief);
+            const bool wornAll = std::ranges::all_of(thief->held, [](const HeldItem& h) { return (h.kind != ItemKind::Weapon && h.kind != ItemKind::Armor) || h.worn; });
+            bool told = false;
+            for (std::size_t i = chronicleBefore; i < tw.chronicle().size(); ++i)
+                if (tw.chronicle()[i].kind == EventKind::Gear && tw.chronicle()[i].player && tw.chronicle()[i].text.find("your") != std::string::npos) told = true;
+            check(wornAll && !tl.trophies.empty(), std::format("the robber wears the player's things as trophies ({} in his loadout)", tl.trophies.size()));
+            check(told, "the chronicle says whose they were");
+            // Gossip: who wears what is talked of where he's seen; the player's things travel.
+            const std::int64_t tn = tw.now();
+            const ChronicleEntry farKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Rift", false };
+            const ChronicleEntry nearKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Whiterun", false };
+            const ChronicleEntry farTrophy{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Rift", true };
+            const ChronicleEntry nowhereKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "", false };
+            const float nearS = rumourScore(tw, nearKit, "Whiterun", tn), farS = rumourScore(tw, farKit, "Haafingar", tn);
+            check(nearS > 0 && farS < nearS / 3 && rumourScore(tw, nowhereKit, "Whiterun", tn) == 0 && rumourScore(tw, farTrophy, "Haafingar", tn) > farS,
+                  "new kit is local gossip, none from nowhere; the player's own things on a robber are talked of further off");
+            check(std::ranges::find(tl.trophies, 0x1004u) != tl.trophies.end() || std::ranges::find(tl.trophies, 0x1005u) != tl.trophies.end(),
+                  "trophies traced to the player's own forms");
+        }
+        // A legionary who takes the player's things wears the sword, and a Legion helmet, but not foreign armour.
+        WorldData ud = data;
+        ud.gear.lineForms["legion"] = { 0x2001 };
+        World uw(79, ud);
+        uw.genesis(start);
+        if (const Outfit* lo = uw.outfitByKey("legion")) {
+            Person* leg = nullptr;
+            for (PersonId id : uw.roster(lo->id))
+                if (Person* p = uw.person(id); p && p->active() && p->tier == Tier::Soldier) {
+                    leg = p;
+                    break;
+                }
+            if (leg) {
+                const std::vector<HeldItem> taken = { { 0x2001, "Imperial Helmet", 1, 60, 0, ItemKind::Armor }, { 0x2002, "Glass Armor", 1, 900, 0, ItemKind::Armor },
+                                                      { 0x2003, "Ebony Sword", 1, 700, 0, ItemKind::Weapon } };
+                for (const auto& h : taken) leg->held.push_back(h);
+                uw.gearTookFromPlayer(*leg, taken);
+                auto wornOf = [&](std::uint32_t f) {
+                    return std::ranges::any_of(leg->held, [&](const HeldItem& h) { return h.form == f && h.worn; });
+                };
+                check(wornOf(0x2001) && wornOf(0x2003) && !wornOf(0x2002), "a legionary wears a taken Legion helmet and sword, never foreign armour");
+            }
+        }
+
+        // The outfit: coin buys arms slowly; a raid or a lost battle takes them at once.
+        if (Outfit* bo = gw.outfitByKey("blackblood"); bo && bo->gear.armoury >= 0) {
+            bo->gear.armoury = 0.5f;
+            bo->money = 100000;
+            const float a0 = bo->gear.armoury;
+            gw.advanceTo(gw.now() + 10 * 24);
+            check(bo->gear.armoury > a0 && bo->gear.armoury - a0 <= 0.35f, std::format("a rich outfit re-arms gradually ({:.2f} -> {:.2f} in ten days)", a0, bo->gear.armoury));
+            const float a1 = bo->gear.armoury;
+            gw.gearArmouryLoss(*bo, 0.35f, ", their supplies burned");
+            check(bo->gear.armoury < a1, "burned supplies set its armoury back");
+        }
+
+        // Saves round-trip the gear, and a save from before gear still loads.
+        const std::string gs = gw.toJson();
+        auto gback = World::fromJson(gs, data);
+        check(gback && gback->toJson() == gs, "gear survives a save");
+        if (gback && worker) {
+            const Person* wb = gback->person(worker->id);
+            check(wb && wb->gear.edge == worker->gear.edge && gback->gearTier(*wb) == gw.gearTier(*worker), "...his edge and tier with it");
+        }
+        auto gj = nlohmann::json::parse(gs);
+        gj.erase("gear");
+        std::unique_ptr<World> gold;
+        try {
+            gold = World::fromJson(gj.dump(), data);
+        } catch (...) {}
+        check(gold && gold->gearStandard(*gold->outfitByKey("legion")) >= 0, "a save from before gear loads, and its outfits are armed");
+    }
+
     // ---- 3d. jobs ------------------------------------------------------------------------
     check(data.jobs.loaded, "jobs.json loads");
     if (data.jobs.loaded) {
@@ -3859,70 +4050,79 @@ int main(int argc, char** argv) {
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
 
-    // ---- planned events: the action layer (world_plans.cpp) ------------------------------------------
+    // ---- action plans: the steps of planned events, played by the action layer (world_plans.cpp) ----------------
     {
         check(data.actions.loaded && data.actions.place("riverwood_alvor") && data.actions.place("riverwood_faendal"), "actions.json loads its places");
-        auto stepsOf = [](const ActionPlan& e) {
+        auto stepsOf = [](const ActionPlan& a) {
             std::string s;
-            for (const auto& st : e.steps) s += std::format("{}{}", s.empty() ? "" : ",", toString(st.kind));
+            for (const auto& st : a.steps) s += std::format("{}{}", s.empty() ? "" : ",", toString(st.kind));
             return s;
         };
         World pw(901, data);
         pw.genesis(start);
         pw.advanceTo(start + 30);  // mid-afternoon of the next day or so
-        const std::uint32_t id = pw.planTestVisit("riverwood_alvor");
+        const PlannedId id = pw.planTestVisit("riverwood_alvor");
         check(id != 0, "a test night visit is planned");
-        const ActionPlan* ev = pw.actionPlan(id);
-        if (ev) {
-            std::cout << std::format("night visit {}: {} from {} to {}, {} to {} [{}]\n", ev->id, pw.person(ev->people[0])->displayName(), ev->home,
-                                     ev->place, formatDate(ev->start), formatDate(ev->end), stepsOf(*ev));
-            check(stepsOf(*ev) == "Travel,WaitUntil,EnterHome,Loiter,LeaveHome,ReturnHome", "the visit walks, waits, goes in, stays, comes out, goes home");
-            check(ev->state == ActionState::Planned && ev->start >= pw.now() && ev->end > ev->start, "the visit is planned ahead with a sensible window");
-            check(ev->home.starts_with("camp:") && pw.targetHold(ev->home) != "", "the visitor sets out from a camp his outfit holds");
-            const Outfit* vo = pw.outfit(pw.person(ev->people[0])->outfit);
+        const ActionPlan* plan = pw.actionPlan(id);
+        const PlannedEvent* ev = pw.plannedEvent(id);
+        check(plan && ev && plan->event == id && ev->kind == "night_visit", "it is a planned event, with its steps keyed by the event's id");
+        if (plan && ev) {
+            std::cout << std::format("night visit {}: {} from {} to {}, {} to {} [{}]\n", id, pw.person(ev->actors[0])->displayName(), plan->home,
+                                     plan->place, formatDate(ev->from), formatDate(ev->until), stepsOf(*plan));
+            check(stepsOf(*plan) == "Travel,WaitUntil,EnterHome,Loiter,LeaveHome,ReturnHome", "the visit walks, waits, goes in, stays, comes out, goes home");
+            check(plan->state == ActionState::Planned && ev->state == PlannedState::Planned && ev->from >= pw.now() && ev->until > ev->from,
+                  "the visit is planned ahead with a sensible window");
+            check(ev->spot.kind == SpotKind::Home && ev->spot.town == "Riverwood" && !ev->verb.empty(), "the event names the house, for leads and rumours");
+            check(plan->home.starts_with("camp:") && pw.targetHold(plan->home) != "", "the visitor sets out from a camp his outfit holds");
+            const Outfit* vo = pw.outfit(pw.person(ev->actors[0])->outfit);
             bool holds = false;
-            for (const auto& c : pw.camps()) holds |= "camp:" + c.name == ev->home && c.holder == vo->id;
+            for (const auto& c : pw.camps()) holds |= "camp:" + c.name == plan->home && c.holder == vo->id;
             check(holds, "...and it is his outfit's camp");
         }
         check(pw.planTestVisit("nowhere") == 0, "no visit to a place that isn't in the data");
         {
+            PlannedEvent e;
+            e.kind = "night_visit";
+            e.actors = { ev ? ev->actors[0] : kNoPerson };
+            e.from = pw.now();
+            e.until = pw.now() + 5;
             ActionPlan bad;
-            bad.kind = "night_visit";
-            bad.people = { ev ? ev->people[0] : kNoPerson };
-            bad.start = pw.now();
-            bad.end = pw.now() + 5;
-            check(pw.planAction(bad) == 0, "an event without steps is refused");
+            const std::size_t before = pw.plannedEvents().size();
+            check(pw.planAction(e, bad) == 0, "an event without steps is refused");
             bad.steps.push_back({ StepKind::Travel, "place:nowhere" });
-            check(pw.planAction(bad) == 0, "an event going to an unknown place is refused");
+            check(pw.planAction(e, bad) == 0, "an event going to an unknown place is refused");
             bad.steps.back().target = "place:riverwood_alvor";
-            bad.end = pw.now() - 1;
-            check(pw.planAction(bad) == 0, "an event whose window is over is refused");
+            bad.steps.push_back({ StepKind::Evidence, "place:riverwood_alvor", "no such evidence" });
+            check(pw.planAction(e, bad) == 0, "an event leaving an unknown kind of evidence is refused");
+            bad.steps.pop_back();
+            e.until = pw.now() - 1;
+            check(pw.planAction(e, bad) == 0, "an event whose window is over is refused");
+            check(pw.plannedEvents().size() == before, "...and a refused one plans no event");
         }
 
-        // Off-screen: it moves along by the hour and ends with the window.
-        if (ev) {
-            const std::uint32_t evId = ev->id;
-            const std::int64_t s0 = ev->start, e0 = ev->end;
+        // Off-screen: it moves along by the hour and the event is settled when the steps end.
+        if (plan && ev) {
+            const std::int64_t s0 = ev->from, e0 = ev->until;
+            const std::string home = plan->home;
             const std::string blob = pw.toJson();
             pw.advanceTo(s0);
-            check(pw.actionPlan(evId)->state == ActionState::Underway && pw.actionPlan(evId)->step == 0, "at the start of its window he sets out (step 0 under way)");
+            check(pw.actionPlan(id)->state == ActionState::Underway && pw.actionPlan(id)->step == 0, "at the start of its window he sets out (step 0 under way)");
             const std::int64_t midnight = s0 - dateOf(s0).hour;
             pw.advanceTo(std::max(pw.now(), midnight + 22));
-            if (pw.stepTravelHours(ev->home, "place:riverwood_alvor") <= 6.0f)
-                check(pw.actionPlan(evId)->step == 1 && pw.actionPlan(evId)->steps[1].state == StepState::Running, "by ten at night he is waiting at the door");
+            if (pw.stepTravelHours(home, "place:riverwood_alvor") <= 6.0f)
+                check(pw.actionPlan(id)->step == 1 && pw.actionPlan(id)->steps[1].state == StepState::Running, "by ten at night he is waiting at the door");
+            check(pw.plannedEvent(id)->state == PlannedState::Planned, "...while the event itself still waits to be settled");
             // A save in the middle of it comes back the same, and goes on the same.
             auto mid = World::fromJson(pw.toJson(), data);
-            check(mid && mid->toJson() == pw.toJson(), "a planned event survives a save round trip mid-way");
+            check(mid && mid->toJson() == pw.toJson() && mid->actionPlan(id) && mid->actionPlan(id)->event == id, "the steps survive a save round trip mid-way, with their event");
             pw.advanceTo(e0 + 1);
             mid->advanceTo(e0 + 1);
-            check(mid->toJson() == pw.toJson(), "...and goes on the same after loading");
-            mid->actionPlan(evId)->event = 77;
-            auto linked = World::fromJson(mid->toJson(), data);
-            check(linked && linked->actionPlan(evId) && linked->actionPlan(evId)->event == 77, "the planned event a plan carries out is saved with it");
-            const ActionPlan* done = pw.actionPlan(evId);
-            check(done && done->finished() && done->how == PlanEnd::OffScreen, "the window passes: the sim resolves it");
-            check(done && !done->outcome.empty(), "...with an outcome for the chronicle and the menu");
-            if (done) std::cout << std::format("  off-screen: {} ({})\n", done->outcome, toString(done->state));
+            check(mid->toJson() == pw.toJson(), "...and go on the same after loading");
+            const ActionPlan* done = pw.actionPlan(id);
+            const PlannedEvent* settled = pw.plannedEvent(id);
+            check(done && done->finished() && done->how == PlanEnd::OffScreen, "the steps run out off-screen");
+            check(settled && (settled->state == PlannedState::Done) && !settled->live && !settled->outcome.empty(), "...and the event is settled by its handler, with an outcome");
+            if (settled) std::cout << std::format("  off-screen: {} ({})\n", settled->outcome, toString(done->state));
             // The same seed plans and resolves the same.
             auto again = World::fromJson(blob, data);
             again->advanceTo(e0 + 1);
@@ -3934,22 +4134,29 @@ int main(int argc, char** argv) {
             World lw(902, data);
             lw.genesis(start);
             lw.advanceTo(start + 30);
-            const std::uint32_t lid = lw.planTestVisit("riverwood_alvor");
-            const ActionPlan* le = lw.actionPlan(lid);
-            check(le != nullptr, "a second visit is planned");
-            if (le) {
+            const PlannedId lid = lw.planTestVisit("riverwood_alvor");
+            const ActionPlan* la = lw.actionPlan(lid);
+            check(la != nullptr, "a second visit is planned");
+            if (la) {
                 ActionContext here{ "Whiterun", "Riverwood", { "riverwood_alvor" }, {} };
                 ActionContext away{ "Whiterun", "Whiterun", { "riverwood_faendal" }, {} };
+                PlanContext inTown;
+                inTown.hold = "Whiterun";
+                inTown.town = "Riverwood";
                 check(lw.actionsNear(here).empty(), "nothing to play out before the window opens");
-                lw.advanceTo(le->start);
+                lw.advanceTo(lw.plannedEvent(lid)->from);
                 check(lw.actionsNear(here).size() == 1 && lw.actionsNear(here)[0].id == lid, "in its window, near the house: the game is offered it");
                 check(lw.actionsNear(away).empty(), "...but not elsewhere");
+                auto other = lw.plannedScene(inTown, nullptr);
+                check(!other || other->id != lid, "the generic scene pipeline leaves an event with steps to the action layer");
                 const ActionView v = lw.actionsNear(here)[0];
-                check(v.place.door == "Skyrim.esm:013420" && v.actors.size() == 1 && !v.actors[0].name.empty(), "the view carries the place's door and the visitor");
-                check(lw.actionGoLive(lid) && lw.actionPlan(lid)->state == ActionState::Live, "the game claims it: live");
+                check(v.place.door == "Skyrim.esm:013420" && v.actors.size() == 1 && !v.actors[0].name.empty() && v.kind == "night_visit",
+                      "the view carries the place's door, the visitor and the event's kind");
+                check(lw.actionGoLive(lid) && lw.actionPlan(lid)->state == ActionState::Live && lw.plannedEvent(lid)->state == PlannedState::Live,
+                      "the game claims it: the steps and the event are live");
                 lw.actionSpawned(lid, 0, 0xFF00AB01);
-                check(lw.person(le->people[0])->gameRef == 0xFF00AB01, "the spawned visitor is bound to his person");
-                const int steps = static_cast<int>(le->steps.size());
+                check(lw.person(lw.plannedEvent(lid)->actors[0])->gameRef == 0xFF00AB01, "the spawned visitor is bound to his person");
+                const int steps = static_cast<int>(la->steps.size());
                 for (int i = 0; i < steps; ++i) {
                     lw.actionReport(lid, i, StepState::Running, "", true);
                     lw.advanceTo(lw.now() + 1);  // reports keep it live
@@ -3957,15 +4164,23 @@ int main(int argc, char** argv) {
                     lw.actionReport(lid, i, StepState::Done, i == 2 ? "picked the lock" : "", true);
                 }
                 const ActionPlan* fin = lw.actionPlan(lid);
+                const PlannedEvent* fe = lw.plannedEvent(lid);
                 check(fin->finished() && fin->state == ActionState::Done && fin->how == PlanEnd::Live && fin->seen, "played out in front of the player: done, live, seen");
-                check(fin->clues.size() == 1 && fin->clues[0].kind == ClueKind::PickedLock, "a picked lock leaves a forced door behind");
-                std::cout << std::format("  live: {}\n", fin->outcome);
-                // Clues: near the house each is offered once, until placed.
-                auto evs = lw.cluesNear(here);
-                check(evs.size() == 1 && evs[0].plan == lid && evs[0].place.key == "riverwood_alvor", "the evidence is there to be found at the house");
-                check(lw.cluesNear(away).empty(), "...and not elsewhere");
-                lw.cluePlaced(lid, 0);
-                check(lw.cluesNear(here).empty(), "placed once, it isn't offered again");
+                check(fe->state == PlannedState::Done && fe->live && fe->evidence != 0, "the event is settled as played live, and left evidence");
+                std::cout << std::format("  live: {}\n", fe->outcome);
+                std::size_t forced = 0;
+                for (const auto& x : lw.evidence()) forced += x.event == lid && x.kind == EvidenceKind::Burgled && x.place == "riverwood_alvor";
+                check(forced == 1, "a picked lock leaves one forced door behind: a planned-event Evidence at the house");
+                // Evidence at the house: offered to the plugin once, until placed.
+                auto evs = lw.evidenceToPlace(here);
+                check(evs.size() == 1 && evs[0].evidence.event == lid && evs[0].place.key == "riverwood_alvor", "the evidence is there to be put in the world at the house");
+                check(lw.evidenceToPlace(away).empty(), "...and not elsewhere");
+                lw.evidencePlaced(evs.empty() ? 0 : evs[0].evidence.id);
+                check(lw.evidenceToPlace(here).empty(), "placed once, it isn't offered again");
+                check(lw.evidenceAt(inTown).size() == 1, "the same evidence is what the planned-event model tells of in town");
+                const std::string lblob = lw.toJson();
+                auto lw2 = World::fromJson(lblob, data);
+                check(lw2 && lw2->toJson() == lblob, "evidence keeps its place and placed flag through a save");
             }
         }
 
@@ -3974,34 +4189,74 @@ int main(int argc, char** argv) {
             World hw(903, data);
             hw.genesis(start);
             hw.advanceTo(start + 30);
-            const std::uint32_t hid = hw.planTestVisit("riverwood_alvor");
-            if (const ActionPlan* he = hw.actionPlan(hid)) {
-                hw.advanceTo(he->start);
+            const PlannedId hid = hw.planTestVisit("riverwood_alvor");
+            if (const PlannedEvent* he = hw.plannedEvent(hid)) {
+                const std::int64_t hend = he->until;
+                hw.advanceTo(he->from);
                 hw.actionGoLive(hid);
                 hw.actionReport(hid, 0, StepState::Done, "", true);
-                check(hw.actionPlan(hid)->step == 1, "a reported step moves the event on");
+                check(hw.actionPlan(hid)->step == 1, "a reported step moves the steps on");
                 hw.advanceTo(hw.now() + 3);
                 check(hw.actionPlan(hid)->state != ActionState::Live && hw.actionPlan(hid)->how == PlanEnd::HandedBack, "no word for hours (sleep, wait): handed back to the sim");
                 check(hw.actionPlan(hid)->steps[0].state == StepState::Done, "...keeping the steps already played out");
-                hw.advanceTo(he->end + 1);
+                check(hw.plannedEvent(hid)->state != PlannedState::Live, "...and the event is no longer live");
+                hw.advanceTo(hend + 1);
                 check(hw.actionPlan(hid)->finished() && hw.actionPlan(hid)->how == PlanEnd::HandedBack, "the sim finishes what the player left");
+                check(hw.plannedEvent(hid)->state == PlannedState::Done && hw.plannedEvent(hid)->live, "...and settles the event as part-played (the player left)");
                 // and explicitly
-                const std::uint32_t h2 = hw.planTestVisit("riverwood_faendal");
-                if (const ActionPlan* e2 = hw.actionPlan(h2)) {
-                    hw.advanceTo(e2->start);
+                const PlannedId h2 = hw.planTestVisit("riverwood_faendal");
+                if (const PlannedEvent* e2 = hw.plannedEvent(h2)) {
+                    const PersonId visitor = e2->actors[0];
+                    hw.advanceTo(e2->from);
                     hw.actionGoLive(h2);
                     hw.actionEnded(h2, PlanEnd::HandedBack);
-                    check(hw.actionPlan(h2)->state == ActionState::Underway, "the game can hand an event back itself (the player walked away)");
+                    check(hw.actionPlan(h2)->state == ActionState::Underway, "the game can hand the steps back itself (the player walked away)");
                     // a dead participant ends it
-                    hw.person(e2->people[0])->alive = false;
+                    hw.person(visitor)->alive = false;
                     hw.advanceTo(hw.now() + 1);
-                    check(hw.actionPlan(h2)->state == ActionState::Cancelled && hw.actionPlan(h2)->how == PlanEnd::Dead, "a dead participant cancels the event");
+                    check(hw.actionPlan(h2)->state == ActionState::Cancelled && hw.actionPlan(h2)->how == PlanEnd::Dead, "a dead participant cancels the steps");
+                    check(hw.plannedEvent(h2)->state == PlannedState::Foiled, "...and the event is settled as stopped");
                 } else {
                     check(false, "a visit to Faendal's is planned");
                 }
+                // A lead foils the event: its steps stop with it.
+                const PlannedId h3 = hw.planTestVisit("riverwood_alvor");
+                check(h3 != 0 && hw.foilPlanned(h3, "The player was waiting for him."), "a third visit is planned and foiled by a lead");
+                hw.advanceTo(hw.now() + 1);
+                check(hw.actionPlan(h3) && hw.actionPlan(h3)->state == ActionState::Cancelled, "...and its steps stop with it");
             } else {
                 check(false, "a third visit is planned");
             }
+        }
+
+        // An Evidence step off-screen: what it leaves is planned-event evidence at the step's place.
+        {
+            World xw(905, data);
+            xw.genesis(start);
+            xw.advanceTo(start + 30);
+            PersonId who = kNoPerson;
+            for (const auto& [pid, p] : xw.people())
+                if (p.active() && p.civilized() && (who == kNoPerson || pid < who)) who = pid;
+            PlannedEvent e;
+            e.kind = "test_mark";
+            e.actors = { who };
+            e.spot.kind = SpotKind::Home;
+            e.spot.name = "Faendal's house";
+            e.spot.hold = "Whiterun";
+            e.spot.town = "Riverwood";
+            e.from = xw.now() + 1;
+            e.until = xw.now() + 6;
+            ActionPlan a;
+            a.place = "riverwood_faendal";
+            a.steps.push_back({ StepKind::Travel, "place:riverwood_faendal" });
+            a.steps.push_back({ StepKind::Evidence, "place:riverwood_faendal", "mark" });
+            const PlannedId xid = xw.planAction(e, a);
+            check(xid != 0, "an event with an Evidence step is planned");
+            xw.advanceTo(xw.now() + 8);
+            std::size_t marks = 0;
+            for (const auto& x : xw.evidence()) marks += x.event == xid && x.kind == EvidenceKind::Mark && x.place == "riverwood_faendal";
+            check(marks == 1 && xw.plannedEvent(xid) && xw.plannedEvent(xid)->state == PlannedState::Done,
+                  "off-screen, the Evidence step leaves a mark at the house and the event (no handler) is done");
         }
 
         // Locks: Faendal's door (Apprentice) at night is forced now and then, and sometimes holds.
@@ -4011,14 +4266,14 @@ int main(int argc, char** argv) {
                 World fw(1000 + seed, data);
                 fw.genesis(start);
                 fw.advanceTo(start + 30);
-                const std::uint32_t fid = fw.planTestVisit("riverwood_faendal");
-                const ActionPlan* fe = fw.actionPlan(fid);
+                const PlannedId fid = fw.planTestVisit("riverwood_faendal");
+                const PlannedEvent* fe = fw.plannedEvent(fid);
                 if (!fe) continue;
-                fw.advanceTo(fe->end + 1);
+                fw.advanceTo(fe->until + 1);
                 ++n;
                 for (const auto& s : fw.actionPlan(fid)->steps)
                     if (s.kind == StepKind::EnterHome) (s.state == StepState::Done ? picked : failed) += 1;
-                if (fw.actionPlan(fid)->state == ActionState::Done) check(!fw.actionPlan(fid)->clues.empty(), "a forced lock at night is left as evidence");
+                if (fw.actionPlan(fid)->state == ActionState::Done) check(fw.plannedEvent(fid)->evidence != 0, "a forced lock at night is left as evidence");
             }
             std::cout << std::format("  Faendal's door at night: {} forced, {} held, of {}\n", picked, failed, n);
             check(n == 20 && picked > failed && failed > 0, "most intruders get in at night, not all");
@@ -4034,6 +4289,7 @@ int main(int argc, char** argv) {
             check(sid != 0, "the seam plans the test visit");
             auto view = ns->action(sid);
             check(view && view->state == ActionState::Planned && view->steps.size() == 6, "the seam reports the planned visit");
+            check(!ns->plannedEvents().empty(), "...as a planned event the menu and leads can see");
             if (view) {
                 ns->advanceTo(view->start);
                 ActionContext here{ "Whiterun", "Riverwood", { "riverwood_alvor" }, {} };
@@ -4047,6 +4303,67 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+
+    // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
+    {
+        World pw(4711, data);
+        pw.genesis(start);
+        int missed = 0, played = 0;
+        PlannedHandler visit;
+        visit.resolve = [&](PlannedEvent& e, const PlannedReport* r) {
+            ++(r ? played : missed);
+            e.outcome = r ? "It played out in front of the player." : "It happened while nobody watched.";
+            if (!r) {
+                Evidence ev;
+                ev.event = e.id;
+                ev.kind = EvidenceKind::Note;
+                ev.spot = e.spot;
+                ev.text = "A note was left on the door.";
+                pw.leaveEvidence(ev);
+            }
+        };
+        pw.addPlannedHandler("test_visit", visit);
+        auto plan = [&](std::int64_t from, std::int64_t until) {
+            PlannedEvent e;
+            e.kind = "test_visit";
+            e.spot.kind = SpotKind::Town;
+            e.spot.name = "Whiterun's streets";
+            e.spot.hold = e.spot.town = "Whiterun";
+            e.from = pw.now() + from;
+            e.until = pw.now() + until;
+            return pw.planEvent(e).id;
+        };
+        PlanContext here;
+        here.hold = here.town = "Whiterun";
+        const PlannedId missedId = plan(2, 5), liveId = plan(1, 4), offId = plan(3, 9), foilId = plan(4, 9);
+        check(pw.upcomingPlanned().size() == 4 && pw.upcomingPlanned().front()->id == liveId, "planned events wait for their window, soonest first");
+        check(!pw.plannedScene(here, nullptr), "nothing goes live before its window");
+        pw.advanceTo(pw.plannedEvent(liveId)->from);
+        auto sc = pw.plannedScene(here, nullptr);
+        check(sc && !sc->hint && sc->id == liveId && pw.plannedEvent(liveId)->state == PlannedState::Live, "the player there inside the window: it goes live");
+        PlannedReport done;
+        done.completed = true;
+        pw.plannedEnded(liveId, done);
+        check(played == 1 && pw.plannedEvent(liveId)->state == PlannedState::Done && pw.plannedEvent(liveId)->live, "the game reports the end: settled by its kind");
+        check(pw.callOffPlanned(offId, "Word got out.") && pw.plannedEvent(offId)->state == PlannedState::Void, "an event can be called off before it starts");
+        check(pw.foilPlanned(foilId, "The player was waiting.") && pw.plannedEvent(foilId)->state == PlannedState::Foiled, "...or foiled");
+        for (int h = 0; h < 6; ++h) pw.advanceTo(pw.now() + 1);  // an hour at a time: not a skip
+        const PlannedEvent* m = pw.plannedEvent(missedId);
+        check(missed == 1 && m->state == PlannedState::Done && !m->live && !m->skipped && m->evidence != 0, "missed, it is resolved off-screen and leaves evidence");
+        const std::string pblob = pw.toJson();
+        const auto found = pw.evidenceAt(here);
+        check(found.size() == 1 && found.front().event == missedId && pw.evidenceAt(here).empty(), "the evidence is found there, once");
+        const PlannedId skipId = plan(1, 3);
+        pw.advanceTo(pw.now() + 10);
+        check(pw.plannedEvent(skipId)->state == PlannedState::Done && pw.plannedEvent(skipId)->skipped, "a wait or sleep over the window settles it off-screen");
+        auto pw2 = World::fromJson(pblob, data);
+        check(pw2 && pw2->toJson() == pblob && pw2->plannedEvents().size() == 4 && pw2->evidence().size() == 1, "planned events survive a save round trip");
+        nlohmann::json oldp = nlohmann::json::parse(pblob);
+        oldp.erase("planned");
+        auto pw3 = World::fromJson(oldp.dump(), data);
+        check(pw3 && pw3->plannedEvents().empty(), "an older save without planned events loads");
+    }
+
+    std::cout << (failures ?std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

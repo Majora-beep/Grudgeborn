@@ -1,8 +1,8 @@
-// Planned events (gb/plan.h): behaviours plan what their people do as events with a place, a time window and steps.
-// Nobody watching: the sim moves each event along by the hour, a step at a time, using its estimate of how long each
-// takes, and resolves it (with clues left behind) when the steps are done or the window closes. The player there:
-// the plugin (plugin/src/actions.cpp) plays it out with real actors from the step the sim has reached, reports each
-// step, and hands it back if he leaves, sleeps or waits (or simply goes quiet for rules::plans::kLiveStaleHours).
+// Action plans (gb/plan.h): the steps the actors of a planned event (gb/planned.h) carry out at a real place.
+// Nobody watching: the sim moves the steps along by the hour, using its estimate of how long each takes, and when they
+// are done (or the window closes) settles the event through its handler. The player there: the plugin
+// (plugin/src/actions.cpp) plays them out with real actors from the step the sim has reached, reports each step, and
+// hands them back if he leaves, sleeps or waits (or simply goes quiet for rules::plans::kLiveStaleHours).
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules_plans.h"
@@ -24,11 +24,9 @@ using nlohmann::json;
 namespace {
 constexpr std::string_view kStepNames[]{ "Travel", "Run",  "Sneak", "WaitUntil", "Loiter", "EnterHome", "LeaveHome", "Sleep",
                                          "Follow", "Escort", "Flee", "ReturnHome", "Cast", "Idle", "Knockout", "Kill",
-                                         "Take",   "Plant", "SetFire", "Fight", "StopFight", "Clue" };
+                                         "Take",   "Plant", "SetFire", "Fight", "StopFight", "Evidence" };
 static_assert(std::size(kStepNames) == static_cast<std::size_t>(StepKind::Count));
 constexpr std::string_view kStepStates[]{ "Pending", "Running", "Done", "Failed", "Skipped" };
-constexpr std::string_view kClueNames[]{ "Body", "Note", "MissingGoods", "MarkedDoor", "PickedLock", "Burned", "Blood" };
-static_assert(std::size(kClueNames) == static_cast<std::size_t>(ClueKind::Count));
 constexpr std::string_view kPlanStates[]{ "Planned", "Underway", "Live", "Done", "Failed", "Cancelled" };
 constexpr std::string_view kPlanEnds[]{ "None", "OffScreen", "Live", "HandedBack", "Interrupted", "Dead" };
 
@@ -37,6 +35,8 @@ std::string_view nameOf(const std::string_view (&names)[N], E e) {
     const auto i = static_cast<std::size_t>(e);
     return i < N ? names[i] : std::string_view{ "?" };
 }
+
+bool eventOver(PlannedState s) { return s == PlannedState::Done || s == PlannedState::Foiled || s == PlannedState::Void; }
 
 bool isTravel(StepKind k) {
     switch (k) {
@@ -67,7 +67,6 @@ Target parseTarget(const std::string& t) {
 
 std::string_view toString(StepKind k) { return nameOf(kStepNames, k); }
 std::string_view toString(StepState s) { return nameOf(kStepStates, s); }
-std::string_view toString(ClueKind k) { return nameOf(kClueNames, k); }
 std::string_view toString(ActionState s) { return nameOf(kPlanStates, s); }
 std::string_view toString(PlanEnd e) { return nameOf(kPlanEnds, e); }
 std::optional<StepKind> stepKindNamed(std::string_view s) {
@@ -75,9 +74,9 @@ std::optional<StepKind> stepKindNamed(std::string_view s) {
         if (kStepNames[i] == s) return static_cast<StepKind>(i);
     return std::nullopt;
 }
-std::optional<ClueKind> clueKindNamed(std::string_view s) {
-    for (std::size_t i = 0; i < std::size(kClueNames); ++i)
-        if (kClueNames[i] == s) return static_cast<ClueKind>(i);
+std::optional<EvidenceKind> evidenceKindNamed(std::string_view s) {
+    for (int i = 0; i < static_cast<int>(EvidenceKind::Count); ++i)
+        if (toString(static_cast<EvidenceKind>(i)) == s) return static_cast<EvidenceKind>(i);
     return std::nullopt;
 }
 
@@ -131,14 +130,14 @@ ActionData loadActionData(const std::filesystem::path& folder) {
 
 void World::registerBehaviour(const std::string& kind, PlanBehaviour b) { behaviours_[kind] = std::move(b); }
 
-ActionPlan* World::actionPlan(std::uint32_t id) {
-    for (auto& e : plans_)
-        if (e.id == id) return &e;
+ActionPlan* World::actionPlan(PlannedId event) {
+    for (auto& a : plans_)
+        if (a.event == event) return &a;
     return nullptr;
 }
-const ActionPlan* World::actionPlan(std::uint32_t id) const {
-    for (const auto& e : plans_)
-        if (e.id == id) return &e;
+const ActionPlan* World::actionPlan(PlannedId event) const {
+    for (const auto& a : plans_)
+        if (a.event == event) return &a;
     return nullptr;
 }
 
@@ -148,27 +147,33 @@ int World::campIndexNamed(const std::string& name) const {
     return -1;
 }
 
-std::uint32_t World::planAction(ActionPlan ev) {
-    if (ev.steps.empty() || ev.people.empty() || ev.end <= now_ || ev.end <= ev.start) return 0;
-    for (PersonId id : ev.people) {
+PlannedId World::planAction(PlannedEvent e, ActionPlan a) {
+    if (e.kind.empty() || a.steps.empty() || e.actors.empty() || e.until <= now_ || e.until <= e.from) return 0;
+    for (PersonId id : e.actors) {
         const Person* p = person(id);
         if (!p || !p->active()) return 0;
     }
-    for (const auto& s : ev.steps) {
-        if (s.who >= static_cast<int>(ev.people.size()) || s.other >= static_cast<int>(ev.people.size())) return 0;
+    for (const auto& s : a.steps) {
+        if (s.who >= static_cast<int>(e.actors.size()) || s.other >= static_cast<int>(e.actors.size())) return 0;
         const Target t = parseTarget(s.target);
         if (t.kind == "place" && !data_.actions.place(t.key)) return 0;
         if (t.kind == "camp" && campIndexNamed(t.key) < 0) return 0;
+        if (s.kind == StepKind::Evidence && !evidenceKindNamed(s.param)) return 0;
     }
-    if (!ev.place.empty() && !data_.actions.place(ev.place)) return 0;
-    ev.id = nextPlanId_++;
-    ev.state = ActionState::Planned;
-    ev.how = PlanEnd::None;
-    ev.step = 0;
-    ev.stepSince = ev.start;
-    for (auto& s : ev.steps) s.state = StepState::Pending;
-    plans_.push_back(std::move(ev));
-    return plans_.back().id;
+    if (!a.place.empty() && !data_.actions.place(a.place)) return 0;
+    if (const Target h = parseTarget(a.home); h.kind == "camp" && campIndexNamed(h.key) < 0) return 0;
+    const std::int64_t from = e.from;
+    const PlannedId id = planEvent(std::move(e)).id;
+    a.event = id;
+    a.state = ActionState::Planned;
+    a.how = PlanEnd::None;
+    a.step = 0;
+    a.stepSince = from;
+    a.lastReport = 0;
+    a.seen = false;
+    for (auto& s : a.steps) s.state = StepState::Pending;
+    plans_.push_back(std::move(a));
+    return id;
 }
 
 // ---- where things are, how long they take ---------------------------------------------------------
@@ -197,8 +202,8 @@ float World::stepTravelHours(const std::string& from, const std::string& to) con
     return R::kHoldTravelBase + std::sqrt(dx * dx + dy * dy) * R::kHoursPerMapUnit;
 }
 
-float World::stepHours(const ActionPlan& ev, std::size_t i, std::int64_t at) const {
-    const ActionStep& s = ev.steps[i];
+float World::stepHours(const ActionPlan& a, std::size_t i, std::int64_t at) const {
+    const ActionStep& s = a.steps[i];
     auto untilHour = [&](int hour) {
         const int h = dateOf(at).hour;
         return static_cast<float>(hour >= h ? hour - h : hour + kHoursPerDay - h);
@@ -212,13 +217,13 @@ float World::stepHours(const ActionPlan& ev, std::size_t i, std::int64_t at) con
     if (s.hours > 0) return s.hours;
     if (!isTravel(s.kind) && s.kind != StepKind::Follow) return 0;
     // From the last place a step went to (or home) to this one.
-    std::string from = ev.home;
+    std::string from = a.home;
     for (std::size_t j = i; j-- > 0;)
-        if (!ev.steps[j].target.empty()) {
-            from = ev.steps[j].target;
+        if (!a.steps[j].target.empty()) {
+            from = a.steps[j].target;
             break;
         }
-    const std::string to = s.kind == StepKind::Flee || s.kind == StepKind::ReturnHome ? (s.target.empty() ? ev.home : s.target) : s.target;
+    const std::string to = s.kind == StepKind::Flee || s.kind == StepKind::ReturnHome ? (s.target.empty() ? a.home : s.target) : s.target;
     float h = stepTravelHours(from, to);
     if (s.kind == StepKind::Run || s.kind == StepKind::Flee) h *= R::kRunFactor;
     if (s.kind == StepKind::Sneak) h *= R::kSneakFactor;
@@ -227,7 +232,26 @@ float World::stepHours(const ActionPlan& ev, std::size_t i, std::int64_t at) con
 
 // ---- off-screen ----------------------------------------------------------------------------------
 
-bool World::resolveStep(ActionPlan& ev, ActionStep& s) {
+namespace {
+// An Evidence step done (by the sim or in front of the player): the event leaves that evidence at the step's place.
+void leaveStepEvidence(World& w, const PlannedEvent& e, const ActionPlan& a, const ActionStep& s) {
+    const auto kind = evidenceKindNamed(s.param);
+    if (!kind) return;
+    Evidence ev;
+    ev.event = e.id;
+    ev.kind = *kind;
+    ev.spot = e.spot;
+    const Target t = parseTarget(s.target);
+    ev.place = t.kind == "place" ? t.key : a.place;
+    if (s.other >= 0 && s.other < static_cast<int>(e.actors.size())) ev.person = e.actors[static_cast<std::size_t>(s.other)];
+    const ActionPlace* p = w.data().actions.place(ev.place);
+    ev.text = !s.note.empty() ? s.note : std::format("{} at {}.", toString(*kind), p ? p->name : e.spot.name);
+    ev.until = w.now() + R::kEvidenceHours;
+    w.leaveEvidence(std::move(ev));
+}
+}  // namespace
+
+bool World::resolveStep(const PlannedEvent& e, ActionPlan& a, ActionStep& s) {
     switch (s.kind) {
     case StepKind::EnterHome: {
         const Target t = parseTarget(s.target);
@@ -240,109 +264,152 @@ bool World::resolveStep(ActionPlan& ev, ActionStep& s) {
             return rng_.chance(R::kEnterOpen);
         }
         float odds = R::kEnterNightBase - R::kEnterPerLockLevel * static_cast<float>(std::max(0, p->lockLevel));
-        if (const Outfit* o = outfit(ev.outfit); o && o->kind == OutfitKind::Covert) odds += R::kEnterCovertBonus;
+        if (const Outfit* o = outfit(e.outfit); o && o->kind == OutfitKind::Covert) odds += R::kEnterCovertBonus;
         const bool in = rng_.chance(std::clamp(odds, 0.05f, 0.98f));
         s.note = in ? "picked the lock" : "could not get the door open";
         return in;
     }
+    case StepKind::Evidence:
+        leaveStepEvidence(*this, e, a, s);
+        return true;
     default:
         return true;
     }
 }
 
-void World::finishPlan(ActionPlan& ev, ActionState st, PlanEnd how) {
-    if (ev.finished()) return;
-    ev.state = st;
-    if (ev.how != PlanEnd::HandedBack || how == PlanEnd::Dead || how == PlanEnd::Interrupted) ev.how = how;
-    for (auto& s : ev.steps)
+void World::finishPlan(ActionPlan& a, ActionState st, PlanEnd how) {
+    if (a.finished()) return;
+    a.state = st;
+    if (a.how != PlanEnd::HandedBack || how == PlanEnd::Dead || how == PlanEnd::Interrupted) a.how = how;
+    bool begun = false;
+    for (auto& s : a.steps) {
+        begun |= s.state == StepState::Done;
         if (s.state == StepState::Pending || s.state == StepState::Running) s.state = StepState::Skipped;
-    ev.stepSince = now_;
-    if (auto b = behaviours_.find(ev.kind); b != behaviours_.end() && b->second.finish) b->second.finish(*this, ev);
+    }
+    a.stepSince = now_;
+    // The steps are over: the event is settled by its handler, which reads them (unless it ended some other way).
+    PlannedEvent* e = plannedEvent(a.event);
+    if (!e || eventOver(e->state)) return;
+    if (st == ActionState::Cancelled && !begun && !e->live) {
+        e->state = PlannedState::Void;
+        e->ended = now_;
+        if (e->outcome.empty()) e->outcome = "It never happened.";
+        return;
+    }
+    if (!e->live) {
+        settlePlanned(*e, nullptr);
+        return;
+    }
+    PlannedReport r;
+    r.completed = st == ActionState::Done;
+    r.interrupted = how == PlanEnd::Interrupted;
+    r.byPlayer = how == PlanEnd::Interrupted;
+    r.playerLeft = a.how == PlanEnd::HandedBack;
+    for (PersonId id : e->actors)
+        if (const Person* p = person(id); p && !p->alive) ++r.actorsKilled;
+    settlePlanned(*e, &r);
 }
 
-void World::advancePlan(ActionPlan& ev) {
-    if (ev.finished() || ev.state == ActionState::Live) return;
-    if (ev.state == ActionState::Planned) {
-        if (now_ < ev.start) return;
-        ev.state = ActionState::Underway;
-        ev.stepSince = ev.start;
+void World::advancePlan(ActionPlan& a) {
+    if (a.finished() || a.state == ActionState::Live) return;
+    const PlannedEvent* found = plannedEvent(a.event);
+    if (!found) return;
+    const PlannedEvent e = *found;  // a copy: a behaviour's step may plan further events
+    if (a.state == ActionState::Planned) {
+        if (now_ < e.from) return;
+        a.state = ActionState::Underway;
+        a.stepSince = e.from;
     }
-    auto b = behaviours_.find(ev.kind);
-    const bool windowOver = now_ >= ev.end;
-    while (ev.step < static_cast<int>(ev.steps.size())) {
-        ActionStep& s = ev.steps[static_cast<std::size_t>(ev.step)];
+    auto b = behaviours_.find(e.kind);
+    const bool windowOver = now_ >= e.until;
+    while (a.step < static_cast<int>(a.steps.size())) {
+        ActionStep& s = a.steps[static_cast<std::size_t>(a.step)];
         if (s.state == StepState::Done || s.state == StepState::Skipped || (s.state == StepState::Failed && s.optional)) {
-            ++ev.step;  // reported by a live run before it was handed back
+            ++a.step;  // reported by a live run before it was handed back
             continue;
         }
         s.state = StepState::Running;
-        const float need = stepHours(ev, static_cast<std::size_t>(ev.step), ev.stepSince);
-        const auto done = ev.stepSince + static_cast<std::int64_t>(std::ceil(need));
+        const float need = stepHours(a, static_cast<std::size_t>(a.step), a.stepSince);
+        const auto done = a.stepSince + static_cast<std::int64_t>(std::ceil(need));
         if (now_ < done && !windowOver) return;  // still at it
-        const bool ok = b != behaviours_.end() && b->second.step ? b->second.step(*this, ev, s) : resolveStep(ev, s);
+        const bool ok = b != behaviours_.end() && b->second.step ? b->second.step(*this, e, a, s) : resolveStep(e, a, s);
         s.state = ok ? StepState::Done : StepState::Failed;
         if (!ok && !s.optional) {
-            finishPlan(ev, ActionState::Failed, PlanEnd::OffScreen);
+            finishPlan(a, ActionState::Failed, PlanEnd::OffScreen);
             return;
         }
-        ev.stepSince = std::min(done, now_);
-        ++ev.step;
+        a.stepSince = std::min(done, now_);
+        ++a.step;
     }
-    finishPlan(ev, ActionState::Done, PlanEnd::OffScreen);
+    finishPlan(a, ActionState::Done, PlanEnd::OffScreen);
 }
 
 void World::plansHourly() {
-    for (auto& ev : plans_) {
-        if (ev.finished()) continue;
-        bool dead = false;
-        for (PersonId id : ev.people)
-            if (const Person* p = person(id); !p || !p->alive) dead = true;
-        if (dead) {
-            finishPlan(ev, ActionState::Cancelled, PlanEnd::Dead);
+    // By index: settling an event runs its handler, which may plan more (and so grow plans_).
+    for (std::size_t i = 0; i < plans_.size(); ++i) {
+        if (plans_[i].finished()) continue;
+        PlannedEvent* e = plannedEvent(plans_[i].event);
+        if (!e || eventOver(e->state)) {  // foiled by a lead, called off, or settled already: the steps stop here
+            ActionPlan& a = plans_[i];
+            a.state = ActionState::Cancelled;
+            for (auto& s : a.steps)
+                if (s.state == StepState::Pending || s.state == StepState::Running) s.state = StepState::Skipped;
+            a.stepSince = now_;
             continue;
         }
-        if (ev.state == ActionState::Live) {
-            if (now_ - ev.lastReport < R::kLiveStaleHours) continue;
-            ev.state = ActionState::Underway;  // the player slept, waited, travelled or left: the sim takes it from here
-            ev.how = PlanEnd::HandedBack;
-            ev.stepSince = ev.lastReport;
+        bool dead = false;
+        for (PersonId id : e->actors)
+            if (const Person* p = person(id); !p || !p->alive) dead = true;
+        if (dead) {
+            finishPlan(plans_[i], ActionState::Cancelled, PlanEnd::Dead);
+            continue;
         }
-        advancePlan(ev);
+        if (plans_[i].state == ActionState::Live) {
+            ActionPlan& a = plans_[i];
+            if (now_ - a.lastReport < R::kLiveStaleHours) continue;
+            a.state = ActionState::Underway;  // the player slept, waited, travelled or left: the sim takes it from here
+            a.how = PlanEnd::HandedBack;
+            a.stepSince = a.lastReport;
+            e->state = PlannedState::Planned;
+        }
+        advancePlan(plans_[i]);
     }
-    std::erase_if(plans_, [&](const ActionPlan& e) { return e.finished() && now_ - e.stepSince > R::kKeepFinishedHours; });
+    std::erase_if(plans_, [&](const ActionPlan& a) { return a.finished() && (now_ - a.stepSince > R::kKeepFinishedHours || !plannedEvent(a.event)); });
 }
 
 // ---- the plugin's side ---------------------------------------------------------------------------
 
-ActionView World::actionView(const ActionPlan& ev) const {
+ActionView World::actionView(const ActionPlan& a) const {
     ActionView v;
-    v.id = ev.id;
-    v.kind = ev.kind;
-    for (PersonId id : ev.people) {
-        ActionActor a;
-        a.person = id;
-        if (const Person* p = person(id)) {
-            a.name = p->displayName();
-            a.gameRef = p->gameRef;
-            a.gameBase = p->gameBase;
-            a.race = p->race;
-            a.female = p->female;
-            if (const Outfit* o = outfit(p->outfit)) a.outfitKey = o->key;
+    v.id = a.event;
+    if (const PlannedEvent* e = plannedEvent(a.event)) {
+        v.kind = e->kind;
+        v.start = e->from;
+        v.end = e->until;
+        for (PersonId id : e->actors) {
+            ActionActor x;
+            x.person = id;
+            if (const Person* p = person(id)) {
+                x.name = p->displayName();
+                x.gameRef = p->gameRef;
+                x.gameBase = p->gameBase;
+                x.race = p->race;
+                x.female = p->female;
+                if (const Outfit* o = outfit(p->outfit)) x.outfitKey = o->key;
+            }
+            v.actors.push_back(std::move(x));
         }
-        v.actors.push_back(std::move(a));
     }
-    if (const ActionPlace* p = data_.actions.place(ev.place)) v.place = *p;
-    v.home = ev.home;
-    if (const Target t = parseTarget(ev.home); t.kind == "camp")
+    if (const ActionPlace* p = data_.actions.place(a.place)) v.place = *p;
+    v.home = a.home;
+    if (const Target t = parseTarget(a.home); t.kind == "camp")
         if (int c = campIndexNamed(t.key); c >= 0) {
             v.homeLocation = camps_[c].location;
             v.homeForm = camps_[c].form;
         }
-    v.start = ev.start;
-    v.end = ev.end;
-    v.steps = ev.steps;
-    v.step = ev.step;
-    v.state = ev.state;
+    v.steps = a.steps;
+    v.step = a.step;
+    v.state = a.state;
     return v;
 }
 
@@ -350,115 +417,116 @@ std::vector<ActionView> World::actionsNear(const ActionContext& ctx) const {
     std::vector<ActionView> out;
     if (ctx.inQuestScene) return out;
     auto near = [&](const std::vector<std::string>& v, const std::string& k) { return !k.empty() && std::ranges::find(v, k) != v.end(); };
-    for (const auto& ev : plans_) {
-        if (ev.finished() || ev.state == ActionState::Planned || now_ >= ev.end) continue;
-        bool here = ev.state == ActionState::Live || near(ctx.placesNear, ev.place);
+    for (const auto& a : plans_) {
+        const PlannedEvent* e = plannedEvent(a.event);
+        if (!e || eventOver(e->state) || a.finished() || a.state == ActionState::Planned || now_ >= e->until) continue;
+        bool here = a.state == ActionState::Live || near(ctx.placesNear, a.place);
         // where the step under way goes, and where they set out from
-        if (!here && ev.step < static_cast<int>(ev.steps.size())) {
-            const Target t = parseTarget(ev.steps[static_cast<std::size_t>(ev.step)].target);
+        if (!here && a.step < static_cast<int>(a.steps.size())) {
+            const Target t = parseTarget(a.steps[static_cast<std::size_t>(a.step)].target);
             here = (t.kind == "place" && near(ctx.placesNear, t.key)) || (t.kind == "camp" && near(ctx.campsNear, t.key));
         }
-        if (!here && ev.step == 0)
-            if (const Target h = parseTarget(ev.home); h.kind == "camp") here = near(ctx.campsNear, h.key);
-        if (here) out.push_back(actionView(ev));
+        if (!here && a.step == 0)
+            if (const Target h = parseTarget(a.home); h.kind == "camp") here = near(ctx.campsNear, h.key);
+        if (here) out.push_back(actionView(a));
     }
     return out;
 }
 
-bool World::actionGoLive(std::uint32_t id) {
-    ActionPlan* ev = actionPlan(id);
-    if (!ev || ev->finished() || now_ >= ev->end) return false;
-    if (ev->state == ActionState::Planned) {
-        ev->step = 0;
-        ev->stepSince = now_;
+bool World::actionGoLive(PlannedId id) {
+    ActionPlan* a = actionPlan(id);
+    PlannedEvent* e = plannedEvent(id);
+    if (!a || !e || a->finished() || eventOver(e->state) || now_ >= e->until) return false;
+    if (a->state == ActionState::Planned) {
+        a->step = 0;
+        a->stepSince = now_;
     }
-    ev->state = ActionState::Live;
-    ev->lastReport = now_;
+    a->state = ActionState::Live;
+    a->lastReport = now_;
+    e->state = PlannedState::Live;
+    e->live = true;
     return true;
 }
 
-void World::actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen) {
-    ActionPlan* ev = actionPlan(id);
-    if (!ev || ev->state != ActionState::Live || step < 0 || step >= static_cast<int>(ev->steps.size())) return;
-    ev->lastReport = now_;
-    ev->seen |= seen;
-    ActionStep& s = ev->steps[static_cast<std::size_t>(step)];
+void World::actionReport(PlannedId id, int step, StepState st, const std::string& note, bool seen) {
+    ActionPlan* a = actionPlan(id);
+    if (!a || a->state != ActionState::Live || step < 0 || step >= static_cast<int>(a->steps.size())) return;
+    a->lastReport = now_;
+    a->seen |= seen;
+    ActionStep& s = a->steps[static_cast<std::size_t>(step)];
     s.state = st;
     if (!note.empty()) s.note = note;
     if (st == StepState::Running) {
-        ev->step = step;
+        a->step = step;
         return;
     }
+    if (st == StepState::Done && s.kind == StepKind::Evidence)
+        if (const PlannedEvent* e = plannedEvent(id)) leaveStepEvidence(*this, *e, *a, s);
     if (st == StepState::Failed && !s.optional) {
-        finishPlan(*ev, ActionState::Failed, PlanEnd::Live);
+        finishPlan(*a, ActionState::Failed, PlanEnd::Live);
         return;
     }
-    ev->step = step + 1;
-    ev->stepSince = now_;
-    if (ev->step >= static_cast<int>(ev->steps.size())) finishPlan(*ev, ActionState::Done, PlanEnd::Live);
+    a->step = step + 1;
+    a->stepSince = now_;
+    if (a->step >= static_cast<int>(a->steps.size())) finishPlan(*a, ActionState::Done, PlanEnd::Live);
 }
 
-void World::actionEnded(std::uint32_t id, PlanEnd how) {
-    ActionPlan* ev = actionPlan(id);
-    if (!ev || ev->finished()) return;
+void World::actionEnded(PlannedId id, PlanEnd how) {
+    ActionPlan* a = actionPlan(id);
+    if (!a || a->finished()) return;
     switch (how) {
     case PlanEnd::HandedBack:
-        ev->state = ActionState::Underway;
-        ev->how = PlanEnd::HandedBack;
-        ev->stepSince = now_;
-        advancePlan(*ev);
+        a->state = ActionState::Underway;
+        a->how = PlanEnd::HandedBack;
+        a->stepSince = now_;
+        if (PlannedEvent* e = plannedEvent(id); e && e->state == PlannedState::Live) e->state = PlannedState::Planned;
+        advancePlan(*a);
         break;
     case PlanEnd::Interrupted:
     case PlanEnd::Dead:
-        finishPlan(*ev, ActionState::Failed, how);
+        finishPlan(*a, ActionState::Failed, how);
         break;
     default:
-        finishPlan(*ev, ev->step >= static_cast<int>(ev->steps.size()) ? ActionState::Done : ActionState::Failed, PlanEnd::Live);
+        finishPlan(*a, a->step >= static_cast<int>(a->steps.size()) ? ActionState::Done : ActionState::Failed, PlanEnd::Live);
         break;
     }
 }
 
-void World::actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef) {
-    const ActionPlan* ev = actionPlan(id);
-    if (!ev || actor < 0 || actor >= static_cast<int>(ev->people.size())) return;
-    if (Person* p = person(ev->people[static_cast<std::size_t>(actor)])) p->gameRef = gameRef;
+void World::actionSpawned(PlannedId id, int actor, std::uint32_t gameRef) {
+    const PlannedEvent* e = plannedEvent(id);
+    if (!e || actor < 0 || actor >= static_cast<int>(e->actors.size())) return;
+    if (Person* p = person(e->actors[static_cast<std::size_t>(actor)])) p->gameRef = gameRef;
 }
 
-std::vector<ClueView> World::cluesNear(const ActionContext& ctx) const {
-    std::vector<ClueView> out;
-    for (const auto& ev : plans_) {
-        if (!ev.finished()) continue;
-        for (int i = 0; i < static_cast<int>(ev.clues.size()); ++i) {
-            const Clue& e = ev.clues[static_cast<std::size_t>(i)];
-            if (e.placed || now_ - e.hour > R::kClueHours) continue;
-            if (e.place.empty() ? e.hold != ctx.hold : std::ranges::find(ctx.placesNear, e.place) == ctx.placesNear.end()) continue;
-            ClueView v;
-            v.plan = ev.id;
-            v.index = i;
-            v.clue = e;
-            if (const ActionPlace* p = data_.actions.place(e.place)) v.place = *p;
-            if (const Person* p = person(e.person)) {
-                v.person.person = p->id;
-                v.person.name = p->displayName();
-                v.person.gameBase = p->gameBase;
-                v.person.race = p->race;
-                v.person.female = p->female;
-                if (const Outfit* o = outfit(p->outfit)) v.person.outfitKey = o->key;
-            }
-            out.push_back(std::move(v));
+std::vector<EvidenceView> World::evidenceToPlace(const ActionContext& ctx) const {
+    std::vector<EvidenceView> out;
+    for (const auto& ev : evidence_) {
+        if (ev.placed || ev.place.empty() || now_ < ev.from || now_ >= ev.until) continue;
+        if (std::ranges::find(ctx.placesNear, ev.place) == ctx.placesNear.end()) continue;
+        EvidenceView v;
+        v.evidence = ev;
+        if (const ActionPlace* p = data_.actions.place(ev.place)) v.place = *p;
+        if (const Person* p = person(ev.person)) {
+            v.person.person = p->id;
+            v.person.name = p->displayName();
+            v.person.gameBase = p->gameBase;
+            v.person.race = p->race;
+            v.person.female = p->female;
+            if (const Outfit* o = outfit(p->outfit)) v.person.outfitKey = o->key;
         }
+        out.push_back(std::move(v));
     }
     return out;
 }
 
-void World::cluePlaced(std::uint32_t id, int index) {
-    ActionPlan* ev = actionPlan(id);
-    if (ev && index >= 0 && index < static_cast<int>(ev->clues.size())) ev->clues[static_cast<std::size_t>(index)].placed = true;
+void World::evidencePlaced(std::uint32_t evidenceId) {
+    for (auto& ev : evidence_)
+        if (ev.id == evidenceId) ev.placed = true;
 }
 
 // ---- the test behaviour: a night visit -------------------------------------------------------------
 
-std::uint32_t World::planNightVisit(PersonId who, const std::string& placeKey, std::int64_t day) {
+PlannedId World::planNightVisit(PersonId who, const std::string& placeKey, std::int64_t day) {
     const Person* p = person(who);
     const ActionPlace* place = data_.actions.place(placeKey);
     if (!p || !p->active() || !place) return 0;
@@ -471,14 +539,18 @@ std::uint32_t World::planNightVisit(PersonId who, const std::string& placeKey, s
         if (h < best) best = h, home = c;
     }
     if (home < 0) return 0;
-    ActionPlan ev;
-    ev.kind = "night_visit";
-    ev.outfit = p->outfit;
-    ev.people = { who };
-    ev.hold = place->hold;
-    ev.town = place->town;
-    ev.place = placeKey;
-    ev.home = "camp:" + camps_[home].name;
+    PlannedEvent e;
+    e.kind = "night_visit";
+    e.outfit = p->outfit;
+    e.actors = { who };
+    e.spot.kind = SpotKind::Home;
+    e.spot.name = place->name;
+    e.spot.hold = place->hold;
+    e.spot.town = place->town;
+    e.verb = std::format("get into {} by night", place->name);
+    ActionPlan a;
+    a.place = placeKey;
+    a.home = "camp:" + camps_[home].name;
     const std::string at = "place:" + placeKey;
     auto step = [&](StepKind k, std::string target) {
         ActionStep s;
@@ -486,25 +558,25 @@ std::uint32_t World::planNightVisit(PersonId who, const std::string& placeKey, s
         s.target = std::move(target);
         return s;
     };
-    ev.steps.push_back(step(StepKind::Travel, at));
+    a.steps.push_back(step(StepKind::Travel, at));
     ActionStep wait = step(StepKind::WaitUntil, at);
     wait.until = R::kVisitEnterHour;
-    ev.steps.push_back(wait);
-    ev.steps.push_back(step(StepKind::EnterHome, at));
+    a.steps.push_back(wait);
+    a.steps.push_back(step(StepKind::EnterHome, at));
     ActionStep inside = step(StepKind::Loiter, at + ".inside");
     inside.hours = R::kVisitInsideHours;
-    ev.steps.push_back(inside);
-    ev.steps.push_back(step(StepKind::LeaveHome, at));
-    ev.steps.push_back(step(StepKind::ReturnHome, ev.home));
+    a.steps.push_back(inside);
+    a.steps.push_back(step(StepKind::LeaveHome, at));
+    a.steps.push_back(step(StepKind::ReturnHome, a.home));
     // Set out to be at the door by dusk; the window closes once he could be home again, with a few hours to spare.
     const std::int64_t midnight = day - dateOf(day).hour;
     const auto travel = static_cast<std::int64_t>(std::ceil(best));
-    ev.start = std::max(now_, midnight + R::kVisitDusk - travel);
-    ev.end = midnight + R::kVisitEnterHour + static_cast<std::int64_t>(std::ceil(R::kVisitInsideHours)) + travel + 4;
-    return planAction(std::move(ev));
+    e.from = std::max(now_, midnight + R::kVisitDusk - travel);
+    e.until = midnight + R::kVisitEnterHour + static_cast<std::int64_t>(std::ceil(R::kVisitInsideHours)) + travel + 4;
+    return planAction(std::move(e), std::move(a));
 }
 
-std::uint32_t World::planTestVisit(const std::string& placeKey) {
+PlannedId World::planTestVisit(const std::string& placeKey) {
     const ActionPlace* place = data_.actions.place(placeKey);
     if (!place) return 0;
     // Someone ordinary (no leader) of an outfit that holds a camp, nearest camps first.
@@ -531,81 +603,81 @@ std::uint32_t World::planTestVisit(const std::string& placeKey) {
     return planNightVisit(who, placeKey, day);
 }
 
+// The night visit's handler (gb/planned.h): how it went, from its steps, and the forced lock it leaves.
 void World::registerBuiltinBehaviours() {
-    PlanBehaviour visit;
-    visit.finish = [](World& w, ActionPlan& ev) {
-        const ActionPlace* place = w.data().actions.place(ev.place);
-        const Person* p = w.person(ev.people.front());
+    PlannedHandler visit;
+    visit.resolve = [this](PlannedEvent& e, const PlannedReport* r) {
+        const ActionPlan* a = actionPlan(e.id);
+        const ActionPlace* place = a ? data_.actions.place(a->place) : nullptr;
+        const Person* p = e.actors.empty() ? nullptr : person(e.actors.front());
         const std::string who = p ? p->displayName() : "someone";
-        const std::string where = place ? place->name : ev.place;
+        const std::string where = place ? place->name : e.spot.name;
         bool picked = false, inside = false;
-        for (const auto& s : ev.steps) {
-            picked |= s.kind == StepKind::EnterHome && s.state == StepState::Done && s.note == "picked the lock";
-            inside |= s.kind == StepKind::EnterHome && s.state == StepState::Done;
-        }
+        if (a)
+            for (const auto& s : a->steps) {
+                picked |= s.kind == StepKind::EnterHome && s.state == StepState::Done && s.note == "picked the lock";
+                inside |= s.kind == StepKind::EnterHome && s.state == StepState::Done;
+            }
         if (picked) {
-            Clue e;
-            e.kind = ClueKind::PickedLock;
-            e.place = ev.place;
-            e.hold = ev.hold;
-            e.town = ev.town;
-            e.person = ev.people.front();
-            e.text = std::format("The lock of {} was forced in the night.", where);
-            e.hour = w.now();
-            ev.clues.push_back(std::move(e));
+            Evidence ev;
+            ev.event = e.id;
+            ev.kind = EvidenceKind::Burgled;
+            ev.spot = e.spot;
+            ev.place = a->place;
+            ev.person = e.actors.front();
+            ev.text = std::format("The lock of {} was forced in the night.", where);
+            ev.until = now_ + R::kEvidenceHours;
+            leaveEvidence(std::move(ev));
         }
-        ev.outcome = ev.state == ActionState::Done ? std::format("{} went into {} after dark{}, and left again.", who, where, picked ? " by a forced lock" : "")
-                     : inside                     ? std::format("{} got into {} after dark, but left in a hurry.", who, where)
-                                                  : std::format("{} came to {} after dark, but could not get in.", who, where);
+        if (a && a->how == PlanEnd::Dead) {
+            e.state = PlannedState::Foiled;
+            e.outcome = std::format("{} set out for {} after dark, and never came back.", who, where);
+            return;
+        }
+        if (r && r->interrupted) {
+            e.state = PlannedState::Foiled;
+            e.foiledByPlayer = r->byPlayer;
+            e.outcome = std::format("{} was caught at {} after dark.", who, where);
+            if (r->actorsKilled) e.result |= RCaught;
+            return;
+        }
+        e.state = PlannedState::Done;
+        e.outcome = a && a->state == ActionState::Done ? std::format("{} went into {} after dark{}, and left again.", who, where, picked ? " by a forced lock" : "")
+                    : inside                          ? std::format("{} got into {} after dark, but left in a hurry.", who, where)
+                                                      : std::format("{} came to {} after dark, but could not get in.", who, where);
     };
-    registerBehaviour("night_visit", std::move(visit));
+    addPlannedHandler("night_visit", std::move(visit));
 }
 
 // ---- saves ---------------------------------------------------------------------------------------
 
+// Saved after the planned events and loaded before them: a step list whose event is gone is dropped the next hour.
 void World::plansToJson(json& root) const {
-    if (plans_.empty() && nextPlanId_ == 1) return;
+    if (plans_.empty()) return;
     json ps = json::array();
-    for (const auto& ev : plans_) {
+    for (const auto& a : plans_) {
         json steps = json::array();
-        for (const auto& s : ev.steps)
+        for (const auto& s : a.steps)
             steps.push_back({ { "k", static_cast<int>(s.kind) }, { "t", s.target }, { "p", s.param }, { "w", s.who }, { "o", s.other }, { "u", s.until },
                               { "h", s.hours }, { "a", s.amount }, { "opt", s.optional }, { "s", static_cast<int>(s.state) }, { "n", s.note } });
-        json clues = json::array();
-        for (const auto& e : ev.clues)
-            clues.push_back({ { "k", static_cast<int>(e.kind) }, { "place", e.place }, { "hold", e.hold }, { "town", e.town }, { "who", e.person },
-                                 { "text", e.text }, { "h", e.hour }, { "placed", e.placed } });
-        const Outfit* o = outfit(ev.outfit);
-        ps.push_back({ { "id", ev.id }, { "kind", ev.kind }, { "event", ev.event }, { "outfit", o ? o->key : std::string{} }, { "people", ev.people }, { "hold", ev.hold },
-                       { "town", ev.town }, { "place", ev.place }, { "home", ev.home }, { "start", ev.start }, { "end", ev.end }, { "steps", steps },
-                       { "step", ev.step }, { "since", ev.stepSince }, { "state", static_cast<int>(ev.state) }, { "how", static_cast<int>(ev.how) },
-                       { "report", ev.lastReport }, { "seen", ev.seen }, { "clues", clues }, { "outcome", ev.outcome } });
+        ps.push_back({ { "event", a.event }, { "place", a.place }, { "home", a.home }, { "steps", steps }, { "step", a.step }, { "since", a.stepSince },
+                       { "state", static_cast<int>(a.state) }, { "how", static_cast<int>(a.how) }, { "report", a.lastReport }, { "seen", a.seen } });
     }
-    root["plans"] = { { "next", nextPlanId_ }, { "events", ps } };
+    root["plans"] = { { "steps", ps } };
 }
 
 void World::plansFromJson(const json& root, const std::vector<OutfitId>& remap) {
-    (void)remap;  // outfits are saved by key
+    (void)remap;  // nothing here names an outfit: the event does
     auto it = root.find("plans");
-    if (it == root.end()) return;  // a save from before planned events
-    nextPlanId_ = it->value("next", std::uint32_t{ 1 });
-    for (const auto& pj : it->value("events", json::array())) {
-        ActionPlan ev;
-        ev.id = pj.at("id");
-        ev.kind = pj.value("kind", "");
-        ev.event = pj.value("event", 0u);
-        const Outfit* o = outfitByKey(pj.value("outfit", ""));
-        ev.outfit = o ? o->id : kNoOutfit;
-        ev.people = pj.value("people", std::vector<PersonId>{});
-        ev.hold = pj.value("hold", "");
-        ev.town = pj.value("town", "");
-        ev.place = pj.value("place", "");
-        ev.home = pj.value("home", "");
-        ev.start = pj.value("start", std::int64_t{ 0 });
-        ev.end = pj.value("end", std::int64_t{ 0 });
+    if (it == root.end()) return;  // a save from before the action layer
+    for (const auto& pj : it->value("steps", json::array())) {
+        ActionPlan a;
+        a.event = pj.value("event", PlannedId{ 0 });
+        a.place = pj.value("place", "");
+        a.home = pj.value("home", "");
         for (const auto& sj : pj.value("steps", json::array())) {
             ActionStep s;
-            s.kind = static_cast<StepKind>(sj.value("k", 0));
+            s.kind = static_cast<StepKind>(std::clamp(sj.value("k", 0), 0, static_cast<int>(StepKind::Count) - 1));
             s.target = sj.value("t", "");
             s.param = sj.value("p", "");
             s.who = sj.value("w", 0);
@@ -614,32 +686,20 @@ void World::plansFromJson(const json& root, const std::vector<OutfitId>& remap) 
             s.hours = sj.value("h", 0.0f);
             s.amount = sj.value("a", 0);
             s.optional = sj.value("opt", false);
-            s.state = static_cast<StepState>(sj.value("s", 0));
+            s.state = static_cast<StepState>(std::clamp(sj.value("s", 0), 0, static_cast<int>(StepState::Count) - 1));
             s.note = sj.value("n", "");
-            ev.steps.push_back(std::move(s));
+            a.steps.push_back(std::move(s));
         }
-        ev.step = pj.value("step", 0);
-        ev.stepSince = pj.value("since", std::int64_t{ 0 });
-        ev.state = static_cast<ActionState>(pj.value("state", 0));
-        ev.how = static_cast<PlanEnd>(pj.value("how", 0));
-        ev.lastReport = pj.value("report", std::int64_t{ 0 });
-        ev.seen = pj.value("seen", false);
-        for (const auto& ej : pj.value("clues", json::array())) {
-            Clue e;
-            e.kind = static_cast<ClueKind>(ej.value("k", 0));
-            e.place = ej.value("place", "");
-            e.hold = ej.value("hold", "");
-            e.town = ej.value("town", "");
-            e.person = ej.value("who", kNoPerson);
-            e.text = ej.value("text", "");
-            e.hour = ej.value("h", std::int64_t{ 0 });
-            e.placed = ej.value("placed", false);
-            ev.clues.push_back(std::move(e));
-        }
-        ev.outcome = pj.value("outcome", "");
-        // A place or camp gone from the data: the event can't happen any more.
-        if (!ev.place.empty() && !data_.actions.place(ev.place) && !ev.finished()) ev.state = ActionState::Cancelled;
-        plans_.push_back(std::move(ev));
+        a.step = pj.value("step", 0);
+        a.stepSince = pj.value("since", std::int64_t{ 0 });
+        a.state = static_cast<ActionState>(std::clamp(pj.value("state", 0), 0, static_cast<int>(ActionState::Count) - 1));
+        a.how = static_cast<PlanEnd>(std::clamp(pj.value("how", 0), 0, static_cast<int>(PlanEnd::Count) - 1));
+        a.lastReport = pj.value("report", std::int64_t{ 0 });
+        a.seen = pj.value("seen", false);
+        if (!a.event) continue;
+        // A place gone from the data: the steps can't be carried out any more.
+        if (!a.place.empty() && !data_.actions.place(a.place) && !a.finished()) a.state = ActionState::Cancelled;
+        plans_.push_back(std::move(a));
     }
 }
 

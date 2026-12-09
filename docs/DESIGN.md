@@ -973,6 +973,106 @@ Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
 - **Not done:** a band of his own is told, not split off into an outfit of its own (outfits come from the data and
   saves remap them by key; a runtime outfit needs that first), so alliances are always outfit to outfit.
 
+## Gear: what they wear, and how it gets better or worse (branch gear-progression, 2026-12-09)
+
+Inspired by the idea of RDR2's enRAGE that enemies are kitted out by what they've been through; no code or files of
+it. Core `core/src/world_gear.cpp` (tuning `core/src/rules_gear.h`, types `gb/gear.h`), data `data/gear.json`,
+plugin `plugin/src/gear.cpp`, resolver `tools/resolve_gear.py` (writes `data/gear_forms.json`).
+
+### The model
+- **Gear lines** (`gear.json "lines"`): an ordered list of tiers per kind of kit, made of vanilla forms only, each
+  piece checked against the masters by `tools/resolve_gear.py` (339 forms, 0 missing). Bandit (hide → fur → iron →
+  banded/steel → steel plate → dwarven/orcish → ebony), Forsworn (bones and hide, never plate), Legion, Stormcloak,
+  Thalmor, Orcish, Nord, Falmer (Dawnguard tiers), vampire, necromancer, warlock, cultist (Dragonborn), Mythic Dawn,
+  Dawnguard, Companions (Skyforge steel → wolf armour), mage robes, thief, Brotherhood, Morag Tong, Penitus, Blades,
+  Redoran (Dunmer Reavers too), Skaal, Alik'r, caravan guards, hunters, the ragged (Afflicted, Namira's). A tier has
+  `items` (`A|B` alternatives, picked per person by a hash of his id, so the same man always draws the same pieces),
+  a `rank` on the `materialRanks` scale, `materials` (vanilla material keywords: for modded stand-ins), `requires`
+  (a DLC master), and `byRace` overrides (Orcs in orcish, Dunmer in chitin, Nords in Nordic where it fits).
+- **Who wears which line** (`"outfits"` → `"holdGuards"` for every `hold_*` → `"kinds"` → `"loner"`): a start
+  standard and caps by rank (soldier / officer / leader). A line by race inside an outfit (`"races"`: Dunmer Reavers
+  wear Redoran bonemold). Dragons, rieklings, the Powers, broods and hordes wear nothing (`none`).
+- **The armoury** (`Outfit::gear`): a fractional standard per outfit. Coin buys it up (a refit every 3 days for 3
+  septims per head per tier, from the earmarked contract `fund` first, then the chest above a reserve of 1000 + 15
+  per head so jobs and wars keep their purse: real money spent. The years of genesis history neither buy nor wear
+  kit, so purses enter play as before; `gearGenesis` arms everyone when the player arrives); it wears down a little each day, faster when the outfit is poor (under 80 septims).
+- **The edge** (`Person::gear`, −2..+2, +3 with a Power's blessing): one man above or below his outfit's standard.
+  Worn tier = `clamp(floor(armoury) + rank bonus (leader 2, captain/lieutenant 1) + edge, 0, his rank's cap)`.
+- **Gains are gradual**: `xp` builds toward a step; at most one step per 12 days (`kGearStepDays`), never past his
+  cap, xp capped at 1.5. The daily round catches up on gains made in between. INI `fPace` scales every gain.
+- **Uniforms** (`"uniform": true`: Legion, Stormcloak, Thalmor, Penitus, Blades, Dawnguard, Redoran, Morag Tong,
+  Mythic Dawn, Miraak's cult): no modded stand-ins, never a dead enemy's armour (the kill's loot turns into xp), and a
+  trophy of the player's is worn only when it is one of their own line's forms (`GearData::lineForms`, filled by the
+  plugin at load). Weapons are anyone's. `weaponsOnly` lines (hold guards, Vigilants, households) keep the game's
+  armour, so a guard's hold livery is never replaced; only their weapons climb.
+
+### What moves it
+| Up | Down |
+|---|---|
+| a contract done (world_jobs.cpp): each man on it spends his cut of the fee, plus loot for theft, tribute, recovery, clearing and kills (`gearJobPaid`) | robbed by the player of his weapon or 120+ septims: −1 edge at once (`world_mercy.cpp`) |
+| ...and 25% of the fee is earmarked for the outfit's arms (`gearContractPaid`) | treasury robbed: armoury −0.10 (`world_camps.cpp`) |
+| a carriage robbed: purse → xp | supplies burned: armoury −0.35 × the share lost |
+| beating the player: xp, gold taken, a worn trophy +0.6 | a caravan raided: armoury −0.06 |
+| a kill's loot: a duel or a battle; 25% a **spoil** (the dead man's line's armour piece, at his tier: `"spoils"`), otherwise xp | a battle lost: armoury −0.05, and the winners strip up to two of the losers' dead |
+| a caravan arrives: armoury +0.04 | poverty: armoury −0.012 a day under 80 septims |
+| treasury spending: refits | a loss pops his newest spoil |
+| promotion: the rank bonus and a higher cap | |
+| a Power's blessing (1% a day at favour 60+, once): +1 edge, may pass the cap by one, a line in his story | |
+
+Spoils never raise his tier: they're pieces of a foreign kit worn on top ("a Legion helmet taken off a dead man"), at
+most two; a uniform or weapons-only line never wears them, nor his own line's.
+
+### Trophies
+When a person robs the player (`playerDefeated` → Robbed), the player's weapons and armour go to his `held` with their
+kind; each one he may wear is marked `worn` (a weapon always; armour unless his line is weapons-only; for a uniform only
+its own line's pieces). The chronicle says so with `player = true` ("Hroki of the Blackblood Marauders wears your
+Ebony Helmet now. Anyone who sees him knows whose it was."), his story gains "Took the stranger's own ...", innkeepers
+tell it ("walking about in your own ..."), and his `Loadout::trophies` lists the forms. In game `defeat::GiveItems` puts
+them in his pack and `gear::EquipTrophies` equips the worn ones; his corpse carries them (they are in his inventory,
+nothing is duplicated). Taking them back works as before (`held`).
+
+### In game (`plugin/src/gear.cpp`)
+- Every `SpawnRequest` carries a `Loadout` (encounters, patrols, aid, debtors brought in, camp guards, caravan riders,
+  funeral mourners); `gear::Apply` dresses the actor right after placing it, and again when his actor loads in later
+  (`TESObjectLoadedEvent`, `bOnLoad`: cell resets re-equip the base outfit).
+- **No duplicates**: a piece is added only if he hasn't one; the default-outfit piece in the same slot
+  (`ExtraOutfitItem`) is removed when replaced, so the corpse holds one cuirass, not two. A better worn piece is kept
+  unless the man is worse off than his outfit (`downgrade`, INI `bDowngrade`).
+- **Mod compatibility**: forms are `Plugin.esm:local` strings from `gear_forms.json` (no editor-ID lookup needed;
+  falls back to po3's editor IDs if present). Tiers whose `requires` master is missing are cut at load
+  (`PrepareData`); lines left empty are dropped. Material stand-ins: at kDataLoaded the plugin builds a pool of every
+  armour and weapon in the load order that is obtainable (in a leveled list or a recipe), playable, unenchanted and
+  not a template, by material keyword; a non-uniform piece may be swapped for a random pool item of the same material
+  and slot (INI `iModdedGear` 0 / 1 ≈ half / 2 ≈ most). So LoreRim's, Requiem's and armour mods' items turn up
+  where they fit, with their own stats and balance, never something outside the leveled lists.
+- **His weapon kind and heirlooms**: a right-hand weapon with its own name (`ExtraTextDisplayData`: an heirloom from
+  the menu branch's `kit.cpp`, or another mod's named piece) is never replaced, not even by a trophy. A tier weapon of
+  another kind than the one he holds gives way to one of his kind with the tier's materials, or he keeps his own.
+- Left alone: the player, followers and teammates, summons, commanded actors, the dead, and unique NPCs (quest
+  people keep exactly what the game gives them).
+- **The menu**: `Simulation::gearView(person)` → `GearView` (line, tier name, index, max, outfit standard, trophies,
+  spoils, a note); `Simulation::loadoutFor(gameRef)` for any actor the world knows.
+- **INI** `[Gear]`: `bEnabled`, `fPace`, `iModdedGear`, `bDowngrade`, `bOnLoad`, `bEquipTrophies`.
+
+### Chronicle and news
+`EventKind::Gear` (notability 0.3): a notable man's step up or down ("wears steel plate now, paid for out of a job's
+wages" / "is down to hides since you took his weapon"), an outfit's standard ("have been buying arms", "are short of
+arms: their supplies burned"), spoils, blessings, trophies. Only notable people (met the player, nemeses, officers) and
+never during genesis history. Rumour clauses in `news.cpp`.
+
+### Saves
+A `"gear"` block: its own rng (gear's dice never shift the world's other draws), each outfit's armoury/refit/fund,
+each person's edge/xp/last step/blessing/spoils. Held items gain `kind` and `worn` (optional on load). A save from
+before gear seeds it as genesis would.
+
+### Unverified in game
+- Equipping right after `PlaceObjectAtMe` and after a cell reset (the actor may re-equip his base outfit on 3D load;
+  `bOnLoad` re-applies).
+- `ExtraOutfitItem` removal leaving exactly one piece per slot on the corpse.
+- The material pool under LoreRim (how many pieces per material; Requiem's reworked items and keywords).
+- Trophies equipped on the robber and visible; uniformed robbers keeping their uniform.
+- Requiem's armour weight and NPC perks with higher tiers (balance comes from the items' own records).
+
 ## Jobs (branch faction-jobs, 2026-12-08)
 
 Factions hire each other, ordinary people commission them, and they offer work to the player: only work that faction
@@ -1162,9 +1262,9 @@ not running. Removing it from a save leaves actors who were mid-action in their 
 ## The action layer: packages, the toolkit, action plans (branch action-layer, 2026-12-09)
 
 The sim decides what factions do; this layer has real actors do it where the player can stumble on it, and has the sim
-finish it (leaving clues) where he can't. Three parts: template packages in Grudgeborn.esp that the DLL points at
+finish it (leaving evidence) where he can't. Three parts: template packages in Grudgeborn.esp that the DLL points at
 targets at runtime, a toolkit in the DLL (`plugin/src/actions.cpp`) that carries out steps, and **action plans** in the
-core (`gb/plan.h`, `world_plans.cpp`): who does which steps, where, inside which window.
+core (`gb/plan.h`, `world_plans.cpp`): the steps a planned event's actors carry out (gb/planned.h is the event).
 
 ### Packages and runtime targeting (data/plugin/actions.json)
 
@@ -1215,7 +1315,7 @@ vampireInvisibility, calm, fear; `idles`: lockpick, searchChest, searchBody, ble
 A behaviour doesn't call these itself: it plans **steps** in the core, and the plugin's `Drive` carries out whatever
 step a live plan has reached, reporting each one back. Steps (`gb::StepKind`): Travel, Run, Sneak, WaitUntil (an hour
 of day), Loiter (hours), EnterHome, LeaveHome, Sleep, Follow, Escort (a captive follows him to the target), Flee,
-ReturnHome, Cast, Idle, Knockout, Kill, Take, Plant, SetFire, Fight, StopFight, Clue (leave a clue). Step targets:
+ReturnHome, Cast, Idle, Knockout, Kill, Take, Plant, SetFire, Fight, StopFight, Evidence (leave an `EvidenceKind` at the target). Step targets:
 `place:<key>` (its outside door), `place:<key>.inside|.bed|.container|.marker|.door`, `camp:<camp name>` (the camp
 Location's map marker), `person:<id>`, or "" (where he stands); `who`/`other` index the plan's people. A step that fails
 ends the plan unless it is `optional`. Places live in **data/actions.json** (per house: hold, town, the outside door,
@@ -1223,80 +1323,111 @@ the inside door, a bed, a container, lock level; `tools/find_doors.py` lists the
 masters). Two to start, both persistent doors in Riverwood: `riverwood_alvor` (unlocked) and `riverwood_faendal` (lock
 level 25).
 
-### Action plans (gb/plan.h, world_plans.cpp)
+### Action plans: the steps of planned events (gb/plan.h, world_plans.cpp)
 
-`World::planAction(ActionPlan)`: a kind (the behaviour), the people ([0] leads), the outfit, place, home
-(`camp:<name>`), a window (absolute hours) and the steps. Refused (0) with no steps, an unknown target, a window already
-over, or a dead or missing participant. States: **Planned** (before the window) → **Underway** (in the window, nobody
-watching: the sim moves it along step by step, each step's length from `stepHours`: travel between holds by the hold
-map, `kHoursPerMapUnit`, run 0.6x, sneak 1.5x; WaitUntil to its hour; Loiter its hours) or **Live** (the plugin runs it)
-→ **Done / Failed / Cancelled**, with how it ended (`PlanEnd`: OffScreen, Live, HandedBack, Interrupted, Dead).
+The one planned-event model is `gb/planned.h` + `world_planned.cpp` (branch planned-model, 31a9376, from
+faction-night-crimes; merged here). It holds the *what* of an event: `PlannedEvent` with kind, outfit, actors,
+target, Spot, window, result bits and `Evidence`, settled by its kind's `PlannedHandler`. An **action plan** is the
+*how* of one event: its step list, keyed by the event's `PlannedId`. It has no event fields of its own.
 
-- **Off screen** (`plansHourly`): each hour, plans in their window advance as far as the clock allows; when the window
-  is over, everything left resolves at once (a wait, a sleep or a fast travel skips straight there). A step's
-  off-screen outcome is `World::resolveStep` unless the behaviour gives its own: EnterHome succeeds on an open door
-  95%; on a locked one 80% at night, -0.5% per lock level, +10% sneaking. A dead participant cancels the plan.
-- **Live**: the plugin asks `pollActions(ctx)` once a second with where the player is (`ActionContext`: hold, town,
-  houses whose door is loaded or whose inside he stands in, camps whose marker is loaded, quest scenes). It gets the
-  plans in their window near him (its place, the target of its current step, or its home camp), each as an
-  `ActionView` (the steps from the one the sim has reached, the resolved place, the people with names and game bases).
-  It claims one (`actionStart`), brings the people (out of sight behind the player, or at the door / inside if that is
-  where the step has them), reports each step (`actionReport(id, step, state, note, seen)`, where `seen` = the player
-  saw him) and ends it (`actionEnd`). If the player arrives part-way, it starts from the step the sim reached.
-- **Hand-back**: a live plan with no word for two game hours (sleep, wait, fast travel, quitting) goes back to the sim,
-  keeping the steps already played; the plugin also hands back at once when a tick covers a game hour or more, or when
-  its man walks out of the loaded area. Combat with the player ends it as Interrupted; his death as Dead.
-- **Clues**: when a plan ends, its behaviour's `finish` may leave clues (`gb::Clue`: Body, Note, MissingGoods,
-  MarkedDoor, PickedLock, Burned, Blood) at its place for seven days. The plugin asks `cluesNear(ctx)` and puts each in
-  the world once (`cluePlaced`): a picked lock leaves the door unlocked, a body is placed at the house's marker and
-  killed, missing goods are removed from the house's container; the others are only logged for now.
-- **Behaviours** register `PlanBehaviour{step, finish}` under their kind (`World::registerBehaviour`, not saved: each
-  registers when the World is built, as `registerBuiltinBehaviours` does for `night_visit`).
-- **Saves**: `plans` in the save JSON (outfits by key); finished plans are kept 14 days for the chronicle and the menu.
+`World::planAction(PlannedEvent e, ActionPlan steps)` checks the steps and plans the event (`planEvent`), then keeps
+the steps under its id. The ActionPlan holds:
+- the place key (a place in data/actions.json, finer than the event's Spot);
+- the home (`camp:<name>`);
+- the steps (`who`/`other` index the event's actors), and the step under way;
+- its execution state, how it ended (`PlanEnd`), the last live report, and `seen`.
 
-**Relation to the planned-event model (decided 2026-12-09).** The one planned-event model is faction-night-crimes'
-`gb/planned.h` + `world_planned.cpp` (shared with vampire-hunger): the *what* of an event (`PlannedEvent`: kind,
-outfit, actors, target, Spot, window, result bits, `Evidence`, handlers that resolve it live or missed). This layer is
-the *how*: places, steps and their states, the toolkit. Until that branch has a commit that builds, `ActionPlan`
-stands alone so the toolkit can be built and tested. Its names avoid every other branch's: `ActionPlan`,
-`ActionState`, `Clue`, `planAction` and `stepTravelHours` here; `PlannedEvent`, `Evidence` and `planEvent` in
-planned.h and in faction-hunts' `gb/event.h`; `PlanState` in faction-politics; `travelHours` in nemesis-travel.
-Once both are merged, `stepTravelHours` should call nemesis-travel's mounted/limping journey time.
+It is refused (0, and no event planned) with no steps or actors, an unknown place, camp or evidence kind, a window
+already over, or a dead or missing actor. The states:
+- **Planned** (before the window).
+- **Underway** (in the window, nobody watching). The sim moves the steps along; each step's length comes from
+  `stepHours`:
+  - travel between holds by the hold map (`kHoursPerMapUnit`), running 0.6x, sneaking 1.5x;
+  - WaitUntil to its hour;
+  - Loiter for its hours.
+- **Live** (the plugin runs it; the event is Live too).
+- **Done / Failed / Cancelled**, with how it ended (`PlanEnd`: OffScreen, Live, HandedBack, Interrupted, Dead).
 
-The fold, once `git merge faction-night-crimes` builds here:
+How a plan runs:
+- **Off screen** (`plansHourly`, which runs before `plannedHourly`):
+  - Each hour, steps in their window advance as far as the clock allows. When the window is over, everything left
+    resolves at once (a wait, a sleep or a fast travel skips straight there).
+  - A step's off-screen outcome is `World::resolveStep` unless the kind registers its own (`PlanBehaviour::step`).
+    EnterHome succeeds 95% on an open door. On a locked one it is 80% at night, -0.5% per lock level, +10% for a
+    covert outfit.
+  - An Evidence step leaves that evidence at its place.
+  - A dead actor cancels the steps. An event foiled by a lead, called off or settled elsewhere stops its steps too.
+- **Settling**: when the steps end, the event is settled by its handler (`settlePlanned`).
+  - With no report if none of it played live; that is the "missed" path.
+  - With a `PlannedReport` if any of it did:
+    - completed = the steps Done;
+    - interrupted and byPlayer = Interrupted;
+    - actorsKilled = its dead;
+    - playerLeft = handed back.
+  - An event whose steps were cancelled before any step was done and that never went live becomes Void.
+  - The handler reads the steps (`actionPlan(e.id)`: states and notes such as "picked the lock") to decide the
+    result, the outcome and the evidence.
+- **Live**:
+  - The plugin asks `pollActions(ctx)` once a second with where the player is. The `ActionContext` holds the hold,
+    the town, houses whose door is loaded or whose inside he stands in, camps whose marker is loaded, and quest scenes.
+  - It gets the events with steps in their window near him: their place, the target of the current step, or their
+    home camp. Each comes as an `ActionView`: kind, actors with names and game bases, the resolved place, and the
+    steps from the one the sim has reached.
+  - It claims one (`actionStart`) and brings the people in, out of sight behind the player or at the door / inside
+    if that is where the step has them.
+  - It reports each step (`actionReport(id, step, state, note, seen)`, where `seen` = the player saw him) and ends it
+    (`actionEnd`). If the player arrives part-way, it starts from the step the sim reached.
+  - `World::plannedScene`, the generic live path of planned.h, skips events that have steps. The two pipelines never
+    stage the same event.
+- **Hand-back**:
+  - A live plan with no word for two game hours (sleep, wait, fast travel, quitting) goes back to the sim. The event
+    returns to Planned, keeps `live`, and keeps the steps already played.
+  - The plugin also hands back at once when a tick covers a game hour or more, or when its man walks out of the
+    loaded area.
+  - Combat with the player ends it as Interrupted; his death as Dead.
+- **Evidence** is planned.h's `Evidence`, the one type, with two fields appended for this layer (marked
+  `// action-layer`): `place` (a place key) and `placed`.
+  - A handler or an Evidence step leaves it with `leaveEvidence`. Step evidence lasts seven days.
+  - `evidenceAt` (planned.h) tells of it where the player stands.
+  - The plugin asks `evidenceToPlace(ctx)` for evidence at houses near him and puts each in the world once
+    (`evidencePlaced`):
+    - Burgled: the door left unlocked and the best item gone from the house's container.
+    - Body: a body at the house's marker, killed.
+    - Other kinds are only logged for now.
+- **Behaviours**: a kind registers its `PlannedHandler` (`addPlannedHandler`) and, if it wants its own off-screen step
+  outcomes, a `PlanBehaviour{step}` (`registerBehaviour`). Neither is saved: each registers when the World is built.
+- **Saves**: the steps under `plans` (by event id), after the `planned` block. Finished step lists are kept 14 days,
+  or until their event is pruned.
 
-- An action plan becomes the step list of a planned event, keyed by its `PlannedId` (`ActionPlan::event`).
-  - Its people, window, place and outfit come from the event (`actors`, `from`/`until`, `spot`, `outfit`) and are
-    dropped from ActionPlan.
-  - A handler's `scene` builds the steps; today `PlannedScene::steps` holds strings (`goto:spot`, `enter:home`,
-    `knockout:target`). The plugin plays them through this toolkit.
-  - The plan's end feeds the event's `PlannedReport`:
-    - Live/Done → completed
-    - Interrupted → interrupted
-    - Dead → actors killed
-    - HandedBack → playerLeft
-  - Off screen, the event's handler stays the authority on results. The steps only add timing (where the men are at
-    a given hour, so the player can arrive part-way) and the step notes.
-- `Clue` merges into planned.h's `Evidence`, so there is one type:
-  - Body → Body
-  - PickedLock and MissingGoods → Burgled
-  - MarkedDoor → Mark
-  - Burned → Scorch
-  - Note → Note
-  - Blood → a new kind appended
-  - The fields execution needs (the place key, which container or door, placed in the world) are appended at the end
-    of the struct, marked `// action-layer`. `cluesNear`/`cluePlaced` become views on the event's evidence.
+Names avoid every other branch's: `ActionPlan`, `ActionState`, `planAction`, `stepTravelHours` and `EvidenceView`
+here. Other branches have `PlanState` (faction-politics), `travelHours` (nemesis-travel, whose mounted/limping journey
+time `stepTravelHours` should call once both are on main) and faction-hunts' `gb/event.h`. Changes to planned-model's
+files:
+- the two appended Evidence fields;
+- one line in `plannedScene` (skip events with steps);
+- the two keys `pl`/`pd` in the evidence save.
+
+All three are marked `// action-layer`.
 
 ### The test behaviour
 
-`night_visit` (`World::planNightVisit(who, place, day)`; `planTestVisit(place)` picks a non-leader member of an outfit
-holding a camp, nearest camp first, tonight or tomorrow if it's too late): Travel from his camp to the house → WaitUntil
-23:00 → EnterHome → Loiter inside 1 h → LeaveHome → ReturnHome, the window opening at dusk minus the journey. Its finish
-leaves a PickedLock clue when he picked his way in. Turn it on with `[Actions] TestVisit=riverwood_alvor` (or
-`riverwood_faendal` for a lock) in Grudgeborn.ini; it is planned once per game session after a load. `[Actions]
-Enabled=0` leaves every plan to the sim. sim_test checks the plan, refusals, off-screen progress, a save mid-way, the
-same seed resolving the same way, a live run start to finish with reports and clues, hand-back on silence and on
-request, a dead participant, and the lock odds.
+`night_visit`: `World::planNightVisit(who, place, day)` plans it. `planTestVisit(place)` picks a non-leader member of
+an outfit holding a camp, nearest camp first, tonight or tomorrow if it's too late. The event:
+- a Home Spot at the house, with a verb for leads;
+- the steps: Travel from his camp to the house → WaitUntil 23:00 → EnterHome → Loiter inside 1 h → LeaveHome →
+  ReturnHome;
+- the window opens at dusk minus the journey.
+
+Its handler sets the outcome from the steps. It leaves a Burgled evidence when he picked his way in. It is Foiled when
+he was interrupted or died on the way. Turn it on with `[Actions] TestVisit=riverwood_alvor` (or `riverwood_faendal`
+for a lock) in Grudgeborn.ini; it is planned once per game session after a load. `[Actions] Enabled=0` leaves every
+plan to the sim. sim_test checks:
+- the event and its steps, and the refusals;
+- off-screen progress, a save mid-way, and the same seed resolving the same way;
+- a live run start to finish, with reports, evidence, placing, and the plannedScene guard;
+- hand-back on silence and on request, with the event settled as part-played;
+- a dead actor, and a foiled event stopping its steps;
+- an Evidence step off-screen, and the lock odds.
 
 ### Only the game can verify (not yet tested in game)
 
@@ -1314,7 +1445,7 @@ request, a dead participant, and the lock odds.
 9. Knockout (`SetLifeState(kUnconcious)`) puts a man down and he gets up again; Kill, Cast (invisibility on himself,
    calm/fear at someone), idles with a target, TakeGoods marking stolen goods, Plant, SetFire's hazard.
 10. Escort: the captive follows his escort (Follow on GB_LinkLeader).
-11. Clues: the picked door left unlocked, a body at the marker, missing goods gone from the container.
+11. Evidence placing: the forced door left unlocked and goods gone from the container (Burgled), a body at the marker.
 12. Spawned actors are removed after their run (the removal queue) and nothing piles up in a save.
 13. Hand-back on wait/sleep/fast travel: the man is gone and the sim finishes the plan, with no double result.
 
