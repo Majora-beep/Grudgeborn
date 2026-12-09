@@ -1,0 +1,72 @@
+{
+  "_doc": [
+    "What Grudgeborn may tell the player on screen (docs/DESIGN.md 'Notices'). One entry per category key; code sends",
+    "GameApi::notice({key, text, person}) or ui::Notice(key, text) and this file decides the rest. A key not listed",
+    "falls back to its prefix ('lead.x' -> 'lead'), then to 'general'.",
+    "level: minor (history only) | normal | major (a banner, jumps the queue) | prompt (at once, stays until answered).",
+    "important: still shown when the player picks 'important only'. urgent: shown in combat. more: how repeats waiting",
+    "in the queue are merged ('{n}' = how many). section: the menu section the history row opens when no person is named.",
+    "when: who should send it (documentation only)."
+  ],
+  "categories": [
+    { "key": "nemesis.near",      "group": "Nemeses", "label": "Nemesis near",      "icon": "skull",  "accent": "#c4584b", "level": "major",  "important": true, "urgent": true, "section": "Nemeses", "when": "a nemesis of the player's (or a follower's) has seen him" },
+    { "key": "nemesis.hunting",   "group": "Nemeses", "label": "Hunted",            "icon": "skull",  "accent": "#c4584b", "level": "major",  "important": true, "urgent": true, "section": "Nemeses", "when": "a nemesis sets out after the player" },
+    { "key": "nemesis.made",      "group": "Nemeses", "label": "A nemesis rises",   "icon": "skull",  "accent": "#c4584b", "level": "major",  "important": true, "section": "Nemeses", "when": "chronicle Nemesis, the player's" },
+    { "key": "nemesis.companion", "group": "Nemeses", "label": "A companion's nemesis", "icon": "skull", "accent": "#b07a6e", "level": "normal", "section": "Nemeses", "when": "chronicle Nemesis, a follower's" },
+    { "key": "nemesis.drinking",  "group": "Nemeses", "label": "As you were told",  "icon": "eye",    "accent": "#d08a3c", "level": "normal", "important": true, "section": "Nemeses", "when": "a man whose routine the player knows is at his inn" },
+    { "key": "nemesis.crushed",   "group": "Nemeses", "label": "Crushing defeat",   "icon": "crown",  "accent": "#d4b062", "level": "major",  "important": true, "urgent": true, "section": "Nemeses", "when": "native_sim.cpp: the player beat a nemesis in a one-sided fight (crushingDefeat)" },
+    { "key": "grudge.made",       "group": "Nemeses", "label": "Grudge",            "icon": "brand",  "accent": "#c4584b", "level": "normal", "important": true, "section": "Nemeses", "more": "{n} more grudges", "when": "chronicle Grudge with the player" },
+    { "key": "title.earned",      "group": "Nemeses", "label": "Title earned",      "icon": "crown",  "accent": "#d4b062", "level": "major",  "important": true, "section": "You", "when": "chronicle Title: someone who beat the player" },
+
+    { "key": "lead.added",        "group": "Leads",   "label": "New lead",          "icon": "eye",    "accent": "#d08a3c", "level": "normal", "section": "Nemeses", "more": "{n} more leads", "when": "interrogation-leads: a lead added" },
+    { "key": "lead.deadline",     "group": "Leads",   "label": "Lead running out",  "icon": "glass",  "accent": "#d08a3c", "level": "normal", "important": true, "section": "Nemeses", "when": "interrogation-leads: a lead's deadline is near" },
+    { "key": "lead.foiled",       "group": "Leads",   "label": "Lead foiled",       "icon": "check",  "accent": "#8fae74", "level": "normal", "important": true, "section": "Nemeses", "when": "interrogation-leads: the player foiled it" },
+    { "key": "lead.failed",       "group": "Leads",   "label": "Lead lost",         "icon": "cross",  "accent": "#a0796a", "level": "normal", "section": "Nemeses", "when": "interrogation-leads: it ran out or went wrong" },
+    { "key": "lead.fact",         "group": "Leads",   "label": "Learned",           "icon": "eye",    "accent": "#d08a3c", "level": "minor",  "section": "Nemeses", "more": "{n} more facts", "when": "a fact about a man (world_leads.cpp); history only" },
+
+    { "key": "raid.planned",      "group": "Factions", "label": "Raid planned",     "icon": "flag",   "accent": "#8fa3b0", "level": "major",  "important": true, "section": "World", "when": "faction-raids: a raid on a faction the player is tied to" },
+    { "key": "checkpoint.ahead",  "group": "Factions", "label": "Checkpoint ahead", "icon": "tower",  "accent": "#8fa3b0", "level": "normal", "important": true, "urgent": true, "section": "World", "when": "war-checkpoints: one on the player's road" },
+    { "key": "faction.leader",    "group": "Factions", "label": "New leader",       "icon": "crown",  "accent": "#8fa3b0", "level": "normal", "section": "World", "when": "chronicle NewLeader, an outfit tied to the player" },
+    { "key": "faction.wiped",     "group": "Factions", "label": "Wiped out",        "icon": "skull",  "accent": "#8fa3b0", "level": "major",  "important": true, "section": "World", "when": "chronicle WipedOut" },
+    { "key": "faction.laststand", "group": "Factions", "label": "Last stand",       "icon": "flag",   "accent": "#8fa3b0", "level": "normal", "important": true, "section": "World", "when": "chronicle LastStand" },
+    { "key": "camp.turned",       "group": "Factions", "label": "Camp hostile",     "icon": "sword",  "accent": "#c4584b", "level": "major",  "important": true, "urgent": true, "section": "World", "when": "camps.cpp: a camp turns on the player" },
+    { "key": "camp.alert",        "group": "Factions", "label": "Camp watchful",    "icon": "eye",    "accent": "#8fa3b0", "level": "normal", "urgent": true, "section": "World", "when": "camps.cpp: noticed, suspicious" },
+    { "key": "caravan",           "group": "Factions", "label": "On the road",      "icon": "cart",   "accent": "#8fa3b0", "level": "normal", "section": "World", "when": "camps.cpp: a supply cart nearby" },
+    { "key": "alliance",          "group": "Factions", "label": "Alliance",         "icon": "hands",  "accent": "#8fa3b0", "level": "normal", "section": "World", "when": "chronicle Alliance touching the player" },
+    { "key": "war",               "group": "Factions", "label": "War",              "icon": "sword",  "accent": "#8fa3b0", "level": "normal", "important": true, "section": "World", "more": "{n} more from the wars", "when": "chronicle WarDeclared/Truce/Peace between outfits tied to the player" },
+
+    { "key": "rep.shift",         "group": "You",     "label": "Reputation",        "icon": "scales", "accent": "#cdbf9e", "level": "normal", "section": "You", "more": "{n} more changes", "when": "player-reputation: standing moved" },
+    { "key": "rep.band",          "group": "You",     "label": "Known as",          "icon": "scales", "accent": "#d4b062", "level": "normal", "important": true, "section": "You", "when": "player-reputation: a new band" },
+    { "key": "rank.gained",       "group": "You",     "label": "Rank gained",       "icon": "chevron","accent": "#d4b062", "level": "normal", "important": true, "section": "You", "when": "player-membership: promoted" },
+    { "key": "rank.lost",         "group": "You",     "label": "Rank lost",         "icon": "chevron","accent": "#a0796a", "level": "normal", "important": true, "section": "You", "when": "player-membership: demoted or cast out" },
+    { "key": "leader.job",        "group": "You",     "label": "Your leader",       "icon": "crown",  "accent": "#d4b062", "level": "normal", "important": true, "section": "Jobs", "when": "player-membership: the leader has a new job for the player" },
+    { "key": "defeat",            "group": "You",     "label": "Beaten",            "icon": "skull",  "accent": "#c4584b", "level": "major",  "important": true, "section": "You", "when": "chronicle PlayerDefeated" },
+    { "key": "deed",              "group": "You",     "label": "Remembered",        "icon": "quill",  "accent": "#cdbf9e", "level": "normal", "section": "You", "more": "{n} more remembered", "when": "chronicle: the player's deeds" },
+    { "key": "gear.trophy",       "group": "You",     "label": "Your things",       "icon": "sword",  "accent": "#cdbf9e", "level": "normal", "section": "You", "when": "chronicle Gear: someone wears what was the player's" },
+    { "key": "story.added",       "group": "You",     "label": "Your story",        "icon": "quill",  "accent": "#d4b062", "level": "normal", "section": "You", "more": "{n} more entries", "when": "player-story: an entry added" },
+    { "key": "learned",           "group": "You",     "label": "Learned",           "icon": "book",   "accent": "#9a7fb5", "level": "normal", "section": "You", "when": "people.cpp: spells taught or forgotten" },
+    { "key": "mercy",             "group": "You",     "label": "At your mercy",     "icon": "hand",   "accent": "#e2cfa8", "level": "prompt", "important": true, "urgent": true, "section": "Nemeses", "when": "mercy.cpp: a beaten man, a healing" },
+    { "key": "favor",             "group": "You",     "label": "Favour",            "icon": "hands",  "accent": "#8fae74", "level": "normal", "urgent": true, "section": "You", "when": "favors.cpp: guards look away, help arrives" },
+    { "key": "betrayal",          "group": "You",     "label": "Betrayal",          "icon": "dagger", "accent": "#c4584b", "level": "major",  "important": true, "urgent": true, "section": "You", "when": "favors.cpp: an ally turns on the player" },
+    { "key": "blessing",          "group": "Powers",  "label": "A Power stirs",     "icon": "star",   "accent": "#9a7fb5", "level": "major",  "important": true, "urgent": true, "section": "World", "when": "people.cpp: a patron acts in a fight" },
+    { "key": "omen",              "group": "Powers",  "label": "Omen",              "icon": "star",   "accent": "#9a7fb5", "level": "major",  "important": true, "section": "World", "when": "chronicle Omen" },
+
+    { "key": "job.offered",       "group": "Jobs",    "label": "Work offered",      "icon": "coin",   "accent": "#d4b062", "level": "normal", "important": true, "section": "Jobs", "more": "{n} more offers", "when": "a job presented to the player" },
+    { "key": "job.taken",         "group": "Jobs",    "label": "Job taken",         "icon": "coin",   "accent": "#d4b062", "level": "normal", "section": "Jobs", "when": "chronicle Hired with the player" },
+    { "key": "job.done",          "group": "Jobs",    "label": "Job done",          "icon": "check",  "accent": "#d4b062", "level": "normal", "important": true, "section": "Jobs", "when": "chronicle JobDone, the reward" },
+    { "key": "job.failed",        "group": "Jobs",    "label": "Job failed",        "icon": "cross",  "accent": "#a0796a", "level": "normal", "important": true, "section": "Jobs", "when": "chronicle JobFailed" },
+    { "key": "job.betrayed",      "group": "Jobs",    "label": "Double-crossed",    "icon": "dagger", "accent": "#c4584b", "level": "major",  "important": true, "section": "Jobs", "when": "chronicle Betrayal" },
+
+    { "key": "known.recruited",   "group": "People",  "label": "Recruited",         "icon": "hands",  "accent": "#8fae74", "level": "normal", "section": "Nemeses", "when": "npc-recruitment: someone the player knows joins an outfit" },
+    { "key": "known.turned",      "group": "People",  "label": "Turned",            "icon": "fang",   "accent": "#9a5a6e", "level": "normal", "important": true, "section": "Nemeses", "when": "vampire-hunger / npc-recruitment: someone the player knows turned" },
+    { "key": "known.killed",      "group": "People",  "label": "Dead",              "icon": "skull",  "accent": "#a59e8c", "level": "normal", "section": "Nemeses", "more": "{n} more dead", "when": "chronicle Killed/Death of someone the player knows" },
+    { "key": "funeral",           "group": "People",  "label": "Funeral",           "icon": "candle", "accent": "#a59e8c", "level": "normal", "section": "World", "when": "native_sim.cpp: mourners have gathered" },
+
+    { "key": "letter",            "group": "Word",    "label": "Letter",            "icon": "scroll", "accent": "#cdbf9e", "level": "normal", "section": "Letters", "more": "{n} more letters", "when": "a letter for the player" },
+    { "key": "rumour",            "group": "Word",    "label": "Rumour",            "icon": "ear",    "accent": "#cdbf9e", "level": "normal", "section": "World", "more": "{n} more rumours", "when": "a rumour the player overhears" },
+    { "key": "debt.called",       "group": "Word",    "label": "Debt called in",    "icon": "coin",   "accent": "#d08a3c", "level": "normal", "important": true, "section": "You", "when": "someone asks the player to repay a favour" },
+    { "key": "xray",              "group": "Word",    "label": "X-ray",             "icon": "bone",   "accent": "#a59e8c", "level": "normal", "section": "X-ray Log", "when": "xray.cpp: a kill's verdict" },
+    { "key": "system",            "group": "Word",    "label": "",                  "icon": "mark",   "accent": "#e8e3d6", "level": "prompt", "important": true, "when": "answers to what the player just did (gold added, a letter sent)" },
+    { "key": "general",           "group": "Word",    "label": "",                  "icon": "mark",   "accent": "#cdbf9e", "level": "normal", "when": "anything without a key" }
+  ]
+}

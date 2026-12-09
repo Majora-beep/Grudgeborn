@@ -93,6 +93,10 @@ bool World::intimidated(const Witness& w, const std::string& place) {
             recordOffense(p->id, Offense::Intimidate, ctx);
             recordOffense(p->id, Offense::Intimidate, ctx);
             if (stopped) log(EventKind::Grudge, std::format("{} kept quiet, but hates you for making him.", p->displayName()), { p->id }, p->outfit, kNoOutfit, place, true);
+        } else if (stopped && p->outfit != kNoOutfit) {
+            // Frightened enough to keep quiet, frightened enough to talk: a coward most of all.
+            const float c = talkChance(*p, MercyOutcome::Rested) * (p->temper == Temper::Coward ? 2.0f : 1.0f);
+            tellAbove(*p, c, 2, std::format("{}, frightened into talking", p->displayName()), "Frightened,");
         }
     }
     return stopped;
@@ -106,6 +110,11 @@ bool World::bribed(const Witness& w) {
             stopped = true;
         }
     if (stopped) ++player_.silenced;
+    // Paid once, he may sell a little more: a greedy man most readily.
+    if (Person* p = person(w.person); stopped && p && p->outfit != kNoOutfit) {
+        const float c = talkChance(*p, MercyOutcome::Softened) * (p->temper == Temper::Greedy ? 1.6f : 1.0f);
+        tellAbove(*p, c, 1, std::format("{}, paid", p->displayName()), "For a little more coin,");
+    }
     return stopped;
 }
 
@@ -212,6 +221,15 @@ void World::mainQuestProgress(const std::string& quest, int stage, bool complete
         player_.mainQuestDone = completed;
         return;
     }
+}
+
+}  // namespace gb
+
+namespace gb {
+
+void World::visit(const std::string& hold) {
+    if (hold.empty() || std::ranges::find(player_.visited, hold) != player_.visited.end()) return;
+    player_.visited.push_back(hold);
 }
 
 }  // namespace gb

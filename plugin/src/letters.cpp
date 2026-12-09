@@ -63,7 +63,7 @@ void Show(const std::string& body, const std::vector<std::string>& buttons, std:
     RE::MessageBoxMenu::Create(msg, cb, 0, 25, 4, bs);
 }
 
-void Note(const char* text) { RE::SendHUDMessage::ShowHUDMessage(text); }
+void Note(const char* text) { ui::Notice(text, gb::Notice::Prompt); }  // answers to what the player just did in the menus
 
 std::string Clip(const std::string& s, std::size_t n) { return s.size() <= n ? s : s.substr(0, n - 3) + "..."; }
 
@@ -458,4 +458,8 @@ void GiveGold(int amount) {
     Note(std::format("{} septims returned.", amount).c_str());
 }
 
+}  // namespace grudge::letters
+
+namespace grudge::letters {
+void Open() { OpenMain(false); }  // the menu's Letters tab: "Write a letter"
 }  // namespace grudge::letters

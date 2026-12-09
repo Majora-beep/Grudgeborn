@@ -569,6 +569,14 @@ std::optional<Rumour> tellRumour(World& w, const std::string& hold) {
     return std::nullopt;
 }
 
+void learnFromRumour(World& w, const Rumour& r, const std::string& hold) {
+    std::vector<PersonId> people;
+    if (r.sighting) people.push_back(r.person);
+    else if (r.entry < w.chronicle().size()) people = w.chronicle()[r.entry].people;
+    static constexpr Fact kTold[]{ Fact::Temper, Fact::Look, Fact::Heirloom, Fact::Style, Fact::Faith };
+    w.heardOf(people, kTold, 1, std::format("a rumour in {}", holdTitle(hold)), std::format("From a rumour in {}", holdTitle(hold)));
+}
+
 // ---- the broadsheet --------------------------------------------------------------------------------
 
 namespace {
@@ -692,6 +700,7 @@ Article makeArticle(Rng& rng, const World& w, const ChronicleEntry& e, const Pap
     a.body = clause ? cap(*clause) + "." : e.text;
     a.aboutPlayer = t.aboutPlayer;
     a.namesPlayer = t.named;
+    a.people = e.people;
     a.headline = headlineFor(rng, w, e, t, town, t.named);
     const std::string coda = codaFor(rng, w, e, t.named);
     if (!coda.empty()) a.body += " " + coda;
@@ -963,6 +972,20 @@ const Issue* findIssue(const World& w, const std::string& paper, int number) {
     return nullptr;
 }
 
+void learnFromIssue(World& w, const Issue& issue) {
+    std::vector<PersonId> people, wanted;
+    for (const auto* list : { &issue.headlines, &issue.war, &issue.gossip })
+        for (const auto& a : *list) people.insert(people.end(), a.people.begin(), a.people.end());
+    for (const auto& n : issue.wanted) wanted.push_back(n.person);
+    std::string name = issue.paper;
+    for (const auto& p : papers())
+        if (issue.paper == p.key) name = p.name;
+    static constexpr Fact kPosted[]{ Fact::Look, Fact::Haunt };  // a Wanted notice: his description, where he was last seen
+    static constexpr Fact kStory[]{ Fact::Temper, Fact::Style, Fact::Heirloom };
+    w.heardOf(wanted, kPosted, 2, "a Wanted notice in " + name, "From a Wanted notice in " + name);
+    w.heardOf(people, kStory, 1, "the pages of " + name, "From " + name);
+}
+
 const Issue& currentIssue(World& w, const std::string& hold) {
     const Paper& paper = paperFor(hold);
     const int number = issueNumber(w.now());
@@ -1101,7 +1124,7 @@ namespace {
 using nlohmann::json;
 json articleJson(const Article& a) {
     return { { "k", static_cast<int>(a.kind) }, { "hl", a.headline }, { "dl", a.dateline }, { "b", a.body }, { "q", a.quote },
-             { "h", a.hour }, { "hold", a.hold }, { "pl", a.aboutPlayer }, { "np", a.namesPlayer } };
+             { "h", a.hour }, { "hold", a.hold }, { "pl", a.aboutPlayer }, { "np", a.namesPlayer }, { "pp", a.people } };
 }
 Article articleFrom(const json& j) {
     Article a;
@@ -1114,6 +1137,7 @@ Article articleFrom(const json& j) {
     a.hold = j.value("hold", "");
     a.aboutPlayer = j.value("pl", false);
     a.namesPlayer = j.value("np", false);
+    a.people = j.value("pp", std::vector<PersonId>{});
     return a;
 }
 json articlesJson(const std::vector<Article>& v) {

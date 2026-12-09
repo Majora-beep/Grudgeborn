@@ -16,7 +16,9 @@
 #include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/notices.h"
 #include "gb/types.h"
+#include "gb/ui.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -121,6 +123,7 @@ struct PlayerState {
     bool outdoors = true;
     bool undeadNear = false;          // hostile undead within ~25 m
     std::string hall;                 // town of the Hall of the Dead the player stands in ("" = none): funerals
+    int inn = -1;                     // the inn (gb/inns.h kInns) the player stands in, -1 = none: men keep their evenings there
 };
 
 // The broadsheet on sale where the player is (news.h), ready for the game's book reader.
@@ -159,6 +162,14 @@ struct SpawnRequest {
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
+    bool titleCard = false;           // a nemesis leading an encounter: the game shows his title card when he comes into view
+    // His kit (world_kit.cpp), equipped by the game: a weapon of his style from the vanilla leveled lists unless he
+    // already carries one of that kind, or his heirloom (resolved from the vanilla enchanted lists the first time, then
+    // the same form; the game reports it back with Simulation::heirloomResolved).
+    Style style = Style::Unset;
+    Arm arm = Arm::None;
+    std::string heirloomName;         // "" = none (or lost)
+    std::uint32_t heirloomForm = 0;   // 0 = not resolved yet
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
 };
 
@@ -199,6 +210,7 @@ struct CampView {
     int index = -1;
     std::string name, hold, location, form, strongbox;  // location: editor ID; form/strongbox: "Plugin.esm:01916F"
     std::string holderKey;            // "" = empty
+    std::string holderName;           // "the Forsworn" (the menu)
     bool outlaw = false;              // held by an outlaw outfit
     bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
     std::string dark;                 // "hive", "ruin" or "" (the surface)
@@ -247,6 +259,15 @@ class GameApi {
 public:
     virtual ~GameApi() = default;
     virtual void notify(const std::string& text) = 0;                       // top-left message
+    // A line with a loudness (gb/ui.h): the game layer rate-limits and filters by the player's settings. The default
+    // keeps a GameApi without a UI working: everything but Minor goes to notify.
+    virtual void notice(const std::string& text, Notice level) {
+        if (level != Notice::Minor) notify(text);
+    }
+    // THE entry point for anything worth telling the player (gb/notices.h): a category key from data/notices.json,
+    // the text, and optionally the man it is about (his page opens from the history). The game layer applies the
+    // catalogue, the player's settings and the queue rules. The default keeps a GameApi without a UI working.
+    virtual void notice(const NoticeMsg& m) { notice(m.text, m.level.value_or(Notice::Normal)); }
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     virtual void log(const std::string& line) = 0;
@@ -277,6 +298,8 @@ public:
     virtual void handle(const GameEvent& ev) = 0;
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
+    // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
+    virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
 
     // queries the game needs
     // letters (defaults: a backend without letters)
@@ -342,6 +365,16 @@ public:
     virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
 
+    // Grudgeborn's own UI (gb/ui.h): read-only views. A backend without them shows an empty menu.
+    virtual std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }    // aiming at him
+    virtual std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // nemeses only
+    virtual std::vector<ui::NemesisRow> nemesisList() const { return {}; }         // worst first; companions' enemies after
+    virtual std::optional<ui::PersonPage> personPage(std::uint32_t person) const { (void)person; return std::nullopt; }
+    virtual std::vector<ui::FactionRow> factionList() const { return {}; }         // outfits that know the player, hottest first
+    virtual std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const { (void)max; return {}; }  // newest first, holds visited
+    virtual std::vector<ui::LedgerRow> ledgerRows() const { return {}; }           // debts the player is party to
+    virtual std::vector<ui::FollowerRow> followerRows() const { return {}; }
+    virtual ui::PlayerPage playerPage() const { return {}; }
     // the player's defeat (gb/defeat.h). The default backend answers with the real death.
     virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
     virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress

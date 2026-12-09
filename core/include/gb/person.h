@@ -48,6 +48,16 @@ struct Person {
 
     // toward the player
     bool metPlayer = false;             // knows the player's face and name
+    // what the player knows of him without meeting him (world_leads.cpp): one bit per Fact
+    std::uint32_t intel = 0;
+    std::vector<std::string> leads;     // how the player came to know of him, oldest first (at most 6)
+    // his kit and habits (world_kit.cpp)
+    Style style = Style::Unset;
+    Fear fear = Fear::Unset;
+    Arm arm = Arm::None;
+    Heirloom heirloom;
+    Routine routine;
+    bool knows(Fact f) const { return (intel >> static_cast<int>(f)) & 1u; }
     float grudge = 0;                   // the quiet score
     Hate hate = Hate::None;
     bool nemesis = false;

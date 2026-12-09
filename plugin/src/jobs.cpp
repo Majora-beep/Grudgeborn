@@ -232,7 +232,7 @@ void Pay() {
                 spdlog::warn("jobs: item {} not found", p.item);
             }
         }
-        RE::SendHUDMessage::ShowHUDMessage(text.c_str());
+        ui::Notice(gb::NoticeMsg{ .key = "job.done", .text = text, .level = gb::Notice::Prompt });  // the reward, in hand
         spdlog::info("jobs: gave {} gold{} for job {}", p.gold, p.item.empty() ? "" : std::format(" and {} x{}", p.item, p.count), p.id);
     }
 }

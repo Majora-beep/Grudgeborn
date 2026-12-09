@@ -204,6 +204,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     ++p->mercies;
     p->metPlayer = true;
     p->memories.push_back({ now_, what.empty() ? std::string("spared by the player") : "spared by the player, who " + what, std::abs(delta) / 20.0f + 1.0f });
+    if (r.robbed && r.tookWeapon && !p->heirloom.name.empty()) p->heirloom.lost = true;  // the player has his heirloom now
     if (r.robbed) {
         if (Outfit* o = outfit(p->outfit)) o->playerHeat = std::min(100.0f, o->playerHeat + cruelty * 0.1f);
         // Stripped of his weapon or a real purse: he'll be worse armed until he earns it back (world_gear.cpp).
@@ -238,6 +239,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
 
     auto finish = [&](MercyOutcome out, std::string text, std::string story) {
         text += marks;
+        text += betrayal(*p, out);  // he may give up who he answers to (world_leads.cpp)
         if (!story.empty()) p->story.push_back({ year, std::move(story) });
         log(out == MercyOutcome::Softened || out == MercyOutcome::LifeDebt || out == MercyOutcome::Forgiven ? EventKind::Forgiven
             : out == MercyOutcome::Broken                                                                 ? EventKind::QuitLife
