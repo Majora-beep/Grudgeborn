@@ -14,7 +14,10 @@ void Resolve(const gb::WorldData& data) {
     g_keys.clear();
     int found = 0, missing = 0;
     for (const auto& def : data.outfits) {
-        for (const auto& key : def.outfit.gameFactions) {
+        std::vector<std::string> all = def.outfit.gameFactions;
+        all.insert(all.end(), def.outfit.alsoFactions.begin(), def.outfit.alsoFactions.end());
+        for (const auto& key : all) {
+            if (std::ranges::any_of(g_keys, [&](const auto& kv) { return kv.second == key; })) continue;  // shared, already resolved
             if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) {
                 g_keys[f->GetFormID()] = key;
                 ++found;

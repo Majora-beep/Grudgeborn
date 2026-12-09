@@ -164,7 +164,8 @@ int main(int argc, char** argv) {
     }
     // Story-locked armies never go to war in the sim.
     for (const auto& war : w.wars()) {
-        check(!(w.outfit(war.attacker)->storyLocked && w.outfit(war.defender)->storyLocked), "no sim war between story-locked outfits");
+        const auto& sa = w.outfit(war.attacker)->storyWar;
+        check(sa.empty() || sa != w.outfit(war.defender)->storyWar, "no sim war between outfits of the same story war");
     }
 
     // A sample person, to eyeball the life stories.

@@ -29,6 +29,33 @@ std::int64_t NowHour() {
     return gb::fromSkyrimHours(cal ? cal->GetHoursPassed() : 0.0f);
 }
 
+// Outfits from DLC or Creation Club content that isn't loaded are dropped (with their camps) before any world exists.
+void DropMissingContent() {
+    auto& s = S();
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    if (!dh) return;
+    std::vector<std::string> dropped;
+    std::erase_if(s.data.outfits, [&](const gb::OutfitDef& def) {
+        const auto& req = def.outfit.requiresPlugin;
+        if (req.empty() || dh->LookupLoadedModByName(req) || dh->LookupLoadedLightModByName(req)) return false;
+        dropped.push_back(def.outfit.key + " (needs " + req + ")");
+        return true;
+    });
+    for (std::size_t i = 0; i < s.data.camps.size();) {
+        const bool orphan = !s.data.campHolders[i].empty() &&
+                            std::ranges::none_of(s.data.outfits, [&](const gb::OutfitDef& d) { return d.outfit.key == s.data.campHolders[i]; });
+        if (orphan) {
+            s.data.camps.erase(s.data.camps.begin() + static_cast<std::ptrdiff_t>(i));
+            s.data.campHolders.erase(s.data.campHolders.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            ++i;
+        }
+    }
+    for (const auto& d : dropped) spdlog::info("data: dropped {}", d);
+    spdlog::info("data: {} outfits in play", s.data.outfits.size());
+    s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);  // no world exists yet: rebuild on the trimmed data
+}
+
 void StartNewWorld(const char* why) {
     auto& s = S();
     if (!s.dataOk) return;
@@ -44,6 +71,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
     switch (msg->type) {
     case SKSE::MessagingInterface::kDataLoaded:
         if (s.dataOk) {
+            DropMissingContent();
             factions::Resolve(s.data);
             events::Install();
             ticker::Start();

@@ -17,7 +17,7 @@ constexpr OutfitId kNoOutfit = 0xFFFF;
 
 // ---- who a person is --------------------------------------------------------
 
-enum class Race : std::uint8_t { Nord, Imperial, Breton, Redguard, Dunmer, Altmer, Bosmer, Orsimer, Khajiit, Argonian, Count };
+enum class Race : std::uint8_t { Nord, Imperial, Breton, Redguard, Dunmer, Altmer, Bosmer, Orsimer, Khajiit, Argonian, Dragon, Falmer, Count };
 
 // Decides how he fights, whether he backs down, whether he talks, whether he forgives.
 enum class Temper : std::uint8_t { Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter, Count };
@@ -90,7 +90,7 @@ struct OffenseContext {
 
 // ---- outfits ------------------------------------------------------------------
 
-enum class OutfitKind : std::uint8_t { Army, Gang, Clan, Cult, Order, Covert };
+enum class OutfitKind : std::uint8_t { Army, Gang, Clan, Cult, Order, Covert, Guild, Brood, Horde };  // Brood: Alduin's dragons; Horde: the Falmer
 
 enum class Tier : std::uint8_t { Leader = 0, Captain = 1, Lieutenant = 2, Soldier = 3, None = 255 };
 

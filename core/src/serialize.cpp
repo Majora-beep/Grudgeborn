@@ -3,6 +3,7 @@
 #include "gb/world.h"
 
 #include <algorithm>
+#include <format>
 #include <nlohmann/json.hpp>
 
 namespace gb {
@@ -132,9 +133,15 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o.id = static_cast<OutfitId>(w->outfits_.size());
         w->outfits_.push_back(std::move(o));
     }
+    // Saved ids are positions in the saved list; the data may have gained or lost outfits since (a DLC added or
+    // removed), so map every saved id to the outfit with the same key now.
+    std::vector<OutfitId> remap;
+    std::vector<bool> restored(w->outfits_.size(), false);
     for (const auto& oj : root.at("outfits")) {
         Outfit* o = w->outfitByKey(oj.at("key").get<std::string>());
-        if (!o) continue;  // an outfit removed from the data: its people stay, unaffiliated in effect
+        remap.push_back(o ? o->id : kNoOutfit);
+        if (!o) continue;  // an outfit no longer in the data: its people stay, unaffiliated
+        restored[o->id] = true;
         o->leader = oj.value("leader", kNoPerson);
         o->agenda = static_cast<Agenda>(oj.value("agenda", 0));
         o->agendaTarget = oj.value("agendaTarget", kNoOutfit);
@@ -147,12 +154,21 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->alive = oj.value("alive", true);
         o->loreLeaderLocked = oj.value("loreLocked", true);
     }
-    for (const auto& r : root.at("relations")) w->relations_[{ r[0].get<OutfitId>(), r[1].get<OutfitId>() }] = { r[2], r[3], r[4] };
+    auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
+    for (auto& [id, p] : w->people_) {
+        p.outfit = map(p.outfit);
+        if (p.outfit == kNoOutfit) p.tier = Tier::None;
+    }
+    for (const auto& r : root.at("relations")) {
+        const OutfitId a = map(r[0].get<OutfitId>()), b = map(r[1].get<OutfitId>());
+        if (a != kNoOutfit && b != kNoOutfit) w->relations_[{ std::min(a, b), std::max(a, b) }] = { r[2], r[3], r[4] };
+    }
     for (const auto& wj : root.at("wars")) {
         War war;
         war.id = wj.at("id");
-        war.attacker = wj.at("a");
-        war.defender = wj.at("d");
+        war.attacker = map(wj.at("a").get<OutfitId>());
+        war.defender = map(wj.at("d").get<OutfitId>());
+        if (war.attacker == kNoOutfit || war.defender == kNoOutfit) continue;
         war.goal = static_cast<WarGoal>(wj.value("goal", 0));
         war.hold = wj.value("hold", "");
         war.heat = wj.value("heat", 0.0f);
@@ -169,15 +185,24 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (const auto& cj : root.at("camps")) {
         for (auto& c : w->camps_) {
             if (c.name != cj.value("name", "")) continue;
-            c.holder = cj.value("holder", kNoOutfit);
+            c.holder = map(cj.value("holder", kNoOutfit));
             c.clearedUntil = cj.value("cleared", std::int64_t{ 0 });
             c.treasury = cj.value("treasury", false);
             c.supplies = cj.value("supplies", false);
         }
     }
     for (const auto& e : root.at("chronicle")) {
-        w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(), e.value("a", kNoOutfit),
-                                  e.value("b", kNoOutfit), e.value("hold", ""), e.value("pl", false) });
+        w->chronicle_.push_back({ e.at("h"), static_cast<EventKind>(e.at("k").get<int>()), e.at("t"), e.at("p").get<std::vector<PersonId>>(),
+                                  map(e.value("a", kNoOutfit)), map(e.value("b", kNoOutfit)), e.value("hold", ""), e.value("pl", false) });
+    }
+    // Outfits new to this save (content added since): give them people, relations and their camps now.
+    for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
+        if (restored[id]) continue;
+        w->populateOutfit(id);
+        w->seedRelations(id);
+        for (std::size_t c = 0; c < w->camps_.size() && c < w->data_.campHolders.size(); ++c)
+            if (w->data_.campHolders[c] == w->outfits_[id].key && w->camps_[c].holder == kNoOutfit) w->camps_[c].holder = id;
+        w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
     return w;
 }

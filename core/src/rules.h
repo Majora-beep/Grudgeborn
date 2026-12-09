@@ -70,11 +70,15 @@ inline Temper rollTemper(Rng& rng, OutfitKind kind, Tier tier) {
     if (kind == OutfitKind::Gang) { w[4] += 2; w[0] += 1; }
     if (kind == OutfitKind::Clan) { w[5] += 2; w[0] += 2; }
     if (kind == OutfitKind::Cult) { w[2] += 3; }
+    if (kind == OutfitKind::Brood) { w = { 2, 6, 4, 0.2f, 1, 1, 0.3f }; }
+    if (kind == OutfitKind::Horde) { w = { 5, 1, 4, 1, 1, 2, 0.3f }; }
     if (tier == Tier::Leader || tier == Tier::Captain) { w[1] += 2; w[2] += 2; w[3] = 0.5f; w[6] = 0.5f; }
     return static_cast<Temper>(rng.weighted(w));
 }
 
 inline float defaultRelation(const Outfit& a, const Outfit& b) {
+    if (a.kind == OutfitKind::Brood || b.kind == OutfitKind::Brood) return -60;
+    if (a.kind == OutfitKind::Horde || b.kind == OutfitKind::Horde) return -75;
     auto lawful = [](const Outfit& o) { return o.kind == OutfitKind::Army || o.kind == OutfitKind::Order; };
     if (lawful(a) && lawful(b)) return 10;
     if (lawful(a) != lawful(b)) return -45;
@@ -106,6 +110,7 @@ inline int dailyStipend(OutfitKind k) {
     case OutfitKind::Order: return 30;
     case OutfitKind::Cult: return 30;
     case OutfitKind::Clan: return 10;
+    case OutfitKind::Guild: return 20;
     default: return 0;
     }
 }

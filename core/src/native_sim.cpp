@@ -127,20 +127,27 @@ private:
         };
     }
 
-    // Several outfits can share a game faction (bandit gangs): prefer the one holding the actor's hold.
+    // Several outfits can share a game faction (bandit gangs): a name hint wins ("Reaver"), then the outfit holding
+    // the actor's hold, then the first member outfit.
     OutfitId outfitFor(const ActorInfo& a) const {
-        OutfitId any = kNoOutfit;
+        OutfitId byHold = kNoOutfit, any = kNoOutfit;
         for (const auto& o : world_->outfits()) {
             if (!o.alive) continue;
             bool member = false;
             for (const auto& f : o.gameFactions)
                 for (const auto& af : a.factions)
                     member |= (f == af);
+            for (const auto& must : o.alsoFactions)
+                member &= std::ranges::find(a.factions, must) != a.factions.end();
             if (!member) continue;
-            if (std::ranges::find(o.holds, a.hold) != o.holds.end()) return o.id;
-            if (any == kNoOutfit) any = o.id;
+            for (const auto& hint : o.nameHints)
+                if (!hint.empty() && a.gameName.find(hint) != std::string::npos) return o.id;
+            const bool holds = std::ranges::find(o.holds, a.hold) != o.holds.end();
+            if (holds && byHold == kNoOutfit) byHold = o.id;
+            // An outfit picked by name (Solstheim's gangs) never claims a stranger off its own ground.
+            if (o.nameHints.empty() && any == kNoOutfit) any = o.id;
         }
-        return any;
+        return byHold != kNoOutfit ? byHold : any;
     }
 
     GameApi& api_;

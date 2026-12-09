@@ -29,6 +29,24 @@
   speed), co-save persistence with a readable copy, names over strangers' heads, spawning near the
   player for people with a known actor base.
 
+## Factions (35, every editor ID checked against the masters with tools/list_factions.py)
+
+- Base game: the Legion, the Stormcloaks, the Thalmor, the Forsworn, the Silver Hand, the Vigilants, the vampire covens,
+  Alduin's dragons (raid towns, no wars), the Falmer (night raids out of the Dwemer ruins, no wars).
+- The nine holds: the Jarl leads, the hold guard are its men (crime faction + IsGuardFaction). Ulfric leads both the
+  Stormcloaks and Eastmarch as one person.
+- Guilds: the Companions, the College of Winterhold, the Thieves Guild, the Dark Brotherhood, the Penitus Oculatus,
+  the Blades, the Bards College.
+- Dawnguard: the Dawnguard, the Volkihar Clan. Dragonborn: House Redoran, the Skaal, Miraak's cult, the Reavers, the
+  Blackblood Marauders (both by name hint), the Morag Tong. Creation Club: the Mythic Dawn, the cult of Boethiah.
+- Story wars (fought only in the game's quests): civilwar (Legion, Stormcloaks, the holds), dawnguard, companions
+  (Companions and Silver Hand), darkbrotherhood (Brotherhood and Penitus Oculatus), mainquest (Blades and dragons).
+- Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
+- Plain bandits have no outfit: they still get names and grudges.
+
+To do: follow the game's own Jarl changes and the player's guild memberships (a Companion shouldn't be hunted by the
+Companions); use the guilds' real named members as their roster instead of invented ones.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction

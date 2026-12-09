@@ -22,10 +22,35 @@ std::string argonianDeedName(Rng& rng) {
     return std::string(verbs[static_cast<std::size_t>(rng.range(0, 17))]) + "-" + tails[static_cast<std::size_t>(rng.range(0, 17))];
 }
 
+// Dragon names: three Dovahzul-sounding syllables run together ("Vuljotnaak").
+std::string dragonName(Rng& rng) {
+    static const std::array<const char*, 16> a{ "Vul", "Sah", "Mir", "Od", "Kro", "Nah", "Vuth", "Ziin", "Yol", "Dov", "Krii", "Sil", "Grah", "Mul", "Qah", "Rok" };
+    static const std::array<const char*, 16> b{ "jot", "lok", "mul", "ah", "sis", "kri", "rah", "thur", "vah", "ul", "nah", "dov", "gol", "zaan", "fen", "kein" };
+    static const std::array<const char*, 12> c{ "naak", "nir", "yol", "viing", "iin", "aan", "lein", "kaan", "rek", "ok", "tiid", "sul" };
+    return std::string(a[static_cast<std::size_t>(rng.range(0, 15))]) + b[static_cast<std::size_t>(rng.range(0, 15))] + c[static_cast<std::size_t>(rng.range(0, 11))];
+}
+
+// Falmer: what is left of Snow Elf names, harsh and short ("Vyrkhel").
+std::string falmerName(Rng& rng) {
+    static const std::array<const char*, 12> a{ "Vyr", "Gel", "Kha", "Ulth", "Zir", "Mal", "Thri", "Ghel", "Az", "Shu", "Ixt", "Rael" };
+    static const std::array<const char*, 12> b{ "khel", "thur", "ix", "vek", "zhaal", "rin", "keth", "uul", "esh", "or", "ith", "ak" };
+    return std::string(a[static_cast<std::size_t>(rng.range(0, 11))]) + b[static_cast<std::size_t>(rng.range(0, 11))];
+}
+
 }  // namespace
 
 GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst) {
     GeneratedName n;
+    if (race == Race::Dragon) {
+        n.first = dragonName(rng);
+        return n;
+    }
+    if (race == Race::Falmer) {
+        static const std::array<const char*, 6> epithets{ "the Gloomlurker", "the Shadowmaster", "the Skulker", "the Nightprowler", "Chaurus-Tamer", "the Blind" };
+        n.first = falmerName(rng);
+        if (rng.chance(0.4f)) n.epithet = epithets[static_cast<std::size_t>(rng.range(0, 5))];
+        return n;
+    }
     const NameSet* set = setFor(data, race);
     if (race == Race::Argonian && rng.chance(0.6f)) {
         n.first = argonianDeedName(rng);

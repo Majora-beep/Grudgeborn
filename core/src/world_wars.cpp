@@ -34,6 +34,8 @@ void World::flashpoints() {
             Outfit& a = outfits_[i];
             Outfit& b = outfits_[j];
             if (!a.alive || !b.alive) continue;
+            auto raiders = [](const Outfit& o) { return o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde; };
+            if (raiders(a) || raiders(b)) continue;  // dragons and Falmer raid towns instead (World::raids)
             std::string hold;
             if (!sharesGround(a, b, &hold)) continue;
             Relation& r = relation(a.id, b.id);
@@ -49,7 +51,7 @@ void World::flashpoints() {
             log(EventKind::Flashpoint, std::format("Blood between {} and {} in {}: {}.", a.name, b.name, hold, spark), {}, a.id, b.id, hold);
 
             // Story-locked pairs (the Legion and the Stormcloaks) fight only in the game's own quests.
-            if (a.storyLocked && b.storyLocked) continue;
+            if (!a.storyWar.empty() && a.storyWar == b.storyWar) continue;
             if (warBetween(a.id, b.id) || r.value > -55 || r.grievance < 15) continue;
 
             // The hungrier leader attacks. Hotheads and proud men start wars; cowards rarely.

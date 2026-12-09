@@ -14,7 +14,7 @@ namespace gb {
 // ---- names of enums ---------------------------------------------------------------
 
 std::string_view toString(Race r) {
-    static constexpr std::string_view n[]{ "Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian" };
+    static constexpr std::string_view n[]{ "Nord", "Imperial", "Breton", "Redguard", "Dunmer", "Altmer", "Bosmer", "Orsimer", "Khajiit", "Argonian", "Dragon", "Falmer" };
     return r < Race::Count ? n[static_cast<int>(r)] : "?";
 }
 std::string_view toString(Temper t) {
@@ -50,7 +50,7 @@ std::string_view toString(EventKind k) {
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
-    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert" };
+    static constexpr std::string_view n[]{ "Army", "Gang", "Clan", "Cult", "Order", "Covert", "Guild", "Brood", "Horde" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(Agenda a) {
@@ -162,6 +162,10 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
     const int year = dateOf(now_).year;
     const int minAge = tier == Tier::Leader ? 32 : tier == Tier::Captain ? 26 : 18;
     p.birthYear = year - rng_.range(minAge, minAge + 24);
+    if (race == Race::Dragon) {
+        p.female = false;
+        p.birthYear = year - rng_.range(3000, 4000);  // Merethic Era
+    }
 
     const Outfit* o = outfit(outfitId);
     p.temper = rules::rollTemper(rng_, o ? o->kind : OutfitKind::Gang, tier);
@@ -199,6 +203,78 @@ namespace {
 Race pickRace(Rng& rng, const Outfit& o) { return o.races.empty() ? Race::Nord : rng.pick(o.races); }
 }  // namespace
 
+void World::populateOutfit(OutfitId oid) {
+    // Outfit ids follow data order (genesis and fromJson both build them that way).
+    const auto& def = data_.outfits[oid];
+    Outfit& o = outfits_[oid];
+    o.men = def.startMen;
+    o.money = def.startMoney;
+    o.supplies = def.startSupplies;
+    o.menCap = def.startMen * 3 / 2;
+    o.loreLeaderLocked = settings_.lockLoreLeaders;
+    o.lastShakeup = now_;
+
+    // A lore leader already leading another outfit (Ulfric: the Stormcloaks and Eastmarch) is the same person.
+    if (!o.loreLeader.empty()) {
+        for (const auto& other : outfits_) {
+            const Person* l = person(other.leader);
+            if (other.id != oid && l && l->first == o.loreLeader && l->alive) {
+                outfits_[oid].leader = l->id;
+                break;
+            }
+        }
+    }
+    const bool sharedLeader = outfits_[oid].leader != kNoPerson;
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, Tier::Leader, {});
+    if (sharedLeader) {
+        leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
+    } else if (!o.loreLeader.empty()) {
+        // The game's own leader: keep his real name, no invented surname or epithet.
+        leader.first = o.loreLeader;
+        leader.last.clear();
+        leader.epithet.clear();
+        leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + "." });
+    }
+    outfits_[oid].leader = leader.id;
+    const int captains = std::max(1, def.officers / 3);
+    for (int c = 0; c < def.officers; ++c) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
+    for (int s = 0; s < def.soldiers; ++s) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
+
+    // Kin and friends inside the outfit.
+    auto members = roster(oid);
+    for (std::size_t m = 1; m < members.size(); ++m) {
+        Person& a = people_.at(members[m]);
+        if (!rng_.chance(0.18f)) continue;
+        Person& b = people_.at(members[static_cast<std::size_t>(rng_.range(0, static_cast<int>(members.size()) - 1))]);
+        if (b.id == a.id || untouchable(a) || untouchable(b)) continue;
+        const bool kin = a.race == b.race && rng_.chance(0.5f);
+        if (kin) {
+            if (a.race == Race::Nord || a.race == Race::Imperial || a.race == Race::Breton || a.race == Race::Redguard || a.race == Race::Orsimer) a.last = b.last;
+            a.bonds.push_back({ BondKind::Sibling, b.id });
+            b.bonds.push_back({ BondKind::Sibling, a.id });
+        } else {
+            a.bonds.push_back({ BondKind::Friend, b.id });
+            b.bonds.push_back({ BondKind::Friend, a.id });
+        }
+    }
+}
+
+void World::seedRelations(OutfitId id) {
+    // Defaults by kind, then outfits.json's starting values; old hatreds come with old wrongs.
+    for (OutfitId other = 0; other < outfits_.size(); ++other) {
+        if (other == id) continue;
+        relation(id, other).value = rules::defaultRelation(outfits_[id], outfits_[other]);
+    }
+    for (const auto& [pair, value] : data_.relations) {
+        Outfit* a = outfitByKey(pair.first);
+        Outfit* b = outfitByKey(pair.second);
+        if (!a || !b || (a->id != id && b->id != id)) continue;
+        Relation& r = relation(a->id, b->id);
+        r.value = value;
+        r.grievance = std::max(0.0f, -value * 0.3f);
+    }
+}
+
 void World::genesis(std::int64_t nowHour) {
     const std::int64_t startOfHistory = nowHour - std::int64_t{ settings_.historyYears } * kDaysPerYear * kHoursPerDay;
     now_ = startOfHistory;
@@ -208,50 +284,9 @@ void World::genesis(std::int64_t nowHour) {
     for (const auto& def : data_.outfits) {
         Outfit o = def.outfit;
         o.id = static_cast<OutfitId>(outfits_.size());
-        o.men = def.startMen;
-        o.money = def.startMoney;
-        o.supplies = def.startSupplies;
-        o.menCap = def.startMen * 3 / 2;
-        o.loreLeaderLocked = settings_.lockLoreLeaders;
         outfits_.push_back(std::move(o));
     }
-    for (std::size_t i = 0; i < outfits_.size(); ++i) {
-        const auto& def = data_.outfits[i];
-        const OutfitId oid = static_cast<OutfitId>(i);
-        const Outfit& o = outfits_[i];
-        const bool femaleLeader = rng_.chance(0.2f);
-        Person& leader = createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
-        if (!o.loreLeader.empty()) {
-            // The game's own leader: keep his real name, no invented surname or epithet.
-            leader.first = o.loreLeader;
-            leader.last.clear();
-            leader.epithet.clear();
-            leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + "." });
-        }
-        outfits_[i].leader = leader.id;
-        const int captains = std::max(1, def.officers / 3);
-        for (int c = 0; c < def.officers; ++c) createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
-        for (int s = 0; s < def.soldiers; ++s) createPerson(pickRace(rng_, o), rng_.chance(0.2f), oid, Tier::Soldier, {});
-
-        // Kin and friends inside the outfit.
-        auto members = roster(oid);
-        for (std::size_t m = 1; m < members.size(); ++m) {
-            Person& a = people_.at(members[m]);
-            if (rng_.chance(0.18f)) {
-                Person& b = people_.at(members[static_cast<std::size_t>(rng_.range(0, static_cast<int>(members.size()) - 1))]);
-                if (b.id == a.id) continue;
-                const bool kin = a.race == b.race && rng_.chance(0.5f);
-                if (kin) {
-                    if (a.race == Race::Nord || a.race == Race::Imperial || a.race == Race::Breton || a.race == Race::Redguard || a.race == Race::Orsimer) a.last = b.last;
-                    a.bonds.push_back({ BondKind::Sibling, b.id });
-                    b.bonds.push_back({ BondKind::Sibling, a.id });
-                } else {
-                    a.bonds.push_back({ BondKind::Friend, b.id });
-                    b.bonds.push_back({ BondKind::Friend, a.id });
-                }
-            }
-        }
-    }
+    for (OutfitId id = 0; id < outfits_.size(); ++id) populateOutfit(id);
 
     // Camps.
     camps_ = data_.camps;
@@ -268,19 +303,7 @@ void World::genesis(std::int64_t nowHour) {
         camps_[own[static_cast<std::size_t>(rng_.range(0, static_cast<int>(own.size()) - 1))]].supplies = true;
     }
 
-    // Relations: data first, then defaults by kind.
-    for (std::size_t a = 0; a < outfits_.size(); ++a)
-        for (std::size_t b = a + 1; b < outfits_.size(); ++b)
-            relation(static_cast<OutfitId>(a), static_cast<OutfitId>(b)).value = rules::defaultRelation(outfits_[a], outfits_[b]);
-    for (const auto& [pair, value] : data_.relations) {
-        Outfit* a = outfitByKey(pair.first);
-        Outfit* b = outfitByKey(pair.second);
-        if (a && b) {
-            Relation& r = relation(a->id, b->id);
-            r.value = value;
-            r.grievance = std::max(0.0f, -value * 0.3f);  // old hatreds come with old wrongs
-        }
-    }
+    for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
 
     log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
 
@@ -440,7 +463,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             if (people_.at(id).tier == Tier::Lieutenant) { req.lead = id; break; }
     }
     // Crew: men of the same outfit, more the higher the notoriety.
-    if (req.outfit != kNoOutfit) {
+    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood) {
         const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
         for (PersonId id : roster(req.outfit)) {
             if (static_cast<int>(req.crew.size()) >= crewSize) break;

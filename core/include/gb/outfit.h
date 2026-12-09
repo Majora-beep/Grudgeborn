@@ -11,7 +11,8 @@ struct Outfit {
     std::string key;                    // "forsworn"
     std::string name;                   // "the Forsworn"
     OutfitKind kind = OutfitKind::Gang;
-    std::vector<std::string> gameFactions;  // Skyrim faction editor IDs whose members belong here
+    std::vector<std::string> gameFactions;  // Skyrim faction editor IDs whose members belong here (any of them)
+    std::vector<std::string> alsoFactions;  // ...and who are in every one of these too (guards: crime faction + IsGuardFaction)
     std::vector<std::string> holds;     // ground they claim
     std::vector<Race> races;            // who they recruit (weights by repetition)
 
@@ -19,7 +20,9 @@ struct Outfit {
     std::string loreLeader;             // the game's own leader (Madanach, Tullius...) if any
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
-    bool storyLocked = false;           // its big war is driven by the game's quests, not the sim
+    std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests
+    std::vector<std::string> nameHints; // name fragments that pick this outfit when several share a game faction ("Reaver")
+    std::string requiresPlugin;               // master/plugin it needs ("Dawnguard.esm"); dropped when that isn't loaded
 
     Agenda agenda = Agenda::Hold;
     OutfitId agendaTarget = kNoOutfit;

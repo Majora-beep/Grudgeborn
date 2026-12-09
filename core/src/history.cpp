@@ -10,6 +10,7 @@ const char* he(const Person& p) { return p.female ? "she" : "he"; }
 const char* his(const Person& p) { return p.female ? "her" : "his"; }
 
 void add(Person& p, int year, std::string text) { p.story.push_back({ year, std::move(text) }); }
+int born_or(const Person& p) { return p.birthYear; }
 
 void nudge(float& v, float by) { v = std::clamp(v + by, -1.0f, 1.0f); }
 
@@ -48,6 +49,27 @@ std::string birthplace(Rng& rng, const WorldData& d, Person& p) {
 
 void writeLifeStory(Rng& rng, const WorldData& d, Person& p, int currentYear) {
     p.story.clear();
+    if (p.race == Race::Dragon) {
+        static const std::vector<std::string> past{ "Ruled over a Dragon Cult temple in the Merethic Era.", "Fought for Alduin in the Dragon War.",
+                                                    "Was brought down by the Tongues in the Dragon War and buried in a mound.",
+                                                    "Slept under the ice for thousands of years.", "Once burned the Nordic kingdoms of old." };
+        add(p, currentYear, rng.pick(past));
+        add(p, currentYear, "Raised from his burial mound when Alduin returned.");
+        p.trade = "dragon";
+        p.faith = "Alduin";
+        p.homeHold = d.holds.empty() ? std::string{} : rng.pick(d.holds);
+        return;
+    }
+    if (p.race == Race::Falmer) {
+        static const std::vector<std::string> past{ "Born in the dark of Blackreach and has never seen the sun.", "Hatched among the chaurus pens below a Dwemer ruin.",
+                                                    "Raised on the old hatred of the Dwemer who blinded his people." };
+        add(p, born_or(p), rng.pick(past));
+        if (rng.chance(0.5f)) add(p, currentYear - rng.range(1, 10), "Led raids on the surface for slaves and food.");
+        p.trade = "raider";
+        p.faith = "Auriel, long forgotten";
+        p.homeHold = d.holds.empty() ? std::string{} : rng.pick(d.holds);
+        return;
+    }
     const int born = p.birthYear;
     const std::string place = birthplace(rng, d, p);
     add(p, born, std::format("Born in {}.", place));

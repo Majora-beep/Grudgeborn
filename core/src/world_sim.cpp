@@ -25,7 +25,7 @@ void World::daily() {
         // Economy: raids and tithes bring coin, coin hires men, men eat supplies.
         const int named = static_cast<int>(roster(o.id).size());
         o.money += std::max(0, o.men) * 2 + rules::dailyStipend(o.kind) + rng_.range(0, 15);  // raids, tithes, pay chests
-        o.money = std::max(0, o.money - o.men - named * 2);                                   // wages
+        o.money = std::max(0, o.money - o.men - named);                                       // wages
         if (o.money > 2500) o.money -= (o.money - 2500) / 50;                                 // the rest goes on drink and bribes
         o.supplies = std::clamp(o.supplies + rng_.range(-2, 1), 0, 100);                              // eaten and spent
         if (o.supplies < 60 && o.money >= 40) {
@@ -48,10 +48,47 @@ void World::daily() {
     for (auto& c : camps_)
         if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
 
+    raids();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
         if (w.running()) warStep(w);
+}
+
+// Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer
+// creep out of the Dwemer ruins at night and drag people below. The hold's own guard pays in men.
+void World::raids() {
+    for (auto& brood : outfits_) {
+        const bool dragons = brood.kind == OutfitKind::Brood;
+        if ((!dragons && brood.kind != OutfitKind::Horde) || !brood.alive || brood.holds.empty()) continue;
+        if (dragons && now_ < fromSkyrimHours(0)) continue;
+        if (!rng_.chance(dragons ? 0.12f : 0.06f)) continue;
+        std::vector<PersonId> pool;
+        for (PersonId id : roster(brood.id))
+            if (!untouchable(people_.at(id))) pool.push_back(id);
+        if (pool.empty()) continue;
+        Person& dragon = people_.at(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);
+        const std::string hold = rng_.pick(brood.holds);
+        auto towns = data_.holdTowns.find(hold);
+        const std::string town = towns != data_.holdTowns.end() && !towns->second.empty() ? rng_.pick(towns->second) : hold;
+        dragon.lastSeenHold = hold;
+        // The hold's own guard answers first, then any army or order on that ground.
+        Outfit* defender = nullptr;
+        for (auto& o : outfits_)
+            if (o.alive && o.kind == OutfitKind::Army && o.holds.size() == 1 && o.holds[0] == hold) { defender = &o; break; }
+        for (auto& o : outfits_) {
+            if (defender) break;
+            if (o.alive && (o.kind == OutfitKind::Army || o.kind == OutfitKind::Order) && std::ranges::find(o.holds, hold) != o.holds.end()) defender = &o;
+        }
+        std::vector<PersonId> fallen;
+        const int losses = rng_.range(1, dragons ? 4 : 3);
+        if (defender) killMembers(defender->id, losses, nullptr, &fallen);
+        const std::string loss = defender ? std::format("; {} lost {} men", defender->name, losses) : std::string{};
+        log(EventKind::Battle,
+            dragons ? std::format("The dragon {} fell on {}{}.", dragon.displayName(), town, loss)
+                    : std::format("Falmer led by {} crept out of the dark near {} and dragged people below{}.", dragon.displayName(), town, loss),
+            fallen, brood.id, defender ? defender->id : kNoOutfit, hold);
+    }
 }
 
 void World::needsAndStress(Person& p) {
@@ -85,6 +122,7 @@ void World::lifeEvents() {
     }
     if (!p) return;
     if (untouchable(*p)) return;  // lore leaders live their lives in the game's quests
+    if (!p->civilized()) return;  // no taverns, card games or temples for dragons and Falmer
     const std::string where = p->lastSeenHold;
     const std::string town = [&] {
         auto it = data_.holdTowns.find(where);
@@ -118,7 +156,7 @@ void World::lifeEvents() {
             auto it = people_.begin();
             std::advance(it, rng_.range(0, static_cast<int>(people_.size()) - 1));
             Person& q = it->second;
-            if (q.id == p->id || !q.active() || untouchable(q) || q.lastSeenHold != p->lastSeenHold) continue;
+            if (q.id == p->id || !q.active() || untouchable(q) || !q.civilized() || q.lastSeenHold != p->lastSeenHold) continue;
             p->bonds.push_back({ BondKind::Rival, q.id });
             q.bonds.push_back({ BondKind::Rival, p->id });
             if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {

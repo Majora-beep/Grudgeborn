@@ -12,7 +12,7 @@ using nlohmann::json;
 std::optional<Race> raceFromString(std::string_view s) {
     static constexpr std::pair<std::string_view, Race> table[]{
         { "Nord", Race::Nord }, { "Imperial", Race::Imperial }, { "Breton", Race::Breton }, { "Redguard", Race::Redguard }, { "Dunmer", Race::Dunmer },
-        { "Altmer", Race::Altmer }, { "Bosmer", Race::Bosmer }, { "Orsimer", Race::Orsimer }, { "Khajiit", Race::Khajiit }, { "Argonian", Race::Argonian },
+        { "Altmer", Race::Altmer }, { "Bosmer", Race::Bosmer }, { "Orsimer", Race::Orsimer }, { "Khajiit", Race::Khajiit }, { "Argonian", Race::Argonian }, { "Dragon", Race::Dragon }, { "Falmer", Race::Falmer },
     };
     for (auto [name, race] : table)
         if (name == s) return race;
@@ -37,6 +37,9 @@ OutfitKind kindFrom(const std::string& s) {
     if (s == "cult") return OutfitKind::Cult;
     if (s == "order") return OutfitKind::Order;
     if (s == "covert") return OutfitKind::Covert;
+    if (s == "guild") return OutfitKind::Guild;
+    if (s == "brood") return OutfitKind::Brood;
+    if (s == "horde") return OutfitKind::Horde;
     return OutfitKind::Gang;
 }
 
@@ -45,6 +48,7 @@ Agenda agendaFrom(const std::string& s) {
     if (s == "revenge") return Agenda::Revenge;
     if (s == "riches") return Agenda::Riches;
     if (s == "purge") return Agenda::Purge;
+    if (s == "hunt") return Agenda::HuntPlayer;
     return Agenda::Hold;
 }
 
@@ -68,6 +72,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.name = oj.at("name");
         o.kind = kindFrom(oj.value("kind", "gang"));
         o.gameFactions = oj.value("factions", std::vector<std::string>{});
+        o.alsoFactions = oj.value("alsoFactions", std::vector<std::string>{});
         o.holds = oj.value("holds", std::vector<std::string>{});
         for (const auto& r : oj.value("races", std::vector<std::string>{ "Nord" })) {
             auto race = raceFromString(r);
@@ -76,7 +81,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         }
         o.loreLeader = oj.value("loreLeader", "");
         o.provokedOnly = oj.value("provokedOnly", false);
-        o.storyLocked = oj.value("storyLocked", false);
+        o.storyWar = oj.value("storyWar", "");
+        o.nameHints = oj.value("nameHints", std::vector<std::string>{});
+        o.requiresPlugin = oj.value("requires", "");
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);

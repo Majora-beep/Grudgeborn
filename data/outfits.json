@@ -3,15 +3,18 @@
   // belongs to this outfit (the plugin resolves them at load and logs any it can't find).
   // Where several outfits share a game faction (bandit gangs), the one holding the actor's hold wins.
   // races repeat to weight who they recruit.
-  // provokedOnly: never hunts the player unprovoked. storyLocked: their big war runs in the game's
-  // own quests (the civil war), so the sim only logs skirmishes between them, never a war.
+  // provokedOnly: never hunts the player unprovoked. storyWar: outfits sharing one fight that war only in the
+  // game's own quests (the civil war, the Dawnguard questline), so the sim logs skirmishes between them, never a war.
+  // nameHints: name fragments that pick this outfit when several share a game faction (Solstheim's bandits).
+  // requires: the master it needs; the outfit is dropped when that master isn't loaded.
+  // Every faction editor ID here was checked against the masters with tools/list_factions.py (2026-12-08).
   "outfits": [
     {
       "key": "legion", "name": "the Imperial Legion", "kind": "army",
       "factions": [ "CWImperialFaction" ],
       "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
       "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
-      "loreLeader": "General Tullius", "provokedOnly": true, "storyLocked": true, "agenda": "hold",
+      "loreLeader": "General Tullius", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 60, "money": 3000, "supplies": 80, "officers": 6, "soldiers": 10
     },
     {
@@ -19,7 +22,7 @@
       "factions": [ "CWSonsFaction" ],
       "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
       "races": [ "Nord" ],
-      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyLocked": true, "agenda": "expand",
+      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyWar": "civilwar", "agenda": "expand",
       "men": 55, "money": 2200, "supplies": 70, "officers": 6, "soldiers": 10
     },
     {
@@ -43,7 +46,7 @@
       "factions": [ "SilverHandFaction" ],
       "holds": [ "Whiterun", "Pale", "Falkreath" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton", "Redguard" ],
-      "loreLeader": "Krev the Skinner", "agenda": "hold",
+      "loreLeader": "Krev the Skinner", "storyWar": "companions", "agenda": "hold",
       "men": 20, "money": 600, "supplies": 55, "officers": 5, "soldiers": 8
     },
     {
@@ -62,21 +65,243 @@
       "loreLeader": "Movarth Piquine", "agenda": "expand",
       "men": 14, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 6
     },
+
     {
-      "key": "ravencrag", "name": "the Ravencrag Raiders", "kind": "gang",
-      "factions": [ "BanditFaction" ],
-      "holds": [ "Whiterun", "Falkreath", "Rift" ],
-      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Dunmer", "Orsimer", "Khajiit", "Breton" ],
-      "agenda": "riches",
-      "men": 30, "money": 700, "supplies": 55, "officers": 6, "soldiers": 10
+      "key": "dragons", "name": "Alduin's dragons", "kind": "brood",
+      "factions": [ "DragonFaction" ],
+      "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Winterhold", "Eastmarch", "Rift", "Falkreath", "Whiterun", "Reach" ],
+      "races": [ "Dragon" ],
+      "loreLeader": "Alduin", "storyWar": "mainquest", "agenda": "hunt",
+      "men": 8, "money": 0, "supplies": 100, "officers": 3, "soldiers": 5
+    },
+
+    // ---- The holds: the Jarl leads, the hold guard are its men (a guard is in his hold's crime faction AND IsGuardFaction).
+    // Jarls are the ones at the game's start; the civil war quests can replace them, so the holds share its story war (no sim
+    // wars between them and the two armies). A lore leader who leads two outfits (Ulfric) is one person.
+    {
+      "key": "hold_haafingar", "name": "Haafingar", "kind": "army",
+      "factions": [ "CrimeFactionHaafingar" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Haafingar" ],
+      "races": [ "Imperial", "Nord", "Nord", "Breton" ],
+      "loreLeader": "Elisif the Fair", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
-      "key": "bleakwind", "name": "the Bleakwind Brigands", "kind": "gang",
-      "factions": [ "BanditFaction" ],
-      "holds": [ "Eastmarch", "Pale", "Winterhold", "Haafingar" ],
-      "races": [ "Nord", "Nord", "Nord", "Dunmer", "Dunmer", "Argonian", "Orsimer", "Imperial" ],
+      "key": "hold_hjaalmarch", "name": "Hjaalmarch", "kind": "army",
+      "factions": [ "CrimeFactionHjaalmarch" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Hjaalmarch" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Idgrod Ravencrest", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_pale", "name": "the Pale", "kind": "army",
+      "factions": [ "CrimeFactionPale" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Pale" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Skald the Elder", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_winterhold", "name": "Winterhold", "kind": "army",
+      "factions": [ "CrimeFactionWinterhold" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Winterhold" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Korir", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_eastmarch", "name": "Eastmarch", "kind": "army",
+      "factions": [ "CrimeFactionEastmarch" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Eastmarch" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_rift", "name": "the Rift", "kind": "army",
+      "factions": [ "CrimeFactionRift" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Rift" ],
+      "races": [ "Nord", "Nord", "Imperial" ],
+      "loreLeader": "Laila Law-Giver", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_falkreath", "name": "Falkreath Hold", "kind": "army",
+      "factions": [ "CrimeFactionFalkreath" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Falkreath" ],
+      "races": [ "Nord", "Imperial" ],
+      "loreLeader": "Siddgeir", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_whiterun", "name": "Whiterun Hold", "kind": "army",
+      "factions": [ "CrimeFactionWhiterun" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Whiterun" ],
+      "races": [ "Nord", "Nord", "Imperial", "Redguard" ],
+      "loreLeader": "Balgruuf the Greater", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "hold_reach", "name": "the Reach", "kind": "army",
+      "factions": [ "CrimeFactionReach" ], "alsoFactions": [ "IsGuardFaction" ],
+      "holds": [ "Reach" ],
+      "races": [ "Nord", "Breton", "Imperial" ],
+      "loreLeader": "Igmund", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
+    },
+
+    {
+      "key": "falmer", "name": "the Falmer", "kind": "horde",
+      "factions": [ "FalmerFaction" ],
+      "holds": [ "Eastmarch", "Reach", "Rift", "Pale", "Winterhold" ],
+      "races": [ "Falmer" ],
+      "agenda": "hold",
+      "men": 40, "money": 0, "supplies": 80, "officers": 4, "soldiers": 8
+    },
+
+    // ---- Guilds ----
+    {
+      "key": "companions", "name": "the Companions", "kind": "guild",
+      "factions": [ "CompanionsFaction" ],
+      "holds": [ "Whiterun" ],
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard" ],
+      "loreLeader": "Kodlak Whitemane", "provokedOnly": true, "storyWar": "companions", "agenda": "hold",
+      "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 5
+    },
+    {
+      "key": "college", "name": "the College of Winterhold", "kind": "guild",
+      "factions": [ "CollegeofWinterholdFaction" ],
+      "holds": [ "Winterhold" ],
+      "races": [ "Altmer", "Breton", "Dunmer", "Imperial", "Khajiit", "Argonian", "Nord", "Redguard" ],
+      "loreLeader": "Savos Aren", "provokedOnly": true, "agenda": "hold",
+      "men": 8, "money": 3000, "supplies": 70, "officers": 3, "soldiers": 5
+    },
+    {
+      "key": "thievesguild", "name": "the Thieves Guild", "kind": "covert",
+      "factions": [ "ThievesGuildFaction" ],
+      "holds": [ "Rift", "Whiterun", "Haafingar", "Eastmarch", "Reach" ],
+      "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Bosmer", "Khajiit", "Argonian", "Redguard" ],
+      "loreLeader": "Mercer Frey", "provokedOnly": true, "agenda": "riches",
+      "men": 12, "money": 2000, "supplies": 60, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "darkbrotherhood", "name": "the Dark Brotherhood", "kind": "covert",
+      "factions": [ "DarkBrotherhoodFaction" ],
+      "holds": [ "Falkreath", "Pale" ],
+      "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Khajiit", "Argonian", "Redguard", "Altmer" ],
+      "loreLeader": "Astrid", "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "riches",
+      "men": 6, "money": 3500, "supplies": 70, "officers": 3, "soldiers": 4
+    },
+    {
+      "key": "penitus", "name": "the Penitus Oculatus", "kind": "army",
+      "factions": [ "PenitusOculatusFaction", "DBPenitusOculatusFaction" ],
+      "holds": [ "Haafingar", "Falkreath", "Pale" ],
+      "races": [ "Imperial", "Imperial", "Breton", "Nord", "Redguard" ],
+      "loreLeader": "Commander Maro", "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "purge",
+      "men": 14, "money": 2500, "supplies": 75, "officers": 3, "soldiers": 6
+    },
+    {
+      "key": "blades", "name": "the Blades", "kind": "covert",
+      "factions": [ "BladesFaction" ],
+      "holds": [ "Reach", "Whiterun" ],
+      "races": [ "Breton", "Redguard", "Nord", "Imperial" ],
+      "loreLeader": "Delphine", "provokedOnly": true, "storyWar": "mainquest", "agenda": "hold",
+      "men": 2, "money": 600, "supplies": 50, "officers": 1, "soldiers": 2
+    },
+    {
+      "key": "bards", "name": "the Bards College", "kind": "guild",
+      "factions": [ "SolitudeBardsCollegeFaction" ],
+      "holds": [ "Haafingar" ],
+      "races": [ "Imperial", "Breton", "Nord", "Bosmer", "Redguard" ],
+      "loreLeader": "Viarmo", "provokedOnly": true, "agenda": "hold",
+      "men": 4, "money": 1200, "supplies": 60, "officers": 2, "soldiers": 3
+    },
+
+    // ---- Dawnguard ----
+    {
+      "key": "dawnguard", "name": "the Dawnguard", "kind": "order", "requires": "Dawnguard.esm",
+      "factions": [ "DLC1DawnguardFaction", "DLC1HunterFaction" ],
+      "holds": [ "Rift", "Whiterun", "Pale", "Falkreath" ],
+      "races": [ "Nord", "Nord", "Redguard", "Breton", "Imperial", "Orsimer", "Dunmer" ],
+      "loreLeader": "Isran", "provokedOnly": true, "storyWar": "dawnguard", "agenda": "purge",
+      "men": 24, "money": 900, "supplies": 65, "officers": 5, "soldiers": 8
+    },
+    {
+      "key": "volkihar", "name": "the Volkihar Clan", "kind": "cult", "requires": "Dawnguard.esm",
+      "factions": [ "DLC1VampireFaction" ],
+      "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Falkreath", "Rift" ],
+      "races": [ "Breton", "Nord", "Imperial", "Altmer", "Dunmer", "Redguard" ],
+      "loreLeader": "Harkon", "storyWar": "dawnguard", "agenda": "expand",
+      "men": 22, "money": 5000, "supplies": 75, "officers": 5, "soldiers": 8
+    },
+
+    // ---- Dragonborn (Solstheim) ----
+    {
+      "key": "redoran", "name": "House Redoran", "kind": "army", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2RavenRockGuardFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Dunmer" ],
+      "loreLeader": "Lleril Morvayn", "provokedOnly": true, "agenda": "hold",
+      "men": 16, "money": 1200, "supplies": 55, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "skaal", "name": "the Skaal", "kind": "clan", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2SkaalVillageCitizenFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord" ],
+      "loreLeader": "Storn Crag-Strider", "provokedOnly": true, "agenda": "hold",
+      "men": 12, "money": 200, "supplies": 60, "officers": 3, "soldiers": 5
+    },
+    {
+      "key": "miraakcult", "name": "Miraak's cult", "kind": "cult", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2CultistFaction" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord", "Dunmer", "Imperial", "Breton", "Redguard" ],
+      "loreLeader": "Miraak", "agenda": "hunt",
+      "men": 18, "money": 300, "supplies": 50, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "reavers", "name": "the Reavers", "kind": "gang", "requires": "Dragonborn.esm",
+      "factions": [ "BanditFaction" ], "nameHints": [ "Reaver" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord", "Nord", "Dunmer", "Dunmer", "Imperial", "Redguard", "Orsimer" ],
+      "agenda": "riches",
+      "men": 22, "money": 500, "supplies": 50, "officers": 5, "soldiers": 8
+    },
+    {
+      "key": "blackblood", "name": "the Blackblood Marauders", "kind": "gang", "requires": "Dragonborn.esm",
+      "factions": [ "BanditFaction" ], "nameHints": [ "Blackblood" ],
+      "holds": [ "Solstheim" ],
+      "races": [ "Nord", "Dunmer", "Dunmer", "Argonian", "Imperial", "Redguard" ],
       "agenda": "expand",
-      "men": 28, "money": 600, "supplies": 50, "officers": 6, "soldiers": 10
+      "men": 16, "money": 600, "supplies": 50, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "moragtong", "name": "the Morag Tong", "kind": "covert", "requires": "Dragonborn.esm",
+      "factions": [ "DLC2MoragTongFaction" ],
+      "holds": [ "Solstheim", "Eastmarch" ],
+      "races": [ "Dunmer" ],
+      "agenda": "riches",
+      "men": 8, "money": 2500, "supplies": 70, "officers": 3, "soldiers": 4
+    },
+
+    // ---- Creation Club (Anniversary Edition) ----
+    {
+      "key": "mythicdawn", "name": "the Mythic Dawn", "kind": "cult", "requires": "ccbgssse067-daedinv.esm",
+      "factions": [ "ccBGSSSE067_MythicDawnFaction" ],
+      "holds": [ "Whiterun", "Falkreath", "Reach", "Pale", "Rift" ],
+      "races": [ "Imperial", "Imperial", "Breton", "Nord", "Dunmer", "Altmer" ],
+      "agenda": "expand",
+      "men": 14, "money": 800, "supplies": 55, "officers": 4, "soldiers": 6
+    },
+    {
+      "key": "boethiahcult", "name": "the cult of Boethiah", "kind": "cult", "requires": "ccbgssse005-goldbrand.esl",
+      "factions": [ "ccBGSSSE005_BoethiahCultistFaction" ],
+      "holds": [ "Pale", "Winterhold", "Eastmarch" ],
+      "races": [ "Dunmer", "Dunmer", "Nord", "Imperial", "Orsimer" ],
+      "agenda": "hold",
+      "men": 10, "money": 400, "supplies": 50, "officers": 3, "soldiers": 5
     }
   ],
   // Starting relations, -100 blood feud .. +100 sworn allies. Pairs not listed use defaults by kind.
@@ -92,7 +317,58 @@
     [ "silverhand", "vigilants", -5 ],
     [ "vampires", "legion", -50 ],
     [ "vampires", "stormcloaks", -50 ],
-    [ "ravencrag", "bleakwind", -30 ],
-    [ "ravencrag", "silverhand", -25 ]
+    [ "companions", "silverhand", -90 ],
+    [ "companions", "vigilants", 15 ],
+    [ "college", "thalmor", -25 ],
+    [ "college", "vigilants", -15 ],
+    [ "thievesguild", "darkbrotherhood", 5 ],
+    [ "thievesguild", "legion", -15 ],
+    [ "darkbrotherhood", "penitus", -95 ],
+    [ "darkbrotherhood", "vigilants", -40 ],
+    [ "penitus", "legion", 50 ],
+    [ "penitus", "thalmor", 10 ],
+    [ "blades", "thalmor", -95 ],
+    [ "blades", "dragons", -100 ],
+    [ "hold_haafingar", "legion", 40 ],
+    [ "hold_haafingar", "stormcloaks", -40 ],
+    [ "hold_hjaalmarch", "legion", 40 ],
+    [ "hold_hjaalmarch", "stormcloaks", -40 ],
+    [ "hold_pale", "stormcloaks", 40 ],
+    [ "hold_pale", "legion", -40 ],
+    [ "hold_winterhold", "stormcloaks", 40 ],
+    [ "hold_winterhold", "legion", -40 ],
+    [ "hold_eastmarch", "stormcloaks", 40 ],
+    [ "hold_eastmarch", "legion", -40 ],
+    [ "hold_rift", "stormcloaks", 40 ],
+    [ "hold_rift", "legion", -40 ],
+    [ "hold_falkreath", "legion", 40 ],
+    [ "hold_falkreath", "stormcloaks", -40 ],
+    [ "hold_whiterun", "legion", 5 ],
+    [ "hold_whiterun", "stormcloaks", 5 ],
+    [ "hold_reach", "legion", 40 ],
+    [ "hold_reach", "stormcloaks", -40 ],
+    [ "hold_reach", "forsworn", -80 ],
+    [ "hold_rift", "thievesguild", 10 ],
+    [ "hold_whiterun", "companions", 30 ],
+    [ "hold_winterhold", "college", -10 ],
+    [ "blades", "penitus", -20 ],
+    [ "bards", "legion", 25 ],
+    [ "dawnguard", "volkihar", -95 ],
+    [ "dawnguard", "vampires", -85 ],
+    [ "dawnguard", "vigilants", 30 ],
+    [ "volkihar", "vigilants", -95 ],
+    [ "volkihar", "vampires", -15 ],
+    [ "redoran", "reavers", -60 ],
+    [ "redoran", "blackblood", -60 ],
+    [ "redoran", "miraakcult", -45 ],
+    [ "reavers", "blackblood", -30 ],
+    [ "skaal", "miraakcult", -70 ],
+    [ "skaal", "reavers", -40 ],
+    [ "skaal", "blackblood", -40 ],
+    [ "skaal", "redoran", 10 ],
+    [ "moragtong", "redoran", 0 ],
+    [ "mythicdawn", "vigilants", -80 ],
+    [ "mythicdawn", "dawnguard", -40 ],
+    [ "boethiahcult", "vigilants", -80 ]
   ]
 }

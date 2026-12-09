@@ -34,7 +34,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         auto* target = e->target->As<RE::Actor>();
         auto* cause = e->cause->As<RE::Actor>();
         if (!target || !cause || cause != RE::PlayerCharacter::GetSingleton() || IsPlayerSide(target) || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
-        if (target->HasKeywordString("ActorTypeAnimal") || target->HasKeywordString("ActorTypeCreature")) {
+        if (!target->HasKeywordString("ActorTypeDragon") && (target->HasKeywordString("ActorTypeAnimal") || target->HasKeywordString("ActorTypeCreature"))) {
             return RE::BSEventNotifyControl::kContinue;  // TODO: horses (HorseAttacked against the owner)
         }
         if (!Throttle(target->GetFormID())) return RE::BSEventNotifyControl::kContinue;
@@ -52,7 +52,8 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
-        if (dying->HasKeywordString("ActorTypeAnimal") || dying->HasKeywordString("ActorTypeCreature")) return RE::BSEventNotifyControl::kContinue;
+        if (!dying->HasKeywordString("ActorTypeDragon") && (dying->HasKeywordString("ActorTypeAnimal") || dying->HasKeywordString("ActorTypeCreature")))
+            return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
         gb::GameEvent ev{ gb::GameEvent::Kind::Killed, people::Describe(dying) };
         ev.byPlayer = IsPlayerSide(killer);

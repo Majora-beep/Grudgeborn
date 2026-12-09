@@ -52,6 +52,7 @@ struct Person {
     std::string displayName() const;    // with epithet if any
     int age(int year) const { return year - birthYear; }
     bool active() const { return alive && !jailed && !quit; }
+    bool civilized() const { return race != Race::Dragon && race != Race::Falmer; }  // taverns, temples, card games, marriage
     bool hasQuirk(Quirk q) const { return (quirks & q) != 0; }
     bool kinOf(PersonId other) const;
     bool friendOf(PersonId other) const;

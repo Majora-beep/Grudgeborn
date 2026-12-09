@@ -5,10 +5,12 @@ namespace grudge::people {
 namespace {
 
 gb::Race RaceOf(RE::Actor* a) {
+    if (a && a->HasKeywordString("ActorTypeDragon")) return gb::Race::Dragon;
     const auto* race = a ? a->GetRace() : nullptr;
     const char* name = race ? race->GetFullName() : nullptr;
     const std::string_view n = name ? name : "";
     // Full names cover the vampire variants too ("Nord" for NordRaceVampire).
+    if (n.find("Falmer") != n.npos) return gb::Race::Falmer;
     if (n.find("Imperial") != n.npos) return gb::Race::Imperial;
     if (n.find("Breton") != n.npos) return gb::Race::Breton;
     if (n.find("Redguard") != n.npos) return gb::Race::Redguard;
@@ -43,6 +45,11 @@ std::string HoldOf(RE::TESObjectREFR* ref) {
             const char* n = loc->GetFullName();
             return NormalizeHold(n ? n : "");
         }
+    }
+    // Solstheim has no hold location: go by the worldspace.
+    if (auto* ws = ref->GetWorldspace()) {
+        const char* n = ws->GetFullName();
+        if (n && std::string_view(n) == "Solstheim") return "Solstheim";
     }
     return {};
 }

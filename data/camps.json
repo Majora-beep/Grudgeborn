@@ -22,12 +22,19 @@
     { "name": "Hall of the Vigilant", "hold": "", "holder": "vigilants" },
     { "name": "Movarth's Lair", "hold": "Hjaalmarch", "holder": "vampires" },
     { "name": "Broken Fang Cave", "hold": "Whiterun", "holder": "vampires" },
-    { "name": "Halted Stream Camp", "hold": "Whiterun", "holder": "ravencrag" },
-    { "name": "Silent Moons Camp", "hold": "Whiterun", "holder": "ravencrag" },
-    { "name": "Fort Greymoor", "hold": "Whiterun", "holder": "ravencrag" },
-    { "name": "Embershard Mine", "hold": "Falkreath", "holder": "ravencrag" },
-    { "name": "Lost Knife Hideout", "hold": "Eastmarch", "holder": "bleakwind" },
-    { "name": "Cragslane Cavern", "hold": "Eastmarch", "holder": "bleakwind" },
-    { "name": "Valtheim Towers", "hold": "", "holder": "bleakwind" }
+    { "name": "Jorrvaskr", "hold": "Whiterun", "holder": "companions" },
+    { "name": "College of Winterhold", "hold": "Winterhold", "holder": "college" },
+    { "name": "The Ragged Flagon", "hold": "Rift", "holder": "thievesguild" },
+    { "name": "Falkreath Sanctuary", "hold": "Falkreath", "holder": "darkbrotherhood" },
+    { "name": "Dawnstar Sanctuary", "hold": "Pale", "holder": "darkbrotherhood" },
+    { "name": "Sky Haven Temple", "hold": "Reach", "holder": "blades" },
+    { "name": "Bards College", "hold": "Haafingar", "holder": "bards" },
+    { "name": "Alftand", "hold": "Winterhold", "holder": "falmer" },
+    { "name": "Blackreach", "hold": "", "holder": "falmer" },
+    { "name": "Fort Dawnguard", "hold": "Rift", "holder": "dawnguard" },
+    { "name": "Castle Volkihar", "hold": "Haafingar", "holder": "volkihar" },
+    { "name": "Raven Rock", "hold": "Solstheim", "holder": "redoran" },
+    { "name": "Temple of Miraak", "hold": "Solstheim", "holder": "miraakcult" },
+    { "name": "Skaal Village", "hold": "Solstheim", "holder": "skaal" }
   ]
 }

@@ -99,6 +99,8 @@ public:
 
 private:
     friend struct WorldAccess;
+    void populateOutfit(OutfitId id);   // leader, officers, soldiers, kin and friends (world.cpp)
+    void seedRelations(OutfitId id);    // starting relations of one outfit with every other
     // world_sim.cpp
     void hourly();
     void daily();
@@ -107,6 +109,7 @@ private:
     void shakeup(Outfit& o);
     void fillSeat(Outfit& o, Tier tier, PersonId replacing);
     void grudgeDecay();
+    void raids();  // dragons and Falmer strike at towns
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     // world_wars.cpp
