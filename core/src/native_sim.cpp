@@ -145,6 +145,19 @@ public:
         if (const Outfit* o = world_->outfitByKey(r.outfitKey)) world_->patrolHelped(o->id, r);
     }
 
+    bool turnsOnPlayer(std::uint32_t gameRef, const TurnFacts& f) override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && world_->turnsOnPlayer(*p, f);
+    }
+    bool turncoat(std::uint32_t gameRef, const std::string& hold) override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && world_->turncoat(p->id, hold);
+    }
+    bool turncoatSurvived(std::uint32_t gameRef) override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && world_->turncoatSurvived(p->id);
+    }
+
     bool patrolCall(const ActorInfo& attacker, const AidFacts& f, bool onRoad) override {
         if (!world_) return false;
         auto a = world_->patrolArrives(f.hold, onRoad, outfitOf(attacker), f);

@@ -407,6 +407,20 @@ constexpr float kAidLossHeat = 6;               // each man lost in a reckless f
 constexpr float kPatrolChance = 0.04f;          // per check (the plugin asks every 20 s fighting on a road)
 constexpr float kPatrolCooldownHours = 12;      // game hours between sim patrols
 constexpr int kPatrolMin = 2, kPatrolMax = 4;   // men; sworn +1
+// Turncoats: a man of a helping patrol who hates the player may attack him anyway (the most he'd ever turn, at a full
+// grudge). Cold men only when it's safe; cowards only when the player is losing; loyal men rarely defy their patrol.
+constexpr std::array<float, 7> kTurnChance{ 0.20f, 0.12f, 0.10f, 0.04f, 0.08f, 0.03f, 0.10f };
+constexpr float kTurnMinGrudge = 0.35f;         // share of his breaking point below which he never turns (unless he hates)
+constexpr float kTurnNemesis = 0.6f;            // a nemesis in the patrol: his own grudge, not the patrol's standing
+constexpr float kTurnHeldBack = 0.3f;           // the outfit is sworn to the player: his comrades hold him back
+constexpr float kTurnFewComrades = 1.6f, kTurnBusyComrades = 1.15f, kTurnAlone = 1.2f, kTurnHurt = 1.3f, kTurnLosing = 1.6f;
+constexpr float kTurnCowardHealth = 0.3f;       // a coward turns only with the player this low
+constexpr float kTurnMax = 0.9f;
+constexpr std::array<float, 4> kTurnSubdued{ 0.0f, 0.25f, 0.5f, 0.8f };  // his comrades side with the player, by aid level
+constexpr float kTurncoatHeatShare = 0.1f;      // killing him in self-defence: this share of the usual heat
+constexpr std::int64_t kTurncoatWindowHours = 6;  // ...if he turned this recently
+constexpr std::array<float, 7> kTurncoatNemesis{ 0.7f, 0.5f, 0.4f, 0.15f, 0.3f, 0.35f, 0.3f };  // he lives: a nemesis
+constexpr float kTurncoatGrudge = 15;           // ...or at least a deeper grudge
 constexpr float kAmbushHelp = 0.5f, kAmbushCancel = 0.5f;  // a debtor in the hold acts; a warning calls it off this often
 
 // The player's debts: ignored past the creditor's patience, they turn into a grudge (an ingrate).

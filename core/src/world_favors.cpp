@@ -624,6 +624,67 @@ void World::patrolHelped(OutfitId id, const PatrolReport& r) {
     }
 }
 
+// ---- turncoats -----------------------------------------------------------------------------------------------------
+
+float World::turnChance(const Person& p, const TurnFacts& f) const {
+    using namespace rules;
+    if (!p.alive || p.quit || owed(Party::person(p.id), Party::player()) > 0) return 0;  // liked: he owes the player
+    const Outfit* o = outfit(p.outfit);
+    const AidLevel level = o ? aidLevel(o->id, p.lastSeenHold) : AidLevel::None;
+    const float share = p.grudge / std::max(1.0f, breakingPoint(p.temper));
+    float c = 0;
+    if (p.nemesis) c = kTurnNemesis;
+    else if (share >= kTurnMinGrudge || p.hate != Hate::None) c = kTurnChance[ti(p.temper)] * std::clamp(share, 0.25f, 1.5f);
+    if (c <= 0) return 0;
+    const bool few = f.comrades <= 1, busy = f.comrades > 0 && f.comradesBusy * 2 >= f.comrades;
+    const bool hurt = f.playerHealth < 0.5f, losing = f.playerHealth < 0.25f;
+    if (!p.nemesis && p.temper == Temper::Cold && !((few || busy) && (f.playerAlone || hurt))) return 0;  // only when safe
+    if (!p.nemesis && p.temper == Temper::Coward && f.playerHealth >= kTurnCowardHealth) return 0;         // only a losing fight
+    if (few) c *= kTurnFewComrades;
+    if (busy) c *= kTurnBusyComrades;
+    if (f.playerAlone) c *= kTurnAlone;
+    if (losing) c *= kTurnLosing;
+    else if (hurt) c *= kTurnHurt;
+    if (level == AidLevel::Sworn) c *= kTurnHeldBack;
+    return std::min(kTurnMax, c);
+}
+
+bool World::turnsOnPlayer(const Person& p, const TurnFacts& f) {
+    const float c = turnChance(p, f);
+    return c > 0 && rng_.chance(c);
+}
+
+bool World::turncoat(PersonId id, const std::string& hold) {
+    using namespace rules;
+    Person* p = person(id);
+    if (!p || !p->alive) return false;
+    p->turnedOn = now_;
+    p->metPlayer = true;
+    p->memories.push_back({ now_, "turned on the player while his comrades fought for him", 1.0f });
+    const Outfit* o = outfit(p->outfit);
+    const std::string of = o ? " of " + o->name : std::string{};
+    log(EventKind::Favour, std::format("{}{} turned {} blade on you while {} comrades fought at your side.", p->displayName(), of, his(*p), his(*p)), { p->id },
+        p->outfit, kNoOutfit, hold, true);
+    tales_.push_back({ hold, std::format("In the taverns{} they tell how {}{} turned {} blade on the one {} comrades were saving.",
+                                         hold.empty() ? std::string{} : " of " + hold, p->displayName(), of, his(*p), his(*p)) });
+    const AidLevel level = o ? aidLevel(o->id, hold) : AidLevel::None;
+    return rng_.chance(kTurnSubdued[static_cast<std::size_t>(level)]);
+}
+
+bool World::turncoatSurvived(PersonId id) {
+    using namespace rules;
+    Person* p = person(id);
+    if (!p || !p->alive || p->nemesis) return false;
+    if (rng_.chance(kTurncoatNemesis[ti(p->temper)])) p->grudge = std::max(p->grudge, breakingPoint(p->temper));
+    else p->grudge = std::min(200.0f, p->grudge + kTurncoatGrudge);
+    updateHate(*p);
+    if (p->nemesis)
+        log(EventKind::Favour, std::format("{} lived through the fight {} turned. Shamed before {} own, {} blames you for it.", p->displayName(), He(*p), his(*p),
+                                           p->female ? "she" : "he"),
+            { p->id }, p->outfit, kNoOutfit, p->lastSeenHold, true);
+    return p->nemesis;
+}
+
 std::optional<PatrolArrival> World::patrolArrives(std::string_view hold, bool onRoad, OutfitId attacker, const AidFacts& f) {
     using namespace rules;
     const float chance = settings_.patrolChance >= 0 ? settings_.patrolChance : kPatrolChance;

@@ -223,6 +223,23 @@ standing = ledger - heat/2 + renown in the outfit's own holds:
   same actor base and removed once 80 m from the player.
 - Measured (sim_test): standing 50, a good fight 51.5, then a reckless fight with 2 lost 47.
 
+**Turncoats** (`World::turnChance`, `turncoat`, `turncoatSurvived`). Each known man of a helping patrol is judged on his
+own, once per fight: one who hates the player may attack him while his comrades help. The chance grows with his grudge
+(none below 35% of his breaking point unless he hates) up to a temper cap: hothead 20%, proud 12%, greedy 8%, cold and
+drifter 10%, coward 4%, loyal 3%. It goes up with few comrades (x1.6), comrades busy (x1.15), the player alone (x1.2),
+hurt (x1.3) or losing (x1.6); it is capped at 90%.
+- A cold man turns only when it's safe; a coward only when the player is under 30% health.
+- A nemesis in the patrol turns on his own grudge (60% base). If the outfit is sworn to the player, his comrades hold
+  any man back (x0.3).
+- A man who owes the player, an unknown man, or one with no grudge never turns.
+- His comrades then turn on him (by aid level: friendly 25%, allied 50%, sworn 80%) or look away.
+- The breach is in the chronicle and the taverns.
+- Killed by the player within 6 hours of turning: the outfit gains a tenth of the usual heat (his kin react as kin do).
+- If he lives, he becomes a nemesis by temper (hothead 70% ... coward 15%), or at least holds 15 more grudge.
+- Measured (sim_test): a hateful hothead in an allied patrol, alone with the player at 60% health, turns in 95 of 400
+  fights. Killing a guard costs +5 heat; killing a turncoat costs +0.5. Of 20 hotheads at 35% grudge who turned and
+  lived, 13 became nemeses.
+
 **The mercy ideas, folded in.**
 - A sworn debtor repays: aid, a warning, a gift (above).
 - A resented debtor won't buy you a drink, but he clears his debt by saving the player once: "Now we're even. Next time

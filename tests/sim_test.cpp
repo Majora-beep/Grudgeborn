@@ -1018,6 +1018,86 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- 9. turncoats: one man of a helping patrol who hates the player may turn on him -----------------------
+    {
+        World t(66, data);
+        t.genesis(start);
+        Outfit* g = t.outfitByKey("hold_whiterun");
+        check(g != nullptr, "the guards exist for the turncoat tests");
+        if (g) {
+            g->alive = true;
+            g->playerHeat = 0;
+            auto setStanding = [&](float target) {
+                g->playerHeat = 0;
+                const float diff = target - t.aidStanding(g->id, "Whiterun");
+                if (diff > 0) t.owe(Party::outfit(g->id), Party::player(), FavourKind::Service, diff, "test");
+                else g->playerHeat = std::min(100.0f, -2.0f * diff);
+            };
+            setStanding(50);
+            auto guardsman = [&](Temper tp, float grudgeShare, Hate h) -> Person& {
+                Person& m = t.createPerson(Race::Nord, false, g->id, Tier::Soldier, "Whiterun");
+                m.temper = tp;
+                m.grudge = rules::breakingPoint(tp) * grudgeShare;
+                m.hate = h;
+                m.lastSeenHold = "Whiterun";
+                m.metPlayer = true;
+                return m;
+            };
+            TurnFacts busy{ 3, 3, true, 0.6f };
+            Person& hot = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            int turns = 0;
+            for (int i = 0; i < 400; ++i) turns += t.turnsOnPlayer(hot, busy) ? 1 : 0;
+            std::cout << std::format("  a hateful hothead in an allied patrol turns {} times in 400 fights (chance {:.2f})\n", turns, t.turnChance(hot, busy));
+            check(turns > 0 && turns < 400, "a hateful hothead in an allied patrol sometimes turns on the player");
+            Person& calm = guardsman(Temper::Hothead, 0.0f, Hate::None);
+            check(t.turnChance(calm, busy) == 0, "a man with no grudge never turns");
+            Person& liked = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            t.owe(Party::person(liked.id), Party::player(), FavourKind::Rescue, 20, "test");
+            check(t.turnChance(liked, busy) == 0, "a man who owes the player never turns");
+            {
+                FakeGame fg;
+                auto ns = makeNativeSimulation(fg, data, settings);
+                ns->newWorld(5, start);
+                check(!ns->turnsOnPlayer(0x00ABCDEF, busy), "an unknown patrolman never turns");
+            }
+            Person& coward = guardsman(Temper::Coward, 1.0f, Hate::Vengeful);
+            check(t.turnChance(coward, busy) == 0 && t.turnChance(coward, TurnFacts{ 3, 3, true, 0.2f }) > 0, "a coward turns only when the player is losing");
+            Person& cold = guardsman(Temper::Cold, 1.0f, Hate::Vengeful);
+            check(t.turnChance(cold, TurnFacts{ 4, 0, false, 0.9f }) == 0 && t.turnChance(cold, TurnFacts{ 1, 1, true, 0.9f }) > 0, "a cold man turns only when it's safe");
+            Person& loyal = guardsman(Temper::Loyal, 0.9f, Hate::Vengeful);
+            check(t.turnChance(loyal, busy) < t.turnChance(hot, busy) * 0.25f, "a loyal man rarely defies his patrol");
+            const float alliedChance = t.turnChance(hot, busy);
+            setStanding(90);
+            check(t.turnChance(hot, busy) < alliedChance, "sworn to the player: his comrades hold him back");
+            Person& nem = guardsman(Temper::Proud, 1.5f, Hate::Murderous);
+            nem.nemesis = true;
+            check(t.turnChance(nem, busy) > 0, "a nemesis in the patrol may join against the player on his own grudge");
+            setStanding(50);
+
+            // The breach: killing him in self-defence costs the outfit little.
+            Person& plain = guardsman(Temper::Proud, 0.0f, Hate::None);
+            float h0 = g->playerHeat;
+            t.recordDeath(plain.id, true, "Whiterun");
+            const float plainHeat = g->playerHeat - h0;
+            Person& traitor = guardsman(Temper::Hothead, 0.9f, Hate::Vengeful);
+            t.turncoat(traitor.id, "Whiterun");
+            h0 = g->playerHeat;
+            t.recordDeath(traitor.id, true, "Whiterun");
+            const float traitorHeat = g->playerHeat - h0;
+            std::cout << std::format("  killing a guard: heat +{:.1f}; killing a turncoat in self-defence: +{:.1f}\n", plainHeat, traitorHeat);
+            check(plainHeat > 0 && traitorHeat <= plainHeat * 0.15f, "the outfit's standing drops little when the player kills the turncoat");
+            // He lives: he may become a nemesis.
+            int nemeses = 0;
+            for (int i = 0; i < 20; ++i) {
+                Person& tc = guardsman(Temper::Hothead, 0.35f, Hate::Resentful);
+                t.turncoat(tc.id, "Whiterun");
+                nemeses += t.turncoatSurvived(tc.id) && tc.nemesis ? 1 : 0;
+            }
+            std::cout << std::format("  turncoats who lived (grudge at 35%): {} of 20 hotheads became nemeses\n", nemeses);
+            check(nemeses > 0, "a turncoat who survives can become a nemesis");
+        }
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

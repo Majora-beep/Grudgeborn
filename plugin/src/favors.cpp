@@ -23,6 +23,9 @@
 //     Never against their own or allies, nor the law when he's wanted; lawful men never when he struck first. Fighting
 //     on a road, the sim may send a patrol (SpawnRequest::aid). When the fight is over they stop, the sim's unnamed men
 //     are removed once out of sight, and the outfit hears how it went (patrolHelped: bond, or reckless losses).
+//   * Turncoats: a known patrolman who hates the player may attack him while his comrades help (World::turnChance, asked
+//     once per fight). His comrades either turn on him or look away (World::turncoat); if he lives, he may become a
+//     nemesis (turncoatSurvived). Killing him costs the outfit's heat only a tenth (world.cpp recordDeath).
 //
 // Main thread only: the ticker is an SKSE task, the sinks are called by the game on its main thread.
 #include "state.h"
@@ -266,6 +269,13 @@ std::unordered_map<RE::FormID, bool> g_struck;                 // attacker -> di
 std::unordered_map<RE::FormID, Clock::time_point> g_declined;  // patrolman -> when he last declined
 std::unordered_set<std::string> g_announced;
 std::vector<RE::ActorHandle> g_sentAway;
+struct Turncoat {
+    RE::ActorHandle actor;
+    std::string outfitKey;
+    bool subdued = false;  // his comrades turned on him
+};
+std::unordered_map<RE::FormID, Turncoat> g_turncoats;
+std::unordered_set<RE::FormID> g_turnChecked;  // asked once per fight
 Clock::time_point g_aidLook{}, g_patrolLook{}, g_aidPeace{};
 
 bool Creature(RE::Actor* a) { return !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead"); }
@@ -346,14 +356,17 @@ void AidTick(Clock::time_point now) {
     const std::string hold = people::HoldOf(player);
     std::erase_if(g_declined, [&](const auto& kv) { return now - kv.second > kAidRecheck; });
 
-    // His man is down: on to the next one.
+    // His man is down: on to the next one (not a comrade who turned, unless they've turned on him).
+    std::vector<RE::Actor*> targets;
+    for (auto* t : attackers)
+        if (auto tc = g_turncoats.find(t->GetFormID()); tc == g_turncoats.end() || tc->second.subdued) targets.push_back(t);
     for (auto& [id, rec] : g_aid) {
         auto ap = rec.actor.get();
         auto tp = rec.target.get();
         RE::Actor* a = ap.get();
         RE::Actor* t = tp.get();
         if (!a || a->IsDead() || (t && !t->IsDead())) continue;
-        if (auto* next = Nearest(a, attackers)) {
+        if (auto* next = Nearest(a, targets)) {
             if (s.sim->aidFor(people::Describe(a), people::Describe(next), FactsAgainst(next, hold)).join || rec.sent) {
                 a->StartCombat(next);
                 rec.target = next->GetHandle();
@@ -383,6 +396,56 @@ void AidTick(Clock::time_point now) {
                 spdlog::info("favours: officer {:08X} calls the rest of {}", a->GetFormID(), v.outfitKey);
         }
         if (called.empty()) break;
+    }
+
+    // A known man among them who hates the player may turn on him.
+    bool alone = true;
+    for (auto& h : lists->highActorHandles) {
+        auto ptr = h.get();
+        if (RE::Actor* f = ptr.get(); f && !f->IsDead() && f->IsPlayerTeammate()) alone = false;
+    }
+    std::vector<RE::FormID> turned;
+    for (auto& [id, rec] : g_aid) {
+        if (!rec.named || !g_turnChecked.insert(id).second) continue;
+        auto ap = rec.actor.get();
+        RE::Actor* a = ap.get();
+        if (!a || a->IsDead()) continue;
+        gb::TurnFacts tf;
+        for (const auto& [oid, other] : g_aid) {
+            if (oid == id || other.outfitKey != rec.outfitKey) continue;
+            auto op = other.actor.get();
+            if (RE::Actor* o = op.get(); o && !o->IsDead()) {
+                ++tf.comrades;
+                if (o->IsInCombat()) ++tf.comradesBusy;
+            }
+        }
+        tf.playerAlone = alone;
+        tf.playerHealth = HealthShare(player);
+        if (s.sim->turnsOnPlayer(id, tf)) turned.push_back(id);
+    }
+    for (RE::FormID id : turned) {
+        auto rec = g_aid[id];
+        g_aid.erase(id);
+        auto ap = rec.actor.get();
+        RE::Actor* a = ap.get();
+        if (!a) continue;
+        a->StopCombat();
+        a->StartCombat(player);
+        const bool subdued = s.sim->turncoat(id, hold);
+        g_turncoats[id] = { rec.actor, rec.outfitKey, subdued };
+        const auto name = s.sim->nameFor(id).value_or("One of them");
+        RE::SendHUDMessage::ShowHUDMessage(std::format("{} turns on you!", name).c_str());
+        if (subdued) {
+            for (auto& [oid, other] : g_aid) {
+                auto op = other.actor.get();
+                if (RE::Actor* o = op.get(); o && !o->IsDead() && other.outfitKey == rec.outfitKey) {
+                    o->StartCombat(a);
+                    other.target = a->GetHandle();
+                }
+            }
+            RE::SendHUDMessage::ShowHUDMessage("His comrades turn on him.");
+        }
+        spdlog::info("favours: {:08X} ({}) turns on the player; comrades {}", id, rec.outfitKey, subdued ? "subdue him" : "look away");
     }
 
     // Fighting on a road: the sim may send a patrol.
@@ -420,6 +483,13 @@ void AidEnd() {
         a->EvaluatePackage(true, false);
         if (rec.sent && !rec.named) g_sentAway.push_back(rec.actor);
     }
+    for (auto& [id, tc] : g_turncoats) {
+        auto ptr = tc.actor.get();
+        if (RE::Actor* a = ptr.get(); a && !a->IsDead() && s.sim->turncoatSurvived(id))
+            spdlog::info("favours: turncoat {:08X} lived and is a nemesis now", id);
+    }
+    g_turncoats.clear();
+    g_turnChecked.clear();
     for (const auto& [key, r] : reports) {
         if (key.empty()) continue;
         s.sim->patrolHelped(r);
@@ -577,7 +647,7 @@ void Tick() {
             g_aidLook = now;
             AidTick(now);
         }
-    } else if (now - g_aidPeace > kAidOver && (!g_aid.empty() || !g_struck.empty())) {
+    } else if (now - g_aidPeace > kAidOver && (!g_aid.empty() || !g_struck.empty() || !g_turncoats.empty())) {
         AidEnd();
     }
 

@@ -51,6 +51,7 @@ struct Person {
     int might = 0;                      // strength steps from his fights with the player (-3 weaker .. +5 stronger)
     Resolve resolve = Resolve::Hunts;   // what he does about the player (abandoned hope: gave up, devoted, schemes)
     std::int64_t schemeAt = 0;          // Schemer: next time he pays someone to come for the player
+    std::int64_t turnedOn = 0;          // last time he turned on the player while his patrol helped him (a breach)
     std::int64_t framedAt = 0;          // last time he weighed paying a guard to accuse the player (cowards)
     bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)
 

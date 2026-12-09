@@ -444,7 +444,9 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
     if (Outfit* o = outfit(p->outfit); o && byPlayer) {
-        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier));
+        // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
+        const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
+        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier) * (traitor ? rules::kTurncoatHeatShare : 1.0f));
         if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
     }
     kinHearOfDeath(*p, byPlayer);

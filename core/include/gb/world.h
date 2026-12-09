@@ -121,6 +121,11 @@ public:
     void patrolHelped(OutfitId id, const PatrolReport& r);  // bond up; reckless losses cost standing
     // Fighting on a road: rarely, a patrol of an outfit holding that hold comes up it and joins in.
     std::optional<PatrolArrival> patrolArrives(std::string_view hold, bool onRoad, OutfitId attacker, const AidFacts& f);
+    // Turncoats: one man of a helping patrol who hates the player may attack him anyway, by grudge, hate and temper.
+    float turnChance(const Person& p, const TurnFacts& f) const;
+    bool turnsOnPlayer(const Person& p, const TurnFacts& f);    // rolls turnChance
+    bool turncoat(PersonId id, const std::string& hold);       // he did: the breach is told; true if his comrades subdue him
+    bool turncoatSurvived(PersonId id);                        // after the fight: true if he becomes a nemesis
     static bool lawful(const Outfit& o);
     static bool armed(const Outfit& o);
 

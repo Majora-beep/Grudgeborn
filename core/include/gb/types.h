@@ -179,6 +179,13 @@ struct AidVerdict {
     bool callsOthers = false;       // sworn: an officer among them brings the rest
     std::string outfitKey, outfitName;
 };
+// A patrolman who hates the player, his comrades helping: does he turn on him? (World::turnChance)
+struct TurnFacts {
+    int comrades = 0;               // others of his outfit near the fight
+    int comradesBusy = 0;           // ...of them already fighting
+    bool playerAlone = true;        // no followers with him
+    float playerHealth = 1;         // 0..1
+};
 // A fight a patrol joined, reported when it's over.
 struct PatrolReport {
     std::string outfitKey, hold;

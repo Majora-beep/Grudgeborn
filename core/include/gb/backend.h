@@ -141,6 +141,10 @@ public:
     virtual void patrolHelped(const PatrolReport& r) = 0;              // the fight is over
     // Fighting on a road: rarely the sim sends a patrol (spawned with SpawnRequest::aid). True if one comes.
     virtual bool patrolCall(const ActorInfo& attacker, const AidFacts& f, bool onRoad) = 0;
+    // Turncoats: a known man of a helping patrol who hates the player may attack him (asked once per fight).
+    virtual bool turnsOnPlayer(std::uint32_t gameRef, const TurnFacts& f) = 0;
+    virtual bool turncoat(std::uint32_t gameRef, const std::string& hold) = 0;  // true: his comrades subdue him
+    virtual bool turncoatSurvived(std::uint32_t gameRef) = 0;                   // true: a nemesis now
     virtual int borrow(std::uint32_t lenderRef, int gold) = 0;
     virtual int payDebt(std::uint32_t creditorRef, int gold) = 0;
     virtual std::string summary() const = 0;                             // one-paragraph state for logs/console
