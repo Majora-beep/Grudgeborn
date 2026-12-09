@@ -9,6 +9,7 @@
 #include "gb/calendar.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <format>
 
@@ -129,14 +130,18 @@ MortalAid World::aidFor(PersonId id) {
     Outfit* patron = p ? outfit(p->patron) : nullptr;
     if (!patron || !patron->awake) return aid;
     for (const auto& mi : patron->mortalInterventions) {
-        if (p->patronFavour < mi.mood || mi.action.empty()) continue;
-        if (mi.when == MortalIntervention::When::Spawn && aid.blessing.empty() && rng_.chance(mi.chance)) {
-            aid.blessing = mi.action;
-            aid.blessingText = named(mi.text, p->displayName());
-        } else if (mi.when == MortalIntervention::When::LowHealth && aid.rescue.empty() && rng_.chance(mi.chance)) {
-            aid.rescue = mi.action;
-            aid.rescueText = named(mi.text, p->displayName());
+        if (p->patronFavour < mi.mood || (mi.action.empty() && mi.pool.empty())) continue;
+        const bool spawn = mi.when == MortalIntervention::When::Spawn, low = mi.when == MortalIntervention::When::LowHealth;
+        if (!(spawn && aid.blessing.empty()) && !(low && aid.rescue.empty())) continue;
+        if (!rng_.chance(mi.chance)) continue;
+        std::string action = mi.action, text = mi.text;
+        if (const PoolEffect* fx = mi.pool.empty() ? nullptr : drawPool(*patron, mi.pool)) {
+            action = fx->action;
+            text = text.empty() ? fx->text : text + " " + fx->text;
         }
+        if (action.empty()) continue;
+        (spawn ? aid.blessing : aid.rescue) = action;
+        (spawn ? aid.blessingText : aid.rescueText) = named(text, p->displayName());
     }
     return aid;
 }
@@ -210,6 +215,27 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
     if (ctx.inDialogue || dtHours <= 0 || now_ - lastIntervention_ < std::int64_t{ kAnyCooldownDays } * kHoursPerDay) return std::nullopt;
     const bool road = ctx.outdoors && !ctx.inCombat && !ctx.inTown;
 
+    using W = PowerIntervention::When;
+    return chooseIntervention(
+        [&](W when) {
+            switch (when) {
+            case W::LowHealth: return lowNow;
+            case W::CombatStart: return combatStarted;
+            case W::Road: return road && !ctx.night;
+            case W::Night: return road && ctx.night;
+            default: return false;  // event triggers come through interventionOn
+            }
+        },
+        dtHours, ctx.hold);
+}
+
+std::optional<InterventionRequest> World::interventionOn(PowerIntervention::When when, const std::string& hold) {
+    if (now_ - lastIntervention_ < std::int64_t{ kAnyCooldownDays } * kHoursPerDay) return std::nullopt;
+    return chooseIntervention([&](PowerIntervention::When w) { return w == when; }, 1.0f, hold);
+}
+
+std::optional<InterventionRequest> World::chooseIntervention(const std::function<bool(PowerIntervention::When)>& fires, float dtHours,
+                                                             const std::string& hold) {
     struct Candidate { Outfit* power; const PowerIntervention* iv; };
     std::vector<Candidate> ready;
     for (auto& o : outfits_) {
@@ -217,13 +243,7 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
         if (now_ - o.lastIntervention < std::int64_t{ kPowerCooldownDays } * kHoursPerDay) continue;
         for (const auto& iv : o.interventions) {
             const bool moodOk = iv.mood > 0 ? o.favour >= iv.mood : o.favour <= iv.mood;
-            bool now = false;
-            switch (iv.when) {
-            case PowerIntervention::When::LowHealth: now = lowNow; break;
-            case PowerIntervention::When::CombatStart: now = combatStarted; break;
-            case PowerIntervention::When::Road: now = road && !ctx.night; break;
-            case PowerIntervention::When::Night: now = road && ctx.night; break;
-            }
+            const bool now = fires(iv.when);
             if (moodOk && now) ready.push_back({ &o, &iv });
         }
     }
@@ -236,10 +256,22 @@ std::optional<InterventionRequest> World::pollIntervention(const PlayerContext& 
         if (!rng_.chance(perHour ? c.iv->chance * dtHours : c.iv->chance)) continue;
         c.power->lastIntervention = now_;
         lastIntervention_ = now_;
-        if (!c.iv->text.empty()) log(EventKind::Omen, c.iv->text, {}, c.power->id, kNoOutfit, ctx.hold, true);
-        return InterventionRequest{ c.power->id, c.iv->action, c.iv->text };
+        std::string action = c.iv->action, text = c.iv->text;
+        if (const PoolEffect* fx = c.iv->pool.empty() ? nullptr : drawPool(*c.power, c.iv->pool)) {
+            action = fx->action;
+            text = text.empty() ? fx->text : text + " " + fx->text;
+        }
+        if (!text.empty()) log(EventKind::Omen, text, {}, c.power->id, kNoOutfit, hold, true);
+        return InterventionRequest{ c.power->id, action, text };
     }
     return std::nullopt;
+}
+
+// One effect drawn from a Power's named pool (nullptr if there is no such pool).
+const PoolEffect* World::drawPool(const Outfit& power, const std::string& pool) {
+    const auto it = power.pools.find(pool);
+    if (it == power.pools.end() || it->second.empty()) return nullptr;
+    return &it->second[static_cast<std::size_t>(rng_.range(0, static_cast<int>(it->second.size()) - 1))];
 }
 
 std::optional<InterventionRequest> World::pollInvocation(const PlayerContext& ctx, float dtHours) {
@@ -271,16 +303,27 @@ std::optional<InterventionRequest> World::invokePatron(Person& p) {
         // He stands higher with the Power than the player does: it listens.
         p.patronFavour -= kInvokeCost;
         p.story.push_back({ dateOf(now_).year, std::format("Called on {} against the one they hate.", god) });
-        const std::string text = named(curse.text.empty() ? std::string{ "{} called on their patron against you." } : curse.text, p.displayName());
+        std::string action = curse.action;
+        std::string text = named(curse.text.empty() ? std::string{ "{} called on their patron against you." } : curse.text, p.displayName());
+        if (const PoolEffect* fx = curse.pool.empty() ? nullptr : drawPool(*patron, curse.pool)) {
+            action = fx->action;
+            if (!fx->text.empty()) text += " " + fx->text;
+        }
         log(EventKind::Omen, text, { p.id }, p.outfit, patron->id, p.lastSeenHold, true);
-        return InterventionRequest{ patron->id, curse.action, text };
+        return InterventionRequest{ patron->id, action, text };
     }
 
     // The player stands higher: the Power is insulted, and the asker pays.
     p.patronFavour -= kBackfireCost;
     changeFavour(*patron, 3);  // amused, or flattered
-    std::string text = named(curse.backfire.empty() ? std::string{ "{} called on their patron against you, but it favours you more. It turned on {} instead." }
-                                                    : curse.backfire,
+    std::string backfire = curse.backfire;
+    if (!curse.backfires.empty()) {
+        const int n = static_cast<int>(curse.backfires.size()) + (backfire.empty() ? 0 : 1);
+        const int pick = rng_.range(0, n - 1);
+        if (pick < static_cast<int>(curse.backfires.size())) backfire = curse.backfires[static_cast<std::size_t>(pick)];
+    }
+    std::string text = named(backfire.empty() ? std::string{ "{} called on their patron against you, but it favours you more. It turned on {} instead." }
+                                                    : backfire,
                              p.displayName());
     const float roll = rng_.unit();
     if (roll < 0.3f && !untouchable(p)) {

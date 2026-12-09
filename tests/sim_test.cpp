@@ -288,6 +288,49 @@ int main(int argc, char** argv) {
         pw.recordDeath(devout, true, "Falkreath");
         check(pw.outfit(arkay)->favour < arkayBefore, "killing a Power's favourite costs you its favour");
 
+        // ---- effect pools: Sheogorath's whims ----
+        {
+            Outfit& sheo = *pw.outfitByKey("prince_sheogorath");
+            std::set<std::string> good, bad;
+            for (int i = 0; i < 200; ++i) {
+                if (const PoolEffect* fx = pw.drawPool(sheo, "good")) good.insert(fx->action);
+                if (const PoolEffect* fx = pw.drawPool(sheo, "bad")) bad.insert(fx->action);
+            }
+            bool overlap = false;
+            for (const auto& a : good) overlap |= bad.contains(a);
+            check(good.size() >= 6 && bad.size() >= 6 && !overlap, std::format("Sheogorath draws at random from separate good ({}) and bad ({}) pools", good.size(), bad.size()));
+            const OutfitId hm = pw.outfitByKey("prince_hermaeusmora")->id;
+            bool forgets = false;
+            for (const auto& c : pw.outfit(hm)->curses) forgets |= c.action == "forget:5";
+            check(forgets, "Hermaeus Mora can take what you were learning in five skills");
+        }
+
+        // ---- Nocturnal: locks and loot ----
+        {
+            Outfit& noct = *pw.outfitByKey("prince_nocturnal");
+            using W = PowerIntervention::When;
+            auto rolls = [&](W when, float favour) {
+                std::map<std::string, int> seen;
+                for (int i = 0; i < 400; ++i) {
+                    noct.awake = true;
+                    noct.favour = favour;
+                    noct.lastIntervention = -100000;
+                    pw.resetInterventionCooldown();
+                    if (auto iv = pw.interventionOn(when, "Riften"); iv && iv->power == noct.id) ++seen[iv->action];
+                }
+                return seen;
+            };
+            const auto pick = rolls(W::Lockpick, 60), open = rolls(W::Open, 60), relock = rolls(W::Unlocked, -60), unloot = rolls(W::Looted, -60);
+            check(pick.contains("unlock") && !rolls(W::Lockpick, -60).contains("unlock"), "Nocturnal may open a lock for her favourite, never for her enemy");
+            check(!open.empty() && relock.contains("relock") && unloot.contains("unloot"), "Nocturnal adds loot when pleased, relocks and takes it back when angry");
+            check(!rolls(W::Unlocked, 60).contains("relock"), "a pleased Nocturnal never relocks");
+            std::cout << std::format("nocturnal: unlock {} / 400, extra loot {} / 400, relock {} / 400, take back {} / 400\n", pick.contains("unlock") ? pick.at("unlock") : 0,
+                                     [&] { int n = 0; for (auto& [k, v] : open) n += v; return n; }(), relock.contains("relock") ? relock.at("relock") : 0,
+                                     unloot.contains("unloot") ? unloot.at("unloot") : 0);
+            noct.favour = 0;
+            noct.awake = false;
+        }
+
         // ---- a favoured nemesis calls on his patron ----
         pw.questStage("DA05", 100);  // the player helped Hircine: favour 40
         const OutfitId hircine = pw.outfitByKey("prince_hircine")->id;
@@ -304,8 +347,11 @@ int main(int argc, char** argv) {
         hunter.patron = hircine;
         hunter.patronFavour = 90;
         auto cursed = pw.invokePatron(hunter);
-        check(cursed && cursed->action == "spawn:LCharWerewolf:1", "a nemesis Hircine favours more than you sends a werewolf after you");
-        check(!pw.chronicle().empty() && pw.chronicle().back().text.find("send a werewolf after you") != std::string::npos, "the chronicle says who sent it");
+        static const std::set<std::string> hunts{ "spawn:LCharWerewolf:1", "spawn:DLC2EncWerebear:1", "spawn:LCharWolf:5", "spawn:EncBearSnow:2" };
+        check(cursed && hunts.contains(cursed->action), "a nemesis Hircine favours more than you sets a hunt on you (werewolf, werebear, wolves or bears)");
+        check(!pw.chronicle().empty() && pw.chronicle().back().text.find(hunter.displayName() + " used their favour with Hircine") != std::string::npos,
+              "the chronicle says who sent it");
+        std::cout << "  invocation: " << pw.chronicle().back().text << "\n";
         check(hunter.patronFavour < 90, "calling in a favour spends it");
 
         pw.outfit(hircine)->favour = 100;  // now Hircine likes the player better
@@ -313,7 +359,7 @@ int main(int argc, char** argv) {
         const bool wasAlive = hunter.alive;
         auto backfired = pw.invokePatron(hunter);
         check(!backfired, "when Hircine favours you more, nothing reaches you");
-        check(pw.chronicle().back().text.find("hunted") != std::string::npos || pw.chronicle().back().text.find("instead") != std::string::npos,
+        check(pw.chronicle().back().text.find("instead") != std::string::npos,
               "the backfire is chronicled");
         check(wasAlive && (!hunter.alive || hunter.crippled || hunter.patronFavour <= 40), "the backfire costs the nemesis dearly");
         std::cout << "  invocation: " << pw.chronicle().back().text << "\n";

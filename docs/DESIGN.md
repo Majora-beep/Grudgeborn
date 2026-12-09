@@ -108,6 +108,21 @@
   Clavicus Vile's and Nocturnal's stolen gold, Sheogorath's butterflies, Peryite's Ataxia, Namira's Rockjoint,
   Mephala's poison, drained magicka or stamina (Hermaeus Mora, Malacath, Sanguine, Vaermina), Azura's fog,
   Kynareth's storm, Talos's blizzard. Arkay, Mara, Dibella, Stendarr, Akatosh and Meridia grant no vengeance.
+  **Effect pools** (`pools` per Power): an intervention, curse or mortal intervention may name a pool instead of a
+  fixed action, and one effect is drawn at random each time. Sheogorath works this way: a "good" pool (cheese,
+  sweetrolls, gold, healing, magicka, stamina, invisibility, stone skin, clear skies), a "goodFight" pool (enemies
+  frenzied, terrified, calmed or paralysed, a Flame Atronach, Slow Time), and a "bad" pool used both for his own wrath
+  and for nemeses who call on him (butterfly gold, twenty cheese wheels, drained stamina or magicka, rain, blizzard,
+  fog, three mudcrabs, Brain Rot). Hircine's "hunt" pool: a werewolf from the leveled list (scales with the player),
+  a werebear (Dragonborn, level 25), a pack of five leveled wolves, or two Snow Bears.
+  **Forgetting** (`forget:N`, Hermaeus Mora's deep wrath and one of his curses): progress toward the next level in N
+  random skills is wiped; the levels themselves stay. The plugin names the skills.
+  **Locks and loot** (event triggers `lockpick`, `unlocked`, `open`, `looted`; one roll per event, the usual
+  cooldowns). Nocturnal, pleased: opens the lock you start picking (`unlock`, closes the lockpicking screen), or
+  you find more in a container (her "luck" pool: 150 gold, five lockpicks or a flawless diamond; it goes straight to
+  your pack because the open container screen doesn't refresh). Angry: relocks what you just picked (`relock`) or
+  takes back the most valuable thing you took from that container in the last two minutes (`unloot`; quest items
+  are never touched).
   Unverified in game: casting shout and disease spells through CastSpellImmediate, and spawned Dremora/werewolves'
   placement. Form lookups by editor ID need powerofthree's Tweaks (as faction lookups already do).
   Ideas, not wired: Vaermina's favour by Erandur's fate (needs an actor check, not a stage); Julianos and Zenithar

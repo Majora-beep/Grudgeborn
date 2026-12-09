@@ -778,6 +778,13 @@
           "chance": 0.02,
           "action": "drain:Magicka",
           "text": "Whispers in an unknown tongue drained your mind empty."
+        },
+        {
+          "when": "night",
+          "mood": -50,
+          "chance": 0.01,
+          "action": "forget:5",
+          "text": "Hermaeus Mora reached into your mind while you slept and took what you were learning."
         }
       ],
       "mortals": {"sharp": true},
@@ -797,6 +804,11 @@
         }
       ],
       "curses": [
+        {
+          "action": "forget:5",
+          "text": "{} traded Hermaeus Mora a secret, and he took what you were learning in return.",
+          "backfire": "{} offered Hermaeus Mora a secret for your knowledge, but Mora values what you know more. He took {}'s memories instead."
+        },
         {
           "action": "drain:Magicka",
           "text": "{} traded Hermaeus Mora a secret for your mind. Your magicka drained away.",
@@ -854,8 +866,8 @@
           "when": "night",
           "mood": -40,
           "chance": 0.01,
-          "action": "spawn:LCharWerewolf:1",
-          "text": "Something howled close by. Hircine has sent a hunter after you."
+          "pool": "hunt",
+          "text": "Something howled close by. Hircine has set a hunt on you."
         }
       ],
       "mortals": {"trades": ["hunter"], "deeds": {"Duel": 3}},
@@ -876,11 +888,31 @@
       ],
       "curses": [
         {
-          "action": "spawn:LCharWerewolf:1",
-          "text": "{} used their favour with Hircine to send a werewolf after you.",
-          "backfire": "{} begged Hircine to send a werewolf after you, but Hircine favours you. The beast hunted {} instead."
+          "pool": "hunt",
+          "text": "{} used their favour with Hircine to set a hunt on you.",
+          "backfire": "{} begged Hircine to hunt you, but Hircine favours you. The hunt found {} instead."
         }
       ],
+      "pools": {
+        "hunt": [
+          {
+            "action": "spawn:LCharWerewolf:1",
+            "text": "A werewolf is on your trail."
+          },
+          {
+            "action": "spawn:DLC2EncWerebear:1",
+            "text": "A werebear is on your trail."
+          },
+          {
+            "action": "spawn:LCharWolf:5",
+            "text": "A wolf pack is closing in."
+          },
+          {
+            "action": "spawn:EncBearSnow:2",
+            "text": "Two great snow bears are coming for you."
+          }
+        ]
+      },
       "omens": {
         "favour": [
           "Wolves howled from every ridge around you, and none came close."
@@ -1471,37 +1503,185 @@
           "text": "You talked Sheogorath into ending his holiday in Pelagius's mind. He gave you the Wabbajack and his best wishes, or possibly cheese."
         }
       ],
+      "pools": {
+        "good": [
+          {
+            "action": "item:FoodCheeseWheel01A:3",
+            "text": "Three cheese wheels appeared in your pack. Nobody knows why."
+          },
+          {
+            "action": "item:FoodSweetroll:5",
+            "text": "Your pack is full of sweetrolls. Warm ones."
+          },
+          {
+            "action": "gold:250",
+            "text": "Your purse got heavier. The coins smell faintly of cheese."
+          },
+          {
+            "action": "heal",
+            "text": "Your wounds closed up. Sheogorath wants you in one piece, for now."
+          },
+          {
+            "action": "restore:Magicka",
+            "text": "Your magicka surged back. It tastes of strawberries."
+          },
+          {
+            "action": "restore:Stamina",
+            "text": "You suddenly felt like running to Cyrodiil and back."
+          },
+          {
+            "action": "spell:Invisibility",
+            "text": "You turned invisible. Sheogorath says it suits you."
+          },
+          {
+            "action": "spell:Ebonyflesh",
+            "text": "Your skin turned hard as stone. You can still feel your toes, mostly."
+          },
+          {
+            "action": "weather:SkyrimClear",
+            "text": "The clouds parted in the shape of a grin."
+          }
+        ],
+        "goodFight": [
+          {
+            "action": "spell:Frenzy@enemies",
+            "text": "Your enemies suddenly hated each other more than you."
+          },
+          {
+            "action": "spell:Fear@enemies",
+            "text": "Your enemies ran off screaming about butterflies."
+          },
+          {
+            "action": "spell:Calm@enemies",
+            "text": "Your enemies lost interest and wandered off to look at the clouds."
+          },
+          {
+            "action": "spell:Paralyze@enemies",
+            "text": "Your enemies froze mid-swing. Somewhere, Sheogorath giggled."
+          },
+          {
+            "action": "heal",
+            "text": "Your wounds closed up mid-fight. Sheogorath wants to see how this ends."
+          },
+          {
+            "action": "spell:ConjureFlameAtronach",
+            "text": "A Flame Atronach appeared beside you. Sheogorath thought the fight was too fair."
+          },
+          {
+            "action": "spell:VoiceSlowTime3",
+            "text": "Time slowed to a crawl. Sheogorath wanted a better look."
+          }
+        ],
+        "bad": [
+          {
+            "action": "gold:-100",
+            "text": "Your gold turned into butterflies and flew away. Sheogorath is laughing."
+          },
+          {
+            "action": "item:FoodCheeseWheel01A:20",
+            "text": "Twenty cheese wheels appeared in your pack. Good luck carrying them."
+          },
+          {
+            "action": "drain:Stamina",
+            "text": "All your strength drained away. Sheogorath wanted to see you crawl."
+          },
+          {
+            "action": "drain:Magicka",
+            "text": "Your magicka leaked out of your ears."
+          },
+          {
+            "action": "weather:SkyrimStormRain",
+            "text": "It started to rain, just to see what you'd do."
+          },
+          {
+            "action": "weather:SkyrimStormSnow",
+            "text": "A blizzard, out of nowhere. Sheogorath insists."
+          },
+          {
+            "action": "weather:SkyrimFog",
+            "text": "A fog rolled in so thick you could chew it."
+          },
+          {
+            "action": "spawn:LCharMudcrab:3",
+            "text": "Three mudcrabs appeared out of nowhere, very angry about something you didn't do."
+          },
+          {
+            "action": "spell:DiseaseBrainRot",
+            "text": "Your thoughts went soft. Brain Rot, a gift from the Madgod."
+          }
+        ],
+        "mortalRescue": [
+          {
+            "action": "heal",
+            "text": "{} was suddenly fine again. Sheogorath found it funnier that way."
+          },
+          {
+            "action": "spell:Invisibility",
+            "text": "{} vanished into thin air. Sheogorath thought that was funnier."
+          },
+          {
+            "action": "spell:Paralyze@player",
+            "text": "You froze solid. Sheogorath likes {} better today."
+          },
+          {
+            "action": "spell:Ebonyflesh",
+            "text": "{}'s skin turned to stone. Sheogorath isn't done watching."
+          }
+        ],
+        "mortalBlessing": [
+          {
+            "action": "spell:Ebonyflesh",
+            "text": "{}'s skin turned hard as stone. The Madgod is watching."
+          },
+          {
+            "action": "spell:ConjureFlameAtronach",
+            "text": "{} pulled a Flame Atronach out of nowhere. Even they look surprised."
+          },
+          {
+            "action": "spell:Invisibility",
+            "text": "{} flickered out of sight, giggling."
+          }
+        ]
+      },
       "interventions": [
         {
           "when": "road",
           "mood": 30,
-          "chance": 0.01,
-          "action": "item:FoodCheeseWheel01A:3",
-          "text": "Three cheese wheels appeared in your pack. Nobody knows why."
+          "chance": 0.012,
+          "pool": "good"
         },
         {
-          "when": "road",
-          "mood": 30,
-          "chance": 0.008,
-          "action": "weather:SkyrimStormRain",
-          "text": "It started to rain, just to see what you'd do."
+          "when": "combat",
+          "mood": 40,
+          "chance": 0.15,
+          "pool": "goodFight"
         },
         {
           "when": "road",
           "mood": -30,
-          "chance": 0.01,
-          "action": "gold:-100",
-          "text": "Your gold turned into butterflies and flew away. Sheogorath is laughing."
+          "chance": 0.012,
+          "pool": "bad"
+        },
+        {
+          "when": "combat",
+          "mood": -40,
+          "chance": 0.15,
+          "pool": "bad"
         }
       ],
       "mortals": {"quirks": ["SkoomaFiend", "Superstitious"], "deeds": {"Feud": 2}},
       "mortalInterventions": [
         {
+          "when": "spawn",
+          "mood": 40,
+          "chance": 0.4,
+          "pool": "mortalBlessing"
+        },
+        {
           "when": "lowHealth",
           "mood": 50,
           "chance": 0.3,
-          "action": "heal",
-          "text": "{} was suddenly fine again. Sheogorath found it funnier that way."
+          "pool": "mortalRescue"
         },
         {
           "when": "death",
@@ -1512,9 +1692,13 @@
       ],
       "curses": [
         {
-          "action": "gold:-200",
-          "text": "{} asked Sheogorath to ruin you, and your gold turned into butterflies.",
-          "backfire": "{} asked Sheogorath to ruin you, but Sheogorath thinks you're funnier. {} has been a cheese wheel for a week."
+          "pool": "bad",
+          "text": "{} asked Sheogorath to ruin you, and he obliged, in his way.",
+          "backfires": [
+            "{} asked Sheogorath to ruin you, but Sheogorath thinks you're funnier. {} has been a cheese wheel for a week.",
+            "{} asked Sheogorath to ruin you, but Sheogorath likes you better. {} has been barking at the moons ever since.",
+            "{} asked Sheogorath to ruin you, but Sheogorath turned the joke around. {}'s hair has been on fire for days. It doesn't burn, but it won't go out."
+          ]
         }
       ],
       "omens": {
@@ -1606,6 +1790,22 @@
           "wakes": false
         }
       ],
+      "pools": {
+        "luck": [
+          {
+            "action": "loot:150",
+            "text": "There was more coin in there than anyone should have left. Nocturnal's luck."
+          },
+          {
+            "action": "item:Lockpick:5",
+            "text": "A bundle of lockpicks was tucked in among the rest. Nocturnal's luck."
+          },
+          {
+            "action": "item:GemDiamondFlawless:1",
+            "text": "A flawless diamond glittered at the bottom. Nocturnal's luck."
+          }
+        ]
+      },
       "interventions": [
         {
           "when": "lowHealth",
@@ -1615,11 +1815,38 @@
           "text": "The shadows closed over you. Nocturnal looks after her Nightingales."
         },
         {
+          "when": "lockpick",
+          "mood": 30,
+          "chance": 0.15,
+          "action": "unlock",
+          "text": "The lock clicked open before your pick touched it. Nocturnal's luck."
+        },
+        {
+          "when": "open",
+          "mood": 30,
+          "chance": 0.12,
+          "pool": "luck"
+        },
+        {
           "when": "road",
           "mood": -30,
           "chance": 0.01,
           "action": "gold:-150",
           "text": "Your purse has been cut. Nocturnal's luck has turned against you."
+        },
+        {
+          "when": "unlocked",
+          "mood": -30,
+          "chance": 0.2,
+          "action": "relock",
+          "text": "The lock you just picked snapped shut again. Nocturnal's luck has turned against you."
+        },
+        {
+          "when": "looted",
+          "mood": -30,
+          "chance": 0.15,
+          "action": "unloot",
+          "text": "What you just took is gone from your pack. Nocturnal takes back what her luck gave."
         }
       ],
       "mortals": {"tempers": ["Coward"], "deeds": {"Robbery": 5}},

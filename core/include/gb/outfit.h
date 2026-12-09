@@ -36,13 +36,22 @@ struct PowerDeed {
 // a week and all of them together at most once a day. The action is carried out by the game layer:
 //   heal | restore:<Health|Magicka|Stamina> | drain:<...> | spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID>
 //   gold:<+n|-n> | item:<EditorID>:<n> | spawn:<ActorOrLeveledEditorID>:<n>
+// One effect in a named pool ("pools" per Power): interventions, curses and mortal interventions may name a pool
+// instead of a fixed action, and one entry is drawn at random each time (Sheogorath's whims).
+struct PoolEffect {
+    std::string action, text;
+};
+
 struct PowerIntervention {
-    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night };
+    // Lockpick: the player starts picking a lock; Unlocked: he just picked one; Open: he opened a container;
+    // Looted: he took something out of one. These four come from game events, one chance each time.
+    enum class When : std::uint8_t { LowHealth, CombatStart, Road, Night, Lockpick, Unlocked, Open, Looted };
     When when = When::LowHealth;
     float mood = 30;                    // > 0: favour at least this; < 0: favour at most this (wrath)
     float chance = 0.2f;                // per trigger (Road/Night: per game hour)
     std::string action;
     std::string text;                   // what the player is told (chronicle + notification)
+    std::string pool;                   // instead of action/text: draw one from this pool
 };
 
 // Which mortals a Power takes to (outfits.json "mortals"), and the life deeds that please or anger it.
@@ -67,6 +76,7 @@ struct MortalIntervention {
     float chance = 0.3f;
     std::string action;
     std::string text;
+    std::string pool;                   // instead of action/text: draw one ({} = his name)
 };
 
 // What a favoured nemesis can ask of his patron against the player ("curses"). {} in the texts is the nemesis's name.
@@ -75,6 +85,8 @@ struct PowerCurse {
     std::string action;                 // as PowerIntervention::action, done to the player
     std::string text;                   // "{} used his favour with Hircine to send a werewolf after you."
     std::string backfire;               // "{} begged Hircine for a werewolf, but Hircine favours you. It found {} instead."
+    std::string pool;                   // instead of action: draw one; its text follows this one's
+    std::vector<std::string> backfires; // more backfire lines, one drawn at random
 };
 
 // A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
@@ -134,6 +146,7 @@ struct Outfit {
     MortalFavour mortals;
     std::vector<MortalIntervention> mortalInterventions;
     std::vector<PowerCurse> curses;
+    std::map<std::string, std::vector<PoolEffect>> pools;
     std::int64_t lastIntervention = -100000;  // saved
     bool power() const { return kind == OutfitKind::Power; }
     bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit

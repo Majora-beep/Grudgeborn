@@ -1,6 +1,8 @@
 // Skyrim actors <-> the simulation's people, and the GameApi the simulation calls.
 #include "state.h"
 
+#include <random>
+
 namespace grudge::people {
 namespace {
 
@@ -214,6 +216,60 @@ public:
                 }
                 spdlog::info("intervene: {} on {} enemies", arg, hit);
             }
+        } else if (verb == "unlock") {
+            // Nocturnal opens the lock he is picking, and the lockpicking screen goes away.
+            auto ref = events::LastLock().get();
+            if (!ref || !ref->IsLocked()) return;
+            if (auto* lock = ref->GetLock()) lock->SetLocked(false);
+            if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(RE::LockpickingMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+        } else if (verb == "relock") {
+            auto ref = events::LastLock().get();
+            if (!ref || ref->IsLocked()) return;
+            if (auto* lock = ref->GetLock()) lock->SetLocked(true);
+        } else if (verb == "loot") {
+            // More in the chest. The container screen is usually already open and won't refresh, so the coin
+            // goes straight to the player's purse (the text says it was found in there).
+            auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F);
+            const int n = arg.empty() ? 100 : std::max(1, std::atoi(arg.c_str()));
+            if (gold) player->AddObjectToContainer(gold, nullptr, n, nullptr);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("{} gold added", n).c_str());
+        } else if (verb == "unloot") {
+            // The most valuable thing he just took from that container, gone. Quest items are never touched.
+            const auto loot = events::RecentLoot();
+            RE::TESBoundObject* best = nullptr;
+            std::int32_t count = 0;
+            auto inv = player->GetInventory();
+            for (const auto& l : loot) {
+                auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(l.item);
+                if (!obj) continue;
+                auto it = inv.find(obj);
+                if (it == inv.end() || it->second.first <= 0 || (it->second.second && it->second.second->IsQuestObject())) continue;
+                if (!best || obj->GetGoldValue() * l.count > best->GetGoldValue() * count) {
+                    best = obj;
+                    count = std::min(l.count, it->second.first);
+                }
+            }
+            if (!best) return;
+            player->RemoveItem(best, count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("{} removed", best->GetName()).c_str());
+        } else if (verb == "forget") {
+            // Progress toward the next level in N skills, gone (levels themselves stay).
+            static constexpr const char* kSkillNames[] = { "One-Handed", "Two-Handed", "Archery", "Block", "Smithing", "Heavy Armor",
+                                                           "Light Armor", "Pickpocket", "Lockpicking", "Sneak", "Alchemy", "Speech",
+                                                           "Alteration", "Conjuration", "Destruction", "Illusion", "Restoration", "Enchanting" };
+            auto* skills = player->GetPlayerRuntimeData().skills;
+            if (!skills || !skills->data) return;
+            std::vector<std::size_t> learning;
+            for (std::size_t i = 0; i < std::size(kSkillNames); ++i)
+                if (skills->data->skills[i].xp > 0) learning.push_back(i);
+            std::ranges::shuffle(learning, std::mt19937{ std::random_device{}() });
+            const std::size_t n = std::min<std::size_t>(learning.size(), arg.empty() ? 5 : static_cast<std::size_t>(std::max(1, std::atoi(arg.c_str()))));
+            std::string lost;
+            for (std::size_t k = 0; k < n; ++k) {
+                skills->data->skills[learning[k]].xp = 0;
+                lost += (k ? ", " : "") + std::string{ kSkillNames[learning[k]] };
+            }
+            if (!lost.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("Forgotten: {}", lost).c_str());
         } else if (verb == "weather") {
             if (auto* w = RE::TESForm::LookupByEditorID<RE::TESWeather>(arg); w && RE::Sky::GetSingleton()) RE::Sky::GetSingleton()->SetWeather(w, false, true);
             else spdlog::warn("intervene: weather {} not found", arg);

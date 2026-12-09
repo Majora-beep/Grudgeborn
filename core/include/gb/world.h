@@ -96,6 +96,10 @@ public:
     // Extremely rare: a nemesis high in an awake Power's favour calls on it against the player. If the player stands
     // higher with that Power, it backfires on him instead (and nothing reaches the game).
     std::optional<InterventionRequest> pollInvocation(const PlayerContext& ctx, float dtHours);
+    // An event trigger (Lockpick, Unlocked, Open, Looted): one roll per event, the usual cooldowns.
+    std::optional<InterventionRequest> interventionOn(PowerIntervention::When when, const std::string& hold);
+    void resetInterventionCooldown() { lastIntervention_ = -100000; }  // tests
+    const PoolEffect* drawPool(const Outfit& power, const std::string& pool);  // one effect from a Power's named pool
     std::optional<InterventionRequest> invokePatron(Person& nemesis);        // off-screen: his patron turns a death away (logs it); used by the sim
     void changeFavour(Outfit& power, float delta);
 
@@ -149,6 +153,8 @@ private:
     void applyDeed(Outfit& power, std::size_t deed);
     void powersDaily();
     float patronScore(const Outfit& power, const Person& p) const;
+    std::optional<InterventionRequest> chooseIntervention(const std::function<bool(PowerIntervention::When)>& fires, float dtHours,
+                                                          const std::string& hold);
     void mortalDeed(PersonId who, EventKind kind);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);

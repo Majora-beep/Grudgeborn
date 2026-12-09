@@ -43,6 +43,7 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
+        PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted,  // locks and containers (the Powers' event triggers); no actor
     };
     Kind kind;
     ActorInfo actor;

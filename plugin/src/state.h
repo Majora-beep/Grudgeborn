@@ -34,6 +34,14 @@ void TickRescues();
 
 // events.cpp: Skyrim events -> queued GameEvents.
 namespace events {
+struct Loot {
+    RE::FormID item;
+    std::int32_t count;
+    std::chrono::steady_clock::time_point at;
+};
+RE::ObjectRefHandle LastLock();       // what the player last started picking
+RE::ObjectRefHandle LastContainer();  // what he last opened
+std::vector<Loot> RecentLoot();       // what he took from it in the last two minutes
 void Install();
 void Push(gb::GameEvent ev);
 std::vector<gb::GameEvent> Drain();

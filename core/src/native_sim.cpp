@@ -49,6 +49,16 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        if (ev.kind >= GameEvent::Kind::PlayerLockpick && ev.kind <= GameEvent::Kind::PlayerLooted) {
+            using W = PowerIntervention::When;
+            const W when = ev.kind == GameEvent::Kind::PlayerLockpick ? W::Lockpick
+                         : ev.kind == GameEvent::Kind::PlayerUnlocked ? W::Unlocked
+                         : ev.kind == GameEvent::Kind::PlayerOpened   ? W::Open
+                                                                      : W::Looted;
+            if (auto iv = world_->interventionOn(when, ev.ctx.hold))
+                if (const Outfit* o = world_->outfit(iv->power)) api_.intervene({ o->key, iv->action, iv->text });
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {

@@ -23,6 +23,12 @@ std::optional<Race> raceFromString(std::string_view s) {
 
 namespace {
 
+// The effects the plugin knows how to carry out (plugin/src/people.cpp).
+bool knownAction(const std::string& verb) {
+    static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn", "forget", "unlock", "relock", "loot", "unloot" };
+    return std::ranges::find(verbs, verb) != verbs.end();
+}
+
 json readJson(const std::filesystem::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) throw std::runtime_error("cannot open " + file.string());
@@ -161,6 +167,20 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
                 if (!found) throw std::runtime_error(std::format("outfits.json: {}: unknown deed '{}'", o.key, kindName));
             }
         }
+        for (const auto& [name, entries] : oj.value("pools", nlohmann::json::object()).items()) {
+            auto& pool = o.pools[name];
+            for (const auto& e : entries) {
+                PoolEffect fx{ e.value("action", ""), e.value("text", "") };
+                if (!fx.action.empty() && !knownAction(fx.action.substr(0, fx.action.find(':'))))
+                    throw std::runtime_error(std::format("outfits.json: {}: pool {}: unknown action '{}'", o.key, name, fx.action));
+                pool.push_back(std::move(fx));
+            }
+            if (pool.empty()) throw std::runtime_error(std::format("outfits.json: {}: pool {} is empty", o.key, name));
+        }
+        auto checkPool = [&](const std::string& name) {
+            if (!name.empty() && !o.pools.contains(name)) throw std::runtime_error(std::format("outfits.json: {}: no pool named '{}'", o.key, name));
+            return name;
+        };
         for (const auto& ij : oj.value("mortalInterventions", nlohmann::json::array())) {
             MortalIntervention mi;
             const std::string when = ij.at("when").get<std::string>();
@@ -172,14 +192,16 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             mi.chance = ij.value("chance", 0.3f);
             mi.action = ij.value("action", "");
             mi.text = ij.value("text", "");
+            mi.pool = checkPool(ij.value("pool", ""));
             o.mortalInterventions.push_back(std::move(mi));
         }
         for (const auto& cj : oj.value("curses", nlohmann::json::array())) {
-            const std::string action = cj.at("action").get<std::string>();
-            static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn" };
-            if (std::ranges::find(verbs, action.substr(0, action.find(':'))) == verbs.end())
-                throw std::runtime_error(std::format("outfits.json: {}: unknown curse action '{}'", o.key, action));
-            o.curses.push_back({ action, cj.value("text", ""), cj.value("backfire", "") });
+            PowerCurse curse{ cj.value("action", ""), cj.value("text", ""), cj.value("backfire", "") };
+            curse.pool = checkPool(cj.value("pool", ""));
+            curse.backfires = cj.value("backfires", std::vector<std::string>{});
+            if (curse.pool.empty() && !knownAction(curse.action.substr(0, curse.action.find(':'))))
+                throw std::runtime_error(std::format("outfits.json: {}: unknown curse action '{}'", o.key, curse.action));
+            o.curses.push_back(std::move(curse));
         }
         for (const auto& ij : oj.value("interventions", nlohmann::json::array())) {
             PowerIntervention iv;
@@ -188,12 +210,16 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             else if (when == "combat") iv.when = PowerIntervention::When::CombatStart;
             else if (when == "road") iv.when = PowerIntervention::When::Road;
             else if (when == "night") iv.when = PowerIntervention::When::Night;
+            else if (when == "lockpick") iv.when = PowerIntervention::When::Lockpick;
+            else if (when == "unlocked") iv.when = PowerIntervention::When::Unlocked;
+            else if (when == "open") iv.when = PowerIntervention::When::Open;
+            else if (when == "looted") iv.when = PowerIntervention::When::Looted;
             else throw std::runtime_error(std::format("outfits.json: {}: unknown intervention trigger '{}'", o.key, when));
             iv.mood = ij.value("mood", 30.0f);
             iv.chance = ij.value("chance", 0.2f);
-            iv.action = ij.at("action").get<std::string>();
-            static const std::vector<std::string> verbs{ "heal", "restore", "drain", "spell", "weather", "gold", "item", "spawn" };
-            if (std::ranges::find(verbs, iv.action.substr(0, iv.action.find(':'))) == verbs.end())
+            iv.action = ij.value("action", "");
+            iv.pool = checkPool(ij.value("pool", ""));
+            if (iv.pool.empty() && !knownAction(iv.action.substr(0, iv.action.find(':'))))
                 throw std::runtime_error(std::format("outfits.json: {}: unknown intervention action '{}'", o.key, iv.action));
             iv.text = ij.value("text", "");
             o.interventions.push_back(std::move(iv));
