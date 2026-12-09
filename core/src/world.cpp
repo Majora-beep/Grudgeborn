@@ -55,7 +55,7 @@ std::string_view toString(EventKind k) {
     static constexpr std::string_view n[]{ "History", "Birth", "Death", "Killed", "Duel", "Marriage", "Jailed", "Sick", "Drunk", "Robbery",
                                            "Promotion", "Shakeup", "NewLeader", "Feud", "Flashpoint", "WarDeclared", "Battle", "Truce", "Peace",
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
-                                           "Rescue", "Favour", "Omen" };
+                                           "Rescue", "Favour", "Omen", "LastStand", "WipedOut" };
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -367,7 +367,9 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
     onPlayerDeed(*p, what);  // debts both ways (world_favors.cpp)
 
-    if (Outfit* o = outfit(p->outfit); o && !kindness) o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f);
+    // An outfit that thinks well of the player (one whose enemies he wiped out) is slower to take offence.
+    if (Outfit* o = outfit(p->outfit); o && !kindness)
+        o->playerHeat = std::min(100.0f, o->playerHeat + base * 0.15f * std::clamp(1.0f - o->regard / 200.0f, 0.5f, 1.5f));
     if (ctx.witnessed && !kindness) {
         for (const auto& b : p->bonds)
             if (Person* q = person(b.other); q && q->active() && b.kind != BondKind::Rival) q->grudge += base * 0.25f;
@@ -442,7 +444,7 @@ void World::recordDowned(PersonId victim, bool spine) {
 void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold) {
     Person* p = person(victim);
     if (!p || !p->alive) return;
-    if (!byPlayer && untouchable(*p)) return;  // the world never kills a locked lore leader off-screen
+    if (!byPlayer && shieldedFromSim(*p)) return;  // the world never kills a locked lore leader or a wipeable outfit's last seats off-screen
     if (byPlayer) onKilledByPlayer(*p);          // one who spared you: Oathbreaker
     if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
@@ -461,6 +463,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     kinHearOfDeath(*p, byPlayer);
     if (byPlayer) powersNoteKill(p->outfit);
     if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
+    if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
 }
 
 // ---- encounters ----------------------------------------------------------------------------

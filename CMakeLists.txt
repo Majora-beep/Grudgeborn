@@ -34,6 +34,7 @@ add_library(gb_core STATIC
     core/src/world_xray.cpp
     core/src/world_camps.cpp
     core/src/world_travel.cpp
+    core/src/world_wipeout.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)

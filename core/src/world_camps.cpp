@@ -216,6 +216,15 @@ void World::campCleared(int camp, bool byPlayer) {
         return;
     }
     c.formerHolder = o->id;
+    if (byPlayer && o->alive && !o->away() && o->wipeable && o->lastStand()) {
+        // A last stand gave up every other camp: this is its base, and clearing it ends them, whoever is still inside.
+        wipeOut(*o, false, std::format("You cleared {}, the last hold of {}. They are finished.", c.name, o->name), 0.7f);
+        c.holder = kNoOutfit;
+        c.treasury = c.supplies = false;
+        c.knowers.clear();
+        ensureCampDuties();
+        return;
+    }
     c.holder = kNoOutfit;
     const bool hadTreasury = c.treasury, hadSupplies = c.supplies;
     c.treasury = c.supplies = false;
@@ -223,7 +232,8 @@ void World::campCleared(int camp, bool byPlayer) {
     c.suppliesLost = 0;
     if (hadSupplies) o->supplies = std::max(0, o->supplies - static_cast<int>(rules::kSupplyLoss / 2));
     if (byPlayer) {
-        o->men = std::max(0, o->men - rng_.range(3, 8));  // the unnamed men who fell there
+        if (o->wipeable) wipeableCampLoss(*o, c.hold);        // counts toward their last stand and wipe-out
+        else o->men = std::max(0, o->men - rng_.range(3, 8));  // the unnamed men who fell there
         o->playerHeat = std::min(100.0f, o->playerHeat + rules::kClearedHeat);
     }
     // Cleared by the player: they lose the ground there too, unless another of their camps still stands in that hold.

@@ -93,6 +93,7 @@ struct GameEvent {
     std::string place;                // town, or hold outside towns
     std::string campName;             // GoodDeed CampCleared: the location cleared
     xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
+    std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
 };
 
 // How a place sees the player (for logs now, the map/UI later).
@@ -217,6 +218,8 @@ struct CampView {
     bool outlaw = false;              // held by an outlaw outfit
     bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
     std::string dark;                 // "hive", "ruin" or "" (the surface)
+    std::string gateQuest, gateForm;  // closed until this quest is done ("" = open): no one is taken there, nothing placed
+    int gateStage = 0;
     bool hostile = false;             // the holder hates the player (Wanted+) or a nemesis of theirs is on that ground
     bool treasury = false, supplies = false, suppliesBurned = false;
     int treasuryCoin = 0;             // septims its strongbox should hold
@@ -272,6 +275,8 @@ public:
     virtual void addBounty(const std::string& hold, int gold, bool violent) { (void)hold, (void)gold, (void)violent; }  // a witness reported a crime
     virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
     virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
+    // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
+    virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
 };
 
 // What the game may ask of a backend. NativeSimulation implements this over World.
