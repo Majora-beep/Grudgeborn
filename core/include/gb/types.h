@@ -376,7 +376,8 @@ enum class EventKind : std::uint8_t {
     Promotion, Shakeup, NewLeader, Feud, Flashpoint, WarDeclared, Battle, Truce, Peace,
     CampTaken, CampCleared, Grudge, Nemesis, Forgiven, PlayerDeed, Funeral, QuitLife,
     Rescue, Favour,
-    Omen  // a Power stirs
+    Omen,  // a Power stirs
+    LastStand, WipedOut  // world_wipeout.cpp (appended: saved as numbers)
 };
 
 struct ChronicleEntry {
