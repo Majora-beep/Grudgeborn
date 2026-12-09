@@ -165,10 +165,12 @@ void World::lifeEvents() {
             if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f)) {
                 Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f) ? q : *p;
                 Person& winner = &loser == p ? q : *p;
-                log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
-                                                 loser.displayName()),
-                    { winner.id, loser.id }, winner.outfit, loser.outfit, where);
-                recordDeath(loser.id, false, where);
+                if (!patronSaves(loser)) {
+                    log(EventKind::Duel, std::format("{} and {} fell out over cards; {} died in the duel that followed.", winner.displayName(), loser.displayName(),
+                                                     loser.displayName()),
+                        { winner.id, loser.id }, winner.outfit, loser.outfit, where);
+                    recordDeath(loser.id, false, where);
+                }
             } else {
                 log(EventKind::Feud, std::format("{} and {} fell out over a game of cards.", p->displayName(), q.displayName()), { p->id, q.id }, p->outfit,
                     q.outfit, where);
@@ -205,8 +207,10 @@ void World::lifeEvents() {
         static const std::vector<std::string> ills{ "rockjoint", "brain rot", "the Witbane", "Ataxia", "a fever from a skeever bite" };
         const std::string ill = rng_.pick(ills);
         if (rng_.chance(0.03f)) {
-            log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
-            recordDeath(p->id, false, where);
+            if (!patronSaves(*p)) {
+                log(EventKind::Sick, std::format("{} died of {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
+                recordDeath(p->id, false, where);
+            }
         } else if (p->tier <= Tier::Lieutenant) {
             log(EventKind::Sick, std::format("{} caught {}.", p->displayName(), ill), { p->id }, p->outfit, kNoOutfit, where);
         }

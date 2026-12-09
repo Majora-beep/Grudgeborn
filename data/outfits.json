@@ -585,6 +585,22 @@
           "text": "A cold fog rolled in out of nowhere. Azura's anger blinds the road."
         }
       ],
+      "mortals": {"races": ["Dunmer"], "sharp": true},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Twilight gathered around {}, and the wounds closed. Azura answered."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but woke at dawn with Azura's star burning in their mind."
+        }
+      ],
       "omens": {
         "favour": [
           "At dusk, the sky over your camp turned rose and violet and stayed so far too long.",
@@ -626,6 +642,22 @@
           "chance": 0.15,
           "action": "spell:Ebonyflesh",
           "text": "Your skin hardened like black stone. Boethiah wants her champion to win."
+        }
+      ],
+      "mortals": {"tempers": ["Hothead"], "quirks": ["Traitor"], "deeds": {"Duel": 6, "Feud": 3}},
+      "mortalInterventions": [
+        {
+          "when": "spawn",
+          "mood": 40,
+          "chance": 0.5,
+          "action": "spell:Ebonyflesh",
+          "text": "{}'s skin hardens like black stone. Boethiah wants them to win."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Boethiah wanted them for a better fight."
         }
       ],
       "omens": {
@@ -673,6 +705,15 @@
           "text": "Your purse is lighter than it was. Clavicus Vile likes to collect on old debts."
         }
       ],
+      "mortals": {"tempers": ["Greedy"], "quirks": ["Gambler"], "deeds": {"Robbery": 4}},
+      "mortalInterventions": [
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but struck a bargain with Clavicus Vile. Nobody knows the price."
+        }
+      ],
       "omens": {
         "favour": [
           "A dog you have never seen followed you for a mile, grinning, then trotted off."
@@ -716,6 +757,22 @@
           "chance": 0.02,
           "action": "drain:Magicka",
           "text": "Whispers in an unknown tongue drained your mind empty."
+        }
+      ],
+      "mortals": {"sharp": true},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "spell:Paralyze@player",
+          "text": "Black tendrils seized you. {} has Hermaeus Mora's favour."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Hermaeus Mora wasn't finished learning from them."
         }
       ],
       "omens": {
@@ -773,6 +830,22 @@
           "text": "Something howled close by. Hircine has sent a hunter after you."
         }
       ],
+      "mortals": {"trades": ["hunter"], "deeds": {"Duel": 3}},
+      "mortalInterventions": [
+        {
+          "when": "spawn",
+          "mood": 40,
+          "chance": 0.5,
+          "action": "spell:ConjureFamiliar",
+          "text": "A spectral wolf runs at {}'s side. Hircine's hunter is on the prowl."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Hircine wants them for the Hunting Grounds later."
+        }
+      ],
       "omens": {
         "favour": [
           "Wolves howled from every ridge around you, and none came close."
@@ -826,6 +899,22 @@
           "chance": 0.1,
           "action": "drain:Stamina",
           "text": "Your strength left you mid-swing. Malacath curses the oathbreaker."
+        }
+      ],
+      "mortals": {"races": ["Orsimer"], "deeds": {"Duel": 3, "Feud": 2}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Malacath's fury carried {} back to their feet."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Malacath would not let an Orc fall so cheaply."
         }
       ],
       "omens": {
@@ -882,6 +971,22 @@
           "text": "The air split open and two Dremora stepped out. Mehrunes Dagon has not forgotten you."
         }
       ],
+      "mortals": {"quirks": ["Sadist"], "deeds": {"Feud": 4}},
+      "mortalInterventions": [
+        {
+          "when": "spawn",
+          "mood": 40,
+          "chance": 0.4,
+          "action": "spell:ConjureFlameAtronach",
+          "text": "{} calls up a Flame Atronach. Mehrunes Dagon answers his own."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but walked out of the fire. Mehrunes Dagon has use for them."
+        }
+      ],
       "omens": {
         "favour": [
           "Fires leapt higher in every hearth you passed tonight."
@@ -924,6 +1029,22 @@
           "text": "Shadows wove themselves around you. Mephala hides those who amuse her."
         }
       ],
+      "mortals": {"tempers": ["Cold"], "quirks": ["Traitor"]},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "spell:Invisibility",
+          "text": "{} melted into the shadows. Mephala hides those who amuse her."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Mephala wove them a way out."
+        }
+      ],
       "omens": {
         "favour": [
           "Two strangers in a tavern stopped whispering when you came in, then smiled at you a little too warmly."
@@ -963,6 +1084,22 @@
           "chance": 0.15,
           "action": "spell:TurnUndead@enemies",
           "text": "Light blazed around you and the dead recoiled from it. Meridia wills it."
+        }
+      ],
+      "mortals": {"pious": true},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Meridia's light poured into {} and the wounds burned closed."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Meridia's light would not leave them."
         }
       ],
       "omens": {
@@ -1028,6 +1165,22 @@
           "text": "A Dremora stepped out of the dark with a message from Molag Bal, written in your blood."
         }
       ],
+      "mortals": {"tempers": ["Cold"], "quirks": ["Sadist"], "deeds": {"Feud": 4}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "{} rose again, laughing. Molag Bal keeps what he owns."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Molag Bal is not done with them."
+        }
+      ],
       "omens": {
         "favour": [
           "A vampire on the road bowed to you before it fled. It called you 'one of His'."
@@ -1082,6 +1235,22 @@
           "text": "A slow rot has crept into your joints. Namira's gift."
         }
       ],
+      "mortals": {"deeds": {"Sick": 2}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "{} tore into something you'd rather not think about, and kept fighting."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Namira's coven dragged them back from the rot."
+        }
+      ],
       "omens": {
         "favour": [
           "Rats and spiders kept their distance from you all night, as if you were family."
@@ -1131,6 +1300,22 @@
           "text": "Your hands shake with a fever that came from nowhere. Peryite's plague."
         }
       ],
+      "mortals": {"deeds": {"Sick": 5}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "{} shook off the wounds like a passing fever. Peryite's gift."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died of it, but Peryite had other plans for the plague they carry."
+        }
+      ],
       "omens": {
         "favour": [
           "A sickness went through the camp where you slept, and passed you over."
@@ -1161,6 +1346,22 @@
           "chance": 0.01,
           "action": "item:FoodWineAltoA:2",
           "text": "Two bottles of fine wine turned up in your pack. Sanguine says hello."
+        }
+      ],
+      "mortals": {"quirks": ["Drunk", "Gambler"], "deeds": {"Drunk": 5}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "{} took a long drink and laughed off the wound. Sanguine's luck."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but woke up three holds away with a hangover, thanks to Sanguine."
         }
       ],
       "omens": {
@@ -1209,6 +1410,22 @@
           "text": "Your gold turned into butterflies and flew away. Sheogorath is laughing."
         }
       ],
+      "mortals": {"quirks": ["SkoomaFiend", "Superstitious"], "deeds": {"Feud": 2}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "{} was suddenly fine again. Sheogorath found it funnier that way."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Sheogorath decided it would be funnier if they didn't."
+        }
+      ],
       "omens": {
         "favour": [
           "It rained fish on you for a moment. Only on you.",
@@ -1247,6 +1464,15 @@
           "chance": 0.015,
           "action": "drain:Stamina",
           "text": "Nightmares all night. You woke more tired than when you lay down."
+        }
+      ],
+      "mortals": {"sharp": true},
+      "mortalInterventions": [
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but woke screaming from what they swear was only a dream."
         }
       ],
       "omens": {
@@ -1298,6 +1524,22 @@
           "text": "Your purse has been cut. Nocturnal's luck has turned against you."
         }
       ],
+      "mortals": {"tempers": ["Coward"], "deeds": {"Robbery": 5}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "spell:Invisibility",
+          "text": "The shadows swallowed {}. Nocturnal looks after her own."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but slipped away in the dark. Nocturnal's luck."
+        }
+      ],
       "omens": {
         "favour": [
           "Every guard in town seemed to look the other way tonight."
@@ -1339,6 +1581,22 @@
           "chance": 0.3,
           "action": "spell:VoiceSlowTime3",
           "text": "Time slowed to a crawl around you. Akatosh watches over his Dragonborn."
+        }
+      ],
+      "mortals": {"races": ["Imperial"], "pious": true},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Time seemed to fold around {}, and their wounds were gone. Akatosh's grace."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Akatosh gave them more time."
         }
       ],
       "omens": {
@@ -1389,6 +1647,22 @@
           "text": "You feel Arkay's blessing settle over you."
         }
       ],
+      "mortals": {"pious": true, "deeds": {"Funeral": 4, "Duel": -2}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Arkay's grace closed {}'s wounds. It is not their time."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Arkay turned death away. It was not their time."
+        }
+      ],
       "omens": {
         "favour": [
           "The priests of Arkay greet you by name in the Halls of the Dead now."
@@ -1425,6 +1699,15 @@
           "chance": 0.01,
           "action": "spell:AltarDibellaSpell",
           "text": "Dibella's blessing settled over you like a warm light."
+        }
+      ],
+      "mortals": {"deeds": {"Marriage": 3}},
+      "mortalInterventions": [
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Dibella's priestesses nursed them back to health."
         }
       ],
       "omens": {
@@ -1472,6 +1755,22 @@
           "text": "The wind seemed to carry you. You feel Kynareth's blessing."
         }
       ],
+      "mortals": {"races": ["Nord", "Bosmer"], "trades": ["hunter"], "pious": true},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "A wind rose around {} and their wounds closed. Kynareth's breath."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Kynareth's winds carried them to safety."
+        }
+      ],
       "omens": {
         "favour": [
           "The wind turned and carried your arrows true all day."
@@ -1510,6 +1809,22 @@
           "chance": 0.005,
           "action": "spell:AltarMaraSpell",
           "text": "You feel Mara's blessing settle over you."
+        }
+      ],
+      "mortals": {"tempers": ["Loyal"], "quirks": ["Family"], "pious": true, "deeds": {"Marriage": 8, "Feud": -2, "Robbery": -3}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Warmth spread through {}. Mara's love is not done with them."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Mara's love brought them through."
         }
       ],
       "omens": {
@@ -1568,6 +1883,29 @@
           "text": "Stendarr's mercy closed your wounds."
         }
       ],
+      "mortals": {"tempers": ["Loyal"], "quirks": ["Honest"], "pious": true, "deeds": {"Robbery": -4, "Feud": -2}},
+      "mortalInterventions": [
+        {
+          "when": "spawn",
+          "mood": 40,
+          "chance": 0.4,
+          "action": "spell:AltarStendarrSpell",
+          "text": "Stendarr's blessing steadies {}'s guard."
+        },
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "heal",
+          "text": "Stendarr's mercy closed {}'s wounds."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but Stendarr was merciful."
+        }
+      ],
       "omens": {
         "favour": [
           "A Vigilant of Stendarr saluted you on the road and wished you Stendarr's protection."
@@ -1609,6 +1947,22 @@
           "chance": 0.2,
           "action": "spell:VoiceUnrelentingForce3@enemies",
           "text": "A Thu'um that was not yours thundered from your throat and threw your enemies back."
+        }
+      ],
+      "mortals": {"races": ["Nord"], "tempers": ["Proud"], "deeds": {"Duel": 2}},
+      "mortalInterventions": [
+        {
+          "when": "lowHealth",
+          "mood": 50,
+          "chance": 0.3,
+          "action": "spell:VoiceUnrelentingForce3@player",
+          "text": "{} Shouted, and the Thu'um threw you back. Talos is with them."
+        },
+        {
+          "when": "death",
+          "mood": 60,
+          "chance": 0.3,
+          "text": "{} should have died, but rose with a Shout. Talos is with them."
         }
       ],
       "omens": {

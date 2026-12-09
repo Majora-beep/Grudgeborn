@@ -81,6 +81,57 @@ gb::ActorInfo Describe(RE::Actor* a) {
 
 namespace {
 
+// A patron Power acting for an NPC: heal | restore:<AV> | spell:<ID> (on himself) | spell:<ID>@player | spell:<ID>@enemies.
+void ActFor(RE::Actor* npc, const std::string& action) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!npc || !player || action.empty()) return;
+    const auto colon = action.find(':');
+    const std::string verb = action.substr(0, colon);
+    std::string arg = colon == std::string::npos ? std::string{} : action.substr(colon + 1);
+    auto* av = npc->AsActorValueOwner();
+    auto avOf = [](const std::string& n) { return n == "Magicka" ? RE::ActorValue::kMagicka : n == "Stamina" ? RE::ActorValue::kStamina : RE::ActorValue::kHealth; };
+    if (verb == "heal") {
+        av->RestoreActorValue(RE::ActorValue::kHealth, av->GetPermanentActorValue(RE::ActorValue::kHealth));
+    } else if (verb == "restore") {
+        av->RestoreActorValue(avOf(arg), av->GetPermanentActorValue(avOf(arg)));
+    } else if (verb == "spell") {
+        std::string target = "self";
+        if (const auto at = arg.find('@'); at != std::string::npos) {
+            target = arg.substr(at + 1);
+            arg.resize(at);
+        }
+        auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(arg);
+        auto* caster = npc->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant);
+        if (!spell || !caster) {
+            spdlog::warn("patron: spell {} not found", arg);
+            return;
+        }
+        if (target == "player") {
+            caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, npc);
+        } else if (target == "enemies") {
+            if (auto* lists = RE::ProcessLists::GetSingleton())
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (a && a.get() != npc && !a->IsDead() && a->IsHostileToActor(npc) && a->GetPosition().GetDistance(npc->GetPosition()) < 2500.0f)
+                        caster->CastSpellImmediate(spell, false, a.get(), 1.0f, false, 0.0f, npc);
+                }
+            if (npc->IsHostileToActor(player)) caster->CastSpellImmediate(spell, false, player, 1.0f, false, 0.0f, npc);
+        } else {
+            caster->CastSpellImmediate(spell, false, npc, 1.0f, false, 0.0f, npc);
+        }
+    } else {
+        spdlog::warn("patron: unknown action '{}'", action);
+        return;
+    }
+    spdlog::info("patron: {:08X} {}", npc->GetFormID(), action);
+}
+
+struct Rescue {
+    RE::ActorHandle actor;
+    std::string action, text;
+};
+std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both run there)
+
 class SkyrimGame final : public gb::GameApi {
 public:
     void notify(const std::string& text) override { RE::SendHUDMessage::ShowHUDMessage(text.c_str()); }
@@ -113,6 +164,11 @@ public:
         actor->SetPosition(pos, true);
         actor->SetDisplayName(req.displayName.c_str(), true);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
+        if (!req.blessing.empty()) {
+            ActFor(actor, req.blessing);
+            if (!req.blessingText.empty()) RE::SendHUDMessage::ShowHUDMessage(req.blessingText.c_str());
+        }
+        if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
@@ -200,5 +256,19 @@ public:
 }  // namespace
 
 std::unique_ptr<gb::GameApi> MakeGameApi() { return std::make_unique<SkyrimGame>(); }
+
+// Favoured NPCs whose patron will step in once the player has them nearly beaten. Called by the ticker.
+void TickRescues() {
+    std::erase_if(g_rescues, [](const Rescue& r) {
+        auto a = r.actor.get();
+        if (!a || a->IsDead() || !a->Is3DLoaded()) return true;  // gone: the chance passed
+        auto* av = a->AsActorValueOwner();
+        const float maxHealth = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+        if (maxHealth <= 0 || av->GetActorValue(RE::ActorValue::kHealth) / maxHealth >= 0.25f) return false;
+        ActFor(a.get(), r.action);
+        if (!r.text.empty()) RE::SendHUDMessage::ShowHUDMessage(r.text.c_str());
+        return true;
+    });
+}
 
 }  // namespace grudge::people

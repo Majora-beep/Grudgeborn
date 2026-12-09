@@ -13,6 +13,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <set>
 
 using namespace gb;
 
@@ -240,11 +241,59 @@ int main(int argc, char** argv) {
         pw.advanceTo(pw.now() + 30 * 24);
         check(!pw.pollIntervention(talking, 1.0f), "no intervention in the middle of a conversation");
 
+        // ---- mortals and their patrons ----
+        int withPatron = 0, orcs = 0, orcsMalacath = 0;
+        const OutfitId malacath = pw.outfitByKey("prince_malacath")->id, arkay = pw.outfitByKey("divine_arkay")->id,
+                       sanguine = pw.outfitByKey("prince_sanguine")->id;
+        for (const auto& [id, p] : pw.people()) {
+            withPatron += p.patron != kNoOutfit;
+            if (p.race == Race::Orsimer) {
+                ++orcs;
+                orcsMalacath += p.patron == malacath;
+            }
+        }
+        check(withPatron > static_cast<int>(pw.people().size()) / 12 && withPatron < static_cast<int>(pw.people().size()) / 3,
+              "some mortals have a patron Power, most don't");
+        check(orcs == 0 || orcsMalacath * 2 > orcs, "most Orcs are Malacath's");
+        std::cout << std::format("patrons: {} of {} people; {} of {} Orcs with Malacath\n", withPatron, pw.people().size(), orcsMalacath, orcs);
+
+        PersonId drunkard = kNoPerson, devout = kNoPerson;
+        for (const auto& [id, p] : pw.people()) {
+            if (!p.alive || pw.untouchable(p)) continue;
+            if (drunkard == kNoPerson) drunkard = id;
+            else if (devout == kNoPerson) { devout = id; break; }
+        }
+        Person& sot = *pw.person(drunkard);
+        sot.patron = sanguine;
+        sot.patronFavour = 10;
+        for (int i = 0; i < 5; ++i) pw.log(EventKind::Drunk, "A test drinker drank a tavern dry.", { drunkard });
+        check(sot.patronFavour >= 35, "drinking wins Sanguine's favour");
+
+        Person& saint = *pw.person(devout);
+        saint.patron = arkay;  // awake (the necromancers above)
+        saint.patronFavour = 100;
+        int saved = 0;
+        for (int i = 0; i < 40; ++i) {
+            saint.patronFavour = 100;
+            saved += pw.patronSaves(saint);
+        }
+        check(saved > 0 && saved < 40, "Arkay sometimes turns his favourite's death away");
+        int rescues = 0;
+        for (int i = 0; i < 40; ++i) rescues += !pw.aidFor(devout).rescue.empty();
+        check(rescues > 0, "a favoured mortal's patron may rescue him in a fight with you");
+        sot.patronFavour = 100;
+        check(pw.aidFor(drunkard).rescue.empty() && pw.aidFor(drunkard).blessing.empty(), "a sleeping patron does nothing for its favourite");
+        const float arkayBefore = pw.outfit(arkay)->favour;
+        saint.patronFavour = 80;
+        pw.recordDeath(devout, true, "Falkreath");
+        check(pw.outfit(arkay)->favour < arkayBefore, "killing a Power's favourite costs you its favour");
+
         int omens = 0;
         for (const auto& e : pw.chronicle()) omens += e.kind == EventKind::Omen;
         std::cout << std::format("powers: {} omen entries after 200 days (wakings and deeds included)\n", omens);
+        std::set<std::string> shown;
         for (const auto& e : pw.chronicle())
-            if (e.kind == EventKind::Omen) std::cout << "  omen: " << e.text << "\n";
+            if (e.kind == EventKind::Omen && shown.insert(e.text).second) std::cout << "  omen: " << e.text << "\n";
     }
 
     // ---- 3b. the Alik'r and "In My Time of Need" -------------------------------------

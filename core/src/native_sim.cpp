@@ -92,6 +92,11 @@ public:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = lead ? p->hate >= Hate::Vengeful : true;
+            const MortalAid aid = world_->aidFor(id);
+            s.blessing = aid.blessing;
+            s.blessingText = aid.blessingText;
+            s.rescue = aid.rescue;
+            s.rescueText = aid.rescueText;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };

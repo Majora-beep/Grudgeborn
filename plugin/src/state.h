@@ -29,6 +29,7 @@ gb::ActorInfo Describe(RE::Actor* a);
 std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();
+void TickRescues();
 }
 
 // events.cpp: Skyrim events -> queued GameEvents.

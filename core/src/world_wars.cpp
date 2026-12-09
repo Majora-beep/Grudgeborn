@@ -112,6 +112,7 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
             std::erase_if(r, [&](PersonId id) { return id == o.leader && !o.loreLeader.empty() && o.loreLeaderLocked; });
             if (!r.empty()) {
                 const PersonId victim = r[static_cast<std::size_t>(rng_.range(0, static_cast<int>(r.size()) - 1))];
+                if (patronSaves(people_.at(victim))) continue;
                 if (named) named->push_back(victim);
                 recordDeath(victim, false, w ? w->hold : std::string{});
                 if (o.leader == victim) o.leader = kNoPerson;

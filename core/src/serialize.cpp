@@ -8,6 +8,11 @@
 
 namespace gb {
 
+namespace {
+constexpr float kPatronUnknown = -999.0f;
+}  // namespace
+
+
 using nlohmann::json;
 constexpr int kFormat = 1;
 
@@ -30,7 +35,7 @@ json personToJson(const Person& p) {
         { "needs", { p.needs.drink, p.needs.company, p.needs.worship, p.needs.coin, p.needs.violence } },
         { "stress", p.stress }, { "goal", { static_cast<int>(p.goal.kind), p.goal.target } },
         { "memories", mem }, { "story", story }, { "bonds", bonds },
-        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) },
+        { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour },
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
         { "death", p.deathHour }, { "scars", p.scars },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
@@ -60,6 +65,8 @@ Person personFromJson(const json& j) {
     for (const auto& s : j.value("story", json::array())) p.story.push_back({ s[0], s[1] });
     for (const auto& b : j.value("bonds", json::array())) p.bonds.push_back({ static_cast<BondKind>(b[0].get<int>()), b[1].get<PersonId>() });
     p.outfit = j.value("outfit", kNoOutfit);
+    p.patron = j.value("patron", kNoOutfit);
+    p.patronFavour = j.value("patronFavour", kPatronUnknown);  // a save from before patrons: assigned after load
     p.tier = static_cast<Tier>(j.value("tier", 255));
     p.alive = j.value("alive", true);
     p.crippled = j.value("crippled", false);
@@ -169,6 +176,14 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (auto& [id, p] : w->people_) {
         p.outfit = map(p.outfit);
         if (p.outfit == kNoOutfit) p.tier = Tier::None;
+        p.patron = map(p.patron);
+    }
+    {
+        std::vector<PersonId> ids;  // id order, so the result doesn't depend on hash order
+        for (const auto& [id, p] : w->people_)
+            if (p.patronFavour == kPatronUnknown) ids.push_back(id);
+        std::ranges::sort(ids);
+        for (PersonId id : ids) w->assignPatron(w->people_.at(id));
     }
     for (const auto& r : root.at("relations")) {
         const OutfitId a = map(r[0].get<OutfitId>()), b = map(r[1].get<OutfitId>());

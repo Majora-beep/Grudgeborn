@@ -45,6 +45,30 @@ struct PowerIntervention {
     std::string text;                   // what the player is told (chronicle + notification)
 };
 
+// Which mortals a Power takes to (outfits.json "mortals"), and the life deeds that please or anger it.
+struct MortalFavour {
+    std::vector<Race> races;
+    std::vector<Temper> tempers;
+    std::uint32_t quirks = 0;           // any of these Quirk bits
+    std::vector<std::string> trades;
+    bool pious = false;                 // the devout
+    bool sharp = false;                 // the quick-witted
+    std::vector<std::pair<EventKind, float>> deeds;  // the person's own chronicle deeds: Duel (won), Robbery, Marriage...
+};
+
+// A Power stepping in for one of its favoured mortals ("mortalInterventions"). {} in the text is the person's name.
+//   spawn: as he comes at the player (spell on himself)   lowHealth: when the player has him nearly beaten
+//   death: off-screen, a death in a duel, a battle or a sickness is turned away
+// Actions: heal | restore:<AV> | spell:<SpellEditorID>[@player|@enemies]
+struct MortalIntervention {
+    enum class When : std::uint8_t { Spawn, LowHealth, Death };
+    When when = When::LowHealth;
+    float mood = 50;                    // the person's favour needed
+    float chance = 0.3f;
+    std::string action;
+    std::string text;
+};
+
 // A threshold of favour or wrath that, once crossed, is remembered (the Psijics marking the player...).
 struct PowerMark {
     float at = 0;                       // > 0: favour at least this; < 0: favour at most this
@@ -99,6 +123,8 @@ struct Outfit {
     float favour = 0;                   // -100 wrath .. +100 favour toward the player (saved)
     std::vector<int> deedCounts;        // per deed (saved)
     std::vector<PowerIntervention> interventions;
+    MortalFavour mortals;
+    std::vector<MortalIntervention> mortalInterventions;
     std::int64_t lastIntervention = -100000;  // saved
     bool power() const { return kind == OutfitKind::Power; }
     bool present() const { return alive && !away() && kind != OutfitKind::Power; }  // walks Skyrim as an outfit

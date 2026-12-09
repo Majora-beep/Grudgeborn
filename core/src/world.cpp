@@ -136,6 +136,7 @@ std::vector<PersonId> World::roster(OutfitId id) const {
 }
 
 void World::log(EventKind kind, std::string text, std::vector<PersonId> who, OutfitId a, OutfitId b, std::string hold, bool player) {
+    if (!who.empty() && kind != EventKind::Omen) mortalDeed(who.front(), kind);  // the doer's patron notices, even in the old history
     if (historyMode_) {
         switch (kind) {
         case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
@@ -186,6 +187,7 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
     if (!hold.empty()) p.lastSeenHold = hold;
     else if (o && !o->holds.empty()) p.lastSeenHold = rng_.pick(o->holds);
     if (p.homeHold.empty()) p.homeHold = p.lastSeenHold;
+    assignPatron(p);
     return p;
 }
 
@@ -420,6 +422,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     }
     kinHearOfDeath(*p, byPlayer);
     if (byPlayer) powersNoteKill(p->outfit);
+    if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
 }
 
 // ---- encounters ----------------------------------------------------------------------------

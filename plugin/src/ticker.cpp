@@ -51,6 +51,7 @@ void Tick() {
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
     for (auto& ev : events::Drain()) s.sim->handle(ev);
+    people::TickRescues();
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();

@@ -42,6 +42,12 @@ struct InterventionRequest {
     std::string text;
 };
 
+// What a favoured mortal's patron does for him in a fight with the player (decided when he is spawned).
+struct MortalAid {
+    std::string blessing, blessingText;  // at once
+    std::string rescue, rescueText;      // when the player has him nearly beaten
+};
+
 struct WorldSettings {
     float grudgeScale = 1.0f;           // multiplies every offense
     float tensionScale = 1.0f;          // how often encounters fire
@@ -83,6 +89,10 @@ public:
     void powersNoteKill(OutfitId victimOutfit);
     // Called with every player poll: a Power may step in (low health in a fight, a fight starting, the open road).
     std::optional<InterventionRequest> pollIntervention(const PlayerContext& ctx, float dtHours);
+    // Mortals and the Powers: each person may have a patron Power and a favour score with it.
+    void assignPatron(Person& p);
+    MortalAid aidFor(PersonId id);      // rolled when he is put in front of the player
+    bool patronSaves(Person& p);        // off-screen: his patron turns a death away (logs it); used by the sim
     void changeFavour(Outfit& power, float delta);
 
     // ---- outfits / wars ----
@@ -134,6 +144,8 @@ private:
     void powersQuestStage(const std::string& quest, int stage);
     void applyDeed(Outfit& power, std::size_t deed);
     void powersDaily();
+    float patronScore(const Outfit& power, const Person& p) const;
+    void mortalDeed(PersonId who, EventKind kind);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     // world_wars.cpp

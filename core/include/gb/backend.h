@@ -78,6 +78,10 @@ struct SpawnRequest {
     std::string displayName;
     Hate hate = Hate::None;
     bool hostile = false;
+    // His patron Power's help in this fight (empty = none): cast at once / when the player has him nearly beaten.
+    // Actions: heal | restore:<AV> | spell:<SpellEditorID>[@player|@enemies]; the texts are shown when they happen.
+    std::string blessing, blessingText;
+    std::string rescue, rescueText;
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |

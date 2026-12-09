@@ -83,6 +83,21 @@
     Bal's Dremora, Hircine's werewolf, Peryite's Ataxia, Namira's Rockjoint, stolen gold, drained magicka, fog.
   - Divines: Akatosh slows time, Arkay, Mara and Stendarr close your wounds, Talos Shouts through you, and their
     altar blessings now and then; Kynareth clears the sky, or storms when angry.
+  **Mortals and their patrons**: a person may have one patron Power and a favour score with it (saved per person;
+  old saves get patrons assigned on load). Most people don't: a faith is mostly habit. A Power keeps count of someone
+  only when several things stack (`mortals` per Power): real devotion to its faith, serving one of its follower
+  outfits, a fitting people (Orcs and Malacath, Dunmer and Azura, Nords and Talos), temper, vice (Sanguine's drunks,
+  Clavicus Vile's gamblers, Molag Bal's sadists), trade (hunters for Hircine and Kynareth), the devout or the sharp.
+  About one person in six. Their own chronicle deeds move their favour (duels for Boethiah, robberies for Nocturnal
+  and against Stendarr, marriages for Mara, drink for Sanguine, sickness for Peryite, funerals for Arkay). A deed
+  another Power loves can win over a lukewarm believer who already suits it. Once the patron is awake, a favoured
+  mortal (`mortalInterventions`) may be:
+  - spared an off-screen death in a duel, a battle or a sickness (costs favour; goes in his life story);
+  - blessed as he comes at the player (Boethiah's Ebonyflesh, Hircine's spectral wolf, Dagon's Flame Atronach);
+  - rescued when the player has him nearly beaten (healed, made invisible, or the patron strikes the player:
+    Hermaeus Mora's Paralyze, a Talos Shout).
+  Killing a Power's favourite costs the player a little of that Power's favour. The plugin carries blessings out at
+  spawn and watches rescued NPCs' health (people.cpp TickRescues).
   Unverified in game: casting shout and disease spells through CastSpellImmediate, and spawned Dremora/werewolves'
   placement. Form lookups by editor ID need powerofthree's Tweaks (as faction lookups already do).
   Ideas, not wired: Vaermina's favour by Erandur's fate (needs an actor check, not a stage); Julianos and Zenithar
