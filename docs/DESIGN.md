@@ -894,6 +894,16 @@ used and what the fallen's friends call him instead. A wipe-out is a Major line,
 main, so not covered: player-defeat (captivity, the Dragonborn-Breaker title) and faction-jobs; Jobs go under Factions
 ("Work"), and defeat's titles into the same title list, when those branches land.
 
+**A faction's page** (the user's choice: a tree with the leader at the top). Selecting an outfit opens its chain
+of command: the leader on top with the largest face, the captains in a row under him, the lieutenants under them,
+joined by thin rules, then the sworn men by name and how many more are unnamed. Seats left empty since the last
+shake-up show as "Vacant" (dashed frame), so the player sees where a death opened a gap; a lore leader the sim doesn't
+play shows by name without a face. People the player never met are dimmed (their faces stay black); a nemesis has a
+blood-red frame, anyone who hates the player his hatred under his name. A name opens his life story, with a link back
+to the outfit. Below the tree: wars, camps and what standing gets the player, each shown only when there is any. The
+sim has ranks but no "serves under" link, so the tree is by rank, not by who answers to which captain
+(`FactionRow::chain`, `chainOf` in ui_views.cpp). Built from scratch in this menu's style; nothing from enRAGE.
+
 **Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
 the nemesis title card (and prompts). The menu's Settings tab writes `GrudgebornUI.json` next to the data.
 

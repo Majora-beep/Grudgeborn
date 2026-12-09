@@ -356,6 +356,39 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     return pg;
 }
 
+// The chain of command, top down: the leader, every captain, every lieutenant (empty seats shown, so a
+// shake-up's gaps are visible), then the named soldiers.
+std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
+    std::vector<ChainLink> out;
+    const auto roster = w.roster(o.id);
+    const auto tier = [&](Tier t, const char* rank, int seats) {
+        int n = 0;
+        for (PersonId id : roster) {
+            const Person& p = *w.person(id);
+            if (p.tier != t && !(t == Tier::Soldier && p.tier == Tier::None)) continue;
+            ChainLink c;
+            c.person = static_cast<std::uint32_t>(id);
+            c.name = p.displayName();
+            c.rank = rankOf(p);
+            c.met = p.metPlayer;
+            c.nemesis = p.nemesis;
+            if (p.metPlayer) c.hate = hateWord(p);
+            out.push_back(std::move(c));
+            ++n;
+        }
+        for (; n < seats; ++n) out.push_back(ChainLink{ .rank = rank, .vacant = true });
+        return n;
+    };
+    const std::size_t before = out.size();
+    tier(Tier::Leader, "Leader", 0);
+    if (out.size() == before)  // no leader the sim plays: the lore leader by name, or the seat empty
+        out.push_back(o.loreLeader.empty() ? ChainLink{ .rank = "Leader", .vacant = true } : ChainLink{ .name = o.loreLeader, .rank = "Leader" });
+    tier(Tier::Captain, "Captain", o.seatCaptains);
+    tier(Tier::Lieutenant, "Lieutenant", o.seatLieutenants);
+    tier(Tier::Soldier, "", 0);
+    return out;
+}
+
 std::vector<FactionRow> factionList(const World& w) {
     std::vector<FactionRow> out;
     std::map<OutfitId, int> met;
@@ -386,6 +419,7 @@ std::vector<FactionRow> factionList(const World& w) {
         if (const Person* l = w.person(o.leader); l && l->active()) r.leader = l->displayName();
         else r.leader = o.loreLeader;
         r.named = static_cast<int>(w.roster(o.id).size());
+        r.chain = chainOf(w, o);
         r.men = o.men;
         for (const auto& h : o.holds) r.holds += (r.holds.empty() ? "" : ", ") + holdName(h);
         for (const auto& war : w.wars()) {

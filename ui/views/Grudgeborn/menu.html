@@ -71,6 +71,35 @@
   .pagehead { display:flex; gap:1.4vw; align-items:flex-start; } .pagehead .face { width:16vh; }
   .pagehead h2 { margin-top:0; }
   .caption { color:var(--dim); font-size:1.15vh; letter-spacing:.2em; text-transform:uppercase; text-align:center; margin-top:.5vh; }
+  /* the chain of command: leader on top, each rank a row below, joined by thin rules */
+  main.wide #list { flex:.75; } main.wide #detail { flex:1.6; }
+  .back { color:var(--dim); font-size:1.3vh; letter-spacing:.2em; text-transform:uppercase; cursor:pointer; margin-bottom:1vh; }
+  .back:hover { color:var(--ink); }
+  .tree { margin:1.4vh 0 .6vh; }
+  .tier { display:flex; justify-content:center; position:relative; margin-top:1.4vh; }
+  .tier:first-child { margin-top:0; }
+  .tier:not(:first-child)::before { content:""; position:absolute; left:50%; top:-1.4vh; height:1.4vh; border-left:1px solid var(--rule); }
+  .node { position:relative; width:11.5vh; padding:1.4vh .3vw 0; text-align:center; cursor:pointer; }
+  .tier:first-child > .node { padding-top:0; }
+  .tier:not(:first-child) > .node::before, .tier:not(:first-child) > .node::after {
+    content:""; position:absolute; top:0; width:50%; height:1.4vh; border-top:1px solid var(--rule); }
+  .tier:not(:first-child) > .node::before { right:50%; }
+  .tier:not(:first-child) > .node::after { left:50%; border-left:1px solid var(--rule); }
+  .tier > .node:first-child::before, .tier > .node:last-child::after { border-top:none; }
+  .tier > .node:last-child::before { border-right:1px solid var(--rule); }
+  .tier > .node:only-child::before { display:none; }
+  .node .face { width:6.2vh; margin:0 auto; } .node.lead { width:15vh; } .node.lead .face { width:8.6vh; }
+  .node .nm { font-size:1.3vh; line-height:1.25; margin-top:.5vh; letter-spacing:.03em; }
+  .node .rk { font-size:1.05vh; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin-top:.2vh; }
+  .node .hate { display:block; margin:.2vh 0 0; font-size:1.0vh; }
+  .node:hover .face { border-color:var(--ink); box-shadow:0 0 10px rgba(255,245,225,.3); }
+  .node.stranger .nm { color:var(--dim); }
+  .node.nemesis .face { border-color:var(--blood); box-shadow:0 0 10px rgba(176,74,62,.55); }
+  .node.vacant { cursor:default; } .node.vacant .face { border-style:dashed; background:transparent; box-shadow:none; }
+  .node.vacant .nm { color:var(--faint); font-style:italic; }
+  .sworn { display:flex; flex-wrap:wrap; justify-content:center; gap:.4vh 1.4vw; font-size:1.35vh; }
+  .sworn span { cursor:pointer; } .sworn span:hover { text-shadow:0 0 8px rgba(255,245,225,.5); } .sworn .stranger { color:var(--dim); }
+  .sworn .hate { font-size:1.0vh; }
   footer { margin-top:1vh; padding-top:1vh; display:flex; justify-content:center; gap:2.4vw; color:var(--dim); font-size:1.3vh; letter-spacing:.12em; text-transform:uppercase; }
   footer span { display:flex; align-items:center; gap:.5vw; }
 </style>
@@ -101,6 +130,8 @@ function render() {
   $("date").textContent = D.date;
   $("footkey").textContent = keyName(D.settings.menuKey);
   $("detail").innerHTML = "";
+  back = null;
+  document.querySelector("main").classList.toggle("wide", tab === "Factions");
   const L = $("list");
   if (tab === "Nemeses") {
     const own = D.nemeses.filter((n) => !n.against), theirs = D.nemeses.filter((n) => n.against);
@@ -110,22 +141,19 @@ function render() {
       <div class="bar"><i style="width:${Math.round(n.grudge * 100)}%"></i></div></div></div>`;
     L.innerHTML = `<h2>Who hates you</h2>${list(own, row)}${theirs.length ? "<h2>Your companions' enemies</h2>" + theirs.map(row).join("") : ""}`;
     L.querySelectorAll("[data-p]").forEach((e) => e.onclick = () => {
-      L.querySelectorAll(".row").forEach((r) => r.classList.remove("sel")); e.classList.add("sel"); call("gbPage", e.dataset.p);
+      L.querySelectorAll(".row").forEach((r) => r.classList.remove("sel")); e.classList.add("sel"); back = null; call("gbPage", e.dataset.p);
     });
     askFaces(D.nemeses.map((n) => ({ id: n.person, known: !!n.met })));
   } else if (tab === "Factions") {
     L.innerHTML = "<h2>Outfits that know you</h2>" + list(D.factions, (f, i) =>
       `<div class="row" data-i="${i}">${esc(f.name)} <span class="hate">${esc(f.standing)}</span>
-       <div class="sub">${esc(f.power ? "a Power" : [f.lastStand, f.leader && "led by " + f.leader, f.named + " named, " + f.men + " men", f.favour].filter(Boolean).join(" - "))}</div></div>`) +
+       <div class="sub">${esc(f.power ? "a Power" : [f.lastStand, f.leader && "led by " + f.leader, f.named + " named" + (f.men ? ", " + f.men + " more men" : ""), f.favour].filter(Boolean).join(" - "))}</div></div>`) +
       (D.player.wipedOut.length ? "<h2>Wiped out by you</h2>" + D.player.wipedOut.map((x) => `<div class="row">${esc(x)}</div>`).join("") : "") +
       (D.player.openGround.length ? "<h2>The ground they left</h2>" + D.player.openGround.map((x) => `<div class="row">${esc(x)}</div>`).join("") : "");
     L.querySelectorAll("[data-i]").forEach((e) => e.onclick = () => {
-      const f = D.factions[e.dataset.i];
-      $("detail").innerHTML = `<h2>${esc(f.name)}</h2><p>${esc(f.kind)}. ${esc(f.standing)}${f.power ? "" : ` (heat ${Math.round(f.heat)})`}.
-        ${esc(f.holds)}</p><p>${esc([f.lastStand, f.wealth, f.supplies, f.away].filter(Boolean).join(", "))}</p>
-        ${f.favour ? `<p>${esc(f.favour)}</p>` : ""}<h2>Wars</h2>${list(f.wars, (w) => `<p>${esc(w)}</p>`)}
-        <h2>Camps</h2>${list(f.camps, (c) => `<p>${esc(c)}</p>`)}<h2>Standing</h2>${list(f.perks, (p) => `<p>${esc(p)}</p>`)}`;
+      L.querySelectorAll(".row").forEach((r) => r.classList.remove("sel")); e.classList.add("sel"); factionPage(+e.dataset.i);
     });
+    if (D.factions.length) { L.querySelector("[data-i]").classList.add("sel"); factionPage(0); }
   } else if (tab === "Chronicle") {
     L.innerHTML = "<h2>News from the holds you have been to</h2>" + list(D.chronicle, (c) =>
       `<div class="row"><div class="sub">${esc(c.date)}${c.hold ? " - " + esc(c.hold) : ""}</div>${esc(c.text)}</div>`);
@@ -168,6 +196,30 @@ function render() {
 
 // Faces come one per call (gbPortrait), asked for once per menu opening and kept until the next.
 let faces = {};
+// One outfit: its chain of command as a tree, then its affairs. A name opens his life story (with a way back).
+let back = null;
+const secs = (t, a, f) => a && a.length ? `<h2>${t}</h2>` + a.map(f).join("") : "";
+const tag = (c) => c.nemesis ? `<span class="hate">Nemesis</span>` : c.hate ? `<span class="hate">${esc(c.hate)}</span>` : "";
+function node(c, lead) {
+  const cls = ["node", lead && "lead", c.vacant && "vacant", !c.vacant && !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
+  return `<div class="${cls}" ${c.person ? `data-p="${c.person}"` : ""}><div class="face">${c.person ? `<img data-face="${c.person}" alt="">` : ""}</div>
+    <div class="nm">${c.vacant ? "Vacant" : esc(c.name)}</div><div class="rk">${esc(c.rank)}</div>${tag(c)}</div>`;
+}
+function factionPage(i) {
+  const f = D.factions[i], ch = f.chain || [];
+  const by = (r) => ch.filter((c) => c.rank === r), men = by("");
+  const tier = (a, lead) => a.length ? `<div class="tier">${a.map((c) => node(c, lead)).join("")}</div>` : "";
+  const tree = f.power ? "" : `<div class="tree">${tier(by("Leader"), true)}${tier(by("Captain"))}${tier(by("Lieutenant"))}</div>` +
+    (men.length || f.men ? `<h2>Sworn men</h2><div class="sworn">${men.map((c) => `<span data-p="${c.person}" class="${c.met ? "" : "stranger"}">${esc(c.name)} ${tag(c)}</span>`).join("")}
+      ${f.men ? `<span class="stranger">and ${f.men} more, unnamed</span>` : ""}</div>` : "");
+  $("detail").innerHTML = `<h2>${esc(f.name)}</h2>
+    <p>${esc(f.kind)}, ${esc(f.standing.toLowerCase())}${f.power ? "" : ` (heat ${Math.round(f.heat)})`}.${f.holds ? " Holds " + esc(f.holds) + "." : ""}</p>
+    <p>${esc([f.lastStand, f.wealth, f.supplies, f.away, f.favour].filter(Boolean).join(", "))}</p>
+    ${tree}${secs("Wars", f.wars, (w) => `<p>${esc(w)}</p>`)}${secs("Camps", f.camps, (c) => `<p>${esc(c)}</p>`)}${secs("What standing gets you", f.perks, (p) => `<p>${esc(p)}</p>`)}`;
+  $("detail").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => { back = i; call("gbPage", e.dataset.p); });
+  askFaces(ch.filter((c) => c.person).map((c) => ({ id: c.person, known: !!c.met })));
+}
+
 function askFaces(list) {
   const want = list.filter((f) => !(f.id in faces));
   if (want.length) call("gbPortraits", JSON.stringify(want));
@@ -181,17 +233,18 @@ window.gbPortrait = (s) => {
 };
 window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (tab === "Settings") render(); };
-window.gbPage = (s) => {
+window.gbShowPage = (s) => {
   let p; try { p = JSON.parse(s); } catch (e) { return; }
   if (!p.name) return;
   const sec = (t, a) => a && a.length ? `<h2>${t}</h2>` + a.map((x) => `<p>${esc(x)}</p>`).join("") : "";
   if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen };
-  $("detail").innerHTML = `<div class="pagehead"><div><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div>
+  $("detail").innerHTML = (back !== null && D.factions[back] ? `<div class="back" id="back">&#8249; ${esc(D.factions[back].name)}</div>` : "") + `<div class="pagehead"><div><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div>
     ${p.portrait && !p.seen ? `<div class="caption">Unknown face</div>` : ""}</div><div><h2>${esc(p.name)}</h2><p>${esc([p.rank && p.rank + " of " + p.outfit || p.outfit, p.race, p.temper, p.age && "age " + p.age, p.trade].filter(Boolean).join(", "))}</p>
     <p>${esc([p.home && "from " + p.home, p.faith && "follows " + p.faith, p.patron && "favoured by " + p.patron].filter(Boolean).join(", "))}</p>
     <p><span class="hate">${esc(p.hate)}</span> ${esc(p.status)}${p.debt ? " - " + esc(p.debt) : ""}</p></div></div>
     ${sec("Remembers", p.remembers)}${sec("Marks", p.marks)}${sec("Kin and friends", p.kin)}${sec("His life", p.story)}`;
   document.querySelectorAll(`img[data-face="${p.person}"]`).forEach(paintFace);
+  if ($("back")) $("back").onclick = () => { const i = back; back = null; factionPage(i); };
 };
 // DirectInput scan codes (what Grudgeborn.ini and the game use) for the keys a browser reports.
 const DIK = { Digit1:2, Digit2:3, Digit3:4, Digit4:5, Digit5:6, Digit6:7, Digit7:8, Digit8:9, Digit9:10, Digit0:11, Minus:12, Equal:13,

@@ -253,7 +253,7 @@ void JsPage(const char* arg) {
         if (!S().sim) return;
         auto page = S().sim->personPage(id);
         if (!page) {
-            Call(g_menu, "gbPage", "{}");
+            Call(g_menu, "gbShowPage", "{}");
             return;
         }
         auto j = nlohmann::json::parse(gb::ui::pageJson(*page));
@@ -261,7 +261,7 @@ void JsPage(const char* arg) {
             j["portrait"] = g_portraitUrl(id, page->status != "never met you");
             j["seen"] = g_portraitSeen ? g_portraitSeen(id) : false;
         }
-        Call(g_menu, "gbPage", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+        Call(g_menu, "gbShowPage", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
     });
 }
 

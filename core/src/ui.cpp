@@ -57,7 +57,14 @@ json rowJson(const FactionRow& r) {
              { "favour", r.favour },   { "owesYou", r.owesYou }, { "youOwe", r.youOwe }, { "leader", r.leader },     { "named", r.named },
              { "men", r.men },         { "holds", r.holds },     { "wars", r.wars },     { "camps", r.camps },       { "perks", r.perks },
              { "away", r.away },       { "wealth", r.wealth },   { "supplies", r.supplies }, { "power", r.power },   { "members", r.members },
-             { "lastStand", r.lastStand } };
+             { "lastStand", r.lastStand },
+             { "chain", [&] {
+                  json a = json::array();
+                  for (const auto& c : r.chain)
+                      a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
+                                    { "nemesis", c.nemesis }, { "met", c.met }, { "vacant", c.vacant } });
+                  return a;
+              }() } };
 }
 
 json rowJson(const ChronicleRow& r) {

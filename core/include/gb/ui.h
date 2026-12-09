@@ -77,6 +77,14 @@ struct PersonPage {
 };
 
 // One outfit that knows the player.
+// One seat in an outfit's chain of command (the Factions tab's tree).
+struct ChainLink {
+    std::uint32_t person = 0;         // 0: a lore leader the sim doesn't play, or an empty seat
+    std::string name, rank;           // rank: "Leader", "Captain", "Lieutenant", "" (a sworn soldier)
+    std::string hate;                 // what he holds against the player ("" = nothing he has shown)
+    bool nemesis = false, met = false, vacant = false;
+};
+
 struct FactionRow {
     std::string key, name, kind;
     std::string standing;             // notoriety: "Unknown" .. "Blood Feud"
@@ -95,6 +103,7 @@ struct FactionRow {
     std::string lastStand;            // "gone to ground at Bleakwind Bluff", "cornered at ..." ("" = standing)
     bool power = false;               // a Power (Psijics, a Prince, a Divine): favour, not grudges
     int members = 0;                  // people of his the player has met
+    std::vector<ChainLink> chain;     // leader, captains, lieutenants (empty seats included), then the named soldiers
 };
 
 struct ChronicleRow {

@@ -2806,6 +2806,22 @@ int main(int argc, char** argv) {
         if (!fac.empty())
             std::cout << std::format("  {}: {}, led by {}, {} named + {} men, {} wars, {} camps\n", fac[0].name, fac[0].standing, fac[0].leader, fac[0].named,
                                      fac[0].men, fac[0].wars.size(), fac[0].camps.size());
+        {  // the chain of command: leader first, then captains, lieutenants, sworn men, ranks never going back up
+            bool chainOk = true;
+            for (const auto& f : fac) {
+                if (f.power) continue;
+                const auto order = [](const std::string& r) { return r == "Leader" ? 0 : r == "Captain" ? 1 : r == "Lieutenant" ? 2 : 3; };
+                chainOk = chainOk && !f.chain.empty() && f.chain[0].rank == "Leader";
+                int named = 0;
+                for (std::size_t k = 0; k < f.chain.size(); ++k) {
+                    if (k && order(f.chain[k].rank) < order(f.chain[k - 1].rank)) chainOk = false;
+                    if (f.chain[k].person) ++named;
+                    if (f.chain[k].vacant && f.chain[k].person) chainOk = false;
+                }
+                if (named != f.named) chainOk = false;  // everyone on the roster has a seat in the tree
+            }
+            check(chainOk, "each outfit's chain of command runs leader, captains, lieutenants, sworn men, with the whole roster in it");
+        }
 
         // Chronicle tab: newest first, from holds the player has been to (or about him).
         const auto pp = sim->playerPage();
