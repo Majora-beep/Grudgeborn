@@ -1560,3 +1560,24 @@ From `docs/NEMESIS_IDEAS.md`, proposals 2 and 8 (`core/src/world_chain.cpp`).
   bodyguards, 44 shield-brothers.
 - **Unverified in game:** late arrivals placed 40-70 m away while the player fights (nemesis-travel, when merged, may
   want them brought in as journeys instead), a rival's `StartCombat` on the lead.
+
+## Coming back wrong, and making death stick (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 5 (`core/src/world_comeback.cpp`).
+
+- **Unsure deaths.** Anyone the player kills has the old 1% luck (`kCheatDeath`, by temper). A *nemesis* the player
+  cut down in the fight and walked away from also has his grit: 8% more (`kComebackNemesis`, by temper), halved for
+  every time he has already come back (`Person::returns`). It uses its own hashed dice, so other systems' sequences
+  don't change. Finishing him where he lay (the mercy choice "kill") is sure against grit: only the plain luck stays.
+- **Sure deaths.** The plugin reads the dying actor at the death event's start: a soul trap effect on him, or an
+  active hostile fire effect (resist variable ResistFire). Either, when the player's side killed him, makes the death
+  sure (`GameEvent::soulTrapped` / `burned` → `World::deathConfirmed`, kept for that one `recordDeath`), and a nemesis
+  or a returner gets a closing line in the chronicle ("X's soul is in your gem. He will not be back.").
+- **Coming back changed** (when wakeBiding reveals him): a Forsworn comes back a **Briarheart** (60%); a man his
+  Power favours (25+) through a **bargain** with it (50%); anyone may be **turned** by vampires who found him (12%);
+  else **scarred**. Saved as `returns` and `returnedAs`; a story line; a chronicle line naming it. Taunt tags
+  `returned:briarheart` / `bargain` / `turned` / `scarred` and `cameBackOften`, with their own lines.
+- **Measured** (sim_test): of 300 nemeses cut down, 29 crawled away and all 29 were back within 60 days; soul-trapped,
+  none. 400 executed nemeses: 5 lived (plain luck, as before).
+- **Not done:** the change shows in his record and his words only. A Briarheart's look, a vampire's race or powers,
+  a Prince's mark in game wait for combat traits (proposal 3) to turn `returnedAs` into effects.

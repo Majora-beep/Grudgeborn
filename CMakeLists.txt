@@ -37,6 +37,7 @@ add_library(gb_core STATIC
     core/src/world_xray.cpp
     core/src/world_taunts.cpp
     core/src/world_chain.cpp
+    core/src/world_comeback.cpp
     core/src/world_camps.cpp
     core/src/world_wipeout.cpp
     core/src/ui.cpp

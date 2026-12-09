@@ -103,6 +103,7 @@ struct GameEvent {
     xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
     std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
     std::string location;             // LocationCleared: Location editor ID
+    bool soulTrapped = false, burned = false;  // Killed: a sure death (his soul in the player's gem; fire did it)
 };
 
 // How a place sees the player (for logs now, the map/UI later).

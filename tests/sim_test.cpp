@@ -4654,7 +4654,7 @@ int main(int argc, char** argv) {
                                                   "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
                                                   "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
                                                   "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
-                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn" };
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften" };
         static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
                                                    "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
         World tw(77, data);
@@ -4766,6 +4766,38 @@ int main(int argc, char** argv) {
             const auto tags = cw.tauntTags(*q);
             check(std::ranges::find(tags, "kinKilled") != tags.end(), "...and speaks of it");
         }
+    }
+
+    // ---- coming back wrong, making death stick (world_comeback.cpp) ------------------------------------------------
+    {
+        const auto cutDown = [&](bool sure) {
+            World kw(93, data);
+            kw.genesis(start);
+            std::vector<PersonId> ids, back;
+            for (const auto& [id, p] : kw.people())
+                if (p.active() && p.civilized() && p.tier != Tier::Leader && ids.size() < 300) ids.push_back(id);
+            for (PersonId id : ids) {
+                Person* q = kw.person(id);
+                q->metPlayer = true;
+                q->nemesis = true;
+                q->grudge = 150;
+                if (sure) kw.deathConfirmed(id, true, false);
+                kw.recordDeath(id, true, q->lastSeenHold);
+                if (kw.person(id)->presumedDead) back.push_back(id);
+            }
+            int returned = 0;
+            if (!sure) {
+                kw.advanceTo(start + 60 * kHoursPerDay);
+                for (PersonId id : back) returned += kw.person(id) && !kw.person(id)->returnedAs.empty();
+            }
+            return std::pair{ static_cast<int>(back.size()), returned };
+        };
+        const auto [unsure, returned] = cutDown(false);
+        const auto [sure, unused] = cutDown(true);
+        std::cout << std::format("comebacks: {} of 300 nemeses cut down crawled away ({} back within 60 days); soul-trapped: {}\n", unsure, returned, sure);
+        check(unsure >= 6, "a nemesis cut down and left often isn't dead");
+        check(returned > 0, "...and comes back changed");
+        check(sure == 0, "a soul in the player's gem stays dead");
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

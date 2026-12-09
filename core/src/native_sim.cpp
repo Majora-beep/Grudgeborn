@@ -142,6 +142,7 @@ public:
                 world_->noteKillContext(p->id, ev.ctx);  // masked or seen, witnessed: for job agents
                 if (auto back = world_->reclaimHeld(p->id, ev.actor.gameRef); !back.empty()) api_.giveItems(ev.actor.gameRef, back);  // a robber's loot is on his corpse again
             }
+            world_->deathConfirmed(p->id, ev.soulTrapped, ev.burned);
             if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
             else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
             break;

@@ -352,6 +352,10 @@ constexpr float kCheatDeath = 0.01f;
 constexpr std::array<float, 7> kCheatDeathTemper{ 1.5f, 1.5f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f };
 constexpr int kCheatDeathDaysMin = 20, kCheatDeathDaysMax = 45;  // until he turns up again
 constexpr float kCheatDeathGrudge = 30, kCheatDeathInjury = 0.7f;
+constexpr float kComebackNemesis = 0.08f;
+constexpr float kComebackBriarheart = 0.6f;     // a Forsworn back from the dead: this often a Briarheart
+constexpr float kComebackBargain = 0.5f, kComebackBargainFavour = 25;  // a man his Power favours: a bargain
+constexpr float kComebackTurned = 0.12f;        // anyone: turned by vampires who found him  // a nemesis whose death was not made sure (soul trap, fire) comes back this often (x temper)
 
 inline std::size_t ti(Temper t) { return static_cast<std::size_t>(t); }
 inline std::size_t hi(Hate h) { return static_cast<std::size_t>(h); }

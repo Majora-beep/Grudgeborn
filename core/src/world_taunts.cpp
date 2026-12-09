@@ -152,6 +152,8 @@ std::vector<std::string> World::tauntTags(const Person& p) const {
     for (int i = 0; i < kInjuryKinds; ++i) add((p.injuries & (1u << i)) != 0, kMarks[i]);
     add(p.injuries != 0 || p.scars > 0, "scarred");
     add(cameBack(p), "cameBack");
+    add(!p.returnedAs.empty(), "returned:" + p.returnedAs);
+    add(p.returns >= 2, "cameBackOften");
     add(title_.holder == p.id, "title");
     add(!p.held.empty(), "holds");
     add(p.debt == Debt::Resented, "resentedDebt");

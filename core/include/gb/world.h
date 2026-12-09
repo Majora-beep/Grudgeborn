@@ -343,6 +343,11 @@ public:
     PersonId swornOf(PersonId p) const;  // his living shield-brother, if any
     // An encounter takes shape: his bodyguards ride with him; his shield-brother and a rival nemesis may come later.
     void bringSworn(EncounterRequest& req);
+
+    // ---- making death stick (world_comeback.cpp) ----
+    // The game saw how he died: his soul went into the player's gem, or he burned. Such a death is sure: he will not
+    // crawl away from it. Call before recordDeath; it applies to that one death.
+    void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
     std::string taunt(PersonId id, TauntMoment m) const;
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
@@ -564,6 +569,8 @@ private:
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
     bool cheatsDeath(Person& p);
+    void comesBack(Person& p);  // he turns up again: how he came back (world_comeback.cpp)
+    float comebackRoll(const Person& p) const;  // its own dice, not the world's stream
     int injure(Person& p, BeatenBy by);
     // world_favors.cpp
     void favoursDaily();                       // fading, ingrates, oath pressure, heat, relations, war allies, off-screen rescues
@@ -739,6 +746,10 @@ private:
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;
     TitleState title_;
+    struct SureDeath {
+        PersonId who = kNoPerson;
+        bool soul = false, fire = false, executed = false;
+    } sureDeath_;  // not saved: it lives from the death event to recordDeath
     std::map<PersonId, float> fame_;
     std::vector<Alliance> alliances_;
     std::vector<HiveCaptive> hiveCaptives_;
