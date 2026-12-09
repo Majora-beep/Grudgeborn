@@ -8,6 +8,8 @@
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
+#include "gb/nightcrimes.h"
+#include "gb/planned.h"
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
@@ -106,6 +108,7 @@ struct WorldSettings {
     float grudgeScale = 1.0f;           // multiplies every offense
     float tensionScale = 1.0f;          // how often encounters fire
     bool lockLoreLeaders = true;
+    NightRules night;                   // INI [NightCrimes] (world_nightcrimes.cpp)
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
@@ -396,6 +399,46 @@ public:
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
 
+    // ---- planned events (world_planned.cpp): the shared model of gb/planned.h ----
+    // A behaviour registers a handler for its kind, then plans events: a place, a window, the people taking part. Each
+    // hour, events whose window passed are resolved by their handler (evidence left behind); the game plays one live
+    // when the player is there (plannedScene / plannedEnded).
+    void addPlannedHandler(const std::string& kind, PlannedHandler h);
+    // Adds an event (id and planned hour set here). The reference is good until the next event is planned.
+    const PlannedEvent& planEvent(PlannedEvent e);
+    PlannedEvent* plannedEvent(PlannedId id);
+    const PlannedEvent* plannedEvent(PlannedId id) const;
+    const std::vector<PlannedEvent>& plannedEvents() const { return planned_; }
+    // Still to come (Planned), soonest first; kNoOutfit = every outfit's. For leads, rumours and the menu.
+    std::vector<const PlannedEvent*> upcomingPlanned(OutfitId outfit = kNoOutfit) const;
+    bool foilPlanned(PlannedId id, const std::string& how);      // stopped in time (a lead, the player): Foiled
+    bool callOffPlanned(PlannedId id, const std::string& why);   // its outfit learned it was given away: Void
+    // The player is at ctx: an event whose window is open and whose place this is goes Live and is returned for the game
+    // to play (actors: the named men to place). Or, when one is under way in his town, a hint.
+    std::optional<PlannedScene> plannedScene(const PlanContext& ctx, std::vector<PersonId>* actors);
+    void plannedEnded(PlannedId id, const PlannedReport& r);
+    const Evidence& leaveEvidence(Evidence ev);
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx);    // not yet seen and here now; marked found
+    const std::vector<Evidence>& evidence() const { return evidence_; }
+    bool atSpot(const Spot& s, const PlanContext& ctx) const;
+    bool skipping() const { return skipping_; }                  // the hour being simulated is part of a wait, sleep or journey
+
+    // ---- night crimes (world_nightcrimes.cpp, gb/nightcrimes.h) ----
+    // May a night crime take, rob or kill him off-screen? Never lore leaders, children, the Powers' people, the captive,
+    // the shielded (a wipeable outfit's last seats), nor anyone of the outfit doing it.
+    bool nightPrey(const Person& p) const;
+    // Plan one now (the daily round does this by itself). target/place forced for tests and other systems (-1 = pick).
+    std::optional<PlannedId> planNight(const std::string& behaviour, PersonId target = kNoPerson, int place = -1);
+    const std::vector<Taken>& taken() const { return taken_; }
+    std::vector<FellowCaptive> takenAt(const std::string& location) const;      // held alive there now
+    std::vector<PersonId> freeTakenAt(const std::string& location, bool byPlayer);  // the place was cleared
+    const std::vector<ThalmorInformant>& informants() const { return informants_; }
+    bool isThrall(PersonId id) const;                   // raised from his grave by a necromancer
+    PersonId thrallMaster(PersonId id) const;
+    std::vector<NightPattern> nightPatterns() const;    // who does what, where and when (the menu, rumours)
+    NightView nightView(PersonId id) const;
+    float nightFear(const std::string& town) const;     // 0..1: how frightened a town (or a hold's farms) is of the night
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -555,6 +598,38 @@ private:
     void caravansDaily();
     void caravansHourly();
     void suspectsDaily();
+    // world_planned.cpp
+    void plannedHourly();
+    void settlePlanned(PlannedEvent& e, const PlannedReport* report);
+    void prunePlanned();
+    void plannedToJson(nlohmann::json& root) const;
+    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_nightcrimes.cpp
+    void registerNightCrimes();
+    void nightDaily();
+    void takenDaily();
+    void informantsDaily();
+    void linkContracts();
+    bool nightOn(const std::string& behaviour) const;
+    std::optional<PlannedId> planGraves(const NightBehaviour& b, int place);
+    std::optional<PlannedId> planAbduction(const NightBehaviour& b, PersonId target);
+    std::optional<PlannedId> planAtronach(const NightBehaviour& b);
+    std::optional<PlannedId> planFalmer(const NightBehaviour& b, int place);
+    std::optional<PlannedId> planLure(const NightBehaviour& b, PersonId target);
+    std::optional<PlannedId> planBurglary(const NightBehaviour& b, int place);
+    std::optional<PlannedId> planProtection(const NightBehaviour& b, int place);
+    std::optional<PlannedId> planArrest(const NightBehaviour& b, PersonId target, PersonId accuser);
+    std::optional<PlannedId> planContract(JobRef job);
+    void resolveNight(PlannedEvent& e, const PlannedReport* r);
+    PlannedEvent nightEvent(const NightBehaviour& b, Outfit& o, Spot spot);
+    std::vector<PersonId> nightCrew(const Outfit& o, const NightBehaviour& b) const;
+    float nightOdds(const NightBehaviour& b, const PlannedEvent& e) const;
+    void nightFrighten(const std::string& place, float by);
+    void takeTo(PlannedEvent& e, const std::string& keep);
+    void raiseThrall(Person& dead, PersonId master, const std::string& where);
+    std::string nightHome(const Person& p, Spot* spot) const;
+    void nightToJson(nlohmann::json& root) const;
+    void nightFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -658,6 +733,20 @@ private:
     std::vector<Alliance> alliances_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
+    // planned events (world_planned.cpp)
+    std::vector<PlannedEvent> planned_;
+    PlannedId nextPlanned_ = 1;
+    std::vector<Evidence> evidence_;
+    std::uint32_t nextEvidence_ = 1;
+    std::map<std::string, PlannedHandler> plannedHandlers_;  // not saved: registered when the world is made
+    std::int64_t lastHint_ = -1000;                          // not saved: a cooldown only
+    bool skipping_ = false;                                  // advanceTo is covering a wait, sleep or journey
+    // night crimes (world_nightcrimes.cpp)
+    std::vector<Taken> taken_;
+    std::vector<ThalmorInformant> informants_;
+    std::map<PersonId, PersonId> thralls_;                   // raised dead -> the necromancer who raised him
+    std::map<std::string, float> nightFear_;                 // town (or hold, for its farms and roads) -> 0..1
+    std::map<std::string, std::int64_t> nightAlarm_;         // town -> guards doubled until this hour
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;

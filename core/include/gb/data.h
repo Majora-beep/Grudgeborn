@@ -2,6 +2,7 @@
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/defeat.h"
 #include "gb/jobs.h"
+#include "gb/nightcrimes.h"
 #include "gb/outfit.h"
 #include "gb/renown.h"
 
@@ -51,6 +52,7 @@ struct WorldData {
     std::vector<std::string> islandHolds;
     std::vector<WipeTitleRule> wipeTitles;
     DefeatData defeat;                  // data/defeat.json (optional)
+    NightData night;                    // data/nightcrimes.json (optional): the night crimes' places and settings
     RenownData renown;                  // data/renown.json (optional)
     JobsData jobs;                      // jobs.json (optional)
 };

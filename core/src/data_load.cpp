@@ -370,6 +370,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         ns.surnames = set.value("surnames", std::vector<std::string>{});
         ns.epithets = set.value("epithets", std::vector<std::string>{});
     }
+    d.night = loadNightData(folder);  // nightcrimes.json (night_load.cpp)
     d.defeat = loadDefeatData(folder / "defeat.json");
     d.renown = loadRenownData(folder / "renown.json");
     d.jobs = loadJobsData(folder);
