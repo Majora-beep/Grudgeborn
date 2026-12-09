@@ -166,6 +166,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             o.races.push_back(*race);
         }
         o.loreLeader = oj.value("loreLeader", "");
+        o.loreLeaderFamous = oj.value("loreLeaderFamous", false);
         o.provokedOnly = oj.value("provokedOnly", false);
         o.storyWar = oj.value("storyWar", "");
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});

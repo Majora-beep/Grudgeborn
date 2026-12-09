@@ -102,6 +102,13 @@ int threatOf(const Person& p) {
     return std::clamp(t, 1, 5);
 }
 
+// Known by sight: someone the player has met, or a famous lore leader (Ulfric, the jarls) whom everyone knows.
+bool knownBySight(const World& w, const Person& p) {
+    if (p.metPlayer) return true;
+    const Outfit* o = w.outfit(p.outfit);
+    return o && o->loreLeaderFamous && !o->loreLeader.empty() && p.first == o->loreLeader;
+}
+
 float grudgeShare(const Person& p) {
     const float worst = rules::breakingPoint(p.temper) + 60.0f;  // Murderous from here (World::updateHate)
     return std::clamp(p.grudge / std::max(1.0f, worst), 0.0f, 1.0f);
@@ -280,6 +287,8 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             r.nemesis = p.nemesis;
             r.alive = p.alive;
             r.met = true;
+            r.known = true;
+            r.threat = threatOf(p);
             r.encounters = p.encounters;
             r.defeats = p.defeats;
             r.mercies = p.mercies;
@@ -301,6 +310,8 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             r.lastSeen = holdName(p.lastSeenHold);
             r.nemesis = g.nemesis;
             r.met = p.metPlayer;
+            r.known = knownBySight(w, p);
+            r.threat = threatOf(p);
             r.encounters = g.encounters;
             r.against = f->displayName();
             r.status = g.nemesis ? "hunting " + f->name : "hates " + f->name;
@@ -371,6 +382,7 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     pg.nemesis = p->nemesis;
     pg.alive = p->alive;
     pg.met = p->metPlayer;
+    pg.known = knownBySight(w, *p);
     if (p->metPlayer) pg.why = why(w, *p);
     return pg;
 }
@@ -392,6 +404,7 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             c.epithet = p.epithet;
             c.rank = rankOf(p);
             c.met = p.metPlayer;
+            c.known = knownBySight(w, p);
             c.nemesis = p.nemesis;
             c.owes = p.debt != Debt::None;
             c.threat = threatOf(p);
@@ -411,7 +424,8 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
     tier(Tier::Leader, "Leader", 0);
     if (out.size() == before)  // no leader the sim plays: the lore leader by name, or the seat empty
         out.push_back(o.loreLeader.empty() ? ChainLink{ .rank = "Leader", .vacant = true }
-                                           : ChainLink{ .name = o.loreLeader, .rank = "Leader", .fullName = o.loreLeader, .threat = 3 });
+                                           : ChainLink{ .name = o.loreLeader, .rank = "Leader", .fullName = o.loreLeader, .threat = 3,
+                                                        .known = o.loreLeaderFamous });
     tier(Tier::Captain, "Captain", o.seatCaptains);
     tier(Tier::Lieutenant, "Lieutenant", o.seatLieutenants);
     tier(Tier::Soldier, "", 0);

@@ -930,14 +930,43 @@ it opens the Journal itself through `UIMessageQueue` (`JournalMenu`, kShow), whi
 So a hold never opens both, and a tap is never lost. When the game wouldn't act on Start (another menu open, the
 world not loaded) the hook stays out of the way.
 
+**The lineups** (the user, 2026-12-09; after Assassin's Creed Odyssey's mercenary screen, arrangement only). People
+standing side by side on a dark stage, a diamond badge (his threat) and his name above each. Y on a gamepad or T on the
+keyboard switches view; the tree and the Nemeses list stay as they were:
+- *Hierarchy*: the outfit's four highest-ranking living members (leader, then captains, lieutenants, sworn men), one
+  stage, no paging.
+- *Nemeses*: everyone who hates you or your companions, four at a time, the sworn nemeses and the most dangerous
+  first, the dead last ("Defeated" in red, the figure darkened); a diamond per page, Previous / Next on LT/RT or Z/C (the
+  arrows also turn the page at the edges).
+- *Undiscovered*: someone the player never met stands blacked out under "Undiscovered" - except the famous, whom
+  everyone knows by sight: outfits.json `loreLeaderFamous` on the civil war's leaders, the jarls, Elenwen, Madanach,
+  Maven Black-Briar, Kodlak Whitemane and Alduin (`known` in the menu's data, and `known` to the figure and portrait
+  sources).
+- A stands on a person's page, which then carries his figure large on the right (drag to turn, wheel to zoom).
+Grudgeborn draws no figures of its own (the user):
+- *Where figures come from*: `ui::SetFigureSource` (state.h; the wiring for mod-197470-compat is written there, a few
+  lines in main.cpp when it is merged) and `liveview::SetStatusSink(ui::FigureStatus)`. Unset, as on this branch, the
+  lineup and the page show names only.
+- *Per slot* (`card0`..`card3`, `person`; four live at most): the page sends `gbFigure` with the slot's size in device
+  pixels (CSS px x devicePixelRatio) and its stage; the plugin calls `SetStage` then `OpenPerson`. "shown" makes the
+  slot see-through (the live view is drawn under the page); "ended:..." or a false `OpenPerson` sends his stored
+  figure (`FigureFor`), drawn in the slot; none: his name only. The answer comes back as `gbFigureState`.
+- *Holes*: while a stage is up the page's backdrop is painted as four pieces around it (`.mask`), so nothing of the
+  page lies under a live view; slots showing a still or a name paint their own dark stage.
+- *One floor*: stored figures share one scale with the feet at the picture's foot (to be confirmed with
+  mod-197470-compat), so one factor per page, from the tallest `standingPx`, keeps true relative heights.
+- *Housekeeping*: leaving the lineup or the page closes its slots (`gbFigureClose`), layout changes re-send the
+  stages (`gbStage`: resize, scroll), and every way the menu closes (B, Esc, Tab, the menu key, Start, a load) closes
+  the slots and calls `Show(false)`; opening calls `Show(true)`.
+
 **The look.** Skyrim's palette, CSS only (no game assets): smoke-blue backdrop with mist at the edges and a
 vignette; bone-white text; aged gold for rules, frames, rank labels and the threat diamonds; dragon-blood red for
 hatred; frost blue for debts; the title in a spaced serif (Sovngarde or Trajan when installed, else Georgia), the rest
 in Futura Condensed when installed (else Bahnschrift Condensed, which every Windows has). Letters are shown on parchment.
 
 **Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
-the section, the menu key closes; gamepad: the plugin forwards the buttons while the menu is open (`gbPad`, W3C
-numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, View the section, Start closes.
+the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: the plugin forwards the buttons while the menu is open (`gbPad`, W3C
+numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, LT/RT turn the lineup's page, Y switches to and from the lineups, View the section, Start closes.
 
 **How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
 `core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
@@ -966,5 +995,5 @@ portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replace
 tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
 `UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
-closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, PrismaUI loading and focusing the views at all, the name card on hostile
+closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, the lineup's holes lining up with the live views (and LT/RT arriving as button events), any figure at all until mod-197470-compat is wired, PrismaUI loading and focusing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).

@@ -55,6 +55,8 @@ std::vector<Watch> g_watch;
 std::atomic<RE::FormID> g_aimRef{ 0 };
 PortraitUrlFn g_portraitUrl = nullptr;   // SetPortraitSource
 PortraitSeenFn g_portraitSeen = nullptr;
+FigureSource g_fig;                       // SetFigureSource
+std::map<std::string, std::pair<std::uint32_t, bool>> g_slots;  // open figure slots: person, known
 std::string g_cardShown;  // the name card JSON on screen ("" = none)
 
 bool Prisma() { return g_usePrisma && g_prisma; }
@@ -209,6 +211,29 @@ void PumpTitles() {
 
 void CloseMenu();
 
+// ---- figures (the character lineup and the person page) ------------------------------------------------------------
+
+bool HasFigures() { return g_fig.open || g_fig.still; }
+bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3"; }
+
+// His stored full figure, or word that there is none (the page then shows his name only).
+void SendStill(const std::string& slot) {
+    const auto it = g_slots.find(slot);
+    if (it == g_slots.end()) return;
+    nlohmann::json j{ { "slot", slot }, { "person", it->second.first }, { "state", "none" } };
+    if (g_fig.still)
+        if (const auto f = g_fig.still(it->second.first, it->second.second); f && !f->url.empty())
+            j = { { "slot", slot },          { "person", it->second.first }, { "state", "still" },           { "url", f->url },
+                  { "width", f->width },     { "height", f->height },        { "standingPx", f->standingPx }, { "silhouette", f->silhouette } };
+    Call(g_menu, "gbFigureState", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+}
+
+void CloseFigures() {
+    if (g_fig.close)
+        for (const auto& [slot, who] : g_slots) g_fig.close(slot);
+    g_slots.clear();
+}
+
 void OpenMenu() {
     auto& s = S();
     if (!s.worldReady || !s.sim || g_menuOpen) return;
@@ -218,6 +243,8 @@ void OpenMenu() {
     }
     g_menuOpen = true;
     SyncHudVisibility();
+    if (g_fig.show) g_fig.show(true);
+    Call(g_menu, "gbFigures", HasFigures() ? "1" : "0");
     Call(g_menu, "gbOpen", gb::ui::menuJson(*s.sim, g_set));
     g_prisma->Show(g_menu);
     if (!g_prisma->Focus(g_menu, true)) spdlog::warn("ui: the menu didn't take focus");
@@ -227,6 +254,8 @@ void OpenMenu() {
 void CloseMenu() {
     if (!g_menuOpen) return;
     g_menuOpen = false;
+    CloseFigures();  // every way out comes here (B, Esc, Tab, the menu key, Start): open views must stop drawing
+    if (g_fig.show) g_fig.show(false);
     if (Prisma() && g_menu) {
         g_prisma->Unfocus(g_menu);
         g_prisma->Hide(g_menu);
@@ -258,7 +287,7 @@ void JsPage(const char* arg) {
         }
         auto j = nlohmann::json::parse(gb::ui::pageJson(*page));
         if (g_portraitUrl) {  // his face: seen, or a black silhouette (one URL, cached by the portrait source)
-            j["portrait"] = g_portraitUrl(id, page->status != "never met you");
+            j["portrait"] = g_portraitUrl(id, page->known);  // met, or known by sight (Ulfric)
             j["seen"] = g_portraitSeen ? g_portraitSeen(id) : false;
         }
         Call(g_menu, "gbShowPage", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
@@ -299,6 +328,79 @@ void JsPortraits(const char* arg) {
         } catch (const std::exception& ex) {
             spdlog::warn("ui: bad portrait request: {}", ex.what());
         }
+    });
+}
+
+// A figure slot on the page: {"slot":"card0","person":12,"w":300,"h":600 (device px),"faceOn":false,"known":true,
+// "stage":{"pageW":1920,"pageH":1080,"x":..,"y":..,"w":..,"h":..,"radius":0,"fill":"#0d1012"}}. The live view if it
+// can draw him; else his stored figure; else "none".
+void JsFigure(const char* arg) {
+    std::string text = arg ? arg : "";
+    Task([text] {
+        if (!g_menuOpen) return;
+        try {
+            const auto j = nlohmann::json::parse(text);
+            const std::string slot = j.value("slot", "");
+            const std::uint32_t person = j.value("person", 0u);
+            if (!FigureSlot(slot) || !person) return;
+            const bool known = j.value("known", false);
+            g_slots[slot] = { person, known };
+            bool live = false;
+            if (g_fig.open && g_fig.stage && j.contains("stage")) {
+                const auto& st = j["stage"];
+                g_fig.stage(slot, st.value("pageW", 0.0f), st.value("pageH", 0.0f), st.value("x", 0.0f), st.value("y", 0.0f), st.value("w", 0.0f),
+                            st.value("h", 0.0f), st.value("radius", 0.0f), st.value("fill", std::string("#0d1012")));
+                live = g_fig.open(slot, person, std::max(1u, j.value("w", 1u)), std::max(1u, j.value("h", 1u)), j.value("faceOn", false), known);
+            }
+            if (!live) SendStill(slot);  // the status sink reports a live one ("shown...", or "ended:..." -> the still)
+        } catch (const std::exception& ex) {
+            spdlog::warn("ui: bad figure request: {}", ex.what());
+        }
+    });
+}
+
+// The layout moved: [{"slot":"card0","pageW":..,"pageH":..,"x":..,"y":..,"w":..,"h":..,"radius":0,"fill":"#rrggbb"},...]
+void JsStage(const char* arg) {
+    std::string text = arg ? arg : "";
+    Task([text] {
+        if (!g_fig.stage) return;
+        try {
+            for (const auto& st : nlohmann::json::parse(text)) {
+                const std::string slot = st.value("slot", "");
+                if (!g_slots.contains(slot)) continue;
+                g_fig.stage(slot, st.value("pageW", 0.0f), st.value("pageH", 0.0f), st.value("x", 0.0f), st.value("y", 0.0f), st.value("w", 0.0f),
+                            st.value("h", 0.0f), st.value("radius", 0.0f), st.value("fill", std::string("#0d1012")));
+            }
+        } catch (const std::exception& ex) {
+            spdlog::warn("ui: bad stage: {}", ex.what());
+        }
+    });
+}
+
+// "card0" closes one slot, "*" every slot (the page left the lineup or the person page).
+void JsFigureClose(const char* arg) {
+    std::string slot = arg ? arg : "";
+    Task([slot] {
+        if (slot == "*") return CloseFigures();
+        if (!g_slots.erase(slot) || !g_fig.close) return;
+        g_fig.close(slot);
+    });
+}
+
+// Dragging on the person page: {"slot":"person","yaw":degrees,"pitch":pixels} or {"slot":..,"wheel":..,"u":..,"v":..}.
+void JsOrbit(const char* arg) {
+    std::string text = arg ? arg : "";
+    Task([text] {
+        try {
+            const auto j = nlohmann::json::parse(text);
+            const std::string slot = j.value("slot", "");
+            if (!g_slots.contains(slot)) return;
+            if (j.contains("wheel")) {
+                if (g_fig.zoom) g_fig.zoom(slot, j.value("wheel", 0.0f), j.value("u", 0.5f), j.value("v", 0.5f));
+            } else if (g_fig.orbit) {
+                g_fig.orbit(slot, j.value("yaw", 0.0f), j.value("pitch", 0.0f));
+            }
+        } catch (const std::exception&) {}
     });
 }
 
@@ -349,6 +451,8 @@ public:
                 case K::kY: w3c = 3; break;
                 case K::kLeftShoulder: w3c = 4; break;
                 case K::kRightShoulder: w3c = 5; break;
+                case K::kLeftTrigger: w3c = 6; break;
+                case K::kRightTrigger: w3c = 7; break;
                 case K::kBack: w3c = 8; break;
                 case K::kUp: w3c = 12; break;
                 case K::kDown: w3c = 13; break;
@@ -493,6 +597,10 @@ void Install() {
         g_prisma->RegisterJSListener(g_menu, "gbMarkRead", JsMarkRead);
         g_prisma->RegisterJSListener(g_menu, "gbPortraits", JsPortraits);
         g_prisma->RegisterJSListener(g_menu, "gbWrite", JsWrite);
+        g_prisma->RegisterJSListener(g_menu, "gbFigure", JsFigure);
+        g_prisma->RegisterJSListener(g_menu, "gbStage", JsStage);
+        g_prisma->RegisterJSListener(g_menu, "gbFigureClose", JsFigureClose);
+        g_prisma->RegisterJSListener(g_menu, "gbOrbit", JsOrbit);
         g_prisma->Hide(g_menu);
         g_prisma->SetOrder(g_menu, g_prisma->GetOrder(g_hud) + 1);
         spdlog::info("ui: PrismaUI views created (hud {}, menu {})", g_hud, g_menu);
@@ -559,6 +667,20 @@ void WatchTitle(RE::Actor* nemesis) {
 }
 
 bool MenuOpen() { return g_menuOpen; }
+
+void SetFigureSource(const FigureSource& src) {
+    g_fig = src;
+    spdlog::info("ui: figures from {}{}", src.open ? "live views" : "", src.still ? (src.open ? " and stored stills" : "stored stills") : (src.open ? "" : "nowhere"));
+}
+
+void FigureStatus(const std::string& slot, const std::string& state) {
+    Task([slot, state] {
+        if (!g_menuOpen || !g_slots.contains(slot)) return;
+        if (state.starts_with("ended")) return SendStill(slot);  // too far to draw ("not-loaded"), or it stopped
+        const nlohmann::json j{ { "slot", slot }, { "person", g_slots[slot].first }, { "state", state } };
+        Call(g_menu, "gbFigureState", j.dump());
+    });
+}
 
 void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen) {
     g_portraitUrl = url;

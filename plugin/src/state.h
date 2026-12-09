@@ -137,6 +137,35 @@ bool MenuOpen();
 using PortraitUrlFn = std::string (*)(std::uint32_t person, bool known);
 using PortraitSeenFn = bool (*)(std::uint32_t person);
 void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
+// Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views drawn under the page,
+// and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
+// no stand-in figures of its own. Wiring when compat is merged (main.cpp, kDataLoaded, after ui::Install):
+//   ui::SetFigureSource({ .show = liveview::Show,
+//       .open = [](std::string_view s, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
+//           return liveview::OpenPerson(s, p, w, h, { .faceOn = faceOn, .known = known }); },
+//       .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
+//       .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
+//           auto f = portraits::FigureFor(p, known);
+//           if (!f) return std::nullopt;
+//           return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette }; } });
+//   liveview::SetStatusSink(ui::FigureStatus);
+struct FigureStill {
+    std::string url;  // data: URL
+    std::uint32_t width = 0, height = 0;
+    float standingPx = 0;  // how tall he stands in the picture
+    bool silhouette = false;  // his blacked-out figure: the player hasn't seen him
+};
+struct FigureSource {
+    void (*show)(bool on) = nullptr;  // the menu opened / closed
+    bool (*open)(std::string_view slot, std::uint32_t person, std::uint32_t wDevicePx, std::uint32_t hDevicePx, bool faceOn, bool known) = nullptr;
+    void (*stage)(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex) = nullptr;
+    void (*close)(std::string_view slot) = nullptr;
+    void (*orbit)(std::string_view slot, float yawDegrees, float pitchPixels) = nullptr;
+    void (*zoom)(std::string_view slot, float wheel, float u, float v) = nullptr;
+    std::optional<FigureStill> (*still)(std::uint32_t person, bool known) = nullptr;
+};
+void SetFigureSource(const FigureSource& src);
+void FigureStatus(const std::string& slot, const std::string& state);  // the live views' status sink
 }
 
 // ticker.cpp: game time and the player, a few times a second on the main thread.

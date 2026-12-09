@@ -22,7 +22,7 @@
       "factions": [ "CWImperialFaction" ],
       "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
       "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
-      "loreLeader": "General Tullius", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "General Tullius", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 60, "money": 3000, "supplies": 80, "officers": 6, "soldiers": 10
     },
     {
@@ -30,7 +30,7 @@
       "factions": [ "CWSonsFaction" ],
       "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
       "races": [ "Nord" ],
-      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyWar": "civilwar", "agenda": "expand",
+      "loreLeader": "Ulfric Stormcloak", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "expand",
       "men": 55, "money": 2200, "supplies": 70, "officers": 6, "soldiers": 10
     },
     {
@@ -56,7 +56,7 @@
       "factions": [ "ThalmorFaction" ],
       "holds": [ "Haafingar", "Reach", "Whiterun", "Rift" ],
       "races": [ "Altmer", "Altmer", "Altmer", "Altmer", "Bosmer" ],
-      "loreLeader": "Elenwen", "provokedOnly": true, "agenda": "purge",
+      "loreLeader": "Elenwen", "loreLeaderFamous": true, "provokedOnly": true, "agenda": "purge",
       "men": 25, "money": 4000, "supplies": 80, "officers": 5, "soldiers": 8
     },
     {
@@ -83,7 +83,7 @@
       "factions": [ "ForswornFaction" ],
       "holds": [ "Reach", "Falkreath", "Hjaalmarch" ],
       "races": [ "Breton" ],
-      "loreLeader": "Madanach", "agenda": "revenge",
+      "loreLeader": "Madanach", "loreLeaderFamous": true, "agenda": "revenge",
       "men": 40, "money": 300, "supplies": 50, "officers": 6, "soldiers": 10
     },
     {
@@ -137,7 +137,7 @@
       "factions": [ "DragonFaction" ],
       "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Winterhold", "Eastmarch", "Rift", "Falkreath", "Whiterun", "Reach" ],
       "races": [ "Dragon" ],
-      "loreLeader": "Alduin", "storyWar": "mainquest", "agenda": "hunt",
+      "loreLeader": "Alduin", "loreLeaderFamous": true, "storyWar": "mainquest", "agenda": "hunt",
       "men": 8, "money": 0, "supplies": 100, "officers": 3, "soldiers": 5
     },
 
@@ -149,7 +149,7 @@
       "factions": [ "CrimeFactionHaafingar" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Haafingar" ],
       "races": [ "Imperial", "Nord", "Nord", "Breton" ],
-      "loreLeader": "Elisif the Fair", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Elisif the Fair", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -157,7 +157,7 @@
       "factions": [ "CrimeFactionHjaalmarch" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Hjaalmarch" ],
       "races": [ "Nord" ],
-      "loreLeader": "Idgrod Ravencrest", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Idgrod Ravencrest", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -165,7 +165,7 @@
       "factions": [ "CrimeFactionPale" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Pale" ],
       "races": [ "Nord" ],
-      "loreLeader": "Skald the Elder", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Skald the Elder", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -173,7 +173,7 @@
       "factions": [ "CrimeFactionWinterhold" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Winterhold" ],
       "races": [ "Nord" ],
-      "loreLeader": "Korir", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Korir", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -181,7 +181,7 @@
       "factions": [ "CrimeFactionEastmarch" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Eastmarch" ],
       "races": [ "Nord" ],
-      "loreLeader": "Ulfric Stormcloak", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Ulfric Stormcloak", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -189,7 +189,7 @@
       "factions": [ "CrimeFactionRift" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Imperial" ],
-      "loreLeader": "Laila Law-Giver", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Laila Law-Giver", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -197,7 +197,7 @@
       "factions": [ "CrimeFactionFalkreath" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Falkreath" ],
       "races": [ "Nord", "Imperial" ],
-      "loreLeader": "Siddgeir", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Siddgeir", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -205,7 +205,7 @@
       "factions": [ "CrimeFactionWhiterun" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Imperial", "Redguard" ],
-      "loreLeader": "Balgruuf the Greater", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Balgruuf the Greater", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -213,7 +213,7 @@
       "factions": [ "CrimeFactionReach" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Nord", "Breton", "Imperial" ],
-      "loreLeader": "Igmund", "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Igmund", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
 
@@ -327,7 +327,7 @@
       "factions": [ "RiftenBlackBriarHouseFaction", "RiftenBlackBriarMeaderyFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Dunmer" ],
-      "loreLeader": "Maven Black-Briar", "provokedOnly": true, "agenda": "riches",
+      "loreLeader": "Maven Black-Briar", "loreLeaderFamous": true, "provokedOnly": true, "agenda": "riches",
       "men": 10, "money": 6000, "supplies": 60, "officers": 3, "soldiers": 4
     },
     {
@@ -462,7 +462,7 @@
       "factions": [ "CompanionsFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard" ],
-      "loreLeader": "Kodlak Whitemane", "provokedOnly": true, "storyWar": "companions", "agenda": "hold",
+      "loreLeader": "Kodlak Whitemane", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "companions", "agenda": "hold",
       "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 5
     },
     {

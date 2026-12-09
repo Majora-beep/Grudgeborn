@@ -48,7 +48,7 @@ namespace {
 json rowJson(const NemesisRow& r) {
     return { { "person", r.person },   { "name", r.name },     { "outfit", r.outfit },     { "rank", r.rank },     { "hate", r.hate },
              { "grudge", r.grudge },   { "why", r.why },       { "lastSeen", r.lastSeen }, { "status", r.status }, { "nemesis", r.nemesis },
-             { "alive", r.alive },     { "met", r.met },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
+             { "alive", r.alive },     { "met", r.met },         { "known", r.known }, { "threat", r.threat },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
              { "against", r.against } };
 }
 
@@ -63,7 +63,7 @@ json rowJson(const FactionRow& r) {
                   for (const auto& c : r.chain)
                       a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
                                     { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
-                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "vacant", c.vacant } });
+                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "vacant", c.vacant } });
                   return a;
               }() },
              { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
@@ -162,7 +162,7 @@ std::string pageJson(const PersonPage& p) {
                   { "home", p.home },       { "age", p.age },     { "hate", p.hate },       { "status", p.status },   { "debt", p.debt },
                   { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
                   { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
-                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "why", p.why } };
+                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "why", p.why } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

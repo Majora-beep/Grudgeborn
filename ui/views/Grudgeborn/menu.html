@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
      plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id), gbSetting(json),
-     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbPortrait, gbPad(button).
+     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets. -->
 <html lang="en">
@@ -17,7 +17,8 @@
           --body:"Futura Book","Bahnschrift Light","Bahnschrift","Segoe UI","Arial",sans-serif; }
   html, body { margin:0; height:100%; overflow:hidden; color:var(--ink); font-family:var(--body); font-size:1.5vh; background:#0c0e10; }
   /* the backdrop: dark, uneven, smudged at the edges */
-  body::before { content:""; position:fixed; inset:0; z-index:-1;
+  body::before, .mask { content:""; position:fixed; inset:0; z-index:-1;
+    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px;
     background:
       radial-gradient(ellipse 65% 55% at 50% 40%, rgba(52,60,66,.45), transparent 72%),
       radial-gradient(ellipse 20% 60% at 2% 55%, rgba(90,104,112,.22), transparent 70%),
@@ -25,7 +26,12 @@
       radial-gradient(ellipse 40% 14% at 50% 100%, rgba(110,120,124,.18), transparent 70%),
       radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.65) 100%),
       url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"),
-      #0c0e10; }
+      #0c0e10;
+    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px; }
+  /* Live figures are drawn under the page: while a stage is up, the backdrop is painted as four pieces around it */
+  html.holes, html.holes body { background:transparent; }
+  html.holes body::before { display:none; }
+  .mask { inset:auto; display:none; } html.holes .mask { display:block; }
   #frame { position:absolute; inset:5.5vh 8.2vw 4vh; display:flex; flex-direction:column; }
   .hr { height:1px; background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent); flex:none; position:relative; }
   .hr.orn::after { content:""; position:absolute; left:calc(50% - 4px); top:-4px; width:7px; height:7px; transform:rotate(45deg);
@@ -179,12 +185,50 @@
   .keycap { display:inline-block; min-width:3vh; text-align:center; border:1px solid var(--gold); padding:.3vh .6vw; font-family:var(--head); font-weight:700; }
   .keycap.wait { color:var(--orange); border-color:var(--orange); }
 
+  /* the lineup: four people on a dark stage, a rank track under it */
+  #stage { position:relative; display:flex; height:48vh; margin:0 1vw; }
+  .slot { position:relative; flex:1; overflow:hidden; cursor:pointer;
+          background:radial-gradient(ellipse 60% 26% at 50% 96%, rgba(150,170,180,.16), transparent 70%),
+                     radial-gradient(ellipse 50% 70% at 50% 45%, rgba(60,72,80,.35), transparent 75%), #0d1114; }
+  .slot.live { background:transparent; }  /* Phantasm draws him here, under the page */
+  .slot .slab { position:absolute; left:0; right:0; top:1.6vh; text-align:center; z-index:1; pointer-events:none; }
+  .badge { width:3.4vh; height:3.4vh; margin:0 auto .8vh; transform:rotate(45deg); border:1px solid var(--gold); background:rgba(12,14,16,.75);
+           display:flex; align-items:center; justify-content:center; box-shadow:0 0 1vh rgba(201,164,92,.25); }
+  .badge span { transform:rotate(-45deg); font-family:var(--head); font-weight:700; font-size:1.5vh; color:var(--gold); }
+  .slot .sn { font-family:var(--head); font-weight:700; font-size:1.8vh; letter-spacing:.04em; text-shadow:0 0 .8vh #000; }
+  .slot .ss { font-family:var(--serif); font-size:1.35vh; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
+  .slot.undisc .sn { color:var(--dim); font-weight:600; }
+  .slot.defeated .sn, .slot.defeated .ss { color:var(--red); }
+  .slot .fig { position:absolute; left:0; right:0; bottom:0; top:9.5vh; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
+  .slot .fig img { display:block; max-width:none; }
+  .slot.defeated .fig img { filter:grayscale(.6) brightness(.55); }
+  .slot.sel { outline:none; box-shadow:none; }
+  .slot.sel::after { content:""; position:absolute; left:12%; right:12%; bottom:1.2vh; height:2px; background:var(--gold); box-shadow:0 0 1.2vh var(--gold); }
+  .slot.sel .sn { color:#fff8e6; }
+  .slot.empty { cursor:default; }
+  .track { margin-top:1.4vh; text-align:center; }
+  .track .tier { font-family:var(--serif); font-size:2.2vh; letter-spacing:.2em; text-transform:uppercase; }
+  .track .line { display:flex; align-items:center; justify-content:center; gap:2.2vw; margin-top:1vh; }
+  .track .grp { display:flex; align-items:center; gap:1vw; padding:.6vh 1vw; position:relative; }
+  .track .grp.on { border-left:1px solid var(--gold); border-right:1px solid var(--gold); background:linear-gradient(90deg, transparent, rgba(201,164,92,.08), transparent); }
+  .track .grp i { width:.8vh; height:.8vh; transform:rotate(45deg); border:1px solid var(--goldd); cursor:pointer; }
+  .track .grp i.on { background:var(--gold); border-color:var(--gold); box-shadow:0 0 1vh var(--gold); width:1.1vh; height:1.1vh; }
+  .track .grp b { position:absolute; left:0; right:0; top:2.6vh; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
+  .track .pn { display:flex; justify-content:center; gap:3vw; margin-top:2.6vh; font-family:var(--head); font-weight:600; font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; }
+  .track .pn span { cursor:pointer; display:flex; align-items:center; gap:.6vw; }
+  /* the person page with his figure on the right */
+  .pwrap { display:grid; grid-template-columns:1fr 27vw; gap:2.4vw; }
+  #pstage { position:sticky; top:0; height:66vh; }
+  #pstage .slot { height:100%; cursor:grab; }
+  #pstage .fig { top:0; }
+  #pstage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
   footer { display:flex; justify-content:center; align-items:center; gap:3.6vw; padding-top:1.5vh; flex:none; font-family:var(--head); font-weight:600;
            font-size:1.55vh; font-variant:small-caps; letter-spacing:.04em; }
   footer span { display:flex; align-items:center; gap:.6vw; }
 </style>
 </head>
 <body>
+<div class="mask" id="mT"></div><div class="mask" id="mB"></div><div class="mask" id="mL"></div><div class="mask" id="mR"></div>
 <div id="frame">
   <header><div class="nav" id="navL"></div><div class="title"><h1 id="title">Grudgeborn</h1><div id="subtitle"></div></div><div class="nav right" id="navR"></div></header>
   <div class="hr orn"></div>
@@ -198,6 +242,7 @@
 const LEFT = ["Hierarchy", "Nemeses", "World", "Letters", "X-ray Log"], RIGHT = ["You", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
+let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const call = (fn, arg) => { if (typeof window[fn] === "function") window[fn](arg ?? ""); };
 const $ = (id) => document.getElementById(id);
@@ -225,7 +270,9 @@ function strip(items, on, pick) {
 function footer(hints) {
   const g = { nav: pad ? `<span class="glyph">&#10010;</span>` : `<span class="chip">Arrows</span>`, a: pad ? `<span class="glyph">A</span>` : `<span class="chip">Enter</span>`,
               b: pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`, lr: pad ? `<span class="chip">LB</span><span class="chip">RB</span>` : `<span class="chip">Q</span><span class="chip">E</span>`,
-              view: pad ? `<span class="chip">View</span>` : `<span class="chip">V</span>` };
+              view: pad ? `<span class="chip">View</span>` : `<span class="chip">V</span>`,
+              y: pad ? `<span class="glyph">Y</span>` : `<span class="chip">T</span>`,
+              lt: pad ? `<span class="chip">LT</span><span class="chip">RT</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
   $("foot").innerHTML = hints.map(([k, t]) => `<span>${g[k]} ${esc(t)}</span>`).join("");
 }
 function go(s) { sec = s; person = null; from = null; capturing = false; render(); }
@@ -234,10 +281,13 @@ function go(s) { sec = s; person = null; from = null; capturing = false; render(
 function render() {
   cur = null;
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
+  closeSlots();
+  document.documentElement.classList.remove("holes");
   if (!D) { frame("Grudgeborn", ""); return; }
-  if (person) return personScreen(person);
+  if (person) { personScreen(person); return afterLayout(); }
   ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Letters: letters, "X-ray Log": xray, You: you, Settings: settings })[sec]();
   focusFirst();
+  afterLayout();
 }
 
 function hierarchy() {
@@ -270,6 +320,7 @@ function hierarchy() {
     <div class="hr"></div>
     <div class="barrow" style="gap:2.6vw"><span class="stat"><span class="lbl">Strength:</span><span class="word" style="font-size:1.4vh">${esc(f.strengthWord)}</span></span>
       ${small("Ground", f.ground)}${small("Men", f.menShare)}${small("Money", f.money)}${small("Supplies", f.supplyShare)}</div><div class="hr"></div>`;
+  if (view === "lineup") return lineup(f);
   const tierRow = (label, cards, isLead) => {
     if (!cards.length) return "";
     const rows = [];
@@ -286,8 +337,154 @@ function hierarchy() {
   if ($("more")) $("more").onclick = () => { $("fallen").scrollLeft += $("fallen").clientWidth * .8; };
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
   $("body").querySelectorAll(".card[data-nav]").forEach((e) => e.onmouseenter = () => focusEl(e, true));
-  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
 }
+
+// ---- the lineup: four of the outfit standing on a dark stage, a track of ranks under them ---------------------------
+// ---- the lineups: people standing side by side on a dark stage --------------------------------------------------------
+// Hierarchy: the outfit's four highest-ranking living members, one stage. Nemeses: everyone who hates you, four at a
+// time, the most dangerous first and the dead last, a diamond per page along the bottom. Someone the player hasn't met is "Undiscovered"
+// unless everyone knows him by sight (Ulfric, the jarls: `known`).
+const RANKS = ["Leader", "Captain", "Lieutenant", ""];
+function stageSlot(c, i) {
+  if (!c) return `<div class="slot empty" data-slot="card${i}"></div>`;
+  const undisc = !c.known && !c.defeated;
+  const sub = c.defeated ? "Defeated" : undisc ? c.rank || "Sworn" : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
+  return `<div class="slot ${undisc ? "undisc" : ""} ${c.defeated ? "defeated" : ""}" data-nav data-slot="card${i}" ${c.person ? `data-p="${c.person}"` : ""} data-known="${c.known ? 1 : 0}">
+    <div class="slab">${c.defeated ? `<div class="badge" style="border-color:var(--redb)"><span style="color:var(--red)">&#10005;</span></div>` : `<div class="badge"><span>${c.threat || 1}</span></div>`}
+      <div class="sn">${undisc ? "Undiscovered" : esc(c.fullName || c.name)}</div><div class="ss">${esc(sub)}</div></div>
+    <div class="fig"></div></div>`;
+}
+function wireStage() {
+  $("body").querySelectorAll(".slot[data-p]").forEach((e) => { e.onclick = () => openPerson(+e.dataset.p); e.onmouseenter = () => focusEl(e, true); });
+}
+function lineup(f) {
+  const top = RANKS.flatMap((r) => (f.chain || []).filter((c) => c.rank === r && !c.vacant)).slice(0, 4);
+  if (!top.length) { $("body").innerHTML = `<p class="empty">No one to show.</p>`; return; }
+  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(top[i], i)).join("")}</div>
+    <div class="track"><div class="tier">Those who lead ${esc(f.name)}</div></div>`;
+  wireStage();
+  lineupCount = 0;
+  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["y", "Tree"], ["view", "Section"], ["b", "Close"]]);
+}
+function nemesisLineup(rows) {
+  const seen = new Set(), people = [];
+  rows.slice().sort((a, b) => (b.alive - a.alive) || (b.nemesis - a.nemesis) || ((b.threat || 1) - (a.threat || 1)) || (b.grudge - a.grudge)).forEach((n) => {
+    if (seen.has(n.person)) return;  // a man who hates you and a companion stands once
+    seen.add(n.person);
+    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met,
+      epithet: n.hate || "Grudge", defeated: !n.alive });
+  });
+  const pages = [];
+  for (let i = 0; i < people.length; i += 4) pages.push(people.slice(i, i + 4));
+  if (!pages.length) { $("body").innerHTML = `<p class="empty">No one, yet.</p>`; lineupCount = 0; return; }
+  lpage = Math.max(0, Math.min(lpage, pages.length - 1));
+  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(pages[lpage][i], i)).join("")}</div>
+    <div class="track"><div class="tier">${lpage === 0 ? "The most dangerous" : `${lpage * 4 + 1} - ${Math.min(people.length, lpage * 4 + 4)} of ${people.length}`}</div>
+      ${pages.length > 1 ? `<div class="line"><div class="grp on">${pages.map((_, i) => `<i class="${i === lpage ? "on" : ""}" data-page="${i}"></i>`).join("")}</div></div>
+      <div class="pn"><span id="prev">${pad ? `<span class="chip">LT</span>` : `<span class="chip">Z</span>`} Previous</span><span id="next">Next ${pad ? `<span class="chip">RT</span>` : `<span class="chip">C</span>`}</span></div>` : ""}</div>`;
+  $("body").querySelectorAll("[data-page]").forEach((e) => e.onclick = () => { lpage = +e.dataset.page; render(); });
+  if (pages.length > 1) { $("prev").onclick = () => flip(-1); $("next").onclick = () => flip(1); }
+  wireStage();
+  lineupCount = pages.length;
+  footer([["nav", "Navigate"], ["a", "Details"], ...(pages.length > 1 ? [["lt", "Previous / Next"]] : []), ["y", "List"], ["view", "Section"], ["b", "Close"]]);
+}
+let lineupCount = 0;
+const inLineup = () => !person && ((sec === "Hierarchy" && view === "lineup") || (sec === "Nemeses" && nview === "lineup"));
+function flip(step) { if (inLineup() && lineupCount > 1) { lpage = (lpage + step + lineupCount) % lineupCount; render(); } }
+function toggleView() {
+  if (person) return;
+  if (sec === "Hierarchy") view = view === "tree" ? "lineup" : "tree";
+  else if (sec === "Nemeses") { nview = nview === "list" ? "lineup" : "list"; lpage = 0; }
+  else return;
+  render();
+}
+
+// ---- figures: the plugin draws Phantasm's live view under a see-through slot, or sends his stored still -------------
+function stageRect(el) {
+  const r = el.getBoundingClientRect();
+  return { pageW: window.innerWidth, pageH: window.innerHeight, x: r.left, y: r.top, w: r.width, h: r.height, radius: 0, fill: "#0d1114" };
+}
+function openSlots() {
+  if (!figuresOn) return;
+  document.querySelectorAll(".slot[data-p][data-slot]").forEach((el) => {
+    const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    slotsOpen.add(el.dataset.slot);
+    figs[el.dataset.slot] = { person: +el.dataset.p };
+    call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, w: Math.round(r.width * dpr), h: Math.round(r.height * dpr),
+      faceOn: el.dataset.slot === "person", known: el.dataset.known === "1", stage: stageRect(el) }));
+  });
+}
+function closeSlots() {
+  if (slotsOpen.size) call("gbFigureClose", "*");
+  slotsOpen.clear(); figs = {};
+}
+// The masks: the backdrop around the stage, so the stage itself stays a hole the live views show through.
+function placeMasks() {
+  const st = $("stage") || $("pstage");
+  if (!st) return;
+  document.documentElement.classList.add("holes");
+  const r = st.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+  const put = (id, x, y, w, h) => { const m = $(id); Object.assign(m.style, { left: x + "px", top: y + "px", width: Math.max(0, w) + "px", height: Math.max(0, h) + "px", backgroundPosition: `${-x}px ${-y}px` }); };
+  put("mT", 0, 0, W, r.top); put("mB", 0, r.bottom, W, H - r.bottom); put("mL", 0, r.top, r.left, r.height); put("mR", r.right, r.top, W - r.right, r.height);
+}
+function afterLayout() {
+  if (!$("stage") && !$("pstage")) return;
+  placeMasks();
+  openSlots();
+}
+let restage = 0;
+function sendStages() {
+  if (!slotsOpen.size) return placeMasks();
+  cancelAnimationFrame(restage);
+  restage = requestAnimationFrame(() => {
+    placeMasks();
+    const out = [];
+    document.querySelectorAll(".slot[data-slot]").forEach((el) => { if (slotsOpen.has(el.dataset.slot)) out.push({ slot: el.dataset.slot, ...stageRect(el) }); });
+    if (out.length) call("gbStage", JSON.stringify(out));
+  });
+}
+window.addEventListener("resize", sendStages);
+document.addEventListener("scroll", sendStages, true);
+// From the plugin: {slot, person, state: "shown"|"shown:silhouette"|"waiting:..."|"still"|"none", url, standingPx, silhouette}
+window.gbFigureState = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  const el = document.querySelector(`.slot[data-slot="${f.slot}"]`);
+  if (!el || +el.dataset.p !== f.person) return;  // the page moved on
+  figs[f.slot] = f;
+  const fig = el.querySelector(".fig");
+  if (f.state.startsWith("shown")) {
+    el.classList.add("live"); fig.innerHTML = "";
+    if (f.state === "shown:silhouette") markUndiscovered(el);
+  } else if (f.state === "still") {
+    el.classList.remove("live");
+    fig.innerHTML = `<img alt="" src="${f.url}">`;
+    if (f.silhouette) markUndiscovered(el);
+    scaleStills();
+  } else if (f.state === "none") {
+    el.classList.remove("live"); fig.innerHTML = "";
+  }
+};
+function markUndiscovered(el) {
+  if (el.classList.contains("defeated")) return;
+  el.classList.add("undisc");
+  el.querySelector(".sn").textContent = "Undiscovered";
+}
+// Stored figures share one scale with the feet at the picture's foot: one factor for the page keeps true heights,
+// chosen so the tallest fills 96% of the room under the names.
+function scaleStills() {
+  const stills = Object.values(figs).filter((f) => f.state === "still" && f.standingPx > 0);
+  if (!stills.length) return;
+  const tallest = Math.max(...stills.map((f) => f.standingPx));
+  stills.forEach((f) => {
+    const el = document.querySelector(`.slot[data-slot="${f.slot}"]`), img = el && el.querySelector(".fig img");
+    if (!img) return;
+    const k = el.querySelector(".fig").clientHeight * 0.96 / tallest;
+    img.style.height = Math.round((f.height || 640) * k) + "px";
+    img.style.width = Math.round((f.width || 320) * k) + "px";
+  });
+}
+window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
 
 function card(c, isLead, f) {
   if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
@@ -313,6 +510,7 @@ function showBlurb(e) {
 function nemeses() {
   const own = D.nemeses.filter((n) => !n.against), theirs = D.nemeses.filter((n) => n.against), all = own.concat(theirs);
   frame("Nemeses", `${own.filter((n) => n.nemesis).length} sworn to kill you  -  ${own.length} holding a grudge`);
+  if (nview === "lineup") return nemesisLineup(all);
   const li = (n) => `<div class="li ${n.hate ? "red" : ""}" data-nav data-i="${all.indexOf(n)}">${n.nemesis ? "* " : ""}${esc(n.name)}<div class="s">${esc([n.outfit, n.status].filter(Boolean).join(" - "))}</div></div>`;
   $("body").innerHTML = `<div class="split"><div class="list"><h3>Who hates you</h3>${own.length ? own.map(li).join("") : `<p class="empty">No one, yet.</p>`}
     ${theirs.length ? `<h3>Your companions' enemies</h3>` + theirs.map(li).join("") : ""}</div><div class="panel" id="np"></div></div>`;
@@ -329,13 +527,13 @@ function nemeses() {
       <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${n.encounters}</div><div class="t">Meetings</div></div>
         <div class="tile"><div class="n">${n.defeats}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${n.mercies}</div><div class="t">Spared</div></div>
         <div class="tile"><div class="n red">${n.scars}</div><div class="t">Scars from you</div></div></div>`;
-    askFaces([{ id: n.person, known: !!n.met }]);
+    askFaces([{ id: n.person, known: !!(n.known || n.met) }]);
   };
   $("body").querySelectorAll(".li").forEach((e) => e.onclick = () => openPerson(all[+e.dataset.i].person));
   $("body").querySelectorAll(".li").forEach((e) => e.onmouseenter = () => focusEl(e, true));
   nemesisShow = show;
   if (all.length) show(0); else $("np").innerHTML = "";
-  footer([["nav", "Navigate"], ["a", "Details"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Details"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
 }
 
 function world() {
@@ -444,7 +642,7 @@ function personScreen(p) {
     return `<div class="story"><span class="tag">${esc(m[1] || "-")}</span><span>${esc(m[2])}</span><span></span></div>`;
   }).join("");
   const t = p.threat || 1;
-  $("body").innerHTML = `<div class="cols"><div>
+  $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
       <div class="who"><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
         ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who he is"}</h3>
         <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
@@ -463,11 +661,30 @@ function personScreen(p) {
         <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
         <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div></div>
       ${story ? `<h3>His story</h3>${story}` : ""}
-    </div></div>`;
+    </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
+      <div class="hint">Drag to turn - wheel to zoom</div></div></div></div>` : ""}`;
   $("back").onclick = back;
-  askFaces([{ id: p.person, known: !!p.met }]);
+  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  askFaces([{ id: p.person, known: !!(p.known || p.met) }]);
   footer([["nav", "Navigate"], ["b", "Back"]]);
   focusEl($("back"), true);
+}
+// Turning and zooming the live figure on the person page.
+function dragFigure(el) {
+  let down = null;
+  el.onmousedown = (e) => { down = { x: e.clientX, y: e.clientY }; e.preventDefault(); };
+  window.onmouseup = () => { down = null; };
+  window.onmousemove = (e) => {
+    if (!down || !el.classList.contains("live")) return;
+    call("gbOrbit", JSON.stringify({ slot: "person", yaw: (e.clientX - down.x) * 0.4, pitch: e.clientY - down.y }));
+    down = { x: e.clientX, y: e.clientY };
+  };
+  el.onwheel = (e) => {
+    if (!el.classList.contains("live")) return;
+    const r = el.getBoundingClientRect();
+    call("gbOrbit", JSON.stringify({ slot: "person", wheel: -e.deltaY / 100, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
+    e.preventDefault();
+  };
 }
 function back() {
   if (!person) return false;
@@ -508,6 +725,7 @@ function move(dx, dy) {
     if (d < score) { score = d; best = e; }
   }
   if (best) focusEl(best);
+  else if (dx && cur.classList.contains("slot") && inLineup() && lineupCount > 1) { flip(dx); const items2 = navItems(); focusEl(dx > 0 ? items2.find((e) => e.classList.contains("slot")) : items2.filter((e) => e.classList.contains("slot")).pop()); }
 }
 function cycleSection(step) { const i = SECTIONS.indexOf(sec); go(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]); }
 function cycleStrip(step) { if (!person && stripPick && stripLen > 1) stripPick((stripOn + step + stripLen) % stripLen); }
@@ -550,6 +768,9 @@ document.addEventListener("keydown", (e) => {
   else if (k === "KeyQ") cycleStrip(-1);
   else if (k === "KeyE") cycleStrip(1);
   else if (k === "KeyV") cycleSection(1);
+  else if (k === "KeyT") toggleView();
+  else if (k === "KeyZ") flip(-1);
+  else if (k === "KeyC") flip(1);
 });
 // A gamepad: the plugin forwards its buttons while the menu is open, as W3C button numbers (Start closes there).
 window.gbPad = (n) => {
@@ -561,6 +782,9 @@ window.gbPad = (n) => {
   else if (b === 4) cycleStrip(-1);
   else if (b === 5) cycleStrip(1);
   else if (b === 8) cycleSection(1);
+  else if (b === 3) toggleView();
+  else if (b === 6) flip(-1);
+  else if (b === 7) flip(1);
   else if (b === 12) move(0, -1);
   else if (b === 13) move(0, 1);
   else if (b === 14) move(-1, 0);
@@ -581,7 +805,7 @@ window.gbPortrait = (s) => {
   document.querySelectorAll(`img[data-face="${f.person}"]`).forEach(paintFace);
 };
 
-window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; render(); };
+window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };
 render();
 </script>
