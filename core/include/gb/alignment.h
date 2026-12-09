@@ -97,6 +97,15 @@ struct AlignData {
     float speechSwing = 25;          // largest speech change (skill points) at full strength
     float hunterHeatPerDay = 2.5f;   // good outfits' heat toward a believed monster, a day at full strength
     float repeatBounty = 1.0f;       // extra bounty share at Dreaded (scaled by darkness)
+    // a hold's and a faction's own reputation: his overall reputation, moved at most areaMaxShift by what he has done
+    // there (docs/DESIGN.md "Overall and area reputation")
+    float areaMaxShift = 300;        // about one rank either way
+    float areaDeedWeight = 1.5f;     // a known deed done in the hold counts this much more there
+    float areaStandingWeight = 3.0f; // the hold's own standing (renown less infamy) per point
+    float areaLikedWeight = 12;      // each of its people who think well of him (regard >= areaLikedRegard)
+    float areaLikedRegard = 30;
+    float factionRegardWeight = 3.0f;// a faction's regard for him (-100..100) per point
+    float areaNoticeHours = 6;       // entering a hold again this soon after the last notice for it: no notice
 };
 
 // How someone feels about what he believes of the player.
@@ -173,6 +182,8 @@ struct AlignmentState {
     std::uint32_t nextId = 1;
     std::vector<std::string> titles;           // what his deeds earned him: "the Butcher of Whiterun"
     std::map<std::string, int> placeKills;     // known murders by place (for the Butcher)
+    float buried = 0;                          // hidden deeds never found out, dropped from the list (still in the truth)
+    std::map<std::string, float> local;        // hold -> folded deeds done there (the area's own memory of him)
 };
 
 // One hold's (or outfit's) belief, for the menu.
@@ -181,6 +192,7 @@ struct AlignView {
     float believed = 0;
     std::string rank;
     bool heard = false;        // anyone there knows anything
+    float shift = 0;           // what he has done there, on top of his overall reputation
 };
 
 }  // namespace gb

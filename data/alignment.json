@@ -212,6 +212,10 @@
     "darkScale": 1.0, "lightScale": 0.8, "atoneScale": 0.35, "atoneCapPerDay": 45,
     "witnessReach": 0.75, "rumourReach": 0.35, "hopFalloff": 0.6, "spreadPerDay": 0.18, "minFame": 0.25,
     "foldDays": 40, "keepRecent": 14, "neutralBand": 150,
-    "priceSwing": 0.3, "speechSwing": 25, "hunterHeatPerDay": 2.5, "repeatBounty": 1.0
+    "priceSwing": 0.3, "speechSwing": 25, "hunterHeatPerDay": 2.5, "repeatBounty": 1.0,
+    // A hold's and a faction's reputation: the overall one, moved at most areaMaxShift (about a rank) by what he did
+    // there: known deeds in the hold, its standing, and each of its people who think well of him; a faction's own regard.
+    "areaMaxShift": 300, "areaDeedWeight": 1.5, "areaStandingWeight": 3.0, "areaLikedWeight": 12, "areaLikedRegard": 30,
+    "factionRegardWeight": 3.0, "areaNoticeHours": 6
   }
 }

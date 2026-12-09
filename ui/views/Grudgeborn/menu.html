@@ -265,8 +265,12 @@
   #astage .rk { position:absolute; top:1.4vh; left:0; right:0; text-align:center; pointer-events:none; z-index:1; }
   #astage .rk b { display:block; font-family:var(--serif); font-size:2.6vh; letter-spacing:.22em; text-transform:uppercase; text-shadow:0 0 1.2vh #000; }
   #astage .rk i { display:block; font-style:normal; font-size:1.2vh; color:var(--ink); opacity:.8; margin-top:.4vh; text-shadow:0 0 .8vh #000; }
+  #astage .rk s { display:block; text-decoration:none; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin-bottom:.3vh; }
+  #astage .rk i.tr { color:var(--dim); font-style:italic; }
+  .aout .fav { margin-left:.6vw; font-size:.95vh; font-weight:600; letter-spacing:.08em; color:#e07a63; opacity:.85; }
+  .sh { margin-left:.4vw; font-size:1vh; font-family:var(--head); font-weight:600; letter-spacing:.04em; }
   .alight { color:var(--blue); } .adark { color:#e8836b; } .agrey { color:var(--ink); }
-  .arow { display:grid; grid-template-columns:8.5vw 1fr 5.4vw; gap:.8vw; align-items:center; margin:.9vh 0; }
+  .arow { display:grid; grid-template-columns:8.5vw 1fr 6.6vw; gap:.8vw; align-items:center; margin:.9vh 0; }
   .arow .n { font-family:var(--head); font-weight:600; font-size:1.2vh; letter-spacing:.06em; text-transform:uppercase; }
   .arow.here .n { color:var(--gold); }
   .arow .w { font-size:1.15vh; color:var(--dim); text-align:right; white-space:nowrap; }
@@ -725,19 +729,28 @@ function lightDark() {
     footer([["view", "Section"], ["b", "Close"]]);
     return;
   }
-  const t = Math.max(-1000, Math.min(1000, a.truth | 0)), c = alignColour(t);
+  // The slider and the glow: his overall reputation (the truth less what no one knows); each hold and faction moves it
+  // by what he did there.
+  const t = Math.max(-1000, Math.min(1000, (a.overall ?? a.truth) | 0)), c = alignColour(t);
+  const shiftTxt = (v) => (Math.abs(v) >= 5 ? `<span class="sh ${v > 0 ? "alight" : "adark"}">${signed(v)}</span>` : "");
+  const hereRow = (a.holds || []).find((h) => h.here) || {};
+  // An area never leaves his overall tier: with a dark name the best it thinks is the lightest dark rank, with a good
+  // name the worst is the darkest good one (only a Neutral name swings either way).
+  const ni = (a.rankMins || []).findIndex((m) => m <= 0), rk = a.ranks || [];
+  const topDark = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
   const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
   const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // light on top
-  frame("Reputation", (a.titles || []).length ? "[" + a.titles.join(", ") + "]" : `[${a.rank}]`);
+  const tl = a.titles || [];  // the latest three: the header has room for no more
+  frame("Reputation", tl.length ? "[" + tl.slice(-3).join(", ") + (tl.length > 3 ? ", ..." : "") + "]" : `[${a.rank}]`);
   const ticks = (a.ranks || []).map((r, i) => {
     const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
     return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
   }).join("");
   const bar = (v) => `<div class="abar"><i class="${v >= 0 ? "l" : "d"}" style="width:${Math.min(50, Math.abs(v) / 20)}%"></i></div>`;
   const holds = (a.holds || []).map((h) => `<div class="arow ${h.here ? "here" : ""} ${h.heard ? "" : "unheard"}"><span class="n">${esc(h.name)}</span>${bar(h.heard ? h.believed : 0)}
-      <span class="w ${h.heard ? alignCls(h.believed) : ""}">${h.heard ? esc(h.rank) : "never heard"}</span></div>`).join("");
-  const outfits = (a.outfits || []).map((o) => `<div class="aout ${o.believed >= 150 ? "l" : o.believed <= -150 ? "d" : ""}"><div class="n">${esc(o.name)}</div>
-      <div class="w">${esc(cap(o.word))} &nbsp;-&nbsp; <span class="${alignCls(o.believed)}">${esc(o.rank)}</span></div></div>`).join("");
+      <span class="w ${h.heard ? alignCls(h.believed) : ""}">${h.heard ? esc(h.rank) + shiftTxt(h.shift | 0) : "never heard"}</span></div>`).join("");
+  const outfits = (a.outfits || []).map((o) => `<div class="aout ${o.believed >= 150 ? "l" : o.believed <= -150 ? "d" : ""}"><div class="n">${esc(o.name)}${o.dark ? `<span class="fav">favour the wicked</span>` : ""}</div>
+      <div class="w">${esc(cap(o.word))} &nbsp;-&nbsp; <span class="${alignCls(o.believed)}">${esc(o.rank)}</span>${shiftTxt(o.shift | 0)}</div></div>`).join("");
   const day = (d) => String(d || "").replace(/^\w+, /, "").replace(/, 4E \d+$/, "");
   const rows = [];  // the same deed again the same day, in the same place: one row, counted
   for (const d of a.deeds || []) {
@@ -748,18 +761,22 @@ function lightDark() {
       <span>${esc(cap(d.what))}${d.n > 1 ? " &times;" + d.n : ""}${d.hold ? `, <span style="color:var(--dim)">${esc(d.hold)}</span>` : ""}${d.known ? "" : `<span class="h">no one knows</span>`}</span>
       <span class="v ${d.delta > 0 ? "alight" : "adark"}">${signed(d.delta)}</span></div>`).join("");
   $("body").innerHTML = `<div class="awrap"><div>
-      ${a.hereHold ? `<h3>What ${esc(a.hereHold)} believes</h3>
-      <p><span class="${a.hereHeard ? alignCls(a.here) : ""}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${a.hereHeard ? esc(a.hereRank) : "A stranger"}</span>
-        <span style="color:var(--dim)">&nbsp; ${a.hereHeard ? signed(a.here) : "no one here has heard of you"}</span></p>` : ""}
+      ${a.hereHold ? `<h3>Here in ${esc(a.hereHold)}</h3>
+      <p><span class="${alignCls(a.here)}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${esc(a.hereRank)}</span>
+        <span style="color:var(--dim)">&nbsp; ${signed(a.here)}</span></p>
+      <p style="color:var(--dim);font-size:1.15vh;margin-top:-.4vh">${(hereRow.shift | 0) === 0 ? "As across Skyrim: you have done nothing here they remember."
+        : `Your name across Skyrim, ${signed(hereRow.shift | 0)} for what you have done here.`}${t < -150 && a.hereRank === topDark && (hereRow.shift | 0) > 0
+        ? ` With a name like yours, ${esc(topDark)} is the best they will think of you.` : t >= 150 && a.hereRank === lowGood && (hereRow.shift | 0) < 0
+        ? ` With a name like yours, ${esc(lowGood)} is the worst they will think of you.` : ""}</p>` : ""}
       <h3>The holds</h3>${holds || `<p class="empty">No one has heard of you.</p>`}
     </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
-        <div class="mark" style="top:${yOf(t)}%" title="what you are"></div>${a.hereHold && a.hereHeard ? `<div class="mark here" style="top:${yOf(a.here)}%" title="what ${esc(a.hereHold)} believes"></div>` : ""}</div><div class="end d">Reviled</div></div>
+        <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
-        <div class="rk"><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i></div><div class="fig"></div>
+        <div class="rk"><s>Across Skyrim</s><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
         ${figuresOn ? `<div class="hint">drag to turn &nbsp;-&nbsp; wheel to zoom</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
-      <h3>The outfits</h3>${outfits || `<p class="empty">No outfit has an opinion of you.</p>`}
+      <h3>The factions</h3>${outfits || `<p class="empty">No faction has an opinion of you.</p>`}
     </div></div>`;
   dragFigure($("astage").querySelector(".slot"));
   footer([["lr", "Part"], ["view", "Section"], ["b", "Close"]]);

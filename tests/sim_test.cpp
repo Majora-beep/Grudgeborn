@@ -4545,19 +4545,19 @@ int main(int argc, char** argv) {
         w.alignmentDeed("murder", masked);
         check(w.believedIn("Whiterun") == beforeMask, "light and dark: a face hidden under a helmet keeps a seen murder off his name");
 
-        // Seen murders: firmly believed where they happened, unknown far away until word travels.
+        // Seen murders: his overall name everywhere, worse where they happened (the hold remembers).
         for (int i = 0; i < 4; ++i) w.alignmentDeed("murder", seen(2));
         const float here = w.believedIn("Whiterun");
         check(here < -150, std::format("light and dark: four seen murders make Whiterun think the worst ({:.0f})", here));
-        check(w.believedIn("Winterhold") == 0 && !w.heardOfIn("Winterhold"), "light and dark: Winterhold has heard nothing yet");
+        check(w.believedIn("Winterhold") == w.alignmentOverall() && w.believedIn("Winterhold") < 0 && here < w.believedIn("Winterhold"),
+              "light and dark: Winterhold knows his overall name; Whiterun, where it happened, thinks worse");
+        check(!w.heardOfIn("Winterhold"), "light and dark: ...though no word of the deeds themselves has reached it yet");
         w.advanceTo(w.now() + 10 * kHoursPerDay);
-        const float pale = w.believedIn("Pale"), far = w.believedIn("Solstheim");
-        std::cout << std::format("  light and dark: after 10 days Whiterun {:.0f}, the Pale {:.0f}, Solstheim {:.0f}, truth {:.0f}\n", w.believedIn("Whiterun"), pale,
-                                 far, w.alignmentTruth());
-        check(pale < 0 && pale > w.believedIn("Whiterun"), "light and dark: word reaches a neighbouring hold, weaker");
-        check(far > pale, "light and dark: an island hold hears less than a neighbour");
-        check(w.alignmentTruth() < w.believedIn("Whiterun"), "light and dark: the truth is darker than any reputation (the masked kill)");
-        check(w.rankOf(w.alignmentTruth()).name != "Neutral" && w.bandOf(w.alignmentTruth()) < 0, "light and dark: the slider shows a dark rank");
+        std::cout << std::format("  light and dark: after 10 days Whiterun {:.0f}, the Pale {:.0f}, overall {:.0f}, truth {:.0f}\n", w.believedIn("Whiterun"),
+                                 w.believedIn("Pale"), w.alignmentOverall(), w.alignmentTruth());
+        check(w.heardOfIn("Pale"), "light and dark: word of the deeds reaches a neighbouring hold");
+        check(w.alignmentTruth() < w.alignmentOverall(), "light and dark: the truth is darker than his reputation (the masked kill)");
+        check(w.rankOf(w.alignmentOverall()).name != "Neutral" && w.bandOf(w.alignmentOverall()) < 0, "light and dark: the slider shows a dark rank");
 
         // People answer by their nature.
         Nature coward{ .moral = 0.7f, .courage = 0.1f, .hold = "Whiterun" };
@@ -4571,8 +4571,7 @@ int main(int argc, char** argv) {
         std::cout << std::format("  light and dark: coward \"{}\" / proud \"{}\" / wicked \"{}\"\n", rc.remark, rp.remark, rw.remark);
         Nature stranger = coward;
         stranger.hold = "Winterhold";
-        w.advanceTo(w.now());  // no time: Winterhold may still know little
-        if (!w.heardOfIn("Winterhold")) check(w.reaction(stranger, RemarkKind::Greet).attitude == Attitude::Neutral, "light and dark: strangers who heard nothing have no opinion");
+        check(w.reaction(stranger, RemarkKind::Threat).strength <= rc.strength, "light and dark: far from his crimes they fear him less than where he did them");
 
         // Outfits: the decent won't hire a monster or fight beside him; the Brotherhood likes what it hears.
         for (int i = 0; i < 8; ++i) w.alignmentDeed("murder", seen(2));
@@ -4589,6 +4588,9 @@ int main(int argc, char** argv) {
         bool butcher = false;
         for (const auto& t : w.playerTitles()) butcher |= t == "the Butcher of Riverwood";
         check(butcher, "light and dark: enough known murders in one place earn a name");
+        bool terrorHere = false, terrorFar = false;
+        for (const auto& t : w.playerTitles()) terrorHere |= t == "the Terror of Whiterun Hold", terrorFar |= t == "the Terror of Winterhold";
+        check(terrorHere && !terrorFar, "light and dark: the Terror of the hold where he did it, not of every hold his name reached");
 
         // Atonement is slow: a day of good deeds barely lifts a dark score.
         const float darkBefore = w.alignmentTruth();
@@ -4675,13 +4677,124 @@ int main(int argc, char** argv) {
             check(stancesOk && stanced >= 2 && !data.align.ranks.front().stanceMale.empty() && !data.align.ranks.back().stanceMale.empty(),
                   "light and dark: the top and bottom ranks have a stance, every stance a man's and a woman's .hkx");
             const auto ap = as->playerPage().align;
-            const auto& tr = w.rankOf(w.alignmentTruth());
-            check(ap.rank == tr.name && ap.stanceMale == tr.stanceMale && ap.stanceFemale == tr.stanceFemale,
-                  "light and dark: the page hands the figure his true rank's stance");
+            const auto& tr = w.rankOf(w.alignmentOverall());
+            check(ap.rank == tr.name && ap.stanceMale == tr.stanceMale && ap.stanceFemale == tr.stanceFemale &&
+                      ap.overall == static_cast<int>(std::lround(w.alignmentOverall())) && ap.trueRank == w.rankOf(w.alignmentTruth()).name,
+                  "light and dark: the page shows his overall rank and its stance, and his true rank beside it");
             if (const char* out = std::getenv("GB_MENU_JSON")) {
                 std::ofstream(out, std::ios::binary) << amj;
                 std::cout << "  menu json written to " << out << "\n";
             }
+        }
+        // Overall and area reputation: a Wicked name across Skyrim, but a hold where he is liked and has done good
+        // thinks him only Ruthless; where he did the killing, worse. Entering a hold says so.
+        {
+            World aw(781, data);
+            aw.genesis(start);
+            aw.visit("Reach");
+            AlignContext reach;
+            reach.hold = "Reach";
+            reach.place = "Markarth";
+            reach.witnesses = 2;
+            for (int i = 0; i < 9; ++i) aw.alignmentDeed("murder", reach);
+            const float all = aw.alignmentOverall();
+            check(aw.rankOf(all).name == "Wicked", std::format("area: nine seen murders make him Wicked across Skyrim ({:.0f})", all));
+            int liked = 0;
+            for (const auto& [id, p] : aw.people())
+                if (p.active() && (!p.lastSeenHold.empty() ? p.lastSeenHold : p.homeHold) == "Whiterun" && liked < 20)
+                    if (Person* q = aw.person(id)) q->regard = 80, ++liked;
+            aw.standing("Whiterun").renown += 40;
+            const float wr = aw.believedIn("Whiterun"), rr = aw.believedIn("Reach");
+            std::cout << std::format("  area: overall {:.0f} {}, Whiterun {:.0f} {} ({} liked), the Reach {:.0f} {}\n", all, aw.rankOf(all).name, wr,
+                                     aw.rankOf(wr).name, liked, rr, aw.rankOf(rr).name);
+            check(aw.rankOf(wr).name == "Ruthless" && aw.areaShift("Whiterun") > 0 && aw.areaShift("Whiterun") <= data.align.areaMaxShift,
+                  "area: where he is liked and has done good, a Wicked man is only Ruthless (a rank at most)");
+            check(rr < all && aw.bandOf(rr) <= aw.bandOf(all), "area: where he did the killing they think worse of him");
+            check(std::abs(aw.believedIn("Winterhold") - all) < 1, "area: a hold he has done nothing in knows only his overall name");
+            std::vector<std::string> notices;
+            aw.onAreaEntered = [&](const std::string& t) { notices.push_back(t); };
+            aw.visit("Reach");
+            check(notices.empty(), "area: no notice for the hold he is already in");
+            aw.visit("Whiterun");
+            check(notices.size() == 1 && notices[0].find("Whiterun Hold") != std::string::npos && notices[0].find("Ruthless") != std::string::npos &&
+                      notices[0].find("Wicked") != std::string::npos,
+                  "area: entering Whiterun says what it thinks of him, and his name across Skyrim");
+            if (!notices.empty()) std::cout << "  area notice: " << notices[0] << "\n";
+            aw.visit("Reach");
+            aw.visit("Whiterun");
+            check(notices.size() == 2, "area: crossing back at once does not repeat Whiterun's notice (the Reach's comes)");
+            aw.advanceTo(aw.now() + 12);
+            aw.visit("Reach");
+            aw.visit("Whiterun");
+            check(notices.size() == 4, "area: hours later, entering each hold tells him again");
+            WorldSettings quiet;
+            quiet.alignAreaNotice = false;
+            World qw(782, data, quiet);
+            qw.genesis(start);
+            int heard = 0;
+            qw.onAreaEntered = [&](const std::string&) { ++heard; };
+            qw.visit("Reach");
+            qw.visit("Whiterun");
+            check(heard == 0, "area: bAreaNotice=0 keeps quiet");
+            // Factions: one that likes him sees him as it would have him. The Vigilants, lighter; the vampire covens (who
+            // favour the wicked), darker: one of their own.
+            Outfit* avig = aw.outfitByKey("vigilants");
+            Outfit* avamp = aw.outfitByKey("vampires");
+            if (avig && avamp) {
+                avig->regard = 50;
+                avamp->regard = 50;
+                const float bv = aw.outfitBelief(avig->id), bp = aw.outfitBelief(avamp->id);
+                std::cout << std::format("  area: liked by both, the Vigilants think him {:.0f} {}, the vampires {:.0f} {}\n", bv, aw.rankOf(bv).name, bp, aw.rankOf(bp).name);
+                check(bv > all && bp < all, "area: a faction that likes him moves his name its way: the decent lighter, the wicked darker");
+                check(aw.leaningOf(avamp->id) < 0 && aw.alignJobWeight(avamp->id) > 1, "area: the vampires favour a dark name and offer it more work");
+            }
+            // The limit: an area never leaves his overall tier. However liked, a dark name is at best Ruthless anywhere;
+            // however hated, a good name at worst Decent (even with the shift raised far past a rank). Only a Neutral
+            // name lets one hold think him good and another bad.
+            {
+                WorldData wide = data;
+                wide.align.areaMaxShift = 900;
+                World lw(783, wide);
+                lw.genesis(start);
+                lw.visit("Reach");
+                for (int i = 0; i < 9; ++i) lw.alignmentDeed("murder", reach);
+                for (const auto& [id, p] : lw.people())
+                    if (p.active() && (!p.lastSeenHold.empty() ? p.lastSeenHold : p.homeHold) == "Whiterun")
+                        if (Person* q = lw.person(id)) q->regard = 100;
+                lw.standing("Whiterun").renown += 300;
+                const float lb = lw.believedIn("Whiterun");
+                check(lw.areaShift("Whiterun") > 600 && lb < -data.align.neutralBand && lw.rankOf(lb).name == "Ruthless",
+                      std::format("area: a Wicked man, however loved in Whiterun, is at best Ruthless there, never Neutral ({:.0f})", lb));
+                World gw(784, wide);
+                gw.genesis(start);
+                gw.visit("Whiterun");
+                AlignContext wh;
+                wh.hold = "Whiterun";
+                wh.witnesses = 2;
+                for (int i = 0; i < 20; ++i) gw.alignmentDeed("rescue", wh);
+                AlignContext rc2 = reach;
+                for (int i = 0; i < 3; ++i) gw.alignmentDeed("murder", rc2);
+                gw.standing("Reach").infamy += 300;
+                const float gall = gw.alignmentOverall(), gb2 = gw.believedIn("Reach");
+                check(gall >= data.align.neutralBand && gb2 >= data.align.neutralBand && gw.areaShift("Reach") < -600 && gw.rankOf(gb2).name == "Decent",
+                      std::format("area: a good man ({:.0f}) is at worst Decent where he is hated ({:.0f}), never Neutral or bad", gall, gb2));
+                // Neutral overall: liked in Whiterun, hated in the Reach, he is good in one and bad in the other.
+                World nw(785, data);
+                nw.genesis(start);
+                nw.visit("Whiterun");
+                for (const auto& [id, p] : nw.people())
+                    if (p.active() && (!p.lastSeenHold.empty() ? p.lastSeenHold : p.homeHold) == "Whiterun")
+                        if (Person* q = nw.person(id)) q->regard = 100;
+                nw.standing("Whiterun").renown += 60;
+                nw.standing("Reach").infamy += 100;
+                const float nall = nw.alignmentOverall(), nwr = nw.believedIn("Whiterun"), nre = nw.believedIn("Reach");
+                std::cout << std::format("  area: Neutral overall {:.0f}: Whiterun {:.0f} {}, the Reach {:.0f} {}\n", nall, nwr, nw.rankOf(nwr).name, nre,
+                                         nw.rankOf(nre).name);
+                check(nw.rankOf(nall).name == "Neutral" && nwr >= data.align.neutralBand && nre < -data.align.neutralBand,
+                      "area: only a Neutral name lets one hold think him good and another bad");
+            }
+            auto aw2 = World::fromJson(aw.toJson(), data);
+            check(aw2 && aw2->toJson() == aw.toJson() && std::abs(aw2->believedIn("Whiterun") - wr) < 0.01f, "area: area reputation survives a save");
         }
         // Off: nothing moves.
         WorldSettings off;

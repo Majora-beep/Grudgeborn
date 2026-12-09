@@ -1316,14 +1316,34 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
 (our own design; every Skyrim name in it checked against the masters), types `core/include/gb/alignment.h`, rules
 `core/src/world_alignment.cpp`, the game side `plugin/src/alignment.cpp`, the page in `ui/views/Grudgeborn/menu.html`.
 
-- **True and believed.** `AlignmentState::truth` (-1000 dark .. 1000 light) is what he really did; the menu's slider
-  shows it, like KOTOR. What a hold *believes* is `settled[hold]` plus each known deed's delta times its reach there
-  (`World::believedIn`). A deed nobody saw moves the truth only, until it comes out: a discovery roll each day (murder
-  8% over 20 days, a body found), a crime reported within 48 hours (`reportsHourly`), or `alignmentFoundOut` (an
-  interrogation can call it). A deed seen with his face covered stays off his name (logged "masked"). Strangers in a
-  hold he never visited know only what fame carried there: rumour reach is `rumourReach × fame` everywhere, a loud deed
-  (a quest outcome) travels by road hops at `hopFalloff` per hop, and every day what a hold believes leaks along the
-  roads at `spreadPerDay × fame`. After `foldDays` a deed folds into `settled` (the log keeps the last `keepRecent`).
+- **True, overall and area.** `AlignmentState::truth` (-1000 dark .. 1000 light) is what he really did. His
+  **overall reputation** (`World::alignmentOverall`, the slider) is the truth less what no one knows: deeds still hidden
+  and those buried for good (`buried`). A deed nobody saw moves the truth only, until it comes out: a discovery roll
+  each day (murder 8% over 20 days, a body found), a crime reported within 48 hours (`reportsHourly`), or
+  `alignmentFoundOut` (an interrogation can call it). A deed seen with his face covered stays off his name (logged
+  "masked"); the page says "Only you know you are <rank>" when the truth's rank differs.
+- **Area reputation** (a hold's, `World::believedIn`): the overall one moved by what he did *there*
+  (`World::areaShift`): `areaDeedWeight` × the known deeds done in that hold (as firmly as it believes them, plus the
+  folded ones it remembers, `local`), `areaStandingWeight` × its standing (renown less infamy), and `areaLikedWeight`
+  for each of its people who think well of him (regard ≥ `areaLikedRegard`); at most `areaMaxShift` (300, about a
+  rank) either way. **It never leaves the overall reputation's tier** (`World::alignLimit`): with a dark name (below
+  Neutral) a hold thinks him at best Ruthless, never Neutral or good; with a good name at worst Decent, never Neutral or
+  bad. Only a Neutral name lets one hold think him good (Decent) and another bad (Ruthless), within `areaMaxShift`. So a
+  Wicked man loved in Whiterun is Ruthless there and Dreaded where he did the killing.
+  Word of deeds still travels (rumour reach `rumourReach × fame`, road hops at `hopFalloff`, `spreadPerDay × fame` a
+  day) and says whether a hold has heard of the deeds themselves (`heardOfIn`); after `foldDays` a deed folds into
+  `settled` and `local` (the log keeps the last `keepRecent`).
+- **Faction reputation** (`World::outfitBelief`): the overall one moved by the faction's own regard for him
+  (`factionRegardWeight` per point, -100..100) and half what he did in its holds, at most `areaMaxShift`, kept in the
+  same tier. A faction that likes him sees him as it would have him: the decent lighter, those that favour the wicked
+  (leaning < 0: vampire covens, Volkihar, the Reavers, the Blackblood Marauders, the Brotherhood, cults) darker, one of
+  their own; those already give a dark name more work and better pay (`alignJobWeight`). The page tags them "favour the
+  wicked". Mainland bandits are Skyrim's own BanditFaction, not an outfit here: each bandit answers by his own AI
+  morality (`natureOfRef`), and the wicked admire a dark name. The Brotherhood and the Thalmor (`seesHidden`) also
+  count his hidden dark deeds.
+- **Entering a hold** (`World::visit`): a notice of that hold's reputation of him, "Whiterun Hold: here you are
+  Ruthless (across Skyrim, Wicked).", sent as a Major notice so the player's filter does not drop it; not again for the
+  same hold within `areaNoticeHours` (6), never on the first poll of a session. INI `bAreaNotice`.
 - **Ranks** (light to dark): Paragon 700, Honourable 400, Decent 150, Neutral -150, Ruthless -400, Wicked -700, Dreaded.
   `bandOf` maps them to 3 .. -3.
 - **What moves it** (`deeds`, weights before the scales): murder -60, feeding seen -30, killing the beaten -15, broken
@@ -1375,13 +1395,14 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   OCF_HeadTypeHoodMasked) or head armour covering slot 30 or the mouth slot (closed helms 30/31/42/43, dragon priest
   masks 30/42; open hoods are 31/42 and do not hide him).
 - **Titles**: "the Butcher of <place>" at 3 known murders in one place, "the Saint of <hold>" at 600 believed, "the
-  Terror of <hold>" at -700, added to his titles and the chronicle.
+  Terror of <hold>" at -700, each only where his own deeds there moved the area at least half `areaMaxShift` (not in
+  every hold his name reached), added to his titles and the chronicle. The page's header shows the latest three.
 - **The page** ("Reputation", the second part of the You section, Q/E or LB/RB): his live Phantasm figure in the middle (`liveview::OpenPerson`
   with the player sentinel `kPlayerFigure`, `glow`: the shader keys him over a glow in the stage's fill, blue / grey /
-  red by the truth, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
-  slider beside him with the rank marks (gold arrow: the truth; grey: what this hold believes), what each hold believes
+  red by his overall reputation, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
+  slider beside him with the rank marks (gold arrow: his overall reputation, "Across Skyrim"; grey: this hold's), "Here in <hold>" with the shift for what he did there, each hold
   (bars from the centre, "never heard"), the last deeds (the same deed the same day folded into one row, the unknown
-  ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each outfit makes of him. Without PrismaUI the book has the same page.
+  ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each faction makes of him (with its shift). Without PrismaUI the book has the same page.
   The slider's ends read Revered (top) and Reviled (bottom).
 - **His stance on the page**: each rank in alignment.json may name a `stance`, an animation file under Data\meshes for a
   man and for a woman, which the figure loops through Phantasm's `idle` hint (`file:<path>`; it needs `pose` captured
@@ -1391,7 +1412,8 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   [CATA] Leviathan Animations II's heavy-armour standing idle. All are LoreRim's loose files (Phantasm reads loose files;
   it does not promise BSAs), enabled in every LoreRim profile, checked as Skyrim SE 64-bit packfiles. A file missing
   from Data (the mod not installed) falls back to his own idles, logged (`liveview::PlayerStance`).
-- **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks, bStance. Saves: root key `alignment`, round-trips exactly.
+- **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks, bAreaNotice, bStance. Saves: root key `alignment`
+  (`buried` and `local` included), round-trips exactly.
 
 Not built (notes): the darkening look at the extremes (paler skin, eyes: needs face tint work tested in game; would be
 an INI switch off by default); followers and spouses objecting or leaving; children fleeing a Dreaded player; guards

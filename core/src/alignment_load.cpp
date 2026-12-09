@@ -102,6 +102,13 @@ AlignData loadAlignData(const std::filesystem::path& file) {
         num(*r, "speechSwing", d.speechSwing);
         num(*r, "hunterHeatPerDay", d.hunterHeatPerDay);
         num(*r, "repeatBounty", d.repeatBounty);
+        num(*r, "areaMaxShift", d.areaMaxShift);
+        num(*r, "areaDeedWeight", d.areaDeedWeight);
+        num(*r, "areaStandingWeight", d.areaStandingWeight);
+        num(*r, "areaLikedWeight", d.areaLikedWeight);
+        num(*r, "areaLikedRegard", d.areaLikedRegard);
+        num(*r, "factionRegardWeight", d.factionRegardWeight);
+        num(*r, "areaNoticeHours", d.areaNoticeHours);
     }
     if (d.ranks.empty()) throw std::runtime_error(file.string() + ": no ranks");
     d.loaded = true;

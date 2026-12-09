@@ -209,6 +209,8 @@ struct AlignRow {
     int believed = 0;                 // -1000..1000
     bool heard = false;               // anyone there knows anything
     bool here = false;                // the hold the player is in
+    int shift = 0;                    // what he did there (or the faction's own feeling), on top of the overall reputation
+    bool dark = false;                // a faction that favours a dark name (bandits, vampires, cults: leaning < 0)
 };
 struct AlignDeedRow {
     std::string date, what, hold;
@@ -217,9 +219,11 @@ struct AlignDeedRow {
 };
 struct AlignPage {
     bool on = false;                  // the system is loaded and switched on
-    int truth = 0;                    // the slider: -1000 dark .. 1000 light
-    std::string rank, line;           // his true rank and its sentence
-    std::string stanceMale, stanceFemale;  // his true rank's stance for the figure (AlignRank), "" his own idles
+    int truth = 0;                    // what he really is, hidden deeds and all: -1000 dark .. 1000 light
+    int overall = 0;                  // his overall reputation (the slider): the truth less what no one knows
+    std::string rank, line;           // his overall rank and its sentence
+    std::string trueRank;             // the truth's rank (shown when it differs: only he knows)
+    std::string stanceMale, stanceFemale;  // his overall rank's stance for the figure (AlignRank), "" his own idles
     int band = 0;                     // -3 .. 3
     std::string hereHold, hereRank;   // what the hold he stands in believes
     int here = 0;

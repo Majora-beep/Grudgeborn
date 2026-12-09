@@ -12,6 +12,7 @@
 #include "gb/news.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <nlohmann/json.hpp>
@@ -38,14 +39,57 @@ bool has(const std::vector<std::string>& v, std::string_view s) { return std::ra
 
 // ---- reading the score ---------------------------------------------------------------------------------------------
 
-float World::believedIn(const std::string& hold) const {
-    float b = 0;
-    if (auto it = align_.settled.find(hold); it != align_.settled.end()) b = it->second;
+float World::alignmentOverall() const {
+    float hidden = 0;
+    for (const auto& d : align_.deeds)
+        if (d.hidden) hidden += d.delta;
+    return clampAlign(align_.truth - hidden - align_.buried);
+}
+
+// What he did in this hold itself, beyond what all Skyrim knows: the known deeds done there (as firmly as the hold
+// believes them), its standing, and its people who think well of him. At most areaMaxShift either way.
+float World::areaShift(const std::string& hold) const {
+    if (hold.empty() || !alignmentOn()) return 0;
+    const AlignData& a = data_.align;
+    float deeds = 0;
+    if (auto it = align_.local.find(hold); it != align_.local.end()) deeds = it->second;
     for (const auto& d : align_.deeds) {
-        if (d.hidden) continue;
-        if (auto it = d.reach.find(hold); it != d.reach.end()) b += d.delta * it->second;
+        if (d.hidden || d.hold != hold) continue;
+        if (auto it = d.reach.find(hold); it != d.reach.end()) deeds += d.delta * it->second;
     }
-    return clampAlign(b);
+    float standing = 0;
+    if (auto it = player_.places.find(hold); it != player_.places.end()) standing = it->second.net();
+    int liked = 0;
+    for (const auto& [id, p] : people_) {
+        if (!p.active() || p.regard < a.areaLikedRegard) continue;
+        if ((!p.lastSeenHold.empty() ? p.lastSeenHold : p.homeHold) == hold) ++liked;
+    }
+    const float s = a.areaDeedWeight * deeds + a.areaStandingWeight * standing + a.areaLikedWeight * static_cast<float>(liked);
+    return std::clamp(s, -a.areaMaxShift, a.areaMaxShift);
+}
+
+// A hold or faction never sees him in another tier than his overall name: a dark man (below Neutral) is dark
+// everywhere, at best Ruthless; a good one good everywhere, at worst Decent. Only a Neutral name lets one hold think
+// him good and another bad (within areaMaxShift). The Neutral band is neutralBand either side of 0.
+float World::alignLimit(float base, float v) const {
+    const float n = data_.align.neutralBand;
+    if (base < -n) v = std::min(v, -n - 0.01f);
+    else if (base >= n) v = std::max(v, n);
+    return clampAlign(v);
+}
+
+float World::believedIn(const std::string& hold) const {
+    const float all = alignmentOverall();
+    return alignLimit(all, all + areaShift(hold));
+}
+
+std::string World::areaNotice(const std::string& hold) const {
+    if (hold.empty()) return {};
+    std::string where = holdTitle(hold);
+    if (!where.empty()) where[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(where[0])));
+    const std::string here = rankOf(believedIn(hold)).name, all = rankOf(alignmentOverall()).name;
+    return here == all ? std::format("{}: here you are {}, as everywhere.", where, here)
+                       : std::format("{}: here you are {} (across Skyrim, {}).", where, here, all);
 }
 
 bool World::heardOfIn(const std::string& hold) const {
@@ -59,22 +103,22 @@ bool World::heardOfIn(const std::string& hold) const {
 float World::outfitBelief(OutfitId id) const {
     const Outfit* o = outfit(id);
     if (!o) return believedIn(alignHold_);
+    const AlignData& a = data_.align;
+    // His overall reputation, moved by how the faction itself feels about him (its regard: work done for it, harm done
+    // to it) and half what he did in the holds it holds, at most areaMaxShift.
     const auto& holds = o->holds.empty() ? data_.holds : o->holds;
-    // Half what its ground believes on the whole, half the loudest of it: its chapters pass word along.
-    float sum = 0, loudest = 0;
-    int n = 0;
-    for (const auto& h : holds) {
-        const float x = believedIn(h);
-        sum += x;
-        if (std::abs(x) > std::abs(loudest)) loudest = x;
-        ++n;
-    }
-    float b = n ? 0.5f * sum / static_cast<float>(n) + 0.5f * loudest : 0;
+    float local = 0;
+    for (const auto& h : holds) local += areaShift(h);
+    if (!holds.empty()) local /= static_cast<float>(holds.size());
     // Some hear of everything dark, seen or not: the Night Mother's children know every murder.
-    if (has(data_.align.seesHidden, o->key))
+    float base = alignmentOverall();
+    if (has(a.seesHidden, o->key))
         for (const auto& d : align_.deeds)
-            if (d.hidden && d.delta < 0) b += d.delta;
-    return clampAlign(b);
+            if (d.hidden && d.delta < 0) base += d.delta;
+    // A faction that likes him sees him as it would have him: the decent lighter, the wicked (bandits, vampires,
+    // cults: leaning < 0) darker, one of their own.
+    const float regard = a.factionRegardWeight * o->regard * (leaningOf(id) < 0 ? -1.0f : 1.0f);
+    return alignLimit(base, base + std::clamp(regard + 0.5f * local, -a.areaMaxShift, a.areaMaxShift));
 }
 
 const AlignRank& World::rankOf(float score) const {
@@ -407,9 +451,10 @@ bool World::alignAidRefused(OutfitId id) const {
 
 std::vector<AlignView> World::alignHolds() const {
     std::vector<AlignView> out;
+    const float all = alignmentOverall();
     for (const auto& h : data_.holds) {
-        const float b = believedIn(h);
-        out.push_back({ h, b, rankOf(b).name, heardOfIn(h) });
+        const float s = areaShift(h), b = alignLimit(all, all + s);
+        out.push_back({ h, b, rankOf(b).name, heardOfIn(h) || std::abs(all) >= data_.align.neutralBand || std::abs(s) >= 1, b - all });
     }
     return out;
 }
@@ -418,11 +463,9 @@ std::vector<AlignView> World::alignOutfits() const {
     std::vector<AlignView> out;
     for (const auto& o : outfits_) {
         if (!o.present() || o.kind == OutfitKind::Power || std::abs(leaningOf(o.id)) < 0.3f) continue;
-        bool heard = has(data_.align.seesHidden, o.key) && std::ranges::any_of(align_.deeds, [](const AlignDeed& d) { return d.hidden && d.delta < 0; });
-        for (const auto& h : o.holds.empty() ? data_.holds : o.holds) heard = heard || heardOfIn(h);
-        if (!heard) continue;
         const float b = outfitBelief(o.id);
-        out.push_back({ o.name, b, rankOf(b).name, true });
+        if (std::abs(b) < data_.align.neutralBand && std::abs(o.regard) < 1) continue;  // no opinion of him either way
+        out.push_back({ o.name, b, rankOf(b).name, true, b - alignmentOverall() });
     }
     std::ranges::sort(out, [](const AlignView& x, const AlignView& y) { return std::abs(x.believed) > std::abs(y.believed); });
     if (out.size() > 10) out.resize(10);
@@ -468,6 +511,7 @@ void World::alignmentDaily() {
     for (auto& d : align_.deeds) {
         if (d.hidden || now_ - d.hour < foldAge) continue;
         for (const auto& [h, r] : d.reach) align_.settled[h] = clampAlign(align_.settled[h] + d.delta * r);
+        if (auto it = d.reach.find(d.hold); it != d.reach.end() && !d.hold.empty()) align_.local[d.hold] += d.delta * it->second;  // the hold's own memory
         d.reach.clear();
         d.key.clear();  // folded
     }
@@ -476,7 +520,9 @@ void World::alignmentDaily() {
         if (!d.hidden) return false;
         const auto t = a.deeds.find(d.key);
         const int days = t == a.deeds.end() ? 0 : (t->second.discover > 0 ? t->second.discoverDays : 0);
-        return now_ - d.hour > std::int64_t{ std::max(days, a.foldDays) } * kHoursPerDay * 2;  // buried for good (truth kept)
+        if (now_ - d.hour <= std::int64_t{ std::max(days, a.foldDays) } * kHoursPerDay * 2) return false;
+        align_.buried += d.delta;  // buried for good: in the truth, never in his reputation
+        return true;
     });
     // Outfits answer what they hear: the good send hunters after a monster, the wicked cool toward one of their own
     // kind and take aim at a saint.
@@ -511,10 +557,12 @@ void World::alignTitles() {
     };
     for (const auto& [place, n] : align_.placeKills)
         if (n >= 3) give(std::format("the Butcher of {}", place), place, std::format("{} murders they know of", n));
+    // Only where he earned it himself: the hold's own memory of him (half the area shift or more), not his name alone.
+    const float earned = 0.5f * data_.align.areaMaxShift;
     for (const auto& h : data_.holds) {
-        const float b = believedIn(h);
-        if (b >= 600) give(std::format("the Saint of {}", holdTitle(h)), h, "the good they have heard of");
-        else if (b <= -700) give(std::format("the Terror of {}", holdTitle(h)), h, "what they say you have done");
+        const float b = believedIn(h), s = areaShift(h);
+        if (b >= 600 && s >= earned) give(std::format("the Saint of {}", holdTitle(h)), h, "the good you did there");
+        else if (b <= -700 && s <= -earned) give(std::format("the Terror of {}", holdTitle(h)), h, "what you did there");
     }
 }
 
@@ -531,7 +579,8 @@ void World::alignToJson(void* rootPtr) const {
         recent.push_back({ { "h", r.hour }, { "what", r.what }, { "hold", r.hold }, { "d", r.delta }, { "known", r.known }, { "id", r.id } });
     root["alignment"] = { { "truth", align_.truth }, { "settled", align_.settled }, { "deeds", deeds }, { "recent", recent }, { "stats", align_.stats },
                           { "quests", align_.quests }, { "atoned", align_.atonedToday }, { "atoneDay", align_.atoneDay }, { "nextId", align_.nextId },
-                          { "titles", align_.titles }, { "placeKills", align_.placeKills }, { "here", alignHold_ } };
+                          { "titles", align_.titles }, { "placeKills", align_.placeKills }, { "here", alignHold_ },
+                          { "buried", align_.buried }, { "local", align_.local } };
 }
 
 void World::alignFromJson(const void* rootPtr) {
@@ -567,6 +616,8 @@ void World::alignFromJson(const void* rootPtr) {
     align_.nextId = j.value("nextId", 1u);
     align_.titles = j.value("titles", std::vector<std::string>{});
     align_.placeKills = j.value("placeKills", std::map<std::string, int>{});
+    align_.buried = j.value("buried", 0.0f);
+    align_.local = j.value("local", std::map<std::string, float>{});
 }
 
 }  // namespace gb

@@ -897,13 +897,15 @@ AlignPage alignPage(const World& w) {
     AlignPage a;
     a.on = w.alignmentOn();
     if (!a.on) return a;
-    const float truth = w.alignmentTruth();
+    const float truth = w.alignmentTruth(), overall = w.alignmentOverall();
     a.truth = static_cast<int>(std::lround(truth));
-    a.rank = w.rankOf(truth).name;
-    a.line = w.rankOf(truth).line;
-    a.stanceMale = w.rankOf(truth).stanceMale;
-    a.stanceFemale = w.rankOf(truth).stanceFemale;
-    a.band = w.bandOf(truth);
+    a.overall = static_cast<int>(std::lround(overall));
+    a.rank = w.rankOf(overall).name;
+    a.line = w.rankOf(overall).line;
+    a.trueRank = w.rankOf(truth).name;
+    a.stanceMale = w.rankOf(overall).stanceMale;
+    a.stanceFemale = w.rankOf(overall).stanceFemale;
+    a.band = w.bandOf(overall);
     for (const auto& r : w.data().align.ranks) {
         a.ranks.push_back(r.name);
         a.rankMins.push_back(static_cast<int>(r.min));
@@ -914,12 +916,14 @@ AlignPage alignPage(const World& w) {
     a.hereRank = w.rankOf(here).name;
     a.hereHeard = w.heardOfIn(w.alignHold());
     for (const auto& v : w.alignHolds())
-        a.holds.push_back({ holdName(v.name), v.rank, {}, static_cast<int>(std::lround(v.believed)), v.heard, v.name == w.alignHold() });
+        a.holds.push_back({ holdName(v.name), v.rank, {}, static_cast<int>(std::lround(v.believed)), v.heard, v.name == w.alignHold(),
+                            static_cast<int>(std::lround(v.shift)) });
     for (const auto& v : w.alignOutfits()) {
-        AlignRow r{ v.name, v.rank, {}, static_cast<int>(std::lround(v.believed)), true, false };
+        AlignRow r{ v.name, v.rank, {}, static_cast<int>(std::lround(v.believed)), true, false, static_cast<int>(std::lround(v.shift)) };
         for (const auto& o : w.outfits()) {
             if (o.name != v.name) continue;
             const float l = w.leaningOf(o.id);
+            r.dark = l < 0;
             const bool dark = v.believed < 0, strong = std::abs(v.believed) >= 400;
             if (w.alignJobWeight(o.id) <= 0) r.word = o.playerHeat >= 30 ? "hunt you" : "won't hire or help you";
             else if (l < 0 && dark) r.word = strong ? "count you one of their own" : "like what they hear";

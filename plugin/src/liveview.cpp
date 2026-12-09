@@ -407,7 +407,7 @@ void Reset() {
     g_slots.clear();
 }
 
-// How the player stands on the Reputation page: his true rank's stance (alignment.json), as Phantasm's idle hint. A
+// How the player stands on the Reputation page: his overall rank's stance (alignment.json), as Phantasm's idle hint. A
 // file that is not under Data (its animation mod is not installed) stands him in his own idles, as does bStance=0.
 static std::string PlayerStance() {
     auto& s = S();

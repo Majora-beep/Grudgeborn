@@ -79,10 +79,12 @@ json rowJson(const FactionRow& r) {
 json alignJson(const AlignPage& a) {
     json holds = json::array(), outfits = json::array(), deeds = json::array();
     for (const auto& r : a.holds)
-        holds.push_back({ { "name", r.name }, { "rank", r.rank }, { "believed", r.believed }, { "heard", r.heard }, { "here", r.here } });
-    for (const auto& r : a.outfits) outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed } });
+        holds.push_back({ { "name", r.name }, { "rank", r.rank }, { "believed", r.believed }, { "heard", r.heard }, { "here", r.here }, { "shift", r.shift } });
+    for (const auto& r : a.outfits)
+        outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed }, { "shift", r.shift }, { "dark", r.dark } });
     for (const auto& d : a.deeds) deeds.push_back({ { "date", d.date }, { "what", d.what }, { "hold", d.hold }, { "delta", d.delta }, { "known", d.known } });
-    return { { "on", a.on },       { "truth", a.truth },     { "rank", a.rank },   { "line", a.line },         { "band", a.band },
+    return { { "on", a.on },       { "truth", a.truth },     { "overall", a.overall }, { "trueRank", a.trueRank },
+             { "rank", a.rank },   { "line", a.line },         { "band", a.band },
              { "hereHold", a.hereHold }, { "here", a.here }, { "hereRank", a.hereRank }, { "hereHeard", a.hereHeard },
              { "ranks", a.ranks }, { "rankMins", a.rankMins }, { "holds", holds }, { "outfits", outfits }, { "deeds", deeds }, { "titles", a.titles } };
 }
@@ -240,9 +242,10 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
 
     if (const auto al = sim.playerPage().align; al.on) {
         b.pageBreak().heading("Reputation");
-        b.para(std::format("<b>{}</b> ({}). {}", e(al.rank), al.truth, e(al.line)));
+        b.para(std::format("Across Skyrim: <b>{}</b> ({}). {}", e(al.rank), al.overall, e(al.line)));
         if (!al.hereHold.empty())
-            b.para(al.hereHeard ? std::format("In {} they think you {}.", e(al.hereHold), e(al.hereRank)) : std::format("No one in {} knows what you have done.", e(al.hereHold)));
+            b.para(std::format("In {} you are {}.", e(al.hereHold), e(al.hereRank)));
+        if (al.trueRank != al.rank) b.para(std::format("Only you know you are {}.", e(al.trueRank)));
         for (const auto& r : al.outfits) b.para(std::format("{} {}.", e(r.name), e(r.word)));
         for (std::size_t i = 0; i < al.deeds.size() && i < 8; ++i)
             b.para(std::format("{}: you {}{}.", e(al.deeds[i].date), e(al.deeds[i].what), al.deeds[i].known ? "" : " (no one knows)"));

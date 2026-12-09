@@ -58,6 +58,7 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bSpeech") st.alignSpeech = on;
                 else if (key == "bRemarks") st.alignRemarks = on;
                 else if (key == "bStance") st.alignStance = on;
+                else if (key == "bAreaNotice") st.alignAreaNotice = on;
                 continue;
             }
             if (section == "Aid") {
@@ -77,8 +78,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
-    spdlog::info("ini: Alignment {}, prices {}, speech {}, remarks {}, stance {}", st.alignment, st.alignPrices, st.alignSpeech, st.alignRemarks,
-                 st.alignStance);
+    spdlog::info("ini: Alignment {}, prices {}, speech {}, remarks {}, stance {}, area notice {}", st.alignment, st.alignPrices, st.alignSpeech,
+                 st.alignRemarks, st.alignStance, st.alignAreaNotice);
 }
 
 std::int64_t NowHour() {

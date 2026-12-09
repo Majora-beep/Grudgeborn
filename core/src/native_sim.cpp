@@ -931,6 +931,7 @@ private:
     void hook() {
         if (!playerName_.empty()) world_->setPlayerName(playerName_);
         world_->onBounty = [this](const std::string& hold, int gold, bool violent) { api_.addBounty(hold, gold, violent); };
+        world_->onAreaEntered = [this](const std::string& text) { api_.notice(text, Notice::Major); };  // asked for on entering: not dropped with the small news
         world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;

@@ -250,7 +250,19 @@ void World::mainQuestProgress(const std::string& quest, int stage, bool complete
 namespace gb {
 
 void World::visit(const std::string& hold) {
-    if (!hold.empty()) alignHold_ = hold;  // light and dark: deeds without a hold of their own happen here
+    if (!hold.empty() && hold != alignHold_) {
+        // Light and dark: deeds without a hold of their own happen here; and he hears what this hold makes of him (not
+        // the first poll of a session with nowhere remembered, nor a border crossed back and forth).
+        const bool moved = !alignHold_.empty();
+        alignHold_ = hold;
+        if (moved && alignmentOn() && settings_.alignAreaNotice && onAreaEntered) {
+            const auto last = areaNoticed_.find(hold);
+            if (last == areaNoticed_.end() || static_cast<float>(now_ - last->second) >= data_.align.areaNoticeHours) {
+                areaNoticed_[hold] = now_;
+                onAreaEntered(areaNotice(hold));
+            }
+        }
+    }
     if (hold.empty() || std::ranges::find(player_.visited, hold) != player_.visited.end()) return;
     player_.visited.push_back(hold);
 }

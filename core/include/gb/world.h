@@ -125,6 +125,7 @@ struct WorldSettings {
     float gearPace = 1.0f;
     // Light and dark (INI [Alignment]): the whole system, and the world's answers one by one.
     bool alignment = true, alignPrices = true, alignSpeech = true, alignRemarks = true;
+    bool alignAreaNotice = true;  // a notice of the hold's reputation of him when he enters it
     bool alignStance = true;  // his figure on the Reputation page stands as his rank does (alignment.json ranks' stance)
 };
 
@@ -265,9 +266,18 @@ public:
     // The player's true alignment (-1000 dark .. 1000 light) and what a hold believes of him.
     bool alignmentOn() const { return data_.align.loaded && settings_.alignment; }
     float alignmentTruth() const { return align_.truth; }
+    // His overall reputation: the truth less what no one knows (deeds still hidden, or buried for good).
+    float alignmentOverall() const;
+    // A hold's reputation of him: the overall one, moved at most areaMaxShift by what he did there (known deeds in the
+    // hold, its standing, the people there who think well of him).
     float believedIn(const std::string& hold) const;
+    float areaShift(const std::string& hold) const;
+    float alignLimit(float base, float v) const;               // keep v in the tier of `base` (dark / good); a Neutral base: free
+    // The line shown when he walks into a hold ("Whiterun Hold: here you are Ruthless (across Skyrim, Wicked)").
+    std::string areaNotice(const std::string& hold) const;
+    std::function<void(const std::string& text)> onAreaEntered;  // he entered another hold (INI bAreaNotice)
     bool heardOfIn(const std::string& hold) const;             // anyone there knows anything of what he did
-    float outfitBelief(OutfitId id) const;                     // across its ground; the Brotherhood also knows the hidden
+    float outfitBelief(OutfitId id) const;                     // a faction: the overall reputation moved by its own regard and its holds; the Brotherhood also knows the hidden
     const AlignRank& rankOf(float score) const;
     int bandOf(float score) const;                             // -3 Dreaded .. 0 .. 3 Paragon (ranks' order)
     float leaningOf(OutfitId id) const;                        // -1 wicked .. +1 good (data)
@@ -773,6 +783,7 @@ private:
     void alignFromJson(const void* root);
     AlignmentState align_;
     std::string alignHold_;                               // the player's hold at the last poll
+    std::map<std::string, std::int64_t> areaNoticed_;      // hold -> hour of its last entry notice (not saved)
     Rng alignRng_{ 0x6c69676874ULL };                     // its own rolls (remarks, word getting out), so the world's draws stay as they were
 };
 
