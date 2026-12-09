@@ -82,6 +82,16 @@ enum class Offense : std::uint8_t {
     Count
 };
 
+// A grudge aimed at one of the player's followers instead of the player (Person::followerGrudges).
+using FollowerId = std::uint32_t;
+constexpr FollowerId kNoFollower = 0;
+struct FollowerGrudge {
+    float grudge = 0;
+    Hate hate = Hate::None;
+    bool nemesis = false;
+    int encounters = 0;
+};
+
 struct OffenseContext {
     bool faceSeen = true;    // masked/hooded/unseen: no grudge
     bool witnessed = false;  // someone else saw it (word spreads)

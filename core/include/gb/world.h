@@ -1,5 +1,6 @@
 #pragma once
 #include "gb/data.h"
+#include "gb/follower.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
@@ -29,6 +30,7 @@ struct EncounterRequest {
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
+    FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
 };
 
 struct WorldSettings {
@@ -68,6 +70,22 @@ public:
     std::optional<EncounterRequest> pollEncounter(const PlayerContext& ctx, float dtHours);
     // A game quest reached a stage: outfits with a rule for it leave Skyrim, scatter... (questRules). Applied once.
     void questStage(const std::string& quest, int stage);
+
+    // ---- the player's followers (world_followers.cpp) ----
+    // Registers a follower on first sight (by reference), refreshes name/base after that.
+    Follower& follower(std::uint32_t gameRef, std::uint32_t gameBase, const std::string& name, bool female);
+    Follower* followerById(FollowerId id);
+    const Follower* followerById(FollowerId id) const;
+    Follower* followerByRef(std::uint32_t gameRef);
+    const std::map<FollowerId, Follower>& followers() const { return followers_; }
+    void setFollowerWithPlayer(FollowerId id, bool with, const std::string& where);
+    // Deeds with blame: the player alone goes through recordOffense / recordDeath; a follower (alone or with the player)
+    // through these. Shared blame splits the weight (rules::kSharedBlame each).
+    void recordOffense(PersonId victim, const Blame& blame, Offense what, const OffenseContext& ctx);
+    void recordKill(PersonId victim, const Blame& blame, const std::string& hold);
+    // Someone hurt (or beat down) a follower: the follower holds it against him.
+    void recordFollowerHurt(FollowerId id, PersonId attacker, bool downed, const std::string& hold);
+    const FollowerGrudge* grudgeAgainst(const Person& p, FollowerId id) const;
 
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
@@ -112,7 +130,14 @@ private:
     void fillSeat(Outfit& o, Tier tier, PersonId replacing);
     void grudgeDecay();
     void raids();  // dragons and Falmer strike at towns
-    void returns();  // outfits that left Skyrim come back when their time is up
+    void returns();
+    // world_followers.cpp
+    void followersDaily();
+    void updateFollowerHate(Person& p, FollowerId id);
+    void kinHearOfKill(const Person& dead, const Blame& blame);
+    void earnTitle(Follower& f);
+    void spreadFame(Follower& f, const std::string& hold);
+    std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);  // outfits that left Skyrim come back when their time is up
     void leave(Outfit& o, const QuestRule& r);
     void breakUp(Outfit& o, const QuestRule& r);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
@@ -141,6 +166,9 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    std::map<FollowerId, Follower> followers_;
+    FollowerId nextFollowerId_ = 1;
+    float followerTension_ = 0;
 };
 
 }  // namespace gb

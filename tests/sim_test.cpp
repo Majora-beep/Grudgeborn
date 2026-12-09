@@ -13,6 +13,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <nlohmann/json.hpp>
 
 using namespace gb;
 
@@ -178,6 +179,140 @@ int main(int argc, char** argv) {
         for (const auto& [id, p] : k.people()) avengers += p.outfit == ak && p.alive && p.nemesis;
         check(static_cast<int>(k.roster(ak).size()) == avengers && avengers <= 1, "only an avenger stays behind from the broken band");
         std::cout << std::format("alik'r: broken, {} avenger(s)\n", avengers);
+    }
+
+    // ---- 3c. followers: blame, reputation, their own grudges ---------------------------
+    {
+        World fw(21, data);
+        fw.genesis(start);
+        Follower& lydia = fw.follower(0x000A2C94, 0x000A2C8E, "Lydia", true);
+        const FollowerId lid = lydia.id;
+        fw.setFollowerWithPlayer(lid, true, "");
+
+        // A victim and three siblings, made here so the check doesn't hang on the world's own families.
+        // The siblings are hotheads: blood calls for blood.
+        std::vector<PersonId> pool;
+        for (const auto& [id, p] : fw.people())
+            if (p.active() && !fw.untouchable(p) && p.followerGrudges.empty()) pool.push_back(id);
+        std::ranges::sort(pool);
+        std::size_t next = 0;
+        auto victimWithKin = [&](const std::vector<PersonId>&) -> PersonId {
+            if (next + 4 > pool.size()) return kNoPerson;
+            const PersonId v = pool[next++];
+            for (int i = 0; i < 3; ++i) {
+                const PersonId k = pool[next++];
+                fw.person(v)->bonds.push_back({ BondKind::Sibling, k });
+                fw.person(k)->bonds.push_back({ BondKind::Sibling, v });
+            }
+            return v;
+        };
+        auto kinOf = [&](PersonId id) {
+            std::vector<PersonId> out;
+            for (const auto& b : fw.person(id)->bonds)
+                if (b.kind == BondKind::Sibling && fw.person(b.other)->active()) out.push_back(b.other);
+            return out;
+        };
+
+        const PersonId v1 = victimWithKin({});
+        check(v1 != kNoPerson, "followers: found a victim with kin");
+        if (v1 != kNoPerson) {
+            const auto kin1 = kinOf(v1);
+            std::map<PersonId, float> playerBefore;
+            for (PersonId k : kin1) {
+                fw.person(k)->temper = Temper::Hothead;
+                playerBefore[k] = fw.person(k)->grudge;
+            }
+            fw.recordKill(v1, Blame{ false, lid }, "Whiterun");
+            bool followerHated = false, playerBlamed = false;
+            for (PersonId k : kin1) {
+                const FollowerGrudge* g = fw.grudgeAgainst(*fw.person(k), lid);
+                followerHated |= g && g->grudge > 0;
+                playerBlamed |= fw.person(k)->grudge > playerBefore[k];
+            }
+            check(!fw.person(v1)->alive, "followers: a follower's kill kills");
+            check(followerHated, "followers: the victim's kin hate the follower who killed him");
+            check(!playerBlamed, "followers: ...and not the player, who had no part in it");
+
+            std::vector<PersonId> avoid = kin1;
+            avoid.push_back(v1);
+            const PersonId v2 = victimWithKin(avoid);
+            if (v2 != kNoPerson) {
+                const auto kin2 = kinOf(v2);
+                for (PersonId k : kin2) {
+                    fw.person(k)->temper = Temper::Hothead;
+                    playerBefore[k] = fw.person(k)->grudge;
+                }
+                fw.recordKill(v2, Blame{ true, lid }, "Whiterun");
+                bool both = false;
+                for (PersonId k : kin2) {
+                    const FollowerGrudge* g = fw.grudgeAgainst(*fw.person(k), lid);
+                    both |= g && g->grudge > 0 && fw.person(k)->grudge > playerBefore[k];
+                }
+                check(both, "followers: shared blame when the player joined in (kin hate both)");
+            }
+        }
+
+        // Reputation and an epithet: a dozen outlaws put down.
+        int outlaws = 0;
+        std::vector<PersonId> ids;
+        for (const auto& [id, p] : fw.people()) ids.push_back(id);
+        std::ranges::sort(ids);
+        for (PersonId id : ids) {
+            const Person& p = *fw.person(id);
+            const Outfit* o = fw.outfit(p.outfit);
+            if (!p.active() || fw.untouchable(p) || !o || (o->kind != OutfitKind::Gang && o->kind != OutfitKind::Cult)) continue;
+            fw.recordKill(id, Blame{ false, lid }, o->holds.empty() ? std::string{} : o->holds.front());
+            if (++outlaws >= 14) break;
+        }
+        const Follower& l = *fw.followerById(lid);
+        check(l.renown > 0 && l.outlawKills >= 12, "followers: killing outlaws earns renown");
+        check(!l.title.empty(), "followers: a follower earns a title");
+        std::cout << std::format("followers: {} ({} kills, renown {:.0f}, infamy {:.0f})\n", l.displayName(), l.kills, l.renown, l.infamy);
+
+        // His own grudge: beaten down twice by the same man.
+        PersonId brute = kNoPerson;
+        for (PersonId id : ids)
+            if (fw.person(id)->active() && !fw.untouchable(*fw.person(id))) { brute = id; break; }
+        fw.recordFollowerHurt(lid, brute, true, "Whiterun");
+        fw.recordFollowerHurt(lid, brute, true, "Whiterun");
+        check(fw.followerById(lid)->nemesis == brute, "followers: whoever beats a follower down twice becomes his nemesis");
+
+        // Saves: round trip, and an old save without any follower data.
+        const std::string fblob = fw.toJson();
+        auto fw2 = World::fromJson(fblob, data);
+        check(fw2 && fw2->toJson() == fblob, "followers: save -> load -> save is identical");
+        auto old = nlohmann::json::parse(fblob);
+        old.erase("followers");
+        old.erase("nextFollower");
+        old.erase("followerTension");
+        for (auto& pj : old["people"]) pj.erase("fg");
+        auto fw3 = World::fromJson(old.dump(), data);
+        check(fw3 && fw3->followers().empty(), "followers: a save from before followers still loads");
+
+        // Through the seam: a stranger robbed by Lydia comes for her, and the spawn names her as the target.
+        FakeGame fgame;
+        auto fsim = makeNativeSimulation(fgame, data, settings);
+        fsim->newWorld(5, start);
+        GameEvent join{ GameEvent::Kind::FollowerStatus };
+        join.follower = { 0x000A2C94, 0x000A2C8E, "Lydia", true, "" };
+        join.with = true;
+        fsim->handle(join);
+        ActorInfo mark{ 0xFF001234, 0x00039CFC, "Bandit", {}, Race::Nord, false, false, "Whiterun" };
+        for (int i = 0; i < 8; ++i) {
+            GameEvent rob{ GameEvent::Kind::Offense, mark };
+            rob.offense = Offense::Robbery;
+            rob.follower = join.follower;
+            rob.ctx.hold = "Whiterun";
+            fsim->handle(rob);
+        }
+        PlayerState st;
+        st.hold = "Whiterun";
+        bool came = false;
+        for (int h = 0; h < 2000 && !came; ++h) {
+            fsim->tickPlayer(st, 1.0f);
+            for (const auto& s : fgame.pending) came |= s.targetRef == 0x000A2C94;
+        }
+        check(came, "followers: a follower's nemesis comes for the follower (spawn targets Lydia)");
     }
 
     // ---- 4. long run: the world keeps living ---------------------------------------

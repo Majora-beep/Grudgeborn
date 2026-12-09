@@ -81,6 +81,38 @@ gb::ActorInfo Describe(RE::Actor* a) {
 
 namespace {
 
+}  // namespace
+
+bool IsFollower(RE::Actor* a) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!a || a == player || a->IsDead() || a->IsSummoned() || a->IsCommandedActor()) return false;
+    if (a->IsPlayerTeammate()) return true;
+    static auto* current = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
+    return current && a->IsInFaction(current);
+}
+
+gb::FollowerInfo DescribeFollower(RE::Actor* a) {
+    gb::FollowerInfo f;
+    if (!a) return f;
+    f.gameRef = a->GetFormID();
+    auto* base = a->GetActorBase();
+    f.gameBase = base ? base->GetFormID() : 0;
+    f.name = a->GetDisplayFullName() ? a->GetDisplayFullName() : "";
+    f.female = base && base->GetSex() == RE::SEX::kFemale;
+    if (auto* loc = a->GetCurrentLocation(); loc && loc->GetName() && *loc->GetName()) f.where = loc->GetName();
+    else f.where = HoldOf(a);
+    return f;
+}
+
+float HealthFraction(RE::Actor* a) {
+    auto* av = a ? a->AsActorValueOwner() : nullptr;
+    if (!av) return 1.0f;
+    const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    return max > 0 ? av->GetActorValue(RE::ActorValue::kHealth) / max : 1.0f;
+}
+
+namespace {
+
 class SkyrimGame final : public gb::GameApi {
 public:
     void notify(const std::string& text) override { RE::SendHUDMessage::ShowHUDMessage(text.c_str()); }
@@ -113,6 +145,10 @@ public:
         actor->SetPosition(pos, true);
         actor->SetDisplayName(req.displayName.c_str(), true);
         spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
+        // He came for a follower: go for him. A follower who wants him dead goes for him too.
+        // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)
+        if (auto* target = req.targetRef ? RE::TESForm::LookupByID<RE::Actor>(req.targetRef) : nullptr; target && !target->IsDead()) actor->StartCombat(target);
+        if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 

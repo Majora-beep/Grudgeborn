@@ -54,6 +54,31 @@ inline float temperGrudgeScale(Temper t, Offense o) {
     return t == Temper::Hothead ? 1.3f : 1.0f;
 }
 
+// ---- followers ----
+constexpr float kSharedBlame = 0.6f;       // each of player and follower, when both did it
+constexpr float kFollowerTensionPerHour = 1.0f / 96;  // a follower's nemesis turns up less often than the player's
+constexpr float kAmbushAtHomePerDay = 0.04f;  // a dismissed follower's nemesis catches him at home
+
+// Lawful outfits: killing their men is infamy. Outlaws and monsters: renown.
+inline bool lawful(OutfitKind k) { return k == OutfitKind::Army || k == OutfitKind::Order || k == OutfitKind::Guild || k == OutfitKind::Family; }
+inline bool outlaw(OutfitKind k) { return k == OutfitKind::Gang || k == OutfitKind::Cult || k == OutfitKind::Horde || k == OutfitKind::Brood; }
+
+// What the world calls a follower, first match wins ("" = no title yet).
+template <class F>
+inline std::string followerTitle(const F& f) {
+    if (f.dragonKills >= 1) return "Dragonbane";
+    if (f.nemesisKills >= 2) return "Grudge-Ender";
+    if (f.lawfulKills >= 8) return "Kinslayer";
+    if (f.outlawKills >= 12) return "Bandit-Bane";
+    if (f.downs >= 4) return "the Unbroken";
+    if (f.mercies >= 3) return "the Merciful";
+    if (f.robberies >= 4) return "Light-Fingers";
+    if (f.infamy >= 60) return "the Red";
+    if (f.renown >= 60) return "the Bold";
+    return {};
+}
+constexpr std::array<float, 3> kFameSteps{ 50, 120, 250 };  // renown + infamy that gets a chronicle mention
+
 inline float killHeat(Tier t) {
     switch (t) {
     case Tier::Leader: return 30;

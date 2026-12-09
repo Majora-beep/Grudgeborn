@@ -49,21 +49,46 @@ public:
             world_->questStage(ev.quest, ev.stage);
             return;
         }
+        // A follower concerned: register him (or refresh), and know who is to blame.
+        Follower* fol = nullptr;
+        if (ev.follower.gameRef) fol = &world_->follower(ev.follower.gameRef, ev.follower.gameBase, ev.follower.name, ev.follower.female);
+        if (ev.kind == GameEvent::Kind::FollowerStatus) {
+            if (fol) world_->setFollowerWithPlayer(fol->id, ev.with, ev.follower.where);
+            return;
+        }
+        const bool byFollower = fol && ev.kind != GameEvent::Kind::FollowerHurt;
+        const Blame blame{ !byFollower || ev.alsoPlayer, byFollower ? fol->id : kNoFollower };
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
-        if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed)) {
+        if (!p && !ev.actor.unique &&
+            (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed || ev.kind == GameEvent::Kind::FollowerHurt)) {
             p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
             api_.setDisplayName(p->gameRef, p->displayName());
         }
         if (!p) return;
+        // A follower who wants this man dead says so (once a day).
+        for (const auto& [fid, f] : world_->followers()) {
+            if (!f.withPlayer || f.nemesis != p->id) continue;
+            auto& last = mentioned_[fid];
+            if (last && world_->now() - last < 24) continue;
+            last = world_->now();
+            api_.notify(std::format("{} has seen {}. {} has a score to settle.", f.displayName(), p->displayName(), f.female ? "She" : "He"));
+        }
         switch (ev.kind) {
         case GameEvent::Kind::Met: break;
-        case GameEvent::Kind::Offense: world_->recordOffense(p->id, ev.offense, ev.ctx); break;
-        case GameEvent::Kind::Killed: world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold); break;
+        case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
+        case GameEvent::Kind::Killed:
+            if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
+            else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
+            break;
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
         case GameEvent::Kind::QuestStage: break;
+        case GameEvent::Kind::FollowerStatus: break;
+        case GameEvent::Kind::FollowerHurt:
+            if (fol) world_->recordFollowerHurt(fol->id, p->id, ev.downed, ev.actor.hold);
+            break;
         }
     }
 
@@ -87,6 +112,14 @@ public:
             s.displayName = p->displayName();
             s.hate = p->hate;
             s.hostile = lead ? p->hate >= Hate::Vengeful : true;
+            if (const Follower* target = world_->followerById(req->targetFollower)) {
+                s.targetRef = target->gameRef;
+                const FollowerGrudge* g = world_->grudgeAgainst(*p, target->id);
+                s.hate = g ? g->hate : Hate::Resentful;
+                s.hostile = true;  // he came for blood; the player can still step in
+            }
+            for (const auto& [fid, f] : world_->followers())
+                if (f.withPlayer && f.nemesis == id) s.avengerRef = f.gameRef;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -160,6 +193,7 @@ private:
     WorldSettings settings_;
     std::unique_ptr<World> world_;
     std::unordered_map<std::uint32_t, PersonId> pending_;
+    std::unordered_map<FollowerId, std::int64_t> mentioned_;  // last hour a follower called out his nemesis
     std::uint32_t nextRequest_ = 1;
     bool quiet_ = false;
 };

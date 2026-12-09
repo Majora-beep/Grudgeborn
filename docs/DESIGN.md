@@ -58,6 +58,34 @@
 To do: follow the game's own Jarl changes and the player's guild memberships (a Companion shouldn't be hunted by the
 Companions); use the guilds' real named members as their roster instead of invented ones.
 
+## Followers (world_followers.cpp, follower.h)
+
+Followers live in the world as much as the player does.
+
+- **Blame.** The plugin credits a hit or a kill to a follower when the attacker is a player teammate or in
+  CurrentFollowerFaction (summons excluded). If the player struck the same victim in the last 15 s, the blame is shared:
+  player and follower each take 60% (`rules::kSharedBlame`). Otherwise the follower alone carries it: the victim, his
+  witnesses and his grieving kin hate the follower (`Person::followerGrudges`), not the player. The victim's outfit
+  heats up toward the follower (`Follower::outfitHeat`) and only a little toward the player ("a man's follower is his").
+- **Grudges against a follower** use the same breaking points and hate levels as grudges against the player, fade the
+  same way, and can make a nemesis who swears to make the follower pay.
+- **A follower's own grudges.** Whoever hurts a follower is remembered (`Follower::hatred`); beat him down twice and you
+  are his nemesis. When he sees his nemesis he says so (a notification, at most once a day), and when that man is
+  spawned near the player, the follower attacks him (`SpawnRequest::avengerRef`).
+- **Encounters.** A follower's nemesis comes for him while he travels with the player (own tension, about a third as
+  often as the player's; the spawn is aimed at the follower via `SpawnRequest::targetRef`). A dismissed follower can be
+  ambushed where he was left (4% a day per nemesis); that only reaches the chronicle: the follower wounds or kills his
+  attacker, or is laid up for a few days with a scar. Follower deaths stay with the game.
+- **Reputation.** Renown for outlaws, monsters and dragons; infamy for lawful men (armies, orders, guilds, families);
+  per hold too (`holdRep`). Fame steps (50/120/250) get a chronicle line. Deeds earn a title shown only in Grudgeborn's
+  own text, never on the actor: Dragonbane, Grudge-Ender, Kinslayer, Bandit-Bane, the Unbroken, the Merciful,
+  Light-Fingers, the Red, the Bold (`rules::followerTitle`, first match wins).
+- **Saves.** Followers and follower grudges are new keys; saves from before simply lack them and load as player-only.
+
+Unverified in game: the teammate scan (Serana, Hearthfire housecarls, mod followers in CurrentFollowerFaction), the
+20%-health "downed" guess for a follower beaten into bleedout, and StartCombat on a freshly placed actor.
+Not yet fed by the plugin: robbery and mercy by followers (the core counts them when told).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction

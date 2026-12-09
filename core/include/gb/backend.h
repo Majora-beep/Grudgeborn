@@ -35,6 +35,15 @@ struct ActorInfo {
     std::string hold;
 };
 
+// One of the player's followers, as the game describes him.
+struct FollowerInfo {
+    std::uint32_t gameRef = 0;        // 0 = no follower involved
+    std::uint32_t gameBase = 0;
+    std::string name;
+    bool female = false;
+    std::string where;                // FollowerStatus: where he was left (a town or hold)
+};
+
 struct GameEvent {
     enum class Kind : std::uint8_t {
         Met,          // player greeted / talked to / first noticed an actor
@@ -43,6 +52,8 @@ struct GameEvent {
         Downed,       // actor went down but lived (bleedout); spine = crippling hit
         PlayerJailed, PlayerSpared,
         QuestStage,   // a quest reached a stage (quest, stage); no actor
+        FollowerStatus,  // a follower joined (with = true) or was dismissed (follower); no actor
+        FollowerHurt,    // actor hit or beat down (downed) the follower
     };
     Kind kind;
     ActorInfo actor;
@@ -52,6 +63,12 @@ struct GameEvent {
     OffenseContext ctx;
     std::string quest;                // QuestStage: quest editor ID
     int stage = 0;
+    // Offense / Killed done by a follower (follower.gameRef != 0); alsoPlayer = the player joined in (shared blame).
+    // FollowerStatus / FollowerHurt: the follower concerned.
+    FollowerInfo follower;
+    bool alsoPlayer = false;
+    bool with = false;                // FollowerStatus
+    bool downed = false;              // FollowerHurt
 };
 
 struct PlayerState {
@@ -74,6 +91,8 @@ struct SpawnRequest {
     std::string displayName;
     Hate hate = Hate::None;
     bool hostile = false;
+    std::uint32_t targetRef = 0;      // he came for this follower: attack him (0 = the player, as usual)
+    std::uint32_t avengerRef = 0;     // a follower who wants him dead: that follower goes for him on sight
 };
 
 // What a backend may ask of the game. The plugin implements this.

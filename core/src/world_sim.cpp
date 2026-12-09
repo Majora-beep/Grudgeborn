@@ -49,6 +49,7 @@ void World::daily() {
         if (c.clearedUntil && c.clearedUntil <= now_) c.clearedUntil = 0;
 
     raids();
+    followersDaily();
     returns();
     relationsDrift();
     flashpoints();

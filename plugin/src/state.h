@@ -26,6 +26,10 @@ std::vector<std::string> KeysOf(RE::Actor* a);
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
+// Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
+bool IsFollower(RE::Actor* a);
+gb::FollowerInfo DescribeFollower(RE::Actor* a);
+float HealthFraction(RE::Actor* a);
 std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();

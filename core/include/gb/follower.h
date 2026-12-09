@@ -1,0 +1,51 @@
+#pragma once
+// The player's followers as the world sees them: what they did, what it earned them, and who they hate.
+// Followers are the game's own NPCs (Lydia, Serana...): Grudgeborn never renames their actor. The earned title
+// ("Lydia Dragonbane") appears only in Grudgeborn's own text and chronicle.
+#include "gb/types.h"
+
+#include <map>
+
+namespace gb {
+
+struct Follower {
+    FollowerId id = kNoFollower;
+    std::uint32_t gameRef = 0;          // followers are persistent refs: the ref is stable
+    std::uint32_t gameBase = 0;
+    std::string name;                   // the game's name for him
+    bool female = false;
+    std::string title;                  // earned epithet ("Dragonbane"); "" = none yet
+    bool withPlayer = false;
+    std::string home;                   // where he waits when dismissed (hold, or a town)
+    std::int64_t lastSeen = 0;
+
+    // deeds
+    int kills = 0, namedKills = 0, lawfulKills = 0, outlawKills = 0, dragonKills = 0, nemesisKills = 0;
+    int downs = 0;                      // times he was beaten down and got up again
+    int mercies = 0, robberies = 0;
+    int scars = 0;
+    std::int64_t woundedUntil = 0;      // laid up after an ambush at home
+
+    // reputation: renown (the good kind of famous) and infamy, overall and per hold; heat per outfit key
+    float renown = 0, infamy = 0;
+    std::map<std::string, float> holdRep;     // + renown / - infamy
+    std::map<std::string, float> outfitHeat;  // outfit key -> 0..100
+    int fameLogged = 0;                 // fame steps already in the chronicle
+
+    // his own grudges: who hurt him
+    std::map<PersonId, float> hatred;
+    PersonId nemesis = kNoPerson;
+
+    std::vector<LifeEvent> deeds;       // short history, like a Person's story
+
+    std::string displayName() const { return title.empty() ? name : name + " " + title; }
+};
+
+// Who is to blame for a deed: the player, a follower, or both (the player joined in).
+struct Blame {
+    bool player = true;
+    FollowerId follower = kNoFollower;
+    bool byFollowerOnly() const { return follower != kNoFollower && !player; }
+};
+
+}  // namespace gb

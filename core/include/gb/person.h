@@ -1,6 +1,8 @@
 #pragma once
 #include "gb/types.h"
 
+#include <map>
+
 namespace gb {
 
 struct Person {
@@ -42,6 +44,8 @@ struct Person {
     Hate hate = Hate::None;
     bool nemesis = false;
     int encounters = 0;
+    // toward the player's followers (empty in old saves): follower id -> grudge
+    std::map<FollowerId, FollowerGrudge> followerGrudges;
 
     // link to the game; 0 = not placed in the world yet
     std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)
