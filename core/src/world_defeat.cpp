@@ -79,6 +79,10 @@ bool World::pickCamp(OutfitId captor, const DefeatRule* rule, const std::string&
         auto it = d.campLocations.find(name);
         return it != d.campLocations.end() ? it->second : std::string{};
     };
+    // Sealed by a quest not done yet: never (the plugin reports open gates with the renown; none reported = closed).
+    auto sealed = [&](const std::string& name) {
+        return d.campGates.contains(name) && std::ranges::find(renown_.openGates, name) == renown_.openGates.end();
+    };
     auto campNamed = [&](const std::string& name) -> const Camp* {
         for (const auto& c : camps_)
             if (c.name == name) return &c;
@@ -91,7 +95,7 @@ bool World::pickCamp(OutfitId captor, const DefeatRule* rule, const std::string&
         bool pickNear = false;
         for (const auto& name : rule->camps) {
             const Camp* c = campNamed(name);
-            if (c && ((c->holder != captor && c->holder != kNoOutfit) || c->clearedUntil > now_)) continue;
+            if (sealed(name) || (c && ((c->holder != captor && c->holder != kNoOutfit) || c->clearedUntil > now_))) continue;
             const std::string l = locationOf(name, c);
             if (l.empty()) continue;
             std::string hold = c ? c->hold : std::string{};
@@ -113,7 +117,7 @@ bool World::pickCamp(OutfitId captor, const DefeatRule* rule, const std::string&
     const Camp* best = nullptr;
     std::string bestLoc;
     for (const auto& c : camps_) {
-        if (c.holder != captor || c.clearedUntil > now_) continue;
+        if (c.holder != captor || c.clearedUntil > now_ || sealed(c.name)) continue;
         std::string l = locationOf(c.name, &c);
         if (l.empty()) continue;
         if (!best || (c.hold == nearHold && best->hold != nearHold)) {

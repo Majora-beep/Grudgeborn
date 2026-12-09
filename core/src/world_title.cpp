@@ -67,6 +67,7 @@ void World::playerRenown(const PlayerRenown& r) {
     renown_ = r;
     std::ranges::sort(renown_.questsDone);
     renown_.questsDone.erase(std::ranges::unique(renown_.questsDone).begin(), renown_.questsDone.end());
+    std::ranges::sort(renown_.openGates);
     if (!was && titleGate())
         log(EventKind::Title, "The Greybeards have trained the Dragonborn. Whoever beats you now will be famous for it.", {}, kNoOutfit, kNoOutfit, {}, true);
     updateEpithet();  // tiers that need a deed
@@ -550,7 +551,8 @@ std::vector<PersonId> World::freeCaptivesAt(const std::string& location, bool wi
 // ---- persistence: inside the "defeat" block ----------------------------------------------------------------------------
 
 void World::titleToJson(json& block) const {
-    block["renown"] = { { "dragonborn", renown_.dragonborn }, { "greybeards", renown_.greybeards }, { "stats", renown_.stats }, { "quests", renown_.questsDone } };
+    block["renown"] = { { "dragonborn", renown_.dragonborn }, { "greybeards", renown_.greybeards }, { "stats", renown_.stats }, { "quests", renown_.questsDone },
+                         { "gates", renown_.openGates } };
     json fame = json::array();
     for (const auto& [id, f] : fame_) fame.push_back({ id, f });
     block["fame"] = fame;
@@ -579,6 +581,7 @@ void World::titleFromJson(const json& j, const std::vector<OutfitId>& remap) {
         renown_.greybeards = r->value("greybeards", false);
         renown_.stats = r->value("stats", std::map<std::string, int>{});
         renown_.questsDone = r->value("quests", std::vector<std::string>{});
+        renown_.openGates = r->value("gates", std::vector<std::string>{});
     }
     for (const auto& f : j.value("fame", json::array())) fame_[f[0].get<PersonId>()] = f[1].get<float>();
     if (auto t = j.find("title"); t != j.end() && t->is_object()) {

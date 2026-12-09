@@ -21,6 +21,7 @@ struct PlayerRenown {
     bool greybeards = false;            // The Way of the Voice (MQ105) done: the title's gate
     std::map<std::string, int> stats;   // misc stat name ("Quests Completed") -> count
     std::vector<std::string> questsDone;  // keys of RenownData::quests that are done
+    std::vector<std::string> openGates;   // camps of DefeatData::campGates whose quest is done (closed until reported)
 };
 
 // A specific deed with a fame weight. Done when the quest is completed or its current stage is at least `stage`, or

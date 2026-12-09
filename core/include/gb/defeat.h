@@ -186,6 +186,14 @@ struct DeathShifts {
     float perRecentDefeat = 0.4f;       // each defeat inside the repeat window
 };
 
+// A place sealed by a quest (Blackreach before Elder Knowledge...): no captor takes him there before it is done, or he
+// could wake where the game never meant him to be and find no way out.
+struct CampGate {
+    std::string quest;                  // quest editor ID
+    std::string plugin = "Skyrim.esm";  // its master; not loaded = the place stays closed
+    int stage = 0;                      // open once the quest is completed or its current stage reaches this
+};
+
 struct SafePlace {
     std::string town, location, kind;   // kind: temple, inn
 };
@@ -207,6 +215,7 @@ struct DefeatData {
     DeathShifts shifts;
     std::map<std::string, std::string> campLocations;  // camp name -> Location editor ID (fallback until camps-hideouts)
     std::map<std::string, std::string> campHolds;      // camp name -> hold, to take him to the nearest of a rule's camps
+    std::map<std::string, CampGate> campGates;         // camp name -> the quest that must be done first
     // Hives: captors that keep the people they drag below (Falmer raids), and how long those last down there.
     std::vector<std::string> hiveOutfits;
     float hiveTakeChance = 0.5f;        // a raid drags someone below

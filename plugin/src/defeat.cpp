@@ -606,12 +606,17 @@ void PollRenown() {
         }
         if (done) r.questsDone.push_back(q.key);
     }
+    // Places sealed by a quest (data/defeat.json "campGates"): open once it is done; a missing master keeps it closed.
+    for (const auto& [camp, gate] : s.data.defeat.campGates)
+        if (dh && (dh->LookupLoadedModByName(gate.plugin) || dh->LookupLoadedLightModByName(gate.plugin)) && QuestDone(gate.quest, gate.stage))
+            r.openGates.push_back(camp);
     {
         std::lock_guard lock(g_statsMx);
         r.stats = g_stats;
     }
     const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
-                      g_renownSent->questsDone == r.questsDone && g_renownSent->stats == r.stats;
+                      g_renownSent->questsDone == r.questsDone && g_renownSent->openGates == r.openGates &&
+                      g_renownSent->stats == r.stats;
     if (!same) {
         s.sim->playerRenown(r);
         spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());

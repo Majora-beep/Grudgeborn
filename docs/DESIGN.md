@@ -108,6 +108,13 @@ later and hurt, or the **real death**.
     Captured into the same hive, he finds them there (`DefeatPlan::fellows`; those met in the game are placed beside
     him); breaking out or being rescued frees them with him, and clearing a hive (`BGSLocation::IsCleared`) frees them
     too. Each freed captive fires the `rescued` hook (favours ledger) and forgets his grudges.
+  - **Quest-sealed places** (`campGates`): no captor takes him where a quest must open the way first, or he could wake
+    with no way out: Blackreach before Elder Knowledge (MQ205:100), Irkngthand before Blindsighted (TG08B:200), the
+    Thalmor Embassy before Diplomatic Immunity (MQ201:250), Castle Volkihar before Bloodline (DLC1VQ02:180), the
+    Temple of Miraak before its quest (DLC2MQ02:200). The renown poll reports which are open (a missing master keeps
+    one closed; none reported = all closed). A closed place is skipped for the next open camp; with none, robbed or
+    waking where he fell. camps-hideouts carries the same gates on its camps (`camps::QuestDone`); after the merge one
+    table can feed both.
   - A nemesis whose outfit holds a camp takes him alive to gloat (`nemesisCapture`).
   - Place and relations: waking near a town, with a follower near (`followerChance`) or a debtor near (hook) becomes
     being carried to the hold's temple, else an inn (`safePlaces`, real Locations). In a dungeon he may wake at its

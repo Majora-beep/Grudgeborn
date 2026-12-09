@@ -104,6 +104,18 @@
     "Tolvald's Cave": "Rift", "Stillborn Cave": "Winterhold", "Lost Echo Cave": "Falkreath"
   },
 
+  // Places sealed by a quest: no captor takes him there before it is done (he could wake where the game never meant
+  // him to be, with no way out). Open once the quest is completed or its current stage reaches "stage". A missing
+  // master keeps the place closed. Stages are the "Complete Quest" stages in the masters. A closed place is skipped
+  // for the next open camp; with none open he is robbed, or wakes where he fell.
+  "campGates": {
+    "Blackreach": { "quest": "MQ205", "stage": 100 },                                       // Elder Knowledge
+    "Irkngthand": { "quest": "TG08B", "stage": 200 },                                       // Blindsighted
+    "Thalmor Embassy": { "quest": "MQ201", "stage": 250 },                                  // Diplomatic Immunity
+    "Castle Volkihar": { "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 180 },    // Bloodline
+    "Temple of Miraak": { "quest": "DLC2MQ02", "plugin": "Dragonborn.esm", "stage": 200 }   // The Temple of Miraak
+  },
+
   // Where he is carried to: the hold's temple first, else an inn.
   "safePlaces": {
     "Whiterun": [ { "town": "Whiterun", "location": "WhiterunTempleofKynarethLocation", "kind": "temple" },

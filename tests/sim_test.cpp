@@ -457,11 +457,21 @@ int main(int argc, char** argv) {
                     const DefeatPlan p = ow.playerDefeated(c);
                     falmerCaught += p.outcome == DefeatOutcome::Captured;
                     falmerDeaths += p.outcome == DefeatOutcome::RealDeath;
-                    if (p.outcome == DefeatOutcome::Captured && p.camp != "Blackreach") hiveInHold = false;
+                    if (p.outcome == DefeatOutcome::Captured && p.camp != "Alftand") hiveInHold = false;
                 }
                 std::cout << std::format("odds: Falmer caught {} killed {} /200\n", falmerCaught, falmerDeaths);
                 check(falmerCaught >= 120 && falmerDeaths > 0 && falmerDeaths < 70, std::format("the Falmer mostly capture, sometimes kill ({} caught, {} killed /200)", falmerCaught, falmerDeaths));
-                check(hiveInHold, "...to the hive in the hold where he fell (Blackreach for Winterhold)");
+                check(hiveInHold, "...to the nearest open hive in the hold where he fell (Alftand: Blackreach is sealed before Elder Knowledge)");
+                // Quest-sealed places open only once their quest is done.
+                PlayerRenown elder;
+                elder.openGates = { "Blackreach" };
+                ow.playerRenown(elder);
+                DefeatContext c = byPerson(f, pack());
+                c.hold = "Winterhold";
+                DefeatPlan open = ow.playerDefeated(c);
+                for (int i = 0; i < 20 && open.outcome != DefeatOutcome::Captured; ++i) open = ow.playerDefeated(c);
+                check(open.camp == "Blackreach", "after Elder Knowledge (MQ205) the Falmer may take him to Blackreach: " + open.camp);
+                ow.playerRenown(PlayerRenown{});
             } else {
                 check(false, "a Falmer to lose to");
             }
@@ -482,6 +492,13 @@ int main(int argc, char** argv) {
                 setup(c);
                 return sw.playerDefeated(c).deathChance;
             };
+            // A captor whose only place is sealed by a quest doesn't take him there: robbed instead.
+            Person* vamp = soldierOf(sw, "volkihar");
+            check(vamp != nullptr, "a Volkihar vampire to lose to");
+            if (vamp) {
+                const DefeatPlan vp = sw.playerDefeated(byPerson(vamp, pack()));
+                check(vp.outcome != DefeatOutcome::Captured && vp.camp.empty(), std::format("never into Castle Volkihar before Bloodline (DLC1VQ02): {}", toString(vp.outcome)));
+            }
             const float wild = chance([](DefeatContext& c) { c.wilds = true; });
             const float friends = chance([](DefeatContext& c) { c.wilds = true; c.followers = { 0xCC000009 }; });
             const float town = chance([](DefeatContext& c) { c.inTown = true; });
