@@ -374,6 +374,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.renown = loadRenownData(folder / "renown.json");
     d.gear = loadGearData(folder / "gear.json");
     d.jobs = loadJobsData(folder);
+    d.raids = loadRaidData(folder);  // raids.json (raids_load.cpp)
     return d;
 }
 

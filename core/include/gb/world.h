@@ -9,6 +9,7 @@
 #include "gb/person.h"
 #include "gb/planned.h"
 #include "gb/rng.h"
+#include "gb/raids.h"
 
 #include <functional>
 #include <nlohmann/json_fwd.hpp>
@@ -107,6 +108,7 @@ struct WorldSettings {
     float grudgeScale = 1.0f;           // multiplies every offense
     float tensionScale = 1.0f;          // how often encounters fire
     bool lockLoreLeaders = true;
+    RaidRules raids;                    // INI [Raids] (world_raids.cpp)
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
@@ -445,6 +447,29 @@ public:
     bool atSpot(const Spot& s, const PlanContext& ctx) const;
     bool skipping() const { return skipping_; }                  // the hour being simulated is part of a wait, sleep or journey
 
+    // ---- raids between outfits (world_raids.cpp, gb/raids.h): planned events of kind "raid" ----
+    // Plan one now (the daily round does this by itself). kind/index force the target (index: a camp, a raids.json place,
+    // or a caravan id); leadHours forces the hours until the window (-1: a few days, at the hour such men strike).
+    std::optional<PlannedId> planRaid(OutfitId raiders, OutfitId target, RaidMotive motive, std::optional<RaidTarget> kind = std::nullopt, int index = -1,
+                                      std::int64_t leadHours = -1);
+    const std::vector<Raid>& raidList() const { return raids_; }
+    const Raid* raid(PlannedId id) const;
+    RaidView raidView(const Raid& r) const;
+    std::vector<RaidView> raidViews(bool knownOnly) const;          // the menu: what the player knows (or everything)
+    bool learnRaid(PlannedId id, RaidSource how);                   // the player now knows of it (a lead, a sign, the menu)
+    std::optional<RaidSign> raidSign(const PlanContext& ctx);        // a rumour, a frightened target, scouts, a courier...
+    void raidCourierKilled(PlannedId id);                            // the orders found on his body
+    std::vector<std::string> takeRaidNews();                         // word that reached the player (a debtor's tip, orders)
+    std::optional<RaidOffer> raidOffer();                            // a target asks the player for help (once)
+    bool raidAct(PlannedId id, RaidAct act);                         // warn, join, take or turn down a call for help
+    // The player is at ctx: a raid whose window is open here goes live (both sides), or the raiders he waits for march by.
+    std::optional<RaidStage> raidStage(const PlanContext& ctx, std::vector<PersonId>* raiders, std::vector<PersonId>* defenders);
+    void raidEnded(PlannedId id, const RaidReport& r);
+    RaidHooks& raidHooks() { return raidHooks_; }
+    bool raidsOn() const;
+    float raidStanding(OutfitId o) const;                            // ledger standing less half the heat, as the perks read it
+    bool playerMayJoin(const Raid& r) const;
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -610,6 +635,32 @@ private:
     void prunePlanned();
     void plannedToJson(nlohmann::json& root) const;
     void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_raids.cpp
+    void registerRaids();
+    void raidsDaily();
+    void raidsHourly();
+    void raidsLearnDaily();
+    void raidsOnDeath(PersonId victim, bool byPlayer);
+    void lawfulRaidPlans();
+    void linkRaidContracts();
+    void linkRaidCaravans();
+    Raid* raidOf(PlannedId id);
+    bool raidMember(OutfitId o) const;
+    std::vector<OutfitId> raidAllies(OutfitId o) const;
+    bool mayRaid(const Outfit& o) const;
+    bool mayBeRaided(const Outfit& raiders, const Outfit& target) const;
+    bool pickRaidTarget(Raid& r, RaidTarget kind, int index, Spot& spot, std::string& place);
+    bool raidStill(const PlannedEvent& e);
+    void resolveRaid(PlannedEvent& e, const PlannedReport* r);
+    void finishRaid(Raid& r, const PlannedEvent& e, RaidEnd how, bool byPlayer);
+    int raidLosses(OutfitId o, int count, bool namedMayDie, const std::string& hold, std::vector<PersonId>* fallen);
+    float raidDefence(const Raid& r) const;
+    float raidForce(const Raid& r, const PlannedEvent& e) const;
+    void standingLoss(OutfitId o, float amount, const std::string& why);
+    void raidStandingMove(OutfitId gainer, OutfitId loser, float favour, float loss, const std::string& why);
+    void raidersHoldGrudge(const Raid& r, const PlannedEvent& e);
+    void raidsToJson(nlohmann::json& root) const;
+    void raidsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -720,6 +771,14 @@ private:
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
     Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
+    // raids (world_raids.cpp)
+    std::vector<Raid> raids_;
+    RaidHooks raidHooks_;
+    std::map<OutfitId, std::int64_t> raidCooldown_;          // no new raid of theirs before this hour
+    std::map<std::string, std::int64_t> raidPlaceCooldown_;  // a place raided lately is left alone until then
+    std::vector<std::string> raidNews_;                      // not saved: word for the player, drained by the game
+    std::int64_t lastRaidSignRoll_ = -1;                     // not saved: the signs roll once per game hour
+    Rng raidRng_{ 0x7261696473ULL };                         // the raids' own rolls, so the rest of the world's draws stay as they were (saved)
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;

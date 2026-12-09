@@ -93,7 +93,9 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    registerRaids();  // world_raids.cpp: the "raid" kind on the planned-event model
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);
@@ -471,6 +473,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
     titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
     jobsOnDeath(p->id, byPlayer);
+    raidsOnDeath(p->id, byPlayer);  // world_raids.cpp: a raid's lead killed before it set out
 }
 
 // ---- encounters ----------------------------------------------------------------------------

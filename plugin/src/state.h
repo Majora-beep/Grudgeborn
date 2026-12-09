@@ -139,6 +139,16 @@ void Tick();                            // actors that loaded in: dress the ones
 void Reset();                           // new game / load
 }
 
+// raids.cpp: raids between outfits (gb/raids.h): signs, calls for help, warning or joining in dialogue, raids played live.
+namespace raids {
+void LoadSettings(gb::RaidRules& r);    // Grudgeborn.ini [Raids], before the simulation is made
+void Install();                         // the dialogue sink
+void Tick();                            // every ticker pass
+void OnSpawned(RE::Actor* a, const gb::SpawnRequest& req);  // people.cpp: a raider, defender or courier placed
+void OnDeath(RE::Actor* dying, bool byPlayerSide);           // events.cpp death sink
+void Reset();                           // new game / load
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

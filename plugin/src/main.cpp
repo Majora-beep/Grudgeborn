@@ -132,6 +132,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            raids::Install();
             ticker::Start();
         }
         break;
@@ -177,6 +178,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::LoadIni(s.settings);
     grudge::xray::LoadSettings();
     grudge::gear::LoadSettings();
+    grudge::raids::LoadSettings(s.settings.raids);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

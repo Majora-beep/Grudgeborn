@@ -18,6 +18,7 @@ void World::hourly() {
     caravansHourly();
     captivityHourly();
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
+    raidsHourly();    // world_raids.cpp
 }
 
 void World::daily() {
@@ -60,6 +61,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    raidsDaily();  // world_raids.cpp: after the jobs (raid jobs become raids)
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

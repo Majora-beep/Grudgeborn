@@ -93,6 +93,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
         favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
+        raids::OnDeath(dying, IsPlayerSide(e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr));  // a raider, defender or courier
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
         reputation::CheckRescue(dying, killer);  // wolves and bandits alike

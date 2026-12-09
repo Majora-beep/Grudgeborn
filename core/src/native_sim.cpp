@@ -453,6 +453,59 @@ public:
         if (world_) world_->freeCaptivesAt(location, false);
     }
 
+    std::optional<RaidStage> pollRaid(const PlanContext& ctx, std::vector<SpawnRequest>* raiders, std::vector<SpawnRequest>* defenders) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> a, d;
+        auto st = world_->raidStage(ctx, &a, &d);
+        if (!st) return st;
+        if (raiders)
+            for (PersonId id : a)
+                if (const Person* p = world_->person(id)) raiders->push_back(request(*p, "raid:raider", st->raidersHostile));
+        if (defenders)
+            for (PersonId id : d)
+                if (const Person* p = world_->person(id)) defenders->push_back(request(*p, "raid:defender", st->defendersHostile));
+        api_.log(std::format("raid {} live: {} at {}{}", st->id, st->raidersKey, st->place, st->march ? " (on the march)" : ""));
+        return st;
+    }
+    void raidEnded(std::uint32_t id, const RaidReport& r) override {
+        if (world_) world_->raidEnded(id, r);
+    }
+    std::optional<RaidSign> raidSign(const PlanContext& ctx, std::optional<SpawnRequest>* courier) override {
+        if (!world_) return std::nullopt;
+        auto s = world_->raidSign(ctx);
+        if (s && courier && s->source == RaidSource::Courier) {
+            if (const Person* p = world_->person(s->courier)) {
+                *courier = request(*p, "raid:courier", false);
+                (*courier)->hostile = false;
+            } else {
+                SpawnRequest q;
+                q.requestId = nextRequest_++;
+                q.outfitKey = s->outfitKey;
+                q.displayName = "Courier";
+                q.outlaw = world_->outlaw(world_->outfitByKey(s->outfitKey) ? world_->outfitByKey(s->outfitKey)->id : kNoOutfit);
+                q.role = "raid:courier";
+                *courier = q;
+            }
+        }
+        return s;
+    }
+    void raidCourierKilled(std::uint32_t id) override {
+        if (world_) world_->raidCourierKilled(id);
+    }
+    std::vector<std::string> raidNews() override { return world_ ? world_->takeRaidNews() : std::vector<std::string>{}; }
+    std::optional<RaidOffer> raidOffer() override { return world_ ? world_->raidOffer() : std::nullopt; }
+    bool raidAct(std::uint32_t id, RaidAct act) override { return world_ && world_->raidAct(id, act); }
+    std::vector<RaidView> raids(bool knownOnly) const override { return world_ ? world_->raidViews(knownOnly) : std::vector<RaidView>{}; }
+    bool raidsOn() const override { return world_ && world_->raidsOn(); }
+    std::vector<std::pair<std::string, std::string>> raidPlaces() const override {
+        std::vector<std::pair<std::string, std::string>> out;
+        for (const auto& p : data_.raids.places)
+            if (!p.location.empty()) out.emplace_back(p.location, p.form);
+        for (const auto& c : data_.camps)
+            if (!c.location.empty()) out.emplace_back(c.location, c.form);
+        return out;
+    }
+
     std::optional<std::string> nameFor(std::uint32_t gameRef) const override {
         if (!world_) return std::nullopt;
         for (const auto& [id, p] : world_->people())

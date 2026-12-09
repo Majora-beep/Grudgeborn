@@ -260,6 +260,7 @@ public:
                 else if (req.aid) favors::JoinAid(existing, true);
                 spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
                 if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
+                raids::OnSpawned(existing, req);
                 return;
             }
         }
@@ -309,6 +310,7 @@ public:
         }
         if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
+        raids::OnSpawned(actor, req);
     }
 
     void courierGold(int amount) override { letters::GiveGold(amount); }
