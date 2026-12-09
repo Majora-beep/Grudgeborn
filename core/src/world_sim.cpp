@@ -14,6 +14,7 @@ void World::hourly() {
     const float odds = (hour >= 19 || hour < 2) ? 0.35f : 0.12f;
     if (rng_.chance(odds)) lifeEvents();
     reportsHourly();
+    casesHourly();  // kills: witnesses that came to nothing, men missed, search parties (world_witness.cpp)
     lettersHourly();
     caravansHourly();
 }
@@ -316,7 +317,7 @@ void World::grudgeDecay() {
     }
 }
 
-void World::kinHearOfDeath(const Person& dead, bool byPlayer) {
+void World::kinHearOfDeath(const Person& dead, bool byPlayer, float certainty) {
     for (const auto& b : dead.bonds) {
         Person* q = person(b.other);
         if (!q || !q->active()) continue;
@@ -327,7 +328,7 @@ void World::kinHearOfDeath(const Person& dead, bool byPlayer) {
         if (!byPlayer) continue;
         // Some grieve. Some come for blood.
         const float vengeful = (q->temper == Temper::Loyal || q->temper == Temper::Hothead || q->temper == Temper::Proud) ? 0.8f : 0.45f;
-        if (rng_.chance(vengeful)) {
+        if (rng_.chance(vengeful * certainty)) {  // a rumour moves fewer of them than a witness
             q->metPlayer = true;
             q->grudge += rules::offenseWeight(kin ? Offense::KilledKin : Offense::KilledFriend) * settings_.grudgeScale *
                          rules::temperGrudgeScale(q->temper, kin ? Offense::KilledKin : Offense::KilledFriend);

@@ -100,6 +100,18 @@ public:
             recordShot(ev);
             return;
         }
+        if (ev.kind == GameEvent::Kind::Killed) world_->witnessDied(ev.actor.gameRef);  // a dead witness tells no one
+        if (ev.kind >= GameEvent::Kind::CorpseLooted && ev.kind <= GameEvent::Kind::CorpseGone) {
+            const Person* body = world_->personByGameRef(ev.actor.gameRef);
+            if (!body || body->alive) return;
+            switch (ev.kind) {
+            case GameEvent::Kind::CorpseLooted: world_->corpseLooted(body->id, ev.ammo); break;
+            case GameEvent::Kind::CorpsePlanted: world_->corpsePlanted(body->id, ev.item, ev.itemKeywords); break;
+            case GameEvent::Kind::CorpseMoved: world_->corpseMoved(body->id); break;
+            default: world_->corpseGone(body->id); break;
+            }
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && !ev.actor.unique &&
@@ -119,10 +131,12 @@ public:
         switch (ev.kind) {
         case GameEvent::Kind::Met: break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
-        case GameEvent::Kind::Killed:
-            if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
-            else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
+        case GameEvent::Kind::Killed: {
+            const KillSight sight = sightOf(ev);
+            if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold, sight);
+            else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold, sight);
             break;
+        }
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
@@ -184,6 +198,7 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
+        if (st.inTown) world_->playerSeenIn(st.hold);  // townsfolk will remember the stranger was about
         if (!st.hall.empty()) funeral(st.hall);
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         auto iv = world_->pollIntervention(ctx, dtHours);
@@ -606,7 +621,64 @@ public:
         return out;
     }
 
+    std::vector<SearchParty> searchParties(const std::string& hold) override {
+        std::vector<SearchParty> out;
+        if (!world_) return out;
+        for (const auto& v : world_->searchParties(hold)) {
+            SearchParty sp;
+            sp.caseId = v.caseId;
+            sp.bodyRef = v.bodyRef;
+            sp.outfitKey = v.outfitKey;
+            sp.victimName = v.victimName;
+            sp.hold = v.hold;
+            sp.foundAt = v.foundAt;
+            const Outfit* o = world_->outfit(world_->person(v.victim) ? world_->person(v.victim)->outfit : kNoOutfit);
+            for (PersonId id : v.men)
+                if (const Person* p = world_->person(id)) sp.men.push_back(request(*p, "search", o && o->playerHeat >= 60));
+            out.push_back(std::move(sp));
+        }
+        return out;
+    }
+    void searchPlaced(std::uint32_t caseId) override {
+        if (world_) world_->searchInGame(caseId);
+    }
+    std::string searchArrived(std::uint32_t caseId, bool playerAtBody) override {
+        if (!world_) return {};
+        std::string text = world_->searchArrived(caseId, playerAtBody);
+        if (!text.empty()) api_.log(std::format("search: {}", text));
+        return text;
+    }
+
 private:
+    // The game's look at a kill, in the world's terms: witnesses get their outfit (and person, if known).
+    KillSight sightOf(const GameEvent& ev) const {
+        KillSight k;
+        k.scanned = ev.sightScanned;
+        k.clues = ev.clues;
+        for (const auto& o : ev.seenBy) {
+            KillWitness w;
+            w.gameRef = o.who.gameRef;
+            w.name = o.who.gameName;
+            w.temper = static_cast<Temper>((o.who.gameRef * 2654435761u >> 16) % static_cast<std::uint32_t>(Temper::Count));  // stable per NPC
+            w.outfit = outfitFor(o.who);
+            if (const Person* p = world_->personByGameRefConst(o.who.gameRef)) {
+                w.person = p->id;
+                w.name = p->displayName();
+                w.temper = p->temper;
+                w.outfit = p->outfit;
+            }
+            w.metres = o.metres;
+            w.sawKill = o.sawKill;
+            w.sawFace = o.sawFace;
+            if (!o.sawFace) {
+                w.wore = ev.killerWore;
+                w.woreKeywords = ev.killerWoreKeywords;
+            }
+            k.witnesses.push_back(std::move(w));
+        }
+        return k;
+    }
+
     // Who saved whom from whom. Strangers become people (they can hold a debt); the attacker, if he is nobody the world
     // knows, stands for his outfit.
     void rescue(const GameEvent& ev) {

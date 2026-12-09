@@ -375,7 +375,7 @@ float nameChanceFor(const World& w, std::int64_t now) {
     if (w.news().playerName.empty()) return 0.0f;
     int kills = 0;
     const auto& ch = w.chronicle();
-    for (auto it = ch.rbegin(); it != ch.rend() && it->hour > now - 30 * kHoursPerDay; ++it) kills += it->player && it->kind == EventKind::Killed;
+    for (auto it = ch.rbegin(); it != ch.rend() && it->hour > now - 30 * kHoursPerDay; ++it) kills += it->player && it->kind == EventKind::Killed && w.talkedOf(*it);
     return std::min(0.25f, 0.08f + 0.03f * static_cast<float>(kills));
 }
 
@@ -456,6 +456,7 @@ bool NewsDesk::owns(const std::string& paper, int number) const {
 // ---- rumours ---------------------------------------------------------------------------------------
 
 float rumourScore(const World& w, const ChronicleEntry& e, const std::string& hold, std::int64_t now) {
+    if (!w.talkedOf(e)) return 0;  // a kill nobody knows about yet (world_witness.cpp)
     const float notable = notability(e.kind);
     if (notable <= 0) return 0;
     const float ageDays = std::max(0.0f, static_cast<float>(now - e.hour) / kHoursPerDay);
@@ -740,7 +741,7 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         const std::string place = placeOf(w, e);
         const bool local = inRegion(paper, place);
         const float age = static_cast<float>(pub - e.hour) / kHoursPerDay;
-        const float s = notability(e.kind) * (1.0f + tierBonus(w, e)) * std::exp(-age / 4.0f) * (local ? 1.0f : 0.35f);
+        const float s = w.talkedOf(e) ? notability(e.kind) * (1.0f + tierBonus(w, e)) * std::exp(-age / 4.0f) * (local ? 1.0f : 0.35f) : 0.0f;
         if (s > 0) items.push_back({ i, s, local });
     }
     std::ranges::stable_sort(items, [](const Item& a, const Item& b) { return a.score > b.score; });
@@ -903,6 +904,7 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         if ((e.kind != EventKind::Death && e.kind != EventKind::Killed) || e.people.empty()) continue;
         const Person* p = w.person(e.people[0]);
         if (!p || p->alive || !p->civilized() || buried.contains(p->id)) continue;
+        if (!w.bodyFound(p->id)) continue;  // missing: no rites without a body (world_witness.cpp)
         const std::string hold = !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold;
         const Hall* hall = hallFor(hold);
         if (!hall || !inRegion(paper, hold)) continue;
@@ -916,7 +918,7 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         f.hall = hall->name;
         f.hallTown = hall->town;
         f.hour = rites;
-        f.killedByPlayer = e.kind == EventKind::Killed;
+        f.killedByPlayer = e.kind == EventKind::Killed && w.talkedOf(e);
         for (const auto& b : p->bonds) {
             if (b.kind == BondKind::Rival) continue;
             if (const Person* m = w.person(b.other); m && m->active()) f.mourners.push_back(m->id);

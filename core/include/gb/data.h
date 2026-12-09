@@ -1,6 +1,7 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/outfit.h"
+#include "gb/witness.h"
 
 #include <filesystem>
 #include <map>
@@ -38,6 +39,7 @@ struct WorldData {
     // Couriers: each hold's seat on a 0..100 map of Skyrim (x east, y south), and holds across the sea.
     std::map<std::string, std::pair<float, float>> holdMap;
     std::vector<std::string> islandHolds;
+    WitnessData witness;                // witness.json: clues investigators read (optional file)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

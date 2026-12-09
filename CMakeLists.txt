@@ -33,6 +33,7 @@ add_library(gb_core STATIC
     core/src/xray.cpp
     core/src/world_xray.cpp
     core/src/world_camps.cpp
+    core/src/world_witness.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -76,6 +77,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/news.cpp
             plugin/src/xray.cpp
             plugin/src/camps.cpp
+            plugin/src/witness.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

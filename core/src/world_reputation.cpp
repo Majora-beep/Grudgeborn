@@ -119,6 +119,10 @@ void World::reportsHourly() {
             continue;
         }
         r.silenced = true;  // done either way
+        if (r.killCase) {    // a kill seen: he tells the dead man's people, not the guards (world_witness.cpp)
+            killReported(r);
+            continue;
+        }
         ++player_.reported;
         const float sev = rules::crimeSeverity(r.crime);
         Standing& st = standing(r.place);
@@ -142,16 +146,17 @@ void World::reportsHourly() {
 
 // ---- kills and deeds ------------------------------------------------------------------------
 
-void World::playerKilled(const Person& victim, const std::string& hold) {
+// The town hears of it: only once someone knows it was the player (world_witness.cpp), and less if it is only talk.
+void World::playerKilled(const Person& victim, const std::string& hold, float certainty) {
     const std::string place = hold.empty() ? victim.lastSeenHold : hold;
     if (place.empty()) return;
     const Outfit* o = outfit(victim.outfit);
     Standing& st = standing(place);
-    if (victim.race == Race::Dragon) st.renown += 25;
+    if (victim.race == Race::Dragon) st.renown += 25 * certainty;
     else if (o && rules::lawful(o->kind)) {
-        st.infamy += 4;
-        st.fear += 1;
-    } else if (!o || rules::outlaw(o->kind)) st.renown += 1.5f;
+        st.infamy += 4 * certainty;
+        st.fear += 1 * certainty;
+    } else if (!o || rules::outlaw(o->kind)) st.renown += 1.5f * certainty;
 }
 
 void World::deed(Deed d, const std::string& place, PersonId helped, const std::string& campName) {

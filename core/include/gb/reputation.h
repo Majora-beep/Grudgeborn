@@ -37,6 +37,10 @@ struct PendingReport {
     std::string place, hold;
     std::int64_t due = 0;
     bool silenced = false;
+    // A kill seen (world_witness.cpp): he walks to the victim's outfit instead of the guards. 0 = a crime report.
+    std::uint32_t killCase = 0;
+    bool comrade = false;    // one of the victim's own (tells as soon as the fight is over)
+    bool sawFace = true;
 };
 
 // Good deeds the world notices.
