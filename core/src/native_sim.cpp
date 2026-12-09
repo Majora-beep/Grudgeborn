@@ -12,6 +12,24 @@ namespace gb {
 namespace {
 
 class NativeSimulation final : public Simulation {
+    LetterView view(const Letter& l) const {
+        LetterView v;
+        v.id = l.id;
+        v.kind = toString(l.kind);
+        v.fromPlayer = l.fromPlayer;
+        const Person* p = world_->person(l.person);
+        v.correspondent = p ? p->displayName() : std::string("the courier");
+        v.subject = l.subject;
+        v.body = l.body;
+        v.gold = l.gold;
+        v.sentOn = formatDate(l.sent);
+        if (l.fromPlayer)
+            v.status = !l.arrived ? std::string("on the road") : l.outcome == LetterOutcome::None ? std::string("delivered") : std::format("answered: {}", toString(l.outcome));
+        v.read = l.read;
+        return v;
+    }
+    std::string playerName_;
+
 public:
     NativeSimulation(GameApi& api, WorldData data, WorldSettings settings) : api_(api), data_(std::move(data)), settings_(settings) {}
 
@@ -86,7 +104,7 @@ public:
             s.female = p->female;
             s.displayName = p->displayName();
             s.hate = p->hate;
-            s.hostile = lead ? p->hate >= Hate::Vengeful : true;
+            s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
             pending_[s.requestId] = id;
             api_.spawnNear(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
         };
@@ -111,6 +129,76 @@ public:
         return std::nullopt;
     }
 
+    // ---- letters ----
+    bool sendLetter(const std::string& kind, std::uint32_t person, int gold, const std::string& fromHold, std::string* why) override {
+        if (!world_) return false;
+        static const std::unordered_map<std::string, LetterKind> kinds{ { "peace", LetterKind::Peace }, { "threat", LetterKind::Threat },
+                                                                       { "payoff", LetterKind::PayOff }, { "note", LetterKind::Note } };
+        auto k = kinds.find(kind);
+        if (k == kinds.end()) {
+            if (why) *why = "unknown letter";
+            return false;
+        }
+        auto r = world_->sendLetter(k->second, person, gold, fromHold);
+        if (!r.ok && why) *why = r.why;
+        return r.ok;
+    }
+
+    std::vector<LetterView> collectMail() override {
+        if (!world_) return {};
+        auto mail = world_->collectMail();
+        if (mail.gold > 0) api_.giveGold(mail.gold);
+        std::vector<LetterView> out;
+        for (LetterId id : mail.letters)
+            if (const Letter* l = world_->letter(id)) out.push_back(view(*l));
+        return out;
+    }
+
+    int mailWaiting() const override { return world_ ? static_cast<int>(world_->mailWaiting().size()) : 0; }
+
+    std::vector<LetterView> letters() const override {
+        std::vector<LetterView> out;
+        if (!world_) return out;
+        const auto& all = world_->letters();
+        for (auto it = all.rbegin(); it != all.rend(); ++it)
+            if (it->fromPlayer || it->collected) out.push_back(view(*it));  // letters still on the road to the player stay hidden
+        return out;
+    }
+
+    std::vector<Correspondent> correspondents() const override {
+        std::vector<Correspondent> out;
+        if (!world_) return out;
+        for (PersonId id : world_->correspondents()) {
+            const Person& p = *world_->person(id);
+            Correspondent c;
+            c.person = id;
+            c.name = p.displayName();
+            const Outfit* o = world_->outfit(p.outfit);
+            c.outfit = o ? o->name : std::string{};
+            c.hold = p.lastSeenHold.empty() ? p.homeHold : p.lastSeenHold;
+            c.standing = p.nemesis ? std::format("nemesis ({})", toString(p.hate)) : world_->penPal(id) ? "pen pal" : p.grudge > 0 ? "holds a grudge" : "acquaintance";
+            out.push_back(std::move(c));
+        }
+        return out;
+    }
+
+    std::string courierEstimate(std::uint32_t person, const std::string& fromHold) const override {
+        const Person* p = world_ ? world_->person(person) : nullptr;
+        if (!p) return {};
+        const std::string to = p->lastSeenHold.empty() ? p->homeHold : p->lastSeenHold;
+        const auto hours = world_->courierHours(fromHold, to);
+        return hours < 24 ? std::format("about {} hours to {}", hours, to) : std::format("about {} days to {}", (hours + 12) / 24, to);
+    }
+
+    void markLetterRead(std::uint32_t id) override {
+        if (world_) world_->markRead(id);
+    }
+
+    void setPlayerName(const std::string& name) override {
+        playerName_ = name;
+        if (world_ && !name.empty()) world_->setPlayerName(name);
+    }
+
     std::string summary() const override {
         if (!world_) return "no world";
         int alive = 0, nemeses = 0, wars = 0;
@@ -125,6 +213,7 @@ public:
 
 private:
     void hook() {
+        if (!playerName_.empty()) world_->setPlayerName(playerName_);
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
             api_.log(std::format("[{}] {}", toString(e.kind), e.text));

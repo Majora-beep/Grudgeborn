@@ -13,6 +13,12 @@
     "Reach": [ "Markarth", "Karthwasten", "Old Hroldan", "Soljund's Sinkhole" ],
     "Solstheim": [ "Raven Rock", "Skaal Village", "Tel Mithryn" ]
   },
+  // Couriers: each hold's seat on a rough 0..100 map of Skyrim (x east, y south), for travel times.
+  "holdMap": {
+    "Haafingar": [ 22, 18 ], "Hjaalmarch": [ 34, 30 ], "Pale": [ 55, 16 ], "Winterhold": [ 82, 14 ], "Eastmarch": [ 78, 36 ],
+    "Rift": [ 84, 78 ], "Falkreath": [ 38, 82 ], "Whiterun": [ 50, 52 ], "Reach": [ 9, 46 ], "Solstheim": [ 94, 2 ]
+  },
+  "islandHolds": [ "Solstheim" ],
   "divines": [ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Zenithar", "Talos" ],
   "princes": [ "Azura", "Boethiah", "Clavicus Vile", "Hircine", "Malacath", "Mehrunes Dagon", "Molag Bal", "Namira", "Sanguine", "Vaermina" ]
 }

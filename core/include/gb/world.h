@@ -1,10 +1,12 @@
 #pragma once
 #include "gb/data.h"
+#include "gb/letters.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
 #include "gb/rng.h"
 
 #include <functional>
+#include <nlohmann/json_fwd.hpp>
 #include <map>
 #include <memory>
 #include <optional>
@@ -22,7 +24,7 @@ struct PlayerContext {
 };
 
 // The sim asks the game layer to put someone in front of the player.
-enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath };
+enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath, Meeting };  // Meeting: an honest meeting agreed by letter
 struct EncounterRequest {
     EncounterKind kind;
     PersonId lead = kNoPerson;
@@ -84,6 +86,38 @@ public:
     // A locked lore leader (Tullius, Ulfric, Madanach...): only the game's own quests decide his fate.
     bool untouchable(const Person& p) const;
 
+    // ---- letters and the courier (world_letters.cpp) ----
+    struct SendResult {
+        bool ok = false;
+        std::string why;                // when not ok
+        LetterId id = 0;
+        std::int64_t arrives = 0;
+    };
+    // The player hands a letter to a courier at fromHold. Gold is already out of his purse (refunded by the courier
+    // if the letter comes back). Peace / Threat / PayOff / Note only.
+    SendResult sendLetter(LetterKind kind, PersonId to, int gold, const std::string& fromHold);
+    // Letters that reached the player's hold-agnostic mailbox and wait for a courier to hand them over.
+    std::vector<LetterId> mailWaiting() const;
+    // A courier found the player (a town, an inn, a courier post): hands over the waiting letters. Returned gold comes
+    // with them; the caller gives it to the player.
+    struct Mail {
+        std::vector<LetterId> letters;
+        int gold = 0;
+    };
+    Mail collectMail();
+    const std::vector<Letter>& letters() const { return letters_; }
+    Letter* letter(LetterId id);
+    const Letter* letter(LetterId id) const;
+    void markRead(LetterId id);
+    std::vector<PersonId> correspondents() const;  // living people the player has met, who could be written to
+    bool penPal(PersonId id) const;
+    const std::map<PersonId, PenPal>& penPals() const { return penPals_; }
+    const std::vector<LetterMeeting>& meetings() const { return meetings_; }
+    std::int64_t courierHours(const std::string& fromHold, const std::string& toHold) const;
+    LetterHooks& letterHooks() { return letterHooks_; }
+    void setPlayerName(std::string name) { playerName_ = std::move(name); }
+    const std::string& playerName() const { return playerName_; }
+
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
     void log(EventKind kind, std::string text, std::vector<PersonId> people = {}, OutfitId a = kNoOutfit, OutfitId b = kNoOutfit,
@@ -117,6 +151,16 @@ private:
     void breakUp(Outfit& o, const QuestRule& r);
     void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
+    // world_letters.cpp
+    void lettersHourly();  // couriers arrive, recipients answer
+    void lettersDaily();   // pen pals, taunts, summonses, reminders, meetings that lapsed
+    void answer(Letter& l);
+    Letter& post(LetterKind kind, PersonId writer, const std::string& subject, std::string body, LetterId replyTo = 0, int gold = 0,
+                 OutfitId outfit = kNoOutfit);
+    std::optional<EncounterRequest> meetingEncounter(const PlayerContext& ctx);
+    std::string personHold(const Person& p) const;
+    void lettersToJson(nlohmann::json& root) const;
+    void lettersFromJson(const nlohmann::json& root);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -141,6 +185,17 @@ private:
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
+    // letters
+    std::vector<Letter> letters_;
+    std::vector<LetterMeeting> meetings_;
+    std::map<PersonId, PenPal> penPals_;
+    LetterId nextLetterId_ = 1;
+    std::int64_t lastTaunt_ = 0;
+    std::map<OutfitId, std::int64_t> lastSummons_;
+    std::map<PersonId, std::int64_t> lastDebtReminder_;
+    std::int64_t lastHeardFrom_ = 0;  // the newest hour the player's mail was handed over
+    LetterHooks letterHooks_;
+    std::string playerName_ = "traveller";
 };
 
 }  // namespace gb

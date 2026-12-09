@@ -63,6 +63,8 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.holds = world.at("holds").get<std::vector<std::string>>();
     for (auto& [hold, towns] : world.at("towns").items()) d.holdTowns[hold] = towns.get<std::vector<std::string>>();
     d.divines = world.value("divines", std::vector<std::string>{});
+    for (auto& [hold, xy] : world.value("holdMap", nlohmann::json::object()).items()) d.holdMap[hold] = { xy.at(0).get<float>(), xy.at(1).get<float>() };
+    d.islandHolds = world.value("islandHolds", std::vector<std::string>{});
     d.princes = world.value("princes", std::vector<std::string>{});
 
     const json outfits = readJson(folder / "outfits.json");

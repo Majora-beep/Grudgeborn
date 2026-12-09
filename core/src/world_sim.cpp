@@ -13,6 +13,7 @@ void World::hourly() {
     const int hour = dateOf(now_).hour;
     const float odds = (hour >= 19 || hour < 2) ? 0.35f : 0.12f;
     if (rng_.chance(odds)) lifeEvents();
+    lettersHourly();
 }
 
 void World::daily() {
@@ -50,6 +51,7 @@ void World::daily() {
 
     raids();
     returns();
+    lettersDaily();
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

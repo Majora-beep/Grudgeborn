@@ -116,6 +116,8 @@ public:
         if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     }
 
+    void giveGold(int amount) override { letters::GiveGold(amount); }
+
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
 };
 

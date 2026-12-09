@@ -38,6 +38,14 @@ void Push(gb::GameEvent ev);
 std::vector<gb::GameEvent> Drain();
 }
 
+// letters.cpp: the letters menu, couriers who find the player, a courier post in every inn.
+namespace letters {
+void Install();
+void Reset();
+void Tick();               // main thread, from the ticker (also while a dialogue is open)
+void GiveGold(int amount); // GameApi::giveGold
+}
+
 // persistence.cpp: the world rides in the SKSE co-save.
 namespace persistence {
 void Register();

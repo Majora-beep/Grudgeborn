@@ -58,6 +58,64 @@
 To do: follow the game's own Jarl changes and the player's guild memberships (a Companion shouldn't be hunted by the
 Companions); use the guilds' real named members as their roster instead of invented ones.
 
+## Letters and couriers (branch courier-letters, 2026-12-08)
+
+Skyrim's answer to enRAGE's telegrams, written from scratch (no enRAGE code). Core in
+`core/src/world_letters.cpp`, tuning in `core/src/rules_letters.h`, game side in `plugin/src/letters.cpp`.
+
+- **Sending.** The player writes a **peace offer** (an apology, gold optional), a **threat**, a
+  **pay-off** (gold required) or a plain **letter** to anyone met (`metPlayer`), nemeses first in the
+  list. Gold leaves the purse when the letter is sent; refused gold comes back with the reply.
+- **Travel.** Hours = 8 + 1.1 × map distance between holds (`world.json` `holdMap`), +48 across the
+  sea to Solstheim. The answer is written 2 to 30 hours after arrival and travels back the same way.
+- **Reactions** come from tables by temper, hate and traits:
+  - Peace: chance by temper × hate, raised by gold, warmth and piety, lowered by repeated offers.
+    The Greedy and the Cold take gold; the Proud are insulted by money (grudge up, gold back); a
+    Murderous nemesis refuses outright. A recipient may ask to meet, honestly or as a trap: the
+    meeting becomes an encounter in the named town (`EncounterKind::Meeting`, non-hostile; a trap
+    comes as a town grudge with a crew). Standing him up costs grudge.
+  - Threat: cowards mostly back off (some quit the life), hotheads and the proud mostly get angrier;
+    the outfit's heat with the player makes a threat more frightening. The Loyal bring it to the outfit.
+  - Pay-off: septims per grudge point by temper (the Greedy are cheap, the Loyal dear, the Proud
+    refuse); a Murderous grudge only buys down a quarter.
+  - Letter: warms an acquaintance; enough regard makes a **pen pal**.
+  - Effects ride on the reply and apply only when it reaches the player, so nothing changes
+    before the courier has been.
+- **Unprompted letters.** Pen pals send news from the chronicle about their own lives (marriage,
+  promotion, a duel, a robbery...), about every few weeks, and drift apart without letters. Nemeses
+  send rare taunts. A faction with high standing sends a summons, and creditors send debt reminders:
+  both through `LetterHooks` (`standing(OutfitId)`, `debtsOwed()`), which the favours and debts
+  branch (gb-downed) can fill in. Without the hooks they stay silent.
+- **Replies** are lore-flavoured letters signed with name, rank, outfit, town and the Tamrielic
+  date, quoting the grievance the writer remembers best.
+- **Saving.** Letters, meetings and pen pals save under `"letters"` in the world JSON; saves without
+  the key load with an empty mailbox. The archive keeps the newest 300.
+
+**Game side, and why these routes.**
+
+- **Delivery to the player:** when letters have arrived and the player is in a town or an inn (not
+  in combat or a dialogue), "A courier found you" with the senders' names; at most every 2 game
+  hours. Skyrim's own courier (WICourier) can only hand over items, not show our text, so letters are
+  handed over in the plugin; returned **gold** does go through the vanilla courier
+  (`WICourierScript.addItemToContainer(Gold001, n)` on the WICourier quest), so the real courier walks
+  up with it, with a direct add as the fallback.
+- **A courier post in every inn** (the user's request: the player must always have a way to send
+  and collect without waiting). While the player is inside an inn, a courier (Skyrim.esm
+  `WERoadCourierNord`, no quest attached) stands beside where the innkeeper was placed; he is placed on
+  entering and removed on leaving, so nothing is added to the world or the save. Talking to him closes
+  his greeting and opens the letters menu with "Collect mail"; gold he hands over goes straight to the purse.
+- **Reading and writing:** the letters key (default L, `settings.json` `"lettersKey"`) opens game
+  message boxes: Read (paged, unread marked, opening one marks it read), Write (kind → recipient →
+  gold → the courier's estimate → send; only in an inn or town), and at a post Collect. Thin on
+  purpose: a Letters tab in the future Grudgeborn menu can call the same `Simulation` methods.
+- **Deferred: letters as inventory notes.** Needs an ESL with BOOK templates and a hook to supply
+  each book's text at read time; not done until that can be made solid.
+- `settings.json`: `"lettersKey"` (DirectInput code, default 38), `"courierPosts"` (default true),
+  `"courierFindsYouEveryHours"` (default 2).
+
+**Not yet seen in game:** the message box menus, the inn courier's placement and behaviour (he may
+idle or wander; he has no packages), closing his dialogue, and the WICourier gold call.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): read Skyrim.esm and the load order for faction
@@ -70,8 +128,7 @@ Companions); use the guilds' real named members as their roster instead of inven
 4. **Menu**: roster and hierarchy, a person's page (story, temper, grudge), the world chronicle,
    wars. Probably SKSE Menu Framework or a Scaleform menu in the bridge's style.
 5. **Camps, treasuries, supplies** as places: strongboxes, supply crates, clearing a camp.
-6. **Interrogation, routines, funerals, couriers in place of telegrams, a broadsheet in place
-   of the newspaper, town reputation.**
+6. **Interrogation, routines, funerals, a broadsheet in place of the newspaper, town reputation.**
 7. **LoreRim compatibility**: Requiem damage and deaths (bleedout), OBIS / bandit overhauls (more
    factions to map), and follow-compatibility with the OoT bridge later.
 
