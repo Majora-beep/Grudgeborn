@@ -345,6 +345,7 @@ public:
     // portraits (plugin/src/portraits.cpp): who a loaded actor is, and the world's seed to file them under
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
+    virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
 };
 
 struct WorldData;

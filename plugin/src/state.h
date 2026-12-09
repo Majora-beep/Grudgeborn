@@ -183,14 +183,40 @@ void RefreshActor(RE::FormID actor);  // their look changed: our open views take
 bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
 }
 
+// liveview.cpp: Phantasm's live views of people drawn under the PrismaUI menu (the page leaves each stage see-through
+// and reports it with SetStage). Someone the player hasn't seen yet is drawn as a live black figure, the locked-
+// character look. Game thread only; everything is a no-op returning false without Phantasm.
+namespace liveview {
+struct PersonViewOptions {
+    bool faceOn = false;   // head and shoulders, else the whole figure
+    bool floor = true;     // seen people only: the silhouette needs the flat backdrop
+    std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
+    bool known = false;    // the caller knows the player has seen him
+};
+// slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
+// tokens: "not-loaded" = too far to draw, show his stored portrait instead).
+using StatusFn = std::function<void(const std::string& slot, const std::string& state)>;
+void Register();  // kDataLoaded, after phantasm::Connect
+bool Ready();     // Phantasm found and the drawing menu registered
+void SetStatusSink(StatusFn fn);
+void Show(bool on);  // the menu opened / closed (closing ends every view)
+void Reset();        // a game load
+// Opens (or re-targets) a slot on a person: width/height in device pixels (CSS px x devicePixelRatio). False: he has
+// no actor in the world, or no Phantasm; show portraits::ImageUrl instead.
+bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt);
+// Where the slot's stage is on the page, in page (CSS) pixels of a page pageW x pageH, its corner radius, and the
+// stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the layout changes.
+void SetStage(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex);
+void Close(std::string_view slot);
+}
+
 // portraits.cpp: portraits of known people taken with Phantasm during play, kept per save (co-save names the PNGs under
 // My Games/.../SKSE/Grudgeborn/Portraits/<world>/). People the player hasn't seen show as black silhouettes.
 namespace portraits {
 constexpr std::uint32_t kRecord = 'PORT';
 void Tick();  // from the ticker
-// For the menu's <img src>: a data: URL. His portrait once the player has seen him (or `known`: the caller knows he
-// has, e.g. the person page says he met the player); his black silhouette until then; a generic black silhouette when
-// no picture of him exists.
+// For the menu's <img src>: a data: URL of his Phantasm portrait once the player has seen him (or `known`: the caller
+// knows he has), of that portrait blacked out until then, or "" when Phantasm never pictured him.
 std::string ImageUrl(std::uint32_t person, bool known = false);
 bool Seen(std::uint32_t person);
 bool HasPicture(std::uint32_t person);

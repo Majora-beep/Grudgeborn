@@ -131,14 +131,17 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             ticker::Start();
         }
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
+        liveview::Register();
         break;
     case SKSE::MessagingInterface::kNewGame:
         phantasm::OnGameLoad();
+        liveview::Reset();
         StartNewWorld("new game");
         break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // The co-save's load callback has run by now.
         phantasm::OnGameLoad();
+        liveview::Reset();
         if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
             s.worldReady = true;

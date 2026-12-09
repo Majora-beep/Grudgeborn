@@ -181,6 +181,7 @@ int main(int argc, char** argv) {
     {
         const auto key = sim->portraitKey(victim.gameRef);
         check(key && key->person != 0 && key->met, "a nemesis has a portrait key, and the player has seen him");
+        check(key && sim->gameRefOf(key->person) == victim.gameRef, "a person's game reference comes back from his id");
         check(!sim->portraitKey(0xDEADBEEF) && sim->worldSeed() != 0, "no portrait key for an actor the sim doesn't know; the world has a seed");
     }
     // A masked robbery leaves no grudge.

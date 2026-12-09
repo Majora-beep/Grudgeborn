@@ -899,16 +899,43 @@ during play and kept per save. People the player has only heard of show black, l
 - *Seen*: the player has seen someone once the sim says they met (`metPlayer` or an encounter) or he was in the
   player's line of sight within 25 m. A loaded person near but out of sight is still photographed, so the menu shows
   his own shape in black until the player sees him.
-- *For the menu*: `portraits::ImageUrl(person, known)` gives a `data:` URL for an `<img>` in the PrismaUI page. It
-  returns his portrait if seen (or `known`), his black silhouette if not, or a generic black head-and-shoulders
-  silhouette when no picture exists (never near the player while loaded, only heard of through rumours, letters, the
-  broadsheet). `portraits::Seen`, `portraits::HasPicture` for captions ("Unknown face").
-- *Not done*: the menu branch (`grudgeborn-menu`) still has to put the URL on the Nemeses rows and the person page:
-  a small change in `ui::menuJson` (a `portrait` field per row) and an `<img>` in `menu.html`. Live views inside a
-  PrismaUI page need the texture drawn under the page by Grudgeborn (Phantasm's hostless SRV); not built, stills
-  cover the menu. Wanted posters in the broadsheet: not asked yet.
+- *For the menu*: `portraits::ImageUrl(person, known)` gives a `data:` URL for an `<img>` in the PrismaUI page: his
+  Phantasm portrait if seen (or `known`), that portrait blacked out if not, or nothing when Phantasm never pictured
+  him. Grudgeborn draws no stand-in images of its own (the user, 2026-12-09). `portraits::Seen`, `portraits::HasPicture`.
 
-Unverified in game: the shot itself (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
+**Live views in the PrismaUI menu** (`plugin/src/liveview.cpp`). PrismaUI renders its pages on the CPU and cannot show
+another mod's texture, so the page leaves a stage see-through and reports where it is, and Grudgeborn draws
+Phantasm's offscreen there: an engine menu (`GrudgebornLiveView`, depth 5, Phantasm's blank `phantasm.swf` as its
+movie) draws from its `PostDisplay` during the UI render, and PrismaUI's page lands on top from its Present hook. This
+is the approach Phantasm Showcase documents for PrismaUI; the code is Grudgeborn's own. Views are opened `hostless`.
+- *The locked-character look, live*: someone the player hasn't seen is drawn as his own figure in black, still
+  moving through his idles. Phantasm's live views come on one flat clear colour per lighting preset (no floor), so the
+  shader reads the backdrop from the offscreen's top corners and paints every other pixel black (tolerance 0.008 on
+  square roots, a 1.5-texel dilation to close pinholes), over the stage's colour. Silhouette views use the studio
+  light, which follows the camera, so the figure stands clear of the dark backdrop. Checked offline on Windows' WARP
+  device with a synthetic figure (a cloak nearly as dark as the backdrop stays solid); not seen in game.
+- *API for the menu*: `liveview::OpenPerson(slot, person, w, h, {faceOn, floor, lighting, known})`,
+  `SetStage(slot, pageW, pageH, x, y, w, h, radius, "#rrggbb")`, `Close`, `Show(on)` when the menu opens or closes,
+  `SetStatusSink` for "shown", "shown:silhouette", "waiting:busy", "ended:not-loaded"...; `phantasm::Orbit/Zoom` by
+  slot for drags. A load ends every view (`Reset`).
+- *Limits*: Phantasm draws only actors whose 3D is loaded (near the player), or their last look this session; anyone
+  else ends "not-loaded". At most four views draw at once (shared with other mods); more wait "busy".
+
+**The character view, after Assassin's Creed Odyssey's mercenary screen (the user's reference, 2026-12-09).** For the
+character part of the menu only:
+- *The lineup*: an outfit's people standing side by side on a dark stage, each with a rank badge and name above, a
+  tier track along the bottom to step through the hierarchy (soldiers -> lieutenants -> captains -> leader),
+  previous/next to move. Four stand live at once (Phantasm's limit).
+- *Undiscovered*: someone the player has only heard of stands as a black figure, his name replaced by "Undiscovered".
+- *Defeated*: dead or beaten people are shown slumped, "Defeated" in red under the name. Phantasm cannot draw the
+  dead, so the slump would be an `idle` hint (an injured/defeated idle from the game's own animations, its file to be
+  verified against the data) on someone alive, and the dead need another answer (see below).
+- *A person's page*: one figure large on the right (face on, orbit and zoom by dragging), the name and badge top
+  left, his story (temper, grudge, scars, what he did to the player) beside it, and what he carries.
+- Open question for the user: people too far away to draw live (most of a lineup, usually). Phantasm cannot draw
+  them; see the hand-over.
+
+Unverified in game: the shot itself and the live view (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
 Games, outside the VFS), the line-of-sight call. The PNG encoder was checked outside the game on a synthetic image.
 
 ## Next

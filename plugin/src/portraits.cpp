@@ -6,8 +6,9 @@
 // shows the portraits taken by the time it was made. A new portrait replaces the old one when his tier, outfit or
 // scars change, or after 30 game days.
 // The player has *seen* someone once he met him (sim: metPlayer or an encounter) or had him in line of sight within
-// fSeenRange. Until then the menu gets his silhouette, the look of a locked character, and a generic black silhouette
-// when no picture of him exists (never near the player while loaded, only heard of).
+// fSeenRange. Until then the menu gets his silhouette (his own picture from Phantasm, blacked out), the look of a locked
+// character. No picture of him (never near the player while loaded, only heard of): nothing; Grudgeborn draws no
+// stand-in of its own.
 #include "state.h"
 
 #include "gb/calendar.h"
@@ -71,15 +72,6 @@ std::string Base64(const std::string& in) {
         out += k[n >> 18 & 63], out += k[n >> 12 & 63], out += k[n >> 6 & 63], out += '=';
     }
     return out;
-}
-
-const std::string& GenericSilhouette() {
-    // Head and shoulders, flat black on transparent: someone only heard of.
-    static const std::string url = "data:image/svg+xml;base64," +
-        Base64("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 320'>"
-               "<ellipse cx='128' cy='118' rx='54' ry='66' fill='#000'/>"
-               "<path d='M20 320 C24 238 70 204 128 204 C186 204 232 238 236 320 Z' fill='#000'/></svg>");
-    return url;
 }
 
 float ToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
@@ -230,12 +222,12 @@ void Tick() {
 
 std::string ImageUrl(std::uint32_t person, bool known) {
     const auto it = g_entries.find(person);
-    if (it == g_entries.end() || it->second.file.empty()) return GenericSilhouette();
+    if (it == g_entries.end() || it->second.file.empty()) return {};
     const bool seen = known || it->second.seen;
     const std::string file = it->second.file + (seen ? ".png" : "-s.png");
     if (const auto u = g_urls.find(file); u != g_urls.end()) return u->second;
     std::ifstream in(Root() / file, std::ios::binary);
-    if (!in) return GenericSilhouette();  // the files were deleted: the menu falls back
+    if (!in) return {};  // the files were deleted
     const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     return g_urls[file] = "data:image/png;base64," + Base64(bytes);
 }
