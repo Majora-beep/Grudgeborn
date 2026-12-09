@@ -204,6 +204,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     ++p->mercies;
     p->metPlayer = true;
     p->memories.push_back({ now_, what.empty() ? std::string("spared by the player") : "spared by the player, who " + what, std::abs(delta) / 20.0f + 1.0f });
+    if (r.robbed && r.tookWeapon && !p->heirloom.name.empty()) p->heirloom.lost = true;  // the player has his heirloom now
     if (r.robbed) {
         if (Outfit* o = outfit(p->outfit)) o->playerHeat = std::min(100.0f, o->playerHeat + cruelty * 0.1f);
     }

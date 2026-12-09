@@ -84,6 +84,180 @@ bool kindMemory(const std::string& what) {
 
 std::string holdName(const std::string& hold) { return hold.empty() ? std::string{} : holdTitle(hold); }
 
+std::string outfitName(const World& w, OutfitId id);
+
+// ---- the facts on his page (World::knowsFact): written from the world as it is, so they are always true ----------
+
+std::string capFirst(std::string s) {
+    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
+    return s;
+}
+
+std::string joinWords(const std::vector<std::string>& v, const char* last = " and ") {
+    std::string s;
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        if (i) s += i + 1 == v.size() ? last : ", ";
+        s += v[i];
+    }
+    return s;
+}
+
+std::string armWords(Arm a) {
+    switch (a) {
+    case Arm::Sword: return "sword";
+    case Arm::WarAxe: return "war axe";
+    case Arm::Mace: return "mace";
+    case Arm::Dagger: return "dagger";
+    case Arm::Greatsword: return "greatsword";
+    case Arm::Battleaxe: return "battleaxe";
+    case Arm::Warhammer: return "warhammer";
+    case Arm::Bow: return "bow";
+    default: return "weapon";
+    }
+}
+
+std::vector<FactRow> factsOf(const World& w, const Person& p) {
+    std::vector<FactRow> out;
+    const int year = dateOf(w.now()).year;
+    auto add = [&](Fact f, const char* key, const char* label, std::string text, int tone = 0) {
+        FactRow r{ key, label, {}, w.knowsFact(p, f), tone };
+        if (r.known) r.text = std::move(text);
+        else r.tone = 0;
+        out.push_back(std::move(r));
+    };
+    // Look: what he is, his age, the marks anyone would see.
+    {
+        std::vector<std::string> marks;
+        if (p.injuries & IOneEye) marks.emplace_back("one eye");
+        if (p.injuries & IScarredFace) marks.emplace_back("a scar across the face");
+        if (p.injuries & IBrokenJaw) marks.emplace_back("a jaw that healed crooked");
+        if (p.injuries & IBurned) marks.emplace_back("old burns");
+        if (p.injuries & ILimp) marks.emplace_back("walks with a limp");
+        if (p.injuries & IMaimedHand) marks.emplace_back("a maimed hand");
+        const std::string race(toString(p.race));
+        const bool vowel = !race.empty() && std::string("AEIOU").find(race[0]) != std::string::npos;
+        std::string t = std::format("{} {} {}, {}", vowel ? "An" : "A", race, p.female ? "woman" : "man",
+                                    p.alive ? std::format("about {}", p.age(year) / 5 * 5) : std::string("dead now"));
+        if (!marks.empty()) t += ": " + joinWords(marks);
+        add(Fact::Look, "look", "Look", t + ".");
+    }
+    // Wounds: what the player's fights left him with, and what it costs him.
+    {
+        std::vector<std::string> v;
+        int tone = 0;
+        if (p.injuries & ILimp) v.emplace_back("slow on his feet (a limp)"), tone = -1;
+        if (p.injuries & IMaimedHand) v.emplace_back("weaker with a blade (a maimed hand)"), tone = -1;
+        if (p.injuries & IOneEye) v.emplace_back("a poor shot (one eye)"), tone = -1;
+        if (p.might < 0) v.emplace_back("lost his nerve: weaker than he was"), tone = -1;
+        if (p.might > 0) v.emplace_back(std::format("stronger for his fights with you ({:+})", p.might));
+        if (p.scars > 0) v.emplace_back(p.scars == 1 ? std::string("carries a scar from you") : std::format("carries {} scars from you", p.scars));
+        add(Fact::Wounds, "wounds", "Old wounds", v.empty() ? std::string("No old wounds to speak of.") : capFirst(joinWords(v)) + ".", tone);
+    }
+    // Resist: what his blood gives him (Skyrim's own racial powers).
+    {
+        static constexpr std::pair<Race, const char*> kRace[]{
+            { Race::Nord, "Half proof against frost." }, { Race::Dunmer, "Half proof against fire." },
+            { Race::Breton, "A quarter proof against magic." }, { Race::Redguard, "Half proof against poison." },
+            { Race::Argonian, "Half proof against disease; breathes under water." }, { Race::Bosmer, "Half proof against poison and disease." },
+            { Race::Altmer, "Born to magic: deep reserves of magicka." }, { Race::Khajiit, "Sees in the dark; claws that cut." },
+            { Race::Orsimer, "Flies into a berserk rage when hard pressed." }, { Race::Imperial, "A voice that can calm a fight." } };
+        std::string t = "Nothing his blood gives him.";
+        for (const auto& [r, text] : kRace)
+            if (r == p.race) t = text;
+        add(Fact::Resist, "resist", "His blood", t, 1);
+    }
+    // Temper and vices.
+    {
+        static constexpr std::pair<Quirk, const char*> kVice[]{ { QDrunk, "drinks hard" }, { QGambler, "gambles" }, { QBraggart, "brags" },
+                                                               { QTraitor, "would sell out his own" }, { QHonest, "keeps his word" },
+                                                               { QSuperstitious, "superstitious" }, { QSadist, "cruel" }, { QFamily, "a family man" },
+                                                               { QSkoomaFiend, "takes skooma" } };
+        static constexpr const char* kTemper[]{ "A hothead", "Proud", "Cold", "A coward", "Greedy", "Loyal", "A drifter" };
+        std::vector<std::string> v;
+        for (const auto& [q, text] : kVice)
+            if (p.hasQuirk(q)) v.emplace_back(text);
+        std::string t = kTemper[static_cast<int>(p.temper)];
+        if (!v.empty()) t += "; " + joinWords(v);
+        add(Fact::Temper, "temper", "Temper", t + ".", p.temper == Temper::Coward || p.hasQuirk(QTraitor) ? -1 : 0);
+    }
+    // Faith, and a Power's favour.
+    {
+        std::string t = p.faith.empty() || p.faith == "none" ? std::string("Keeps no gods") : "Prays to " + p.faith;
+        int tone = 0;
+        if (p.patron != kNoOutfit && p.patronFavour > 30) {
+            t += std::format("; {} favours {}: expect help when he calls", outfitName(w, p.patron), him(p));
+            tone = 1;
+        }
+        add(Fact::Faith, "faith", "Faith", t + ".", tone);
+    }
+    // Where he is found, and what he keeps.
+    std::string knowerOf;
+    for (const auto& c : w.camps())
+        if (c.treasury && std::ranges::find(c.knowers, p.id) != c.knowers.end()) knowerOf = c.name;
+    {
+        std::string t = p.lastSeenHold.empty() ? std::string("No one can say where he is.") : std::format("Last seen in {}.", holdName(p.lastSeenHold));
+        if (!knowerOf.empty()) t += std::format(" Keeps to {}.", knowerOf);
+        if (p.jailed) t = "In a jarl's cells.";
+        add(Fact::Haunt, "haunt", "Where he is found", t);
+    }
+    {
+        std::vector<std::string> v;
+        int tone = 0;
+        if (!knowerOf.empty()) v.push_back(std::format("knows where {}'s strongbox is kept, at {}", outfitName(w, p.outfit), knowerOf)), tone = -1;
+        if (p.debt == Debt::Sworn) v.push_back(std::format("owes you {} life", his(p)));
+        if (p.resolve == Resolve::Schemer) v.emplace_back("pays others to come for you");
+        add(Fact::Secrets, "secrets", "Secrets", v.empty() ? std::string("Nothing worth the asking.") : capFirst(joinWords(v)) + ".", tone);
+    }
+    {
+        std::vector<std::string> v;
+        static constexpr std::string_view kKin[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" },
+                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" } };
+        for (const auto& b : p.bonds)
+            if (const Person* q = w.person(b.other); q && b.kind != BondKind::Rival)
+                v.push_back(std::format("{} {}{}{}", kKin[static_cast<int>(b.kind)][q->female ? 1 : 0], q->displayName(),
+                                        q->outfit == p.outfit && q->outfit != kNoOutfit ? " (rides with him)" : "", q->alive ? "" : " (dead)"));
+        add(Fact::Kin, "kin", "Kin", v.empty() ? std::string("No kin anyone knows of.") : capFirst(joinWords(v)) + ".");
+    }
+    // How he fights, his heirloom, his routine (world_kit.cpp).
+    {
+        std::string t;
+        switch (p.style) {
+        case Style::OneHandShield: t = std::format("A {} and a shield.", armWords(p.arm)); break;
+        case Style::TwoHanded: t = std::format("A {}, two-handed.", armWords(p.arm)); break;
+        case Style::DualWield: t = std::format("A {} in each hand.", armWords(p.arm)); break;
+        case Style::Archer: t = "A bow, from a distance."; break;
+        case Style::Mage:
+            t = p.arm == Arm::Fire ? "Magic: fire." : p.arm == Arm::Frost ? "Magic: frost." : p.arm == Arm::Shock ? "Magic: lightning." : "Magic: he raises the dead and calls atronachs.";
+            break;
+        default: t = "Fights with whatever is to hand."; break;
+        }
+        add(Fact::Style, "style", "How he fights", t);
+    }
+    {
+        const Heirloom& h = p.heirloom;
+        std::string t = "Carries no weapon of note.";
+        int tone = 0;
+        if (!h.name.empty()) {
+            t = std::format("{}, an enchanted {}{}.", h.name, armWords(h.arm), h.effect.empty() ? std::string{} : " that " + h.effect);
+            if (h.lost) t += " You took it from him.";
+            else tone = 1;
+        }
+        add(Fact::Heirloom, "heirloom", "Heirloom", t, tone);
+    }
+    {
+        std::string t = "Keeps no habits anyone has noticed.";
+        int tone = 0;
+        if (const Inn* inn = w.innOf(p)) {
+            t = std::format("Drinks at {} in {} on {} evenings, from {} until {}.", inn->name, inn->town, weekdayName(p.routine.weekday),
+                            p.routine.from > 12 ? std::format("{} in the evening", p.routine.from - 12) : std::to_string(p.routine.from),
+                            p.routine.to >= 24 ? std::string("midnight") : std::format("{}", p.routine.to - 12));
+            tone = -1;  // you can find him there
+        }
+        add(Fact::Routine, "routine", "Routine", t, tone);
+    }
+    return out;
+}
+
 std::string rankOf(const Person& p) {
     switch (p.tier) {
     case Tier::Leader: return "Leader";
@@ -305,6 +479,8 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             r.met = p.metPlayer;
             r.known = w.known(p) == Known::BySight;
             r.named = w.known(p) != Known::No;
+            r.facts = w.factsKnown(p);
+            r.factsTotal = static_cast<int>(Fact::Count);
             r.threat = threatOf(p);
             r.encounters = g.encounters;
             r.against = f->displayName();
@@ -379,6 +555,14 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     pg.known = w.known(*p) == Known::BySight;
     pg.named = w.known(*p) != Known::No;
     pg.leads = p->leads;
+    pg.facts = factsOf(w, *p);
+    pg.factsKnown = w.factsKnown(*p);
+    // What the page shows elsewhere follows what he knows: a stranger's race, temper, faith and kin are facts to learn.
+    if (!w.knowsFact(*p, Fact::Look)) pg.race.clear(), pg.age.clear(), pg.marks.clear();
+    if (!w.knowsFact(*p, Fact::Temper)) pg.temper.clear();
+    if (!w.knowsFact(*p, Fact::Faith)) pg.faith.clear(), pg.patron.clear();
+    if (!w.knowsFact(*p, Fact::Kin)) pg.kin.clear();
+    if (!w.knowsFact(*p, Fact::Haunt)) pg.home.clear();
     if (p->metPlayer) pg.why = why(w, *p);
     return pg;
 }
@@ -402,6 +586,8 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             c.met = p.metPlayer;
             c.known = w.known(p) == Known::BySight;
             c.named = w.known(p) != Known::No;
+            c.facts = w.factsKnown(p);
+            c.factsTotal = static_cast<int>(Fact::Count);
             c.nemesis = p.nemesis;
             c.owes = p.debt != Debt::None;
             c.threat = threatOf(p);

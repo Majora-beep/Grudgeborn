@@ -11,6 +11,7 @@
 #include "ui_views.h"
 
 #include <algorithm>
+#include <bit>
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -2879,12 +2880,54 @@ int main(int argc, char** argv) {
         check(book.find("Who Hates You") != std::string::npos && book.find("Chronicle") != std::string::npos, "the menu as a book");
     }
 
-    // ---- 11. knowing people the player never met: a spared man talks, papers, rumours ---------------------------
+    // ---- 11. knowing people the player never met: facts from a spared man, papers, rumours; kits and routines ------
     {
-        std::cout << "\n-- leads --\n";
+        std::cout << "\n-- leads, kits, routines --\n";
         World w(4242, data);
         w.genesis(start);
         w.advanceTo(start + 9 * 24);
+        // Kits: everyone civilized has a style; heirlooms go mostly to officers; routines to drinkers and officers.
+        int styled = 0, civil = 0, heirOfficers = 0, officersN = 0, heirSworn = 0, swornN = 0, routines = 0;
+        std::map<int, int> styles;
+        for (const auto& [id, p] : w.people()) {
+            if (!p.alive || !p.civilized()) continue;
+            ++civil;
+            styled += p.style != Style::Unset;
+            ++styles[static_cast<int>(p.style)];
+            const bool off = p.tier == Tier::Leader || p.tier == Tier::Captain || p.tier == Tier::Lieutenant;
+            (off ? officersN : swornN)++;
+            (off ? heirOfficers : heirSworn) += !p.heirloom.name.empty();
+            if (p.routine.inn >= 0) {
+                ++routines;
+                const Inn& inn = kInns[static_cast<std::size_t>(p.routine.inn)];
+                check(p.routine.weekday >= 0 && p.routine.weekday < 7 && p.routine.from >= 18 && p.routine.to <= 23 + 1, "a routine is an evening of the week");
+                if (*inn.only) check(w.outfit(p.outfit) && w.outfit(p.outfit)->key == inn.only, std::format("only {} drink at {}", inn.only, inn.name));
+            }
+            if (p.style == Style::Mage) check(p.heirloom.name.empty(), "a mage carries no blade heirloom");
+        }
+        std::cout << std::format("  styled {} of {}; heirlooms: {} of {} officers, {} of {} sworn; {} keep a routine\n", styled, civil, heirOfficers,
+                                 officersN, heirSworn, swornN, routines);
+        check(styled == civil, "every civilized person has a fighting style");
+        check(styles.size() >= 5, "every style is in use");
+        check(officersN && swornN && heirOfficers * swornN > heirSworn * officersN * 3, "officers carry heirlooms far more often than sworn men");
+        check(routines > 0, "some people keep an evening at an inn");
+        for (const auto& [id, p] : w.people()) {
+            if (!p.alive || p.jailed || p.routine.inn < 0) continue;
+            std::int64_t at = -1;
+            for (std::int64_t h = w.now(); h < w.now() + 8 * 24; ++h)
+                if (dateOf(h).weekday == p.routine.weekday && h % 24 == p.routine.from) { at = h; break; }
+            const auto has = [&](std::int64_t h) { const auto v = w.drinkersAt(p.routine.inn, h); return std::ranges::find(v, id) != v.end(); };
+            check(at >= 0 && has(at) && has(at + 1), "a man is at his inn on his evening");
+            check(!has(at - 3) && !has(at + 24) && !has(at + 6), "and not at other hours or on other days");
+            break;
+        }
+        {
+            World k1(4242, data), k2(4242, data);
+            k1.genesis(start);
+            k2.genesis(start);
+            check(k1.toJson() == k2.toJson(), "kits are the same for the same seed");
+        }
+
         // An outfit with a leader, officers and sworn men, none of whom the player has met.
         const Outfit* gang = nullptr;
         for (const auto& o : w.outfits()) {
@@ -2892,7 +2935,8 @@ int main(int argc, char** argv) {
             int officers = 0, sworn = 0;
             for (PersonId id : w.roster(o.id)) {
                 const Person* q = w.person(id);
-                (q->tier == Tier::Captain || q->tier == Tier::Lieutenant ? officers : sworn) += q->tier != Tier::Leader;
+                if (q->tier == Tier::Captain || q->tier == Tier::Lieutenant) ++officers;
+                else if (q->tier != Tier::Leader) ++sworn;
             }
             if (o.leader != kNoPerson && officers >= 2 && sworn >= 3) { gang = &o; break; }
         }
@@ -2900,20 +2944,37 @@ int main(int argc, char** argv) {
         if (gang) {
             Person* soldier = nullptr;
             Person* officerP = nullptr;
+            auto forget = [&] {
+                for (PersonId id : w.roster(gang->id)) {
+                    Person* q = w.person(id);
+                    q->metPlayer = false;
+                    q->intel = 0;
+                    q->leads.clear();
+                }
+            };
+            forget();
             for (PersonId id : w.roster(gang->id)) {
                 Person* q = w.person(id);
-                q->metPlayer = false;
-                q->clues = 0;
-                q->leads.clear();
                 if (!soldier && (q->tier == Tier::Soldier || q->tier == Tier::None)) soldier = q;
                 if (!officerP && (q->tier == Tier::Captain || q->tier == Tier::Lieutenant)) officerP = q;
             }
-            check(soldier && officerP && w.known(*officerP) == Known::No, "a stranger is unknown");
-            check(w.learnOf(officerP->id, 1, "a rumour in the Pale") && w.known(*officerP) == Known::Named, "one clue gives his name");
-            check(!w.learnOf(officerP->id, 0, "nothing") && officerP->leads.size() == 1, "no clue, no change");
-            check(w.learnOf(officerP->id, 1, "orders found at a camp") && w.known(*officerP) == Known::BySight && officerP->leads.size() == 2,
-                  "two clues and the player would know him on sight");
-            check(!w.learnOf(officerP->id, 1, "more"), "nothing more to learn of a man known by sight");
+            check(soldier && officerP && w.known(*officerP) == Known::No && w.factsKnown(*officerP) == 0, "a stranger is unknown");
+            check(w.learn(officerP->id, Fact::Routine, "a rumour") && w.known(*officerP) == Known::Named, "a fact, but not his look: his figure stays black");
+            check(!w.learn(officerP->id, Fact::Routine, "again") && officerP->leads.size() == 1, "a fact is learned once");
+            check(w.learn(officerP->id, Fact::Look, "orders") && w.known(*officerP) == Known::BySight, "his look learned: known by sight");
+            officerP->metPlayer = true;
+            check(w.knowsFact(*officerP, Fact::Style) && w.knowsFact(*officerP, Fact::Temper) && !w.knowsFact(*officerP, Fact::Kin),
+                  "meeting him shows his face, his temper and how he fights, not his kin");
+            officerP->metPlayer = false;
+            if (auto pg = ui::personPage(w, officerP->id)) {
+                check(pg->facts.size() == static_cast<std::size_t>(Fact::Count), "his page lists every fact there is to learn");
+                int shown = 0;
+                for (const auto& f : pg->facts) {
+                    shown += f.known;
+                    check(f.known == !f.text.empty(), std::format("the {} fact shows text only when known", f.key));
+                }
+                check(shown == w.factsKnown(*officerP) && pg->temper.empty() && pg->kin.empty(), "an unknown temper and kin stay off his page");
+            }
 
             // Who talks: by temper, how the mercy landed, fear of his own, his ties in the outfit.
             Person probe = *soldier;
@@ -2931,12 +2992,10 @@ int main(int argc, char** argv) {
             const Temper was = leader->temper;
             leader->temper = Temper::Drifter;
             const float easy = chance(Temper::Coward, MercyOutcome::Softened);
+            const float easyDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
             leader->temper = Temper::Cold;
             const float hard = chance(Temper::Coward, MercyOutcome::Softened);
             const float hardDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
-            leader->temper = Temper::Drifter;
-            const float easyDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
-            leader->temper = was;
             check(hard < easy, std::format("a coward fears a hard leader's retaliation ({:.2f} under a cold leader, {:.2f} otherwise)", hard, easy));
             check(hard / easy < hardDrifter / easyDrifter, "a coward fears retaliation more than a drifter does");
             probe.temper = Temper::Drifter;
@@ -2947,52 +3006,85 @@ int main(int argc, char** argv) {
             probe.quirks = QTraitor;
             check(w.talkChance(probe, MercyOutcome::Softened) > loose, "a traitor talks more");
 
-            // A spared man gives up someone above him, never below, and not always.
-            int talked = 0, trials = 0;
-            for (int i = 0; i < 400; ++i) {
-                for (PersonId id : w.roster(gang->id)) {
-                    Person* q = w.person(id);
-                    if (q->id != soldier->id) { q->clues = 0; q->leads.clear(); }
+            // A spared man talks about someone above him, never below, not always, and how much varies.
+            auto trial = [&](Temper t, std::uint32_t quirks, int& talked, int& facts, int& scaredOne) {
+                for (int i = 0; i < 300; ++i) {
+                    forget();
+                    soldier->temper = t;
+                    soldier->quirks = quirks;
+                    const std::string line = w.betrayal(*soldier, MercyOutcome::Softened);
+                    int got = 0;
+                    for (PersonId id : w.roster(gang->id)) {
+                        const Person* q = w.person(id);
+                        if (!q->intel) continue;
+                        got += std::popcount(q->intel);
+                        check(q->tier == Tier::Leader || q->tier == Tier::Captain || q->tier == Tier::Lieutenant, "he talks about an officer, not a sworn brother");
+                    }
+                    if (got) {
+                        ++talked;
+                        facts += got;
+                        scaredOne += got == 1 && line.find("whispered") != std::string::npos;
+                        check(!line.empty(), "what he gives up is told in the mercy line");
+                    }
                 }
-                soldier->temper = Temper::Coward;
-                ++trials;
-                const std::string line = w.betrayal(*soldier, MercyOutcome::Softened);
-                bool any = false;
-                for (PersonId id : w.roster(gang->id)) {
-                    const Person* q = w.person(id);
-                    if (q->clues == 0) continue;
-                    any = true;
-                    check(q->tier == Tier::Leader || q->tier == Tier::Captain || q->tier == Tier::Lieutenant, "he gives up an officer, not a sworn brother");
-                }
-                if (any) {
-                    ++talked;
-                    check(!line.empty(), "his betrayal is told in the mercy line");
-                }
-            }
-            std::cout << std::format("  a spared coward talked {} of {} times\n", talked, trials);
-            check(talked > 0 && talked < trials, "a spared coward sometimes gives up who he answers to, but not always");
+            };
+            int talkedC = 0, factsC = 0, s1 = 0, talkedT = 0, factsT = 0, s2 = 0;
+            leader->temper = Temper::Drifter;
+            trial(Temper::Coward, 0, talkedC, factsC, s1);
+            trial(Temper::Drifter, QTraitor, talkedT, factsT, s2);
+            leader->temper = Temper::Cold;
+            int talkedH = 0, factsH = 0, scared = 0;
+            trial(Temper::Coward, 0, talkedH, factsH, scared);
+            leader->temper = was;
+            std::cout << std::format("  spared cowards talked {}/300 ({:.1f} facts each); under a cold leader {}/300 ({} only whispered); traitors {}/300 ({:.1f} facts)\n",
+                                     talkedC, talkedC ? factsC / static_cast<float>(talkedC) : 0.0f, talkedH, scared, talkedT,
+                                     talkedT ? factsT / static_cast<float>(talkedT) : 0.0f);
+            check(talkedC > 0 && talkedC < 300, "a spared coward sometimes talks, but not always");
+            check(talkedH < talkedC, "a coward under a hard leader talks less");
+            check(talkedH == 0 || scared == talkedH, "a coward under a hard leader only whispers one thing");
+            check(talkedT && factsT / static_cast<float>(talkedT) > factsC / static_cast<float>(std::max(1, talkedC)), "a traitor tells more");
 
-            // Papers in a cleared camp name an officer; a rumour names officers but not sworn men.
+            // Papers in a cleared camp tell of an officer; a rumour tells of officers, not sworn men.
             int camp = -1;
             for (std::size_t i = 0; i < w.camps().size(); ++i)
                 if (w.camps()[i].holder == gang->id) camp = static_cast<int>(i);
-            for (PersonId id : w.roster(gang->id)) { w.person(id)->clues = 0; w.person(id)->leads.clear(); }
+            forget();
             if (camp >= 0) {
                 w.campCleared(camp, true);
-                int named = 0;
-                for (PersonId id : w.roster(gang->id)) named += w.person(id)->clues > 0;
-                check(named > 0, "clearing a camp turns up orders that name who ran it");
+                int told = 0;
+                for (PersonId id : w.roster(gang->id)) told += w.person(id)->intel != 0;
+                check(told > 0, "clearing a camp turns up orders that tell of who ran it");
+                for (PersonId id : w.roster(gang->id))
+                    check((w.person(id)->intel & (1u << static_cast<int>(Fact::Look))) == 0, "orders never describe a man's look");
             }
-            for (PersonId id : w.roster(gang->id)) { w.person(id)->clues = 0; w.person(id)->leads.clear(); }
-            w.heardOf({ officerP->id, soldier->id }, "a rumour in the Pale", "From a rumour in the Pale");
-            check(w.known(*officerP) == Known::Named && w.known(*soldier) == Known::No, "a rumour names the officer in it, not the sworn man");
+            forget();
+            static constexpr Fact kPool[]{ Fact::Temper, Fact::Style };
+            w.heardOf({ officerP->id, soldier->id }, kPool, 1, "a rumour in the Pale", "From a rumour in the Pale");
+            check(std::popcount(officerP->intel) == 1 && soldier->intel == 0, "a rumour tells one thing of the officer in it, nothing of the sworn man");
             check(!w.chronicle().empty() && w.chronicle().back().player && w.chronicle().back().text.find(officerP->displayName()) != std::string::npos,
                   "the player is told whom he heard of");
 
-            // The save keeps what he knows.
+            // Robbed of his weapon while down: the heirloom is the player's now.
+            Person* heir = nullptr;
+            for (PersonId id : w.roster(gang->id))
+                if (!w.person(id)->heirloom.name.empty()) heir = w.person(id);
+            if (heir) {
+                MercyReport rob;
+                rob.robbed = rob.tookWeapon = true;
+                heir->metPlayer = true;
+                w.resolveMercy(heir->id, rob);
+                check(heir->heirloom.lost, "taking a man's weapon while he's down takes his heirloom");
+            }
+            w.heirloomResolved(officerP->id, 0x1234, "burns");
+
+            // The save keeps what he knows, his kit and his routine.
             auto w2 = World::fromJson(w.toJson(), data);
             const Person* again = w2 ? w2->person(officerP->id) : nullptr;
-            check(again && again->clues == officerP->clues && again->leads == officerP->leads, "what the player knows survives a save");
+            check(again && again->intel == officerP->intel && again->leads == officerP->leads && again->style == officerP->style &&
+                      again->arm == officerP->arm && again->heirloom.name == officerP->heirloom.name && again->heirloom.form == officerP->heirloom.form &&
+                      again->routine.inn == officerP->routine.inn,
+                  "what the player knows, and every man's kit, survive a save");
+            check(w2 && w2->toJson() == w.toJson(), "a world with facts and kits round-trips exactly");
         }
         // The famous are known by sight from the start.
         for (const auto& o : w.outfits())

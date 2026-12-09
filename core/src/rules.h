@@ -617,10 +617,7 @@ inline constexpr float kTalkPerTie = 0.75f;      // each brother, cousin or frie
 inline constexpr float kTalkTraitor = 2.0f;
 inline constexpr float kTalkBraggart = 1.3f;
 inline constexpr float kTalkMax = 0.9f;
-inline constexpr int kCluesSpared = 2;           // a spared man describes him: known by sight
-inline constexpr int kCluesSparedScared = 1;     // a frightened coward whispers only a name
-inline constexpr int kCluesPapers = 1;
-inline constexpr int kCluesRumour = 1;
-inline constexpr int kCluesBySight = 2;
+inline constexpr int kTalkFacts = 2;             // facts a man who talks gives up (+0..1, more for gratitude or a traitor)
+inline constexpr int kTalkFactsMax = 5;
 
 }  // namespace gb::rules

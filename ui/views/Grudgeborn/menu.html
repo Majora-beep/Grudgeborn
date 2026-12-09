@@ -197,7 +197,8 @@
   .badge span { transform:rotate(-45deg); font-family:var(--head); font-weight:700; font-size:1.5vh; color:var(--gold); }
   .slot .sn { font-family:var(--head); font-weight:700; font-size:1.8vh; letter-spacing:.04em; text-shadow:0 0 .8vh #000; }
   .slot .ss { font-family:var(--serif); font-size:1.35vh; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
-  .slot.undisc .sn { color:var(--dim); font-weight:600; }
+  .slot.undisc .sn { color:var(--ink); }
+  .slot.undisc .ss { color:var(--dim); }
   .slot.heard .ss { color:var(--tan); }
   .slot.defeated .sn, .slot.defeated .ss { color:var(--red); }
   .slot .fig { position:absolute; left:0; right:0; bottom:0; top:9.5vh; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
@@ -217,6 +218,16 @@
   .track .grp b { position:absolute; left:0; right:0; top:2.6vh; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
   .track .pn { display:flex; justify-content:center; gap:3vw; margin-top:2.6vh; font-family:var(--head); font-weight:600; font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; }
   .track .pn span { cursor:pointer; display:flex; align-items:center; gap:.6vw; }
+  /* what the player knows of a man: one row per fact, ??? until learned */
+  h3 .count { float:right; font-family:var(--head); font-size:1.2vh; letter-spacing:.1em; color:var(--dim); }
+  .facts { display:flex; flex-direction:column; gap:.5vh; }
+  .fact { display:grid; grid-template-columns:1.6vh 9.5vw 1fr; align-items:center; gap:.8vw; padding:.55vh .6vw; border-left:2px solid var(--goldd); background:linear-gradient(90deg, rgba(201,164,92,.06), transparent 70%); }
+  .fact .fi { width:.9vh; height:.9vh; transform:rotate(45deg); border:1px solid var(--gold); justify-self:center; }
+  .fact .fl { font-family:var(--head); font-weight:600; font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); }
+  .fact .ft { font-size:1.35vh; }
+  .fact.unknown { border-left-color:var(--faint); background:none; } .fact.unknown .ft { color:var(--faint); letter-spacing:.3em; } .fact.unknown .fi { border-color:var(--faint); }
+  .fact.weak { border-left-color:var(--blued); } .fact.weak .fi { background:var(--blue); border-color:var(--blue); } .fact.weak .ft { color:var(--blue); }
+  .fact.strong { border-left-color:var(--redb); } .fact.strong .fi { background:var(--red); border-color:var(--red); }
   /* the person page with his figure on the right */
   .pwrap { display:grid; grid-template-columns:1fr 27vw; gap:2.4vw; }
   #pstage { position:sticky; top:0; height:66vh; }
@@ -349,17 +360,19 @@ function hierarchy() {
 const RANKS = ["Leader", "Captain", "Lieutenant", ""];
 function stageSlot(c, i) {
   if (!c) return `<div class="slot empty" data-slot="card${i}"></div>`;
-  // Undiscovered: nothing known. Heard of: the name, the figure still black. Known: both.
-  const undisc = !c.known && !c.named && !c.defeated, heard = !c.known && c.named && !c.defeated;
-  const sub = c.defeated ? "Defeated" : undisc ? c.rank || "Sworn" : heard ? "Heard of" : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
+  // Names are no secret (the tree shows them). Undiscovered: his look unknown, his figure black; the facts count shows
+  // how much else the player has learned of him.
+  const undisc = !c.known && !c.defeated, heard = undisc && c.named;
+  const sub = c.defeated ? "Defeated" : undisc ? (c.factsTotal ? `Undiscovered - ${c.facts || 0} / ${c.factsTotal} known` : "Undiscovered")
+            : c.nemesis ? "Nemesis" : c.epithet || c.rank || c.state || "";
   return `<div class="slot ${undisc ? "undisc" : ""} ${heard ? "heard" : ""} ${c.defeated ? "defeated" : ""}" data-nav data-slot="card${i}" ${c.person ? `data-p="${c.person}"` : ""} data-known="${c.known ? 1 : 0}" data-named="${c.named || c.known ? 1 : 0}">
     <div class="slab">${c.defeated ? `<div class="badge" style="border-color:var(--redb)"><span style="color:var(--red)">&#10005;</span></div>` : `<div class="badge"><span>${c.threat || 1}</span></div>`}
-      <div class="sn">${undisc ? "Undiscovered" : esc(c.fullName || c.name)}</div><div class="ss">${esc(sub)}</div></div>
+      <div class="sn">${esc(c.fullName || c.name)}</div><div class="ss">${esc(sub)}</div></div>
     <div class="fig"></div></div>`;
 }
 function wireStage() {
   $("body").querySelectorAll(".slot[data-p]").forEach((e) => {
-    e.onclick = () => { if (!e.classList.contains("undisc")) openPerson(+e.dataset.p); };  // nothing to read about a man you know nothing of
+    e.onclick = () => openPerson(+e.dataset.p);
     e.onmouseenter = () => focusEl(e, true);
   });
 }
@@ -377,7 +390,7 @@ function nemesisLineup(rows) {
   rows.slice().sort((a, b) => (b.alive - a.alive) || (b.nemesis - a.nemesis) || ((b.threat || 1) - (a.threat || 1)) || (b.grudge - a.grudge)).forEach((n) => {
     if (seen.has(n.person)) return;  // a man who hates you and a companion stands once
     seen.add(n.person);
-    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met, named: n.named || n.met,
+    people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met, named: n.named || n.met, facts: n.facts, factsTotal: n.factsTotal,
       epithet: n.hate || "Grudge", defeated: !n.alive });
   });
   const pages = [];
@@ -471,9 +484,8 @@ window.gbFigureState = (s) => {
   }
 };
 function markUndiscovered(el) {
-  if (el.classList.contains("defeated") || el.dataset.named === "1") return;  // a name he knows stays over the black figure
-  el.classList.add("undisc");
-  el.querySelector(".sn").textContent = "Undiscovered";
+  if (el.classList.contains("defeated")) return;
+  el.classList.add("undisc");  // his name stays: only his look is unknown
 }
 // Stored figures share one scale with the feet at the picture's foot: one factor for the page keeps true heights,
 // chosen so the tallest fills 96% of the room under the names.
@@ -665,6 +677,9 @@ function personScreen(p) {
       <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
         <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
         <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div></div>
+      ${(p.facts || []).length ? `<h3>What you know of him <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
+        <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
+          <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}
       ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
       ${story ? `<h3>His story</h3>${story}` : ""}
     </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>

@@ -294,6 +294,7 @@ public:
             if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
+        kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw

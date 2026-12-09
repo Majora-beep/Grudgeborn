@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/data.h"
 #include "gb/follower.h"
+#include "gb/inns.h"
 #include "gb/reputation.h"
 #include "gb/letters.h"
 #include "gb/news.h"
@@ -9,6 +10,7 @@
 #include "gb/rng.h"
 
 #include <functional>
+#include <span>
 #include <nlohmann/json_fwd.hpp>
 #include <map>
 #include <memory>
@@ -360,18 +362,32 @@ public:
     std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
 
     // ---- what the player knows of people he never met (world_leads.cpp) ----
-    // Named: he knows the name (the menu shows it, the figure stays black). BySight: he'd know him anywhere (met, a
-    // famous lore leader, or clues enough: a spared man's description, papers and rumours that add up).
+    // Facts learned one by one (Person::intel): his look, old wounds, resistances, temper and vices, faith, where he is
+    // found, his secrets, kin, how he fights, his heirloom, his routine. BySight: met, a famous lore leader, or his look
+    // learned (the menu shows his figure); Named: some facts but not his look; No: nothing.
     Known known(const Person& p) const;
-    bool learnOf(PersonId id, int clues, const std::string& how);  // true if the player now knows him better
-    // A spared man may give up the man above him, by his temper, his ties to his outfit and his fear of it. The
-    // sentence for the mercy line ("" = he kept quiet and there's nothing to say).
+    bool knowsFact(const Person& p, Fact f) const;  // met counts for what meeting shows (look, how he fights)
+    int factsKnown(const Person& p) const;
+    bool learn(PersonId id, Fact f, const std::string& how);  // true if it was new
+    // Up to n facts from the pool the player doesn't know yet, picked at random: the facts learned.
+    std::vector<Fact> learnSome(PersonId id, std::span<const Fact> pool, int n, const std::string& how);
+    // A spared man may give up who he answers to, by his temper, his ties to his outfit and his fear of it. How much he
+    // tells depends on how freely he talks; what he can tell, on how close he is to the man. The sentence for the
+    // mercy line ("" = he kept quiet and there's nothing to say).
     std::string betrayal(Person& p, MercyOutcome out);
     float talkChance(const Person& p, MercyOutcome out) const;
-    PersonId superiorOf(const Person& p, bool forBetrayal = true);  // someone above him; prefers men not known by sight
+    PersonId superiorOf(const Person& p, bool forBetrayal = true);  // someone above him; prefers men with most unknown
     void papersFound(int camp, bool strongbox);  // the player cleared a camp or opened its strongbox
-    // Rumours and broadsheets the player heard or read: named officers become known by name (and by sight, in time).
-    void heardOf(const std::vector<PersonId>& people, const std::string& how, const std::string& source);
+    // Rumours and broadsheets the player heard or read: each officer named gives up a fact from the pool.
+    void heardOf(const std::vector<PersonId>& people, std::span<const Fact> pool, int n, const std::string& how, const std::string& source);
+
+    // ---- kit and habits (world_kit.cpp) ----
+    void ensureKit(Person& p);   // style, heirloom, routine: chosen once from his own hash (never the world's Rng)
+    void ensureKits();           // every living person (genesis, daily)
+    const Inn* innOf(const Person& p) const;
+    // Who keeps his evening at that inn at this hour (his weekday, inside his hours, alive, free, in Skyrim).
+    std::vector<PersonId> drinkersAt(int inn, std::int64_t hour) const;  // where his routine takes him (nullptr = none)
+    void heirloomResolved(PersonId id, std::uint32_t form, const std::string& effect);
 
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }

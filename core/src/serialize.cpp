@@ -48,7 +48,13 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
-    if (p.clues) out["clues"] = p.clues;
+    if (p.intel) out["intel"] = p.intel;
+    if (p.style != Style::Unset) out["style"] = static_cast<int>(p.style);
+    if (p.arm != Arm::None) out["arm"] = static_cast<int>(p.arm);
+    if (!p.heirloom.name.empty())
+        out["heirloom"] = { { "name", p.heirloom.name }, { "arm", static_cast<int>(p.heirloom.arm) }, { "form", p.heirloom.form },
+                            { "effect", p.heirloom.effect }, { "lost", p.heirloom.lost } };
+    if (p.routine.inn >= 0) out["routine"] = { { "inn", p.routine.inn }, { "day", p.routine.weekday }, { "from", p.routine.from }, { "to", p.routine.to } };
     if (!p.leads.empty()) out["leads"] = p.leads;
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
@@ -150,7 +156,17 @@ Person personFromJson(const json& j) {
     p.scars = j.value("scars", 0u);
     if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
-    p.clues = j.value("clues", std::uint8_t{ 0 });
+    p.intel = j.value("intel", 0u);
+    p.style = static_cast<Style>(j.value("style", 0));
+    p.arm = static_cast<Arm>(j.value("arm", 0));
+    if (j.contains("heirloom")) {
+        const auto& h = j["heirloom"];
+        p.heirloom = { h.value("name", ""), static_cast<Arm>(h.value("arm", 0)), h.value("form", 0u), h.value("effect", ""), h.value("lost", false) };
+    }
+    if (j.contains("routine")) {
+        const auto& r = j["routine"];
+        p.routine = { r.value("inn", -1), r.value("day", 0), r.value("from", 19), r.value("to", 23) };
+    }
     p.leads = j.value("leads", std::vector<std::string>{});
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));

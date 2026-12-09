@@ -48,7 +48,7 @@ namespace {
 json rowJson(const NemesisRow& r) {
     return { { "person", r.person },   { "name", r.name },     { "outfit", r.outfit },     { "rank", r.rank },     { "hate", r.hate },
              { "grudge", r.grudge },   { "why", r.why },       { "lastSeen", r.lastSeen }, { "status", r.status }, { "nemesis", r.nemesis },
-             { "alive", r.alive },     { "met", r.met },         { "known", r.known }, { "named", r.named }, { "threat", r.threat },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
+             { "alive", r.alive },     { "met", r.met },         { "known", r.known }, { "named", r.named }, { "facts", r.facts }, { "factsTotal", r.factsTotal }, { "threat", r.threat },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
              { "against", r.against } };
 }
 
@@ -63,7 +63,7 @@ json rowJson(const FactionRow& r) {
                   for (const auto& c : r.chain)
                       a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
                                     { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
-                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "vacant", c.vacant } });
+                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "facts", c.facts }, { "factsTotal", c.factsTotal }, { "vacant", c.vacant } });
                   return a;
               }() },
              { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
@@ -162,8 +162,12 @@ std::string pageJson(const PersonPage& p) {
                   { "home", p.home },       { "age", p.age },     { "hate", p.hate },       { "status", p.status },   { "debt", p.debt },
                   { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
                   { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
-                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "why", p.why } };
-    return j.dump(-1, ' ', false, json::error_handler_t::replace);
+                  { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "factsKnown", p.factsKnown }, { "why", p.why } };
+    json jj = j;
+    jj["facts"] = json::array();
+    for (const auto& f : p.facts)
+        jj["facts"].push_back({ { "key", f.key }, { "label", f.label }, { "text", f.text }, { "known", f.known }, { "tone", f.tone } });
+    return jj.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 std::string cardJson(const NameCard& c) {

@@ -116,6 +116,7 @@ struct PlayerState {
     bool outdoors = true;
     bool undeadNear = false;          // hostile undead within ~25 m
     std::string hall;                 // town of the Hall of the Dead the player stands in ("" = none): funerals
+    int inn = -1;                     // the inn (gb/inns.h kInns) the player stands in, -1 = none: men keep their evenings there
 };
 
 // The broadsheet on sale where the player is (news.h), ready for the game's book reader.
@@ -155,6 +156,13 @@ struct SpawnRequest {
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
     std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider
     bool titleCard = false;           // a nemesis leading an encounter: the game shows his title card when he comes into view
+    // His kit (world_kit.cpp), equipped by the game: a weapon of his style from the vanilla leveled lists unless he
+    // already carries one of that kind, or his heirloom (resolved from the vanilla enchanted lists the first time, then
+    // the same form; the game reports it back with Simulation::heirloomResolved).
+    Style style = Style::Unset;
+    Arm arm = Arm::None;
+    std::string heirloomName;         // "" = none (or lost)
+    std::uint32_t heirloomForm = 0;   // 0 = not resolved yet
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -276,6 +284,8 @@ public:
     virtual void handle(const GameEvent& ev) = 0;
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
+    // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
+    virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
 
     // queries the game needs
     // letters (defaults: a backend without letters)

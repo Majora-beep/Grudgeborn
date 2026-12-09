@@ -24,6 +24,7 @@ add_library(gb_core STATIC
     core/src/world_quests.cpp
     core/src/world_mercy.cpp
     core/src/world_leads.cpp
+    core/src/world_kit.cpp
     core/src/world_favors.cpp
     core/src/world_followers.cpp
     core/src/world_reputation.cpp
@@ -70,6 +71,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/main.cpp
             plugin/src/factions.cpp
             plugin/src/people.cpp
+            plugin/src/kit.cpp
             plugin/src/events.cpp
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp

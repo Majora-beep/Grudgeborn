@@ -24,6 +24,10 @@ std::vector<std::string> KeysOf(RE::Actor* a);
 }
 
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
+namespace kit {
+void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's weapon (or spells) and his heirloom
+}
+
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
@@ -94,6 +98,7 @@ namespace news {
 void Install();
 void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
+int InnOf(RE::TESObjectREFR* ref);           // the inn (gb/inns.h kInns) ref stands in, -1 if none
 void OpenBook(const std::string& bookText);   // the game's Book Menu with this text (the reader the broadsheet uses)
 }
 

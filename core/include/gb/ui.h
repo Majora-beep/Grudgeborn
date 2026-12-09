@@ -62,9 +62,19 @@ struct NemesisRow {
     bool nemesis = false, alive = true;
     bool met = false;                 // the player has met him (a companion's enemy may be only a name to him)
     bool known = false;               // met, or known by sight (a famous lore leader): his figure is never blacked out
-    bool named = false;               // the player knows his name (clues: World::known Named or better)
+    bool named = false;               // some facts known (World::known Named or better)
+    int facts = 0, factsTotal = 0;
     int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
     std::string against;              // "" = the player; else the companion he hates ("Lydia")
+};
+
+// One thing the player may know about a man (World::knowsFact): "???" in the menu until he learns it.
+struct FactRow {
+    std::string key;                  // "look", "wounds", "resist", "temper", "faith", "haunt", "secrets", "kin", "style", "heirloom", "routine"
+    std::string label;                // "Look"
+    std::string text;                 // "" while unknown
+    bool known = false;
+    int tone = 0;                     // -1 a weakness to use, +1 a strength to beware, 0 neither
 };
 
 // His life story: the page behind a row.
@@ -82,6 +92,8 @@ struct PersonPage {
     bool known = false;               // met, or known by sight (a famous lore leader, clues)
     bool named = false;
     std::vector<std::string> leads;   // how the player came to know of him without meeting him
+    std::vector<FactRow> facts;       // everything there is to learn, known or not
+    int factsKnown = 0;
     std::string why;                  // "you robbed him" ("" = nothing)
 };
 
@@ -97,7 +109,8 @@ struct ChainLink {
     int threat = 1;                   // 1..5 stars: rank, his might from fights with the player, scars, nemesis
     bool nemesis = false, met = false, vacant = false, owes = false;
     bool known = false;  // known by sight (met, Ulfric and the jarls, or clues enough): his figure, never blacked out
-    bool named = false;  // his name at least (a spared man, papers, a rumour): never "Undiscovered"
+    bool named = false;  // some facts known, not his look
+    int facts = 0, factsTotal = 0;  // facts known of everything there is to learn
 };
 
 // Someone of the outfit who is dead.

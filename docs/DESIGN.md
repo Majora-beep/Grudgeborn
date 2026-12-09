@@ -864,30 +864,60 @@ leveled spawns.
 
 ## Leads: knowing people the player never met (`core/src/world_leads.cpp`, 2026-12-09)
 
-`World::known(p)`: **No**, **Named** (1 clue: the menu shows his name over a black figure) or **BySight** (met, a famous
-lore leader, or 2 clues). `Person::clues` and `Person::leads` (how he came to be known, at most 4, shown on his page
-under "How you know of him") are saved. Numbers in `rules.h` (kTalk*, kClues*).
+Names are no secret (the Hierarchy tree shows them); what the player learns of a man are **facts**, one bit each in
+`Person::intel` (saved): his **look**, **old wounds**, **his blood** (racial resistances), **temper** and vices,
+**faith**, **where he is found**, **secrets** (a strongbox he knows, a life he owes, schemes), **kin**, **how he
+fights**, his **heirloom** and his **routine**. `World::knowsFact` adds what meeting him shows (look, style, blood,
+temper, wounds). `World::known(p)`: **BySight** once his look is known (met, a famous lore leader, or told): his figure
+shows in the lineups; **Named** with any other fact; **No** otherwise. His page lists every fact, "???" until learned,
+weaknesses to use in blue (a limp, a coward, a routine), strengths to beware in red (an heirloom, a Power's favour).
+The texts are written from the world as it is (`ui_views.cpp factsOf`), so a learned fact is always true; one with
+nothing to tell says so ("No kin anyone knows of"). `Person::leads` (how he came to be known, at most 6) shows under
+"How you know of him".
 
-- **A spared man may give up who he answers to** (`World::betrayal`, from every mercy outcome): a sworn man names a
-  lieutenant (or higher), a lieutenant a captain, a captain the leader; never his own kin or friend, and one the player
-  doesn't know by sight yet. Whether he talks (`talkChance`, at most 90%):
+- **A spared man may talk about who he answers to** (`World::betrayal`, from every mercy outcome): someone above him,
+  never his own kin or friend, preferring one the player still has things to learn about. Whether he talks
+  (`talkChance`, at most 90%):
   - temper first: Coward 50%, Drifter 45%, Greedy 35%, Cold 25%, Hothead 15%, Proud 5%, Loyal 3%;
   - how the mercy landed: softened or forgiven x1.3, a life debt x1.6, broken (leaving the life) x1.8, rested x0.8, a
     resented debt x0.3; humiliated, enraged, devoted or scheming: never;
   - fear of his own: a Cold or Hothead leader x0.7, and x0.4 for a coward, who fears retaliation more than he fears
     the player; cults and covert outfits x0.6; an outfit in its last stand x1.5 (no one left to punish him);
   - loyalty: x0.75 for each brother, cousin or friend he has in the outfit; a traitor x2, a braggart x1.3.
-  He describes him (2 clues: known by sight), unless he is a coward under a hard leader, who whispers only a name (1).
-  A coward who keeps quiet under a hard leader says why ("he fears them more than you"). Told in the mercy line.
-  Measured (sim_test): a spared coward in a test outfit talks in a share of trials, never all.
-- **Papers** (`papersFound`): clearing a camp turns up orders naming the officers who kept it (its treasury's
-  `knowers`, at most two; else one officer of the outfit); the first coin taken from a strongbox, its ledger naming the
-  leader and its keepers. 1 clue each; a chronicle line ("Among the papers at...").
-- **Rumours and broadsheets** (`heardOf`, via `news::learnFromRumour` / `learnFromIssue`): the officers in a rumour
-  the player hears, or in an issue he buys (front page, the fronts, the taverns, Wanted), get 1 clue each; one
-  chronicle line per rumour or issue. `tellRumour` and `makeIssue` stay pure (asking for news never changes the world):
-  the clues are given by `NativeSimulation::rumour` and `broadsheetBought`, when the player actually hears or buys it.
-  Articles now keep their entry's people (saved as "pp").
+  How much: 2 facts (+0..1), +1 for a life debt or a broken man, +2 for a traitor, +1 for a braggart, at most 5; a
+  coward under a hard leader only whispers one. What: about the man directly above him anything (look, style, temper,
+  haunt, routine, kin, heirloom, wounds, faith); about one further up only what the men say (look, style, heirloom,
+  temper, haunt). He may tell nothing of the man's face at all. A coward who keeps quiet under a hard leader says why.
+  Measured (sim_test, 300 trials each): cowards talked 210 times (2.5 facts each), under a cold leader 76 (all
+  whispers), traitors 276 (4.4 facts).
+- **Papers** (`papersFound`): orders in a cleared camp tell where its officers are found, what they keep, the evenings
+  they keep (1 fact each, never a look); a robbed strongbox's ledger tells 2 of the leader's. A chronicle line.
+- **Rumours and broadsheets** (`heardOf`, via `news::learnFromRumour` / `learnFromIssue`): an officer or nemesis in a
+  rumour gives 1 of temper, look, heirloom, style, faith; in an article 1 of temper, style, heirloom; a Wanted notice
+  gives his look and where he was last seen. `tellRumour` and `makeIssue` stay pure (asking for news never changes the
+  world): the facts are given by `NativeSimulation::rumour` and `broadsheetBought`, when the player hears or buys it.
+
+## Kits: how a man fights, his heirloom, his evenings (`core/src/world_kit.cpp`, `plugin/src/kit.cpp`)
+
+Every man gets a kit the first day he exists (`World::ensureKits` from `daily()`, `ensureKit` for strangers met),
+from a hash of the seed and his id, never the world's dice, so it is the same for the same seed and saved:
+- **Style** (`Person::style`, `arm`): shield and one-hander, two-handed, dual wield, archer or mage, weighted by race,
+  outfit (cults lean to magic, covert outfits to blades and bows, armies to shields) and trade; then the weapon kind.
+- **Heirloom** (`Person::heirloom`): a named enchanted weapon of his kind, for 60% of leaders, 35% of captains, 15% of
+  lieutenants, 3% of the rest; never a mage. Taken from him while he's down (mercy robbery of his weapon) it is
+  `lost`.
+- **Routine** (`Person::routine`): drinkers, gamblers and skooma fiends (70%) and some officers (25%) keep one evening
+  a week at an inn (`gb/inns.h kInns`, 20 inns, each Location verified in Skyrim.esm / Dragonborn.esm) on their
+  outfit's ground or home hold; outlaws only at remote inns, thieves at the Ragged Flagon.
+
+In the game (`kit::Equip`, from `spawnNear`): a man keeps a weapon of his kind if he carries one; otherwise he gets one
+from the vanilla `LItemWeapon<kind>` list at the player's level, so mods that add to those lists show up. His heirloom
+is resolved once from `LItemEnchWeapon<kind>`, named with an override name, and its form and effect ("burns",
+"freezes") go back to the sim (`Simulation::heirloomResolved`), so he carries the same one every time. Mages get
+Firebolt, Ice Spike, Lightning Bolt, or Raise Zombie and Flame Atronach; archers get twenty iron arrows if they have
+none. The player walking into an inn (`PlayerState::inn`, `news::InnOf`) during a man's evening brings him there once
+a day (`NativeSimulation::evening`); only a Murderous man draws steel. Unverified in game: the leveled-list resolution
+from a spawn, the override name on a dropped weapon, the off-hand equip, the inn Location matching.
 
 ## The UI
 

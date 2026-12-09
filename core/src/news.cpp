@@ -548,7 +548,8 @@ void learnFromRumour(World& w, const Rumour& r, const std::string& hold) {
     std::vector<PersonId> people;
     if (r.sighting) people.push_back(r.person);
     else if (r.entry < w.chronicle().size()) people = w.chronicle()[r.entry].people;
-    w.heardOf(people, std::format("a rumour in {}", holdTitle(hold)), std::format("From a rumour in {}", holdTitle(hold)));
+    static constexpr Fact kTold[]{ Fact::Temper, Fact::Look, Fact::Heirloom, Fact::Style, Fact::Faith };
+    w.heardOf(people, kTold, 1, std::format("a rumour in {}", holdTitle(hold)), std::format("From a rumour in {}", holdTitle(hold)));
 }
 
 // ---- the broadsheet --------------------------------------------------------------------------------
@@ -947,14 +948,17 @@ const Issue* findIssue(const World& w, const std::string& paper, int number) {
 }
 
 void learnFromIssue(World& w, const Issue& issue) {
-    std::vector<PersonId> people;
+    std::vector<PersonId> people, wanted;
     for (const auto* list : { &issue.headlines, &issue.war, &issue.gossip })
         for (const auto& a : *list) people.insert(people.end(), a.people.begin(), a.people.end());
-    for (const auto& n : issue.wanted) people.push_back(n.person);
+    for (const auto& n : issue.wanted) wanted.push_back(n.person);
     std::string name = issue.paper;
     for (const auto& p : papers())
         if (issue.paper == p.key) name = p.name;
-    w.heardOf(people, "the pages of " + name, "From " + name);
+    static constexpr Fact kPosted[]{ Fact::Look, Fact::Haunt };  // a Wanted notice: his description, where he was last seen
+    static constexpr Fact kStory[]{ Fact::Temper, Fact::Style, Fact::Heirloom };
+    w.heardOf(wanted, kPosted, 2, "a Wanted notice in " + name, "From a Wanted notice in " + name);
+    w.heardOf(people, kStory, 1, "the pages of " + name, "From " + name);
 }
 
 const Issue& currentIssue(World& w, const std::string& hold) {

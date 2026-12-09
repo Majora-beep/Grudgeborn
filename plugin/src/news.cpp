@@ -244,6 +244,17 @@ std::string HallOf(RE::TESObjectREFR* ref) {
     return {};
 }
 
+// The inn the player stands in (gb/inns.h), -1 if none: his location or one of its parents is an inn's Location
+// (each looked up in its own plugin, so Dragonborn's Retching Netch works at any load order index).
+int InnOf(RE::TESObjectREFR* ref) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto* loc = ref ? ref->GetCurrentLocation() : nullptr;
+    for (int depth = 0; dh && loc && depth < 3; ++depth, loc = loc->parentLoc)
+        for (std::size_t i = 0; i < gb::kInns.size(); ++i)
+            if (auto* f = dh->LookupForm(gb::kInns[i].local, gb::kInns[i].plugin); f && f == loc) return static_cast<int>(i);
+    return -1;
+}
+
 }  // namespace grudge::news
 
 namespace grudge::news {
