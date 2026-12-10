@@ -20,6 +20,7 @@
 #include "gb/nightcrimes.h"
 #include "gb/planned.h"
 #include "gb/notices.h"
+#include "gb/raids.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/witness.h"
@@ -515,6 +516,24 @@ public:
     virtual std::vector<TakenView> takenAt(const std::string& location) const { (void)location; return {}; }
     virtual std::vector<NightPattern> nightPatterns() const { return {}; }
     virtual std::optional<NightView> nightView(std::uint32_t person) const { (void)person; return std::nullopt; }
+
+    // raids between outfits (gb/raids.h). The plugin fills ctx (gb/planned.h PlanContext) every few seconds.
+    // A raid whose window is open here goes live: its named raiders (and, if the target was ready, named defenders) come
+    // back as SpawnRequests with role "raid:raider" / "raid:defender"; the unnamed the game places by outfit.
+    virtual std::optional<RaidStage> pollRaid(const PlanContext& ctx, std::vector<SpawnRequest>* raiders, std::vector<SpawnRequest>* defenders) {
+        (void)ctx; (void)raiders; (void)defenders; return std::nullopt;
+    }
+    virtual void raidEnded(std::uint32_t id, const RaidReport& r) { (void)id; (void)r; }
+    // A sign of a raid to come; a Courier sign may come with a rider to place (role "raid:courier").
+    virtual std::optional<RaidSign> raidSign(const PlanContext& ctx, std::optional<SpawnRequest>* courier) { (void)ctx; (void)courier; return std::nullopt; }
+    virtual void raidCourierKilled(std::uint32_t id) { (void)id; }
+    virtual std::vector<std::string> raidNews() { return {}; }                 // word that reached the player
+    virtual std::optional<RaidOffer> raidOffer() { return std::nullopt; }        // a target asks for help (once)
+    virtual bool raidAct(std::uint32_t id, RaidAct act) { (void)id; (void)act; return false; }
+    virtual std::vector<RaidView> raids(bool knownOnly) const { (void)knownOnly; return {}; }  // the menu
+    virtual bool raidsOn() const { return false; }
+    // The places raids happen at (Location editor ID, "Plugin.esm:local form"), so the game can name where the player is.
+    virtual std::vector<std::pair<std::string, std::string>> raidPlaces() const { return {}; }
 
     // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
     virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }

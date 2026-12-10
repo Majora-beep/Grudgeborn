@@ -8,6 +8,7 @@
 #include "gb/world.h"
 #include "rules.h"
 #include "rules_vampires.h"
+#include "rules_raids.h"
 #include "gb/xray.h"
 #include "gb/ui.h"
 #include "gb/notices.h"
@@ -19,6 +20,7 @@
 #include <cmath>
 
 #include <array>
+#include <cmath>
 #include <nlohmann/json.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -5060,6 +5062,572 @@ int main(int argc, char** argv) {
             }
         }
     }
+    // ---- 3g. raids between outfits (planned events of kind "raid") ------------------------------------------
+    check(data.raids.loaded, "raids.json loads");
+    {
+        namespace RR = rules::raids;
+        World rw(31, data);
+        rw.genesis(start);
+        auto okey = [&](const std::string& key) { const Outfit* o = rw.outfitByKey(key); return o ? o->id : kNoOutfit; };
+        for (const auto& p : data.raids.places) {
+            check(okey(p.owner) != kNoOutfit, "raids.json: a place's owner is a real outfit: " + p.owner + " (" + p.name + ")");
+            check(!p.location.empty() && !p.form.empty() && !p.hold.empty(), "raids.json: a place has a Location, its form and a hold: " + p.name);
+            check(p.kind != RaidTarget::Camp && p.kind != RaidTarget::Caravan && p.kind != RaidTarget::Leader, "raids.json: no camp, caravan or leader as a place");
+        }
+        for (const auto& p : data.raids.preys) {
+            check(okey(p.raider) != kNoOutfit && okey(p.target) != kNoOutfit && !p.on.empty(), "raids.json: a prey names real outfits: " + p.raider + " -> " + p.target);
+            if (const Outfit* a = rw.outfitByKey(p.raider); a && !a->storyWar.empty())
+                check(a->storyWar != rw.outfitByKey(p.target)->storyWar, "raids.json: no prey across a story war: " + p.raider);
+        }
+        for (const auto& k : data.raids.never) check(okey(k) != kNoOutfit, "raids.json: never names a real outfit: " + k);
+        const std::string blob = rw.toJson();
+        auto fresh = [&] { return World::fromJson(blob, data); };
+
+        // A camp to raid and someone to raid it: not a quest's, not a hive, raiders with men and a supplies cache.
+        OutfitId ra = kNoOutfit, ta = kNoOutfit;
+        int campAt = -1;
+        for (int i = 0; i < static_cast<int>(rw.camps().size()) && ra == kNoOutfit; ++i) {
+            const Camp& c = rw.camps()[static_cast<std::size_t>(i)];
+            if (c.holder == kNoOutfit || !c.gateQuest.empty() || c.hold.empty() || c.dark == "hive" || c.location.empty()) continue;
+            const Outfit& h = *rw.outfit(c.holder);
+            if (!h.present() || h.power()) continue;
+            for (const auto& o : rw.outfits()) {
+                if (o.id == h.id || !o.present() || o.power() || o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde) continue;
+                if ((!o.storyWar.empty() && o.storyWar == h.storyWar) || rw.roster(o.id).size() < 5 || rw.suppliesCamp(o.id) < 0) continue;
+                if (std::ranges::find(data.raids.never, o.key) != data.raids.never.end() || rw.suppliesBurned(o.id)) continue;
+                ra = o.id;
+                ta = h.id;
+                campAt = i;
+                break;
+            }
+        }
+        check(ra != kNoOutfit, "raids: some outfit can raid some camp");
+        if (ra != kNoOutfit) {
+            const Camp& camp0 = rw.camps()[static_cast<std::size_t>(campAt)];
+            std::cout << std::format("raids: test pair {} -> {} at {}\n", rw.outfit(ra)->key, rw.outfit(ta)->key, camp0.name);
+            // Strong raiders, a weak target (or the other way round), so the sim's verdict is known.
+            auto tilt = [&](World& w, bool raidersWin) {
+                Outfit& a = *w.outfit(ra);
+                Outfit& t = *w.outfit(ta);
+                a.men = raidersWin ? 200 : 0;
+                a.supplies = raidersWin ? 100 : RR::kMinSupplies;
+                t.men = raidersWin ? 0 : 600;
+                t.supplies = raidersWin ? 0 : 100;
+            };
+            auto plan = [&](World& w, std::int64_t lead, RaidMotive m = RaidMotive::War) { return w.planRaid(ra, ta, m, RaidTarget::Camp, campAt, lead); };
+            auto atPlace = [&](const PlannedEvent& e) {
+                PlanContext c;
+                c.hold = e.spot.hold;
+                c.town = e.spot.town;
+                c.locations = { e.spot.location };
+                c.outdoors = false;
+                return c;
+            };
+            auto settle = [&](World& w, PlannedId id) {
+                if (const PlannedEvent* e = w.plannedEvent(id)) w.advanceTo(std::max(w.now() + 1, e->until + 1));
+            };
+            auto heatOf = [&](World& w, OutfitId o) { return w.outfit(o)->playerHeat; };
+
+            // Planned: a "raid" on the shared model, at the camp, a few days out, by the raiders' named men and a share of their men.
+            {
+                auto w = fresh();
+                const std::int64_t t0 = w->now();
+                auto id = w->planRaid(ra, ta, RaidMotive::War, RaidTarget::Camp, campAt);
+                check(id.has_value(), "raids: a raid on a camp is planned");
+                if (id) {
+                    const PlannedEvent* e = w->plannedEvent(*id);
+                    const Raid* r = w->raid(*id);
+                    check(e && e->kind == "raid" && e->outfit == ra && e->against == ta, "raids: the raid is a planned event of kind raid");
+                    check(e && e->spot.location == camp0.location && e->spot.hold == camp0.hold && e->spot.form == camp0.form, "raids: its spot is the camp's Location");
+                    check(e && e->from >= t0 + RR::kLeadMin && e->from <= t0 + RR::kLeadMax + 24, "raids: it falls a few days out");
+                    check(e && e->until - e->from >= RR::kWindowMin && e->until - e->from <= RR::kWindowMax, "raids: its window is a few hours");
+                    check(e && (!e->actors.empty() || e->unnamed > 0) && e->actors.size() <= static_cast<std::size_t>(RR::kNamedMax), "raids: a few named men and their men");
+                    check(e && std::ranges::none_of(e->actors, [&](PersonId p) { return w->untouchable(*w->person(p)); }), "raids: a lore leader never rides in one");
+                    check(r && r->camp == campAt && r->kind == RaidTarget::Camp && r->known == RaidSource::None, "raids: the raid knows its camp, unknown to the player");
+                    check(w->raidViews(true).empty() || std::ranges::none_of(w->raidViews(true), [&](const RaidView& v) { return v.id == *id; }), "raids: the menu shows only what the player knows");
+                }
+            }
+            // Never across a story war (only a job may), never by a brood or a horde, never on a quest's camp.
+            {
+                auto w = fresh();
+                int storyPairs = 0, refused = 0;
+                for (const auto& a : w->outfits())
+                    for (const auto& b : w->outfits())
+                        if (a.id != b.id && !a.storyWar.empty() && a.storyWar == b.storyWar && a.present() && b.present()) {
+                            ++storyPairs;
+                            refused += !w->planRaid(a.id, b.id, RaidMotive::War).has_value();
+                        }
+                check(storyPairs == 0 || refused == storyPairs, std::format("raids: story-war sides never raid each other ({} pairs)", storyPairs));
+                for (const auto& a : w->outfits())
+                    if (a.kind == OutfitKind::Brood || a.kind == OutfitKind::Horde) check(!w->planRaid(a.id, ta, RaidMotive::War), "raids: broods and hordes raid their own way: " + a.key);
+                for (int i = 0; i < static_cast<int>(w->camps().size()); ++i)
+                    if (const Camp& c = w->camps()[static_cast<std::size_t>(i)]; !c.gateQuest.empty() && c.holder != kNoOutfit && c.holder != ra)
+                        check(!w->planRaid(ra, c.holder, RaidMotive::War, RaidTarget::Camp, i), "raids: a quest's camp is never raided: " + c.name);
+            }
+            // Missed: the sim settles it, leaves evidence and a chronicle entry; the raiders rest a while.
+            for (bool win : { true, false }) {
+                auto w = fresh();
+                tilt(*w, win);
+                auto id = plan(*w, 10);
+                if (!id) continue;
+                const std::size_t ch = w->chronicle().size();
+                const std::string where = w->plannedEvent(*id)->spot.name;
+                settle(*w, *id);
+                const Raid* r = w->raid(*id);
+                const PlannedEvent* e = w->plannedEvent(*id);
+                check(r && r->end == (win ? RaidEnd::Success : RaidEnd::Repelled) && !r->byPlayer, std::format("raids: a missed raid is settled by the sim ({})", win ? "won" : "beaten off"));
+                check(e && e->state == PlannedState::Done && !e->outcome.empty(), "raids: its planned event is done, with an outcome");
+                check(std::ranges::any_of(w->evidence(), [&](const Evidence& ev) { return ev.event == *id; }), "raids: a missed raid leaves evidence");
+                bool told = false;
+                for (std::size_t i = ch; i < w->chronicle().size(); ++i) told |= w->chronicle()[i].text.find(where) != std::string::npos;
+                check(told, "raids: the chronicle tells of it");
+                if (win) check(w->relationValue(ra, ta) < rw.relationValue(ra, ta), "raids: a raid leaves bad blood");
+            }
+            // A quest's place: raided, but nobody named falls there.
+            {
+                int questRaids = 0;
+                const auto& places = data.raids.places;
+                for (int pi = 0; pi < static_cast<int>(places.size()); ++pi) {
+                    if (!places[static_cast<std::size_t>(pi)].quest) continue;
+                    const OutfitId owner = okey(places[static_cast<std::size_t>(pi)].owner);
+                    for (const auto& p : data.raids.preys) {
+                        if (p.target != places[static_cast<std::size_t>(pi)].owner || std::ranges::find(p.on, places[static_cast<std::size_t>(pi)].kind) == p.on.end()) continue;
+                        for (int round = 0; round < 2; ++round) {
+                            auto w = fresh();
+                            const OutfitId raider = okey(p.raider);
+                            if (round % 2 == 0) {
+                                w->outfit(raider)->men = 200;
+                                w->outfit(raider)->supplies = 100;
+                            }
+                            auto id = w->planRaid(raider, owner, RaidMotive::Loot, places[static_cast<std::size_t>(pi)].kind, pi, 3);
+                            if (!id) break;
+                            const std::size_t ch = w->chronicle().size();
+                            std::set<PersonId> named;
+                            for (OutfitId o : { raider, owner })
+                                for (PersonId x : w->roster(o)) named.insert(x);
+                            settle(*w, *id);
+                            bool namedFell = false;
+                            for (std::size_t i = ch; i < w->chronicle().size(); ++i) {
+                                const auto& c = w->chronicle()[i];
+                                if (c.text.find(places[static_cast<std::size_t>(pi)].name) == std::string::npos) continue;
+                                for (PersonId x : c.people)
+                                    if (named.contains(x) && !w->person(x)->alive) namedFell = true;
+                            }
+                            ++questRaids;
+                            check(!namedFell, "raids: nobody named falls at a quest's place: " + places[static_cast<std::size_t>(pi)].name);
+                            check(w->raid(*id) && w->raid(*id)->end != RaidEnd::Pending, "raids: a raid on a quest's place still happens: " + places[static_cast<std::size_t>(pi)].name);
+                        }
+                        break;
+                    }
+                }
+                check(questRaids > 0, std::format("raids: quest places were raided in the test ({})", questRaids));
+            }
+            // A raid on a leader with a lore name: he is wounded at worst, never killed off-screen.
+            {
+                int tried = 0;
+                for (const auto& o : rw.outfits()) {
+                    const Person* l = rw.person(o.leader);
+                    if (!l || !rw.untouchable(*l) || o.id == ra || tried >= 3) continue;
+                    for (int round = 0; round < 2; ++round) {
+                        auto w = fresh();
+                        w->outfit(ra)->men = 200;
+                        w->outfit(ra)->supplies = 100;
+                        auto id = w->planRaid(ra, o.id, RaidMotive::Revenge, RaidTarget::Leader, -1, 3);
+                        if (!id) break;
+                        if (round == 0) ++tried;
+                        settle(*w, *id);
+                        check(w->person(o.leader)->alive, "raids: a lore leader survives a raid on his hall: " + o.key);
+                    }
+                }
+                std::cout << std::format("raids: {} lore leaders' halls raided\n", tried);
+            }
+            // The target learns of it, makes ready, and asks a friend (the player) for help: once.
+            {
+                auto w = fresh();
+                w->owe(Party::outfit(ta), Party::player(), FavourKind::Service, 20, "test: an old service");
+                w->outfit(ta)->playerHeat = 0;
+                auto id = plan(*w, 14 * 24);
+                check(id.has_value(), "raids: a raid far off is planned");
+                for (int d = 0; id && d < 13 && !w->raid(*id)->prepared; ++d) w->advanceTo(w->now() + 24);
+                const Raid* r = id ? w->raid(*id) : nullptr;
+                check(r && r->prepared && r->askedPlayer, "raids: the target learns of it, makes ready and asks the player (who has its favour)");
+                if (r && r->askedPlayer) {
+                    std::optional<RaidOffer> off;
+                    for (int k = 0; k < 10 && (!off || off->id != *id); ++k) off = w->raidOffer();
+                    check(off && off->id == *id && !off->text.empty() && off->fromKey == w->outfit(ta)->key, "raids: the call for help reaches the player");
+                    check(w->raid(*id)->known == RaidSource::Asked && !w->raid(*id)->helpOffered, "raids: being asked is how he knows; it is asked once");
+                    const float before = w->raidStanding(ta);
+                    check(w->raidAct(*id, RaidAct::AcceptHelp) && w->raid(*id)->side == RaidSide::Defend, "raids: he takes up the call");
+                    tilt(*w, true);
+                    settle(*w, *id);
+                    check(w->raid(*id)->end == RaidEnd::Success, "raids: (the strong raiders win)");
+                    if (w->raid(*id)->end == RaidEnd::Success) check(w->raidStanding(ta) < before, "raids: promised help that never came costs standing");
+                }
+                // Turning one down costs a little.
+                auto w2 = fresh();
+                w2->owe(Party::outfit(ta), Party::player(), FavourKind::Service, 20, "test: an old service");
+                w2->outfit(ta)->playerHeat = 0;
+                auto id2 = plan(*w2, 14 * 24);
+                for (int d = 0; id2 && d < 13 && !w2->raid(*id2)->askedPlayer; ++d) w2->advanceTo(w2->now() + 24);
+                check(id2 && w2->raid(*id2)->askedPlayer, "raids: (a second target asks too)");
+                if (id2 && w2->raid(*id2)->askedPlayer) {
+                    const float before = w2->standing(ta, Party::player());
+                    check(w2->raidAct(*id2, RaidAct::RefuseHelp) && w2->standing(ta, Party::player()) < before, "raids: turning down a call for help costs standing");
+                }
+            }
+            // Signs: scouts at the place, a frightened target, talk in the raiders' towns, a courier with the orders.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                if (id) {
+                    const PlannedEvent e = *w->plannedEvent(*id);
+                    w->advanceTo(e.from - 10);
+                    auto s = w->raidSign(atPlace(e));
+                    check(s && s->id == *id && (s->source == RaidSource::Scouts || s->source == RaidSource::Frightened), "raids: at the place, scouts or a frightened target give it away");
+                    check(w->raid(*id)->known != RaidSource::None, "raids: a sign is how the player knows");
+                    const float hb = w->standing(ta, Party::player());
+                    const bool warned = w->raidAct(*id, RaidAct::Warn);
+                    check(warned && w->raid(*id)->warned && w->raid(*id)->prepared, "raids: he warns the target, which makes ready");
+                    check(w->standing(ta, Party::player()) > hb, "raids: a warning earns the target's favour");
+                    check(!w->raidAct(*id, RaidAct::Warn), "raids: a warning counts once");
+                    if (w->raid(*id)->end == RaidEnd::Pending) {
+                        auto s2 = w->raidSign(atPlace(e));
+                        check(s2 && s2->source == RaidSource::Frightened, "raids: the warned target is barring its doors");
+                    } else {
+                        check(w->raid(*id)->end == RaidEnd::CalledOff && w->plannedEvent(*id)->state == PlannedState::Void, "raids: given away, the raiders call it off");
+                    }
+                }
+                // Talk in the raiders' own towns.
+                auto w2 = fresh();
+                auto id2 = plan(*w2, 60);
+                const Outfit& a2 = *w2->outfit(ra);
+                if (id2 && !a2.holds.empty()) {
+                    PlanContext c;
+                    c.hold = a2.holds.front();
+                    c.town = "a town of theirs";
+                    c.outdoors = false;
+                    std::optional<RaidSign> got;
+                    for (int h = 0; h < 50 && !got; ++h) {
+                        w2->advanceTo(w2->now() + 1);
+                        got = w2->raidSign(c);
+                        if (got && got->id != *id2) got.reset();
+                    }
+                    check(got && (got->source == RaidSource::Overheard || got->source == RaidSource::Rumour), "raids: in the raiders' towns the plan is overheard or rumoured");
+                }
+                // A courier on the road; his orders give it away.
+                auto w3 = fresh();
+                auto id3 = plan(*w3, 60);
+                const Outfit& a3 = *w3->outfit(ra);
+                if (id3 && !a3.holds.empty()) {
+                    PlanContext c;
+                    c.hold = a3.holds.front();
+                    c.outdoors = true;
+                    std::optional<RaidSign> got;
+                    for (int h = 0; h < 50 && !got; ++h) {
+                        w3->advanceTo(w3->now() + 1);
+                        got = w3->raidSign(c);
+                        if (got && (got->id != *id3 || got->source != RaidSource::Courier)) got.reset();
+                    }
+                    check(got && got->outfitKey == a3.key, "raids: a courier of the raiders rides the road");
+                    check(w3->raid(*id3)->known == RaidSource::None, "raids: a courier tells nothing until he is stopped");
+                    w3->raidCourierKilled(*id3);
+                    const auto news = w3->takeRaidNews();
+                    check(w3->raid(*id3)->known == RaidSource::Courier && !news.empty(), "raids: the orders on the courier's body give it away");
+                }
+                // One of the raiders owes the player: he sends word.
+                auto w4 = fresh();
+                auto id4 = plan(*w4, 14 * 24);
+                if (id4) {
+                    const auto crew = w4->plannedEvent(*id4)->actors;
+                    for (PersonId x : w4->roster(ra))
+                        if (std::ranges::find(crew, x) == crew.end()) {
+                            w4->owe(Party::person(x), Party::player(), FavourKind::Service, 30, "test: saved his life");
+                            break;
+                        }
+                    std::vector<std::string> news;
+                    for (int d = 0; d < 13 && w4->raid(*id4)->known == RaidSource::None; ++d) {
+                        w4->advanceTo(w4->now() + 24);
+                        for (auto& n : w4->takeRaidNews()) news.push_back(n);
+                    }
+                    check(w4->raid(*id4)->known == RaidSource::Debtor && !news.empty(), "raids: a raider who owes the player sends word");
+                }
+            }
+            // Joining: only with the raiders' good opinion (or as one of them); it earns theirs and costs the target's.
+            for (bool member : { false, true }) {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                if (!id) continue;
+                w->learnRaid(*id, RaidSource::Menu);
+                if (member) w->raidHooks().member = [&](OutfitId o) { return o == ta; };
+                check(!w->raidAct(*id, RaidAct::Join), "raids: nobody takes a stranger along");
+                w->owe(Party::outfit(ra), Party::player(), FavourKind::Service, 12, "test: a good turn");
+                w->outfit(ra)->playerHeat = 0;
+                w->outfit(ta)->playerHeat = 0;
+                check(w->raidView(*w->raid(*id)).canJoin, "raids: the menu offers to join");
+                check(w->raidAct(*id, RaidAct::Join) && w->raid(*id)->side == RaidSide::Raid, "raids: a friend of the raiders rides with them");
+                const PlannedEvent e = *w->plannedEvent(*id);
+                w->advanceTo(e.from);
+                std::vector<PersonId> rs, ds;
+                std::optional<RaidStage> st;
+                for (int k = 0; k < 10 && (!st || st->id != *id); ++k) st = w->raidStage(atPlace(e), &rs, &ds);
+                check(st && st->id == *id && !st->march && st->defendersHostile && !st->raidersHostile, "raids: the raid goes live, the defenders against him");
+                check(w->plannedEvent(*id)->state == PlannedState::Live, "raids: a staged raid is live");
+                const float fb = w->standing(ra, Party::player());
+                RaidReport rep;
+                rep.raidersPlaced = 6;
+                rep.raidersKilled = 1;
+                rep.defendersPlaced = 5;
+                rep.defendersKilled = 5;
+                rep.defendersKilledByPlayer = 3;
+                rep.timeUp = true;
+                w->raidEnded(*id, rep);
+                check(w->raid(*id)->end == RaidEnd::Success && w->raid(*id)->byPlayer, "raids: with him along it succeeds");
+                check(w->standing(ra, Party::player()) > fb, "raids: the raiders owe him for it");
+                const float heat = heatOf(*w, ta);
+                check(std::abs(heat - std::min(100.0f, RR::kJoinLoss * 2.0f * (member ? RR::kBetrayal : 1.0f))) < 0.5f,
+                      std::format("raids: the target holds it against him{} (heat {:.0f})", member ? ", twice over: he was one of them" : "", heat));
+            }
+            // Killing the raid's lead before it sets out ends it; anyone else's hand only passes it on.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                check(id && w->plannedEvent(*id)->actors.size() > 1, "raids: (the raid has a lead and more named men)");
+                if (id && w->plannedEvent(*id)->actors.size() > 1) {
+                    w->learnRaid(*id, RaidSource::Lead);
+                    const PersonId lead = w->plannedEvent(*id)->actors.front();
+                    w->recordDeath(lead, false, "test");
+                    check(w->raid(*id)->end == RaidEnd::Pending && w->plannedEvent(*id)->actors.front() != lead, "raids: another man takes over a dead lead's raid");
+                    const PersonId lead2 = w->plannedEvent(*id)->actors.front();
+                    const float fb = w->standing(ta, Party::player());
+                    w->recordDeath(lead2, true, "test");
+                    check(w->raid(*id)->end == RaidEnd::Foiled && w->raid(*id)->byPlayer && w->plannedEvent(*id)->state == PlannedState::Foiled,
+                          "raids: the player kills the lead beforehand and the raid is foiled");
+                    check(w->standing(ta, Party::player()) > fb, "raids: the target owes him for it");
+                }
+            }
+            // Burning the raiders' supplies before they set out ends it.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                if (id) {
+                    w->learnRaid(*id, RaidSource::Overheard);
+                    const float fb = w->standing(ta, Party::player());
+                    w->destroySupplies(w->suppliesCamp(ra), 1.0f);
+                    check(w->suppliesBurned(ra), "raids: (the raiders' cache is burned)");
+                    w->advanceTo(w->now() + 1);
+                    check(w->raid(*id)->end == RaidEnd::Foiled && w->raid(*id)->byPlayer, "raids: with their supplies burned the raid falls through");
+                    check(w->standing(ta, Party::player()) > fb, "raids: sabotage earns the target's favour");
+                }
+            }
+            // An ambush on the march.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                if (id) {
+                    w->learnRaid(*id, RaidSource::Rumour);
+                    const PlannedEvent e = *w->plannedEvent(*id);
+                    w->advanceTo(e.from - 5);
+                    PlanContext road;
+                    road.hold = e.spot.hold;
+                    road.outdoors = true;
+                    std::optional<RaidStage> st;
+                    for (int k = 0; k < 10 && (!st || st->id != *id); ++k) st = w->raidStage(road, nullptr, nullptr);
+                    check(st && st->id == *id && st->march, "raids: the raiders march by the player who waits on their road");
+                    const float fb = w->standing(ta, Party::player());
+                    const float hb = heatOf(*w, ra);
+                    RaidReport rep;
+                    rep.march = true;
+                    rep.raidersPlaced = 5;
+                    rep.raidersKilled = 4;
+                    rep.raidersKilledByPlayer = 3;
+                    w->raidEnded(*id, rep);
+                    check(w->raid(*id)->end == RaidEnd::Foiled && w->plannedEvent(*id)->state == PlannedState::Foiled, "raids: ambushed on the march, the raid never comes");
+                    check(w->standing(ta, Party::player()) > fb && heatOf(*w, ra) > hb, "raids: the target owes him; the raiders hold it against him");
+                }
+            }
+            // Fighting beside the defenders.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 30);
+                if (id) {
+                    w->learnRaid(*id, RaidSource::Menu);
+                    w->outfit(ra)->playerHeat = 0;
+                    const PlannedEvent e = *w->plannedEvent(*id);
+                    w->advanceTo(e.from + 1);
+                    std::optional<RaidStage> st;
+                    std::vector<PersonId> rs;
+                    for (int k = 0; k < 10 && (!st || st->id != *id); ++k) st = w->raidStage(atPlace(e), &rs, nullptr);
+                    check(st && st->id == *id && !st->march && st->progress > 0, "raids: he comes upon the raid part-way through");
+                    const float fb = w->standing(ta, Party::player());
+                    RaidReport rep;
+                    rep.raidersPlaced = 6;
+                    rep.raidersKilled = 6;
+                    rep.raidersKilledByPlayer = 4;
+                    rep.defendersPlaced = 4;
+                    rep.defendersKilled = 1;
+                    w->raidEnded(*id, rep);
+                    check(w->raid(*id)->end == RaidEnd::Repelled && w->raid(*id)->byPlayer, "raids: he beats the raiders off beside the defenders");
+                    check(w->standing(ta, Party::player()) >= fb + RR::kHelpFavour - 0.5f && heatOf(*w, ra) >= RR::kFoilLoss * 2 - 0.5f,
+                          "raids: the defenders owe him; the raiders hold it against him");
+                }
+            }
+            // A job to raid a camp becomes a raid, and a botched raid fails the job.
+            {
+                auto w = fresh();
+                int linked = 0, hired = 0;
+                for (const auto& e : w->outfits()) {
+                    for (const auto& k : w->outfits()) {
+                        if (linked || hired > 6 || !w->canHire(e.id, k.id, "raid_fort")) continue;
+                        auto jid = w->hire(e.id, k.id, "raid_fort");
+                        if (!jid) continue;
+                        ++hired;
+                        w->advanceTo((w->now() / 24 + 1) * 24);
+                        for (const auto& r : w->raidList())
+                            if (r.contract == *jid) {
+                                ++linked;
+                                check(r.motive == RaidMotive::Contract && r.raiders == k.id, "raids: a raid job is carried out as a raid by the worker");
+                                for (const auto& c : w->contracts())
+                                    if (c.id == *jid) check(r.camp == c.targetCamp, "raids: on the job's camp");
+                            }
+                    }
+                }
+                check(hired == 0 || linked > 0, std::format("raids: raid jobs become raids ({} hired)", hired));
+                std::cout << std::format("raids: {} raid jobs hired, {} carried out as raids\n", hired, linked);
+            }
+            // The law's purge of an outlaw camp: won, the outlaws are driven out.
+            {
+                auto w = fresh();
+                bool done = false;
+                for (int i = 0; i < static_cast<int>(w->camps().size()) && !done; ++i) {
+                    const Camp& c = w->camps()[static_cast<std::size_t>(i)];
+                    if (c.holder == kNoOutfit || !w->outlaw(c.holder) || !c.gateQuest.empty() || c.dark == "hive" || c.hold.empty()) continue;
+                    for (const auto& law : w->outfits()) {
+                        if (!law.present() || !rules::raidsOutlaws(law.kind) || w->outlaw(law.id) || std::ranges::find(law.holds, c.hold) == law.holds.end()) continue;
+                        const OutfitId holder = c.holder;
+                        w->outfit(law.id)->men = 200;
+                        w->outfit(law.id)->supplies = 100;
+                        w->outfit(holder)->men = 0;
+                        w->outfit(holder)->supplies = 0;
+                        auto id = w->planRaid(law.id, holder, RaidMotive::Purge, RaidTarget::Camp, i, 3);
+                        if (!id) continue;
+                        settle(*w, *id);
+                        check(w->raid(*id)->end == RaidEnd::Success && w->camps()[static_cast<std::size_t>(i)].holder != holder, "raids: the law purges an outlaw camp");
+                        done = true;
+                        break;
+                    }
+                }
+                check(done, "raids: some lawful outfit can purge some outlaw camp");
+            }
+            // Alliances: a hook names the allies; without one, close friends stand together.
+            {
+                auto w = fresh();
+                OutfitId friendOf = kNoOutfit;
+                for (const auto& o : w->outfits())
+                    if (o.id != ra && o.id != ta && o.present() && !o.power() && w->relationValue(o.id, ta) <= 0) {
+                        friendOf = o.id;
+                        break;
+                    }
+                w->raidHooks().allies = [&](OutfitId o) { return o == ra && friendOf != kNoOutfit ? std::vector<OutfitId>{ friendOf } : std::vector<OutfitId>{}; };
+                int withAlly = 0, other = 0;
+                for (int k = 0; k < 30; ++k)
+                    if (auto id = plan(*w, 30); id) {
+                        const Raid* r = w->raid(*id);
+                        withAlly += !r->raiderAllies.empty() && r->raiderAllies.front() == friendOf;
+                        other += !r->raiderAllies.empty() && r->raiderAllies.front() != friendOf;
+                    }
+                check(friendOf == kNoOutfit || (withAlly > 0 && other == 0), std::format("raids: the alliances hook draws allies in ({} of 30)", withAlly));
+            }
+            // Switched off in the INI: nothing new is planned and nothing is staged.
+            {
+                auto w = fresh();
+                w->settings().raids.enabled = false;
+                std::set<PlannedId> before;
+                for (const auto& r : w->raidList()) before.insert(r.event);
+                w->advanceTo(w->now() + 20 * 24);
+                check(std::ranges::all_of(w->raidList(), [&](const Raid& r) { return before.contains(r.event); }), "raids: off in the INI, no raids are planned");
+                PlanContext c;
+                check(!w->raidStage(c, nullptr, nullptr) && !w->raidSign(c) && !w->raidOffer(), "raids: off in the INI, nothing is staged, signed or asked");
+            }
+            // Save round trip with raids pending, known and joined.
+            {
+                auto w = fresh();
+                auto id = plan(*w, 40);
+                auto id2 = w->planRaid(ra, ta, RaidMotive::Revenge);
+                if (id) {
+                    w->learnRaid(*id, RaidSource::Scouts);
+                    w->raidAct(*id, RaidAct::Warn);
+                }
+                w->advanceTo(w->now() + 3);
+                const std::string s1 = w->toJson();
+                auto w2 = World::fromJson(s1, data);
+                check(w2 && w2->toJson() == s1, "raids: a save with raids pending round-trips");
+                check(w2 && w2->raidList().size() == w->raidList().size(), "raids: every raid survives a load");
+                if (w2 && id && w->raid(*id)) {
+                    const Raid* a = w->raid(*id);
+                    const Raid* b = w2->raid(*id);
+                    check(b && b->known == a->known && b->warned == a->warned && b->prepared == a->prepared && b->end == a->end && b->camp == a->camp,
+                          "raids: what the player knows and did survives a load");
+                }
+                (void)id2;
+                // ...and the world goes on the same after the load.
+                if (w2) {
+                    w->advanceTo(w->now() + 72);
+                    w2->advanceTo(w2->now() + 72);
+                    check(w->toJson() == w2->toJson(), "raids: a loaded world goes on as the saved one would have");
+                }
+                auto j = nlohmann::json::parse(s1);
+                j.erase("raids");
+                std::unique_ptr<World> old;
+                try {
+                    old = World::fromJson(j.dump(), data);
+                } catch (...) {}
+                check(old && old->raidList().empty(), "raids: a save from before raids loads");
+            }
+        }
+
+        // The daily round over a long stretch: raids get planned, by the lore's rules.
+        {
+            auto w = fresh();
+            w->settings().raids.rate = 3.0f;
+            std::map<std::string, int> motives, kinds, ends;
+            std::set<PlannedId> seen;
+            std::map<PlannedId, RaidEnd> lastEnd;
+            int bad = 0, warDays = 0;
+            for (int d = 0; d < std::max(days, 20); ++d) {
+                w->advanceTo(w->now() + 24);
+                warDays += static_cast<int>(std::ranges::count_if(w->wars(), [](const War& x) { return x.running(); }));
+                for (const auto& r : w->raidList()) {
+                    const Outfit* a = w->outfit(r.raiders);
+                    const Outfit* t = w->outfit(r.target);
+                    lastEnd[r.event] = r.end;
+                    if (seen.insert(r.event).second) {
+                        ++motives[std::string(toString(r.motive))];
+                        ++kinds[std::string(toString(r.kind))];
+                        if (a->kind == OutfitKind::Brood || a->kind == OutfitKind::Horde || a->power()) ++bad;
+                        if (!a->storyWar.empty() && a->storyWar == t->storyWar && r.motive != RaidMotive::Contract) ++bad;
+                        if (r.camp >= 0 && !w->camps()[static_cast<std::size_t>(r.camp)].gateQuest.empty()) ++bad;
+                        if (std::ranges::find(data.raids.never, a->key) != data.raids.never.end() && r.motive != RaidMotive::Contract) ++bad;
+                    }
+                }
+                check(std::ranges::count_if(w->raidList(), [](const Raid& r) { return r.end == RaidEnd::Pending; }) <= RR::kMaxPlanned * 2, "raids: only a few planned at once");
+            }
+            for (const auto& [ev, end] : lastEnd) ++ends[std::string(toString(end))];
+            check(bad == 0, std::format("raids: the daily round keeps the lore's rules ({} broken)", bad));
+            check(!seen.empty(), "raids: the daily round plans raids");
+            const auto warsOn = std::ranges::count_if(w->wars(), [](const War& x) { return x.running(); });
+            std::cout << std::format("raids: {} planned over {} days ({} wars running at the end, {} war-days);", seen.size(), std::max(days, 20), warsOn, warDays);
+            for (const auto& [k, n] : motives) std::cout << std::format(" {}={}", k, n);
+            std::cout << " |";
+            for (const auto& [k, n] : kinds) std::cout << std::format(" {}={}", k, n);
+            std::cout << " |";
+            for (const auto& [k, n] : ends) std::cout << std::format(" {}={}", k, n);
+            std::cout << '\n';
+            int shown = 0;
+            for (const auto& e : w->chronicle())
+                if (e.text.find("raid") != std::string::npos && e.hour > rw.now() && ++shown <= 8) std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+        }
+    }
+
     // ---- 4. long run: the world keeps living ---------------------------------------
     World w(7, data);
     w.genesis(start);

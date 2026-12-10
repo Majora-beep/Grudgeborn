@@ -2661,6 +2661,123 @@ Every Location editor ID, form and spawn base in politics.json was checked again
 - The pipeline: `plugin/src/planned.cpp` here and faction-night-crimes' are the same interface; when the branches meet,
   keep one and have it call the `politics::` hooks (state.h).
 
+## Raids between factions (branch faction-raids, 2026-12-09)
+
+The user's request: "certain factions will plan raids on other factions. you can find out about these and intervene to
+gain favor with the faction getting raided or lose faction with thats doing the raiding." (Player membership and ranks,
+the request's second half, is branch `player-membership`.) The rules are in `core/src/world_raids.cpp`, the tuning in
+`core/src/rules_raids.h`, the data in `data/raids.json`, and the game side in `plugin/src/raids.cpp`.
+
+- **A raid is a planned event** of kind `"raid"` on the shared model (`gb/planned.h`, `world_planned.cpp`, merged from
+  branch `planned-model`). The event holds the place (a `Spot` with the Location editor ID and form), the window, the
+  named raiders, the nameless men, a verb ("burn the Black-Briar Meadery") and the outcome. The raid-only state lives in
+  `World::raids_` and is saved under `"raids"`: the target outfit, what is hit, the motive, allies, what the player knows
+  and what he did. Its handler says `stageable: false`, so the generic poll never stages a raid: `raidStage` places both
+  sides, and `raidEnded` settles it through `plannedEnded`. Raids roll on their own `Rng`, so the rest of the world's
+  draws stay as they were. No fields were added to the shared structs.
+- **What gets hit:** an outfit's camp; its supply stores (a raids.json store, else the camp where it keeps supplies,
+  which then burn as camps-hideouts' supplies do); a caravan on the road; its leader in his hall (a lore leader is wounded
+  at worst, never killed off-screen); or a home, mine, farm or temple from raids.json. raids.json has 18 places, each
+  checked against the masters with `tools/list_records.py` LCTN: Left Hand, Karthwasten, Kolskeggr, Dushnikh and Mor
+  Khazgur mines, Salvius and Battle-Born farms, the Battle-Born, Gray-Mane, Shatter-Shield and Cruel-Sea houses, the
+  Black-Briar Meadery and Lodge, the Shatter-Shield offices, the Hall of the Vigilant, Raven Rock Mine, the Skaal Village
+  and Thirsk Mead Hall.
+- **Why, and how often (daily, gradual):**
+  - **War.** Each side of a running war has a 12% chance a day to plan a raid on camps, stores, caravans and leaders.
+    Now and then it asks an ally that dislikes the enemy to strike instead (motive Ally).
+  - **Revenge.** Outfits sharing ground with a relation of -50 or worse and a grievance of 20 or more: 1.5% a day.
+  - **Lore preying.** 19 raids.json pairs at about 2% a day, by weight:
+    - the Forsworn on the Reach's mines and farms;
+    - the Orc strongholds on each other;
+    - Battle-Born and Gray-Mane on each other, and likewise Shatter-Shield and Cruel-Sea;
+    - the vampires on the Vigilants, and the Vigilants and Dawnguard on the vampires;
+    - the Silver Hand on Hircine's;
+    - Reavers and the Blackblood on Raven Rock, the Skaal and Thirsk.
+  - **The law's purges** of outlaw camps (camps-hideouts' lawful raids) are now raids. They are planned, can be warned
+    of, fought or missed (INI `bLawfulRaids`; switched off, camps-hideouts' own path runs).
+  - **Jobs.** A `raid_fort`/`raid_*` job on a camp becomes a raid by the worker: the jobs system still applies the job's
+    effect, and a beaten-off or foiled raid fails the job.
+  - **Caravans.** A rival waiting on a caravan's road (camps-hideouts' ambusher) becomes a raid when there is time to set it.
+  - At most 8 are planned at once. An outfit rests 6 days after a raid, and a place 4 days. The lead time is 30 to 96
+    hours, and the window 4 to 7 hours at the hour such men strike (outlaws by night, armies and orders at dawn,
+    families of an evening). The crew is a lead (the highest-ranking man), up to 3 named men and a quarter of the men
+    (2 to 10). An ally may send 2 to 5 more.
+- **Never:**
+  - The sides of a story war never raid each other: only the quests do that, and jobs, as before.
+  - Broods and hordes keep their own raids (`World::raids()`).
+  - Neither the Powers nor `never` outfits raid: the College, the Bards, the caravans, the Blades and the Alik'r.
+  - A camp sealed by a quest (`gateQuest`) is never a target, not even for a job.
+  - At a quest's place (raids.json `quest: true`) only the nameless fall and nobody is jailed.
+  - An untouchable or `shieldedFromSim` man never dies off-screen.
+- **Finding out** (`RaidSource`):
+  - **The target learns** (18% a day; doubled with spies) and makes ready: 1.6 times the guards, and up to two allies.
+    If the player has its favour (standing 10, or a lawful outfit with little heat, or he is a member), it asks him for
+    help: `raidOffer`, a message box.
+  - **A debtor.** A raider who owes the player 15 favour sends word, which spends the favour.
+  - **Signs** (`raidSign`, rolled per game hour):
+    - a frightened target barring its doors when the player is there;
+    - scouts at the place in the last day;
+    - plans overheard in the raiders' towns or camps;
+    - rumours in the target's hold;
+    - a courier on the raiders' roads, whose orders are found on his body (`raidCourierKilled`).
+  - **Interrogation leads** call `learnRaid(id, RaidSource::Lead)` from branch `interrogation-leads`. The menu reads
+    `Simulation::raids(knownOnly)`, which gives views with `canWarn` and `canJoin`.
+- **Intervening** (`RaidAct`, `raidStage`, `raidEnded`, deaths, sabotage):
+  - **Warn the target** (the plugin asks when the player talks to a member of the target): +10 favour. The target makes
+    ready, and 35% of the time the raiders call it off.
+  - **Fight beside the defenders.** The raid plays live when the player is at the place in the window: named raiders 30
+    to 50 m out, the nameless behind them, and the place's own people with any extra defenders in front. Beating them
+    off: +22 favour with the target, a loss of 18 with the raiders, and a grudge.
+  - **Ambush them on the march.** When the player knows, he can meet them on the road in the target's hold up to 10
+    hours before the window. Killing their lead or half of them foils it: +16 favour, a loss of 18.
+  - **Kill their lead beforehand** (by the player's hand) and it is foiled: +18 favour if he knew. Killed by anyone
+    else, the next man takes it on.
+  - **Burn their supplies** (camps-hideouts) after it was planned and it falls through: +10 favour if he knew. A rival's
+    raid on their stores doesn't count as his.
+  - **Join the raid.** This needs standing 5 with the raiders and their heat below 25, or membership. A success earns
+    +18 with the raiders and a loss of 22 with the target.
+  - **Turn down a call for help** (a loss of 2), or accept it and never come while they fall (a loss of 6).
+- **Standing** is the favour ledger, not a new score:
+  - A gain is `owe(outfit, player, Service, x)`.
+  - A loss spends what the outfit owed the player first. The rest becomes heat (twice the remainder), and the perks read
+    standing less half the heat.
+  - Foiled raiders' leads hold a grudge, and a hot-headed or proud chief whose outfit has 30 heat may set `HuntPlayer`
+    (30%).
+  - The **membership hook** (`RaidHooks::member`, player-membership) doubles a loss on the side the player belongs to.
+    The **alliances hook** (`RaidHooks::allies`, faction-alliances) names who stands with an outfit: allies send men
+    along and stand with a prepared target. Unset, outfits at relation 50 or more count as allies.
+- **Missed, the sim settles it.** The raiders' strength (named men, men, allies' men, supplies, burned supplies) is
+  weighed against the defence. On the defence side, a place's guards count as named men, a camp holds a share of its
+  outfit's men, and it counts made ready, allies, supplies and their own ground (x1.5). In an 80-day sim_test run about
+  half the raids succeed.
+  - A success takes loot (or the camp's treasury share, or the caravan's cargo), kills a few, and burns supplies or
+    stores. A Purge drives the outlaws out (`campCleared`). In a war over ground, a raid may take the camp (35%). A home
+    raid beats someone, and a leader raid may kill him (25%) or wound him.
+  - A failure costs the raiders men, and a lawful target may jail the lead.
+  - Either way the raid leaves evidence on the shared model (scorch, the dead, broken doors) for 4 days, and a
+    chronicle entry for rumours and the broadsheet. Relations worsen, a war heats up (+10), and bad enough blood may
+    start one (15%).
+- **The game side** (`plugin/src/raids.cpp`):
+  - It polls every 4 ticks. It places raiders and defenders through `SpawnRequest` roles `raid:raider`,
+    `raid:defender` and `raid:courier`, sets the factions fighting, and makes the raiders teammates if the player
+    joined.
+  - It watches deaths and reports how it went: a time limit, or the player leaving.
+  - It shows signs, news and the call for help, and asks warn or join when the player talks to someone of the target or
+    the raiders.
+- **INI** `[Raids]`: `bEnabled`, `bLive`, `fRate`, `bSigns`, `bAskHelp`, `bLawfulRaids`.
+- **Not yet seen in game** (built and tested in sim_test only):
+  - staging at the right Location (matched by the Location form and its parents);
+  - spawn placement and the factions fighting;
+  - the teammate flag when joining;
+  - the message boxes and asking on dialogue;
+  - the courier on the road, and cleaning up leftovers.
+- **Waiting on other branches:**
+  - the planned model's plugin side (`pollPlanned`, `evidenceAt`) to show the evidence raids leave;
+  - membership and alliances to set the hooks;
+  - interrogation leads to call `learnRaid`;
+  - the menu to list raids;
+  - the action layer for finer steps (sneak in, set fires).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

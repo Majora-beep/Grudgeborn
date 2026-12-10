@@ -103,6 +103,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
     registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
     registerPolitics();  // world_politics.cpp: its planned events' handler
+    registerRaids();  // world_raids.cpp: the "raid" kind on the planned-event model
 }
 
 Person* World::person(PersonId id) {
@@ -483,6 +484,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
         kinHearOfDeath(*p, false);
         titleHolderDied(*p, false);  // world_title.cpp: the title ends, his alliances fade
         jobsOnDeath(p->id, false);
+        raidsOnDeath(p->id, false);  // world_raids.cpp: a raid's lead killed before it set out
         return;
     }
     // Heat, the town's opinion and his kin's grudges wait until someone knows it was the player (world_witness.cpp);
@@ -492,6 +494,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
     if (Outfit* patron = outfit(p->patron); patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
     titleHolderDied(*p, true);  // world_title.cpp: the title ends; the player takes the fame back (he knows he did it)
     jobsOnDeath(p->id, true);   // a contract on him is done whoever knows it
+    raidsOnDeath(p->id, true);  // world_raids.cpp: a raid's lead killed before it set out
 }
 
 // ---- encounters ----------------------------------------------------------------------------

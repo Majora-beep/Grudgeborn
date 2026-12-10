@@ -270,6 +270,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     planned::NoteSpawn(req, actor);  // an actor of a planned event: watched by planned.cpp
     nightcrimes::OnSpawned(actor, req);  // a raised thrall shows risen; a planned scene's men are watched
     if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
+    raids::OnSpawned(actor, req);  // a raider or defender of a live raid: watched by raids.cpp
     return actor;
 }
 

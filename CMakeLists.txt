@@ -59,6 +59,8 @@ add_library(gb_core STATIC
     core/src/world_vampires.cpp
     core/src/politics_load.cpp
     core/src/world_politics.cpp
+    core/src/raids_load.cpp
+    core/src/world_raids.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -138,6 +140,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/planned.cpp
             plugin/src/planned.cpp
             plugin/src/politics.cpp
+            plugin/src/raids.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

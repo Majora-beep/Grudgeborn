@@ -1,0 +1,59 @@
+{
+  // Raids between outfits (core/src/world_raids.cpp; tuning in core/src/rules_raids.h; INI [Raids]). Our own design.
+  // Besides these, any two outfits at war raid each other's camps, stores, caravans and leaders; an outfit with an old
+  // grievance (relation -50 or worse, grievance 20+) on shared ground raids its enemy; an outfit at war asks its allies to
+  // raid the enemy; raid jobs (raid_fort, raid_settlers...) and the law's purges of outlaw camps become raids too.
+  // Never raided off-screen into ruin: a "quest" place loses men without names and some coin, nothing more, and no
+  // game unique is ever touched. Story-war pairs (the Legion and the Stormcloaks...) raid each other only through jobs.
+  //
+  // "places": raid targets that are no camp. Every location is a Location editor ID checked against the masters with
+  // tools/list_records.py LCTN; holds from each Location's parent chain (PNAM). form = plugin + local FormID.
+  "places": [
+    { "name": "Left Hand Mine",                "owner": "hold_reach",   "kind": "mine",   "hold": "Reach",     "town": "",            "location": "LeftHandMineLocation",                     "form": "Skyrim.esm:018E3A", "guards": 3 },
+    { "name": "Karthwasten",                   "owner": "hold_reach",   "kind": "mine",   "hold": "Reach",     "town": "Karthwasten", "location": "KarthwastenLocation",                      "form": "Skyrim.esm:018A54", "guards": 3, "quest": true },
+    { "name": "Kolskeggr Mine",                "owner": "hold_reach",   "kind": "mine",   "hold": "Reach",     "town": "",            "location": "KolskeggrMineLocation",                    "form": "Skyrim.esm:018E39", "guards": 2, "quest": true },
+    { "name": "Salvius Farm",                  "owner": "hold_reach",   "kind": "farm",   "hold": "Reach",     "town": "",            "location": "SalviusFarmLocation",                      "form": "Skyrim.esm:018E40", "guards": 1 },
+    { "name": "Dushnikh Mine",                 "owner": "dushnikhyal",  "kind": "mine",   "hold": "Reach",     "town": "",            "location": "DushnikhYalMineLocation",                  "form": "Skyrim.esm:01F7FE", "guards": 4 },
+    { "name": "Mor Khazgur Mine",              "owner": "morkhazgur",   "kind": "mine",   "hold": "Reach",     "town": "",            "location": "MorKhazgurMineLocation",                   "form": "Skyrim.esm:01F802", "guards": 4 },
+    { "name": "Battle-Born Farm",              "owner": "battleborn",   "kind": "farm",   "hold": "Whiterun",  "town": "",            "location": "BattleBornFarmLocation",                   "form": "Skyrim.esm:018C8D", "guards": 2 },
+    { "name": "the House of Clan Battle-Born", "owner": "battleborn",   "kind": "home",   "hold": "Whiterun",  "town": "Whiterun",    "location": "WhiterunHouseofClanBattleBornLocation",    "form": "Skyrim.esm:01F875", "guards": 3, "quest": true },
+    { "name": "the House of Gray-Mane",        "owner": "graymane",     "kind": "home",   "hold": "Whiterun",  "town": "Whiterun",    "location": "WhiterunHouseGrayManeLocation",            "form": "Skyrim.esm:01F874", "guards": 3, "quest": true },
+    { "name": "the Black-Briar Meadery",       "owner": "blackbriar",   "kind": "stores", "hold": "Rift",      "town": "Riften",      "location": "RiftenBlackBriarMeaderyLocation",          "form": "Skyrim.esm:022482", "guards": 3 },
+    { "name": "the Black-Briar Lodge",         "owner": "blackbriar",   "kind": "home",   "hold": "Rift",      "town": "",            "location": "BlackBriarLodgeLocation",                  "form": "Skyrim.esm:065C5F", "guards": 3 },
+    { "name": "the House of Clan Shatter-Shield", "owner": "shattershield", "kind": "home", "hold": "Eastmarch", "town": "Windhelm",  "location": "WindhelmHouseOfClanShatterShieldLocation", "form": "Skyrim.esm:0209EE", "guards": 2, "quest": true },
+    { "name": "the Shatter-Shield offices",    "owner": "shattershield", "kind": "stores", "hold": "Eastmarch", "town": "Windhelm",   "location": "WindhelmClanShatterShieldOfficesLocation", "form": "Skyrim.esm:0209EB", "guards": 2 },
+    { "name": "the House of Clan Cruel-Sea",   "owner": "cruelsea",     "kind": "home",   "hold": "Eastmarch", "town": "Windhelm",    "location": "WindhelmHouseOfClanCruelSeaLocation",      "form": "Skyrim.esm:0209ED", "guards": 2 },
+    { "name": "the Hall of the Vigilant",      "owner": "vigilants",    "kind": "temple", "hold": "Pale",      "town": "",            "location": "HalloftheVigilantLocation",                "form": "Skyrim.esm:0C342D", "guards": 5, "quest": true },
+    { "name": "the Raven Rock Mine",           "owner": "redoran",      "kind": "mine",   "hold": "Solstheim", "town": "Raven Rock",  "location": "DLC2RavenRockMineLocation",                "form": "Dragonborn.esm:01429A", "guards": 3, "quest": true },
+    { "name": "the Skaal Village",             "owner": "skaal",        "kind": "home",   "hold": "Solstheim", "town": "Skaal Village", "location": "DLC2SkaalVillageLocation",              "form": "Dragonborn.esm:0143BB", "guards": 4, "quest": true },
+    { "name": "Thirsk Mead Hall",              "owner": "thirsk",       "kind": "home",   "hold": "Solstheim", "town": "",            "location": "DLC2ThirskMeadHallLocation",               "form": "Dragonborn.esm:0143BA", "guards": 4, "quest": true }
+  ],
+
+  // Lore preying: who raids whom without a war, on what ("camp", "caravan", "home", "mine", "farm", "temple", "stores",
+  // "leader"), and why. Weight scales the base rate (rules_raids.h kPreyChance).
+  "preys": [
+    { "raider": "forsworn",    "target": "hold_reach",   "on": [ "mine", "farm" ],      "weight": 1.5, "why": "the Forsworn burn the settlers' mines and farms: the Reach was theirs before the Nords came" },
+    { "raider": "forsworn",    "target": "dushnikhyal",  "on": [ "mine" ],              "weight": 0.6, "why": "the Forsworn and the Orcs of the Reach have fought over the same crags for generations" },
+    { "raider": "forsworn",    "target": "morkhazgur",   "on": [ "mine" ],              "weight": 0.6, "why": "the Forsworn and the Orcs of the Reach have fought over the same crags for generations" },
+    { "raider": "forsworn",    "target": "caravans",     "on": [ "caravan" ],           "weight": 0.5, "why": "carts on the Reach's roads are fair game to the Forsworn" },
+    { "raider": "dushnikhyal", "target": "morkhazgur",   "on": [ "mine", "camp" ],      "weight": 0.4, "why": "strongholds raid each other for ore and cattle, and for the honour of it" },
+    { "raider": "morkhazgur",  "target": "dushnikhyal",  "on": [ "mine", "camp" ],      "weight": 0.4, "why": "strongholds raid each other for ore and cattle, and for the honour of it" },
+    { "raider": "battleborn",  "target": "graymane",     "on": [ "home" ],              "weight": 0.5, "why": "the Battle-Born and the Gray-Manes settle their feud with fists and broken windows" },
+    { "raider": "graymane",    "target": "battleborn",   "on": [ "home", "farm" ],      "weight": 0.5, "why": "the Gray-Manes answer the Battle-Borns in kind" },
+    { "raider": "shattershield", "target": "cruelsea",   "on": [ "home" ],              "weight": 0.3, "why": "two shipping clans of Windhelm, one dock" },
+    { "raider": "cruelsea",    "target": "shattershield", "on": [ "stores" ],           "weight": 0.3, "why": "two shipping clans of Windhelm, one dock" },
+    { "raider": "vampires",    "target": "vigilants",    "on": [ "temple", "camp" ],    "weight": 0.7, "why": "the covens strike back at the Vigilants who hunt them" },
+    { "raider": "volkihar",    "target": "vigilants",    "on": [ "temple" ],            "weight": 0.6, "why": "Harkon's court means to end the Vigilants of Stendarr" },
+    { "raider": "vigilants",   "target": "vampires",     "on": [ "camp" ],              "weight": 0.8, "why": "the Vigilants hunt the covens in their lairs" },
+    { "raider": "dawnguard",   "target": "vampires",     "on": [ "camp" ],              "weight": 0.8, "why": "the Dawnguard hunt the covens in their lairs" },
+    { "raider": "silverhand",  "target": "hircine",      "on": [ "camp" ],              "weight": 0.6, "why": "the Silver Hand skin the beast-blooded wherever they den" },
+    { "raider": "reavers",     "target": "redoran",      "on": [ "mine" ],              "weight": 0.8, "why": "the Reavers prey on Raven Rock's ebony mine and its miners" },
+    { "raider": "reavers",     "target": "skaal",        "on": [ "home" ],              "weight": 0.5, "why": "the Reavers raid the Skaal for furs and food" },
+    { "raider": "blackblood",  "target": "redoran",      "on": [ "mine" ],              "weight": 0.5, "why": "the Blackblood Marauders sail in to rob Raven Rock" },
+    { "raider": "blackblood",  "target": "thirsk",       "on": [ "home" ],              "weight": 0.4, "why": "the Marauders try the Nords of Thirsk now and then" }
+  ],
+
+  // Never raid (beyond the Powers, dragons and hordes, who have raids of their own): the guilds that live by trade and
+  // learning, the Blades in hiding, the Psijics' kind.
+  "never": [ "college", "bards", "caravans", "blades", "alikr" ]
+}

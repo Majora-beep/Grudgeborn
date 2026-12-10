@@ -181,6 +181,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             actions::Install();
             witness::Install();
             planned::Install();
+            raids::Install();
             ticker::Start();
         }
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
@@ -236,6 +237,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::gear::LoadSettings();
     grudge::phantasm::LoadSettings();
     grudge::nightcrimes::LoadSettings(s.settings.night);
+    grudge::raids::LoadSettings(s.settings.raids);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

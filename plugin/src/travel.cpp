@@ -307,6 +307,7 @@ bool Place(const Queued& q) {
             planned::NoteSpawn(req, a);
             SendOnTheRoad(a);
             if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
+            raids::OnSpawned(a, req);
             spdlog::info("travel: {} ({:08X}) sets off toward you from where he is", req.displayName, a->GetFormID());
             g_travellers.push_back(std::move(t));
             return true;

@@ -8,6 +8,7 @@
 #include "gb/outfit.h"
 #include "gb/plan.h"
 #include "gb/politics.h"
+#include "gb/raids.h"
 #include "gb/renown.h"
 #include "gb/witness.h"
 #include "gb/vampire.h"
@@ -88,6 +89,7 @@ struct WorldData {
     WitnessData witness;                // witness.json: clues investigators read (optional file)
     VampireData vampires;               // vampires.json (optional)
     PoliticsData politics;              // politics.json (optional)
+    RaidData raids;                     // raids.json (optional; world_raids.cpp)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

@@ -305,6 +305,7 @@ void World::resettle(Camp& c, bool now) {
 // The hold guard, the armies and the orders go after outlaw camps near their own ground. Off-screen: the game's own
 // occupants stay until its respawn; then whoever holds the camp in the world is who lives there.
 void World::lawfulRaids() {
+    if (raidsOn() && settings_.raids.lawful) return;  // the law's purges are planned as raids (world_raids.cpp lawfulRaidPlans)
     for (std::size_t i = 0; i < camps_.size(); ++i) {
         Camp& c = camps_[i];
         if (c.holder == kNoOutfit || !outlaw(c.holder) || c.hold.empty() || c.dark == "hive") continue;  // no one storms a hive

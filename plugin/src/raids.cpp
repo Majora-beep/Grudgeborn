@@ -1,0 +1,462 @@
+// Raids between outfits in the game (gb/raids.h): signs of a raid to come (a word, scouts, a courier on the road), a
+// target's call for help in a message box, warning the target or riding with the raiders when the player speaks to one
+// of them, and the raid itself played live when the player is at the place in its window (or waits on the road for the
+// raiders on the march). Both sides are placed: the raiders behind him, the defenders who were ready by him; the place's
+// own people defend too. The game runs the fight; the sim is told who fell and to whom.
+// The finer steps (torches on the roofs, carrying off the strongbox) belong to the action layer (branch action-layer).
+#include "state.h"
+
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <set>
+
+namespace grudge::raids {
+namespace {
+
+// ---- settings ----------------------------------------------------------------------------------------------------------
+
+std::string Trim(std::string s) {
+    const auto a = s.find_first_not_of(" \t\r\n");
+    const auto b = s.find_last_not_of(" \t\r\n");
+    return a == std::string::npos ? std::string{} : s.substr(a, b - a + 1);
+}
+
+// ---- where the player is ------------------------------------------------------------------------------------------------
+
+RE::TESForm* FormOf(const std::string& s) {
+    const auto colon = s.rfind(':');
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    if (colon == std::string::npos || !dh) return nullptr;
+    return dh->LookupForm(static_cast<RE::FormID>(std::strtoul(s.c_str() + colon + 1, nullptr, 16)), s.substr(0, colon));
+}
+
+// Locations keep no editor IDs at runtime: the raid places and camps by form -> their editor ID.
+std::map<RE::BGSLocation*, std::string> g_places;
+bool g_placesBuilt = false;
+
+void BuildPlaces() {
+    g_placesBuilt = true;
+    g_places.clear();
+    for (const auto& [loc, form] : S().sim->raidPlaces()) {
+        if (form.empty()) continue;
+        if (auto* f = FormOf(form); f && f->As<RE::BGSLocation>()) g_places[f->As<RE::BGSLocation>()] = loc;
+    }
+    spdlog::info("raids: {} places resolved", g_places.size());
+}
+
+gb::PlanContext Context(RE::PlayerCharacter* player) {
+    gb::PlanContext ctx;
+    ctx.hold = people::HoldOf(player);
+    if (people::InTown(player)) ctx.town = people::PlaceOf(player);
+    auto* cell = player->GetParentCell();
+    ctx.outdoors = !(cell && cell->IsInteriorCell());
+    if (auto* cal = RE::Calendar::GetSingleton()) {
+        const float h = cal->GetHour();
+        ctx.night = h >= 20.0f || h < 6.0f;
+    }
+    auto* ui = RE::UI::GetSingleton();
+    ctx.inQuestScene = ui && ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME);
+    ctx.inCombat = player->IsInCombat();
+    for (auto* loc = player->GetCurrentLocation(); loc; loc = loc->parentLoc) {
+        if (auto it = g_places.find(loc); it != g_places.end()) ctx.locations.push_back(it->second);
+        else if (const char* id = loc->GetFormEditorID(); id && *id) ctx.locations.emplace_back(id);
+    }
+    return ctx;
+}
+
+// Is this actor one of the outfit's (outfits.json gameFactions / alsoFactions)?
+bool OfOutfit(RE::Actor* a, const std::string& key) {
+    if (!a || key.empty()) return false;
+    const auto keys = factions::KeysOf(a);
+    for (const auto& def : S().data.outfits) {
+        if (def.outfit.key != key) continue;
+        bool in = false;
+        for (const auto& f : def.outfit.gameFactions) in |= std::ranges::find(keys, f) != keys.end();
+        for (const auto& must : def.outfit.alsoFactions) in &= std::ranges::find(keys, must) != keys.end();
+        return in;
+    }
+    return false;
+}
+
+bool Outlaw(const std::string& key) { return std::ranges::find(S().data.outlaws, key) != S().data.outlaws.end(); }
+
+float GameHours() {
+    auto* cal = RE::Calendar::GetSingleton();
+    return cal ? cal->GetHoursPassed() : 0.0f;
+}
+
+RE::Actor* Place(RE::TESBoundObject* base, RE::PlayerCharacter* player, float metres, bool behind) {
+    if (!base || !player) return nullptr;
+    auto placed = player->PlaceObjectAtMe(base, false);
+    auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+    if (!a) return nullptr;
+    const float spread = (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * (behind ? 1.6f : 6.0f);
+    const float angle = player->GetAngleZ() + (behind ? RE::NI_PI : 0.0f) + spread;
+    auto pos = player->GetPosition();
+    pos.x += std::sin(angle) * metres * 70.0f;
+    pos.y += std::cos(angle) * metres * 70.0f;
+    a->SetPosition(pos, true);
+    return a;
+}
+
+// ---- a raid in progress ---------------------------------------------------------------------------------------------------
+
+struct Scene {
+    gb::RaidStage st;
+    std::vector<RE::ActorHandle> raiders, defenders;  // the lead first among the raiders (named before unnamed)
+    std::vector<RE::ActorHandle> placed;              // what we placed (unnamed men, extra defenders): removed once out of sight
+    std::set<RE::FormID> byPlayer;                    // fell to the player or his side
+    float endsAt = 0;
+    bool active = false;
+};
+Scene g_scene;
+bool g_staging = false;                      // spawnNear for this scene's named men come back through OnSpawned now
+std::vector<RE::ActorHandle> g_leftovers;    // placed men still standing after a scene: gone once the player is away
+std::mutex g_deathMutex;
+std::vector<std::pair<RE::FormID, bool>> g_deaths;  // (dead, by the player's side), from the death sink
+
+struct Courier {
+    std::uint32_t raid = 0;
+    RE::ActorHandle actor;
+};
+std::vector<Courier> g_couriers;
+bool g_courierStaging = false;
+std::uint32_t g_courierRaid = 0;
+
+bool g_boxOpen = false;
+std::set<std::uint32_t> g_asked;             // raids the player was already asked about in dialogue this session
+int g_poll = 0;
+
+void Engage(RE::Actor* a, const std::vector<RE::ActorHandle>& foes) {
+    if (!a || a->IsDead()) return;
+    RE::Actor* best = nullptr;
+    float bestD = 1e30f;
+    for (auto& h : foes)
+        if (auto f = h.get(); f && !f->IsDead()) {
+            const float d = f->GetPosition().GetDistance(a->GetPosition());
+            if (d < bestD) bestD = d, best = f.get();
+        }
+    if (best) a->StartCombat(best);
+}
+
+void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders, const std::vector<gb::SpawnRequest>& defenders,
+           RE::PlayerCharacter* player) {
+    g_scene = {};
+    g_scene.st = st;
+    g_scene.active = true;
+    g_scene.endsAt = GameHours() + std::max(0.1f, st.minutes * (1.0f - st.progress * 0.7f)) / 60.0f;
+    g_staging = true;
+    for (const auto& req : raiders) S().game->spawnNear(req, 30.0f, 50.0f);
+    for (const auto& req : defenders) S().game->spawnNear(req, 6.0f, 14.0f);
+    g_staging = false;
+    // The rest of the raiders, from their outfit's (and their allies') actor bases.
+    for (int i = 0; i < st.unnamedRaiders; ++i) {
+        const std::string& key = !st.raiderAllyKeys.empty() && i % 3 == 2 ? st.raiderAllyKeys[static_cast<std::size_t>(i / 3) % st.raiderAllyKeys.size()] : st.raidersKey;
+        if (auto* a = Place(camps::SpawnBaseFor(key), player, 35.0f + 3.0f * static_cast<float>(i % 5), true)) {
+            if (Outlaw(key)) camps::MakeOutlaw(a, key);
+            g_scene.raiders.push_back(a->GetHandle());
+            g_scene.placed.push_back(a->GetHandle());
+        }
+    }
+    if (g_scene.raiders.empty()) {  // no one to place: the sim settles it off-screen
+        gb::RaidReport r;
+        r.staged = false;
+        r.march = st.march;
+        S().sim->raidEnded(st.id, r);
+        g_scene = {};
+        spdlog::info("raids: {} at {} could not be staged", st.raidersKey, st.place);
+        return;
+    }
+    if (!st.march) {
+        for (int i = 0; i < st.extraDefenders; ++i) {
+            const std::string& key = !st.defenderAllyKeys.empty() && i >= 3 ? st.defenderAllyKeys[static_cast<std::size_t>(i - 3) / 3 % st.defenderAllyKeys.size()] : st.targetKey;
+            if (auto* a = Place(camps::SpawnBaseFor(key), player, 8.0f + static_cast<float>(i % 4) * 2.0f, false)) {
+                if (Outlaw(key)) camps::MakeOutlaw(a, key);
+                g_scene.defenders.push_back(a->GetHandle());
+                g_scene.placed.push_back(a->GetHandle());
+            }
+        }
+        // The place's own people defend it: whoever of the target outfit is loaded near the player.
+        if (auto* lists = RE::ProcessLists::GetSingleton())
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a->IsDead() || a.get() == player || a->GetPosition().GetDistance(player->GetPosition()) > 5000.0f) continue;
+                if (std::ranges::find(g_scene.defenders, a->GetHandle()) != g_scene.defenders.end()) continue;
+                if (OfOutfit(a.get(), st.targetKey)) g_scene.defenders.push_back(a->GetHandle());
+            }
+        for (auto& h : g_scene.raiders) Engage(h.get().get(), g_scene.defenders);
+        for (auto& h : g_scene.defenders) Engage(h.get().get(), g_scene.raiders);
+    }
+    // He rides with them: the raiders are his side for this fight. He defends: they know him for an enemy.
+    for (auto& h : g_scene.raiders)
+        if (auto a = h.get(); a && !a->IsDead()) {
+            if (st.defendersHostile) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+            else if (st.raidersHostile && st.march) a->StartCombat(player);
+        }
+    if (!st.text.empty()) RE::SendHUDMessage::ShowHUDMessage(st.text.c_str());
+    spdlog::info("raids: staged {} {} at {} ({} raiders, {} defenders, progress {:.2f})", st.raidersKey, st.march ? "march" : "raid", st.place,
+                 g_scene.raiders.size(), g_scene.defenders.size(), st.progress);
+}
+
+void Finish(gb::RaidReport r) {
+    r.march = g_scene.st.march;
+    r.raidersPlaced = static_cast<int>(g_scene.raiders.size());
+    r.defendersPlaced = static_cast<int>(g_scene.defenders.size());
+    for (std::size_t i = 0; i < g_scene.raiders.size(); ++i)
+        if (auto a = g_scene.raiders[i].get(); !a || a->IsDead()) {
+            ++r.raidersKilled;
+            if (a && g_scene.byPlayer.contains(a->GetFormID())) {
+                ++r.raidersKilledByPlayer;
+                if (i == 0) r.leaderKilledByPlayer = true;
+            }
+        }
+    for (auto& h : g_scene.defenders)
+        if (auto a = h.get(); !a || a->IsDead()) {
+            ++r.defendersKilled;
+            if (a && g_scene.byPlayer.contains(a->GetFormID())) ++r.defendersKilledByPlayer;
+        }
+    for (auto& h : g_scene.raiders)
+        if (auto a = h.get(); a && !a->IsDead()) a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    S().sim->raidEnded(g_scene.st.id, r);
+    for (auto& h : g_scene.placed)
+        if (auto a = h.get(); a && !a->IsDead()) g_leftovers.push_back(h);
+    spdlog::info("raids: {} ended (raiders {}/{} dead, {} by the player; defenders {}/{} dead, {} by the player; left {}, time up {})", g_scene.st.place,
+                 r.raidersKilled, r.raidersPlaced, r.raidersKilledByPlayer, r.defendersKilled, r.defendersPlaced, r.defendersKilledByPlayer, r.playerLeft,
+                 r.timeUp);
+    g_scene = {};
+}
+
+void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
+    gb::RaidReport r;
+    int raidersUp = 0, defendersUp = 0;
+    bool close = false;
+    for (auto& h : g_scene.raiders)
+        if (auto a = h.get(); a && !a->IsDead()) {
+            ++raidersUp;
+            if (a->GetPosition().GetDistance(player->GetPosition()) < 6000.0f && a->GetParentCell() == player->GetParentCell()) close = true;
+        }
+    for (auto& h : g_scene.defenders)
+        if (auto a = h.get(); a && !a->IsDead()) ++defendersUp;
+    if (raidersUp == 0) return Finish(r);
+    if (!close || (!g_scene.st.hold.empty() && ctx.hold != g_scene.st.hold)) {
+        r.playerLeft = true;
+        return Finish(r);
+    }
+    if (!g_scene.st.march && defendersUp == 0 && !player->IsInCombat()) {
+        r.timeUp = true;  // nobody left to stop them
+        return Finish(r);
+    }
+    if (GameHours() >= g_scene.endsAt && !player->IsInCombat()) {
+        r.timeUp = true;
+        Finish(r);
+    }
+}
+
+// ---- the call for help, and a word in dialogue ------------------------------------------------------------------------------
+
+class Answer final : public RE::IMessageBoxCallback {
+public:
+    Answer(std::uint32_t id, gb::RaidAct yes, std::optional<gb::RaidAct> no) : id_(id), yes_(yes), no_(no) {}
+    void Run(std::uint8_t button) override {
+        g_boxOpen = false;
+        const std::uint32_t id = id_;
+        const std::optional<gb::RaidAct> act = button == 0 ? std::optional{ yes_ } : no_;
+        if (!act) return;
+        if (auto* tasks = SKSE::GetTaskInterface())
+            tasks->AddTask([id, act] {
+                if (auto& s = S(); s.sim && s.worldReady) {
+                    const bool ok = s.sim->raidAct(id, *act);
+                    spdlog::info("raids: act {} on raid {}: {}", static_cast<int>(*act), id, ok);
+                }
+            });
+    }
+
+private:
+    std::uint32_t id_;
+    gb::RaidAct yes_;
+    std::optional<gb::RaidAct> no_;
+};
+
+void Box(const std::string& body, const char* yes, const char* no, std::uint32_t id, gb::RaidAct yesAct, std::optional<gb::RaidAct> noAct) {
+    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
+    if (!box) return;
+    box->bodyText = RE::BSString(body.c_str());
+    box->buttonText.push_back(RE::BSString(yes));
+    box->buttonText.push_back(RE::BSString(no));
+    box->callback = RE::make_smart<Answer>(id, yesAct, noAct);
+    box->warningType = 25;
+    box->menuDepth = 4;
+    g_boxOpen = true;
+    RE::MessageBoxMenu::QueueMessage(box);
+}
+
+// Speaking to one of the raided (warn them) or one of the raiders (ride with them), about a raid the player knows of.
+std::mutex g_speakerMutex;
+RE::ActorHandle g_speaker;
+
+struct DialogueSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
+        if (!e || !e->opening || e->menuName != RE::DialogueMenu::MENU_NAME) return RE::BSEventNotifyControl::kContinue;
+        // Noted when the talk opens, asked once it has ended (Tick waits for the menu to close), so the box never
+        // covers the game's own dialogue.
+        if (auto* topics = RE::MenuTopicManager::GetSingleton())
+            if (auto sp = topics->speaker.get(); sp && sp->As<RE::Actor>()) {
+                std::lock_guard lock(g_speakerMutex);
+                g_speaker = sp->As<RE::Actor>()->GetHandle();
+            }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+DialogueSink g_dialogue;
+
+void AskSpeaker() {
+    RE::ActorHandle h;
+    {
+        std::lock_guard lock(g_speakerMutex);
+        h = std::exchange(g_speaker, {});
+    }
+    auto a = h.get();
+    if (!a || a->IsDead() || g_boxOpen) return;
+    for (const auto& v : S().sim->raids(true)) {
+        if (g_asked.contains(v.id)) continue;
+        if (v.canWarn && OfOutfit(a.get(), v.targetKey)) {
+            g_asked.insert(v.id);
+            Box(std::format("Warn {} that {} mean to {}?", v.target, v.raiders, v.verb), "Warn them", "Say nothing", v.id, gb::RaidAct::Warn, std::nullopt);
+            return;
+        }
+        if (v.canJoin && OfOutfit(a.get(), v.raidersKey)) {
+            g_asked.insert(v.id);
+            Box(std::format("{} mean to {}. Ride with them?", v.raiders, v.verb), "Ride with them", "Not my fight", v.id, gb::RaidAct::Join, std::nullopt);
+            return;
+        }
+    }
+}
+
+}  // namespace
+
+void LoadSettings(gb::RaidRules& r) {
+    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    std::string line, section;
+    while (std::getline(in, line)) {
+        if (auto c = line.find(';'); c != std::string::npos) line.erase(c);
+        line = Trim(line);
+        if (line.empty()) continue;
+        if (line.front() == '[') {
+            section = Trim(line.substr(1, line.find(']') - 1));
+            continue;
+        }
+        const auto eq = line.find('=');
+        if (section != "Raids" || eq == std::string::npos) continue;
+        const std::string k = Trim(line.substr(0, eq)), v = Trim(line.substr(eq + 1));
+        const bool on = v == "1" || v == "true";
+        if (k == "bEnabled") r.enabled = on;
+        else if (k == "bLive") r.live = on;
+        else if (k == "fRate") r.rate = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 5.0f);
+        else if (k == "bSigns") r.signs = on;
+        else if (k == "bAskHelp") r.askHelp = on;
+        else if (k == "bLawfulRaids") r.lawful = on;
+    }
+    spdlog::info("raids: {} (live {}, rate {:.2f}, signs {}, ask {}, lawful {})", r.enabled ? "on" : "off", r.live, r.rate, r.signs, r.askHelp, r.lawful);
+}
+
+void Install() {
+    if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&g_dialogue);
+}
+
+void OnSpawned(RE::Actor* a, const gb::SpawnRequest& req) {
+    if (!a || !req.role.starts_with("raid:")) return;
+    if (g_courierStaging && req.role == "raid:courier") {
+        g_couriers.push_back({ g_courierRaid, a->GetHandle() });
+        return;
+    }
+    if (!g_staging) return;
+    if (req.role == "raid:raider") g_scene.raiders.push_back(a->GetHandle());
+    else if (req.role == "raid:defender") g_scene.defenders.push_back(a->GetHandle());
+}
+
+void OnDeath(RE::Actor* dying, bool byPlayerSide) {
+    if (!dying) return;
+    std::lock_guard lock(g_deathMutex);
+    g_deaths.emplace_back(dying->GetFormID(), byPlayerSide);
+}
+
+void Tick() {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* ui = RE::UI::GetSingleton();
+    if (!s.worldReady || !s.sim || !player || !ui || !s.sim->raidsOn()) return;
+    if (!g_placesBuilt) BuildPlaces();
+    {
+        std::lock_guard lock(g_deathMutex);
+        for (auto [id, mine] : g_deaths) {
+            if (mine) g_scene.byPlayer.insert(id);
+            // A courier killed: the orders on his body.
+            for (auto it = g_couriers.begin(); it != g_couriers.end();)
+                if (auto a = it->actor.get(); a && a->GetFormID() == id) {
+                    if (mine) s.sim->raidCourierKilled(it->raid);
+                    it = g_couriers.erase(it);
+                } else {
+                    ++it;
+                }
+        }
+        g_deaths.clear();
+    }
+    if (++g_poll % 4 != 0 && !g_scene.active) return;  // every couple of seconds; every pass while a raid runs
+    const gb::PlanContext ctx = Context(player);
+    if (g_scene.active) {
+        Watch(player, ctx);
+        return;
+    }
+    // Placed men left over from a raid, and couriers who rode on: gone once the player is well away.
+    std::erase_if(g_leftovers, [&](RE::ActorHandle& h) {
+        auto a = h.get();
+        if (!a) return true;
+        if (a->IsDead() || a->GetPosition().GetDistance(player->GetPosition()) < 5000.0f) return false;
+        a->Disable();
+        a->SetDelete(true);
+        return true;
+    });
+    for (auto it = g_couriers.begin(); it != g_couriers.end();) {
+        auto a = it->actor.get();
+        if (!a || (!a->IsDead() && a->GetPosition().GetDistance(player->GetPosition()) > 8000.0f)) {
+            if (a) a->Disable(), a->SetDelete(true);
+            it = g_couriers.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    for (const auto& text : s.sim->raidNews()) RE::SendHUDMessage::ShowHUDMessage(text.c_str());
+    const bool busy = ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME);
+    if (!busy && !g_boxOpen) {
+        AskSpeaker();
+        if (!g_boxOpen && !player->IsInCombat())
+            if (auto offer = s.sim->raidOffer())
+                Box(offer->text, "Stand with them", "Not my fight", offer->id, gb::RaidAct::AcceptHelp, gb::RaidAct::RefuseHelp);
+    }
+    std::optional<gb::SpawnRequest> courier;
+    if (auto sign = s.sim->raidSign(ctx, &courier)) {
+        if (!sign->text.empty()) RE::SendHUDMessage::ShowHUDMessage(sign->text.c_str());
+        if (courier) {
+            g_courierStaging = true;
+            g_courierRaid = sign->id;
+            s.game->spawnNear(*courier, 40.0f, 60.0f);
+            g_courierStaging = false;
+        }
+    }
+    std::vector<gb::SpawnRequest> raiders, defenders;
+    if (auto st = s.sim->pollRaid(ctx, &raiders, &defenders)) Stage(*st, raiders, defenders, player);
+}
+
+void Reset() {
+    g_scene = {};  // a load mid-raid: the sim settles it when its window passes
+    g_leftovers.clear();
+    g_couriers.clear();
+    g_asked.clear();
+    g_placesBuilt = false;
+    g_boxOpen = false;
+    std::lock_guard lock(g_deathMutex);
+    g_deaths.clear();
+}
+
+}  // namespace grudge::raids
