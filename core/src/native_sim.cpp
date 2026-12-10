@@ -811,6 +811,34 @@ private:
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
     std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
 
+    // ---- planned events (gb/planned.h) ----
+    // The named actors of an event going live are placed here (role "planned"); a behaviour's own part of the scene
+    // (unnamed men, spells, a body) is the plugin's. Evidence comes back for the plugin to show or lay out.
+    std::optional<PlannedScene> pollPlanned(const PlanContext& ctx) override {
+        if (!world_) return std::nullopt;
+        std::vector<PersonId> who;
+        auto scene = world_->plannedScene(ctx, &who);
+        if (!scene) return std::nullopt;
+        if (scene->hint) {
+            if (!scene->text.empty()) api_.notify(scene->text);
+            return scene;
+        }
+        for (std::size_t i = 0; i < who.size(); ++i) {
+            const Person* p = world_->person(who[i]);
+            if (!p || !p->active()) continue;
+            SpawnRequest s = request(*p, "planned", scene->hostile);
+            s.planned = scene->id;
+            api_.spawnNear(s, i == 0 ? 45.0f : 50.0f, i == 0 ? 75.0f : 85.0f);
+        }
+        if (!scene->text.empty()) api_.notify(scene->text);
+        return scene;
+    }
+    void plannedEnded(std::uint32_t id, const PlannedReport& r) override {
+        if (world_) world_->plannedEnded(id, r);
+    }
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx) override { return world_ ? world_->evidenceAt(ctx) : std::vector<Evidence>{}; }
+    std::vector<PlannedEvent> plannedEvents() const override { return world_ ? world_->plannedEvents() : std::vector<PlannedEvent>{}; }
+
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
     void recordShot(const GameEvent& ev) {

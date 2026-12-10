@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plannedHourly();  // world_planned.cpp: events whose window passed are settled
 }
 
 void World::daily() {
