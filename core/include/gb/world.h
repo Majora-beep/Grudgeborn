@@ -14,6 +14,7 @@
 #include "gb/person.h"
 #include "gb/plan.h"
 #include "gb/planned.h"
+#include "gb/politics.h"
 #include "gb/rng.h"
 #include "gb/witness.h"
 #include "gb/nightcrimes.h"
@@ -199,6 +200,7 @@ struct WorldSettings {
     bool gearEnabled = true;
     float gearPace = 1.0f;
     VampireRules vampires;              // INI [Vampires]
+    PoliticsRules politics;             // INI [Politics]
 };
 
 class World {
@@ -786,6 +788,28 @@ public:
     const std::vector<Turning>& turnings() const { return turnings_; }
     BloodView bloodView(PersonId id) const;
 
+    // ---- politics (world_politics.cpp, gb/politics.h) ----
+    // The civil war in the streets, the Black-Briars, the Battle-Born/Gray-Mane feud, orc chiefs, the caravans, songs.
+    // Planned by the daily round; tests and other systems may plan one now. nullopt: nothing fitting to plan.
+    // Events are planned on the shared model (gb/planned.h) with kind = the behaviour's key ("speech", "brawl"...).
+    std::optional<PlannedId> planPolitic(Politic kind, OutfitId outfit = kNoOutfit);
+    std::optional<PlannedId> planExecution(PersonId prisoner);  // a captured Stormcloak sent to the block
+    std::optional<PoliticsCast> politicsCast(PlannedId id) const;  // a live politics event's people (nullopt: not politics)
+    // An innkeeper's word of a politics event soon to come in this hold (an announced execution, a speech tomorrow).
+    std::optional<std::string> plannedRumour(const std::string& hold);
+    std::string windowText(std::int64_t from, std::int64_t until) const;  // "Middas, 3rd of Frostfall, from midday until..."
+    bool wartime() const;                                   // the civil war still on (no peace quest stage seen)
+    bool canHarm(const Person& p) const;                    // never lore leaders, shielded seats, or anyone under 16
+    const std::vector<TalosShrine>& talosShrines() const { return shrines_; }
+    const std::vector<Ballad>& ballads() const { return ballads_; }
+    const std::vector<PersonId>& legionPrisoners() const { return prisoners_; }  // Stormcloaks held for the wagon or the block
+    std::optional<std::string> songVerse(const std::string& hold) const;  // a verse of a song sung in that hold's inns
+    bool farmBurned(const std::string& farm) const;
+    bool businessSpoiled(const std::string& business) const;
+    OutfitId boughtBy(PersonId id) const;                   // a guard or steward in someone's pocket (kNoOutfit: honest)
+    std::vector<std::string> politicsPatterns() const;      // what a player can learn of the habits (the menu)
+    PoliticsHooks& politicsHooks() { return politicsHooks_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -1068,6 +1092,23 @@ private:
     Spot huntSpot(FeedPlace place, const std::string& hold, const std::string& town, const Person* prey);
     void vampiresToJson(nlohmann::json& root) const;
     void vampiresFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_politics.cpp
+    void registerPolitics();
+    void politicsDaily();
+    void politicsHourly();
+    bool politicsStillOn(const PlannedEvent& e) const;
+    void politicsResolve(PlannedEvent& e);
+    void politicsResolveLive(PlannedEvent& e, const PoliticsReport& r);
+    void politicsScene(const PlannedEvent& e, PlannedScene& sc) const;
+    PoliticsCast castOf(const PlannedEvent& e, std::vector<std::string>* lines, std::string* text) const;
+    void applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* live);
+    void closePolitic(PlannedEvent& e, bool happened, std::string text, const std::vector<std::string>& evidence, int evidenceDays);
+    float politicChance(const PlannedEvent& e) const;
+    std::vector<PersonId> pickParty(OutfitId o, int officers, int soldiers, std::int64_t from);
+    bool busy(PersonId id, std::int64_t from) const;
+    bool politicDue(Politic kind, const Outfit& o) const;
+    void politicsToJson(nlohmann::json& root) const;
+    void politicsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
 
     PersonId nextPersonId_ = 1;
     WarId nextWarId_ = 1;
@@ -1196,6 +1237,17 @@ private:
     std::uint32_t nextFeeding_ = 1;
     std::map<std::string, HoldDread> dread_;
     std::vector<Turning> turnings_;
+    // politics (world_politics.cpp)
+    std::vector<TalosShrine> shrines_;
+    std::vector<Ballad> ballads_;
+    std::uint32_t nextBallad_ = 1;
+    std::vector<PersonId> prisoners_;                        // captured Stormcloaks in Legion hands
+    std::map<PersonId, OutfitId> bought_;                    // guards and stewards in someone's pocket
+    std::map<std::string, std::int64_t> spoiled_, burned_;   // business / farm -> until this hour
+    std::map<PersonId, std::int64_t> releaseAt_;             // brawlers in the cells overnight
+    std::map<std::string, std::int64_t> alarm_;              // hold -> the Legion on alert until this hour
+    PoliticsHooks politicsHooks_;
+    Rng polRng_;                                             // politics' own dice: they never shift the other systems' draws
 };
 
 }  // namespace gb

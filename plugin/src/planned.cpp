@@ -16,6 +16,7 @@ namespace {
 struct Live {
     std::uint32_t id = 0;
     std::string kind;
+    bool politics = false;                     // staged and watched by politics.cpp
     float minutes = 0;                         // game minutes it runs unless stopped
     float startHours = 0;                      // game hours when it went live
     std::chrono::steady_clock::time_point started;
@@ -59,6 +60,7 @@ gb::PlanContext ContextOf(const gb::PlayerState& st) {
     for (auto* loc = player ? player->GetCurrentLocation() : nullptr; loc; loc = loc->parentLoc)
         if (auto it = g_locIds.find(loc->GetFormID()); it != g_locIds.end()) c.locations.push_back(it->second);
     nightcrimes::Extend(c);  // the night crimes' places (nightcrimes.json), and quests that own a place while they run
+    politics::Extend(c);     // the politics places (politics.json) in the player's Location chain, as editor IDs
     return c;
 }
 
@@ -77,6 +79,10 @@ void Watch() {
     auto* cal = RE::Calendar::GetSingleton();
     if (!g_live || !player || !cal) return;
     Live& L = *g_live;
+    if (L.politics) {  // faction politics stages and watches its own scenes
+        if (auto r = politics::Watch()) End(*r);
+        return;
+    }
     const auto realSecs = std::chrono::duration<float>(std::chrono::steady_clock::now() - L.started).count();
     if (L.actors.empty()) {
         if (realSecs > 10.0f) {  // the game could place no one: the sim settles it when the window passes
@@ -132,10 +138,12 @@ void Reset() {
     g_live.reset();
     g_spawned.clear();
     g_poll = 0;
+    politics::Reset();
 }
 
 void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a) {
     if (!a || req.role != "planned" || !req.planned) return;
+    politics::NoteSpawn(req, a);
     if (g_live && req.planned == g_live->id) g_live->actors.push_back(a->GetHandle());
     else g_spawned[req.planned].push_back(a->GetHandle());
 }
@@ -166,6 +174,7 @@ void Tick(const gb::PlayerState& st) {
     L.started = std::chrono::steady_clock::now();
     if (auto it = g_spawned.find(L.id); it != g_spawned.end()) L.actors = std::move(it->second);
     g_spawned.clear();
+    L.politics = politics::SceneStarted(*scene);
     g_live = std::move(L);
     vampires::SceneStarted(*scene);
     nightcrimes::SceneStarted(*scene, g_live->actors);  // a night crime's unnamed men, a stand-in target, its spells

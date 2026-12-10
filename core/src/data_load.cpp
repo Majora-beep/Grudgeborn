@@ -448,6 +448,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         }
     }
     d.vampires = loadVampireData(folder);
+    d.politics = loadPoliticsData(folder);
     return d;
 }
 

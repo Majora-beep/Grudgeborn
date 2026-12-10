@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -58,6 +58,13 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "HeatShare") st.allianceHeatScale = std::max(0.0f, std::stof(value));
                 else if (key == "JointCrews") st.allianceJointCrews = std::stoi(value) != 0;
                 else if (key == "WarAid") st.allianceWarAid = std::stoi(value) != 0;
+                continue;
+            }
+            if (section == "Politics") {  // faction politics (docs/DESIGN.md, "Faction politics")
+                if (key == "Enabled") st.politics.enabled = std::stoi(value) != 0;
+                else if (key == "Live") st.politics.live = std::stoi(value) != 0;
+                else if (key == "Rate") st.politics.rate = std::clamp(std::stof(value), 0.0f, 10.0f);
+                else if (key.size() > 1 && key[0] == 'b') st.politics.off[key.substr(1)] = std::stoi(value) == 0;
                 continue;
             }
             if (section == "Aid") {
@@ -91,6 +98,8 @@ void LoadIni(gb::WorldSettings& st) {
                  st.allianceMaxAllies, st.allianceHeatScale, st.allianceJointCrews, st.allianceWarAid);
     spdlog::info("ini: Vampires {}, NightHunts {}, HomeIntrusion {}, TurningRate {}, HuntRate {}, Followers {}", st.vampires.enabled, st.vampires.nightHunts,
                  st.vampires.homeIntrusion, st.vampires.turningRate, st.vampires.huntRate, st.vampires.followers);
+    spdlog::info("ini: Politics {}, Live {}, Rate {}, {} behaviours off", st.politics.enabled, st.politics.live, st.politics.rate,
+                 std::ranges::count_if(st.politics.off, [](const auto& kv) { return kv.second; }));
 }
 
 std::int64_t NowHour() {

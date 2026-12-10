@@ -81,6 +81,15 @@ struct PlannedEvent {
     std::uint32_t result = 0;           // PlannedResult bits
     int loot = 0;                       // septims' worth taken
     std::uint32_t evidence = 0;         // id of the first evidence it left (0 = none)
+    // faction-politics (saved in the "politics" block by event id)
+    std::vector<PersonId> victims;      // those it falls on, named (prisoners in a wagon, a caravan's riders)
+    std::string who, subject, detail;   // text pieces: who it is about, a song's title or a loser's name, what is sung
+    std::string rumour;                 // what an innkeeper says of it beforehand ("" = nothing)
+    int value = 0;                      // recruits, septims, men caught...
+    int won = 0;                        // a duel or brawl: 1 the doers won, 2 the other side
+    bool announced = false;             // proclaimed beforehand (an execution, a challenge, a song)
+    bool knownToPlayer = false;         // the player heard of it (a rumour)
+    bool playerJoined = false;          // the player struck those it fell on
 };
 
 // What came of an event (PlannedEvent::result, bit flags): the outcomes every kind shares. A behaviour's own bits are
@@ -159,6 +168,9 @@ struct PlannedScene {
     bool hint = false;                  // nothing to place: only a word that something is afoot nearby (text)
     float minutes = 0;                  // game minutes it runs before it's done, unless stopped
     std::string text;                   // a line for the player ("" = nothing said)
+    // faction-politics
+    std::string direction;              // how politics stages it: speech, ambush, brawl, duel, execution... ("" = not politics)
+    std::vector<std::string> lines;     // said while it plays, by whoever stands for the doers
 };
 
 // How a live event ended, from the game.
@@ -171,6 +183,11 @@ struct PlannedReport {
     bool playerLeft = false;            // the player left before it was over (the sim finishes it)
     int actorsKilled = 0;               // its men killed
     int actorsKilledByPlayer = 0;
+    // faction-politics: the sides of a politics scene (SpawnRequest::side)
+    int doers = 0;                      // side 0 placed (actorsKilled: how many of them went down)
+    int victims = 0, victimsDown = 0;   // side 1
+    int captives = 0, captivesDown = 0; // side 3
+    bool playerJoined = false;          // the player struck side 1 or 3
 };
 
 // What an event kind does. resolve(e, report): report is nullptr when the window passed with the player elsewhere or

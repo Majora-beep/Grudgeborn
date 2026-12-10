@@ -319,6 +319,7 @@ std::string World::toJson() const {
     plansToJson(root);  // world_plans.cpp
     journeysToJson(root);  // on the road to the player (world_travel.cpp)
     vampiresToJson(root);  // world_vampires.cpp
+    politicsToJson(root);  // world_politics.cpp
     return root.dump();
 }
 
@@ -516,6 +517,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->witnessFromJson(root, remap);
     w->journeysFromJson(root);  // outfits by key; older saves have none
     w->vampiresFromJson(root, remap);  // world_vampires.cpp; absent in old saves
+    w->politicsFromJson(root, remap);  // world_politics.cpp; absent in old saves
     return w;
 }
 

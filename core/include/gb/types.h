@@ -386,7 +386,10 @@ enum class EventKind : std::uint8_t {
     Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
     Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
     AllianceBroken,  // world_alliances.cpp: an alliance ended
-    Fed, Drained, Turned, Cured, Dread    // vampire hunger (world_vampires.cpp): fed on, bled white, turned, cured; a hold or a family answering
+    Fed, Drained, Turned, Cured, Dread,   // vampire hunger (world_vampires.cpp): fed on, bled white, turned, cured; a hold or a family answering
+    // politics (world_politics.cpp): speeches, shrines, taxes, smuggling, gates; ambushes and raids on the
+    // roads; executions; bribes, sabotage and burnings; the clans' brawls; orc challenges, outcasts, poachers; songs
+    Unrest, Ambush, Execution, Sabotage, Brawl, Challenge, Song
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

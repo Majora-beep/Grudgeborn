@@ -208,6 +208,11 @@ struct SpawnRequest {
     // A joint crew (allied outfits riding together): the game factions of the other outfits in it. The game puts him in
     // them too, so the crew doesn't turn on itself. Empty for a crew of one outfit.
     std::vector<std::string> bandFactions;
+    // faction-politics: a planned scene's actor
+    std::string baseForm;             // "Skyrim.esm:1065F0": the base to place when gameBase is 0 ("" = by outfit/race)
+    std::string scene;                // the scene's direction (PlannedScene::direction), "" = not a politics scene
+    int side = 0;                     // its side there: 0 doers, 1 those it falls on, 2 the law, 3 captives
+    std::string sceneRole;            // "courier", "headsman", "bard"...
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
@@ -233,6 +238,7 @@ struct JourneyView {
     std::int64_t setOut = 0, arrives = 0, givesUp = 0;
     int people = 0;
 };
+
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
 // spell:<SpellEditorID>[@enemies] | weather:<WeatherEditorID> | gold:<+n|-n> | item:<EditorID>:<n> | spawn:<EditorID>:<n>

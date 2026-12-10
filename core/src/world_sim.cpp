@@ -20,6 +20,7 @@ void World::hourly() {
     captivityHourly();
     plansHourly();    // world_plans.cpp: the steps of planned events move along (before their events settle)
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
+    politicsHourly();  // world_politics.cpp: brawlers let out of the cells
 }
 
 void World::daily() {
@@ -64,6 +65,7 @@ void World::daily() {
     lettersDaily();
     jobsDaily();
     vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
+    politicsDaily();  // world_politics.cpp: plan what the factions do next, songs spread, shrines torn down
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

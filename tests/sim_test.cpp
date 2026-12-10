@@ -52,6 +52,10 @@ struct WorldAccess {
 
 using namespace gb;
 
+namespace gb {
+void politicsChecks(const WorldData& data, int days, void (*check)(bool, const std::string&));  // sim_test_politics.cpp
+}
+
 namespace {
 int failures = 0;
 void check(bool ok, const std::string& what) {
@@ -746,9 +750,9 @@ int main(int argc, char** argv) {
                 hunter.nemesis = true;
                 hunter.hate = Hate::Murderous;
                 PlayerContext road{ "Falkreath", false, false, false, 0, 1.0f, false, false, true };
-                const std::size_t before = pw.chronicle().size();
-                pw.pollInvocation(road, 1.0f);
-                if (pw.chronicle().size() > before && pw.chronicle().back().text.find(hunter.displayName()) != std::string::npos) {
+                // What the poll itself answers (the chronicle is capped: its length says nothing).
+                const auto iv = pw.pollInvocation(road, 1.0f);
+                if (iv && iv->text.find(hunter.displayName()) != std::string::npos) {
                     ++calls;
                     spaced &= pw.now() - lastCall >= 45 * 24;
                     lastCall = pw.now();
@@ -5407,9 +5411,9 @@ int main(int argc, char** argv) {
             p.gameRef = ref;
             return p;
         };
-        auto said = [&](std::size_t from, std::string_view what) {
-            for (std::size_t i = from; i < f.chronicle().size(); ++i)
-                if (f.chronicle()[i].text.find(what) != std::string::npos) return true;
+        auto said = [&](std::int64_t from, std::string_view what) {  // by hour: the chronicle is capped
+            for (const auto& e : f.chronicle())
+                if (e.hour >= from && e.text.find(what) != std::string::npos) return true;
             return false;
         };
         // An outfit holding a hold, with men in it, and another outfit to be the attackers.
@@ -5493,7 +5497,7 @@ int main(int argc, char** argv) {
             proud.debt = Debt::Resented;
             proud.grudge = 90;
             f.owe(Party::person(proud.id), Party::player(), FavourKind::Life, 60, "spared by you", true);
-            std::size_t mark = f.chronicle().size();
+            std::int64_t mark = f.now();
             f.recordRescue(Party::person(proud.id), Party::player(), Party::outfit(G), true, "Whiterun");
             check(f.owed(Party::person(proud.id), Party::player()) == 0 && proud.debt == Debt::None, "a resented debt clears with one life saved");
             check(said(mark, "Now we're even"), "...and he says so");
@@ -5503,7 +5507,7 @@ int main(int argc, char** argv) {
             Person& helper = stranger(Temper::Hothead);  // patience: 10 days
             f.recordRescue(Party::person(helper.id), Party::player(), Party::outfit(G), true, "Whiterun");
             check(f.owed(Party::player(), Party::person(helper.id)) > 0, "a man who saved the player is owed");
-            mark = f.chronicle().size();
+            mark = f.now();
             const float g0 = helper.grudge;
             f.advanceTo(f.now() + std::int64_t{ 12 } * 24);
             check(helper.grudge > g0 && f.owed(Party::player(), Party::person(helper.id)) == 0, "an ignored debt turns into a grudge");
@@ -5610,7 +5614,7 @@ int main(int argc, char** argv) {
                 f.recordRescue(Party::player(), Party::person(seen.id), Party::outfit(G), true, holdName, true);
                 check(f.renown(holdName) > r0, "a rescue others saw raises the player's name in the hold");
                 check(f.outfit(H)->playerHeat < 30, "...and cools the rescued's outfit");
-                const std::size_t at = f.chronicle().size();
+                const std::int64_t at = f.now();
                 f.advanceTo(f.now() + 24);
                 check(said(at, "In the taverns"), "the taverns tell it the next day");
                 const float r1 = f.renown(holdName);
@@ -5626,7 +5630,7 @@ int main(int argc, char** argv) {
                 saverD.bonds.push_back({ BondKind::Child, son.id });
                 f.recordRescue(Party::person(saverD.id), Party::player(), Party::outfit(G), true, "Whiterun");
                 f.recordDeath(saverD.id, false, "Whiterun");
-                const std::size_t at = f.chronicle().size();
+                const std::int64_t at = f.now();
                 f.advanceTo(f.now() + 24);
                 check(f.owed(Party::player(), Party::person(son.id)) > 0, "a dead creditor's kin inherit the claim");
                 check(said(at, "saved your life"), "...and say so: he saved your life");
@@ -6800,7 +6804,9 @@ int main(int argc, char** argv) {
 
     // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
     {
-        World pw(4711, data);
+        WorldSettings onlyTest;  // only the test's own kind plans events here
+        onlyTest.politics.enabled = false;
+        World pw(4711, data, onlyTest);
         pw.genesis(start);
         int missed = 0, played = 0;
         PlannedHandler visit;
@@ -6857,8 +6863,6 @@ int main(int argc, char** argv) {
         auto pw3 = World::fromJson(oldp.dump(), data);
         check(pw3 && pw3->plannedEvents().empty(), "an older save without planned events loads");
     }
-
-    std::cout << (failures ?std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
 
     // ---- 10. the UI's views: name card, title card, the menu (gb/ui.h) ---------------------------------
     {
@@ -7411,6 +7415,9 @@ int main(int argc, char** argv) {
                 if (const Person* l = w.person(o.leader); l && l->first == o.loreLeader)
                     check(w.known(*l) == Known::BySight, std::format("{} is known by sight without ever meeting him", l->first));
     }
+
+    // ---- faction politics on the planned-event model (sim_test_politics.cpp) ----
+    politicsChecks(data, days, check);
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;

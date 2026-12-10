@@ -1317,6 +1317,8 @@ void World::nightFromJson(const json& root, const std::vector<OutfitId>& remap) 
         t.since = j.value("s", std::int64_t{ 0 });
         t.fateAt = j.value("a", std::int64_t{ 0 });
         t.fate = static_cast<Taken::Fate>(std::clamp(j.value("x", 0), 0, 4));
+        if (t.fate == Taken::Fate::Held)  // Person::captive isn't saved: whoever holds him puts it back (as the hive does)
+            if (Person* p = person(t.who)) p->captive = true;
         taken_.push_back(std::move(t));
     }
     for (const auto& j : n.value("informants", json::array())) {

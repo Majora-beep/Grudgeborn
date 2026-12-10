@@ -145,6 +145,13 @@ float notability(EventKind k) {
     case EventKind::Forgiven: return 0.4f;
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
+    // faction politics (world_politics.cpp)
+    case EventKind::Execution: return 0.8f;
+    case EventKind::Challenge: return 0.7f;
+    case EventKind::Ambush: case EventKind::Sabotage: return 0.6f;
+    case EventKind::Song: return 0.55f;
+    case EventKind::Unrest: return 0.45f;
+    case EventKind::Brawl: return 0.4f;
     case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); none from nowhere (rumourScore)
     case EventKind::Drained: return 0.95f;  // vampire hunger (world_vampires.cpp)
     case EventKind::Turned: return 0.85f;
@@ -362,6 +369,15 @@ struct Teller {
         case EventKind::Forgiven:
             if (!p) return std::nullopt;
             return std::format("{} has let go of an old grudge against {}; wonders never cease", name(p), player());
+        case EventKind::Unrest: case EventKind::Ambush: case EventKind::Execution: case EventKind::Sabotage: case EventKind::Brawl:
+        case EventKind::Challenge: case EventKind::Song: {
+            // Faction politics write whole sentences: told as they stand, lower-cased into the teller's frame.
+            std::string c = e.text;
+            while (!c.empty() && (c.back() == '.' || c.back() == ' ')) c.pop_back();
+            if (c.empty()) return std::nullopt;
+            if (c.size() > 1 && c[0] >= 'A' && c[0] <= 'Z' && c.compare(0, 4, "The ") == 0) c[0] = static_cast<char>(c[0] - 'A' + 'a');
+            return c;
+        }
         case EventKind::Gear: {
             if (!p) {  // an outfit re-armed or gone short
                 if (e.a == kNoOutfit) return std::nullopt;
@@ -665,6 +681,13 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::Dread: return std::format("Fear in {}", town);
     case EventKind::Fed: return "Two marks on the neck";
     case EventKind::Cured: return "Saved from the blood";
+    case EventKind::Execution: return std::format("Execution at Castle Dour: {} goes to the block", p ? Teller::name(p) : "a rebel");
+    case EventKind::Ambush: return std::format("Imperial courier waylaid on the {} road", town);
+    case EventKind::Sabotage: return rng.chance(0.5f) ? std::format("Foul play in {}", town) : std::format("Fire and ruin near {}", town);
+    case EventKind::Challenge: return std::format("Blood in the stronghold: {} challenged", p ? Teller::name(p) : "a chief");
+    case EventKind::Unrest: return std::format("Trouble in {}", town);
+    case EventKind::Brawl: return "Fists fly at the Bannered Mare";
+    case EventKind::Song: return "A new song from the Bards College";
     default: return "News from the holds";
     }
 }
@@ -791,6 +814,7 @@ bool isHeadlineKind(EventKind k) {
     case EventKind::Duel: case EventKind::Robbery: case EventKind::Truce: case EventKind::Peace: case EventKind::Death: case EventKind::Flashpoint:
     case EventKind::Alliance: case EventKind::AllianceBroken:
     case EventKind::Drained: case EventKind::Turned: case EventKind::Dread:
+    case EventKind::Execution: case EventKind::Ambush: case EventKind::Sabotage: case EventKind::Challenge:
         return true;
     default: return false;
     }
@@ -802,7 +826,7 @@ bool isDeedKind(EventKind k) {
 bool isGossipKind(EventKind k) {
     switch (k) {
     case EventKind::Marriage: case EventKind::Drunk: case EventKind::Feud: case EventKind::Jailed: case EventKind::Sick: case EventKind::QuitLife:
-    case EventKind::Promotion: case EventKind::Funeral: case EventKind::Fed: case EventKind::Cured:
+    case EventKind::Promotion: case EventKind::Funeral: case EventKind::Fed: case EventKind::Cured: case EventKind::Unrest: case EventKind::Brawl: case EventKind::Song:
         return true;
     default: return false;
     }

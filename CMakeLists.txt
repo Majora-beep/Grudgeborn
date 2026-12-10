@@ -57,6 +57,8 @@ add_library(gb_core STATIC
     core/src/world_nightcrimes.cpp
     core/src/vampire_load.cpp
     core/src/world_vampires.cpp
+    core/src/politics_load.cpp
+    core/src/world_politics.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -64,7 +66,7 @@ if (MSVC)
     target_compile_options(gb_core PRIVATE /W4 /permissive- /utf-8)
 endif ()
 
-add_executable(sim_test tests/sim_test.cpp)
+add_executable(sim_test tests/sim_test.cpp tests/sim_test_politics.cpp)
 target_link_libraries(sim_test PRIVATE gb_core)
 target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
@@ -134,6 +136,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/nightcrimes.cpp
             plugin/src/vampires.cpp
             plugin/src/planned.cpp
+            plugin/src/planned.cpp
+            plugin/src/politics.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

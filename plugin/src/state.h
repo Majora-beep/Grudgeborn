@@ -379,4 +379,23 @@ void Reset();
 void Tick();
 }
 
+// planned.cpp: the one in-game pipeline of the shared planned-event model (gb/planned.h), the same interface as
+// faction-night-crimes' planned.cpp; each system stages its own part through hooks (politics:: below).
+namespace planned {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);  // people.cpp spawnNear: an actor of a planned event placed
+bool LiveActor(RE::Actor* a);
+}
+
+// politics.cpp: faction politics' scenes (directions: fights between sides, an execution, talk as lines).
+namespace politics {
+void Extend(gb::PlanContext& ctx);                            // the politics places in the player's Location chain
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);    // a politics scene's actor, with his side
+bool SceneStarted(const gb::PlannedScene& scene);             // true: a politics scene, staged and watched here
+std::optional<gb::PlannedReport> Watch();                     // every pass while it plays: the report once it ended
+void Reset();
+}
+
 }  // namespace grudge

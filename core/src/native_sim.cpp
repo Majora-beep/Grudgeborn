@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <format>
 #include <set>
 #include <unordered_map>
@@ -680,8 +681,17 @@ public:
     // ---- news ----
     std::optional<std::string> rumour(const std::string& hold) override {
         if (!world_) return std::nullopt;
+        // Talk of something planned (a speech tomorrow, a wagon on the road) comes first when there is any; then the news;
+        // then a verse of whatever the bards are singing there.
+        if (auto planned = world_->plannedRumour(hold)) {
+            api_.log(std::format("rumour in {} (planned): {}", hold, *planned));
+            return planned;
+        }
         auto r = tellRumour(*world_, hold);
-        if (!r) return std::nullopt;
+        if (!r) {
+            if (auto verse = world_->songVerse(hold)) return verse;
+            return std::nullopt;
+        }
         api_.log(std::format("rumour in {} ({}, score {:.2f}{}): {}", hold, toString(r->kind), r->score, r->namesPlayer ? ", names you" : "", r->text));
         learnFromRumour(*world_, *r, hold);  // the player heard it: the officers in it become known to him
         return r->text;
@@ -1142,7 +1152,13 @@ private:
     std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
-    std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
+    std::vector<QuestGate> jobGates() const override {
+        auto gates = data_.jobs.gates();
+        for (const auto& q : data_.politics.peaceQuests)   // the civil war's end shuts the wartime behaviours
+            if (const auto colon = q.find(':'); colon != std::string::npos)
+                gates.push_back(QuestGate{ q.substr(0, colon), { std::atoi(q.c_str() + colon + 1) }, false });
+        return gates;
+    }
 
     // action plans (world_plans.cpp): the steps of planned events
     std::vector<ActionView> pollActions(const ActionContext& ctx) override { return world_ ? world_->actionsNear(ctx) : std::vector<ActionView>{}; }
@@ -1204,6 +1220,41 @@ private:
         api_.xrayLogged(xray::format(world_->recordShot(std::move(e))));
     }
 
+    // faction-politics: a politics scene's people, named and not, each with a side and a role (data/politics.json spawnAs).
+    void spawnCast(const PoliticsCast& cast, PlannedId id) {
+        const auto& spawnAs = data_.politics.spawnAs;
+        auto baseFor = [&](const std::string& key) {
+            auto it = spawnAs.find(key);
+            return it != spawnAs.end() ? it->second : std::string{};
+        };
+        for (const PoliticsMember& m : cast.members) {
+            const Outfit* o = world_->outfit(m.outfit);
+            const std::string outfitKey = o ? o->key : std::string{};
+            SpawnRequest s;
+            if (const Person* p = world_->person(m.person); p && p->active()) {
+                s = request(*p, "planned", m.hostileToPlayer);
+                if (!s.gameBase) s.baseForm = baseFor("outfit:" + s.outfitKey);
+                if (!s.gameBase && s.baseForm.empty()) s.baseForm = baseFor(m.role);
+            } else {
+                s.requestId = nextRequest_++;
+                s.role = "planned";
+                s.outfitKey = outfitKey;
+                s.race = m.race;
+                s.female = m.female;
+                s.displayName = m.name;
+                s.hostile = m.hostileToPlayer;
+                s.baseForm = baseFor(m.role);
+                if (s.baseForm.empty()) s.baseForm = baseFor("outfit:" + outfitKey);
+            }
+            s.planned = id;
+            s.scene = cast.direction;
+            s.side = m.side;
+            s.sceneRole = m.role;
+            api_.spawnNear(s, 18.0f, 35.0f);
+        }
+        api_.log(std::format("planned scene {} ({}) at {}: {} actors", id, cast.direction, cast.place, cast.members.size()));
+    }
+
     SpawnRequest request(const Person& p, const char* role, bool hostile) {
         SpawnRequest s;
         s.requestId = nextRequest_++;
@@ -1237,6 +1288,10 @@ private:
         const bool inside = scene->spot.kind == SpotKind::Home || std::ranges::any_of(scene->steps, [](const std::string& s) { return s == "enter:home"; });
         const bool invisible = std::ranges::any_of(scene->steps, [](const std::string& s) { return s.starts_with("cast:Invisibility"); });
         int placed = 0;
+        if (auto cast = world_->politicsCast(scene->id)) {
+            spawnCast(*cast, scene->id);  // faction politics: its own cast (roles, sides, men without names)
+            who.clear();
+        }
         for (std::size_t i = 0; i < who.size(); ++i) {
             const Person* p = world_->person(who[i]);
             if (!p) continue;
