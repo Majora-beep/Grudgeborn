@@ -70,6 +70,7 @@ void World::daily() {
     vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     politicsDaily();  // world_politics.cpp: plan what the factions do next, songs spread, shrines torn down
     raidsDaily();  // world_raids.cpp: after the jobs (raid jobs become raids)
+    alignmentDaily();  // light and dark: word travels, hidden deeds come out (world_alignment.cpp)
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

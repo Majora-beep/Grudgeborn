@@ -189,6 +189,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
     g_api->SetHint(id, "lighting", opt.lighting.empty() ? "" : opt.lighting.c_str());
     g_api->SetHint(id, "hostless", opt.hostless ? "on" : "");
     g_api->SetHint(id, "floor", opt.floor ? "" : "off");
+    if (opt.idle) g_api->SetHint(id, "idle", opt.idle->c_str());
     return true;
 }
 

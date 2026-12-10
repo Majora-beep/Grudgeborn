@@ -324,6 +324,7 @@ std::string World::toJson() const {
     raidsToJson(root);    // world_raids.cpp
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     intelToJson(root);  // world_intel.cpp
+    alignToJson(&root);  // light and dark (world_alignment.cpp)
     return root.dump();
 }
 
@@ -513,6 +514,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
+    w->alignFromJson(&root);  // light and dark; absent in older saves (the catch-up comes from the game's stats)
     w->hideoutsFromJson(root, remap);
     w->plannedFromJson(root, remap);  // world_planned.cpp; absent in older saves
     w->alliancesFromJson(root);  // by outfit key; a save from before alliances gets the lore's pacts

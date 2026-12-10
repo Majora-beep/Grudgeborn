@@ -505,7 +505,10 @@ void World::vacancyDaily() {
         Outfit& taker = outfits_[pool[rng_.weighted(w)]];
         vacancies_[vi].takenBy = taker.id;
         vacancies_[vi].closed = true;
-        if (v.camp >= 0) camps_[static_cast<std::size_t>(v.camp)].holder = taker.id;
+        if (v.camp >= 0) {
+            camps_[static_cast<std::size_t>(v.camp)].holder = taker.id;
+            ensureCampDuties();  // a camp changing hands gets its strongbox, supplies and the men who know (a save's load would do it otherwise)
+        }
         const bool newGround = !v.hold.empty() && std::ranges::find(taker.holds, v.hold) == taker.holds.end();
         if (newGround) taker.holds.push_back(v.hold);
         log(EventKind::CampTaken, cap(std::format("{} moved into {}, left empty by the fall of {}.", taker.name, place, fromName)), {}, taker.id, v.from, v.hold);
@@ -555,6 +558,7 @@ void World::resurge(Outfit& o) {
     for (std::size_t c = 0; c < camps_.size(); ++c) {
         if (camps_[c].holder == kNoOutfit && std::ranges::find(o.holds, camps_[c].hold) != o.holds.end()) {
             camps_[c].holder = o.id;
+            ensureCampDuties();
             break;
         }
     }

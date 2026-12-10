@@ -51,6 +51,8 @@ add_library(gb_core STATIC
     core/src/jobs_load.cpp
     core/src/checkpoint_load.cpp
     core/src/world_checkpoints.cpp
+    core/src/alignment_load.cpp
+    core/src/world_alignment.cpp
     core/src/world_jobs.cpp
     core/src/world_plans.cpp
     core/src/night_load.cpp
@@ -149,6 +151,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/hunts.cpp
             plugin/src/checkpoints.cpp
             plugin/src/intel.cpp
+            plugin/src/alignment.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

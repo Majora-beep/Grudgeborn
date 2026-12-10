@@ -85,11 +85,25 @@
   #title .name { font-family: var(--serif); font-size: 4.6vh; letter-spacing: 0.08em; text-transform: uppercase; margin: 0.6vh 0; }
   #title .rule { height: 1px; margin: 0.4vh auto; width: 46%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.7), transparent); }
   #title .line { font-size: 1.7vh; font-style: italic; color: var(--ink); margin-top: 0.8vh; }
+
+  /* light and dark: what someone says about you, a speech balloon over the conversation (upper middle, above the
+     dialogue menu's own subtitle and topics) */
+  #remark {
+    position: absolute; left: 50%; top: 13vh; transform: translateX(-50%); max-width: 46vw; padding: 1vh 1.6vw 1.1vh;
+    background: rgba(10, 10, 12, 0.72); border: 1px solid rgba(232,227,214,0.35); border-radius: 1.4vh;
+    text-align: center; opacity: 0; transition: opacity 0.5s ease;
+  }
+  #remark::after { content: ""; position: absolute; left: 50%; bottom: -1.1vh; margin-left: -0.9vh; border: 0.9vh solid transparent;
+    border-top-color: rgba(232,227,214,0.35); border-bottom: 0; }
+  #remark.on { opacity: 1; }
+  #remark .who { font-size: 1.2vh; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+  #remark .say { font-size: 1.8vh; font-style: italic; margin-top: 0.4vh; }
 </style>
 </head>
 <body>
   <div id="notices" data-pos="topleft"></div>
   <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
+  <div id="remark"><div class="who"></div><div class="say"></div></div>
   <div id="card"><div class="name"></div><div class="outfit"></div><div class="rule"></div><div class="line"></div><div class="hate"></div></div>
   <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
 <script src="icons.js"></script>
@@ -159,6 +173,17 @@
     el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");
     el.classList.toggle("nemesis", !!c.nemesis);
     el.classList.add("on");
+  };
+
+  let remarkTimer = 0;
+  window.gbRemark = (s) => {
+    const r = parse(s); if (!r) return;
+    const el = $("#remark");
+    el.querySelector(".who").textContent = r.speaker;
+    el.querySelector(".say").textContent = "“" + r.text + "”";
+    el.classList.add("on");
+    clearTimeout(remarkTimer);
+    remarkTimer = setTimeout(() => el.classList.remove("on"), 4800);
   };
 
   window.gbTitle = (s) => {

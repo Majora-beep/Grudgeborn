@@ -2,6 +2,7 @@
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/alliance.h"
 #include "gb/checkpoint.h"
+#include "gb/alignment.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/hunts.h"
@@ -94,6 +95,7 @@ struct WorldData {
     PoliticsData politics;              // politics.json (optional)
     RaidData raids;                     // raids.json (optional; world_raids.cpp)
     HuntsData hunts;                    // hunts.json (optional)
+    AlignData align;                    // alignment.json (optional: no file, no light and dark)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.
@@ -104,6 +106,8 @@ DefeatData loadDefeatData(const std::filesystem::path& file);
 RenownData loadRenownData(const std::filesystem::path& file);
 // gear.json (+ gear_forms.json next to it) alone; missing file: an empty GearData (loaded = false).
 GearData loadGearData(const std::filesystem::path& file);
+// alignment.json alone; missing file: loaded = false.
+AlignData loadAlignData(const std::filesystem::path& file);
 
 std::optional<Race> raceFromString(std::string_view);
 

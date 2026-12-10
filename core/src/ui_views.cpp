@@ -888,7 +888,57 @@ PlayerPage playerPage(const World& w) {
         const std::string taker = outfitName(w, v.takenBy);
         pg.openGround.push_back(std::format("{} (left by {}): {}", place, outfitName(w, v.from), taker.empty() ? std::string("still open") : "taken by " + taker));
     }
+    pg.align = alignPage(w);
     return pg;
+}
+
+// Light and dark: the slider, what each hold and outfit believes, and the deeds that moved it.
+AlignPage alignPage(const World& w) {
+    AlignPage a;
+    a.on = w.alignmentOn();
+    if (!a.on) return a;
+    const float truth = w.alignmentTruth(), overall = w.alignmentOverall();
+    a.truth = static_cast<int>(std::lround(truth));
+    a.overall = static_cast<int>(std::lround(overall));
+    a.rank = w.rankOf(overall).name;
+    a.line = w.rankOf(overall).line;
+    a.trueRank = w.rankOf(truth).name;
+    a.stanceMale = w.rankOf(overall).stanceMale;
+    a.stanceFemale = w.rankOf(overall).stanceFemale;
+    a.band = w.bandOf(overall);
+    for (const auto& r : w.data().align.ranks) {
+        a.ranks.push_back(r.name);
+        a.rankMins.push_back(static_cast<int>(r.min));
+    }
+    a.hereHold = holdName(w.alignHold());
+    const float here = w.believedIn(w.alignHold());
+    a.here = static_cast<int>(std::lround(here));
+    a.hereRank = w.rankOf(here).name;
+    a.hereHeard = w.heardOfIn(w.alignHold());
+    for (const auto& v : w.alignHolds())
+        a.holds.push_back({ holdName(v.name), v.rank, {}, static_cast<int>(std::lround(v.believed)), v.heard, v.name == w.alignHold(),
+                            static_cast<int>(std::lround(v.shift)) });
+    for (const auto& v : w.alignOutfits()) {
+        AlignRow r{ v.name, v.rank, {}, static_cast<int>(std::lround(v.believed)), true, false, static_cast<int>(std::lround(v.shift)) };
+        for (const auto& o : w.outfits()) {
+            if (o.name != v.name) continue;
+            const float l = w.leaningOf(o.id);
+            r.dark = l < 0;
+            const bool dark = v.believed < 0, strong = std::abs(v.believed) >= 400;
+            if (w.alignJobWeight(o.id) <= 0) r.word = o.playerHeat >= 30 ? "hunt you" : "won't hire or help you";
+            else if (l < 0 && dark) r.word = strong ? "count you one of their own" : "like what they hear";
+            else if (l > 0 && !dark) r.word = strong ? "honour you" : "trust you";
+            else if (l < 0 && !dark) r.word = o.playerHeat >= 30 ? "want you gone" : "distrust you";
+            else r.word = "don't like what they hear";
+            break;
+        }
+        a.outfits.push_back(std::move(r));
+    }
+    const auto& rec = w.alignment().recent;
+    for (auto it = rec.rbegin(); it != rec.rend(); ++it)
+        a.deeds.push_back({ formatDate(it->hour), it->what, holdName(it->hold), static_cast<int>(std::lround(it->delta)), it->known });
+    a.titles = w.alignment().titles;
+    return a;
 }
 
 }  // namespace gb::ui

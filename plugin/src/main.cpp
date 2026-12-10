@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -97,6 +97,16 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "iQuestSlots") in.slots = std::clamp(std::stoi(value), 1, 8);  // GB_Lead00..07 in Grudgeborn.esp
                 continue;
             }
+            if (section == "Alignment") {
+                const bool on = std::stoi(value) != 0;
+                if (key == "bEnabled") st.alignment = on;
+                else if (key == "bPrices") st.alignPrices = on;
+                else if (key == "bSpeech") st.alignSpeech = on;
+                else if (key == "bRemarks") st.alignRemarks = on;
+                else if (key == "bStance") st.alignStance = on;
+                else if (key == "bAreaNotice") st.alignAreaNotice = on;
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -135,6 +145,8 @@ void LoadIni(gb::WorldSettings& st) {
                  st.hunts.briarhearts, st.hunts.forswornRaids, st.hunts.rate);
     spdlog::info("ini: Interrogation {}, TalkScale {}, LieRate {}, FactDays {}, WindowScale {}, QuestSlots {}", st.intel.enabled, st.intel.talkScale,
                  st.intel.lieScale, st.intel.factDays, st.intel.windowScale, st.intel.slots);
+    spdlog::info("ini: Alignment {}, prices {}, speech {}, remarks {}, stance {}, area notice {}", st.alignment, st.alignPrices, st.alignSpeech,
+                 st.alignRemarks, st.alignStance, st.alignAreaNotice);
 }
 
 std::int64_t NowHour() {
@@ -202,8 +214,8 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             // Faces and figures for the menu: Phantasm portraits, live views and stored stills (mod-197470-compat).
             ui::SetPortraitSource(portraits::ImageUrl, portraits::Seen);
             ui::SetFigureSource({ .show = liveview::Show,
-                .open = [](std::string_view s, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
-                    return liveview::OpenPerson(s, p, w, h, { .faceOn = faceOn, .known = known }); },
+                .open = [](std::string_view sl, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
+                    return liveview::OpenPerson(sl, p, w, h, { .faceOn = faceOn, .known = known, .glow = sl == "you" }); },
                 .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
                 .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
                     auto f = portraits::FigureFor(p, known);
@@ -213,6 +225,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            alignment::Install();
             actions::Install();
             witness::Install();
             planned::Install();
@@ -226,6 +239,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
     case SKSE::MessagingInterface::kNewGame:
         phantasm::OnGameLoad();
         liveview::Reset();
+        alignment::Reset();
         StartNewWorld("new game");
         defeat::OnGameLoaded();
         break;
@@ -233,6 +247,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         // The co-save's load callback has run by now.
         phantasm::OnGameLoad();
         liveview::Reset();
+        alignment::Reset();
         if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
             s.worldReady = true;

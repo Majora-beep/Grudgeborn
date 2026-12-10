@@ -13,6 +13,7 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/checkpoint.h"
+#include "gb/alignment.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/renown.h"
@@ -622,6 +623,13 @@ public:
     virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
     virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
     virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
+    // light and dark (gb/alignment.h): a deed the game saw; how someone answers what he believes of the player; the
+    // nature of one of our people (a game NPC's comes from his AI data instead); a hidden killing found out (the victim).
+    virtual std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) { (void)key; (void)ctx; return 0; }
+    virtual Reaction reactionTo(const Nature& n, RemarkKind kind) { (void)n; (void)kind; return {}; }
+    virtual std::optional<Nature> natureOfRef(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    virtual void alignmentFoundOut(std::uint32_t victimRef, const std::string& hold) { (void)victimRef; (void)hold; }
+    virtual bool alignmentOn() const { return false; }
 };
 
 struct WorldData;

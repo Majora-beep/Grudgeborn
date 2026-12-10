@@ -260,6 +260,53 @@
   #pstage .slot { height:100%; cursor:grab; }
   #pstage .fig { top:0; }
   #pstage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
+  /* Reputation: the player's figure glowing in his alignment's colour, the slider beside him (KOTOR's character sheet) */
+  .awrap { display:grid; grid-template-columns:1fr 32vw 1fr; gap:2.2vw; align-items:start; }
+  .acenter { position:sticky; top:0; display:grid; grid-template-columns:5.4vw 1fr; gap:.8vw; height:62vh; }
+  .gauge { position:relative; height:100%; }
+  .gauge .end { position:absolute; right:0; white-space:nowrap; text-align:right; font-family:var(--head); font-weight:700; font-size:1.25vh; letter-spacing:.1em; text-transform:uppercase; }
+  .gauge .end.l { top:0; color:var(--blue); } .gauge .end.d { bottom:0; color:#e07a63; }
+  .gauge .tube { position:absolute; right:.6vw; top:3vh; bottom:3vh; width:1.3vh; border:1px solid var(--goldd); border-radius:1vh;
+                 background:linear-gradient(180deg, #d6ecf6 0%, #4d9bd6 22%, #3b5f8a 44%, #4a4550 52%, #8a2c22 64%, #c0402c 84%, #ff5a3a 100%);
+                 box-shadow:0 0 1.4vh rgba(0,0,0,.8), inset 0 0 .6vh rgba(0,0,0,.6); }
+  .gauge .tick { position:absolute; left:50%; width:1.6vh; height:1px; background:rgba(236,228,208,.45); transform:translateX(-50%); }
+  .gauge .tick span { position:absolute; right:2vh; top:-.7vh; white-space:nowrap; font-family:var(--head); font-weight:600; font-size:.95vh; letter-spacing:.08em;
+                      text-transform:uppercase; color:var(--dim); }
+  .gauge .tick span.on { color:var(--ink); }
+  .gauge .mark { position:absolute; left:50%; width:0; height:0; transform:translate(.9vh, -50%); border-top:.9vh solid transparent; border-bottom:.9vh solid transparent;
+                 border-right:1.6vh solid var(--gold); filter:drop-shadow(0 0 .6vh var(--gold)); }
+  .gauge .mark.here { border-right-color:var(--dim); filter:none; transform:translate(.9vh, -50%) scale(.7); }
+  #astage { position:relative; height:100%; }
+  #astage .slot { height:100%; cursor:grab; background:radial-gradient(ellipse 46% 40% at 50% 38%, var(--glow), transparent 72%),
+                  radial-gradient(ellipse 70% 70% at 50% 45%, var(--glowd), transparent 80%), #0b0d0f; }
+  #astage .slot.live { background:transparent; }
+  #astage .fig { top:0; }
+  #astage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
+  #astage .rk { position:absolute; top:1.4vh; left:0; right:0; text-align:center; pointer-events:none; z-index:1; }
+  #astage .rk b { display:block; font-family:var(--serif); font-size:2.6vh; letter-spacing:.22em; text-transform:uppercase; text-shadow:0 0 1.2vh #000; }
+  #astage .rk i { display:block; font-style:normal; font-size:1.2vh; color:var(--ink); opacity:.8; margin-top:.4vh; text-shadow:0 0 .8vh #000; }
+  #astage .rk s { display:block; text-decoration:none; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin-bottom:.3vh; }
+  #astage .rk i.tr { color:var(--dim); font-style:italic; }
+  .aout .fav { margin-left:.6vw; font-size:.95vh; font-weight:600; letter-spacing:.08em; color:#e07a63; opacity:.85; }
+  .sh { margin-left:.4vw; font-size:1vh; font-family:var(--head); font-weight:600; letter-spacing:.04em; }
+  .alight { color:var(--blue); } .adark { color:#e8836b; } .agrey { color:var(--ink); }
+  .arow { display:grid; grid-template-columns:8.5vw 1fr 6.6vw; gap:.8vw; align-items:center; margin:.9vh 0; }
+  .arow .n { font-family:var(--head); font-weight:600; font-size:1.2vh; letter-spacing:.06em; text-transform:uppercase; }
+  .arow.here .n { color:var(--gold); }
+  .arow .w { font-size:1.15vh; color:var(--dim); text-align:right; white-space:nowrap; }
+  .arow.unheard { opacity:.45; }
+  .abar { position:relative; height:.7vh; background:rgba(255,255,255,.06); border:1px solid rgba(201,164,92,.22); }
+  .abar::after { content:""; position:absolute; left:50%; top:-.4vh; bottom:-.4vh; width:1px; background:var(--goldd); }
+  .abar i { position:absolute; top:0; bottom:0; }
+  .abar i.l { left:50%; background:linear-gradient(90deg, #3b5f8a, #a9cad8); } .abar i.d { right:50%; background:linear-gradient(270deg, #8a2c22, #ff5a3a); }
+  .aout { margin:1vh 0; padding:.6vh .7vw; border-left:2px solid var(--goldd); background:linear-gradient(90deg, rgba(201,164,92,.06), transparent 70%); }
+  .aout.l { border-left-color:var(--blued); } .aout.d { border-left-color:var(--redb); }
+  .aout .n { font-family:var(--head); font-weight:600; font-size:1.25vh; letter-spacing:.06em; text-transform:uppercase; }
+  .aout .w { font-size:1.2vh; color:var(--dim); margin-top:.2vh; }
+  .adeed { display:grid; grid-template-columns:6.4vw 1fr 3.2vw; gap:.8vw; align-items:baseline; margin:.75vh 0; font-size:1.25vh; }
+  .adeed .d { color:var(--dim); font-size:1.1vh; white-space:nowrap; }
+  .adeed .v { text-align:right; font-family:var(--head); font-weight:700; }
+  .adeed.hidden { color:var(--dim); } .adeed.hidden .h { font-size:1.05vh; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-left:.5vw; }
   footer { display:flex; justify-content:center; align-items:center; gap:3.6vw; padding-top:1.5vh; flex:none; font-family:var(--head); font-weight:600;
            font-size:1.55vh; font-variant:small-caps; letter-spacing:.04em; }
   footer span { display:flex; align-items:center; gap:.6vw; }
@@ -280,7 +327,7 @@
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
-let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", person = null, from = null, pad = false, capturing = false, cur = null;
+let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -325,7 +372,7 @@ function render() {
   document.documentElement.classList.remove("holes");
   if (!D) { frame("Grudgeborn", ""); return; }
   if (person) { personScreen(person); return afterLayout(); }
-  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: you, Notices: notices, Settings: settings })[sec]();
+  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: youPage, Notices: notices, Settings: settings })[sec]();
   focusFirst();
   afterLayout();
 }
@@ -449,7 +496,7 @@ function toggleView() {
 // ---- figures: the plugin draws Phantasm's live view under a see-through slot, or sends his stored still -------------
 function stageRect(el) {
   const r = el.getBoundingClientRect();
-  return { pageW: window.innerWidth, pageH: window.innerHeight, x: r.left, y: r.top, w: r.width, h: r.height, radius: 0, fill: "#0d1114" };
+  return { pageW: window.innerWidth, pageH: window.innerHeight, x: r.left, y: r.top, w: r.width, h: r.height, radius: 0, fill: el.dataset.fill || "#0d1114" };
 }
 function openSlots() {
   if (!figuresOn) return;
@@ -467,7 +514,7 @@ function closeSlots() {
 }
 // The masks: the backdrop around the stage, so the stage itself stays a hole the live views show through.
 function placeMasks() {
-  const st = $("stage") || $("pstage");
+  const st = $("stage") || $("pstage") || $("astage");
   if (!st) return;
   document.documentElement.classList.add("holes");
   const r = st.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
@@ -475,7 +522,7 @@ function placeMasks() {
   put("mT", 0, 0, W, r.top); put("mB", 0, r.bottom, W, H - r.bottom); put("mL", 0, r.top, r.left, r.height); put("mR", r.right, r.top, W - r.right, r.height);
 }
 function afterLayout() {
-  if (!$("stage") && !$("pstage")) return;
+  if (!$("stage") && !$("pstage") && !$("astage")) return;
   placeMasks();
   openSlots();
 }
@@ -649,6 +696,13 @@ function xray() {
   footer([["view", "Section"], ["b", "Close"]]);
 }
 
+// The You section has two parts on the strip: his deeds and debts, and Reputation (KOTOR's sheet beside them).
+function youPage() {
+  const parts = (D.player.align || {}).on ? ["Your deeds", "Reputation"] : ["Your deeds"];
+  if (!parts.includes(youPart)) youPart = parts[0];
+  strip(parts, parts.indexOf(youPart), (i) => { youPart = parts[i]; render(); });
+  (youPart === "Reputation" ? lightDark : you)();
+}
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
   frame("You", p.titles.length ? "[" + p.titles.join(", ") + "]" : "[no one calls you anything yet]");
@@ -677,6 +731,77 @@ function you() {
     </div></div>`;
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
   footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// Reputation: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each
+// hold and outfit believes of him (they only know what got out), and the deeds that moved it.
+const kPlayerFigure = 4294967295;
+function alignColour(t) {
+  const grey = [92, 98, 106], to = t > 0 ? [64, 140, 226] : [214, 52, 26];
+  const a = Math.abs(t), k = a < 150 ? 0 : 0.3 + 0.7 * Math.min(1, (a - 150) / 850);
+  return grey.map((g, i) => Math.round(g + (to[i] - g) * k));
+}
+const alignCls = (v) => (v >= 150 ? "alight" : v <= -150 ? "adark" : "agrey");
+const signed = (v) => (v > 0 ? "+" : "") + v;
+function lightDark() {
+  const a = D.player.align || {};
+  if (!a.on) {
+    frame("Reputation", "[no one weighs your deeds]");
+    $("body").innerHTML = `<p class="empty center">Reputation is switched off (Grudgeborn.ini, [Alignment] bEnabled).</p>`;
+    footer([["view", "Section"], ["b", "Close"]]);
+    return;
+  }
+  // The slider and the glow: his overall reputation (the truth less what no one knows); each hold and faction moves it
+  // by what he did there.
+  const t = Math.max(-1000, Math.min(1000, (a.overall ?? a.truth) | 0)), c = alignColour(t);
+  const shiftTxt = (v) => (Math.abs(v) >= 5 ? `<span class="sh ${v > 0 ? "alight" : "adark"}">${signed(v)}</span>` : "");
+  const hereRow = (a.holds || []).find((h) => h.here) || {};
+  // An area never leaves his overall tier: with a dark name the best it thinks is the lightest dark rank, with a good
+  // name the worst is the darkest good one (only a Neutral name swings either way).
+  const ni = (a.rankMins || []).findIndex((m) => m <= 0), rk = a.ranks || [];
+  const topDark = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
+  const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
+  const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // light on top
+  const tl = a.titles || [];  // the latest three: the header has room for no more
+  frame("Reputation", tl.length ? "[" + tl.slice(-3).join(", ") + (tl.length > 3 ? ", ..." : "") + "]" : `[${a.rank}]`);
+  const ticks = (a.ranks || []).map((r, i) => {
+    const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
+    return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
+  }).join("");
+  const bar = (v) => `<div class="abar"><i class="${v >= 0 ? "l" : "d"}" style="width:${Math.min(50, Math.abs(v) / 20)}%"></i></div>`;
+  const holds = (a.holds || []).map((h) => `<div class="arow ${h.here ? "here" : ""} ${h.heard ? "" : "unheard"}"><span class="n">${esc(h.name)}</span>${bar(h.heard ? h.believed : 0)}
+      <span class="w ${h.heard ? alignCls(h.believed) : ""}">${h.heard ? esc(h.rank) + shiftTxt(h.shift | 0) : "never heard"}</span></div>`).join("");
+  const outfits = (a.outfits || []).map((o) => `<div class="aout ${o.believed >= 150 ? "l" : o.believed <= -150 ? "d" : ""}"><div class="n">${esc(o.name)}${o.dark ? `<span class="fav">favour the wicked</span>` : ""}</div>
+      <div class="w">${esc(cap(o.word))} &nbsp;-&nbsp; <span class="${alignCls(o.believed)}">${esc(o.rank)}</span>${shiftTxt(o.shift | 0)}</div></div>`).join("");
+  const day = (d) => String(d || "").replace(/^\w+, /, "").replace(/, 4E \d+$/, "");
+  const rows = [];  // the same deed again the same day, in the same place: one row, counted
+  for (const d of a.deeds || []) {
+    const r = rows[rows.length - 1];
+    if (r && r.date === d.date && r.what === d.what && r.hold === d.hold && r.known === d.known) { r.n++; r.delta += d.delta; } else rows.push({ ...d, n: 1 });
+  }
+  const deeds = rows.map((d) => `<div class="adeed ${d.known ? "" : "hidden"}"><span class="d">${esc(day(d.date))}</span>
+      <span>${esc(cap(d.what))}${d.n > 1 ? " &times;" + d.n : ""}${d.hold ? `, <span style="color:var(--dim)">${esc(d.hold)}</span>` : ""}${d.known ? "" : `<span class="h">no one knows</span>`}</span>
+      <span class="v ${d.delta > 0 ? "alight" : "adark"}">${signed(d.delta)}</span></div>`).join("");
+  $("body").innerHTML = `<div class="awrap"><div>
+      ${a.hereHold ? `<h3>Here in ${esc(a.hereHold)}</h3>
+      <p><span class="${alignCls(a.here)}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${esc(a.hereRank)}</span>
+        <span style="color:var(--dim)">&nbsp; ${signed(a.here)}</span></p>
+      <p style="color:var(--dim);font-size:1.15vh;margin-top:-.4vh">${(hereRow.shift | 0) === 0 ? "As across Skyrim: you have done nothing here they remember."
+        : `Your name across Skyrim, ${signed(hereRow.shift | 0)} for what you have done here.`}${t < -150 && a.hereRank === topDark && (hereRow.shift | 0) > 0
+        ? ` With a name like yours, ${esc(topDark)} is the best they will think of you.` : t >= 150 && a.hereRank === lowGood && (hereRow.shift | 0) < 0
+        ? ` With a name like yours, ${esc(lowGood)} is the worst they will think of you.` : ""}</p>` : ""}
+      <h3>The holds</h3>${holds || `<p class="empty">No one has heard of you.</p>`}
+    </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
+        <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
+      <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
+        <div class="rk"><s>Across Skyrim</s><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
+        ${figuresOn ? `<div class="hint">drag to turn &nbsp;-&nbsp; wheel to zoom</div>` : ""}</div></div>
+    </div><div>
+      <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
+      <h3>The factions</h3>${outfits || `<p class="empty">No faction has an opinion of you.</p>`}
+    </div></div>`;
+  dragFigure($("astage").querySelector(".slot"));
+  footer([["lr", "Part"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // The title: who holds it, how famous it has made him, where they speak of him; or why no one can hold it yet.
@@ -821,13 +946,13 @@ function dragFigure(el) {
   window.onmouseup = () => { down = null; };
   window.onmousemove = (e) => {
     if (!down || !el.classList.contains("live")) return;
-    call("gbOrbit", JSON.stringify({ slot: "person", yaw: (e.clientX - down.x) * 0.4, pitch: e.clientY - down.y }));
+    call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, yaw: (e.clientX - down.x) * 0.4, pitch: e.clientY - down.y }));
     down = { x: e.clientX, y: e.clientY };
   };
   el.onwheel = (e) => {
     if (!el.classList.contains("live")) return;
     const r = el.getBoundingClientRect();
-    call("gbOrbit", JSON.stringify({ slot: "person", wheel: -e.deltaY / 100, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
+    call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, wheel: -e.deltaY / 100, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
     e.preventDefault();
   };
 }

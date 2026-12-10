@@ -14,6 +14,7 @@ std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max);
 std::vector<LedgerRow> ledgerRows(const World& w);
 std::vector<FollowerRow> followerRows(const World& w);
 PlayerPage playerPage(const World& w);
+AlignPage alignPage(const World& w);
 
 // What he holds against the player (or a companion), as a clause after "remembers": "you robbed him". "" = nothing.
 std::string why(const World& w, const Person& p);

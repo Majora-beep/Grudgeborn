@@ -32,6 +32,7 @@ struct Slot {
     float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
     bool hasStage = false;
     bool silhouette = false;
+    bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
     ComPtr<ID3D11ShaderResourceView> srv;  // AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
 };
@@ -47,7 +48,7 @@ constexpr const char* kShader = R"(
 cbuffer Params : register(b0)
 {
     float4 rect;    // x, y, w, h in target pixels
-    float4 target;  // target w, h, corner radius, mode (0 fill, 1 picture, 2 silhouette)
+    float4 target;  // target w, h, corner radius, mode (0 fill, 1 picture, 2 silhouette, 3 figure over a glow, 4 glow alone)
     float4 fill;    // the stage's colour
     float4 tex;     // 1/offscreen w, 1/offscreen h, key tolerance, dilation in texels
 };
@@ -83,7 +84,18 @@ float4 PS(VOut i) : SV_Target
     float2 q = abs(i.uv * rect.zw - halfSize) - (halfSize - r);
     float  cov = saturate(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r));
     float4 col = float4(fill.rgb, 1.0);
-    if (target.w > 1.5) {
+    // The alignment's glow behind the figure, brightest at its chest (KOTOR's character sheet).
+    float2 gd = (i.uv - float2(0.5, 0.42)) * float2(1.7, 1.05);
+    float  gl = saturate(1.0 - length(gd));
+    float3 glow = fill.rgb * (0.18 + 1.9 * gl * gl);
+    if (target.w > 3.5) {
+        col = float4(glow, 1.0);
+    } else if (target.w > 2.5) {
+        float2 t = tex.xy;
+        float3 key = 0.5 * (pic.SampleLevel(samp, t * 0.5, 0).rgb + pic.SampleLevel(samp, float2(1.0 - t.x * 0.5, t.y * 0.5), 0).rgb);
+        float m = Figure(i.uv, key);
+        col = float4(lerp(glow, pic.Sample(samp, i.uv).rgb, m), 1.0);
+    } else if (target.w > 1.5) {
         float2 t = tex.xy;
         float3 key = 0.5 * (pic.SampleLevel(samp, t * 0.5, 0).rgb + pic.SampleLevel(samp, float2(1.0 - t.x * 0.5, t.y * 0.5), 0).rgb);
         float2 s = t * tex.w;
@@ -306,7 +318,7 @@ void Draw() {
         Params p{};
         p.rect[0] = s.x * sx, p.rect[1] = s.y * sy, p.rect[2] = s.w * sx, p.rect[3] = s.h * sy;
         p.target[0] = tw, p.target[1] = th, p.target[2] = s.radius * std::min(sx, sy);
-        p.target[3] = !s.srv ? 0.0f : s.silhouette ? 2.0f : 1.0f;
+        p.target[3] = !s.srv ? (s.glow ? 4.0f : 0.0f) : s.glow ? 3.0f : s.silhouette ? 2.0f : 1.0f;
         std::copy_n(s.fill, 3, p.fill);
         p.tex[0] = s.texW ? 1.0f / s.texW : 0.0f;
         p.tex[1] = s.texH ? 1.0f / s.texH : 0.0f;
@@ -395,24 +407,46 @@ void Reset() {
     g_slots.clear();
 }
 
+// How the player stands on the Reputation page: his overall rank's stance (alignment.json), as Phantasm's idle hint. A
+// file that is not under Data (its animation mod is not installed) stands him in his own idles, as does bStance=0.
+static std::string PlayerStance() {
+    auto& s = S();
+    if (!s.settings.alignStance || !s.sim) return "";
+    const auto a = s.sim->playerPage().align;
+    const auto* base = RE::PlayerCharacter::GetSingleton() ? RE::PlayerCharacter::GetSingleton()->GetActorBase() : nullptr;
+    const bool female = base && base->GetSex() == RE::SEX::kFemale;
+    const std::string& file = female ? a.stanceFemale : a.stanceMale;
+    if (file.empty()) return "";
+    std::error_code ec;
+    if (!std::filesystem::exists(std::filesystem::path("Data") / "meshes" / file, ec)) {
+        spdlog::info("liveview: {}'s stance {} is not installed; his own idles", a.rank, file);
+        return "";
+    }
+    spdlog::info("liveview: the player stands as the {} ({})", a.rank, file);
+    return "file:" + file;
+}
+
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
     auto& s = S();
     if (!Ready() || !s.sim) return false;
-    const std::uint32_t ref = s.sim->gameRefOf(person);
+    const bool isPlayer = person == kPlayerFigure;  // the Reputation page: the player himself
+    const std::uint32_t ref = isPlayer ? 0x14u : s.sim->gameRefOf(person);
     if (!ref) return false;
-    const auto key = s.sim->portraitKey(ref);
-    const bool seen = opt.known || portraits::Seen(person) || (key && key->met);
+    const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(ref);
+    const bool seen = isPlayer || opt.known || portraits::Seen(person) || (key && key->met);
     phantasm::ViewOptions vo;
     vo.hostless = true;  // we draw the SRV; PrismaUI cannot
     vo.faceOn = opt.faceOn;
     vo.live = true;
-    vo.floor = seen && opt.floor;  // the silhouette keys on a flat backdrop: no floor
-    vo.lighting = seen ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the dark backdrop
+    vo.floor = seen && opt.floor && !opt.glow;  // the silhouette and the glow key on a flat backdrop: no floor
+    vo.lighting = seen && !opt.glow ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the backdrop
+    if (isPlayer) vo.idle = PlayerStance();
     const std::string name(slot);
     {
         std::lock_guard lock(g_mutex);
         auto& st = g_slots[name];
         st.silhouette = !seen;
+        st.glow = opt.glow;
         st.srv.Reset();
     }
     const bool ok = phantasm::OpenActorView(slot, ref, width, height, vo, [name](const phantasm::ViewState& v) {

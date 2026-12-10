@@ -452,6 +452,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.raids = loadRaidData(folder);  // raids.json (raids_load.cpp)
     d.hunts = loadHuntsData(folder);
     d.checkpoints = loadCheckpointData(folder);
+    d.align = loadAlignData(folder / "alignment.json");
     return d;
 }
 
