@@ -506,6 +506,20 @@ public:
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
         return p ? std::optional<float>(p->grudge) : std::nullopt;
     }
+    std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const override {
+        const Person* p = world_ && gameRef ? world_->personByGameRefConst(gameRef) : nullptr;
+        if (!p || !p->alive) return std::nullopt;
+        return PortraitKey{p->id, static_cast<std::uint8_t>(p->tier), static_cast<std::uint32_t>(p->outfit), p->scars,
+                           p->metPlayer || p->encounters > 0};
+    }
+    std::uint64_t worldSeed() const override { return world_ ? world_->seed() : 0; }
+    std::uint32_t gameRefOf(std::uint32_t person) const override {
+        if (!world_) return 0;
+        const auto& people = world_->people();
+        const auto it = people.find(person);
+        return it != people.end() && it->second.alive ? it->second.gameRef : 0;
+    }
+
     bool isNemesis(std::uint32_t gameRef) const override {
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
         return p && p->alive && p->nemesis;

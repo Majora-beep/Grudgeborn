@@ -183,6 +183,7 @@ void Tick() {
     jobs::Tick(st);
     actions::Tick(st, dt);
     witness::Tick(st);
+    portraits::Tick();
 }
 
 }  // namespace

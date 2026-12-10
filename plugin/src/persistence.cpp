@@ -33,6 +33,7 @@ void OnSave(SKSE::SerializationInterface* s) {
     spdlog::info("save: world written ({:.1f} KB)", size / 1024.0);
     DumpCopy(blob);
     camps::Save(s);
+    portraits::Save(s);
 }
 
 void OnLoad(SKSE::SerializationInterface* s) {
@@ -40,6 +41,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
     std::uint32_t type = 0, version = 0, length = 0;
     while (s->GetNextRecordInfo(type, version, length)) {
         if (camps::Load(s, type, version, length)) continue;
+        if (portraits::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
         if (!s->ReadRecordData(&size, sizeof(size)) || size == 0 || size > length) continue;
@@ -66,6 +68,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     st.loadedFromSave = false;
     camps::Revert();
     travel::Reset();
+    portraits::Revert();
 }
 
 }  // namespace

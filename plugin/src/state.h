@@ -4,6 +4,8 @@
 #include "gb/backend.h"
 #include "gb/world.h"
 
+struct ID3D11ShaderResourceView;  // phantasm::ViewState
+
 namespace grudge {
 
 struct State {
@@ -159,7 +161,7 @@ using PortraitSeenFn = bool (*)(std::uint32_t person);
 void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
 // Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views drawn under the page,
 // and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
-// no stand-in figures of its own. Wiring when compat is merged (main.cpp, kDataLoaded, after ui::Install):
+// no stand-in figures of its own. Wired in main.cpp (kDataLoaded, after ui::Install):
 //   ui::SetFigureSource({ .show = liveview::Show,
 //       .open = [](std::string_view s, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
 //           return liveview::OpenPerson(s, p, w, h, { .faceOn = faceOn, .known = known }); },
@@ -235,6 +237,116 @@ namespace jobs {
 void Install();
 void Reset();
 void Tick(const gb::PlayerState& st);
+}
+
+// phantasm.cpp: optional live 3D views and portrait stills of actors from Phantasm.dll (Nexus 197470), for the menu.
+// Everything here is a no-op returning false when Phantasm is absent, too old or off ([Phantasm] bEnabled=0).
+// Game thread only. Grudgeborn opens no view by itself: whoever opens one closes it before its page goes away.
+namespace phantasm {
+struct ViewOptions {
+    bool faceOn = false;   // camera on the face (aim=face, Phantasm 1.1.0+), else the whole figure
+    bool live = true;      // their live pose and idles; false: the classic rest pose
+    bool hostless = false; // the menu draws the SRV itself (ImGui, PrismaUI underlay); false: a Magelight image
+    bool floor = true;
+    std::string lighting;  // studio, daylight, hearth, torchlight, moonlight, here; "" = Phantasm's default (hearth)
+};
+struct ViewState {
+    enum class Kind { Shown, Waiting, Ended } kind = Kind::Waiting;
+    std::string slot;
+    RE::FormID actor = 0;
+    std::string reason;     // Waiting / Ended: Phantasm's token ("busy", "not-loaded", "game-load", "closed"...)
+    std::string imageUrl;   // Shown: Magelight URL for <img src>; "" for a hostless view
+    ID3D11ShaderResourceView* srv = nullptr;  // Shown: alive for the call only; AddRef to keep, Release at the next event
+    std::uint32_t width = 0, height = 0;      // the supersampled offscreen, not the size to show it at
+    bool lastSeen = false;  // Shown: their last look this session (they are too far to draw live)
+};
+using ViewFn = std::function<void(const ViewState&)>;
+struct Portrait {
+    bool ok = false;
+    std::string reason;
+    std::uint32_t width = 0, height = 0;
+    std::vector<std::uint8_t> rgba;  // premultiplied alpha, transparent ground
+    float standingPx = 0;            // the figure's standing height in the picture's pixels
+};
+using PortraitFn = std::function<void(const Portrait&)>;
+
+struct Settings {
+    bool enabled = true;        // bEnabled: talk to Phantasm at all
+    bool portraits = true;      // bPortraits: take portraits of known people during play
+    float portraitRange = 40;   // fPortraitRange, metres: how near a loaded person must be for his portrait
+    float seenRange = 25;       // fSeenRange, metres: in line of sight this near, the player has seen him
+};
+void LoadSettings();  // Grudgeborn.ini [Phantasm]
+const Settings& GetSettings();
+void Connect();       // kDataLoaded: find Phantasm.dll, register client "grudgeborn"
+void OnGameLoad();    // kNewGame / kPostLoadGame: Phantasm ended our views; forget them
+bool Available();
+std::uint32_t Version();  // MAJOR*10000 + MINOR*100 + PATCH, 0 when absent
+// Slots are a small fixed set reused per place on a page ("person", "card0".."card3"): 1-24 of a-z 0-9 - _.
+// Opening a held slot points it at the new actor. width/height: device pixels it is shown at.
+bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width, std::uint32_t height, const ViewOptions& opt,
+                   ViewFn onChange);
+void CloseView(std::string_view slot);
+void CloseAll();
+void Orbit(std::string_view slot, float yawDegrees, float pitchPixels);
+void Zoom(std::string_view slot, float wheel, float u, float v);
+void RefreshActor(RE::FormID actor);  // their look changed: our open views take it on the next frame
+// One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
+// loaded (near the player); a far one answers "not-loaded".
+bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
+// The whole figure standing on his own, transparent ground (Phantasm's Cutout), weapons drawn as carried.
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done);
+}
+
+// liveview.cpp: Phantasm's live views of people drawn under the PrismaUI menu (the page leaves each stage see-through
+// and reports it with SetStage). Someone the player hasn't seen yet is drawn as a live black figure, the locked-
+// character look. Game thread only; everything is a no-op returning false without Phantasm.
+namespace liveview {
+struct PersonViewOptions {
+    bool faceOn = false;   // head and shoulders, else the whole figure
+    bool floor = true;     // seen people only: the silhouette needs the flat backdrop
+    std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
+    bool known = false;    // the caller knows the player has seen him
+};
+// slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
+// tokens: "not-loaded" = too far to draw, show his stored portrait instead).
+using StatusFn = std::function<void(const std::string& slot, const std::string& state)>;
+void Register();  // kDataLoaded, after phantasm::Connect
+bool Ready();     // Phantasm found and the drawing menu registered
+void SetStatusSink(StatusFn fn);
+void Show(bool on);  // the menu opened / closed (closing ends every view)
+void Reset();        // a game load
+// Opens (or re-targets) a slot on a person: width/height in device pixels (CSS px x devicePixelRatio). False: he has
+// no actor in the world, or no Phantasm; show portraits::ImageUrl instead.
+bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt);
+// Where the slot's stage is on the page, in page (CSS) pixels of a page pageW x pageH, its corner radius, and the
+// stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the layout changes.
+void SetStage(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex);
+void Close(std::string_view slot);
+}
+
+// portraits.cpp: portraits of known people taken with Phantasm during play, kept per save (co-save names the PNGs under
+// My Games/.../SKSE/Grudgeborn/Portraits/<world>/). People the player hasn't seen show as black silhouettes.
+namespace portraits {
+constexpr std::uint32_t kRecord = 'PORT';
+void Tick();  // from the ticker
+// For the menu's <img src>: a data: URL of his Phantasm portrait once the player has seen him (or `known`: the caller
+// knows he has), of that portrait blacked out until then, or "" when Phantasm never pictured him.
+std::string ImageUrl(std::uint32_t person, bool known = false);
+// The whole standing figure for the character lineup (Phantasm's Cutout, 320x640), the same seen / blacked-out rule.
+// standingPx: how tall he stands in the picture, so the page can stand everyone on one floor at true relative heights.
+struct Figure {
+    std::string url;  // data: URL
+    std::uint32_t width = 0, height = 0;
+    float standingPx = 0;
+    bool silhouette = false;
+};
+std::optional<Figure> FigureFor(std::uint32_t person, bool known = false);
+bool Seen(std::uint32_t person);
+bool HasPicture(std::uint32_t person);
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
 }
 
 }  // namespace grudge
