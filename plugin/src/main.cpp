@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -87,6 +87,16 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "fStrictness") st.checkpointStrictness = std::clamp(std::stof(value), 0.0f, 2.0f);
                 continue;
             }
+            if (section == "Interrogation") {
+                auto& in = st.intel;
+                if (key == "bEnabled") in.enabled = std::stoi(value) != 0;
+                else if (key == "fTalkScale") in.talkScale = std::max(0.0f, std::stof(value));
+                else if (key == "fLieRate") in.lieScale = std::max(0.0f, std::stof(value));
+                else if (key == "fFactDays") in.factDays = std::clamp(std::stof(value), 0.5f, 30.0f);
+                else if (key == "fWindowScale") in.windowScale = std::clamp(std::stof(value), 0.25f, 4.0f);
+                else if (key == "iQuestSlots") in.slots = std::clamp(std::stoi(value), 1, 8);  // GB_Lead00..07 in Grudgeborn.esp
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -123,6 +133,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: Hunts {} (great {}, prey {}, omens {}, silver hand {}, contracts {}, circle {}, briarhearts {}, raids {}), Rate {}", st.hunts.enabled,
                  st.hunts.greatHunts, st.hunts.playerPrey, st.hunts.omens, st.hunts.silverHand, st.hunts.companionContracts, st.hunts.circleHunts,
                  st.hunts.briarhearts, st.hunts.forswornRaids, st.hunts.rate);
+    spdlog::info("ini: Interrogation {}, TalkScale {}, LieRate {}, FactDays {}, WindowScale {}, QuestSlots {}", st.intel.enabled, st.intel.talkScale,
+                 st.intel.lieScale, st.intel.factDays, st.intel.windowScale, st.intel.slots);
 }
 
 std::int64_t NowHour() {

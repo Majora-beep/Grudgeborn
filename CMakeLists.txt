@@ -54,6 +54,7 @@ add_library(gb_core STATIC
     core/src/world_jobs.cpp
     core/src/world_plans.cpp
     core/src/night_load.cpp
+    core/src/world_intel.cpp
     core/src/world_planned.cpp
     core/src/world_witness.cpp
     core/src/world_nightcrimes.cpp
@@ -147,6 +148,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/raids.cpp
             plugin/src/hunts.cpp
             plugin/src/checkpoints.cpp
+            plugin/src/intel.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

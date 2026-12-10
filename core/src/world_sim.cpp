@@ -20,6 +20,7 @@ void World::hourly() {
     captivityHourly();
     plansHourly();    // world_plans.cpp: the steps of planned events move along (before their events settle)
     checkpointsHourly();  // caravans and travellers at the roadblocks, raids on them (world_checkpoints.cpp)
+    leadsHourly();  // world_intel.cpp
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
@@ -79,6 +80,7 @@ void World::daily() {
     alliancesDaily();  // world_alliances.cpp
     nightDaily();  // world_nightcrimes.cpp
     huntsDaily();  // Great Hunts, the Silver Hand, the Companions' contracts and the Circle, Briarhearts and raids
+    leadInformantsDaily();  // world_intel.cpp
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

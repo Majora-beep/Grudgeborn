@@ -479,6 +479,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
     p->alive = false;
     p->deathHour = now_;
     if (!hold.empty()) p->lastSeenHold = hold;  // where he fell: where they will look for him
+    leadsOnDown(p->id);  // world_intel.cpp: one of the men at a lead's place
     log(byPlayer ? EventKind::Killed : EventKind::Death,
         byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
                  : std::format("{} is dead.", p->displayName()),

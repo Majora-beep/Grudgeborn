@@ -1,6 +1,6 @@
 {
  "_comment": "Grudgeborn.esp FormIDs (light range 0x800-0xFFF), kept by tools/build_plugin.py: a record never changes its ID; removed records are retired, not reused.",
- "next": "0x812",
+ "next": "0x822",
  "ids": {
   "GB_LinkTarget": "0x800",
   "GB_LinkHome": "0x801",
@@ -19,7 +19,23 @@
   "GB_ActHold": "0x80E",
   "GB_ActActivate": "0x80F",
   "GB_ActionsQuest": "0x810",
-  "GB_CheckpointPost": "0x811"
+  "GB_CheckpointPost": "0x811",
+  "GB_Lead00Until": "0x812",
+  "GB_Lead00": "0x813",
+  "GB_Lead01Until": "0x814",
+  "GB_Lead01": "0x815",
+  "GB_Lead02Until": "0x816",
+  "GB_Lead02": "0x817",
+  "GB_Lead03Until": "0x818",
+  "GB_Lead03": "0x819",
+  "GB_Lead04Until": "0x81A",
+  "GB_Lead04": "0x81B",
+  "GB_Lead05Until": "0x81C",
+  "GB_Lead05": "0x81D",
+  "GB_Lead06Until": "0x81E",
+  "GB_Lead06": "0x81F",
+  "GB_Lead07Until": "0x820",
+  "GB_Lead07": "0x821"
  },
  "retired": {}
 }

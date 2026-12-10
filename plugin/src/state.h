@@ -429,4 +429,10 @@ void Reset();                           // new game / load: everything placed is
 void Tick(const gb::PlayerState& st);
 }
 
+// intel.cpp: interrogation leads as journal quests (Grudgeborn.esp's GB_Lead pool), and reaching them in time.
+namespace intel {
+void Reset();                          // new game / load: take the quests as the save has them
+void Tick(const gb::PlayerState& st);  // every ticker pass (does its work every 2 s)
+}
+
 }  // namespace grudge

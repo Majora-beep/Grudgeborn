@@ -1252,6 +1252,41 @@ private:
         return gates;
     }
 
+    // ---- interrogation and leads (world_intel.cpp) ----
+    bool interrogable(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return p && world_->interrogable(*p);
+    }
+    std::optional<InterrogationResult> interrogate(std::uint32_t gameRef, const InterrogationContext& ctx) override {
+        Person* p = world_ ? world_->personByGameRef(gameRef) : nullptr;
+        if (!p) return std::nullopt;
+        InterrogationResult r = world_->interrogate(p->id, ctx);
+        api_.log(std::format("interrogation: {} ({}) pressed by {}: {} (talk {:.2f}, lie {:.2f}){}", p->displayName(), toString(p->temper), toString(ctx.how),
+                             toString(r.outcome), r.chance, r.lieChance, r.lead ? std::format(", lead {}", r.lead) : std::string{}));
+        return r;
+    }
+    std::vector<LeadView> leads() const override { return world_ ? world_->leadViews() : std::vector<LeadView>{}; }
+    void leadReached(std::uint32_t lead) override {
+        if (!world_) return;
+        auto req = world_->reachLead(lead);
+        if (!req) return;
+        api_.log(std::format("lead {}: {}", lead, req->reason));
+        auto spawn = [&](PersonId id) {
+            const Person* p = world_->person(id);
+            if (!p) return;
+            SpawnRequest s = request(*p, req->kind == EncounterKind::LeadAmbush ? "ambush" : "intercept", true);
+            s.injuries = p->injuries;
+            s.might = p->might;
+            if (!world_->outfit(p->outfit))
+                if (const Outfit* o = world_->outfit(req->outfit)) s.outfitKey = o->key;
+            api_.spawnNear(s, 25.0f, 60.0f);
+        };
+        if (req->lead) spawn(req->lead);
+        for (PersonId id : req->crew) spawn(id);
+    }
+    void leadFightOver(std::uint32_t lead, bool won) override {
+        if (world_) world_->leadFightOver(lead, won);
+    }
     // action plans (world_plans.cpp): the steps of planned events
     std::vector<ActionView> pollActions(const ActionContext& ctx) override { return world_ ? world_->actionsNear(ctx) : std::vector<ActionView>{}; }
     bool actionStart(std::uint32_t id) override {

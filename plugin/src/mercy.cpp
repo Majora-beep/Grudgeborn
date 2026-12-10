@@ -276,6 +276,103 @@ RE::AlchemyItem* HealingPotion() {
     return best;
 }
 
+void ShowChoices(RE::FormID id);
+void ShowTalk(RE::FormID id);
+
+// ---- making him talk (the rules: world_intel.cpp) ------------------------------------------------------------------
+
+constexpr float kFollowerUnits = 2000.0f;  // the player's followers standing this close are there to see it
+
+int FollowersNear(RE::Actor* a) {
+    int n = 0;
+    if (auto* lists = RE::ProcessLists::GetSingleton())
+        for (auto& handle : lists->highActorHandles) {
+            auto f = handle.get();
+            if (f && !f->IsDead() && people::IsFollower(f.get()) && f->GetPosition().GetDistance(a->GetPosition()) < kFollowerUnits) ++n;
+        }
+    return n;
+}
+
+bool Female(RE::Actor* a) {
+    auto* base = a ? a->GetActorBase() : nullptr;
+    return base && base->GetSex() == RE::SEX::kFemale;
+}
+
+bool CanTalk(RE::Actor* a) {
+    auto& s = S();
+    return a && s.sim && s.settings.intel.enabled && s.sim->interrogable(a->GetFormID());
+}
+
+// He is pressed one way; what he says goes on the HUD, what came of it in a notification. He stays down: the player
+// still decides what happens to him (the choice box comes back).
+void Press(RE::FormID id, gb::Pressure how) {
+    auto it = g_down.find(id);
+    auto& s = S();
+    if (it == g_down.end() || !s.sim) return;
+    auto ptr = it->second.actor.get();
+    RE::Actor* a = ptr.get();
+    if (!a) return;
+    gb::InterrogationContext ctx;
+    ctx.how = how;
+    ctx.followers = FollowersNear(a);
+    ctx.strikes = it->second.report.strikes;
+    ctx.witnessed = it->second.report.witnessed;
+    ctx.hold = people::HoldOf(Player());
+    ctx.place = people::PlaceOf(Player());
+    const auto r = s.sim->interrogate(a->GetFormID(), ctx);
+    if (!r) return;
+    it->second.since = Clock::now();  // he does not crawl off while he is being questioned
+    if (!r->line.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", NameOf(a), r->line).c_str());
+    if (!r->text.empty()) RE::SendHUDMessage::ShowHUDMessage(r->text.c_str());
+    spdlog::info("mercy: {} pressed ({}): {}{}", NameOf(a), gb::toString(how), gb::toString(r->outcome), r->lead ? std::format(", lead {}", r->lead) : std::string{});
+    if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowChoices(id); });
+}
+
+class TalkChoice final : public RE::IMessageBoxCallback {
+public:
+    TalkChoice(RE::FormID id, std::vector<int> actions) : id_(id), actions_(std::move(actions)) {}
+    void Run(std::uint8_t button) override {
+        if (button >= actions_.size()) return;
+        const int act = actions_[button];
+        if (act < 0) {
+            const auto id = id_;
+            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowChoices(id); });
+            return;
+        }
+        Press(id_, static_cast<gb::Pressure>(act));
+    }
+
+private:
+    RE::FormID id_;
+    std::vector<int> actions_;
+};
+
+void ShowTalk(RE::FormID id) {
+    auto it = g_down.find(id);
+    if (it == g_down.end()) return;
+    auto ptr = it->second.actor.get();
+    RE::Actor* a = ptr.get();
+    if (!a || !CanTalk(a)) return;
+    auto* data = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
+    if (!data) return;
+    const bool f = Female(a);
+    data->bodyText = std::format("What does {} know of {} people's plans? Make {} tell you.", NameOf(a), f ? "her" : "his", f ? "her" : "him").c_str();
+    std::vector<int> actions;
+    auto add = [&](int action, const char* text) {
+        actions.push_back(action);
+        data->buttonText.push_back(RE::BSString(text));
+    };
+    add(static_cast<int>(gb::Pressure::Spare), "Promise him his life");
+    add(static_cast<int>(gb::Pressure::Threaten), "Threaten him");
+    add(static_cast<int>(gb::Pressure::Hurt), "Hurt him");
+    add(static_cast<int>(gb::Pressure::Kin), "Threaten his family");
+    add(-1, "Back");
+    data->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new TalkChoice(id, std::move(actions)));
+    data->isCancellable = true;
+    data->cancelButtonIndex = -1;
+    RE::MessageBoxMenu::QueueMessage(data);
+}
+
 class Choice final : public RE::IMessageBoxCallback {
 public:
     Choice(RE::FormID id, std::vector<int> actions) : id_(id), actions_(std::move(actions)) {}
@@ -296,6 +393,11 @@ public:
             }
             break;
         case 3: Spare(it->second, a); g_down.erase(it); break;
+        case 4: {
+            const auto id = id_;
+            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowTalk(id); });  // after this box closes
+            break;
+        }
         default: break;
         }
     }
@@ -322,6 +424,7 @@ void ShowChoices(RE::FormID id) {
     };
     add(0, "Finish it");
     add(1, "Search");
+    if (CanTalk(a)) add(4, Female(a) ? "Make her talk" : "Make him talk");
     if (auto* potion = HealingPotion()) add(2, std::format("Give a potion ({})", potion->GetName()));
     add(3, "Let live");
     data->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new Choice(id, std::move(actions)));

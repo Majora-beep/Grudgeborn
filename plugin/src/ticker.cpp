@@ -192,6 +192,7 @@ void Tick() {
     raids::Tick();
     hunts::Tick(st);
     checkpoints::Tick(st);
+    intel::Tick(st);
 }
 
 }  // namespace
@@ -212,6 +213,7 @@ void ResetClock() {
     raids::Reset();
     hunts::Reset();
     checkpoints::Reset();
+    intel::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

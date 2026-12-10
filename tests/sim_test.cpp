@@ -7636,6 +7636,375 @@ int main(int argc, char** argv) {
     }
 
 
+    // ---- interrogation and leads (world_intel.cpp) -----------------------------------------------------------------
+    if (data.jobs.loaded) {
+        World iw(4242, data);
+        iw.genesis(start);
+        iw.advanceTo(start + 2 * 24);
+        auto press = [&](World& w, PersonId who, Pressure how, int followers = 0, bool witnessed = false) {
+            if (Person* p = w.person(who)) ++p->defeats;  // a fresh beating: he can be pressed again
+            InterrogationContext ctx;
+            ctx.how = how;
+            ctx.followers = followers;
+            ctx.witnessed = witnessed;
+            ctx.hold = "Whiterun";
+            InterrogationResult r{};
+            for (int i = 0; i < 3; ++i) {
+                r = w.interrogate(who, ctx);
+                if (!r.again) break;
+            }
+            return r;
+        };
+        auto talked = [](const InterrogationResult& r) { return r.outcome == TalkOutcome::Talked || r.outcome == TalkOutcome::Lied || r.outcome == TalkOutcome::Nothing; };
+        std::vector<PersonId> members;
+        for (const auto& [pid, p] : iw.people())
+            if (iw.interrogable(p) && p.tier != Tier::Leader) members.push_back(pid);
+        std::ranges::sort(members);
+        check(members.size() > 200, "people to interrogate");
+
+        // Who talks: temper, rank, loyalty, fear, kin.
+        {
+            const Person base = *iw.person(members[0]);
+            InterrogationContext ctx;
+            ctx.hold = "Whiterun";
+            auto with = [&](auto f) { Person q = base; f(q); return iw.talkChance(q, ctx); };
+            const float coward = with([](Person& q) { q.temper = Temper::Coward; q.tier = Tier::Soldier; });
+            const float proud = with([](Person& q) { q.temper = Temper::Proud; q.tier = Tier::Soldier; });
+            const float loyal = with([](Person& q) { q.temper = Temper::Loyal; q.tier = Tier::Soldier; });
+            const float captain = with([](Person& q) { q.temper = Temper::Drifter; q.tier = Tier::Captain; q.quirks = 0; });
+            const float soldier = with([](Person& q) { q.temper = Temper::Drifter; q.tier = Tier::Soldier; q.quirks = 0; });
+            const float traitor = with([](Person& q) { q.temper = Temper::Drifter; q.tier = Tier::Soldier; q.quirks = QTraitor; });
+            check(coward > proud + 0.4f && coward > loyal + 0.4f, std::format("cowards talk, the proud and loyal resist ({:.2f} / {:.2f} / {:.2f})", coward, proud, loyal));
+            check(captain < soldier, "rank binds a man's tongue");
+            check(traitor > soldier + 0.1f, "a traitor's loyalty is for sale");
+            InterrogationContext scary = ctx;
+            scary.followers = 3;
+            scary.strikes = 3;
+            Person q = base;
+            q.temper = Temper::Drifter;
+            check(iw.talkChance(q, scary) > iw.talkChance(q, ctx) + 0.15f, "followers standing over him and blows loosen his tongue");
+            q.temper = Temper::Proud;
+            check(iw.talkChance(q, scary) < iw.talkChance(q, ctx) + 0.13f, "blows only harden the proud");
+            // His family: a man with living kin breaks for them; a man with none laughs at the threat.
+            InterrogationContext kin = ctx, threat = ctx;
+            kin.how = Pressure::Kin;
+            threat.how = Pressure::Threaten;
+            Person withKin = base, alone = base;
+            withKin.temper = alone.temper = Temper::Loyal;
+            alone.bonds.clear();
+            withKin.bonds.clear();
+            for (PersonId other : members)
+                if (other != base.id && iw.person(other)->alive) { withKin.bonds.push_back({ BondKind::Sibling, other }); break; }
+            check(iw.talkChance(withKin, kin) > iw.talkChance(withKin, threat) + 0.2f, "even the loyal break when their family is threatened");
+            check(iw.talkChance(alone, kin) < iw.talkChance(alone, threat), "threatening the family of a man with none gets nowhere");
+            // Measured over many men: cowards talk far more often than the proud.
+            int cowardsTalk = 0, proudTalk = 0;
+            const int n = static_cast<int>(std::min<std::size_t>(members.size(), 300));
+            for (int i = 0; i < n; ++i) {
+                iw.person(members[static_cast<std::size_t>(i)])->temper = i % 2 ? Temper::Coward : Temper::Proud;
+                const bool t = talked(press(iw, members[static_cast<std::size_t>(i)], Pressure::Threaten));
+                (i % 2 ? cowardsTalk : proudTalk) += t;
+            }
+            std::cout << std::format("interrogation: {} of {} cowards talked, {} of {} proud men\n", cowardsTalk, n / 2, proudTalk, n - n / 2);
+            check(cowardsTalk > proudTalk * 2 + 20, "measured: cowards talk, the proud don't");
+        }
+
+        // A real plan: a contract his outfit is carrying out, with its place and its hour.
+        World lw(77, data);
+        lw.genesis(start);
+        lw.advanceTo(start + 24);
+        lw.settings().intel.lieScale = 0;
+        lw.settings().intel.talkScale = 100;  // he talks (0.95)
+        const Contract* job = nullptr;
+        for (const auto& e : lw.outfits()) {
+            for (const auto& w : lw.outfits()) {
+                for (const auto& [type, t] : data.jobs.types) {
+                    if (t.againstPlayer || t.days < 2 || !lw.canHire(e.id, w.id, type) || !lw.outfit(e.id)->present()) continue;
+                    lw.outfit(e.id)->money = std::max(lw.outfit(e.id)->money, 3000);
+                    if (auto jid = lw.hire(e.id, w.id, type))
+                        for (const auto& c : lw.contracts())
+                            if (c.id == *jid && !c.agents.empty()) job = &c;
+                    if (job) break;
+                }
+                if (job) break;
+            }
+            if (job) break;
+        }
+        check(job != nullptr, "a contract with men on it");
+        if (job) {
+            const JobId jobId = job->id;
+            const PersonId agent = job->agents.front();
+            const std::int64_t due = job->due;
+            const InterrogationResult r = press(lw, agent, Pressure::Threaten);
+            check(r.outcome == TalkOutcome::Talked && r.lead, std::format("an agent of the job talks ({})", toString(r.outcome)));
+            const Lead* l = lw.lead(r.lead);
+            check(l && l->real && lw.planPending(l->plan), "the lead is a real plan, still to come");
+            if (l && l->plan.kind == PlanKind::Contract) {
+                const Contract* c = nullptr;
+                for (const auto& k : lw.contracts())
+                    if (k.id == l->plan.source) c = &k;
+                check(c && c->state == JobState::Active && c->worker == lw.person(agent)->outfit, "the lead names a running contract of his own outfit");
+                check(c && l->plan.until >= c->due && l->plan.until - c->due < 24 && l->plan.from < l->plan.until, "its window closes when the sim resolves the job");
+                check(!l->plan.place.empty() && !l->plan.hold.empty() && l->slot >= 0 && !l->objective.empty() && !l->title.empty(),
+                      std::format("a journal quest: \"{}\" - {}", l->title, l->objective));
+                std::cout << "lead: " << l->title << " / " << l->objective << "\n";
+                (void)jobId;
+                (void)due;
+                const LeadId lid = l->id;
+                const std::int64_t from = l->plan.from, until = l->plan.until;
+                const PlanKind kind = l->plan.kind;
+                const std::uint32_t source = l->plan.source;
+                const std::string blob = lw.toJson();
+
+                // Intercepted in time: the plan's men are there; the plan fails.
+                check(!lw.reachLead(lid), "nobody is there before the window opens");
+                lw.advanceTo(std::max(lw.now(), from));
+                auto enc = lw.reachLead(lid);
+                check(enc && enc->kind == EncounterKind::Intercept && enc->lead != kNoPerson, "inside the window, the men of the plan are at the place");
+                if (enc) {
+                    std::vector<PersonId> men{ enc->lead };
+                    men.insert(men.end(), enc->crew.begin(), enc->crew.end());
+                    for (PersonId m : men) lw.recordDeath(m, true, l->plan.hold);
+                    if (lw.lead(lid)->state == LeadState::Active) lw.leadFightOver(lid, true);  // one cheated death
+                }
+                const Lead* done = lw.lead(lid);
+                check(done && done->state == LeadState::Foiled, std::format("stopped in time, the lead succeeds ({})", done ? toString(done->state) : "?"));
+                for (const auto& k : lw.contracts())
+                    if (kind == PlanKind::Contract && k.id == source) check(k.state == JobState::Failed, "...and the job fails");
+                lw.advanceTo(until + 48);
+                for (const auto& k : lw.contracts())
+                    if (kind == PlanKind::Contract && k.id == source) check(k.state == JobState::Failed, "a foiled job stays failed");
+
+                // Missed: the window passes, the lead fails, and the job happens as the sim had it.
+                auto mw = World::fromJson(blob, data);
+                check(mw && mw->toJson() == blob, "leads survive a save round trip");
+                if (mw) {
+                    mw->advanceTo(until + 2);
+                    const Lead* m = mw->lead(lid);
+                    const Contract* mc = nullptr;
+                    for (const auto& k : mw->contracts())
+                        if (k.id == source) mc = &k;
+                    check(m && (m->state == LeadState::Missed || m->state == LeadState::Void) && !m->outcome.empty(),
+                          std::format("missed, the lead ends: {}", m ? m->outcome : "?"));
+                    check(mc && mc->state != JobState::Active, "...and the sim resolved the job in its own time");
+                    std::cout << std::format("lead missed: {} -> job {}\n", m ? toString(m->state) : "?", mc ? toString(mc->state) : "?");
+                }
+            }
+        }
+
+        // Rank: a soldier with no part in a plan rarely knows it; a captain knows his outfit's plans.
+        {
+            int soldiers = 0, soldiersKnow = 0, captains = 0, captainsKnow = 0;
+            for (const auto& [pid, p] : lw.people()) {
+                if (!lw.interrogable(p) || lw.plansOf(p.outfit).empty()) continue;
+                const auto all = lw.plansOf(p.outfit);
+                const auto known = lw.plansKnownBy(p);
+                if (p.tier == Tier::Soldier) {
+                    bool inAny = false;
+                    for (const auto& pl : all) inAny |= std::ranges::find(pl.party, pid) != pl.party.end();
+                    if (inAny) continue;
+                    ++soldiers;
+                    soldiersKnow += static_cast<int>(known.size());
+                } else if (p.tier == Tier::Captain) {
+                    ++captains;
+                    captainsKnow += static_cast<int>(known.size());
+                }
+            }
+            check(soldiers > 0 && captains > 0 && captainsKnow * soldiers > soldiersKnow * captains * 2, "captains know plans; a soldier knows little");
+        }
+
+        // Lies: the trained (Thalmor, Brotherhood, Guild) and the cold lie; cowards of an honest outfit hardly ever.
+        {
+            World fw(99, data);
+            fw.genesis(start);
+            fw.advanceTo(start + 24);
+            fw.settings().intel.talkScale = 100;
+            int trainedTalks = 0, trainedLies = 0, plainTalks = 0, plainLies = 0, ambushes = 0;
+            LeadId emptyLead = 0, trapLead = 0;
+            std::vector<PersonId> ids;
+            for (const auto& [pid, p] : fw.people())
+                if (fw.interrogable(p) && p.tier != Tier::Leader) ids.push_back(pid);
+            std::ranges::sort(ids);
+            for (PersonId pid : ids) {
+                Person& p = *fw.person(pid);
+                const Outfit& o = *fw.outfit(p.outfit);
+                const bool trained = fw.jobsOf(o.id).spies || o.kind == OutfitKind::Covert;
+                const bool plain = o.kind == OutfitKind::Family || o.kind == OutfitKind::Army || o.kind == OutfitKind::Gang;
+                if (!trained && !plain) continue;
+                p.temper = trained ? (pid % 2 ? Temper::Cold : Temper::Proud) : Temper::Coward;
+                p.quirks &= ~QHonest;
+                for (int k = 0; k < 4; ++k) {
+                    const InterrogationResult r = press(fw, pid, Pressure::Threaten);
+                    if (!talked(r)) continue;  // a man who knows nothing may still lie: every talk counts
+                    (trained ? trainedTalks : plainTalks) += 1;
+                    if (r.outcome == TalkOutcome::Lied) {
+                        (trained ? trainedLies : plainLies) += 1;
+                        const Lead* l = fw.lead(r.lead);
+                        if (l && l->ambush) ++ambushes, trapLead = trapLead ? trapLead : l->id;
+                        if (l && !l->ambush && !emptyLead) emptyLead = l->id;
+                    }
+                }
+            }
+            const float tr = trainedTalks ? static_cast<float>(trainedLies) / static_cast<float>(trainedTalks) : 0.0f;
+            const float pr = plainTalks ? static_cast<float>(plainLies) / static_cast<float>(plainTalks) : 1.0f;
+            std::cout << std::format("lies: trained cold/proud {} of {} ({:.0f}%), plain cowards {} of {} ({:.0f}%), {} traps\n", trainedLies, trainedTalks, tr * 100,
+                                     plainLies, plainTalks, pr * 100, ambushes);
+            check(trainedTalks > 30 && tr > 0.2f && tr < 0.6f, "the trained and the cold lie often, not always");
+            check(plainTalks > 30 && pr < 0.08f, "cowards of an honest outfit hardly ever lie");
+            check(ambushes > 0 && ambushes < trainedLies + plainLies, "some lies are traps, not all");
+            if (trapLead) {
+                const Lead* l = fw.lead(trapLead);
+                fw.advanceTo(std::max(fw.now(), l->plan.from));
+                auto enc = fw.reachLead(trapLead);
+                check(enc && enc->kind == EncounterKind::LeadAmbush && fw.lead(trapLead)->state == LeadState::Ambushed, "a false lead walks into his friends' trap");
+            }
+            if (emptyLead) {
+                fw.advanceTo(std::max(fw.now(), fw.lead(emptyLead)->plan.until + 2));
+                check(fw.lead(emptyLead)->state == LeadState::Empty && !fw.lead(emptyLead)->outcome.empty(), "a lie to nowhere ends in nothing, and the journal says so");
+            }
+        }
+
+        // What it costs: humiliation, his outfit finding out (punished, the plan moved), the player's name for cruelty.
+        {
+            World cw(55, data);
+            cw.genesis(start);
+            cw.advanceTo(start + 24);
+            cw.settings().intel.talkScale = 100;
+            cw.settings().intel.lieScale = 0;
+            const float fearBefore = cw.standing("Whiterun").fear;
+            int informants = 0, grudgeUp = 0, proud = 0;
+            std::vector<PersonId> ids;
+            for (const auto& [pid, p] : cw.people())
+                if (cw.interrogable(p) && p.tier != Tier::Leader && p.tier != Tier::Soldier) ids.push_back(pid);
+            std::ranges::sort(ids);
+            for (PersonId pid : ids) {
+                if (informants >= 60) break;
+                Person& p = *cw.person(pid);
+                p.temper = Temper::Proud;
+                const float g = p.grudge;
+                const InterrogationResult r = press(cw, pid, Pressure::Hurt, 0, true);
+                if (r.outcome != TalkOutcome::Talked) continue;
+                ++informants;
+                ++proud;
+                grudgeUp += cw.person(pid)->grudge > g;
+                const auto& mem = cw.person(pid)->memories;
+                check(!mem.empty() && contains(mem.back().what, "made to talk"), "he remembers being made to talk");
+            }
+            check(informants > 20 && grudgeUp * 10 >= proud * 9, "a proud man made to talk hates the player for it");
+            check(cw.standing("Whiterun").fear > fearBefore + 20, "the place hears how the player gets his answers");
+            check(static_cast<int>(cw.leadInformants().size()) == informants, "every man who talked is an informant his outfit may learn of");
+            const std::size_t chronBefore = cw.chronicle().size();
+            cw.advanceTo(cw.now() + 8 * 24);
+            int learned = 0, moved = 0, punished = 0;
+            for (const auto& inf : cw.leadInformants()) learned += inf.done;
+            for (const auto& l : cw.leads()) moved += l.state == LeadState::Moved;
+            for (std::size_t i = chronBefore; i < cw.chronicle().size(); ++i) punished += cw.chronicle()[i].kind == EventKind::Betrayal && contains(cw.chronicle()[i].text, "talked");
+            std::cout << std::format("informants: {} talked, {} checks done, {} punished, {} leads moved\n", informants, learned, punished, moved);
+            check(punished > 0 && punished < informants, "his outfit learns he talked (witnessed): some pay for it");
+            check(moved > 0, "...and some plans are moved when word gets back");
+            const std::string blob = cw.toJson();
+            auto cw2 = World::fromJson(blob, data);
+            check(cw2 && cw2->toJson() == blob && cw2->leads().size() == cw.leads().size(), "interrogations and leads survive a save");
+        }
+
+        // A planned event (gb/planned.h) he is part of: the lead follows the event, staged live by the event model.
+        {
+            PlannedHandler raid;
+            raid.resolve = [](PlannedEvent& e, const PlannedReport* r) {
+                if (r && r->interrupted) {
+                    e.state = PlannedState::Foiled;
+                    e.foiledByPlayer = r->byPlayer;
+                    e.outcome = "They were stopped at the door.";
+                } else {
+                    e.outcome = "They took the takings and left.";
+                }
+            };
+            auto setup = [&](World& w) {
+                w.addPlannedHandler("test_raid", raid);
+                w.settings().intel.lieScale = 0;
+                w.settings().intel.talkScale = 100;
+            };
+            World ew(91, data);
+            ew.genesis(start);
+            ew.advanceTo(start + 24);
+            setup(ew);
+            PersonId man = kNoPerson;
+            for (const auto& [pid, p] : ew.people())
+                if (man == kNoPerson && ew.interrogable(p) && p.tier == Tier::Soldier) man = pid;
+            check(man != kNoPerson, "a soldier to press about a planned event");
+            if (man != kNoPerson) {
+                PlannedEvent pe;
+                pe.kind = "test_raid";
+                pe.outfit = ew.person(man)->outfit;
+                pe.actors = { man };
+                pe.unnamed = 2;
+                pe.verb = "rob the Bannered Mare";
+                pe.spot.kind = SpotKind::Inn;
+                pe.spot.name = "the Bannered Mare";
+                pe.spot.hold = pe.spot.town = "Whiterun";
+                pe.from = ew.now() + 2;
+                pe.until = ew.now() + 6;
+                const PlannedId eid = ew.planEvent(pe).id;
+                const InterrogationResult r = press(ew, man, Pressure::Threaten);
+                const Lead* l = r.lead ? ew.lead(r.lead) : nullptr;
+                check(l && l->real && l->plan.kind == PlanKind::Event && l->plan.source == eid && l->plan.until == pe.until && l->plan.place == "the Bannered Mare",
+                      std::format("he gives up the planned event ({}{})", toString(r.outcome), l ? std::format(", {} lead: {}", toString(l->plan.kind), l->objective) : ""));
+                if (l) {
+                    std::cout << "event lead: " << l->title << " / " << l->objective << "\n";
+                    const LeadId lid = l->id;
+                    const std::string blob = ew.toJson();
+                    check(!ew.reachLead(lid), "the event model stages a planned event, not the lead");
+                    // Stopped in front of him: the game plays it live and reports the player stopped it.
+                    PlanContext here;
+                    here.hold = here.town = "Whiterun";
+                    ew.advanceTo(pe.from);
+                    auto sc = ew.plannedScene(here, nullptr);
+                    for (int other = 0; other < 8 && sc && sc->id != eid; ++other) sc = ew.plannedScene(here, nullptr);  // others in Whiterun (politics, raids) may go first
+                    check(sc && sc->id == eid, std::format("at the inn inside the window, the event goes live (scene {} {}, ours {})", sc ? sc->id : 0, sc ? sc->kind : std::string{}, toString(ew.plannedEvent(eid)->state)));
+                    PlannedReport stop;
+                    stop.interrupted = stop.byPlayer = true;
+                    stop.actorsKilledByPlayer = 1;
+                    ew.plannedEnded(eid, stop);
+                    ew.advanceTo(ew.now() + 1);
+                    check(ew.lead(lid)->state == LeadState::Foiled && ew.plannedEvent(eid)->state == PlannedState::Foiled,
+                          std::format("stopped live, the lead succeeds ({})", toString(ew.lead(lid)->state)));
+                    // Missed: the window passes, the event happens off-screen, the lead fails with how it went.
+                    auto mw = World::fromJson(blob, data);
+                    check(mw && mw->toJson() == blob, "a lead on a planned event survives a save round trip");
+                    if (mw) {
+                        setup(*mw);
+                        mw->advanceTo(pe.until + 2);
+                        const Lead* m = mw->lead(lid);
+                        check(m && m->state == LeadState::Missed && mw->plannedEvent(eid)->state == PlannedState::Done && m->outcome.find("took the takings") != std::string::npos,
+                              std::format("missed, the event happens and the lead fails ({})", m ? m->outcome : "?"));
+                    }
+                    // Called off (word got back he talked): the event is void, and so is the lead.
+                    auto vw = World::fromJson(blob, data);
+                    if (vw) {
+                        setup(*vw);
+                        vw->callOffPlanned(eid, "They called it off.");
+                        vw->advanceTo(vw->now() + 1);
+                        check(vw->lead(lid)->state == LeadState::Void, std::format("a called-off event voids the lead ({})", toString(vw->lead(lid)->state)));
+                    }
+                }
+            }
+        }
+
+        // Through the seam: a downed man the game asks about, and the journal views.
+        {
+            FakeGame g;
+            WorldSettings st;
+            st.intel.talkScale = 100;
+            auto ns = makeNativeSimulation(g, data, st);
+            ns->newWorld(7, start);
+            ns->advanceTo(start + 24);
+            auto blob = nlohmann::json::parse(ns->save());
+            (void)blob;
+            check(!ns->interrogable(0xDEAD), "an unknown actor can't be interrogated");
+            check(ns->leads().empty(), "no leads at the start");
+        }
+    }
+
     // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
     {
         WorldSettings onlyTest;  // only the test's own kind plans events here

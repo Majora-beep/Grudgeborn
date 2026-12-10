@@ -3066,6 +3066,186 @@ model's live grace still settles a live raid the game never reports.
 - how often a neutral traveller is stopped in play;
 - thane status is not read (the game has no single flag), so a thane is not waved through on that account.
 
+## Interrogation and leads (branch interrogation-leads, 2026-12-09)
+
+What the user asked: "the spare mechanic could also give an opportunity to force the npc to give up what they know about
+the factions plan. this would be added to you quest log and can fail if you miss the time deadline." enRAGE (an RDR2
+mod) has something like it; none of its code or files were used and its DLL was never decompiled. This is our own
+design, built on the downed/mercy choice and the sim's own schedule.
+
+Code: `core/include/gb/intel.h` (types), `core/src/world_intel.cpp` (rules), `core/src/rules_intel.h` (numbers),
+`plugin/src/mercy.cpp` (the choice), `plugin/src/intel.cpp` (the journal), `data/plugin/intel_quests.json` (the quests).
+
+### Making him talk
+
+A downed man at the player's mercy (see "Downed") gets a fifth choice, **Make him talk** (`Simulation::interrogable`:
+a living, civilised member of a living outfit that isn't a power, not untouchable, not a captive, not pressed out). It
+opens a second box: **Promise him his life**, **Threaten him**, **Hurt him**, **Threaten his family** (`Pressure`), or
+Back. Each press is `World::interrogate(person, InterrogationContext)`; the result (`InterrogationResult`) is his line
+(HUD) and what came of it (a notification), and the choice box comes back: he stays down, and the player still finishes
+him, robs him, heals him or lets him live. A man can be pressed up to 3 times per defeat (`kMaxPresses`).
+
+Whether he talks (`World::talkChance`, clamped 2%..95%, then times INI `fTalkScale`):
+
+- **Temper** first: cowards 72%, the greedy and drifters 48%, hotheads and the cold 28%, the proud and the loyal 10%.
+- **How he is pressed**, by temper (`kPressure`): a promise of his life works on cowards and the greedy and insults the
+  proud; blows break cowards and the cold; his family moves even the loyal (+28%) - but only if he has living kin (a man
+  with none laughs: -5%); a family man (QFamily) +12% more.
+- **Rank binds**: a leader -15%, a captain -6%, a lieutenant -3%.
+- **Loyalty**: a traitor (QTraitor) +20%; a leader who is his kin -15% or his friend -8%; an outfit going under (last
+  stand) +10%; stress +15% times his stress.
+- **Fear of the player**: the player's fear in this place (up to +15%), renown (up to +10%), earlier defeats at his hand
+  (+4% each, up to +12%), blows taken while down (+4% each, up to +12%; the proud harden instead, -2% each), followers
+  standing over him (+4% each, up to +12%).
+- **Spite**: hate takes up to -12% (halved for cowards). A man who swore a life debt to the player +25%; spared before
+  without one +5%. Pressing again after hurting him +5% a time (not the proud).
+
+If he doesn't talk he refuses (he can be pressed again) or **spits** for good (by temper: proud 50%, hothead 40%, loyal
+35%, cold 15%, the rest 5%).
+
+**He may lie** (`World::lieChance`, up to 60%, times INI `fLieRate`): 5% base; by temper (cold +14%, proud +10%, greedy
++5%, cowards -4%); +15% from outfits that **train for it** (the spies in jobs.json - the Thieves Guild, the Dark
+Brotherhood, the Thalmor - and covert outfits); a sharp man lies better (wits); honest men -8%, traitors -3%; his
+family's lives on it -8%; hurt, the cold tell you what you want to hear (+4%) and the rest less (-2%); hate +4%.
+A lie is a **false lead**: a plausible plan at a real place of his outfit's, with a window 8-30 hours off. Often it is a
+**trap** (40% base, more for hard outfits, trained ones and men who hate the player; needs an armed outfit with 3 men to
+spare): men will be waiting there. Otherwise it leads to nothing.
+
+If he talks and knows nothing worth a lead, he says so (`Nothing`).
+
+**What it costs.** He remembers being made to talk: a grudge by temper (the proud 25, hotheads 18, the loyal 15, cold 10,
+cowards 0), stress, and for cowards and drifters a broken nerve (might falls; a coward may quit the life). The proud and
+hotheads who refused under blows hold a grudge too, and a liar a small one. His kin hear of it. Hurting him or
+threatening his family spreads the player's fear and infamy in the place (cruelty); threats a little fear.
+His **outfit may learn he talked** (`informantsDaily`, `Informant`, saved): a daily check for 6 days, 10% base, 50% on
+the first if his own people saw him go down (`MercyReport::witnessed`), more for spy outfits and while he sits at home.
+When they learn: if the plan still stands, 60% they **move it** (a contract's hour shifts 20-48 hours, a caravan changes
+its road, a treasury moves to another of their camps, an external plan its own way) and the lead dies; and he is
+**punished** by how hard the leader is (a hothead, proud or cold leader, covert outfits and cults: killed 45%, hunted as
+a traitor 35%, demoted 20%; the rest: hunted 20%, demoted 50%, else forgiven). Shielded people and leaders are never
+killed or driven out.
+
+### What he gives up: a real plan
+
+A lead is always one of the sim's own scheduled things (`World::plansOf(outfit)`, `Plan`), with a place, a window and
+the people in it:
+
+| kind | from | window | intercepted when |
+|------|------|--------|------------------|
+| Contract | a job the outfit took (hit, raid, theft...) | the 14 hours before it is done | the men on it are beaten or killed there, or the player wins the fight (`leadFightOver`) |
+| Caravan | the outfit's own supply caravan | on the road, departure to arrival | the player raids it |
+| CaravanAmbush | the outfit's ambush on someone's caravan | the caravan's road | the caravan arrives with the player having met it |
+| Treasury | where the strongbox is (and who knows) | `fFactDays` days | the player robs it |
+| Supplies | a supply cache | `fFactDays` days | the player destroys half or more |
+| Leader | where the leader sleeps, with his guards | `fFactDays` days | the leader goes down there |
+| Event | a planned event of `gb/planned.h` (any faction behaviour: the night crimes, the vampires' hunts...) | the event's own | the event is stopped live in front of him (`Foiled` by the player, or while it played) |
+
+He knows a plan he has a part in; otherwise by rank (a leader always, a captain 95%, a lieutenant 60%, a soldier 25%,
+stable per man and plan), and only plans 3 hours to 6 days away. He gives the most useful he knows: contracts and
+planned events, then ambushes, caravans, the leader, the treasury, the supplies; soonest first.
+
+**The plan model.** Every faction behaviour planned at a place and a window is a planned event (`gb/planned.h`,
+`world_planned.cpp`, merged from `planned-model`), and those are leads with no change here: `plansOf` reads
+`World::upcomingPlanned(outfit)` into `PlanKind::Event` plans (place from the event's `Spot`, the first of several
+Locations for the marker; a road or a field has no single spot). A contract an event carries out (`PlannedEvent::contract`)
+is given up as the event, not as the job. The lead never stages anything itself: when the player is at the spot inside
+the window the event model goes live (`pollPlanned`, its men and its scene), and the lead reads how the event ended:
+`Done` is a miss (the event's outcome goes into the journal), `Foiled` by the player or while it played live is a
+success, `Foiled` by someone else or `Void` makes the lead come to nothing. An outfit that learns the plan was given away
+calls the event off (`callOffPlanned`). Only an event the game could not stage (`unstageable`) falls back to the lead's
+own intercept. `fWindowScale` does not touch an event's window. The other kinds (contracts, caravans, camps, the
+leader's bed) are the sim's own schedule, read directly. A lead never changes when a plan happens; foiling only makes it
+fail. No field was added to `planned.h`.
+
+**Other knowledge** (where the leader sleeps, the treasury, the supplies) are leads too. The menu's facts system
+(`grudgeborn-menu`, `world_leads.cpp`, `gb::Fact`) isn't on main: `IntelHooks::learned(informant, about, fact)` is where
+it hooks in.
+
+### Leads and the journal
+
+Each lead (`Lead`, saved) takes a slot (`LeadView::slot`, up to INI `iQuestSlots`, at most 8): a journal quest from
+Grudgeborn.esp's pool, **GB_Lead00..07** (`data/plugin/intel_quests.json`, Side Quest type), each with:
+
+- a **Place** alias (the place's map marker: `BGSLocation::worldLocMarker`, from a parent location if it has none) and a
+  **Target** alias (the man himself when the lead is a person to find, e.g. a contract's victim with no place);
+- one **objective** (10) aimed at both aliases, whose text the DLL sets from the lead: who, what, where and by when (e.g.
+  "Stop the Silver-Blood men at Rorikstead in Whiterun Hold before they burn the farm: they strike before dusk on
+  Morndas, the 3rd of Frostfall");
+- the quest's name set to the lead's title;
+- a deadline global **GB_LeadNNUntil** (GameDaysPassed at the end of the window) for conditions and the console;
+- stages with journal entries: 10 opens it; **100** foiled (Complete Quest); **200** missed, **210** a lie (nothing
+  there), **220** a trap, **230** moved (they learned he talked), **240** the plan fell through on its own (all Fail
+  Quest).
+
+`plugin/src/intel.cpp` polls `Simulation::leads()` every 2 s and keeps each slot in step: a new lead stops and resets
+the quest, starts it, fills the aliases, sets stage 10 and shows the objective (with a notification); an ended lead
+completes or fails the objective, sets its stage and stops the quest (it stays in the journal's completed list until the
+slot is reused). The quests have no scripts: stages and objectives go through the game's own Quest natives
+(`SetCurrentStageID`, `SetObjectiveDisplayed`, `SetObjectiveCompleted`/`Failed`, `Stop`) sent to the Papyrus VM, with the
+plain `Quest` object bound to the quest on first use (as the VM itself does when a form is handed to Papyrus). The name
+and objective text revert to the plugin's on every load, so they are set again every pass. After a load the slots take
+the quests as the save has them.
+
+**Being there in time.** When the player is inside the lead's location (or within ~40 m of the man it names) during the
+window, the DLL calls `Simulation::leadReached`: a real lead sends the men on the plan there (`EncounterKind::Intercept`);
+a trap springs (`LeadAmbush`: a lieutenant or captain and 2-3 soldiers, the lead ends Ambushed, the outfit's heat for the
+player rises). Road leads (caravans) and camp facts are settled by the camps' own events.
+
+**Outcomes** (`LeadState`):
+
+- **Foiled**: stopped in time. The plan fails (a contract fails and the outfit's job with it; a caravan robbed; a
+  treasury robbed...), the player gains standing in the place (+4), a life favour from the man whose killers he stopped
+  (40) or a favour with the outfit whose goods or camp he saved (20), a lawful outfit's purse (60-180), and heat with the
+  outfit whose plan he broke (+8).
+- **Missed**: the window closed with the plan still pending; it happens as the sim resolves it (the objective fails).
+- **Empty** / **Ambushed**: a false lead, and the journal says which.
+- **Moved**: the outfit learned and changed the plan.
+- **Void**: the plan fell through by itself (its men died, the caravan was raided by others...).
+
+Lead ends other than Foiled and Ambushed are not written to the chronicle (no odd news); the journal and the
+notification show them.
+
+### INI `[Interrogation]`
+
+`bEnabled` (on/off), `fTalkScale` (chance he talks), `fLieRate` (chance he lies), `fFactDays` (how long a fact lead
+holds), `fWindowScale` (widens or narrows every plan's window), `iQuestSlots` (1-8).
+
+### Saves
+
+Leads, the next lead id and the informants are saved under `"intel"` in the world JSON (outfit ids remapped on load).
+How often each man was pressed this defeat is not saved (a reload lets the player press him again, as a reload would
+anyway). The quests' own state is in the game's save; the DLL's slot bookkeeping is rebuilt from it.
+
+### Checked by sim_test ("interrogation and leads")
+
+Who talks depends on the factors (temper, pressure, kin, rank, traitor, fear, followers, debt; measured: 149/150
+cowards against 35/150 proud men); the lead given is a real scheduled contract with its window and journal text;
+intercepting it foils the plan and fails the job; a copy that misses the window ends Missed and the job then resolves;
+a man on a planned event gives that event up (title, objective, its window), the lead stages nothing itself, the event
+stopped live makes it Foiled, missed it ends Missed with the event's outcome, called off it ends Void, and it round-trips;
+rank limits what a man knows; lies come mostly from trained outfits (about 37% there against 3% from plain cowards), traps
+spring and empty leads end Empty; talking leaves memories, a grudge, fear in the place and informants, who are
+punished (51/60) or have their plans moved; the save round-trips.
+
+### Only the game can tell
+
+- The **choice boxes**: "Make him talk" appears for the right men, the second box presses him, the line and the notice
+  show, and the first box comes back with him still down (and does not time out under the player).
+- The **journal**: the quest appears with the lead's name and objective text (set at runtime), the stage 10 entry,
+  the compass and **map marker** on the place (worldLocMarker of the location or a parent) or on the man.
+- **Complete and fail** through the Quest natives on a script-less quest (binding the plain Quest object), the
+  completed/failed lists, and reuse of a slot (Stop + Reset) clearing the old entry.
+- **Reaching** the place in time: the location test, the intercept men and the trap's men spawning there, and the
+  foil when they go down.
+- The text reverting on load and being set again; a lead whose location form doesn't resolve (logged, no marker).
+- A lead on a **planned event**: no plugin yet calls `pollPlanned` (the behaviour branches bring their kinds and their
+  staging), so the event going live at its spot with the lead open, and the lead closing from the event's end, are
+  checked only in sim_test.
+
+**Follow-ups:** the vampire hunts and the night crimes become leads as soon as they plan `gb/planned.h` events; the
+menu's facts can take `IntelHooks::learned`. Known quirk, not from this branch: robbing the treasury of an outfit with a single camp
+leaves it "on the road", and on load `ensureCampDuties` reassigns it, so such a save doesn't round-trip byte for byte.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

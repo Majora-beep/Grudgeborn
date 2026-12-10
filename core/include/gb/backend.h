@@ -19,6 +19,7 @@
 #include "gb/jobs.h"
 #include "gb/plan.h"
 #include "gb/nightcrimes.h"
+#include "gb/intel.h"
 #include "gb/planned.h"
 #include "gb/notices.h"
 #include "gb/raids.h"
@@ -578,6 +579,14 @@ public:
     virtual void evidencePlaced(std::uint32_t evidenceId) { (void)evidenceId; }
     // The test behaviour (INI [Actions] TestVisit=<place key>): a night visit to that place, planned for tonight.
     virtual std::uint32_t planTestVisit(const std::string& placeKey) { (void)placeKey; return 0; }
+    // interrogation and leads (gb/intel.h). Defaults do nothing.
+    // A man at the player's mercy (downed) who could be made to talk, and pressing him. The result's line is what he says.
+    virtual bool interrogable(std::uint32_t gameRef) const { (void)gameRef; return false; }
+    virtual std::optional<InterrogationResult> interrogate(std::uint32_t gameRef, const InterrogationContext& ctx) { (void)gameRef, (void)ctx; return std::nullopt; }
+    virtual std::vector<LeadView> leads() const { return {}; }          // the journal quests to show, by slot
+    // The player is at a lead's place inside its window: the plan's men (or a liar's friends) come through spawnNear.
+    virtual void leadReached(std::uint32_t lead) { (void)lead; }
+    virtual void leadFightOver(std::uint32_t lead, bool won) { (void)lead, (void)won; }  // all of them dead or gone (won), or he fled
     // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
     // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
     // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
