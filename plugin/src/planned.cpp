@@ -17,6 +17,7 @@ struct Live {
     std::uint32_t id = 0;
     std::string kind;
     bool politics = false;                     // staged and watched by politics.cpp
+    bool hunt = false;                         // staged and watched by hunts.cpp
     float minutes = 0;                         // game minutes it runs unless stopped
     float startHours = 0;                      // game hours when it went live
     std::chrono::steady_clock::time_point started;
@@ -61,6 +62,7 @@ gb::PlanContext ContextOf(const gb::PlayerState& st) {
         if (auto it = g_locIds.find(loc->GetFormID()); it != g_locIds.end()) c.locations.push_back(it->second);
     nightcrimes::Extend(c);  // the night crimes' places (nightcrimes.json), and quests that own a place while they run
     politics::Extend(c);     // the politics places (politics.json) in the player's Location chain, as editor IDs
+    hunts::Extend(c);        // the hunts' grounds, roads, farms and lairs (hunts.json)
     return c;
 }
 
@@ -81,6 +83,10 @@ void Watch() {
     Live& L = *g_live;
     if (L.politics) {  // faction politics stages and watches its own scenes
         if (auto r = politics::Watch()) End(*r);
+        return;
+    }
+    if (L.hunt) {  // so do the hunts
+        if (auto r = hunts::Watch()) End(*r);
         return;
     }
     const auto realSecs = std::chrono::duration<float>(std::chrono::steady_clock::now() - L.started).count();
@@ -163,7 +169,7 @@ void Tick(const gb::PlayerState& st) {
     if (++g_poll < 4) return;  // every 2 s
     g_poll = 0;
     const auto ctx = ContextOf(st);
-    s.sim->evidenceAt(ctx);  // bodies laid out, the rest told
+    hunts::LayOutEvidence(s.sim->evidenceAt(ctx));  // bodies laid out and the rest told by the sim; torn livestock by hunts
     auto scene = s.sim->pollPlanned(ctx);
     if (!scene || scene->hint) return;
     Live L;
@@ -175,6 +181,7 @@ void Tick(const gb::PlayerState& st) {
     if (auto it = g_spawned.find(L.id); it != g_spawned.end()) L.actors = std::move(it->second);
     g_spawned.clear();
     L.politics = politics::SceneStarted(*scene);
+    L.hunt = !L.politics && hunts::SceneStarted(*scene);
     g_live = std::move(L);
     vampires::SceneStarted(*scene);
     nightcrimes::SceneStarted(*scene, g_live->actors);  // a night crime's unnamed men, a stand-in target, its spells

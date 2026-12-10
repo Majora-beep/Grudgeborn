@@ -21,6 +21,7 @@
 #include "gb/planned.h"
 #include "gb/notices.h"
 #include "gb/raids.h"
+#include "gb/hunts.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/witness.h"
@@ -214,6 +215,11 @@ struct SpawnRequest {
     std::string scene;                // the scene's direction (PlannedScene::direction), "" = not a politics scene
     int side = 0;                     // its side there: 0 doers, 1 those it falls on, 2 the law, 3 captives
     std::string sceneRole;            // "courier", "headsman", "bard"...
+    // faction-hunts (gb/hunts.h): `side` above is also a hunt's (0 the doers, 1 their prey, 2 bystanders and bodies), `corpse`
+    // lays a body out; and an actor base or leveled list by editor ID instead of his own (a beast form, a hagraven), and a
+    // spell he carries (a Briarheart's heart).
+    std::string baseEditorId;
+    std::string ability;
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
@@ -593,6 +599,11 @@ public:
     // A turned man the game knows (a met person, now a vampire): the coven's key, to dress him as one. nullopt: not turned.
     virtual std::optional<std::string> turnedCoven(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::optional<BloodView> bloodView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
+
+    // hunts (gb/hunts.h): the moons, the menu, a raised Briarheart met again.
+    virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
+    virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
+    virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
 };
 
 struct WorldData;

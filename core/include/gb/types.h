@@ -389,7 +389,8 @@ enum class EventKind : std::uint8_t {
     Fed, Drained, Turned, Cured, Dread,   // vampire hunger (world_vampires.cpp): fed on, bled white, turned, cured; a hold or a family answering
     // politics (world_politics.cpp): speeches, shrines, taxes, smuggling, gates; ambushes and raids on the
     // roads; executions; bribes, sabotage and burnings; the clans' brawls; orc challenges, outcasts, poachers; songs
-    Unrest, Ambush, Execution, Sabotage, Brawl, Challenge, Song
+    Unrest, Ambush, Execution, Sabotage, Brawl, Challenge, Song,
+    Hunt, Raid, Raised                    // planned hunts and raids, a Briarheart raised (world_hunts.cpp)
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

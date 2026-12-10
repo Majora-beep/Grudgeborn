@@ -321,6 +321,7 @@ std::string World::toJson() const {
     vampiresToJson(root);  // world_vampires.cpp
     politicsToJson(root);  // world_politics.cpp
     raidsToJson(root);    // world_raids.cpp
+    huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     return root.dump();
 }
 
@@ -499,6 +500,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
                                      tj.value("foes", std::vector<std::string>{}), tj.value("h", std::int64_t{ 0 }) });
     w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     w->plansFromJson(root, remap);  // world_plans.cpp; absent in older saves
+    w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

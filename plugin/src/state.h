@@ -229,6 +229,19 @@ void OnDeath(RE::Actor* dying, bool byPlayerSide);           // events.cpp death
 void Reset();                           // new game / load
 }
 
+// hunts.cpp: planned hunts and raids played live where the player is (gb/planned.h, gb/hunts.h), and their evidence.
+namespace hunts {
+void Tick(const gb::PlayerState& st);
+void Reset();
+void Register(std::uint32_t planned, int side, bool corpse, bool named, RE::Actor* actor);  // from spawnNear (role "planned")
+// planned.cpp polls the sim for every planned event; hunts claims its own kinds and says how they ended.
+bool SceneStarted(const gb::PlannedScene& scene);          // true: a hunt, watched here
+std::optional<gb::PlannedReport> Watch();                   // every pass while it plays: the report once it ended
+void Extend(gb::PlanContext& ctx);                          // the hunting grounds, roads, farms and lairs the player is in
+void LayOutEvidence(const std::vector<gb::Evidence>& found);  // torn livestock (bodies and words are the sim's)
+int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out (evidence, an altar), 1: a hunt's actor, 0: neither
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

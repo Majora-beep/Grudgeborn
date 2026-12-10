@@ -59,8 +59,9 @@ std::string_view toString(EventKind k) {
                                            "PlayerDefeated", "Title", "Alliance",
                                            "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken",
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
-                                           "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Song) + 1, "a name for every event kind");
+                                           "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
+                                           "Hunt", "Raid", "Raised" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Raised) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -104,6 +105,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
     registerPolitics();  // world_politics.cpp: its planned events' handler
     registerRaids();  // world_raids.cpp: the "raid" kind on the planned-event model
+    registerHunts();  // world_hunts.cpp: the hunts' planned-event resolvers
 }
 
 Person* World::person(PersonId id) {

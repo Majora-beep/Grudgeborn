@@ -450,6 +450,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.vampires = loadVampireData(folder);
     d.politics = loadPoliticsData(folder);
     d.raids = loadRaidData(folder);  // raids.json (raids_load.cpp)
+    d.hunts = loadHuntsData(folder);
     return d;
 }
 

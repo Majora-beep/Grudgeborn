@@ -76,6 +76,7 @@ void World::daily() {
     hiveDaily();
     alliancesDaily();  // world_alliances.cpp
     nightDaily();  // world_nightcrimes.cpp
+    huntsDaily();  // Great Hunts, the Silver Hand, the Companions' contracts and the Circle, Briarhearts and raids
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

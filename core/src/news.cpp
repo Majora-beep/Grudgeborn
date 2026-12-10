@@ -158,6 +158,9 @@ float notability(EventKind k) {
     case EventKind::Dread: return 0.7f;
     case EventKind::Fed: return 0.5f;
     case EventKind::Cured: return 0.4f;
+    case EventKind::Raised: return 0.85f;  // planned hunts and raids (world_hunts.cpp)
+    case EventKind::Raid: return 0.75f;
+    case EventKind::Hunt: return 0.65f;
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -440,6 +443,14 @@ struct Teller {
             if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {} were allies a season ago, and now they'd kill each other on sight", A, B);
             if (rng.chance(0.5f)) return std::format("{} and {} have fallen out, and it was ugly", A, B);
             return std::format("whatever was between {} and {} is finished", A, B);
+        case EventKind::Hunt: case EventKind::Raid: case EventKind::Raised: {
+            // world_hunts.cpp writes these as whole sentences told the way folk tell them.
+            if (e.player || e.text.empty()) return std::nullopt;  // what the player did himself is told elsewhere
+            std::string s = e.text;
+            while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+            if (const auto dot = s.find(". "); dot != std::string::npos) s.resize(dot);  // the first sentence only
+            return s;
+        }
         default: return std::nullopt;
         }
     }

@@ -9,6 +9,7 @@
 #include "gb/jobs.h"
 #include "gb/join.h"
 #include "gb/vampire.h"
+#include "gb/hunts.h"
 #include "gb/outfit.h"
 #include "gb/planned.h"
 #include "gb/person.h"
@@ -203,6 +204,7 @@ struct WorldSettings {
     float gearPace = 1.0f;
     VampireRules vampires;              // INI [Vampires]
     PoliticsRules politics;             // INI [Politics]
+    HuntRules hunts;                    // INI [Hunts]
 };
 
 class World {
@@ -835,6 +837,33 @@ public:
     std::vector<std::string> politicsPatterns() const;      // what a player can learn of the habits (the menu)
     PoliticsHooks& politicsHooks() { return politicsHooks_; }
 
+
+    // ---- hunts and beasts (world_hunts.cpp, gb/hunts.h) ----
+    int moonPhase(std::int64_t hour) const;                     // 0 full (Masser and Secunda) .. 4 new .. 7
+    bool fullMoonNight(std::int64_t hour) const;                // the night (8 pm - 4 am) of a full moon
+    std::int64_t nextFullMoonNight(std::int64_t from) const;    // the start (8 pm) of the next middle full-moon night
+    std::int64_t nextNewMoonNight(std::int64_t from) const;     // ...and of the next new-moon night (the covens' rites)
+    const HuntMark* huntMark(PersonId id) const;
+    bool isBeast(PersonId id) const;
+    // Shared with npc-recruitment: he carries the beast blood (the Circle, Hircine's gift, a bite he lived through).
+    void giveBeastBlood(PersonId who, const std::string& from);
+    void exposeBeast(PersonId who, const std::string& how);     // the Silver Hand learns his name
+    // May a hunt or a raid kill or take him off-screen? Never lore leaders, the shielded (a wipeable outfit's last
+    // seats), captives, children, nor the Powers' people.
+    bool huntable(const Person& p) const;
+    // Plan one now (the daily round does this by itself; tests force them). nullopt: nothing fit.
+    std::optional<PlannedId> planGreatHunt(OutfitId hunters, PersonId prey = kNoPerson, bool player = false);
+    std::optional<PlannedId> planSilverHunt(PersonId beast);
+    std::optional<PlannedId> planSilverRaid();
+    std::optional<PlannedId> planCircleHunt();
+    std::optional<PlannedId> planBriarRite(PersonId dead);
+    std::optional<PlannedId> planForswornRaid(int target = -1);   // index into HuntsData::raidTargets, -1 = pick
+    std::optional<PlannedId> planContractEvent(JobId contract);
+    const std::map<std::string, HuntAlarm>& huntAlarms() const { return alarms_; }
+    const std::vector<Trophy>& trophies() const { return trophies_; }
+    HuntView huntView(PersonId id) const;
+    std::optional<std::string> eventRumour(const std::string& hold) const;  // talk of what is coming, or what they always do
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -1118,6 +1147,34 @@ private:
     void fadeAlliances(PersonId by);
     void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
     void hiveDaily();
+    // world_hunts.cpp
+    void registerHunts();
+    void huntsDaily();
+    void seedBeastBlood();
+    void scoutBeasts();
+    void alarmsDaily();
+    void frightenHold(const std::string& hold, float by, const std::string& why);
+    HuntMark& markOf(PersonId id);
+    bool eventPlanned(const std::string& behaviour, OutfitId o, std::int64_t after) const;
+    PlannedEvent huntEvent(const std::string& behaviour, OutfitId o, std::int64_t start, int hours) const;
+    PlannedId planHunt(PlannedEvent e);
+    std::vector<PersonId> pickActors(OutfitId o, int count, PersonId lead, const std::vector<PersonId>& exclude) const;
+    std::string nearestTown(const std::string& hold) const;
+    void leaveBody(PlannedEvent& e, const Person& p, const std::string& text);
+    void leaveEvidence(PlannedEvent& e, EvidenceKind kind, std::string text, PersonId who = kNoPerson);
+    void resolveGreatHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveOmen(PlannedEvent& e, const HuntEnd& end);
+    void resolveSilverHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveSilverRaid(PlannedEvent& e, const HuntEnd& end);
+    void resolveContractEvent(PlannedEvent& e, const HuntEnd& end);
+    void resolveCircleHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveBriarRite(PlannedEvent& e, const HuntEnd& end);
+    void resolveForswornRaid(PlannedEvent& e, const HuntEnd& end);
+    void raiseBriarheart(Person& p, const Spot& where);
+    bool contractEventLive(JobId id) const;
+    PlannedHandler huntHandler(void (World::*resolve)(PlannedEvent&, const HuntEnd&), bool HuntRules::*on);
+    void huntsToJson(nlohmann::json& root) const;
+    void huntsFromJson(const nlohmann::json& root);
     void titleToJson(nlohmann::json& block) const;
     void titleFromJson(const nlohmann::json& block, const std::vector<OutfitId>& remap);
     // world_vampires.cpp
@@ -1307,6 +1364,13 @@ private:
     std::map<std::string, std::int64_t> alarm_;              // hold -> the Legion on alert until this hour
     PoliticsHooks politicsHooks_;
     Rng polRng_;                                             // politics' own dice: they never shift the other systems' draws
+    // hunts (world_hunts.cpp)
+    std::map<PersonId, HuntMark> huntMarks_;
+    std::map<std::string, HuntAlarm> alarms_;
+    std::vector<Trophy> trophies_;
+    std::int64_t lastRite_ = -100000;
+    bool beastBloodSeeded_ = false;
+    std::optional<bool> forceContract_;                   // a contract's outcome decided by a live event (world_jobs.cpp reads it)
 };
 
 }  // namespace gb

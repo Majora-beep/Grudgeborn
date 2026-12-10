@@ -3,6 +3,7 @@
 #include "gb/alliance.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
+#include "gb/hunts.h"
 #include "gb/jobs.h"
 #include "gb/nightcrimes.h"
 #include "gb/outfit.h"
@@ -90,6 +91,7 @@ struct WorldData {
     VampireData vampires;               // vampires.json (optional)
     PoliticsData politics;              // politics.json (optional)
     RaidData raids;                     // raids.json (optional; world_raids.cpp)
+    HuntsData hunts;                    // hunts.json (optional)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

@@ -34,6 +34,7 @@ class NativeSimulation final : public Simulation {
         return v;
     }
     std::string playerName_;
+    int eventRumourTurn_ = 0;  // every third rumour asked may be of a planned event
 
 public:
     NativeSimulation(GameApi& api, WorldData data, WorldSettings settings) : api_(api), data_(std::move(data)), settings_(settings) {}
@@ -412,6 +413,7 @@ public:
         if (Person* p = world_ ? world_->person(s.person) : nullptr) {
             world_->ensureKit(*p);
             if (p->blood.vampire) s.vampire = true;  // turned since the game last placed him
+            if (const HuntMark* m = world_->huntMark(p->id); m && m->briarheart) s.ability = data_.hunts.briarAbility;  // raised with a briar heart
             s.style = p->style;
             s.arm = p->arm;
             if (!p->heirloom.name.empty() && !p->heirloom.lost) {
@@ -740,6 +742,12 @@ public:
             api_.log(std::format("rumour in {} (planned): {}", hold, *planned));
             return planned;
         }
+        // Now and then, talk of what an outfit is about to do here, or always does (planned events: signs, patterns).
+        if (++eventRumourTurn_ % 3 == 0)
+            if (auto e = world_->eventRumour(hold)) {
+                api_.log(std::format("rumour in {} (planned event): {}", hold, *e));
+                return *e;
+            }
         auto r = tellRumour(*world_, hold);
         if (!r) {
             if (auto verse = world_->songVerse(hold)) return verse;
@@ -1256,6 +1264,22 @@ private:
             api_.log(std::format("action: no test visit to {} (no such place, or no outfit with a camp to send someone from)", placeKey));
         return id;
     }
+    // ---- hunts (world_hunts.cpp) ----
+    void setMoonDayOffset(float days) override {
+        settings_.hunts.moonDayOffset = days;
+        if (world_) world_->settings().hunts.moonDayOffset = days;
+    }
+    std::optional<HuntView> huntView(std::uint32_t person) const override {
+        if (!world_ || !world_->person(person)) return std::nullopt;
+        return world_->huntView(person);
+    }
+    std::optional<std::string> briarAbility(std::uint32_t gameRef) const override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        const HuntMark* m = p ? world_->huntMark(p->id) : nullptr;
+        if (!m || !m->briarheart || data_.hunts.briarAbility.empty()) return std::nullopt;
+        return data_.hunts.briarAbility;
+    }
+
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
     void recordShot(const GameEvent& ev) {
@@ -1308,6 +1332,18 @@ private:
         api_.log(std::format("planned scene {} ({}) at {}: {} actors", id, cast.direction, cast.place, cast.members.size()));
     }
 
+    // faction-hunts: a planned scene's cast on a spawn: his side, a beast form or a hagraven's base, a spell, laid out dead.
+    static void dress(SpawnRequest& s, const PlannedCast& c) {
+        s.side = c.side;
+        s.ability = c.ability;
+        s.corpse = c.corpse;
+        if (!c.base.empty()) {
+            s.baseEditorId = c.base;
+            s.gameBase = 0;
+        }
+        if (!c.name.empty()) s.displayName = c.name;
+    }
+
     SpawnRequest request(const Person& p, const char* role, bool hostile) {
         SpawnRequest s;
         s.requestId = nextRequest_++;
@@ -1353,9 +1389,35 @@ private:
             s.hostile = scene->hostile;
             s.vampire = world_->isVampire(*p);
             s.invisible = invisible;
+            if (auto c = std::ranges::find(scene->cast, who[i], &PlannedCast::person); c != scene->cast.end()) dress(s, *c);  // faction-hunts
             // Inside a house he is already in the dark rooms; outdoors he comes in from beyond sight.
             if (inside) api_.spawnNear(s, 4.0f, 10.0f);
             else api_.spawnNear(s, i == 0 ? 45.0f : 50.0f, i == 0 ? 75.0f : 85.0f);
+            ++placed;
+        }
+        // faction-hunts: the rest of the cast: their prey (side 1), a hagraven, livestock, a body on an altar.
+        for (const PlannedCast& c : scene->cast) {
+            if (std::ranges::find(who, c.person) != who.end() && c.person != kNoPerson) continue;
+            const Person* p = world_->person(c.person);
+            if (p && !c.corpse && !p->active()) continue;
+            SpawnRequest s;
+            if (p && !c.corpse) {
+                s = request(*p, "planned", scene->hostile && c.side == 0);
+            } else {
+                s.requestId = nextRequest_++;
+                s.role = "planned";
+                if (p) {
+                    s.person = p->id;
+                    s.gameBase = p->gameBase;
+                    s.race = p->race;
+                    s.female = p->female;
+                    s.displayName = p->displayName();
+                }
+                s.hostile = scene->hostile && c.side == 0;
+            }
+            s.planned = scene->id;
+            dress(s, c);
+            api_.spawnNear(s, c.corpse ? 3.0f : 30.0f, c.corpse ? 10.0f : 60.0f);
             ++placed;
         }
         api_.log(std::format("planned: {} #{} live at {} ({} placed)", scene->kind, scene->id, scene->spot.name, placed));

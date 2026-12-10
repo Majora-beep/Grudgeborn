@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -65,6 +65,21 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "Live") st.politics.live = std::stoi(value) != 0;
                 else if (key == "Rate") st.politics.rate = std::clamp(std::stof(value), 0.0f, 10.0f);
                 else if (key.size() > 1 && key[0] == 'b') st.politics.off[key.substr(1)] = std::stoi(value) == 0;
+                continue;
+            }
+            if (section == "Hunts") {  // planned hunts and raids (docs/DESIGN.md, "Hunts and beasts"): one switch each
+                auto& h = st.hunts;
+                const bool on = key != "Rate" && std::stoi(value) != 0;
+                if (key == "Enabled") h.enabled = on;
+                else if (key == "GreatHunts") h.greatHunts = on;
+                else if (key == "PlayerPrey") h.playerPrey = on;
+                else if (key == "Omens") h.omens = on;
+                else if (key == "SilverHand") h.silverHand = on;
+                else if (key == "CompanionContracts") h.companionContracts = on;
+                else if (key == "CircleHunts") h.circleHunts = on;
+                else if (key == "Briarhearts") h.briarhearts = on;
+                else if (key == "ForswornRaids") h.forswornRaids = on;
+                else if (key == "Rate") h.rate = std::max(0.0f, std::stof(value));
                 continue;
             }
             if (section == "Aid") {
@@ -100,6 +115,9 @@ void LoadIni(gb::WorldSettings& st) {
                  st.vampires.homeIntrusion, st.vampires.turningRate, st.vampires.huntRate, st.vampires.followers);
     spdlog::info("ini: Politics {}, Live {}, Rate {}, {} behaviours off", st.politics.enabled, st.politics.live, st.politics.rate,
                  std::ranges::count_if(st.politics.off, [](const auto& kv) { return kv.second; }));
+    spdlog::info("ini: Hunts {} (great {}, prey {}, omens {}, silver hand {}, contracts {}, circle {}, briarhearts {}, raids {}), Rate {}", st.hunts.enabled,
+                 st.hunts.greatHunts, st.hunts.playerPrey, st.hunts.omens, st.hunts.silverHand, st.hunts.companionContracts, st.hunts.circleHunts,
+                 st.hunts.briarhearts, st.hunts.forswornRaids, st.hunts.rate);
 }
 
 std::int64_t NowHour() {

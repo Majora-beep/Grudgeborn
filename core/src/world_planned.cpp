@@ -15,7 +15,7 @@ using json = nlohmann::json;
 namespace rn = rules::planned;
 
 std::string_view toString(SpotKind k) {
-    static constexpr std::string_view n[]{ "road", "home", "shop", "inn", "farm", "hall", "field", "town", "keep" };
+    static constexpr std::string_view n[]{ "road", "home", "shop", "inn", "farm", "hall", "field", "town", "keep", "wilds" };
     static_assert(std::size(n) == static_cast<std::size_t>(SpotKind::Count));
     return n[static_cast<int>(k)];
 }
@@ -25,7 +25,7 @@ std::string_view toString(PlannedState s) {
     return n[static_cast<int>(s)];
 }
 std::string_view toString(EvidenceKind k) {
-    static constexpr std::string_view n[]{ "body", "missing", "open grave", "burgled", "mark", "tunnel", "scorch", "trail", "guards", "fear", "note" };
+    static constexpr std::string_view n[]{ "body", "missing", "open grave", "burgled", "mark", "tunnel", "scorch", "trail", "guards", "fear", "note", "carcass" };
     static_assert(std::size(n) == static_cast<std::size_t>(EvidenceKind::Count));
     return n[static_cast<int>(k)];
 }
@@ -262,6 +262,13 @@ void World::plannedToJson(json& root) const {
                 { "v", e.verb }, { "out", e.outcome }, { "end", e.ended }, { "r", e.result }, { "loot", e.loot }, { "ev", e.evidence } };
         std::uint32_t flags = (e.live ? 1u : 0u) | (e.unstageable ? 2u : 0u) | (e.skipped ? 4u : 0u) | (e.hinted ? 8u : 0u) | (e.foiledByPlayer ? 16u : 0u);
         if (flags) j["fl"] = flags;
+        // faction-hunts: the hunts' own fields, only when set
+        if (!e.targets.empty()) j["hT"] = e.targets;
+        if (e.targetsPlayer) j["hP"] = true;
+        if (!e.pattern.empty()) j["hPat"] = e.pattern;
+        if (!e.signs.empty()) j["hS"] = e.signs;
+        if (!e.tag.empty()) j["hTag"] = e.tag;
+        if (e.link) j["hL"] = e.link;
         events.push_back(std::move(j));
     }
     json ev = json::array();
@@ -310,6 +317,12 @@ void World::plannedFromJson(const json& root, const std::vector<OutfitId>& remap
         e.skipped = fl & 4u;
         e.hinted = fl & 8u;
         e.foiledByPlayer = fl & 16u;
+        e.targets = j.value("hT", std::vector<PersonId>{});  // faction-hunts
+        e.targetsPlayer = j.value("hP", false);
+        e.pattern = j.value("hPat", "");
+        e.signs = j.value("hS", std::vector<std::string>{});
+        e.tag = j.value("hTag", "");
+        e.link = j.value("hL", std::uint32_t{ 0 });
         if (e.id && !e.kind.empty()) planned_.push_back(std::move(e));
     }
     for (const auto& j : pj.value("evidence", json::array())) {

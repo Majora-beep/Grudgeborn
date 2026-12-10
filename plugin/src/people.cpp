@@ -225,6 +225,12 @@ std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both 
 // once), named and marked by his fights with the player. Not yet set on anyone.
 RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+    if (!req.baseEditorId.empty()) {  // a planned event's own base: a beast form, a hagraven, livestock (editor IDs: po3's Tweaks)
+        auto* f = RE::TESForm::LookupByEditorID(req.baseEditorId);
+        base = f && f->IsBoundObject() ? static_cast<RE::TESBoundObject*>(f) : nullptr;
+        if (!base) spdlog::warn("spawn: event base {} not found", req.baseEditorId);
+        if (!base && req.role == "planned") return nullptr;  // never a stand-in for a beast or a cow
+    }
     if (!base && !req.baseForm.empty()) {  // a planned scene's courier, headsman, bard...: "Skyrim.esm:1065F0"
         const auto colon = req.baseForm.rfind(':');
         auto* dh = RE::TESDataHandler::GetSingleton();
@@ -245,6 +251,18 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
         return nullptr;
     }
     if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+    if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
+        hunts::Register(req.planned, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
+        if (!req.ability.empty()) {
+            if (auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(req.ability)) actor->AddSpell(spell);
+            else spdlog::warn("spawn: ability {} not found", req.ability);
+        }
+        if (req.corpse) {
+            actor->KillImmediate();
+            spdlog::info("spawn: {} laid out dead for event {} as {:08X}", req.displayName, req.planned, actor->GetFormID());
+            return nullptr;  // the dead are not anyone's ref to follow
+        }
+    }
     // His fights with the player left their mark: strength up or down, and the injuries he carries.
     if (auto* av = actor->AsActorValueOwner()) {
         auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };

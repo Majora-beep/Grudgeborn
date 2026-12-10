@@ -2778,6 +2778,111 @@ the request's second half, is branch `player-membership`.) The rules are in `cor
   - the menu to list raids;
   - the action layer for finer steps (sneak in, set fires).
 
+## Hunts and beasts on planned events (branch faction-hunts, 2026-12-09)
+
+Hircine's hunters and the Frostmoon pack, the Silver Hand, the Companions and the Forsworn's hagravens act on a
+schedule the player can learn and catch them at. Rules in `core/src/world_hunts.cpp`, tuning in
+`core/src/rules_hunts.h`, the table in `data/hunts.json` (our own design over checked game forms), the game side in
+`plugin/src/hunts.cpp`. INI `[Hunts]`: one switch per behaviour plus `Rate`.
+
+### On the shared planned events (`gb/planned.h`, branch planned-model 31a9376)
+
+- **Eight kinds, one handler each.** `World::registerHunts` adds a `PlannedHandler` per kind (`great_hunt`,
+  `hunt_omen`, `silver_hand_hunt`, `silver_hand_raid`, `companions_contract`, `circle_hunt`, `briar_rite`,
+  `forsworn_raid`) through `huntHandler`. The PlannedReport is read as a `HuntEnd`, the kind's resolver runs, and an
+  event left unsettled is Done, or Foiled if it was stopped live. `still` voids an event whose people are all dead or
+  gone. `stageable` is the kind's INI switch, so a switched-off kind never plays live. `scene` dresses the live scene.
+- **Appended to the shared structs** (marked `// faction-hunts`, the header's append-only rule):
+  - PlannedEvent: `targets`, `targetsPlayer`, `pattern`, `signs`, `tag` (the outcome as a key; `outcome` is the
+    readable line) and `link` (an omen's hunt, a rite's dead man). They are saved with the event, and a Companions
+    outing uses the shared `contract`.
+  - SpotKind `Wilds` (a hunting ground, by its Location) and EvidenceKind `Carcass` (torn livestock, a slain beast).
+  - `PlannedCast` and `PlannedScene::cast`: each actor's side (0 the doers, 1 their prey, 2 bodies), a base by editor
+    ID (a beast form, a hagraven, livestock), a spell, laid out dead.
+  - `PlannedReport::playerJoined`, and SpawnRequest `side`, `baseEditorId`, `ability` and `corpse`. The native
+    `pollPlanned` dresses the named actors from the cast and places the rest of it.
+- **Places.** Grounds are Wilds, camps and lairs Keep, farms and mines Farm, roads Road, Karthwasten Town. A hunt for
+  the player is a Field (his hold, outdoors, out of town). The plugin matches the player's Location chain by form,
+  from the editor ID / form pairs in hunts.json and camps.json.
+- **Live.** Every 2 s, `plugin/src/hunts.cpp` asks `pollPlanned`. The named actors arrive through `spawnNear` (role
+  "planned"), are registered by side and set on each other. The end is reported with `plannedEnded`:
+  - all the doers dead: interrupted;
+  - all the prey dead: completed;
+  - nobody standing against them for the scene's minutes (a rite, a pen): completed;
+  - the hunted player outrunning them: interrupted by him;
+  - the player gone (85 m for 15 s, or an interior) or five minutes passing: `playerLeft`, settled by the sim.
+
+  A werewolf the sim knows is still a man, so `hunts::OnDeath` lets his death through to the Killed event; bodies laid
+  out are not killings.
+- **Missed.** The shared hourly round settles an event whose window passed (waits, sleep and fast travel included); the
+  game reports none of it. Evidence stays 6 days: bodies of named people (their own base, killed where they lie), torn
+  livestock (`livestockBases`), tracks, ash, a guard on the doors. `evidenceAt` hands it to the plugin once, when the
+  player is at the place.
+- **Knowable.** `upcomingPlanned()` with each event's `signs` and `pattern` (interrogation leads, the menu); the
+  chronicle kinds `Hunt`, `Raid` and `Raised` (rumours and the broadsheet); `eventRumour` (every third innkeeper
+  rumour: what is coming and where, never who exactly); `huntView` (a person's beast blood, whether he is known, his
+  kills, a Briarheart's story).
+- Saves gain a "hunts" object beside the shared "planned" one; older saves load with none.
+
+### The moons
+
+Skyrim's moons come from the SkyrimClimate's TNAM (phase length 3 days, Masser and Secunda both on): phase =
+floor(GameDaysPassed / 3) mod 8, 0 being full (`RE::Moon::Phase`). A 24-day cycle with three full nights. The sim
+counts the same from its own clock; the plugin tells it the offset from the game's day count once per loaded save
+(`setMoonDayOffset`). Nights run 8 pm to 4 am.
+
+### The behaviours
+
+- **Great Hunts** (`great_hunt`, `hunt_omen`). Hircine's hunters and the Frostmoon pack each decide once a moon (65%,
+  times `Rate`), five days before the full moons, to hunt on one of their grounds (Falkreath, Whiterun's plains, the
+  Pale; Frostmoon on Solstheim). The prey: a nemesis, a strong warrior or a soldier on that ground, weighted by
+  strength; sometimes the player (12%, plus 15% once their heat for him reaches 30). One or two omens before: a farm's
+  livestock torn apart on the nights before (the farms are real Locations). Off-screen, the prey's odds weigh his
+  strength against theirs: he dies (torn by claws, the hold frightened), kills one of them, or gets away and may carry
+  the blood (15%). Live, the doers come in beast form (`LCharWerewolf`) for the Frostmoon pack and the blooded hunters.
+- **The Silver Hand** (`silver_hand_hunt`, `silver_hand_raid`). They learn werewolves by name (scouting a beast on
+  their ground, a beast's kill seen, the Circle exposed by a careless hunt) and hunt them on the roads; a dead werewolf
+  is skinned and his hide becomes a trophy at their camp (`trophyForm`). Once the Circle is known, they ambush the
+  Companions' people on the roads (6% a day). Never more than two planned at once.
+- **The Companions** (`companions_contract`, `circle_hunt`). A Companions contract taken through `world_jobs.cpp`
+  (monster hunts, giants, camps, bounties) becomes an event at a real lair or giant camp before it falls due; its result
+  decides the contract (`forceContract_`), so jobs are never duplicated. The Circle hunts in beast form on half the full
+  moons: livestock blamed on wolves, sometimes an outlaw on the road, mostly game; each kill can expose them.
+- **Briarhearts** (`briar_rite`, `forsworn_raid`). A hagraven at a coven (Lost Valley Redoubt, Karthspire, Hag Rock,
+  Deepwood, Red Eagle) can raise a fallen Forsworn chief or champion (15%) or a nemesis the player killed (35%), once
+  per fallen man, within 20 days of his death, one rite per 20 days. Raised, he is alive again as "the Briarheart",
+  stronger, with the hate he died with, and carries `AbForswornBriarHeart` when met. Killing the hagraven during the
+  rite foils it. The Forsworn raid Karthwasten, Sanuarach, Fenn's Gulch, Left Hand and Kolskeggr mines and Salvius Farm
+  (5% a day), led by a Briarheart when there is one; a raid leaves dead miners (named people of the hold or unnamed
+  text), frightened folk and guards on the doors for 10 days.
+- **Never:** lore leaders (Krev, Majni, Kodlak, Madanach...) are never killed or raised off-screen, the game's named NPCs
+  never become sim people, children are never harmed, Daedric Powers are never prey.
+
+### Forms (checked against the masters with tools/list_records.py and list_locations.py)
+
+Every Location in hunts.json is checked with its hold. Bases and spells by editor ID (po3's Tweaks): `LCharWerewolf`,
+`EncHagravenHoldPosition512`, `EncCow`, `EncGoatDomestic`, `AbForswornBriarHeart`; `Skyrim.esm:0FE6A9` (the trophy
+hide) and `Skyrim.esm:03AD61` (a briar heart). No plugin records were needed.
+
+### Only the game can verify
+
+Spawning beast forms and hagravens through `spawnNear`, StartCombat between the two sides of freshly placed actors,
+the end detection and its distances, bodies and carcasses laid out with `KillImmediate`, the moon offset matching the
+sky, Location-chain matching for grounds, farms and camps, the INI keys, and the HUD lines.
+
+### Waits on other branches
+
+- **faction-night-crimes / vampire-hunger**: their `plugin/src/planned.cpp` is the shared in-game poller. When the two
+  meet, it polls; `hunts.cpp` keeps only staging hunts' kinds (Register, OnDeath, the side-by-side judgement and the
+  evidence it lays out) and drops its own poll. The two evidence layers must not both lay out the same body.
+  EventKind is saved as numbers: `Hunt, Raid, Raised` follow `Gear`, and whoever merges second appends after.
+  The vampires' per-race corpse bases would let unnamed raid victims lie in the world (text-only for now).
+- **action-layer**: travel and arrival packages; for now live scenes spawn near the player, out of sight, and fight.
+- **npc-recruitment**: the Circle's blood through `giveBeastBlood`; until then `circleBlood` seeds the Companions'
+  officers.
+- **grudgeborn-menu** shows `huntView`; **interrogation-leads** offers `upcomingPlanned()` (with `signs` and
+  `pattern`) as journal leads.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

@@ -35,6 +35,7 @@ enum class SpotKind : std::uint8_t {
     Field,    // a fresh battlefield in a hold: outdoors in that hold
     Town,     // anywhere in a town
     Keep,     // a faction's keep or lair (its Location): where the taken are held
+    Wilds,    // faction-hunts: the wilds by a named place (its Location): a hunting ground
     Count
 };
 std::string_view toString(SpotKind);
@@ -90,6 +91,12 @@ struct PlannedEvent {
     bool announced = false;             // proclaimed beforehand (an execution, a challenge, a song)
     bool knownToPlayer = false;         // the player heard of it (a rumour)
     bool playerJoined = false;          // the player struck those it fell on
+    std::vector<PersonId> targets;      // faction-hunts: every mark it falls on (`target` is the first)
+    bool targetsPlayer = false;         // faction-hunts: the player is the prey
+    std::string pattern;                // faction-hunts: the habit folk know of ("on full-moon nights...": leads, rumours, the menu)
+    std::vector<std::string> signs;     // faction-hunts: what folk say before it (omens, rumours)
+    std::string tag;                    // faction-hunts: how it went as a key ("killed", "no_scent"); `outcome` is the readable line
+    std::uint32_t link = 0;             // faction-hunts: what it belongs to (an omen's hunt, the dead man of a rite)
 };
 
 // What came of an event (PlannedEvent::result, bit flags): the outcomes every kind shares. A behaviour's own bits are
@@ -115,6 +122,7 @@ enum class EvidenceKind : std::uint8_t {
     Guards,     // guards doubled on the doors
     Fear,       // townsfolk talking, doors barred
     Note,       // a note left behind
+    Carcass,    // faction-hunts: a beast or livestock torn open (the game lays out the animal)
     Count
 };
 std::string_view toString(EvidenceKind);
@@ -149,6 +157,17 @@ struct PlanContext {
     std::vector<std::string> busy;      // Location editor IDs a running quest owns right now (nothing placed there)
 };
 
+// faction-hunts: one actor of a live scene as its kind dresses it (PlannedHandler::scene): which side he plays (0 the doers,
+// 1 their prey or marks: the two sides fight; 2 bystanders and bodies), an actor base or leveled list by editor ID instead
+// of his own (a beast form, a hagraven, livestock), a spell he carries, laid out dead. Named actors not in the cast are
+// placed as doers.
+struct PlannedCast {
+    PersonId person = kNoPerson;        // a sim person (none: an unnamed one from `base`)
+    int side = 0;
+    std::string base, name, ability;
+    bool corpse = false;
+};
+
 // One event to play live. The game places the actors (SpawnRequests come through GameApi::spawnNear with role
 // "planned"), puts the steps to the action layer, watches, and answers with Simulation::plannedEnded.
 struct PlannedScene {
@@ -171,6 +190,7 @@ struct PlannedScene {
     // faction-politics
     std::string direction;              // how politics stages it: speech, ambush, brawl, duel, execution... ("" = not politics)
     std::vector<std::string> lines;     // said while it plays, by whoever stands for the doers
+    std::vector<PlannedCast> cast;      // faction-hunts: sides, beast forms, a hagraven, a body (see PlannedCast)
 };
 
 // How a live event ended, from the game.
