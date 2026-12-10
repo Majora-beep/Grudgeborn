@@ -185,6 +185,9 @@ void Tick() {
     actions::Tick(st, dt);
     witness::Tick(st);
     portraits::Tick();
+    planned::Tick(st);
+    vampires::Tick();
+    nightcrimes::Tick();
 }
 
 }  // namespace
@@ -198,6 +201,9 @@ void ResetClock() {
     g_mqSent.clear();
     jobs::Reset();
     actions::Reset();
+    planned::Reset();
+    vampires::Reset();
+    nightcrimes::Reset();
     g_lastReal = std::chrono::steady_clock::now();
     if (auto* p = RE::PlayerCharacter::GetSingleton()) g_lastPos = p->GetPosition();
 }

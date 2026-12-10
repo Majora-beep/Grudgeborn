@@ -57,8 +57,9 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::AllianceBroken) + 1, "a name for every event kind");
+                                           "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken",
+                                           "Fed", "Drained", "Turned", "Cured", "Dread" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Dread) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -97,6 +98,8 @@ Notoriety Outfit::notoriety() const {
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     rng_(seed), allyRng_(seed ^ 0xa11e5ULL, 0x5eed0fa11a9ce5ULL), data_(std::move(data)), settings_(settings), seed_(seed) {
     registerBuiltinBehaviours();  // world_plans.cpp
+    registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
+    registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
 }
 
 Person* World::person(PersonId id) {
@@ -161,6 +164,7 @@ void World::log(EventKind kind, std::string text, std::vector<PersonId> who, Out
         switch (kind) {
         case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
         case EventKind::Robbery: case EventKind::Feud: case EventKind::Promotion: case EventKind::Funeral:
+        case EventKind::Fed: case EventKind::Cured:  // the years before: only the dead and the turned are remembered
             return;
         default: break;
         }

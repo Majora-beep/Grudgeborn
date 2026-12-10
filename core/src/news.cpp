@@ -146,6 +146,11 @@ float notability(EventKind k) {
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
     case EventKind::Gear: return 0.3f;  // a trophy of the player's is talked about more (aboutPlayer); none from nowhere (rumourScore)
+    case EventKind::Drained: return 0.95f;  // vampire hunger (world_vampires.cpp)
+    case EventKind::Turned: return 0.85f;
+    case EventKind::Dread: return 0.7f;
+    case EventKind::Fed: return 0.5f;
+    case EventKind::Cured: return 0.4f;
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -328,6 +333,7 @@ struct Teller {
         case EventKind::Jailed:
             if (!p) return std::nullopt;
             if (e.text.find("walked out") != std::string::npos) return std::format("{} walked out of the cells {}, and nobody's sure who paid", name(p), wn);
+            if (e.text.find("Justiciars") != std::string::npos) return std::format("Thalmor Justiciars took {}{} from {} bed {}; nobody expects to see {} again", name(p), of(p), his(p), wn, him(p));
             return std::format("the guard finally threw {}{} in the cells", name(p), of(p));
         case EventKind::Marriage:
             if (!p) return std::nullopt;
@@ -377,6 +383,17 @@ struct Teller {
                 return std::format("{}{} wears {} taken off a dead man, and doesn't care who knows", name(p), of(p), p->gear.spoils.back().look);
             if (e.text.find(" is down to ") != std::string::npos) return std::format("{}{} has come down in the world; robbed bare, they say", name(p), of(p));
             return std::format("{}{} has been seen in new armour {}; someone's been paid well", name(p), of(p), wn);
+        }
+        case EventKind::Fed: case EventKind::Drained: case EventKind::Turned: case EventKind::Cured: case EventKind::Dread: {
+            // Vampire hunger: the chronicle line already reads the way folk tell it ("A farmhand was found bled white at...").
+            if (e.player) {
+                if (e.kind != EventKind::Dread) return std::nullopt;  // a follower's business is the player's own
+                return std::format("{} drove off a pale thing that was feeding in the night {}, they say", player(), wn);
+            }
+            std::string s = e.text;
+            if (!s.empty() && s.back() == '.') s.pop_back();
+            if (s.starts_with("A ") || s.starts_with("An ") || s.starts_with("The ") || s.starts_with("Fear ") || s.starts_with("Someone ")) s[0] = static_cast<char>(s[0] - 'A' + 'a');
+            return s;
         }
         case EventKind::PlayerDeed: {
             if (!p) return std::nullopt;
@@ -643,6 +660,11 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
         if (e.text.find("civil war resumes") != std::string::npos) return "THE TRUCE IS OVER: WAR RETURNS TO SKYRIM";
         if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {}: from allies to enemies", cap(A), B);
         return e.text.find("sold out") != std::string::npos ? std::format("Betrayal! {} sell out {}", cap(A), B) : std::format("{} and {} part ways", cap(A), B);
+    case EventKind::Drained: return rng.chance(0.5f) ? std::format("Bled white at {}", town) : std::format("Another found drained near {}", town);
+    case EventKind::Turned: return std::format("One of {}'s own walks with the dead", town);
+    case EventKind::Dread: return std::format("Fear in {}", town);
+    case EventKind::Fed: return "Two marks on the neck";
+    case EventKind::Cured: return "Saved from the blood";
     default: return "News from the holds";
     }
 }
@@ -670,6 +692,9 @@ std::string codaFor(Rng& rng, const World& w, const ChronicleEntry& e, bool name
     case EventKind::PlayerDeed: return named ? "Neither party would speak to this paper." : "The traveller's name is not known to this paper.";
     case EventKind::Alliance: return "Their rivals are said to be counting their swords.";
     case EventKind::AllianceBroken: return "Old friends make the worst enemies.";
+    case EventKind::Drained: return "The guard ask folk to keep indoors after dark and to report any pale stranger.";
+    case EventKind::Turned: return "The temples urge anyone bitten in the night to seek a cure at once.";
+    case EventKind::Dread: return "The Vigilants of Stendarr have been seen at the gates.";
     default: return "";
     }
 }
@@ -765,6 +790,7 @@ bool isHeadlineKind(EventKind k) {
     case EventKind::Killed: case EventKind::Battle: case EventKind::WarDeclared: case EventKind::CampTaken: case EventKind::NewLeader:
     case EventKind::Duel: case EventKind::Robbery: case EventKind::Truce: case EventKind::Peace: case EventKind::Death: case EventKind::Flashpoint:
     case EventKind::Alliance: case EventKind::AllianceBroken:
+    case EventKind::Drained: case EventKind::Turned: case EventKind::Dread:
         return true;
     default: return false;
     }
@@ -776,7 +802,7 @@ bool isDeedKind(EventKind k) {
 bool isGossipKind(EventKind k) {
     switch (k) {
     case EventKind::Marriage: case EventKind::Drunk: case EventKind::Feud: case EventKind::Jailed: case EventKind::Sick: case EventKind::QuitLife:
-    case EventKind::Promotion: case EventKind::Funeral:
+    case EventKind::Promotion: case EventKind::Funeral: case EventKind::Fed: case EventKind::Cured:
         return true;
     default: return false;
     }

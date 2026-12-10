@@ -4,10 +4,12 @@
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/jobs.h"
+#include "gb/nightcrimes.h"
 #include "gb/outfit.h"
 #include "gb/plan.h"
 #include "gb/renown.h"
 #include "gb/witness.h"
+#include "gb/vampire.h"
 
 #include <filesystem>
 #include <map>
@@ -77,11 +79,13 @@ struct WorldData {
     std::vector<WipeTitleRule> wipeTitles;
     AllianceData alliances;             // alliances.json (docs/DESIGN.md "Alliances")
     DefeatData defeat;                  // data/defeat.json (optional)
+    NightData night;                    // data/nightcrimes.json (optional): the night crimes' places and settings
     RenownData renown;                  // data/renown.json (optional)
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
     JobsData jobs;                      // jobs.json (optional)
     ActionData actions;                 // actions.json (optional): places and forms for planned events (gb/plan.h)
     WitnessData witness;                // witness.json: clues investigators read (optional file)
+    VampireData vampires;               // vampires.json (optional)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

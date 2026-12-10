@@ -63,6 +63,7 @@ void World::daily() {
     powersDaily();
     lettersDaily();
     jobsDaily();
+    vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)
@@ -70,6 +71,7 @@ void World::daily() {
     titleDaily();  // world_title.cpp
     hiveDaily();
     alliancesDaily();  // world_alliances.cpp
+    nightDaily();  // world_nightcrimes.cpp
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

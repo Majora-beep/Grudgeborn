@@ -601,7 +601,7 @@ void World::resolveDue() {
     });
 }
 
-void World::resolveContract(Contract& c) {
+void World::resolveContract(Contract& c, std::optional<bool> forced) {
     const JobType* tp = data_.jobs.type(c.type);
     if (!tp) { c.state = JobState::Expired; return; }
     const JobType& t = *tp;
@@ -636,7 +636,7 @@ void World::resolveContract(Contract& c) {
     if (target && !target->alive) { c.state = JobState::Expired; return; }
 
     // Betrayal: a greedy or treacherous chief sells the job to its target.
-    if (target && target->id != c.employer && target->id != c.worker) {
+    if (!forced && target && target->id != c.employer && target->id != c.worker) {
         const Person* chief = person(w.leader);
         float odds = 0;
         if (chief && chief->temper == Temper::Greedy) odds += 0.06f;
@@ -676,7 +676,7 @@ void World::resolveContract(Contract& c) {
         ts = outfitStrength(target->id) * 0.25f;
     }
     const float chance = std::clamp(0.85f - t.difficulty * 0.5f + (ws - ts) / (ws + ts + 1.0f) * 0.35f, 0.1f, 0.92f);
-    const bool success = rng_.chance(chance);
+    const bool success = forced ? *forced : rng_.chance(chance);
     const bool locked = target && (storyLocked(w.id, target->id) || (e && storyLocked(e->id, target->id)));
     const bool hitsTarget = target && target->id != c.employer;
 
@@ -1345,6 +1345,7 @@ void World::locationCleared(const std::string& location) {
         const JobType* t = data_.jobs.type(j.type);
         if (t && t->objective == JobObjective::Clear) playerObjectiveDone(j);
     }
+    freeTakenAt(location, true);  // world_nightcrimes.cpp: the taken held there walk out
 }
 
 void World::jobsOnDeath(PersonId victim, bool byPlayer) {

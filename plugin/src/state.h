@@ -349,4 +349,34 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
 void Revert();
 }
 
+// nightcrimes.cpp: the night crimes' part of planned scenes (planned.cpp), risen thralls, the taken at keeps.
+namespace nightcrimes {
+void LoadSettings(gb::NightRules& r);   // Grudgeborn.ini [NightCrimes], before the simulation is made
+void OnSpawned(RE::Actor* a, const gb::SpawnRequest& req);  // people.cpp, after placing anyone the sim asked for
+void Extend(gb::PlanContext& ctx);      // planned.cpp: the night crimes' places where the player is, quests that own places
+void SceneStarted(const gb::PlannedScene& scene, std::vector<RE::ActorHandle>& actors);  // planned.cpp: unnamed men join actors
+void SceneEnded(std::uint32_t id, gb::PlannedReport& r);  // planned.cpp, before the sim hears: target, clean-up
+void Tick();
+void Reset();                           // new game / load
+}
+
+// planned.cpp: planned events (gb/planned.h) played live where the player stands, watched, reported; evidence laid out.
+namespace planned {
+void Install();
+void Reset();
+void Tick(const gb::PlayerState& st);
+void NoteSpawn(const gb::SpawnRequest& req, RE::Actor* a);  // people.cpp spawnNear: an actor of a planned event placed
+bool LiveActor(RE::Actor* a);
+}
+
+// vampires.cpp: vampires dressed (race, factions, invisibility), feeding on a sleeper, bodies laid out (gb/vampire.h).
+namespace vampires {
+RE::TESBoundObject* CorpseBase(gb::Race race, bool female);  // a commoner's corpse of that race and sex
+void Dress(RE::Actor* a, const gb::SpawnRequest& req);       // people.cpp spawnNear, after placing
+void SceneStarted(const gb::PlannedScene& scene);
+bool FedInScene(std::uint32_t scene);
+void Reset();
+void Tick();
+}
+
 }  // namespace grudge

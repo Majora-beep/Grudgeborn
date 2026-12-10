@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -66,6 +66,16 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "PatrolChance") st.patrolChance = std::stof(value);
                 continue;
             }
+            if (section == "Vampires") {
+                auto& v = st.vampires;
+                if (key == "Enabled") v.enabled = std::stoi(value) != 0;
+                else if (key == "NightHunts") v.nightHunts = std::stoi(value) != 0;
+                else if (key == "HomeIntrusion") v.homeIntrusion = std::stoi(value) != 0;
+                else if (key == "TurningRate") v.turningRate = std::max(0.0f, std::stof(value));
+                else if (key == "HuntRate") v.huntRate = std::max(0.0f, std::stof(value));
+                else if (key == "Followers") v.followers = std::stoi(value) != 0;
+                continue;
+            }
             if (key == "DownedMode") st.downedMode = std::stoi(value);
             else if (key == "YieldChanceScale") st.yieldChanceScale = std::stof(value);
             else if (key == "MaxHostiles") st.downedMaxHostiles = std::stoi(value);
@@ -79,6 +89,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
     spdlog::info("ini: Alliances {}, ChanceScale {}, MaxAllies {}, HeatShare {}, JointCrews {}, WarAid {}", st.alliancesEnabled, st.allianceChanceScale,
                  st.allianceMaxAllies, st.allianceHeatScale, st.allianceJointCrews, st.allianceWarAid);
+    spdlog::info("ini: Vampires {}, NightHunts {}, HomeIntrusion {}, TurningRate {}, HuntRate {}, Followers {}", st.vampires.enabled, st.vampires.nightHunts,
+                 st.vampires.homeIntrusion, st.vampires.turningRate, st.vampires.huntRate, st.vampires.followers);
 }
 
 std::int64_t NowHour() {
@@ -159,6 +171,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             jobs::Install();
             actions::Install();
             witness::Install();
+            planned::Install();
             ticker::Start();
         }
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
@@ -213,6 +226,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::ui::LoadSettings();
     grudge::gear::LoadSettings();
     grudge::phantasm::LoadSettings();
+    grudge::nightcrimes::LoadSettings(s.settings.night);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

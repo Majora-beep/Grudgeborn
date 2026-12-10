@@ -2287,6 +2287,257 @@ character part of the menu only:
 Unverified in game: the shot itself and the live view (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
 Games, outside the VFS), the line-of-sight call. The PNG encoder was checked outside the game on a synthetic image.
 
+## Vampire hunger (branch vampire-hunger, 2026-12-09)
+
+The user asked: "vampires should also infect npcs if they feed on them, you should also add a behavior for that faction
+where sometimes they patrol at night looking for people to feed on, they may even sneak into an npc's home using
+invisibility." Then, for every faction behaviour: "the player should have opportunities to stumble on to these actions
+by accident or by knowledge of what the faction does and where." So a hunt is never only a result off-screen and never
+only something that happens because the player watches: it is planned ahead at a real place and time.
+
+Files: `core/include/gb/vampire.h` (Blood, Feeding, HoldDread, Turning, VampireRules, VampireData, VampirePattern,
+BloodView), `core/src/world_vampires.cpp`, `core/src/vampire_load.cpp`, tuning in `core/src/rules_vampires.h`, data in
+`data/vampires.json`; the shared planned-event model `core/include/gb/planned.h` + `core/src/world_planned.cpp` (+
+`core/src/rules_night.h`), byte-identical copies from branch faction-night-crimes (WIP 2730ea6), which owns them; the
+shared join hook `core/include/gb/join.h`; plugin `plugin/src/planned.cpp` (generic) and `plugin/src/vampires.cpp`.
+
+**Who.** The vampires are the members of the outfits vampires.json lists as `covens` (`vampires`, `volkihar`) plus
+anyone turned (Blood::vampire). Prey (`World::preyable`): active, civilized, 16 or older, not a vampire or already
+infected, not untouchable or shielded (a wipeable outfit's last seats), never a lore leader's name (locked or not: the
+game's named people belong to the game's stories), never the Powers' people, outfits away from Skyrim, or the hunters
+(Vigilants, Dawnguard). Followers only with INI `[Vampires] Followers=1`, and then only fed on, never killed or turned
+off-screen.
+
+**Thirst.** Each vampire's thirst (0..1) grows daily (vampires.json `thirstPerDay`: the covens 0.10, the Volkihar 0.05
+with their blood-cattle; sadists and hotheads faster, the cold slower). Below 0.32 he lies low. Above, the chance to hunt
+rises with thirst (x temper, x INI HuntRate, halved in a hold whose doors are barred, cut while his outfit makes a last
+stand). Most hungry nights are met at home (vampires.json `lairFeed`: thralls, captives, cattle), except for the
+starving (thirst > 0.9), who go out anyway.
+
+**A hunt is a planned event** (gb/planned.h kind `night_hunt`): at midnight the vampire (sometimes a second of his
+coven, on the road) plans the coming night: a place (`World::huntSpot`) and a window from dusk (21:00-23:00) to 04:00.
+Places: the road outside a town (SpotKind Road: outdoors in that hold, outside towns), the streets outside a town's inn
+(Inn: anywhere in that town), a named farmstead (Farm, with its Location: vampires.json `places.farms`), a named house
+or a named victim's home (Home: the house's Location, or anywhere in his town), a camp (Field). Starving vampires go into
+towns and houses; barred doors keep them out of houses (planning refuses Home there, and a live house scene is not
+staged). Prey: now and then (12%) a named person in that hold (sorted pool, weighted: the drunk at the inn, the
+unaffiliated), mostly an unnamed traveller, drunk, farmhand or sleeper chosen when the hunt is planned.
+- **Live.** When the player is at the place inside the window (`World::plannedScene` -> Simulation::pollPlanned), the
+  event goes live: the actors arrive with SpawnRequest role "planned" (dressed as vampires; invisible for a house), the
+  scene's steps say what they do (`goto:spot, wait:dark, cast:InvisibilityVampiric, enter:home, find:sleeper,
+  feed:sleeper, leave`; on the road `hunt:target, feed:target`, hostile when starving). The plugin watches them and
+  reports (`plannedEnded`): interrupted (the player or guards; all actors dead; the player in a fight with them) ->
+  Foiled, an Interrupted feeding, "You drove X off his prey at ..." and Deed::Rescue; completed -> the feeding happens
+  (the game's own sleepers only wake weak; a sim person may be drained or infected); the player left -> the sim
+  finishes it. Arriving part-way through, the scene starts with what is left of its time.
+- **Missed.** When the window closes with the player elsewhere, or during a wait, sleep or fast travel (advanceTo over
+  more than an hour sets `skipping_`; the event is marked `skipped`), the handler settles it with `World::hunt` and
+  leaves evidence at the place: a Body (bled white, laid out by the plugin when the player arrives within two days), a
+  Missing (an empty bed: given the blood), Fear (a house in mourning).
+- **Knowable.** Upcoming hunts are plain data (`World::upcomingPlanned`, `Simulation::plannedEvents`) for
+  interrogation leads and the menu; a frightened hold talks of a hunt under way nearby (the handler's hint: "Folk in X
+  bar their doors early tonight; something pale was seen near Y after dark"); habits are learnable
+  (`World::vampirePatterns`: "The Vampires hunt the outlying farms of the Rift, most often farmhands"; BloodView facts
+  "feeds in the roads of Falkreath"); and every feeding folk notice reaches the chronicle, rumours and broadsheets.
+
+**Outcomes** (`World::hunt`). Interrupted first (guard presence by hold, x place risk, x temper, x starving; caught
+vampires are sometimes burned by the guards). Else Drained (6%, + up to 20% more when starving, + sadists, hotheads;
+- the cold and loyal), Embraced (rare: only while the coven wants more, x INI TurningRate), Infected (18% x
+TurningRate), else Quiet. A named victim keeps it: weak for two days, memories, story; infected he turns 72 hours later
+unless cured (daily: temple in his hold, piety, hunters on the ground; the embraced are kept close and rarely cured);
+the cure (`cureBlood`) is chronicled. Drained: chronicled, the death recorded (his patron Power may turn it away), his
+kin may swear vengeance (Blood::hunting) and pay the hunters (job `hunt_vampire`). Unnamed victims are numbers: an
+infected one turns in three days (the coven's `men` +1 under its cap) unless cured.
+
+**Turning** (`World::personTurned`): Blood::vampire, sire, the coven via the shared `World::joinOutfit(p, to,
+JoinCause::Turned, sire)` (rank resets to soldier, an old leader's seat empties, lastSeenHold moves to the coven's
+ground, `World::onJoined` is told), story and memories kept, bonds and grudges untouched, Molag Bal as patron (favour
+30), chronicled, his old outfit's relation with the coven drops, and his kin may swear to put him down. **For
+npc-recruitment:** `gb/join.h` (JoinCause) and `World::joinOutfit` / `World::onJoined` are the shared recruitment hook;
+that branch should append its causes to JoinCause and route its own joins through joinOutfit.
+
+**The holds answer** (HoldDread, daily). Every feeding adds fear (a body most). Past 0.35: guards doubled, doors barred
+for ten days. Past 0.55: the Vigilants or the Dawnguard are called for fifteen days, the Jarl's steward hires them
+(`hunt_vampire`) and may offer the player the job. Hunters on the ground track the coven to a lair (killMembers on both
+sides, a Battle line), which eases the fear. Fear fades by the day. Molag Bal's favour grows with every feeding.
+
+**History.** In the six years before the player the sim settles hunts at once (nobody to watch) and logs only named
+victims, so the chronicle stays mostly the world's other stories.
+
+**Rates** (sim_test, 120 days, data 10): ~175 feedings Skyrim-wide (one in seven of a named person), ~65% quiet, ~13%
+infected, ~19% drained, a few interrupted, embracings rare; the covens hold steady (18-26 vampires).
+
+**Saves.** `vampires` block (blood by person id, the last 80 feedings, fear by hold, unnamed turnings; outfits by key),
+`planned` block (events and evidence). Old saves load without either.
+
+**INI** `[Vampires]`: Enabled, NightHunts (planned hunts play live; 0 = always settled off-screen), HomeIntrusion,
+TurningRate, HuntRate, Followers.
+
+**In game** (plugin). `planned.cpp` builds the PlanContext every 2 s (hold, town, outdoors, night, the player's Location
+chain matched by form against vampires.json `places.locationForms`: Locations keep no editor IDs at runtime), lays out
+evidence, plays a live event and watches its actors (all dead -> interrupted; a fight with the player -> interrupted by
+him; far away -> left; the scene's minutes up -> completed). `vampires.cpp`: a vampire actor switches to the vampire twin
+of his race (vampires.json `vampireRaces`, skipped if he already has the Vampire keyword) and joins VampireFaction and
+his coven's faction; a house feeder casts InvisibilityVampiric on himself, finds the nearest sleeper in the cell (not the
+player, a follower or a child), is set beside the bed, plays IdleVampireBedLeft/Right on him, casts VampireDrain02, and
+a non-unique sleeper may catch DiseaseSanguinareVampiris; a body is a TreasCorpseCommoner of the victim's race and sex
+(or the victim's own base) killed where it lies; turned men the sim knows are dressed once a session when loaded.
+Every form (races, factions, spells, idles, keywords, corpse bases, Locations) was checked against Skyrim.esm and
+Dawnguard.esm with tools/list_records.py and tools/list_factions.py.
+
+**Only the game can verify:** SwitchRace on a placed or loaded NPC (face/headparts after the switch); the invisibility
+cast on a freshly placed actor; the bed-feeding idle actually pairing with a sleeper set beside the bed by MoveTo (the
+action layer should walk him there instead); VampireDrain02 cast instantly on a sleeper; AddSpell of the disease on a
+sleeper; KillImmediate on a fresh TreasCorpse placement; the Location chain matching for farms and houses (interior
+Locations listed separately in case they don't parent to the farm); interrupt detection (combat target = player) and
+"by the player" when guards do it; the 30-minute scene length in game time.
+
+## Night crimes, and planned events (branch faction-night-crimes, 2026-12-09)
+
+Seven outfits do their work after dark: the necromancers, the warlocks, the Falmer, Namira's cannibals, the Thieves
+Guild, the Dark Brotherhood and the Thalmor's Justiciars (inspired by RDR2's enRAGE; none of its code or files). Each
+behaviour is a **planned event**: a real place, a time window and the people taking part, planned days ahead. If the
+player is there inside the window (or arrives part-way), it plays out live with real actors. If he is elsewhere, or
+waiting, sleeping or travelling, the sim resolves it when the window passes and leaves evidence he can find. Events are
+plain data, so they can be known (patterns in the menu, rumours, informants' leads) before they happen.
+
+- **The shared model** (`core/include/gb/planned.h`, `core/src/world_planned.cpp`, `core/src/rules_planned.h`). The
+  one model for every behaviour branch (the coordinator's decision, 2026-12-09). The vampires' night hunts
+  (vampire-hunger, merged into this branch) and the night crimes run on it, and interrogation leads are to read it.
+  - It stands alone in commit 31a9376 (branch planned-model, off main 5e50c46): the model, World's planned block, the
+    "planned" save block, the seam, a sim_test section with a test kind. Other branches merge that commit.
+  - faction-night-crimes owns the header. Other branches only append, marked with their branch name: new fields at
+    the end of a struct, new enumerators just before Count.
+  - Nothing in it is a behaviour's: the shared result bits are Killed, Taken, Stolen, Caught and Hurt, and a
+    behaviour's own bits live in its header (the night crimes' in gb/nightcrimes.h, same values as before; new ones
+    from bit 16). EvidenceKind and SpotKind are one vocabulary for every kind.
+  - A `PlannedEvent` has a `Spot` (road, home, shop, inn, farm, Hall of the Dead, battlefield, town, keep: its Location
+    editor ID and form), a window, the outfit, named actors plus unnamed men, a target (named, or described: "a
+    pilgrim on the road"), a state (Planned / Live / Done / Foiled / Void), result bits and an outcome line.
+  - Each kind registers a `PlannedHandler` with `resolve` (live report or nullptr when missed), `scene`, `still` (the
+    target alive and free, the outfit still here), `stageable` and `hint`.
+  - `plannedHourly` settles events whose window passed. Live ones get a grace of 3 hours if the game never reports.
+    `advanceTo` marks hours run in a wait, sleep or journey as skipped.
+  - `plannedScene(PlanContext)` turns an event live when the player is at its place inside its window: Road and Field
+    mean outdoors in that hold outside towns; Home without a Location means anywhere in that town. Otherwise it gives a
+    word in town that something is afoot nearby, at most one every 6 hours.
+    - `plannedEnded(report)` settles a live event.
+    - A report of `staged = false` (the game could place no one) puts it back to waiting, and it is resolved off-screen.
+    - Nothing starts in dialogue or combat, or at a Location a running quest owns (`busyQuest`: DA11 at the Markarth
+      Hall of the Dead and the Silver-Blood Inn, MG03 at Fellglow Keep, MS09 at Northwatch Keep).
+  - `leaveEvidence` / `evidenceAt`: what an event leaves (a body, an empty bed, an open grave, a forced lock, a thieves'
+    mark, a Falmer tunnel, scorched ground, a trail step, doubled guards, fear). It is kept for days and found once.
+  - `upcomingPlanned`, `foilPlanned` and `callOffPlanned` are for the interrogation-leads branch to offer events as
+    journal leads, stop them in time, or have their outfit call them off.
+  - Saved under "planned". A live event is saved as waiting.
+- **The behaviours** (`core/src/world_nightcrimes.cpp`, data `data/nightcrimes.json`, tuning
+  `core/src/rules_night.h`).
+  - **Rates.** Each behaviour has a chance a day (0.05 to 0.22), a window (grave robbing 23:00 to 4:00, burglary
+    1:00 to 4:00...), a lead of days, crew sizes and at most two waiting at once. The odds are weighed by the hold's
+    night watch (`guard`), half for roads and farms, and by a town's alarm.
+  - **Their own random stream.** The night crimes draw from their own stream (saved), and so does everything they set off
+    (a death, its kin's grief, a commission): the world's own draws stay as they were, so a night crime changes what it
+    touches and no more.
+  - **Grave robbing** (necromancers). They dig at a Hall of the Dead with fresh dead (12 days), preferring a body the
+    player killed, or on a battlefield of the last five days. A grave is robbed only once.
+    - A dead man the player killed rises as a **thrall** half the time (others 6%): alive again among the
+      necromancers, keeping his name, grudge, hate and nemesis status, with "the Risen" as his epithet if he had none
+      and a line in his story.
+    - The player hears it as a Nemesis entry ("whom you killed, has risen from the grave... remembers you"). An
+      outfit's leader is never raised. The game shows thralls with the reanimate shader.
+  - **Abduction** (warlocks). A traveller, or one of a vampire coven's lesser blood, is taken off a road in their holds
+    to **Fellglow Keep**, at most six held at a time.
+    - After 4 to 14 days a captive's fate is settled: changed by the experiments (45%), dead (25%), or still held and
+      rolled again later.
+    - The player finds them there alive or changed (the changed fight), or as bodies. Clearing the keep frees the held.
+  - **Atronachs** (warlocks). A conjurer sets an atronach on travellers: a death or wounds, scorched ground, sometimes
+    a named victim from the hold.
+  - **Falmer raids.** Night raids (0:00 to 4:00) on 14 outlying farms near their hives:
+    - Eastmarch: Kagrenzel, Darkwater Pass.
+    - The Rift: Tolvald's Cave.
+    - Pale and Winterhold: Gloomreach, Sightless Pit.
+    - The Reach: Liar's Retreat, Duskglow Crevice.
+
+    One or two farm folk (never children) are dragged into the hive as the player-defeat code's hive captives, freed
+    when the hive is cleared, dead after the usual days. A tunnel, torn livestock and empty beds are left behind; the
+    hold's guard may lose a man. The old abstract Falmer raid on towns (world_sim.cpp) stays, so these farm raids are
+    rarer (0.08 a day).
+  - **Namira's cannibals** (Markarth). A beggar, drunk or skooma fiend is lured from the Silver-Blood Inn with a
+    stranger's offer of a meal.
+    - They leave a three-step **trail**: the inn, the Hall of the Dead's uneasy priest, and gnawed bones at
+      Reachcliff Cave.
+    - The lured are alive at Reachcliff for one to three days.
+  - **Thieves Guild.**
+    - A rich house (16 named homes in Whiterun, Solitude, Windhelm and Markarth; none in Riften, none a player home or
+      a quest house) is **marked** days ahead with a shadowmark.
+    - It is then broken into: the owner family loses coin (the Battle-Borns, Gray-Manes, Shatter-Shields and
+      Cruel-Seas), the Guild keeps 60% after the Riften fence's cut, and a ransacked room is left.
+    - A burglar may be caught and jailed.
+    - **Protection**: eight shops pay 40 to 160 septims, or are smashed.
+  - **Dark Brotherhood.**
+    - **The Black Sacrament.** A stressed man with a rival performs it (a commission in `world_jobs.cpp`; its
+      "contract" job already comes from ordinary people). Every Brotherhood contract on a person becomes a night's
+      work: a knife at his home at night, or poison at a feast for officers and the married. The job waits on the night.
+    - Missed, the contract is resolved by its usual odds; played live, the scene decides it (`resolveContract`'s
+      forced outcome). A body is left, or a poisoned cup.
+    - The game's own Brotherhood quest NPCs are lore people the sim never touches.
+  - **Thalmor Justiciars.**
+    - They take a Talos worshipper from his bed (1:00 to 4:00) to **Northwatch Keep**. Justiciar warrants
+      (`talos_purge`) become such nights too.
+    - **Paid informants**: a greedy or cowardly townsman, or an Altmer, is bought now and then (at most four). An
+      informant names his neighbours, sometimes falsely (30%, more if greedy).
+    - A prisoner dies under questioning (20%), comes back broken (45%; 40% of those give up Talos), or is let go.
+    - A falsely accused man coming home may expose his informant: a feud, and a rival for life.
+  - **The towns answer.** Killings, abductions, robbed graves and burglaries raise a town's (or a hold's) fear.
+    - Past 0.3 the guards stand doubled at the doors for a week (evidence, and worse odds for the next crime).
+    - Fear fades by 0.02 a day.
+- **Hard limits.**
+  - Lore leaders, a wipeable outfit's last seats, the Powers' people, outfit leaders, the player's living nemeses, the
+    captive and the jailed are never prey (`World::nightPrey`).
+  - Children are never harmed: no one under 16; unnamed victims are adults.
+  - Nothing happens in the years before the player. Nothing is staged where a quest is running.
+  - INI `[NightCrimes]` switches each behaviour, thralls, informants, live play and the overall rate.
+- **Knowable.**
+  - `nightPatterns()`: who does what, between which hours, where lately and how often, for the menu and rumours.
+  - `nightView(person)`: raised by whom, held where, informant for the Thalmor.
+  - Rumours carry Justiciar arrests ("took him from his bed"), Falmer raids ("folk taken in the night") and the deaths.
+  - Upcoming events are open to the interrogation-leads branch.
+- **The game.** One pipeline for every planned event, `plugin/src/planned.cpp` (from vampire-hunger): every couple of
+  seconds it builds the `PlanContext`, lays out what missed events left (`evidenceAt`: bodies with role "body", the
+  rest told), polls `pollPlanned`, watches a live scene (all its men down: interrupted; the player walking off: left
+  to the sim; its minutes up: completed) and reports. `plugin/src/nightcrimes.cpp` adds the night crimes' part:
+  - `Extend`: the player's Location chain mapped to the editor IDs in nightcrimes.json by form, and the busy quests.
+  - `SceneStarted`, for a night-crime kind:
+    - The named men have already come through `spawnNear` (role "planned", placed by the seam).
+    - The unnamed come from nightcrimes.json `spawnBases` (Guild thieves, enforcers, Brotherhood assassins, warlock
+      conjurers), else forms.json.
+    - A target the game doesn't have gets a commoner stand-in.
+    - Conjurers cast a conjure-atronach spell, and assassins and burglars cast vampiric invisibility.
+    - The unnamed men join the scene's actors, so planned.cpp watches them with the named.
+  - `SceneEnded`, before the sim hears: a completed assassination or ambush kills its target, a dead target is
+    reported, and what nightcrimes.cpp placed is taken away.
+  - Thralls get the ReanimateFXShader (`OnSpawned`). The taken are placed at their keep on the player's visit, and the
+    changed attack.
+- **Waiting on other branches.**
+  - **action-layer**: the steps of each scene (sneak, pick the lock, knock out and carry the target, dig, mark the
+    door) are in nightcrimes.json "steps" for its toolkit. The night crimes need no records of their own yet (every
+    form they use is vanilla; the steps will use the action layer's GB_Act* packages), so there is no spec file in
+    data/plugin. That branch also has its own planned-event model (`gb/plan.h`, `world_plans.cpp`, events made of
+    steps); it and gb/planned.h are to become one when the branches meet.
+  - **vampire-hunger**: merged. Its night hunts were already on gb/planned.h; the seam keeps its
+    `pollPlanned(ctx)` (the seam places the named actors) and the plugin its planned.cpp.
+  - **interrogation-leads**: wraps `upcomingPlanned` / `foilPlanned` / `callOffPlanned`.
+- **Checked in the masters** (`tools/check_nightcrimes.py`): 62 places (Locations, their holds, each farm's hive) and
+  19 game forms.
+  - Factions: NecromancerFaction, WarlockFaction, FalmerFaction, DA11CannibalFaction, ThievesGuildFaction,
+    DarkBrotherhoodFaction, ThalmorFaction, FavorJobsBeggarsFaction.
+  - Spells: Conjure Flame/Frost/Storm Atronach, InvisibilityVampiric.
+  - The ReanimateFXShader, leveled actors and corpse bases.
+  - Quests: DA11, MG03, MS09.
+- **Only the game can show** that scenes place well (actors, stand-ins, atronachs), that bodies lie where they should,
+  the shader on thralls, captives at the keeps, and the busy-quest checks. Shadowmarks are texture decals in the
+  masters, not placeable objects: the mark is text until the action layer can paint one.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

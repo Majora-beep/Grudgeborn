@@ -303,6 +303,8 @@ bool Place(const Queued& q) {
             t.actor = a->GetHandle();
             t.ours = false;
             gear::Apply(a, req.gear);  // what he wears now: his tier, spoils, trophies
+            vampires::Dress(a, req);
+            planned::NoteSpawn(req, a);
             SendOnTheRoad(a);
             if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
             spdlog::info("travel: {} ({:08X}) sets off toward you from where he is", req.displayName, a->GetFormID());

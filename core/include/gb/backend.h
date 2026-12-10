@@ -17,11 +17,14 @@
 #include "gb/renown.h"
 #include "gb/jobs.h"
 #include "gb/plan.h"
+#include "gb/nightcrimes.h"
 #include "gb/planned.h"
 #include "gb/notices.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/witness.h"
+#include "gb/vampire.h"
+#include "gb/planned.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -185,7 +188,7 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor), "body"
     std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
     bool titleCard = false;           // a nemesis leading an encounter: the game shows his title card when he comes into view
     // His kit (world_kit.cpp), equipped by the game: a weapon of his style from the vanilla leveled lists unless he
@@ -195,6 +198,11 @@ struct SpawnRequest {
     Arm arm = Arm::None;
     std::string heirloomName;         // "" = none (or lost)
     std::uint32_t heirloomForm = 0;   // 0 = not resolved yet
+    // Vampire hunger (world_vampires.cpp): show him as a vampire (a turned man: the vampire twin of his race, VampireFaction);
+    // cast the vampire's own invisibility on him (a feeder slipping into a home); lay him out dead (a drained body).
+    bool vampire = false;
+    bool invisible = false;
+    bool corpse = false;
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
     std::string horse;                // his own horse: editor ID of a vanilla saddled horse ("" = on foot)
     // A joint crew (allied outfits riding together): the game factions of the other outfits in it. The game puts him in
@@ -494,6 +502,14 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // night crimes (gb/nightcrimes.h); their planned events go through pollPlanned/plannedEnded/evidenceAt below.
+    // A scene's unnamed men (PlannedScene::unnamed) the game places by outfit (nightData spawnBases).
+    virtual const NightData* nightData() const { return nullptr; }       // places, busy quests, forms (nightcrimes.json)
+    virtual bool risen(std::uint32_t person) const { (void)person; return false; }  // a raised thrall: shown risen
+    virtual std::vector<TakenView> takenAt(const std::string& location) const { (void)location; return {}; }
+    virtual std::vector<NightPattern> nightPatterns() const { return {}; }
+    virtual std::optional<NightView> nightView(std::uint32_t person) const { (void)person; return std::nullopt; }
+
     // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
     virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     // what the menu shows of a person's gear (by person id)
@@ -525,7 +541,7 @@ public:
     // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
     // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
     // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
-    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    // plannedEnded. evidenceAt: what was left here by events the player missed (bodies arrive with role "body").
     virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
     virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
     virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
@@ -546,6 +562,12 @@ public:
     virtual FactionTies factionTies(const std::string& outfitKey) const { (void)outfitKey; return {}; }
     // gold is already out of the player's purse; refund comes back to him
     virtual TurnAllyResult turnAlly(const std::string& target, const std::string& ally, int gold) { (void)target, (void)ally; return { false, gold, {} }; }
+
+    // vampire hunger (gb/vampire.h). Defaults do nothing.
+    virtual std::vector<VampirePattern> vampirePatterns() const { return {}; }  // the covens' habits (menu, rumours)
+    // A turned man the game knows (a met person, now a vampire): the coven's key, to dress him as one. nullopt: not turned.
+    virtual std::optional<std::string> turnedCoven(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    virtual std::optional<BloodView> bloodView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
 };
 
 struct WorldData;

@@ -1,0 +1,222 @@
+{
+  // Night crimes (docs/DESIGN.md "Night crimes"): what the shadier outfits do, each planned ahead as an event at a real
+  // place and time (gb/planned.h). Played live when the player is there in the window; resolved with evidence when he
+  // isn't. Every Location editor ID, its form and its hold, and every game form below, were checked against the masters
+  // with tools/check_nightcrimes.py (2026-12-09). Tuning shared by all behaviours is in core/src/rules_night.h.
+  //
+  // behaviours: outfit (key in outfits.json); perDay (chance a day one is planned, x INI Rate); window [start hour,
+  // hours]; lead [min, max] days planned ahead; actors [min, max] named men; maxPlanned waiting at once; success (the
+  // off-screen odds before the place's guard is weighed); minutes a live scene runs; steps for the action layer; text
+  // (said when the player stumbles on it); hint (a word in town while it is under way nearby).
+  "behaviours": {
+    "grave_robbing": {
+      "outfit": "necromancers", "perDay": 0.22, "window": [23, 5], "lead": [1, 3], "actors": [1, 2], "maxPlanned": 2,
+      "success": 0.78, "minutes": 25,
+      "steps": ["goto:spot", "sneak", "dig", "take:body", "carry:body", "leave"],
+      "text": "Someone is digging among the graves.",
+      "hint": "A gravedigger swears he saw a light moving among the tombs last night."
+    },
+    "abduction": {
+      "outfit": "warlocks", "perDay": 0.12, "window": [21, 7], "lead": [1, 2], "actors": [2, 2], "maxPlanned": 1,
+      "success": 0.65, "minutes": 20,
+      "steps": ["goto:spot", "wait:target", "cast:paralyze@target", "carry:target", "leave:keep"],
+      "text": "Robed figures are waiting by the road."
+    },
+    "atronach": {
+      "outfit": "warlocks", "perDay": 0.12, "window": [19, 7], "lead": [0, 2], "actors": [1, 1], "maxPlanned": 1,
+      "success": 0.7, "minutes": 15,
+      "steps": ["goto:spot", "conjure:atronach", "attack:travellers", "leave"],
+      "text": "A conjurer's circle glows beside the road."
+    },
+    "falmer_raid": {
+      "outfit": "falmer", "perDay": 0.08, "window": [0, 4], "lead": [1, 3], "actors": [2, 4], "maxPlanned": 1,
+      "success": 0.65, "minutes": 20,
+      "steps": ["emerge:spot", "attack:livestock", "knockout:target", "carry:target", "leave:hive"],
+      "text": "Something is clawing its way up out of the ground.",
+      "hint": "Farmers from the outlying steads say the dogs won't stop howling at the ground."
+    },
+    "namira_lure": {
+      "outfit": "namira", "perDay": 0.1, "window": [18, 5], "lead": [1, 3], "actors": [1, 1], "maxPlanned": 1,
+      "success": 0.8, "minutes": 20,
+      "steps": ["goto:spot", "talk:target", "lead:target", "leave:hall"],
+      "text": "A soft-spoken stranger is offering a hot meal to whoever will follow.",
+      "hint": "The beggars by the Silver-Blood Inn say one of theirs went off with a kind stranger and never came back."
+    },
+    "burglary": {
+      "outfit": "thievesguild", "perDay": 0.22, "window": [1, 3], "lead": [2, 4], "actors": [1, 2], "maxPlanned": 2,
+      "success": 0.72, "minutes": 15,
+      "steps": ["goto:spot", "sneak", "enter:home", "take:valuables", "leave"],
+      "text": "Someone is picking the lock."
+    },
+    "protection": {
+      "outfit": "thievesguild", "perDay": 0.15, "window": [16, 5], "lead": [1, 3], "actors": [1, 2], "maxPlanned": 1,
+      "success": 1.0, "minutes": 10,
+      "steps": ["goto:spot", "talk:target", "idle:intimidate", "leave"],
+      "text": "Two hard-faced men have come for the shopkeeper's coin."
+    },
+    "assassination": {
+      "outfit": "darkbrotherhood", "perDay": 0.05, "window": [22, 6], "lead": [1, 3], "actors": [1, 1], "maxPlanned": 2,
+      "success": 0.8, "minutes": 15,
+      "steps": ["goto:spot", "sneak", "enter:home", "kill:target", "leave"],
+      "text": "A figure in red and black slips through the shadows."
+    },
+    "arrest": {
+      "outfit": "thalmor", "perDay": 0.12, "window": [1, 4], "lead": [1, 3], "actors": [2, 2], "maxPlanned": 1,
+      "success": 0.7, "minutes": 15,
+      "steps": ["goto:spot", "enter:home", "knockout:target", "escort:target", "leave:keep"],
+      "text": "Justiciars are hammering on a door.",
+      "hint": "Folk are whispering that the Thalmor have been asking who keeps a shrine at home."
+    }
+  },
+
+  // How well a hold's towns are watched at night (0..1): it weighs against every crime there (roads and farms at half).
+  "guard": {
+    "Haafingar": 0.6, "Whiterun": 0.55, "Eastmarch": 0.5, "Reach": 0.45, "Rift": 0.3, "Falkreath": 0.35,
+    "Hjaalmarch": 0.3, "Pale": 0.3, "Winterhold": 0.25, "Solstheim": 0.3
+  },
+
+  // The Halls of the Dead (grave robbing). "a|b": either Location counts as the place.
+  "halls": [
+    {"name": "the Hall of the Dead in Whiterun", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseoftheDeadLocation", "form": "Skyrim.esm:01F876"},
+    {"name": "the Hall of the Dead in Solitude", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeHalloftheDeadLocation|SolitudeCemetaryLocation", "form": "Skyrim.esm:0200A1"},
+    {"name": "the Hall of the Dead in Markarth", "hold": "Reach", "town": "Markarth", "location": "MarkarthHalloftheDeadLocation", "form": "Skyrim.esm:024016", "busyQuest": "DA11"},
+    {"name": "the Hall of the Dead in Riften", "hold": "Rift", "town": "Riften", "location": "RiftenMausoleumLocation", "form": "Skyrim.esm:022644"},
+    {"name": "the Hall of the Dead in Windhelm", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfTheDeadLocation", "form": "Skyrim.esm:0209EF"},
+    {"name": "Falkreath's graveyard", "hold": "Falkreath", "town": "Falkreath", "location": "FalkreathCemeteryLocation", "form": "Skyrim.esm:0200BB"}
+  ],
+
+  // Rich houses the Guild would rob (burglary). Never Riften (the Guild's own town, and Maven's), never a player home or a
+  // house a quest begins in (the Aretino Residence). wealth 1..3.
+  "homes": [
+    {"name": "the House of Clan Battle-Born", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseofClanBattleBornLocation", "form": "Skyrim.esm:01F875", "wealth": 3, "owner": "battleborn"},
+    {"name": "the Gray-Mane house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunHouseGrayManeLocation", "form": "Skyrim.esm:01F874", "wealth": 2, "owner": "graymane"},
+    {"name": "Wintersand Manor", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunWintersandManorLocation", "form": "Skyrim.esm:01F880", "wealth": 2},
+    {"name": "Carlotta Valentia's house", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunCarlottaValentiasHouseLocation", "form": "Skyrim.esm:01F870", "wealth": 1},
+    {"name": "Erikur's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeErikursHouseLocation", "form": "Skyrim.esm:020090", "wealth": 3},
+    {"name": "Bryling's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeBrylingsHouseLocation", "form": "Skyrim.esm:020088", "wealth": 3},
+    {"name": "Vittoria Vici's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeVittoriaVicisHouseLocation", "form": "Skyrim.esm:020096", "wealth": 3},
+    {"name": "Addvar's house", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeAddvarsHouseLocation", "form": "Skyrim.esm:02007E", "wealth": 1},
+    {"name": "the House of Clan Shatter-Shield", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanShatterShieldLocation", "form": "Skyrim.esm:0209EE", "wealth": 3, "owner": "shattershield"},
+    {"name": "the House of Clan Cruel-Sea", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmHouseOfClanCruelSeaLocation", "form": "Skyrim.esm:0209ED", "wealth": 3, "owner": "cruelsea"},
+    {"name": "Viola Giordano's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmViolaGiordanosHouseLocation", "form": "Skyrim.esm:0209F7", "wealth": 2},
+    {"name": "the Atheron Residence", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmAtheronResidenceLocation", "form": "Skyrim.esm:0209E5", "wealth": 2},
+    {"name": "Belyn Hlaalu's house", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmBelynHlaalusHouseLocation", "form": "Skyrim.esm:0209E6", "wealth": 2},
+    {"name": "Endon's house", "hold": "Reach", "town": "Markarth", "location": "MarkarthEndonsHouseLocation", "form": "Skyrim.esm:01F30C", "wealth": 2},
+    {"name": "Ogmund's house", "hold": "Reach", "town": "Markarth", "location": "MarkarthOgmundsHouseLocation", "form": "Skyrim.esm:01F30A", "wealth": 2},
+    {"name": "the Treasury House", "hold": "Reach", "town": "Markarth", "location": "MarkarthTreasuryHouseLocation", "form": "Skyrim.esm:01F314", "wealth": 3}
+  ],
+
+  // Shops the Guild's enforcers lean on (protection). Not Riften's: those already pay.
+  "shops": [
+    {"name": "Belethor's General Goods", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunBelethorsGeneralGoodsLocation", "form": "Skyrim.esm:01F86E", "wealth": 2},
+    {"name": "Arcadia's Cauldron", "hold": "Whiterun", "town": "Whiterun", "location": "WhiterunArcadiasCauldronLocation", "form": "Skyrim.esm:01F86C", "wealth": 1},
+    {"name": "Bits and Pieces", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeBitsAndPiecesLocation", "form": "Skyrim.esm:020084", "wealth": 2},
+    {"name": "Radiant Raiment", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeRadiantRaimentsLocation", "form": "Skyrim.esm:02009E", "wealth": 2},
+    {"name": "Angeline's Aromatics", "hold": "Haafingar", "town": "Solitude", "location": "SolitudeAngelinesAromaticsLocation", "form": "Skyrim.esm:020080", "wealth": 1},
+    {"name": "the White Phial", "hold": "Eastmarch", "town": "Windhelm", "location": "WindhelmWhitePhialLocation", "form": "Skyrim.esm:0209F9", "wealth": 1},
+    {"name": "Arnleif and Sons Trading Company", "hold": "Reach", "town": "Markarth", "location": "MarkarthArnleifandSonsTradingCompanyLocation", "form": "Skyrim.esm:01F310", "wealth": 2},
+    {"name": "the Hag's Cure", "hold": "Reach", "town": "Markarth", "location": "MarkarthHagsCureLocation", "form": "Skyrim.esm:01F30F", "wealth": 1}
+  ],
+
+  // Outlying farms, mills and mining camps on the Falmer's ground, and the hive (a camp in camps.json) they drag people to.
+  "farms": [
+    {"name": "Hollyfrost Farm", "hold": "Eastmarch", "location": "HollyfrostFarmLocation", "form": "Skyrim.esm:018E36", "hive": "Kagrenzel"},
+    {"name": "Brandy-Mug Farm", "hold": "Eastmarch", "location": "BrandyMugFarmLocation", "form": "Skyrim.esm:018C8F", "hive": "Kagrenzel"},
+    {"name": "Hlaalu Farm", "hold": "Eastmarch", "location": "HlaaluFarmLocation", "form": "Skyrim.esm:018E35", "hive": "Kagrenzel"},
+    {"name": "Darkwater Crossing", "hold": "Eastmarch", "location": "DarkwaterCrossingLocation", "form": "Skyrim.esm:018A4D", "hive": "Kagrenzel"},
+    {"name": "Snow-Shod Farm", "hold": "Rift", "location": "SnowShodFarmLocation", "form": "Skyrim.esm:018E43", "hive": "Tolvald's Cave"},
+    {"name": "Merryfair Farm", "hold": "Rift", "location": "MerryfairFarmLocation", "form": "Skyrim.esm:018E3C", "hive": "Tolvald's Cave"},
+    {"name": "Sarethi Farm", "hold": "Rift", "location": "SarethiFarmLocation", "form": "Skyrim.esm:018E41", "hive": "Darkwater Pass"},
+    {"name": "Heartwood Mill", "hold": "Rift", "location": "HeartwoodMillLocation", "form": "Skyrim.esm:018E33", "hive": "Darkwater Pass"},
+    {"name": "Salvius Farm", "hold": "Reach", "location": "SalviusFarmLocation", "form": "Skyrim.esm:018E40", "hive": "Gloomreach"},
+    {"name": "Kolskeggr Mine", "hold": "Reach", "location": "KolskeggrMineLocation", "form": "Skyrim.esm:018E39", "hive": "Liar's Retreat"},
+    {"name": "Left Hand Mine", "hold": "Reach", "location": "LeftHandMineLocation", "form": "Skyrim.esm:018E3A", "hive": "Gloomreach"},
+    {"name": "Loreius Farm", "hold": "Pale", "location": "LoreiusFarmLocation", "form": "Skyrim.esm:018E3B", "hive": "Duskglow Crevice"},
+    {"name": "Anga's Mill", "hold": "Pale", "location": "AngasMillLocation", "form": "Skyrim.esm:018C8B", "hive": "Duskglow Crevice"},
+    {"name": "Whistling Mine", "hold": "Winterhold", "location": "WhistlingMineLocation", "form": "Skyrim.esm:018E45", "hive": "Sightless Pit"}
+  ],
+
+  // Where the taken are held, by outfit. busyQuest: nothing is placed there while that quest runs (Hitting the Books,
+  // Missing In Action, The Taste of Death: names and IDs read from the masters).
+  "keeps": {
+    "warlocks": {"name": "Fellglow Keep", "hold": "Whiterun", "location": "FellglowKeepLocation", "form": "Skyrim.esm:019177", "busyQuest": "MG03"},
+    "thalmor": {"name": "Northwatch Keep", "hold": "Haafingar", "location": "NorthwatchKeepLocation", "form": "Skyrim.esm:019285", "busyQuest": "MS09"},
+    "namira": {"name": "Reachcliff Cave", "hold": "Reach", "location": "ReachcliffCaveLocation", "form": "Skyrim.esm:019292", "busyQuest": "DA11"}
+  },
+
+  // Inns by town: where the cannibals find the poor and drunk, where a Brotherhood poisoner finds a feast.
+  "inns": {
+    "Markarth": {"name": "the Silver-Blood Inn", "hold": "Reach", "location": "MarkarthSilverBloodInnLocation", "form": "Skyrim.esm:01F30E", "busyQuest": "DA11"},
+    "Whiterun": {"name": "the Bannered Mare", "hold": "Whiterun", "location": "WhiterunBanneredMareLocation", "form": "Skyrim.esm:01F86D"},
+    "Solitude": {"name": "the Winking Skeever", "hold": "Haafingar", "location": "SolitudeWinkingSkeeverLocation", "form": "Skyrim.esm:0200A5"},
+    "Windhelm": {"name": "Candlehearth Hall", "hold": "Eastmarch", "location": "WindhelmCandlehearthHallLocation", "form": "Skyrim.esm:0209EA"},
+    "Riften": {"name": "the Bee and Barb", "hold": "Rift", "location": "RiftenBeeandBarbLocation", "form": "Skyrim.esm:02247E"},
+    "Falkreath": {"name": "Dead Man's Drink", "hold": "Falkreath", "location": "FalkreathDeadMansDrinkLocation", "form": "Skyrim.esm:05CA26"},
+    "Morthal": {"name": "the Moorside Inn", "hold": "Hjaalmarch", "location": "MorthalMoorsideInnLocation", "form": "Skyrim.esm:01EB96"},
+    "Dawnstar": {"name": "the Windpeak Inn", "hold": "Pale", "location": "DawnstarWindpeakInnLocation", "form": "Skyrim.esm:020065"},
+    "Winterhold": {"name": "the Frozen Hearth", "hold": "Winterhold", "location": "WinterholdTheFrozenHearthLocation", "form": "Skyrim.esm:01EB7C"},
+    "Riverwood": {"name": "the Sleeping Giant Inn", "hold": "Whiterun", "location": "RiverwoodSleepingGiantInnLocation", "form": "Skyrim.esm:01CB8C"},
+    "Rorikstead": {"name": "the Frostfruit Inn", "hold": "Whiterun", "location": "RoriksteadFrostfruitInnLocation", "form": "Skyrim.esm:01F883"},
+    "Dragon Bridge": {"name": "the Four Shields Tavern", "hold": "Haafingar", "location": "DragonBridgeFourShieldsTavernLocation", "form": "Skyrim.esm:020008"},
+    "Ivarstead": {"name": "the Vilemyr Inn", "hold": "Rift", "location": "IvarsteadVilemyrInnLocation", "form": "Skyrim.esm:0226AA"},
+    "Kynesgrove": {"name": "the Braidwood Inn", "hold": "Eastmarch", "location": "KynesgroveBraidwoodInnLocation", "form": "Skyrim.esm:020A02"},
+    "Old Hroldan": {"name": "the Old Hroldan Inn", "hold": "Reach", "location": "OldHroldanInnLocation", "form": "Skyrim.esm:01F7CB"}
+  },
+
+  // Victims the world has no name for.
+  "unnamed": {
+    "travellers": ["a traveller", "a pilgrim on the road", "a pedlar with a pack mule", "a courier", "a hunter heading home", "a farmhand walking to market"],
+    "poor": ["a beggar", "an old beggar woman", "a drunk from the inn", "a homeless miner", "a skooma-addled vagrant"],
+    "farmhands": ["a farmhand", "the farmer's eldest son", "a milkmaid", "a mill worker", "a miner on the night shift"],
+    "townsfolk": ["a townsman", "a shopkeeper's wife", "a dockworker", "a temple novice", "a smith's apprentice"]
+  },
+
+  // The game side (plugin/src/nightcrimes.cpp). Forms as "Plugin.esm:localID"; _check names what each must be.
+  "game": {
+    "spawnBases": {
+      "thievesguild": ["Skyrim.esm:104DC9"],
+      "thievesguild:protection": ["Skyrim.esm:0D783C"],
+      "darkbrotherhood": ["Skyrim.esm:1051F4"],
+      "namira": ["Skyrim.esm:0BBCD2", "Skyrim.esm:0B5D5A"],
+      "warlocks:atronach": ["Skyrim.esm:1091C6"]
+    },
+    "commoners": ["Skyrim.esm:0BBCD2", "Skyrim.esm:0B5D5A"],
+    "corpses": {
+      "male": ["Skyrim.esm:0E76CA"],
+      "female": ["Skyrim.esm:0DBD11"],
+      "beggar": ["Skyrim.esm:0E9DC0"],
+      "khajiit": ["Skyrim.esm:10C687"],
+      "vampire": ["Skyrim.esm:08555A", "Skyrim.esm:08555B"]
+    },
+    "forms": {
+      "risenShader": "Skyrim.esm:075272",
+      "conjureFlame": "Skyrim.esm:0204C3",
+      "conjureFrost": "Skyrim.esm:0204C4",
+      "conjureStorm": "Skyrim.esm:0204C5",
+      "invisibility": "Skyrim.esm:027EB6",
+      "beggarFaction": "Skyrim.esm:060028",
+      "shadowmark": "Skyrim.esm:068535"
+    },
+    "_check": {
+      "Skyrim.esm:104DC9": "LVLN WEThiefSubChar",
+      "Skyrim.esm:0D783C": "NPC_ WIThugCommonerM",
+      "Skyrim.esm:1051F4": "LVLN WEAssassinSubChar",
+      "Skyrim.esm:0BBCD2": "NPC_ WEMerchantMiscMaleCommoner",
+      "Skyrim.esm:0B5D5A": "NPC_ WEMerchantMiscFemaleCommoner",
+      "Skyrim.esm:1091C6": "LVLN LCharWarlock07Conjurer",
+      "Skyrim.esm:0E76CA": "NPC_ dunLundsHut_TreasCorpseCommonerNordMale",
+      "Skyrim.esm:0DBD11": "NPC_ dunHobsFall_TreasCorpseCommonerImperialFemale",
+      "Skyrim.esm:0E9DC0": "NPC_ TreasCorpseBeggarNordMaleOld",
+      "Skyrim.esm:10C687": "NPC_ dunFellglow_TreasCorpseCommonerKhajiitMalePrisoner",
+      "Skyrim.esm:08555A": "NPC_ dunFellglow_TreasCorpseVampire01",
+      "Skyrim.esm:08555B": "NPC_ dunFellglow_TreasCorpseVampire04",
+      "Skyrim.esm:075272": "EFSH ReanimateFXShader",
+      "Skyrim.esm:0204C3": "SPEL ConjureFlameAtronach",
+      "Skyrim.esm:0204C4": "SPEL ConjureFrostAtronach",
+      "Skyrim.esm:0204C5": "SPEL ConjureStormAtronach",
+      "Skyrim.esm:027EB6": "SPEL Invisibility",
+      "Skyrim.esm:060028": "FACT FavorJobsBeggarsFaction",
+      "Skyrim.esm:068535": "TXST ShadowMarkLootStone01"
+    }
+  }
+}

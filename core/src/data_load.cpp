@@ -411,6 +411,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         ns.deedChance = set.value("deedChance", 0.0f);
     }
     d.alliances = loadAllianceData(folder);
+    d.night = loadNightData(folder);  // nightcrimes.json (night_load.cpp)
     d.defeat = loadDefeatData(folder / "defeat.json");
     d.renown = loadRenownData(folder / "renown.json");
     d.gear = loadGearData(folder / "gear.json");
@@ -446,6 +447,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             d.witness.signatures.push_back(std::move(s));
         }
     }
+    d.vampires = loadVampireData(folder);
     return d;
 }
 

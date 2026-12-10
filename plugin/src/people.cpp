@@ -225,6 +225,7 @@ std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both 
 // once), named and marked by his fights with the player. Not yet set on anyone.
 RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+    if (!base && req.corpse) base = vampires::CorpseBase(req.race, req.female);  // a stranger bled white: a commoner's body
     if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
     if (!at || !base) {
         spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -258,6 +259,9 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
     if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
     spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
+    vampires::Dress(actor, req);    // a vampire's look and powers, or a body laid out dead
+    planned::NoteSpawn(req, actor);  // an actor of a planned event: watched by planned.cpp
+    nightcrimes::OnSpawned(actor, req);  // a raised thrall shows risen; a planned scene's men are watched
     if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
     return actor;
 }
