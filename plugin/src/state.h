@@ -198,6 +198,15 @@ void Tick();                            // actors that loaded in: dress the ones
 void Reset();                           // new game / load
 }
 
+// witness.cpp: who saw a kill and what the body tells (gb/witness.h), corpses moved or looted, search parties walking in.
+namespace witness {
+void Install();
+void Tick(const gb::PlayerState& st);
+void Reset();
+void NoteHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // the last blow, for the clues at death
+void Scan(RE::Actor* dying, RE::Actor* killer, gb::GameEvent& ev);           // a kill by the player's side: fills the sight
+}
+
 // ticker.cpp: game time and the player, a few times a second on the main thread.
 namespace ticker {
 void Start();

@@ -180,6 +180,7 @@ void Tick() {
     camps::Tick(st);
     jobs::Tick(st);
     actions::Tick(st, dt);
+    witness::Tick(st);
 }
 
 }  // namespace
@@ -187,6 +188,7 @@ void Tick() {
 void ResetClock() {
     gear::Reset();
     g_lastHours = -1;
+    witness::Reset();
     g_questsSent.clear();
     g_followers.clear();
     g_mqSent.clear();

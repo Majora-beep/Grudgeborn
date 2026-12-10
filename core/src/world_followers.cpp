@@ -131,9 +131,11 @@ void World::recordOffense(PersonId victim, const Blame& blame, Offense what, con
 
 // ---- kills -----------------------------------------------------------------------------------
 
-void World::recordKill(PersonId victim, const Blame& blame, const std::string& hold) {
+void World::recordKill(PersonId victim, const Blame& blame, const std::string& hold) { recordKill(victim, blame, hold, KillSight{}); }
+
+void World::recordKill(PersonId victim, const Blame& blame, const std::string& hold, const KillSight& sight) {
     if (blame.follower == kNoFollower) {
-        if (blame.player) recordDeath(victim, true, hold);
+        if (blame.player) recordDeath(victim, true, hold, sight);
         return;
     }
     Person* p = person(victim);
@@ -146,46 +148,24 @@ void World::recordKill(PersonId victim, const Blame& blame, const std::string& h
 
     p->alive = false;
     p->deathHour = now_;
+    if (!hold.empty()) p->lastSeenHold = hold;
     const Outfit* o = outfit(p->outfit);
     const std::string of = o ? std::format(" of {}", o->name) : std::string{};
     log(EventKind::Killed,
         blame.player ? std::format("You and {} killed {}{}.", f->displayName(), p->displayName(), of)
                      : std::format("{} killed {}{}.", f->displayName(), p->displayName(), of),
         { p->id }, p->outfit, kNoOutfit, hold, f->withPlayer);
-    if (Outfit* mo = outfit(p->outfit)) {
-        mo->playerHeat = std::min(100.0f, mo->playerHeat + rules::killHeat(p->tier) * (blame.player ? rules::kSharedBlame : 0.25f));  // a man's follower is his
-        f->outfitHeat[mo->key] = std::min(100.0f, f->outfitHeat[mo->key] + rules::killHeat(p->tier) * (blame.player ? rules::kSharedBlame : 1.0f));
-        if (mo->leader == p->id) mo->leader = kNoPerson;
-    }
+    if (Outfit* mo = outfit(p->outfit); mo && mo->leader == p->id) mo->leader = kNoPerson;
 
-    // Deeds and reputation.
+    // What the follower did (he knows it; the world's opinion of it waits until someone knows: followerKillKnown).
     ++f->kills;
     if (p->tier != Tier::None) ++f->namedKills;
-    const float rank = p->tier == Tier::Leader ? 3.0f : p->tier == Tier::Captain ? 2.0f : p->tier == Tier::Lieutenant ? 1.5f : 1.0f;
-    float rep = 0;  // + renown / - infamy, in the hold
-    if (p->race == Race::Dragon) {
-        ++f->dragonKills;
-        rep = 25 * rank;
-    } else if (o && rules::lawful(o->kind)) {
-        ++f->lawfulKills;
-        rep = -4 * rank;
-    } else if (!o || rules::outlaw(o->kind)) {
-        ++f->outlawKills;
-        rep = 3 * rank;
-    }
-    if (wasPlayerNemesis || wasHisHunter || wasHisNemesis) {
-        ++f->nemesisKills;
-        rep += 5;
-    }
-    if (rep > 0) f->renown += rep;
-    else f->infamy -= rep;
+    if (p->race == Race::Dragon) ++f->dragonKills;
+    else if (o && rules::lawful(o->kind)) ++f->lawfulKills;
+    else if (!o || rules::outlaw(o->kind)) ++f->outlawKills;
+    const bool nemesisKill = wasPlayerNemesis || wasHisHunter || wasHisNemesis;
+    if (nemesisKill) ++f->nemesisKills;
     const std::string where = hold.empty() ? p->lastSeenHold : hold;
-    if (!where.empty()) {
-        Standing& st = f->places[where];
-        if (rep > 0) st.renown += rep;
-        else st.infamy -= rep;
-        if (p->race != Race::Dragon && rep < 0) st.fear += 1;
-    }
     if (wasHisNemesis) {
         f->nemesis = kNoPerson;
         log(EventKind::Grudge, std::format("{} settled {} score with {}.", f->displayName(), her(*f), p->displayName()), { p->id }, p->outfit, kNoOutfit, where,
@@ -194,14 +174,43 @@ void World::recordKill(PersonId victim, const Blame& blame, const std::string& h
     f->hatred.erase(p->id);
     f->deeds.push_back({ dateOf(now_).year, std::format("Killed {}{}.", p->displayName(), of) });
     if (f->deeds.size() > 40) f->deeds.erase(f->deeds.begin());
+    earnTitle(*f);
+    openCase(*p, blame, hold, sight, nemesisKill);  // world_witness.cpp: known now, later, or never
+}
 
-    kinHearOfKill(*p, blame);
+// The world learns a follower killed him (certainty: how sure they are): heat with his outfit, fame or infamy in the
+// hold, his kin's grudges.
+void World::followerKillKnown(const Person& dead, const Blame& blame, const std::string& hold, bool nemesisKill, float certainty) {
+    Follower* f = followerById(blame.follower);
+    if (!f) return;
+    const Outfit* o = outfit(dead.outfit);
+    if (Outfit* mo = outfit(dead.outfit)) {
+        mo->playerHeat = std::min(100.0f, mo->playerHeat + rules::killHeat(dead.tier) * (blame.player ? rules::kSharedBlame : 0.25f) * certainty);  // a man's follower is his
+        f->outfitHeat[mo->key] = std::min(100.0f, f->outfitHeat[mo->key] + rules::killHeat(dead.tier) * (blame.player ? rules::kSharedBlame : 1.0f) * certainty);
+    }
+    const float rank = dead.tier == Tier::Leader ? 3.0f : dead.tier == Tier::Captain ? 2.0f : dead.tier == Tier::Lieutenant ? 1.5f : 1.0f;
+    float rep = 0;  // + renown / - infamy, in the hold
+    if (dead.race == Race::Dragon) rep = 25 * rank;
+    else if (o && rules::lawful(o->kind)) rep = -4 * rank;
+    else if (!o || rules::outlaw(o->kind)) rep = 3 * rank;
+    if (nemesisKill) rep += 5;
+    rep *= certainty;
+    if (rep > 0) f->renown += rep;
+    else f->infamy -= rep;
+    const std::string where = hold.empty() ? dead.lastSeenHold : hold;
+    if (!where.empty()) {
+        Standing& st = f->places[where];
+        if (rep > 0) st.renown += rep;
+        else st.infamy -= rep;
+        if (dead.race != Race::Dragon && rep < 0) st.fear += certainty;
+    }
+    kinHearOfKill(dead, blame, certainty);
     earnTitle(*f);
     spreadFame(*f, where);
 }
 
 // Like kinHearOfDeath, but the blood is on a follower's hands (and the player's too, when he joined in).
-void World::kinHearOfKill(const Person& dead, const Blame& blame) {
+void World::kinHearOfKill(const Person& dead, const Blame& blame, float certainty) {
     Follower* f = followerById(blame.follower);
     for (const auto& b : dead.bonds) {
         Person* q = person(b.other);
@@ -210,7 +219,7 @@ void World::kinHearOfKill(const Person& dead, const Blame& blame) {
         q->memories.push_back({ now_, std::format("{} died", dead.displayName()), kin ? 2.0f : 1.0f });
         q->stress = std::min(1.0f, q->stress + (kin ? 0.25f : 0.12f));
         const float vengeful = (q->temper == Temper::Loyal || q->temper == Temper::Hothead || q->temper == Temper::Proud) ? 0.8f : 0.45f;
-        if (!rng_.chance(vengeful)) {
+        if (!rng_.chance(vengeful * certainty)) {
             log(EventKind::Funeral, std::format("{} grieves for {}.", q->displayName(), dead.displayName()), { q->id, dead.id }, q->outfit);
             continue;
         }

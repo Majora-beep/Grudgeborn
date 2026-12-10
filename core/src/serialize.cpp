@@ -284,7 +284,15 @@ std::string World::toJson() const {
     if (!reports_.empty()) {
         json rs = json::array();
         for (const auto& r : reports_)
-            rs.push_back({ r.witness.person, r.witness.gameRef, r.witness.name, static_cast<int>(r.witness.temper), static_cast<int>(r.crime), r.place, r.hold, r.due, r.silenced });
+        {
+            json one{ r.witness.person, r.witness.gameRef, r.witness.name, static_cast<int>(r.witness.temper), static_cast<int>(r.crime), r.place, r.hold, r.due, r.silenced };
+            if (r.killCase) {  // a kill seen: three more fields (older saves never have them)
+                one.push_back(r.killCase);
+                one.push_back(r.comrade);
+                one.push_back(r.sawFace);
+            }
+            rs.push_back(std::move(one));
+        }
         root["reports"] = rs;
     }
     if (!followers_.empty() || nextFollowerId_ != 1) {
@@ -295,6 +303,7 @@ std::string World::toJson() const {
         root["followerTension"] = followerTension_;
     }
     lettersToJson(root);
+    witnessToJson(root);   // kill cases, searches, the player's known weapons (world_witness.cpp)
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     plannedToJson(root);   // world_planned.cpp
     defeatToJson(root);
@@ -334,9 +343,16 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         }
         w->player_.visited = pj->value("visited", std::vector<std::string>{});
     }
-    for (const auto& rj : root.value("reports", json::array()))
-        w->reports_.push_back({ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },
-                                static_cast<Crime>(rj[4].get<int>()), rj[5].get<std::string>(), rj[6].get<std::string>(), rj[7].get<std::int64_t>(), rj[8].get<bool>() });
+    for (const auto& rj : root.value("reports", json::array())) {
+        PendingReport r{ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },
+                         static_cast<Crime>(rj[4].get<int>()), rj[5].get<std::string>(), rj[6].get<std::string>(), rj[7].get<std::int64_t>(), rj[8].get<bool>() };
+        if (rj.size() >= 12) {
+            r.killCase = rj[9].get<std::uint32_t>();
+            r.comrade = rj[10].get<bool>();
+            r.sawFace = rj[11].get<bool>();
+        }
+        w->reports_.push_back(std::move(r));
+    }
     w->followerTension_ = root.value("followerTension", 0.0f);
     w->seed_ = root.value("seed", std::uint64_t{ 0 });
     if (auto n = root.find("news"); n != root.end()) newsFromJson(*n, w->news_);
@@ -486,6 +502,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->plannedFromJson(root, remap);  // world_planned.cpp; absent in older saves
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves
+    w->witnessFromJson(root, remap);
     return w;
 }
 

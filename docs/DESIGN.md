@@ -1495,6 +1495,236 @@ Dragons, Falmer and Rieklings are the exception: their names are built from syll
   now weighs tellable events by the teller's own freshness before comparing how many are near, so a world whose near
   news happens to be old no longer fails it.
 
+## Witnesses and investigations (`core/src/world_witness.cpp`, `plugin/src/witness.cpp`, 2026-12-09)
+
+An outfit learns that the player killed one of its people only if someone tells it. If nobody saw the kill, the man
+goes missing, his people send a search party, and when they find him they work out who did it from what the body
+shows. Tuning is in `core/src/rules_witness.h`, weapon and armour signatures are in `data/witness.json`, and the tests
+are section 3e of `tests/sim_test.cpp`.
+
+### Who saw it (the death scan)
+
+When the player's side kills someone, the plugin's death sink looks around before the event is queued
+(`GameEvent::sightScanned`, the `seenBy` onlookers, `clues`, `killerWore`):
+
+- **Onlookers.** Loaded people within 3000 units who detect the killer (`RequestDetectionLevel > 0`), not counting
+  followers, summons or creatures. An onlooker who also has the killer or the victim in line of sight **saw the
+  kill**. One who only detected the killer within 2500 units **saw him near** (a sighting). An onlooker **saw the
+  face** if he was within 1500 units (800 outdoors at night) and the killer was not invisible. Sneaking works through
+  the game's own detection.
+- **The killing blow.** This is the last hit by the killer within the last 30 s (or what he holds, if there was no
+  hit). It gives:
+  - the weapon or spell form, plus the ammo for bows and crossbows;
+  - their keywords as editor IDs;
+  - shout (a `kVoicePower` spell), spell, ranged or unarmed;
+  - beast form: the killer's race is WerewolfBeastRace `Skyrim.esm:0CDD84` or DLC1VampireBeastRace `Dawnguard.esm:00283A`;
+  - in town, or indoors.
+- **What the killer wore.** His worn armour forms and their keywords. This only counts when a witness saw a faceless
+  figure.
+
+A backend that does not scan (`sightScanned = false`, the older behaviour) makes every kill known at once, so nothing
+else changes.
+
+### Knowledge of a kill (`KillCase`)
+
+Every player or follower kill of a known person opens a `KillCase`. The case moves through these states:
+**Reported → Missing → Searching → Known / Unsolved / Lost**.
+
+| Who saw it | What happens |
+|---|---|
+| A comrade of the victim (same outfit), still alive | He tells them within 1 h. If he dies first (`witnessDied`), they never hear it from him. |
+| A bystander from another outfit, or a townsman | A `rollWitness(Crime::Murder)` report through `reports_`, due in 2–6 h plus half the courier's hours when the outfit is far off. Intimidating or bribing him works as it does for any other crime. If his outfit hates the victim's (relation ≤ −30), he keeps quiet. If the victim was an outlaw, he tells only the town (heat and bounty there) and never the outlaws. |
+| A faceless witness | The case opens, but with no certainty. The figure's clothes become clues (disguise). |
+| Nobody | The victim is **missing**. His people miss him after an interval set by his rank: 6–12 h for the lowest rank up to 72–144 h for a leader, plus half the courier's hours if he died away from their ground. |
+
+Until the outfit knows, the kill stays out of rumours, the broadsheet and funerals (`talkedOf` / `bodyFound`).
+
+### The search party
+
+Once he is missed, the outfit sends 2–4 of its own people. Their travel time is 0.6 × the courier's hours from the
+outfit's nearest ground, or 1–4 h on its own ground, plus 2–12 h of searching. Other men of the same outfit missing in
+that hold within 48 h go with the same party.
+
+Each try finds the body with a set chance:
+
+| Where the body is | Chance per try |
+|---|---|
+| Left where it fell | 0.8 |
+| In a town | 0.98 |
+| Indoors | 0.85 |
+| Dragged away (moved) | × 0.3 |
+| No outfit to search (kin and passers-by look instead) | 0.55 |
+
+They get three tries, 12–36 h apart. Out in the wilds, beasts get to an unfound body at 15 % a day; the wounds are then
+harder to read. A body that turned to ash, was disintegrated, or was deleted is **Lost**: it is never found. A lost
+case may still put a little blame on a rival (0.25).
+
+**In game**, `Simulation::searchParties(hold)` lists the parties on their way to bodies in the player's hold. Three
+hours before the sim has them arrive, if the body is loaded and within 6000 units of the player, the plugin places the
+party's real men out of view beyond the body: 3500–4500 units out on the side away from the player, never within
+3000 units of him (2000 units indoors). It moves them to the navmesh and has them walk to the body with
+`Actor.PathToReference`, pathing again if they stand still. When one of them reaches the body (within 250 units), the
+plugin calls `searchArrived(caseId, playerAtBody)`; `playerAtBody` means they found the player there and saw him. A
+hostile party (heat ≥ 60) then attacks him. After 20 s the men go back to their packages, and they leave the world
+once they are 4000 units from the player. If the player walks off (more than 8000 units away for 30 s), the placed men
+are removed and the sim settles the search itself after 12 h (`kInGameGrace`).
+
+### The investigation (`World::investigate`)
+
+The investigators weigh three answers: **the player**, **an outfit**, or **nobody can tell** (a base weight of 3, or
+2 if beasts got to the body). Each clue adds weight to one of them.
+
+**Clues that point to the player:**
+
+| Clue | Weight |
+|---|---|
+| Base | 0.3 |
+| A feud: a nemesis the player hunted, or a grudge of 40 or more | 2.5 |
+| The outfit's heat with the player: 30 or more / 60 or more | 1 / 2 |
+| Each sighting of him near the kill (up to 3) | 1.2 |
+| He walked through a town of that hold within 48 h | 0.8 |
+| The search party found him at the body | 5 |
+| "A hooded stranger" was seen | 1.5 |
+| The wounds match how he is known to fight: share of recent X-ray hits by type, if they have heard of him | 1.5 |
+| A weapon known to be his: grows 0.5 with each sure kill (confidence ≥ 0.8), up to 8 | 0.5 per step |
+
+**Clues that point to outfits:**
+
+| Clue | Weight |
+|---|---|
+| At war with the victim's outfit | 3 |
+| Hostile relation: below −40 | (−rel − 40) / 30 |
+| Grievance | grievance / 50 |
+| Holds ground in that hold | 0.6 |
+| The body was robbed (points to outlaws) | 1 |
+
+Spell wounds halve the weight on outfits that do not use magic. Outfits weighted below 0.3 are dropped as suspects.
+
+**Signatures (`data/witness.json`).** Each entry matches by forms, by a keyword, or by a clue (shout, spell, werewolf,
+vampirelord, unarmed). It looks at one of three things: the weapon that killed him, the armour a faceless killer wore,
+or an item planted on or beside the body. It points either at the player (with a weight) or at an outfit. All forms
+and keywords were checked against the masters.
+
+- **Points to the player:**
+  - Daedric artifacts (`DaedricArtifact`): 10.
+  - Any shout: 12. A shout leaves its mark even if beasts got to the body.
+  - Auriel's Bow.
+- **Points to a faction (a frame, if the player used it):**
+  - Forsworn weapons and armour → the Forsworn.
+  - Falmer weapons and arrows → the Falmer.
+  - Elven weapons and arrows, and Thalmor robes → the Thalmor.
+  - Imperial armour → the Legion.
+  - Stormcloak armour → the Stormcloaks.
+  - Silver → the Silver Hand and the Vigilants.
+  - Skyforge steel → the Companions.
+  - Nightingale gear → the Thieves Guild.
+  - The Blade of Woe → the Brotherhood.
+  - Dawnguard gear → the Dawnguard.
+  - Vampire armour and vampire lord form → Volkihar and the vampires.
+  - Werewolf form → the Companions and the afflicted.
+  - Penitus Oculatus armour, Blades armour, Morag Tong armour, riekling spears, Skaal coats.
+  - Orcish weapons → the orc strongholds.
+- **Points to nobody:** iron, steel, wood, imperial and orcish weapons are in `common`. They add nothing, so a plain
+  steel sword usually ends in "nobody can tell".
+
+**How well the investigators read the scene:**
+
+- Pulling the arrows out halves what the weapon tells them. Beasts cut it to 0.4.
+- Every clue weight is multiplied by (1 + wits × 0.4) of the sharpest searcher, and by a further 0.3 for spies.
+- A frame that points at an outfit with no ground anywhere near is halved.
+- A sharp investigator (wits ≥ 0.2, or spies) sees through a frame half the time. When he does, 0.6 of the frame's
+  weight turns on the player.
+
+From the sim test, 120 trials each:
+
+| Kill | Result |
+|---|---|
+| Steel sword | blamed the player 3 times, nobody 42 |
+| Mehrunes' Razor | blamed the player 68 times |
+| A shout | blamed the player 71 times |
+| Forsworn sword | blamed the Forsworn 59 times (10 with steel) |
+
+**Verdict.** One answer is drawn by weight.
+
+- **Blame the player.** Confidence is player weight ÷ (player weight + Σ outfit weights + 0.5 × unknown weight),
+  clamped to [0.25, 1]. The case becomes **Known** with that confidence.
+- **Blame an outfit.** The two outfits' relation drops by 15 × confidence and the grievance grows by 20 × confidence.
+  If the relation is below −50, there is a 25 % chance of war. This is logged as a Feud.
+- **Nobody can tell.** The case is **Unsolved**.
+
+Settled cases are forgotten after 60 days.
+
+### When knowledge arrives (`applyKnown`)
+
+Everything that used to happen at the moment of the kill now happens when the outfit learns of it, scaled by how sure
+they are:
+
+- the outfit's heat and the `playerKilled` standing;
+- kin hearing of the death, with their vengeance × certainty (`kinHearOfDeath` / `kinHearOfKill`, which gives
+  nemeses);
+- grudges;
+- the chronicle (History, Grudge, Funeral).
+
+A follower's kill records the follower's deeds at once (titles, fame). The blame lands on the player when it is known
+(`followerKillKnown`). `standings()` reads the same heat and places, so it stays consistent.
+
+**Wipe-outs (player-wipeout)** count a loss only once the outfit knows:
+
+- **Named victims.** `countLoss` → `playerLoss` runs when the case settles, Lost and Unsolved included, so an outfit
+  is never left in a last stand with an empty roster. It runs only if the player really did it.
+- **Unnamed victims** (no person yet: `recordUnnamedKill(outfit, hold, sight)`). They wait in an `UnnamedLoss` queue.
+  - Seen by comrades: counted when the comrades tell, with heat. A comrade who dies before then voids his report.
+  - Unseen: counted, without heat, when the outfit misses them.
+
+**Corpse events** (`CorpseLooted` with an ammo flag, `CorpsePlanted` with the item and its keywords, `CorpseMoved`,
+`CorpseGone`) mark the open case: looted, arrows taken, frame items planted, dragged off (hidden), gone. A player seen
+in a town of the hold (`playerSeenIn`) raises the town-visit clue.
+
+### The hook for faction jobs
+
+`World::addKillHook(std::function<void(const KillCase&)>)` runs whenever a case settles (Known, Unsolved or Lost). The
+case says who died, which outfit, who really did it (`truth`), who they blame (`blamedPlayer` / `blamedOutfit`) and how
+sure they are. A contract rule such as faction-jobs' "kill X for us" can sit on it without keeping its own kill
+context:
+
+- The employer pays when the target is dead. For deniable jobs, it pays only if the kill was not pinned on the
+  player.
+- The victim's outfit hunts whoever `blamedOutfit` names.
+- A framed outfit is a job well done.
+
+Hooks are not saved; whoever listens sets them up again after a load.
+
+### Seam additions (`gb/backend.h`)
+
+- `GameEvent::Kind`: CorpseLooted, CorpsePlanted, CorpseMoved, CorpseGone.
+- `GameEvent` fields: `Onlooker {who, metres, sawKill, sawFace}`, `sightScanned`, `seenBy`, `killerWore` and
+  `killerWoreKeywords`, `clues`, `ammo`, `item`, `itemKeywords`.
+- The `SearchParty` struct.
+- `Simulation` methods, with defaults: `searchParties(hold)`, `searchPlaced(caseId)` and
+  `searchArrived(caseId, playerAtBody)`.
+
+No new chronicle `EventKind` was added: History, Grudge, Feud and Funeral cover it. The save keeps cases, weapon fame,
+town sightings and the unnamed queue under `"witness"`. Pending reports keep `killCase`, `comrade` and `sawFace`.
+
+### Unverified in game
+
+None of this has run in Skyrim yet. These parts can only be checked there:
+
+- Whether `RequestDetectionLevel` and `HasLineOfSight` at the moment of death give sensible witnesses: sneak kills,
+  archery from range, crowded towns.
+- The face heuristic. Masks and hoods are not read yet; only distance, night and invisibility are.
+- Whether the last-hit source for shouts is the voice spell, and for spells and staffs the spell itself.
+  Enchantment hits are skipped so the weapon is kept.
+- `Actor.PathToReference` called through `DispatchMethodCall` on placed actors: do they walk, do they get stuck at
+  doors, do they keep to it in combat? Is placement 3500–4500 units out really out of view? Indoors, where
+  `MoveToNearestNavmesh` puts them is untested.
+- Corpse tracking: moved and gone detection every 2 s, ash piles (does the actor become disabled?), cell cleanup.
+  Also the container events for looting, giving to a body, and dropping beside one.
+- Beast-form detection by race.
+- Search-party men need actor bases: the met person's base, or the outfit's leveled list in forms.json. Without one,
+  the plugin skips the placement and the sim settles the search itself.
+- Men placed before a save and a reload are no longer tracked. The sim settles their search after its 12 h grace.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

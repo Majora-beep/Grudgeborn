@@ -450,7 +450,9 @@ void World::recordDowned(PersonId victim, bool spine) {
     updateHate(*p);
 }
 
-void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold) {
+void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold) { recordDeath(victim, byPlayer, hold, KillSight{}); }
+
+void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold, const KillSight& sight) {
     Person* p = person(victim);
     if (!p || !p->alive) return;
     if (!byPlayer && shieldedFromSim(*p)) return;  // the world never kills a locked lore leader or a wipeable outfit's last seats off-screen
@@ -458,23 +460,25 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold)
     if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
     p->alive = false;
     p->deathHour = now_;
+    if (!hold.empty()) p->lastSeenHold = hold;  // where he fell: where they will look for him
     log(byPlayer ? EventKind::Killed : EventKind::Death,
         byPlayer ? std::format("You killed {}{}.", p->displayName(), p->outfit != kNoOutfit ? std::format(" of {}", outfits_[p->outfit].name) : "")
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
-    if (byPlayer) playerKilled(*p, hold);  // world_reputation.cpp
-    if (Outfit* o = outfit(p->outfit); o && byPlayer) {
-        // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
-        const bool traitor = p->turnedOn && now_ - p->turnedOn <= rules::kTurncoatWindowHours;
-        o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(p->tier) * (traitor ? rules::kTurncoatHeatShare : 1.0f));
-        if (o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
+    if (Outfit* o = outfit(p->outfit); o && byPlayer && o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
+    if (!byPlayer) {
+        kinHearOfDeath(*p, false);
+        titleHolderDied(*p, false);  // world_title.cpp: the title ends, his alliances fade
+        jobsOnDeath(p->id, false);
+        return;
     }
-    kinHearOfDeath(*p, byPlayer);
-    if (byPlayer) powersNoteKill(p->outfit);
-    if (Outfit* patron = outfit(p->patron); byPlayer && patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
-    if (Outfit* o = outfit(p->outfit); o && byPlayer) playerLoss(*o, 1);  // may send it into its last stand, or finish it
-    titleHolderDied(*p, byPlayer);  // world_title.cpp: the title ends; the player takes the fame back
-    jobsOnDeath(p->id, byPlayer);
+    // Heat, the town's opinion and his kin's grudges wait until someone knows it was the player (world_witness.cpp);
+    // without the game's look at the kill (sight.scanned false) that is now.
+    openCase(*p, Blame{}, hold, sight, false);
+    powersNoteKill(p->outfit);  // the Powers see everything
+    if (Outfit* patron = outfit(p->patron); patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
+    titleHolderDied(*p, true);  // world_title.cpp: the title ends; the player takes the fame back (he knows he did it)
+    jobsOnDeath(p->id, true);   // a contract on him is done whoever knows it
 }
 
 // ---- encounters ----------------------------------------------------------------------------

@@ -105,6 +105,18 @@ public:
             world_->locationCleared(ev.location);
             return;
         }
+        if (ev.kind == GameEvent::Kind::Killed) world_->witnessDied(ev.actor.gameRef);  // a dead witness tells no one
+        if (ev.kind >= GameEvent::Kind::CorpseLooted && ev.kind <= GameEvent::Kind::CorpseGone) {
+            const Person* body = world_->personByGameRef(ev.actor.gameRef);
+            if (!body || body->alive) return;
+            switch (ev.kind) {
+            case GameEvent::Kind::CorpseLooted: world_->corpseLooted(body->id, ev.ammo); break;
+            case GameEvent::Kind::CorpsePlanted: world_->corpsePlanted(body->id, ev.item, ev.itemKeywords); break;
+            case GameEvent::Kind::CorpseMoved: world_->corpseMoved(body->id); break;
+            default: world_->corpseGone(body->id); break;
+            }
+            return;
+        }
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && ev.kind == GameEvent::Kind::Killed && ev.byPlayer) {
@@ -112,7 +124,7 @@ public:
             // Elenwen, Harkon) is a Person here by name; anyone else in an outfit's factions is one of its men.
             if (ev.actor.unique) p = world_->loreLeaderNamed(ev.actor.gameName);
             if (!p) {
-                world_->recordUnnamedKill(outfitFor(ev.actor), ev.actor.hold);
+                world_->recordUnnamedKill(outfitFor(ev.actor), ev.actor.hold, sightOf(ev));  // counted once his people know
                 return;
             }
             p->gameRef = ev.actor.gameRef;
@@ -137,14 +149,16 @@ public:
         switch (ev.kind) {
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
         case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
-        case GameEvent::Kind::Killed:
+        case GameEvent::Kind::Killed: {
             if (ev.byPlayer) {
                 world_->noteKillContext(p->id, ev.ctx);  // masked or seen, witnessed: for job agents
                 if (auto back = world_->reclaimHeld(p->id, ev.actor.gameRef); !back.empty()) api_.giveItems(ev.actor.gameRef, back);  // a robber's loot is on his corpse again
             }
-            if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold);
-            else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold);
+            const KillSight sight = sightOf(ev);
+            if (byFollower) world_->recordKill(p->id, blame, ev.actor.hold, sight);
+            else world_->recordDeath(p->id, ev.byPlayer, ev.actor.hold, sight);
             break;
+        }
         case GameEvent::Kind::Downed: world_->recordDowned(p->id, ev.spine); break;
         case GameEvent::Kind::PlayerSpared: world_->recordOffense(p->id, Offense::Spared, ev.ctx); break;
         case GameEvent::Kind::PlayerJailed: break;
@@ -209,6 +223,7 @@ public:
 
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
+        if (st.inTown) world_->playerSeenIn(st.hold);  // townsfolk will remember the stranger was about
         if (!st.hall.empty()) funeral(st.hall);
         if (st.inn >= 0) evening(st.inn);
         world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
@@ -750,7 +765,64 @@ public:
         return out;
     }
 
+    std::vector<SearchParty> searchParties(const std::string& hold) override {
+        std::vector<SearchParty> out;
+        if (!world_) return out;
+        for (const auto& v : world_->searchParties(hold)) {
+            SearchParty sp;
+            sp.caseId = v.caseId;
+            sp.bodyRef = v.bodyRef;
+            sp.outfitKey = v.outfitKey;
+            sp.victimName = v.victimName;
+            sp.hold = v.hold;
+            sp.foundAt = v.foundAt;
+            const Outfit* o = world_->outfit(world_->person(v.victim) ? world_->person(v.victim)->outfit : kNoOutfit);
+            for (PersonId id : v.men)
+                if (const Person* p = world_->person(id)) sp.men.push_back(request(*p, "search", o && o->playerHeat >= 60));
+            out.push_back(std::move(sp));
+        }
+        return out;
+    }
+    void searchPlaced(std::uint32_t caseId) override {
+        if (world_) world_->searchInGame(caseId);
+    }
+    std::string searchArrived(std::uint32_t caseId, bool playerAtBody) override {
+        if (!world_) return {};
+        std::string text = world_->searchArrived(caseId, playerAtBody);
+        if (!text.empty()) api_.log(std::format("search: {}", text));
+        return text;
+    }
+
 private:
+    // The game's look at a kill, in the world's terms: witnesses get their outfit (and person, if known).
+    KillSight sightOf(const GameEvent& ev) const {
+        KillSight k;
+        k.scanned = ev.sightScanned;
+        k.clues = ev.clues;
+        for (const auto& o : ev.seenBy) {
+            KillWitness w;
+            w.gameRef = o.who.gameRef;
+            w.name = o.who.gameName;
+            w.temper = static_cast<Temper>((o.who.gameRef * 2654435761u >> 16) % static_cast<std::uint32_t>(Temper::Count));  // stable per NPC
+            w.outfit = outfitFor(o.who);
+            if (const Person* p = world_->personByGameRefConst(o.who.gameRef)) {
+                w.person = p->id;
+                w.name = p->displayName();
+                w.temper = p->temper;
+                w.outfit = p->outfit;
+            }
+            w.metres = o.metres;
+            w.sawKill = o.sawKill;
+            w.sawFace = o.sawFace;
+            if (!o.sawFace) {
+                w.wore = ev.killerWore;
+                w.woreKeywords = ev.killerWoreKeywords;
+            }
+            k.witnesses.push_back(std::move(w));
+        }
+        return k;
+    }
+
     // Who saved whom from whom. Strangers become people (they can hold a debt); the attacker, if he is nobody the world
     // knows, stands for his outfit.
     void rescue(const GameEvent& ev) {

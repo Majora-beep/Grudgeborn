@@ -54,6 +54,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         auto* cause = e->cause->As<RE::Actor>();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (target && cause == player) favors::NoteHit(target);
+        if (target && cause) witness::NoteHit(target, cause, *e);
         if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
         if (!target || !cause || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
 
@@ -105,6 +106,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         }
         ev.ctx.faceSeen = FaceSeen(dying);
         ev.ctx.hold = ev.actor.hold;
+        if (ev.byPlayer) witness::Scan(dying, killer, ev);  // who saw it, and what the body tells
         Push(std::move(ev));
         return RE::BSEventNotifyControl::kContinue;
     }

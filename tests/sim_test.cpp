@@ -29,6 +29,15 @@
 #include <nlohmann/json.hpp>
 #include <set>
 #include <optional>
+#include <functional>
+
+namespace gb {
+// Tests reach the investigation directly (many trials on copies of one world).
+struct WorldAccess {
+    static std::vector<KillCase>& cases(World& w) { return w.cases_; }
+    static void investigate(World& w, KillCase& c) { w.investigate(c); }
+};
+}  // namespace gb
 
 using namespace gb;
 
@@ -3107,6 +3116,341 @@ int main(int argc, char** argv) {
             if (e.kind != EventKind::Hired && e.kind != EventKind::JobDone && e.kind != EventKind::JobFailed && e.kind != EventKind::Betrayal) continue;
             if (++shown > 18) break;
             std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+        }
+    }
+
+    // ---- 3e. witnesses and investigations -------------------------------------------------
+    {
+        World base(77, data);
+        base.genesis(start);
+        auto outfitId = [&](World& w, const char* key) { const Outfit* o = w.outfitByKey(key); return o ? o->id : kNoOutfit; };
+        const OutfitId reach = outfitId(base, "hold_reach"), whiterun = outfitId(base, "hold_whiterun"), forsworn = outfitId(base, "forsworn");
+        check(reach != kNoOutfit && whiterun != kNoOutfit && forsworn != kNoOutfit, "witness: the outfits the tests use exist");
+        auto soldier = [&](World& w, OutfitId o, const std::string& hold) -> Person& { return w.createPerson(Race::Nord, false, o, Tier::Soldier, hold); };
+        auto unseen = [](KillClues clues = {}) {
+            KillSight s;
+            s.scanned = true;
+            s.clues = std::move(clues);
+            return s;
+        };
+        auto heat = [&](World& w, OutfitId o) { return w.outfit(o)->playerHeat; };
+
+        // Without the game's look at the kill, the world knows at once (as before).
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Person& v = soldier(w, reach, "Reach");
+            const float h0 = heat(w, reach);
+            w.recordDeath(v.id, true, "Reach");
+            const KillCase* c = w.caseOf(v.id);
+            check(heat(w, reach) > h0 && c && c->state == KillState::Known && c->blamedPlayer && c->confidence == 1.0f, "witness: an unscanned kill is known at once");
+        }
+
+        // Nobody saw: no heat, no word in town; he is missing, they look for him, and the case is settled within days.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            int hooked = 0;
+            w.addKillHook([&](const KillCase&) { ++hooked; });
+            Person& v = soldier(w, reach, "Reach");
+            const float h0 = heat(w, reach);
+            const Standing st0 = w.player().places.contains("Reach") ? w.player().places.at("Reach") : Standing{};
+            w.recordDeath(v.id, true, "Reach", unseen());
+            const KillCase* c = w.caseOf(v.id);
+            check(c && c->state == KillState::Missing && c->searchAt > w.now(), "witness: an unseen kill leaves a man missing");
+            check(heat(w, reach) == h0, "witness: ...and his outfit's heat waits");
+            const Standing st1 = w.player().places.contains("Reach") ? w.player().places.at("Reach") : Standing{};
+            check(st1.infamy == st0.infamy && st1.renown == st0.renown, "witness: ...and the town's opinion waits");
+            check(!w.talkedOf(w.chronicle().back()) || w.chronicle().back().kind != EventKind::Killed, "witness: ...and nobody talks of it");
+            bool searched = false;
+            const std::int64_t until = w.now() + 14 * 24;
+            while (w.now() < until && c && c->state != KillState::Known && c->state != KillState::Unsolved && c->state != KillState::Lost) {
+                w.advanceTo(w.now() + 1);
+                c = w.caseOf(v.id);
+                if (c && c->state == KillState::Searching) searched |= !c->searchers.empty();
+            }
+            check(searched, "witness: his outfit sends men to look for him");
+            check(c && c->state != KillState::Missing && c->state != KillState::Searching, "witness: the case is settled within two weeks");
+            check(hooked == 1, "witness: kill hooks hear of the case once, when it is settled");
+            if (c) std::cout << std::format("witness: unseen kill -> {} ({}), confidence {:.2f}\n", toString(c->state), c->how, c->confidence);
+        }
+
+        // His comrades saw it: known as soon as the fight is over... unless none of them lives to tell.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Person& v = soldier(w, reach, "Reach");
+            Person& mate = soldier(w, reach, "Reach");
+            KillSight s = unseen();
+            s.witnesses.push_back({ mate.id, 0, mate.displayName(), mate.temper, reach, 10, true, true });
+            const float h0 = heat(w, reach);
+            w.recordDeath(v.id, true, "Reach", s);
+            check(w.caseOf(v.id)->state == KillState::Reported && heat(w, reach) == h0, "witness: a comrade's report is on its way");
+            w.advanceTo(w.now() + 2);
+            const KillCase* c = w.caseOf(v.id);
+            check(c->state == KillState::Known && c->blamedPlayer && c->confidence == 1.0f && heat(w, reach) > h0, "witness: his comrades tell when the fight is over");
+
+            Person& v2 = soldier(w, reach, "Reach");
+            Person& mate2 = soldier(w, reach, "Reach");
+            KillSight s2 = unseen();
+            s2.witnesses.push_back({ mate2.id, 0, mate2.displayName(), mate2.temper, reach, 10, true, true });
+            w.recordDeath(v2.id, true, "Reach", s2);
+            w.recordDeath(mate2.id, true, "Reach", unseen());  // the player kills the witness too
+            w.advanceTo(w.now() + 2);
+            check(w.caseOf(v2.id)->state == KillState::Missing, "witness: a comrade who dies in the same fight tells no one");
+
+            // A comrade known only by his game ref: the sim hears of his death through witnessDied.
+            Person& v3 = soldier(w, reach, "Reach");
+            KillSight s3 = unseen();
+            s3.witnesses.push_back({ kNoPerson, 0xFF00ABCD, "Bandit", Temper::Loyal, reach, 8, true, true });
+            w.recordDeath(v3.id, true, "Reach", s3);
+            w.witnessDied(0xFF00ABCD);
+            w.advanceTo(w.now() + 2);
+            check(w.caseOf(v3.id)->state == KillState::Missing, "witness: an unnamed witness who dies tells no one");
+        }
+
+        // A bystander walks over to tell them (slower than a comrade); intimidation stops him like a crime witness.
+        {
+            int reported = 0, known = 0, silencedToMissing = 0;
+            for (int i = 0; i < 40; ++i) {
+                auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+                w.rng() = Rng(2000 + static_cast<std::uint64_t>(i));  // copies share the rng: each trial its own
+                Person& v = soldier(w, reach, "Reach");
+                Person& by = w.createPerson(Race::Breton, true, kNoOutfit, Tier::None, "Reach");
+                by.grudge = 60;  // he has waited for this: he talks
+                KillSight s = unseen();
+                s.witnesses.push_back({ by.id, 0, by.displayName(), by.temper, kNoOutfit, 20, true, true });
+                w.recordDeath(v.id, true, "Reach", s);
+                if (w.caseOf(v.id)->state != KillState::Reported) continue;
+                ++reported;
+                if (i % 2) {
+                    w.intimidated(Witness{ by.id, 0, by.displayName(), by.temper }, "Reach");
+                    w.advanceTo(w.now() + 2);
+                    silencedToMissing += w.caseOf(v.id)->state == KillState::Missing;
+                } else {
+                    w.advanceTo(w.now() + 12);
+                    const KillCase* c = w.caseOf(v.id);
+                    known += c->state == KillState::Known && c->blamedPlayer && contains(c->how, "told them");
+                }
+            }
+            check(reported > 10, std::format("witness: bystanders who hate the player report a kill ({}/40)", reported));
+            check(known > 0, "witness: a bystander's report reaches the dead man's people");
+            check(silencedToMissing > 0, "witness: intimidating the bystander keeps it from them");
+        }
+
+        // The investigation: the weapon decides a great deal. Many trials on copies of one world.
+        auto trials = [&](OutfitId victimOutfit, const std::string& hold, const std::function<void(World&, KillCase&)>& setup, KillClues clues, int n) {
+            struct Tally { int player = 0, none = 0; std::map<OutfitId, int> outfits; int seeThrough = 0; } t;
+            for (int i = 0; i < n; ++i) {
+                auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+                w.rng() = Rng(1000 + static_cast<std::uint64_t>(i));
+                Person& v = soldier(w, victimOutfit, hold);
+                w.recordDeath(v.id, true, hold, unseen(clues));
+                KillCase& c = WorldAccess::cases(w).back();
+                if (setup) setup(w, c);
+                WorldAccess::investigate(w, c);
+                if (c.blamedPlayer) ++t.player;
+                else if (c.blamedOutfit != kNoOutfit) ++t.outfits[c.blamedOutfit];
+                else ++t.none;
+                t.seeThrough += c.blamedPlayer && contains(c.how, "too plain");
+            }
+            return t;
+        };
+        KillClues steel;
+        steel.weaponForm = "Skyrim.esm:013989";  // SteelSword
+        steel.weaponName = "Steel Sword";
+        steel.keywords = { "WeapTypeSword", "WeapMaterialSteel" };
+        KillClues artifact;
+        artifact.weaponForm = "Skyrim.esm:0240D2";  // Mehrunes' Razor
+        artifact.weaponName = "Mehrunes' Razor";
+        artifact.keywords = { "WeapTypeDagger", "DaedricArtifact" };
+        KillClues shout;
+        shout.shout = true;
+        KillClues forswornBlade;
+        forswornBlade.weaponForm = "Skyrim.esm:0CADE9";
+        forswornBlade.weaponName = "Forsworn Sword";
+        forswornBlade.keywords = { "WeapTypeSword", "WeapMaterialSteel" };
+        const int n = 120;
+        const auto tSteel = trials(reach, "Reach", nullptr, steel, n);
+        const auto tArtifact = trials(reach, "Reach", nullptr, artifact, n);
+        const auto tShout = trials(reach, "Reach", nullptr, shout, n);
+        const auto tFrame = trials(reach, "Reach", nullptr, forswornBlade, n);
+        std::cout << std::format("witness: of {} unseen kills in the Reach - steel sword: you {}, nobody {}; Mehrunes' Razor: you {}; a shout: you {}; "
+                                 "a Forsworn sword: you {}, the Forsworn {} (steel: {})\n",
+                                 n, tSteel.player, tSteel.none, tArtifact.player, tShout.player, tFrame.player,
+                                 tFrame.outfits.contains(forsworn) ? tFrame.outfits.at(forsworn) : 0, tSteel.outfits.contains(forsworn) ? tSteel.outfits.at(forsworn) : 0);
+        check(tSteel.player < n / 5 && tSteel.none > n / 3, "witness: a plain steel sword usually leads nowhere");
+        check(tArtifact.player > n / 2, "witness: a Daedric artifact gives the player away");
+        check(tShout.player > n / 2, "witness: a shout gives the player away");
+        const int framed = tFrame.outfits.contains(forsworn) ? tFrame.outfits.at(forsworn) : 0;
+        const int framedSteel = tSteel.outfits.contains(forsworn) ? tSteel.outfits.at(forsworn) : 0;
+        check(framed > framedSteel + n / 5, "witness: a Forsworn weapon left in him points them at the Forsworn (a frame)");
+
+        // A frame far from the framed outfit's ground: sharp investigators may see through it, and turn on the player.
+        const auto tFar = trials(whiterun, "Whiterun",
+                                 [&](World& w, KillCase& c) {
+                                     for (int k = 0; k < 3; ++k) {
+                                         Person& sharpMan = soldier(w, whiterun, "Whiterun");
+                                         sharpMan.traits.wits = 1.0f;
+                                         c.searchers.push_back(sharpMan.id);
+                                     }
+                                 },
+                                 forswornBlade, n);
+        check(tFar.seeThrough > 0, std::format("witness: a frame too plain to be true can turn on the player ({} of {})", tFar.seeThrough, n));
+
+        // A faceless killer in Forsworn hides, seen by his comrades: they blame the Forsworn.
+        {
+            int forswornBlamed = 0, playerBlamed = 0;
+            for (int i = 0; i < 60; ++i) {
+                auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+                w.rng() = Rng(500 + static_cast<std::uint64_t>(i));
+                Person& v = soldier(w, reach, "Reach");
+                Person& mate = soldier(w, reach, "Reach");
+                KillSight s = unseen(steel);
+                KillWitness kw{ mate.id, 0, mate.displayName(), mate.temper, reach, 15, true, false };
+                kw.wore = { "Skyrim.esm:0D8D50" };  // ForswornCuirass
+                s.witnesses.push_back(kw);
+                w.recordDeath(v.id, true, "Reach", s);
+                w.advanceTo(w.now() + 2);
+                const KillCase* c = w.caseOf(v.id);
+                forswornBlamed += c->blamedOutfit == forsworn;
+                playerBlamed += c->blamedPlayer;
+            }
+            check(forswornBlamed > 20, std::format("witness: a killer seen in Forsworn hides is taken for a Forsworn ({} of 60, you {})", forswornBlamed, playerBlamed));
+        }
+        // Evidence planted on the body works too.
+        {
+            const auto tPlanted = trials(reach, "Reach", [&](World& w, KillCase& c) { w.corpsePlanted(c.victim, "Skyrim.esm:0CC829", { "WeapTypeWarAxe" }); }, steel, n);
+            const int planted = tPlanted.outfits.contains(forsworn) ? tPlanted.outfits.at(forsworn) : 0;
+            check(planted > framedSteel + n / 5, "witness: a Forsworn axe left beside the body points them at the Forsworn");
+        }
+
+        // The player's own weapon grows famous: the same (uncommon) blade gives him away later.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            KillClues blade;
+            blade.weaponForm = "Skyrim.esm:01CB64";  // an uncommon blade (glass)
+            blade.weaponName = "Glass Sword";
+            blade.keywords = { "WeapTypeSword", "WeapMaterialGlass" };
+            for (int i = 0; i < 6; ++i) {
+                Person& v = soldier(w, reach, "Reach");
+                Person& mate = soldier(w, reach, "Reach");
+                KillSight s = unseen(blade);
+                s.witnesses.push_back({ mate.id, 0, mate.displayName(), mate.temper, reach, 10, true, true });
+                w.recordDeath(v.id, true, "Reach", s);
+                w.advanceTo(w.now() + 2);
+            }
+            check(w.weaponFame("Skyrim.esm:01CB64") == 6, "witness: kills seen with one blade make it known");
+            KillClues commonBlade = steel;
+            Person& v = soldier(w, reach, "Reach");
+            Person& mate = soldier(w, reach, "Reach");
+            KillSight s = unseen(commonBlade);
+            s.witnesses.push_back({ mate.id, 0, mate.displayName(), mate.temper, reach, 10, true, true });
+            w.recordDeath(v.id, true, "Reach", s);
+            w.advanceTo(w.now() + 2);
+            check(w.weaponFame(steel.weaponForm) == 0, "witness: a common steel sword never becomes famous");
+        }
+
+        // A follower's unseen kill: he counts it at once, the world's blame waits.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Follower& f = w.follower(0x000A2C94, 0x000A2C8E, "Lydia", true);
+            Person& v = soldier(w, reach, "Reach");
+            w.recordKill(v.id, Blame{ false, f.id }, "Reach", unseen());
+            check(f.kills == 1 && !f.outfitHeat.contains("hold_reach"), "witness: a follower's unseen kill counts for him, not yet against him");
+        }
+
+        // The game's search party: the sim waits for it, and finding the player at the body nearly seals it.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Person& v = soldier(w, reach, "Reach");
+            v.gameRef = 0xFF00C0DE;
+            w.recordDeath(v.id, true, "Reach", unseen());
+            const std::int64_t until = w.now() + 10 * 24;
+            while (w.now() < until && w.caseOf(v.id)->state == KillState::Missing) w.advanceTo(w.now() + 1);
+            const auto parties = w.searchParties("Reach");
+            check(!parties.empty() && parties[0].bodyRef == 0xFF00C0DE && !parties[0].men.empty(), "witness: a search party is listed for the game, with the body");
+            if (!parties.empty()) {
+                w.searchInGame(parties[0].caseId);
+                w.advanceTo(parties[0].foundAt + 2);
+                check(w.caseOf(v.id)->state == KillState::Searching, "witness: the sim waits for the game's search party");
+                const std::string said = w.searchArrived(parties[0].caseId, true);
+                const KillCase* c = w.caseOf(v.id);
+                check(!said.empty() && c->state != KillState::Searching, "witness: the game's party reaching the body settles the case");
+                std::cout << "witness: " << said << "\n";
+            }
+        }
+
+        // A body gone to ash is never found; no funeral without a body.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Person& v = soldier(w, reach, "Reach");
+            w.recordDeath(v.id, true, "Reach", unseen());
+            w.corpseGone(v.id);
+            w.advanceTo(w.now() + 20 * 24);
+            check(w.caseOf(v.id)->state == KillState::Lost && !w.bodyFound(v.id), "witness: a body gone to ash is never found");
+        }
+
+        // Saves keep cases, reports on their way and the player's known weapons.
+        {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Person& v = soldier(w, reach, "Reach");
+            Person& mate = soldier(w, reach, "Reach");
+            KillSight s = unseen(forswornBlade);
+            s.witnesses.push_back({ mate.id, 0, mate.displayName(), mate.temper, reach, 10, true, false });
+            w.recordDeath(v.id, true, "Reach", s);
+            Person& v2 = soldier(w, reach, "Reach");
+            w.recordDeath(v2.id, true, "Reach", unseen());
+            w.corpseLooted(v2.id, true);
+            const std::string wj = w.toJson();
+            auto w2 = World::fromJson(wj, data);
+            check(w2 && w2->toJson() == wj, "witness: save -> load -> save is identical with open cases");
+            check(w2 && w2->caseOf(v2.id) && (w2->caseOf(v2.id)->marks & KAmmoTaken), "witness: what was done to a body survives a load");
+            if (w2) {
+                w2->advanceTo(w2->now() + 2);
+                check(w2->caseOf(v.id)->state != KillState::Reported, "witness: a report on its way still arrives after a load");
+            }
+        }
+
+        // Wipe-outs count a kill only when the outfit knows it lost the man.
+        if (const OutfitId rv = outfitId(base, "reavers"); rv != kNoOutfit) {
+            auto wCopy = World::fromJson(base.toJson(), data); World& w = *wCopy;  // World is not copyable: a copy by save and load
+            Outfit& o = *w.outfit(rv);
+            const int men0 = o.men, losses0 = o.fate.playerLosses;
+            const float h0 = o.playerHeat;
+            w.recordUnnamedKill(rv, "Solstheim", unseen());
+            check(o.men == men0 && o.fate.playerLosses == losses0 && !w.unnamedLosses().empty(), "witness: an unseen nameless kill doesn't count yet");
+            w.advanceTo(w.now() + 200);
+            check(o.fate.playerLosses == losses0 + 1 && o.playerHeat <= h0, "witness: ...it counts when they miss him, without heat");
+            KillSight seen = unseen();
+            seen.witnesses.push_back({ kNoPerson, 0xFF00BEEF, "Reaver", Temper::Loyal, rv, 10, true, true });
+            const float h1 = o.playerHeat;
+            w.recordUnnamedKill(rv, "Solstheim", seen);
+            w.advanceTo(w.now() + 2);
+            check(o.fate.playerLosses == losses0 + 2 && o.playerHeat > h1, "witness: a nameless kill his comrades saw counts, with heat");
+            Person& named = soldier(w, rv, "Solstheim");
+            const int losses2 = o.fate.playerLosses;
+            w.recordDeath(named.id, true, "Solstheim", unseen());
+            check(o.fate.playerLosses == losses2, "witness: an unseen named kill waits for the case");
+            w.advanceTo(w.now() + 20 * 24);
+            check(o.fate.playerLosses == losses2 + 1 || !o.alive, "witness: ...and counts once it is settled");
+        }
+
+        // Through the seam: an unseen kill moves nothing until someone knows; a looted body is noted.
+        {
+            FakeGame wgame;
+            auto wsim = makeNativeSimulation(wgame, data, settings);
+            wsim->newWorld(5, start);
+            ActorInfo bandit = actor({ "ForswornFaction" }, "Reach");
+            wsim->handle({ GameEvent::Kind::Met, bandit });
+            const auto before = wsim->standings();
+            GameEvent kill{ GameEvent::Kind::Killed, bandit };
+            kill.byPlayer = true;
+            kill.sightScanned = true;
+            kill.clues = steel;
+            wsim->handle(kill);
+            GameEvent looted{ GameEvent::Kind::CorpseLooted, bandit };
+            looted.ammo = false;
+            wsim->handle(looted);
+            check(wsim->standings().size() == before.size(), "witness: through the seam, an unseen kill leaves the town's opinion alone");
+            check(wsim->searchParties("Reach").empty(), "witness: nobody searches at once");
         }
     }
 

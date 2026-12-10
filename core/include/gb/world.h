@@ -11,6 +11,7 @@
 #include "gb/plan.h"
 #include "gb/planned.h"
 #include "gb/rng.h"
+#include "gb/witness.h"
 
 #include <functional>
 #include <span>
@@ -263,6 +264,33 @@ public:
     // Called when a report reaches the guards (the plugin adds the bounty).
     std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
+    // ---- witnesses and investigations (world_witness.cpp, gb/witness.h) ----
+    // A kill the game looked at: who saw it decides when (and whether) the world knows. Without sight (sight.scanned
+    // false) the world knows at once, as recordDeath(victim, byPlayer, hold) / recordKill(victim, blame, hold) always did.
+    void recordDeath(PersonId victim, bool byPlayer, const std::string& hold, const KillSight& sight);
+    void recordKill(PersonId victim, const Blame& blame, const std::string& hold, const KillSight& sight);
+    void witnessDied(std::uint32_t gameRef);  // someone known only by his game ref died: if he saw a kill, he tells no one
+    // What happened to a body after the kill (the plugin reports what it sees).
+    void corpseLooted(PersonId victim, bool ammo);  // ammo: the arrows or bolts in him went too
+    void corpsePlanted(PersonId victim, const std::string& form, const std::vector<std::string>& keywords);  // left on or by him
+    void corpseMoved(PersonId victim);              // dragged away and hidden
+    void corpseGone(PersonId victim);               // ash, eaten, disintegrated: nothing to find
+    void playerSeenIn(const std::string& hold);     // the player walked through a town of this hold (sightings)
+    const std::vector<KillCase>& killCases() const { return cases_; }
+    const KillCase* killCase(KillCaseId id) const;
+    const KillCase* caseOf(PersonId victim) const;  // the newest case for this man, if any
+    // For the news: is this chronicle entry common knowledge? (a player's kill only once someone knows it was him)
+    bool talkedOf(const ChronicleEntry& e) const;
+    bool bodyFound(PersonId victim) const;          // false while he is missing (no case: true)
+    // Search parties on their way to a body in this hold (the game may put them in the world).
+    std::vector<SearchView> searchParties(const std::string& hold) const;
+    void searchInGame(KillCaseId id);               // the game placed them: the sim waits for searchArrived
+    std::string searchArrived(KillCaseId id, bool playerAtBody);  // they reached the body: the verdict, for the player
+    // Called when a case is settled (Known, Unsolved or Lost). Jobs, wipe-outs, the menu: anything that waited on "they know".
+    using KillHook = std::function<void(const KillCase&)>;
+    void addKillHook(KillHook h) { killHooks_.push_back(std::move(h)); }
+    int weaponFame(const std::string& form) const;  // kills known to be done with this weapon
+
     // ---- the X-ray (world_xray.cpp) ----
     // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
     const xray::Entry& recordShot(xray::Entry entry);
@@ -278,6 +306,9 @@ public:
     // The player or a follower killed a member the sim has no name for: one man fewer. In a last stand with no men left,
     // he stands in for one of the named remnant (never a lore leader, who must be killed himself).
     void recordUnnamedKill(OutfitId outfit, const std::string& hold);
+    // ...as the game saw it (world_witness.cpp): counted when his comrades tell, or when they miss him.
+    void recordUnnamedKill(OutfitId outfit, const std::string& hold, const KillSight& sight);
+    const std::vector<UnnamedLoss>& unnamedLosses() const { return unnamed_; }
     // The player cleared a camp. Its holder loses a share of its strength; an outfit in its last stand is finished with
     // its base, which is the last thing to do. Camps and hideouts' campCleared(camp, true) calls this first, before it
     // empties the camp.
@@ -574,11 +605,12 @@ private:
     void returns();
     // world_reputation.cpp
     void reportsHourly();
-    void playerKilled(const Person& victim, const std::string& hold);  // reputation side of recordDeath
+    void playerKilled(const Person& victim, const std::string& hold, float certainty = 1);  // reputation side of a kill, once known
     // world_followers.cpp
     void followersDaily();
     void updateFollowerHate(Person& p, FollowerId id);
-    void kinHearOfKill(const Person& dead, const Blame& blame);
+    void kinHearOfKill(const Person& dead, const Blame& blame, float certainty = 1);
+    void followerKillKnown(const Person& dead, const Blame& blame, const std::string& hold, bool nemesisKill, float certainty);
     void earnTitle(Follower& f);
     void spreadFame(Follower& f, const std::string& hold);
     std::optional<EncounterRequest> followerEncounter(const PlayerContext& ctx, float dtHours);
@@ -592,8 +624,24 @@ private:
     std::optional<InterventionRequest> chooseIntervention(const std::function<bool(PowerIntervention::When)>& fires, float dtHours,
                                                           const std::string& hold);
     void mortalDeed(PersonId who, EventKind kind);
+    void kinHearOfDeath(const Person& dead, bool byPlayer, float certainty = 1);  // certainty: how sure they are it was the player
+    // world_witness.cpp
+    KillCase& openCase(Person& victim, const Blame& truth, const std::string& hold, const KillSight& sight, bool nemesisKill);
+    KillCase* caseById(KillCaseId id);
+    void casesHourly();
+    void unnamedHourly();
+    void countLoss(const KillCase& c);  // the outfit knows it lost him: the wipe-out rules count it (player kills)
+    void killReported(const PendingReport& r);    // a witness reached the victim's people (from reportsHourly)
+    void sendSearch(KillCase& c);
+    void searchStep(KillCase& c);
+    void investigate(KillCase& c);
+    void settle(KillCase& c, bool player, OutfitId other, float confidence, std::string how);
+    void applyKnown(KillCase& c);
+    std::int64_t missDelay(const KillCase& c);
+    std::int64_t hoursToReach(OutfitId o, const std::string& hold);
+    void witnessToJson(nlohmann::json& root) const;
+    void witnessFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     Person* questLeader(Outfit& o);
-    void kinHearOfDeath(const Person& dead, bool byPlayer);
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
     bool cheatsDeath(Person& p);
@@ -815,6 +863,13 @@ private:
     std::map<std::string, PlannedHandler> plannedHandlers_;  // not saved: registered when the world is made
     std::int64_t lastHint_ = -1000;                          // not saved: a cooldown only
     bool skipping_ = false;                                  // advanceTo is covering a wait, sleep or journey
+    // world_witness.cpp
+    std::vector<KillCase> cases_;
+    KillCaseId nextCase_ = 1;
+    std::map<std::string, int> weaponFame_;          // weapon form -> kills known to be the player's with it
+    std::map<std::string, std::int64_t> playerSeen_;  // hold -> last hour the player was seen in one of its towns
+    std::vector<KillHook> killHooks_;                // not saved: set up by whoever listens
+    std::vector<UnnamedLoss> unnamed_;
 };
 
 }  // namespace gb

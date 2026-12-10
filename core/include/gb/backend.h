@@ -21,6 +21,7 @@
 #include "gb/notices.h"
 #include "gb/types.h"
 #include "gb/ui.h"
+#include "gb/witness.h"
 #include "gb/xray.h"
 
 #include <cstdint>
@@ -77,6 +78,11 @@ struct GameEvent {
         PlayerLockpick, PlayerUnlocked, PlayerOpened, PlayerLooted, PlayerCourting,  // locks and containers (the Powers' event triggers); no actor
         Shot,         // the X-ray of a hit by the player or a follower (shot); actor = the one hit
         LocationCleared,  // a Location's cleared flag came on (location = editor ID); no actor
+        // What happened to a body after the kill (witness.h); actor = the corpse.
+        CorpseLooted,   // the player took from it (ammo: arrows or bolts from the wound)
+        CorpsePlanted,  // the player left `item` on it or beside it (itemKeywords)
+        CorpseMoved,    // dragged away from where it fell
+        CorpseGone,     // ash, eaten, disintegrated, deleted
     };
     Kind kind;
     ActorInfo actor;
@@ -104,6 +110,21 @@ struct GameEvent {
     xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
     std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
     std::string location;             // LocationCleared: Location editor ID
+    // Killed: the game's look at the kill (witness.h). sightScanned = false: the world knows at once, as before.
+    struct Onlooker {
+        ActorInfo who;
+        float metres = 0;
+        bool sawKill = true;          // false: saw the player near, not the blow
+        bool sawFace = true;          // false: a figure (hooded, masked, dark, invisible)
+    };
+    bool sightScanned = false;
+    std::vector<Onlooker> seenBy;
+    std::vector<std::string> killerWore, killerWoreKeywords;  // the killer's armour ("Plugin.esm:LocalId") and its keywords
+    KillClues clues;
+    // CorpseLooted / CorpsePlanted
+    bool ammo = false;
+    std::string item;                 // "Plugin.esm:LocalId"
+    std::vector<std::string> itemKeywords;
 };
 
 // How a place sees the player (for logs now, the map/UI later).
@@ -255,6 +276,15 @@ struct CaravanEncounter {
     bool outlaw = false, hostile = false;
     int cargo = 0, coin = 0;
     std::vector<SpawnRequest> riders;  // answer each via Simulation::onSpawned
+};
+
+// A search party the game may put in the world: real men walking to the body (never placed in view).
+struct SearchParty {
+    std::uint32_t caseId = 0;
+    std::uint32_t bodyRef = 0;        // the corpse
+    std::string outfitKey, victimName, hold;
+    std::int64_t foundAt = 0;         // game hour the sim has them reach it
+    std::vector<SpawnRequest> men;    // answer each via Simulation::onSpawned
 };
 
 // What a backend may ask of the game. The plugin implements this.
@@ -426,6 +456,12 @@ public:
     virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
     virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
     virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
+
+    // witnesses and search parties (witness.h). A backend without them: kills are known at once, nobody searches.
+    virtual std::vector<SearchParty> searchParties(const std::string& hold) { (void)hold; return {}; }  // on their way to a body there
+    virtual void searchPlaced(std::uint32_t caseId) { (void)caseId; }    // the game put them in the world: wait for searchArrived
+    // They reached the body (playerAtBody: they found the player there). Returns what the player is told ("" = nothing).
+    virtual std::string searchArrived(std::uint32_t caseId, bool playerAtBody) { (void)caseId; (void)playerAtBody; return {}; }
 };
 
 struct WorldData;

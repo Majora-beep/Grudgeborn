@@ -1,0 +1,76 @@
+// Witnesses and investigations (docs/DESIGN.md "Witnesses and investigations").
+// When an outfit finds one of its men dead and nobody saw who did it, the investigators read what is on and around the
+// body. Each "signature" below is a clue: when it matches, it adds weight to a suspect.
+//
+//   match (one of):
+//     "forms":    ["Plugin.esm:LocalId", ...]   the weapon, ammunition, armour or planted item itself
+//     "keyword":  "EditorID"                    a keyword it carries (keywords keep their editor IDs in game)
+//     "clue":     "shout" | "spell" | "werewolf" | "vampirelord" | "unarmed"   measured by the game at the kill
+//   where it counts ("on", default ["weapon", "planted"]):
+//     "weapon"  the killing blow's weapon or spell, and arrows/bolts left in the body
+//     "armour"  what the killer wore, seen by a witness who could not see his face (a disguise)
+//     "planted" an item the player left on or beside the body
+//   who it points at:
+//     "player": weight              the Dragonborn himself
+//     "outfit": "key", "weight": w  an outfit (a frame, if the player did it)
+//   "text": how the investigators name the clue in the chronicle ("a Forsworn blade").
+//
+// Every form and keyword here was checked against Skyrim.esm / Dawnguard.esm / Dragonborn.esm (tools/list_records.py).
+// Weights are relative to rules_witness.h: the "nobody can tell" weight is about 3, a plain steel sword adds nothing.
+{
+  "signatures": [
+    // ---- things only the Dragonborn has ----
+    { "clue": "shout", "player": 12, "text": "the Voice: a Thu'um no mortal man has" },
+    { "keyword": "DaedricArtifact", "player": 10, "text": "a Daedric artifact, and everyone knows who carries it" },
+    { "forms": ["Dawnguard.esm:000800"], "player": 4, "text": "Auriel's own arrows" },
+
+    // ---- beasts ----
+    { "clue": "werewolf", "outfit": "companions", "weight": 3, "text": "the marks of a werewolf" },
+    { "clue": "werewolf", "outfit": "afflicted", "weight": 1.5, "text": "the marks of a werewolf" },
+    { "clue": "vampirelord", "outfit": "volkihar", "weight": 4, "text": "drained by a Vampire Lord" },
+    { "clue": "vampirelord", "outfit": "vampires", "weight": 2, "text": "drained by a vampire" },
+
+    // ---- weapons and ammunition that name an outfit (a frame, if you used them) ----
+    { "forms": ["Skyrim.esm:0CADE9", "Skyrim.esm:0CC829", "Skyrim.esm:0CEE9B", "Skyrim.esm:0CEE9E", "Skyrim.esm:0FA2C1"],
+      "outfit": "forsworn", "weight": 6, "text": "a Forsworn weapon" },
+    { "keyword": "WeapMaterialFalmer", "outfit": "falmer", "weight": 6, "text": "a Falmer blade" },
+    { "keyword": "WeapMaterialFalmerHoned", "outfit": "falmer", "weight": 6, "text": "a Falmer blade" },
+    { "forms": ["Skyrim.esm:038341"], "outfit": "falmer", "weight": 6, "text": "Falmer arrows" },
+    { "keyword": "WeapMaterialImperial", "outfit": "legion", "weight": 2, "text": "a Legion sword" },
+    { "keyword": "WeapMaterialElven", "outfit": "thalmor", "weight": 1.5, "text": "elven steel" },
+    { "forms": ["Skyrim.esm:0139BD"], "outfit": "thalmor", "weight": 1.5, "text": "elven arrows" },
+    { "keyword": "WeapMaterialSilver", "outfit": "silverhand", "weight": 3, "text": "a silver blade" },
+    { "keyword": "WeapMaterialSilver", "outfit": "vigilants", "weight": 1, "text": "a silver blade" },
+    { "forms": ["Skyrim.esm:09F25C", "Skyrim.esm:09F25D", "Skyrim.esm:09F25E", "Skyrim.esm:09F25F", "Skyrim.esm:09F260"],
+      "outfit": "companions", "weight": 3, "text": "Skyforge steel" },
+    { "forms": ["Skyrim.esm:07A917", "Skyrim.esm:07E5C3", "Skyrim.esm:0DEED7", "Skyrim.esm:0DEED8"],
+      "outfit": "thievesguild", "weight": 5, "text": "a Nightingale's weapon" },
+    { "forms": ["Skyrim.esm:0964C9", "Skyrim.esm:09CCDC"], "outfit": "darkbrotherhood", "weight": 8, "text": "the Blade of Woe" },
+    { "forms": ["Dawnguard.esm:00D098", "Dawnguard.esm:00DD55", "Dawnguard.esm:01668C", "Dawnguard.esm:011BAD", "Dawnguard.esm:00D099"],
+      "outfit": "dawnguard", "weight": 4, "text": "a Dawnguard weapon" },
+    { "forms": ["Dragonborn.esm:017720", "Dragonborn.esm:03C337"], "outfit": "rieklings", "weight": 5, "text": "a riekling spear" },
+    { "keyword": "WeapMaterialOrcish", "outfit": "largashbur", "weight": 0.7, "text": "an orcish blade" },
+    { "keyword": "WeapMaterialOrcish", "outfit": "dushnikhyal", "weight": 0.7, "text": "an orcish blade" },
+    { "keyword": "WeapMaterialOrcish", "outfit": "morkhazgur", "weight": 0.7, "text": "an orcish blade" },
+    { "keyword": "WeapMaterialOrcish", "outfit": "narzulbur", "weight": 0.7, "text": "an orcish blade" },
+
+    // ---- armour a witness saw on a faceless killer (a disguise) ----
+    { "forms": ["Skyrim.esm:0D8D50", "Skyrim.esm:0EAFD0"], "on": ["armour", "planted"], "outfit": "forsworn", "weight": 7, "text": "a killer in Forsworn hides" },
+    { "forms": ["Skyrim.esm:065BBF"], "on": ["armour", "planted"], "outfit": "thalmor", "weight": 7, "text": "a killer in Thalmor robes" },
+    { "keyword": "ArmorMaterialStormcloak", "on": ["armour", "planted"], "outfit": "stormcloaks", "weight": 5, "text": "a killer in a Stormcloak cuirass" },
+    { "keyword": "ArmorMaterialImperialLight", "on": ["armour", "planted"], "outfit": "legion", "weight": 5, "text": "a killer in Legion armour" },
+    { "keyword": "ArmorMaterialImperialStudded", "on": ["armour", "planted"], "outfit": "legion", "weight": 5, "text": "a killer in Legion armour" },
+    { "keyword": "ArmorMaterialImperialHeavy", "on": ["armour", "planted"], "outfit": "legion", "weight": 5, "text": "a killer in Legion armour" },
+    { "forms": ["Skyrim.esm:0B83CB", "Dawnguard.esm:00E8DE", "Dawnguard.esm:0023E9"], "on": ["armour", "planted"], "outfit": "falmer", "weight": 5, "text": "a killer in Falmer chitin" },
+    { "forms": ["Skyrim.esm:0483C2", "Skyrim.esm:05DB86", "Skyrim.esm:0FCC0E", "Skyrim.esm:0FCC0F"], "on": ["armour", "planted"], "outfit": "thievesguild", "weight": 6, "text": "a Nightingale" },
+    { "forms": ["Skyrim.esm:0D3EA0"], "on": ["armour", "planted"], "outfit": "penitus", "weight": 6, "text": "a killer in Penitus Oculatus armour" },
+    { "forms": ["Skyrim.esm:04B28B"], "on": ["armour", "planted"], "outfit": "blades", "weight": 6, "text": "a killer in Blades armour" },
+    { "keyword": "DLC1ArmorMaterialDawnguard", "on": ["armour", "planted"], "outfit": "dawnguard", "weight": 5, "text": "a killer in Dawnguard armour" },
+    { "keyword": "DLC1ArmorMaterialVampire", "on": ["armour", "planted"], "outfit": "volkihar", "weight": 5, "text": "a killer in vampire armour" },
+    { "keyword": "DLC2ArmorMaterialMoragTong", "on": ["armour", "planted"], "outfit": "moragtong", "weight": 7, "text": "a Morag Tong assassin" },
+    { "forms": ["Dragonborn.esm:03910E"], "on": ["armour", "planted"], "outfit": "skaal", "weight": 3, "text": "a killer in a Skaal coat" }
+  ],
+
+  // Weapons everyone carries: they point at no one, and a famous player never makes them famous.
+  "common": ["WeapMaterialIron", "WeapMaterialSteel", "WeapMaterialWood", "WeapMaterialImperial", "WeapMaterialOrcish"]
+}

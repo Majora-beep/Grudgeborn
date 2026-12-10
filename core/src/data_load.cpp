@@ -415,6 +415,36 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.gear = loadGearData(folder / "gear.json");
     d.jobs = loadJobsData(folder);
     d.actions = loadActionData(folder);
+
+    // Witnesses and investigations: optional (an older data folder has none; investigations then read wounds only).
+    if (std::filesystem::exists(folder / "witness.json")) {
+        const json wj = readJson(folder / "witness.json");
+        d.witness.common = wj.value("common", std::vector<std::string>{});
+        for (const auto& sj : wj.value("signatures", json::array())) {
+            Signature s;
+            s.forms = sj.value("forms", std::vector<std::string>{});
+            s.keyword = sj.value("keyword", "");
+            s.clue = sj.value("clue", "");
+            if (sj.contains("on")) {
+                const auto on = sj["on"].get<std::vector<std::string>>();
+                auto has = [&](const char* w) { return std::ranges::find(on, w) != on.end(); };
+                s.onWeapon = has("weapon");
+                s.onArmour = has("armour");
+                s.onPlanted = has("planted");
+            }
+            if (sj.contains("player")) {
+                s.player = true;
+                s.weight = sj["player"].get<float>();
+            } else {
+                s.outfit = sj.value("outfit", "");
+                s.weight = sj.value("weight", 1.0f);
+            }
+            s.text = sj.value("text", "");
+            if (s.forms.empty() && s.keyword.empty() && s.clue.empty()) throw std::runtime_error("witness.json: a signature with nothing to match");
+            if (!s.player && s.outfit.empty()) throw std::runtime_error("witness.json: a signature that points at no one");
+            d.witness.signatures.push_back(std::move(s));
+        }
+    }
     return d;
 }
 
