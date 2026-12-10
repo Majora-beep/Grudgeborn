@@ -387,6 +387,36 @@ enum class EventKind : std::uint8_t {
     Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
 };
 
+// What the player knows of someone (World::known): nothing, some facts but not his face, his face.
+enum class Known : std::uint8_t { No, Named, BySight };
+
+// The facts the player can learn about a man without meeting him (world_leads.cpp). Saved as bits: append only.
+// Bit positions in Person::intel (saved): append only.
+enum class Fact : std::uint8_t { Look, Wounds, Resist, Temper, Faith, Haunt, Secrets, Kin, Style, Heirloom, Routine, Fear, Count };
+// What a man fears (world_kit.cpp): one thing, from his hash, his scars and his superstitions. Saved as a number: append only.
+enum class Fear : std::uint8_t { Unset, Fire, Frost, Lightning, TheDead, Daedra, Beasts, Dragons, Spiders, DeepWater, Count };
+
+// How he fights (world_kit.cpp): chosen once, from his race, trade and outfit; the game equips it when he is spawned.
+enum class Style : std::uint8_t { Unset, OneHandShield, TwoHanded, DualWield, Archer, Mage, Count };
+enum class Arm : std::uint8_t { None, Sword, WarAxe, Mace, Dagger, Greatsword, Battleaxe, Warhammer, Bow, Fire, Frost, Shock, Conjure, Count };
+
+// A named, enchanted weapon a man carries (some officers): resolved in the game from the vanilla enchanted lists the
+// first time he is spawned, then kept (form and what it does), so he always carries the same one.
+struct Heirloom {
+    std::string name;                 // "Widow-Fang" (empty = none)
+    Arm arm = Arm::None;              // what kind of weapon
+    std::uint32_t form = 0;           // the game's weapon form once resolved (0 = not yet)
+    std::string effect;               // "burns", "freezes", "drinks life"... once resolved
+    bool lost = false;                // taken from him (robbed while down): he no longer has it
+};
+
+// Where he can be found at a set time (world_kit.cpp): an inn, one evening a week.
+struct Routine {
+    int inn = -1;                     // index into the inn table (rules::kInns), -1 = none
+    int weekday = 0;                  // 0 = Sundas .. 6 = Loredas
+    int from = 19, to = 23;           // hours
+};
+
 struct ChronicleEntry {
     std::int64_t hour;
     EventKind kind;

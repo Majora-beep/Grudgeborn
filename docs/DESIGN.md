@@ -1477,3 +1477,257 @@ plan to the sim. sim_test checks:
 - Story first: never touch quest NPCs (`ActorInfo::unique`), stay out of dialogue and scenes.
 - Everything that touches the sim runs on the main thread. Sinks only queue.
 - Tuning goes in `rules.h`. New systems get their own file and a `sim_test` check.
+
+## Leads: knowing people the player never met (`core/src/world_leads.cpp`, 2026-12-09)
+
+Names are no secret (the Hierarchy tree shows them); what the player learns of a man are **facts**, one bit each in
+`Person::intel` (saved): his **look**, **old wounds**, **his blood** (racial resistances), **temper** and vices,
+**faith**, **where he is found**, **secrets** (a strongbox he knows, a life he owes, schemes), **kin**, **how he
+fights**, his **heirloom**, his **routine** and **what he fears** (fire, frost, lightning, the dead, daedra, beasts,
+dragons, spiders, deep water; and the player himself once he has beaten him three times). `World::knowsFact` adds what meeting him shows (look, style, blood,
+temper, wounds). `World::known(p)`: **BySight** once his look is known (met, a famous lore leader, or told): his figure
+shows in the lineups; **Named** with any other fact; **No** otherwise. His page lists every fact, "???" until learned,
+weaknesses to use in blue (a limp, a coward, a routine), strengths to beware in red (an heirloom, a Power's favour).
+The texts are written from the world as it is (`ui_views.cpp factsOf`), so a learned fact is always true; one with
+nothing to tell says so ("No kin anyone knows of"). `Person::leads` (how he came to be known, at most 6) shows under
+"How you know of him".
+
+- **A spared man may talk about who he answers to** (`World::betrayal`, from every mercy outcome): someone above him,
+  never his own kin or friend, preferring one the player still has things to learn about. Whether he talks
+  (`talkChance`, at most 90%):
+  - temper first: Coward 50%, Drifter 45%, Greedy 35%, Cold 25%, Hothead 15%, Proud 5%, Loyal 3%;
+  - how the mercy landed: softened or forgiven x1.3, a life debt x1.6, broken (leaving the life) x1.8, rested x0.8, a
+    resented debt x0.3; humiliated, enraged, devoted or scheming: never;
+  - fear of his own: a Cold or Hothead leader x0.7, and x0.4 for a coward, who fears retaliation more than he fears
+    the player; cults and covert outfits x0.6; an outfit in its last stand x1.5 (no one left to punish him);
+  - loyalty: x0.75 for each brother, cousin or friend he has in the outfit; a traitor x2, a braggart x1.3.
+  How much: 2 facts (+0..1), +1 for a life debt or a broken man, +2 for a traitor, +1 for a braggart, at most 5; a
+  coward under a hard leader only whispers one. What: about the man directly above him anything (look, style, temper,
+  haunt, routine, kin, heirloom, wounds, faith); about one further up only what the men say (look, style, heirloom,
+  temper, haunt). He may tell nothing of the man's face at all. A coward who keeps quiet under a hard leader says why.
+  Measured (sim_test, 300 trials each): cowards talked 210 times (2.5 facts each), under a cold leader 76 (all
+  whispers), traitors 276 (4.4 facts).
+- **Witnesses** (`World::intimidated` / `bribed` -> `tellAbove`): a witness in an outfit who is frightened into
+  silence may talk about the man above him (talkChance as if rested, x2 for a coward; up to 2 facts), and one who is
+  paid may sell a little more (as if softened, x1.6 for a greedy man; 1 fact). Proud and hot-headed men never do.
+- **Letters** (`World::collectMail`): a letter tells its writer's temper, and where he is if it came from where he
+  was last seen; a pen pal lets slip one of his kin, his gods or what he fears. An answer to the player's letter tells
+  his temper.
+- **The X-ray** (`World::recordShot`): a serious wound the player dealt shows his old wounds; a man hit with the
+  element he fears (fire, frost, lightning) flinches, and the player learns what he fears.
+- **Papers** (`papersFound`): orders in a cleared camp tell where its officers are found, what they keep, the evenings
+  they keep (1 fact each, never a look); a robbed strongbox's ledger tells 2 of the leader's. A chronicle line.
+- **Rumours and broadsheets** (`heardOf`, via `news::learnFromRumour` / `learnFromIssue`): an officer or nemesis in a
+  rumour gives 1 of temper, look, heirloom, style, faith; in an article 1 of temper, style, heirloom; a Wanted notice
+  gives his look and where he was last seen. `tellRumour` and `makeIssue` stay pure (asking for news never changes the
+  world): the facts are given by `NativeSimulation::rumour` and `broadsheetBought`, when the player hears or buys it.
+
+## Kits: how a man fights, his heirloom, his evenings (`core/src/world_kit.cpp`, `plugin/src/kit.cpp`)
+
+Every man gets a kit the first day he exists (`World::ensureKits` from `daily()`, `ensureKit` for strangers met),
+from a hash of the seed and his id, never the world's dice, so it is the same for the same seed and saved:
+- **Style** (`Person::style`, `arm`): shield and one-hander, two-handed, dual wield, archer or mage, weighted by race,
+  outfit (cults lean to magic, covert outfits to blades and bows, armies to shields) and trade; then the weapon kind.
+- **Heirloom** (`Person::heirloom`): a named enchanted weapon of his kind, for 60% of leaders, 35% of captains, 15% of
+  lieutenants, 3% of the rest; never a mage. Taken from him while he's down (mercy robbery of his weapon) it is
+  `lost`.
+- **Routine** (`Person::routine`): drinkers, gamblers and skooma fiends (70%) and some officers (25%) keep one evening
+  a week at an inn (`gb/inns.h kInns`, 20 inns, each Location verified in Skyrim.esm / Dragonborn.esm) on their
+  outfit's ground or home hold; outlaws only at remote inns, thieves at the Ragged Flagon.
+
+In the game (`kit::Equip`, from `spawnNear`): a man keeps a weapon of his kind if he carries one; otherwise he gets one
+from the vanilla `LItemWeapon<kind>` list at the player's level, so mods that add to those lists show up. His heirloom
+is resolved once from `LItemEnchWeapon<kind>`, named with an override name, and its form and effect ("burns",
+"freezes") go back to the sim (`Simulation::heirloomResolved`), so he carries the same one every time. Mages get
+Firebolt, Ice Spike, Lightning Bolt, or Raise Zombie and Flame Atronach; archers get twenty iron arrows if they have
+none. The player walking into an inn (`PlayerState::inn`, `news::InnOf`) during a man's evening brings him there once
+a day (`NativeSimulation::evening`); only a Murderous man draws steel. Unverified in game: the leveled-list resolution
+from a spawn, the override name on a dropped weapon, the off-hand equip, the inn Location matching.
+
+## The UI
+
+The layout the user agreed to: nothing on the HUD that doesn't need to be there, and everything else in one menu.
+
+**In the world.** No permanent HUD element. When the crosshair rests on someone close who knows the player (SKSE's
+CrosshairRefEvent), a small card appears under it: name, outfit, one line ("remembers you robbed him", "owes you his
+life", "wants Lydia dead"). Strangers get nothing; the game's own prompt already shows the name Grudgeborn gave them.
+
+**When something happens: notices.** Only what touches the player reaches the screen, as a styled notice that slides
+in, has a small icon and an accent colour by category, a title and one line, and fades after `fSeconds` (5 s). Up to
+three stack in the corner the player picked; a Major notice is a banner up top instead (half as long again); a Prompt
+(a beaten man at your feet, a reward in hand, a letter just sent) shows at once with a pulsing edge and stays until it
+is answered (`ui::NoticeDone`, `gbNoticeDone`) or 8 s pass. Without PrismaUI, or with a menu up, the same line goes to
+the game's own notifications.
+
+*Categories, in data.* Every notice has a key; `data/notices.json` is the catalogue: label, group, icon, accent, level
+(minor = history only, normal, major, prompt), `important` (kept by "important only"), `urgent` (may show in combat),
+`more` (how repeats merge: "and 2 more rumours"), `section` (what a history row opens) and `when` (who sends it). A
+key not listed falls back to its prefix (`lead.x` -> `lead`), then to `general`. Adding a category is one line there.
+
+*Rules* (`gb::NoticeQueue`, core, pure, tested): at most one line every `fNoticeGapSeconds` (4 s); five waiting at
+most, the oldest normal one dropped past that; Major lines jump the queue; lines that waited 45 s (banners 120 s) are
+old news; repeats of a category with `more` merge into the line already waiting; the same text twice is dropped.
+Nothing during dialogue, menus or loading; in combat only `urgent` categories (the rest wait out the fight). The
+player's settings decide the rest: a category switched off is dropped; "important only" and "off" (and `bQuiet`)
+send lines to the history only; prompts always show.
+
+*Relevance* (`gb::noticeFor`, for chronicle entries): the player's own grudges, nemeses, jobs, defeats, deeds and the
+gear taken from him; the title when someone beats him; deaths of people he has met or knows of; wars, truces,
+alliances and new leaders of outfits tied to him (heat 10+, or owing him); wipe-outs, last stands and omens always.
+The world's daily life and the player's own kills stay in the Chronicle.
+
+*One entry point.* Core code calls `GameApi::notice(NoticeMsg{ .key, .text, .person })`; plugin code calls
+`ui::Notice(key, text, person)` (the old `ui::Notice(text, level)` still works and becomes `general`/`system`).
+`person` makes the history row open his page. Keys for the branches not merged here, to use when they are:
+
+| Branch | Keys |
+|---|---|
+| interrogation-leads | `lead.added`, `lead.deadline`, `lead.foiled`, `lead.failed` |
+| faction-raids | `raid.planned` (only raids on outfits the player is tied to) |
+| war-checkpoints | `checkpoint.ahead` (urgent: shows on the road in a fight) |
+| player-reputation | `rep.shift` (merged), `rep.band` |
+| player-membership | `rank.gained`, `rank.lost`, `leader.job` |
+| npc-recruitment | `known.recruited`, `known.turned` (someone the player knows) |
+| vampire-hunger | `known.turned`, `known.killed` |
+| player-story | `story.added` (merged) |
+| letters, news, favours | `letter`, `rumour`, `debt.called`, `job.offered` |
+
+Already wired: `nemesis.near`, `nemesis.crushed` (a nemesis beaten in a fight `rules::closeness` calls utterly
+one-sided, under 0.25: most of the player's health kept and over quickly; a banner, whether he is finished or spared,
+with what became of him), `nemesis.drinking`, `funeral`, the chronicle keys above, `camp.turned`, `camp.alert`,
+`caravan`, `favor`, `betrayal`, `mercy`, `blessing`, `learned`, `xray`, `job.done` (the reward), `system`.
+
+*History.* The menu's Notices section lists the last 60 (newest first, with the game date), marks those that never
+reached the screen, and opens the man's page or the category's section. It is kept for the session, not in the save.
+
+**When a nemesis turns up.** A title card like the location-discovered card: subtitle ("Nemesis - Captain of the
+Forsworn"), his name, one line of history ("You robbed him. Third meeting."). The core marks the encounter's lead
+(`SpawnRequest::titleCard`); the plugin shows the card once, when he is within ~60 m and in the player's line of sight.
+
+**The menu.** One page, opened by its own key (below) or by holding Start on a gamepad. Tabs: Nemeses (who hates you, how much, why, last seen;
+select one for his life story; the companions' enemies below), Factions (outfits that know you: standing, leader,
+size, wars, camps, favour owed either way, perks; awake Powers last), Chronicle (newest first, from holds the player
+has been to, plus anything about him and wars declared), Letters (letters and correspondents; "Write a letter" opens
+the courier's menus), You (titles, main quest, standing per place, the debt ledger, companions and their titles and
+nemeses, the X-ray log), Settings. Wipe-outs (player-wipeout) are covered: an outfit in its last stand shows "gone to
+ground at ..." or "cornered" in Factions, which also lists the outfits the player wiped out and the ground they left
+(who took it, or still open); the titles earned that way (`earnedTitles`) join "What they call you" with where each is
+used and what the fallen's friends call him instead. A wipe-out is a Major line, a last stand a Normal one. Not yet on
+main, so not covered: player-defeat (captivity, the Dragonborn-Breaker title) and faction-jobs; Jobs go under Factions
+("Work"), and defeat's titles into the same title list, when those branches land.
+
+**The layout** (the user's choice, after screenshots of another mod's menu: its arrangement, drawn from scratch here
+in CSS, with Skyrim's colours; no files, art or code of that mod). A bar of sections at the top (Hierarchy, Nemeses,
+World, Jobs, Letters, X-ray Log; You and Settings on the right) with the page's title in the middle; under it a strip to
+switch between outfits (or a section's parts); a footer of button hints that follow the device last used.
+- **Hierarchy**: one outfit at a time. Notoriety as a bar with a mark at each threshold (10/30/55/80) and its
+  number, plus the favour owed, a war or a last stand beside it; strength (men and named against what it started
+  with: Strong, Holding, Weakened, Weak, Broken) with bars for ground, men, money and supplies. Then the chain of
+  command: rank labels on the left (Leader, Captains, Lieutenants, Sworn), each rank a row of cards joined by elbow
+  lines; a card holds the name, the epithet, a status word (his hatred, "Owes you", "Stranger", "Nemesis") and his
+  threat as five diamonds (rank sets the floor; his might from fights with the player, scars and being a nemesis
+  raise it). Hatred makes the card red, a debt blue; empty seats since the last shake-up are "Vacant". The chosen
+  card gets a note beside it ("Leader of the Forsworn. Remembers you robbed him."). Below: the Fallen, newest first,
+  "by you" where the player killed them. The sim has ranks but no "serves under" link, so the tree is by rank.
+- **A person's page** (A on a card): who he is (role, race, age, temper, trade, faith, home), ties as tagged rows,
+  marks, then what he holds against the player (hatred, grudge, threat), what he remembers, meetings / beaten /
+  spared / scars as number tiles, and his story by year. B or Back returns to the card it came from.
+- **Nemeses**: a list on the left, the chosen one's face, grudge and record on the right. **World**: the chronicle
+  and the camps. **You**: titles, standing per place, companions, debts, and the player's record as tiles; who holds
+  the title of the one who beat the Dragonborn (his epithet, fame, since when, how often it changed hands, the holds
+  that speak of him, his admirers), or why no one can yet (the Greybeards haven't trained the player); a captivity
+  under way (captors, camp, ransom, a rescuer on his way); every time the player was beaten, newest first, each
+  opening the victor's page.
+- **Jobs** (`PlayerPage::jobs`, `JobRow`, from `World::playerJobs` / `viewOf`): jobs under way and offered as cards
+  (kind and employer, what to do, why they ask, what he carries or must bring back, reward, giver, hold, deadline),
+  each opening the giver's page; the prices on the player's head (contracts against him: who has his name, who paid,
+  how many crews so far); the latest six done or failed, with the counts in the title line.
+- **A man's page** also shows how many times he beat the player, what he took and still holds ("kill him and it is
+  yours again"), and his title and fame if he holds it.
+- Data: `FactionRow::chain` (`ChainLink`: state, line, threat), `strength`/`ground`/`menShare`/`money`/
+  `supplyShare`/`strengthWord`, `fallen`/`fallenCount`; `PersonPage` gained the counts, threat, grudge and `why`.
+
+**Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
+the nemesis title card (and prompts). Notices have their own section, `[Notices]`: `sShow` (all | important | off),
+`sPosition` (topleft | top | topright | bottomleft | bottomright), `fSeconds`, and `<key>=0` for any category. The
+menu's Settings tab sets all of it, a switch per category included, and writes `GrudgebornUI.json` next to the data.
+
+**Opening it.** Keyboard: `iMenuKey`, a DirectInput scan code, default 0x16 (U). U is bound by no vanilla control,
+and a scan of the LoreRim list's mod configs found no mod using it; K, the first choice, is taken by two (Dragonborn's
+Bestiary, Know Your Roads). The key can be changed in the INI or in the menu (Settings, "Change", then press a key;
+Esc cancels, and Esc and Tab are never accepted because they close the menu). The same key, Tab or Start closes it, and so do Esc and B at the top level (on a page they go back).
+Gamepad: holding Start for `fStartHoldSeconds` (0.5 s) opens Grudgeborn's menu, and a tap still opens the
+Journal (`bGamepadHold=0` gives Start back to the game untouched). This is a vtable hook on the game's
+`MenuOpenHandler` (`CanProcess`, `ProcessButton`): when Start goes down and the game would act on it, the handler
+swallows the press and keeps tracking it; at the hold time it opens Grudgeborn's menu (once), and on release before
+it opens the Journal itself through `UIMessageQueue` (`JournalMenu`, kShow), which is what the vanilla handler does.
+So a hold never opens both, and a tap is never lost. When the game wouldn't act on Start (another menu open, the
+world not loaded) the hook stays out of the way.
+
+**The lineups** (the user, 2026-12-09; after Assassin's Creed Odyssey's mercenary screen, arrangement only). People
+standing side by side on a dark stage, a diamond badge (his threat) and his name above each. Y on a gamepad or T on the
+keyboard switches view; the tree and the Nemeses list stay as they were:
+- *Hierarchy*: the outfit's four highest-ranking living members (leader, then captains, lieutenants, sworn men), one
+  stage, no paging.
+- *Nemeses*: everyone who hates you or your companions, four at a time, the sworn nemeses and the most dangerous
+  first, the dead last ("Defeated" in red, the figure darkened); a diamond per page, Previous / Next on LT/RT or Z/C (the
+  arrows also turn the page at the edges).
+- *Undiscovered, heard of, known*: someone the player knows nothing of stands blacked out under "Undiscovered" (and his
+  page doesn't open); a man he knows by name only stands black under his name ("Heard of"); known by sight, he stands
+  as himself. The famous are known by sight from the start: outfits.json `loreLeaderFamous` on the civil war's
+  leaders, the jarls, Elenwen, Madanach, Maven Black-Briar, Kodlak Whitemane and Alduin. See "Leads" below for the rest.
+- A stands on a person's page, which then carries his figure large on the right (drag to turn, wheel to zoom).
+Grudgeborn draws no figures of its own (the user):
+- *Where figures come from*: `ui::SetFigureSource` (state.h; the wiring for mod-197470-compat is written there, a few
+  lines in main.cpp when it is merged) and `liveview::SetStatusSink(ui::FigureStatus)`. Unset, as on this branch, the
+  lineup and the page show names only.
+- *Per slot* (`card0`..`card3`, `person`; four live at most): the page sends `gbFigure` with the slot's size in device
+  pixels (CSS px x devicePixelRatio) and its stage; the plugin calls `SetStage` then `OpenPerson`. "shown" makes the
+  slot see-through (the live view is drawn under the page); "ended:..." or a false `OpenPerson` sends his stored
+  figure (`FigureFor`), drawn in the slot; none: his name only. The answer comes back as `gbFigureState`.
+- *Holes*: while a stage is up the page's backdrop is painted as four pieces around it (`.mask`), so nothing of the
+  page lies under a live view; slots showing a still or a name paint their own dark stage.
+- *One floor*: stored figures share one scale with the feet at the picture's foot (to be confirmed with
+  mod-197470-compat), so one factor per page, from the tallest `standingPx`, keeps true relative heights.
+- *Housekeeping*: leaving the lineup or the page closes its slots (`gbFigureClose`), layout changes re-send the
+  stages (`gbStage`: resize, scroll), and every way the menu closes (B, Esc, Tab, the menu key, Start, a load) closes
+  the slots and calls `Show(false)`; opening calls `Show(true)`.
+
+**The look.** Skyrim's palette, CSS only (no game assets): smoke-blue backdrop with mist at the edges and a
+vignette; bone-white text; aged gold for rules, frames, rank labels and the threat diamonds; dragon-blood red for
+hatred; frost blue for debts; the title in a spaced serif (Sovngarde or Trajan when installed, else Georgia), the rest
+in Futura Condensed when installed (else Bahnschrift Condensed, which every Windows has). Letters are shown on parchment.
+
+**Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
+the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: the plugin forwards the buttons while the menu is open (`gbPad`, W3C
+numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, LT/RT turn the lineup's page, Y switches to and from the lineups, View the section, Start closes.
+
+**How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
+`core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
+`ledgerRows`, `followerRows`, `playerPage`, beside the existing `letters`, `correspondents`, `standings`, `camps` and
+`xrayText`. `ui::menuJson` and `ui::menuBook` build the menu from the seam alone, so another backend gets the same
+menu. The holds the player has visited are saved (`player.visited`). sim_test section 10 checks the views.
+
+The painter is **PrismaUI** (HTML/CSS views for SKSE, built on CommonLibSSE-NG, SE and AE; already in the LoreRim
+list). It was picked over a Scaleform SWF because the views are plain HTML (`ui/views/Grudgeborn/hud.html`,
+`menu.html`, deployed to `Data/PrismaUI/views/Grudgeborn/`) that can be written and diffed here, with no Flash tool
+chain. Its header is vendored as `plugin/src/PrismaUI_API.h`. It is a soft dependency: without it, lines and the title
+card use the game's notifications and the menu opens in the Book Menu (the broadsheet's reader). A tab in the vanilla
+Journal would need the Journal SWF edited; not done.
+
+**Faces (Phantasm portraits, mod-197470-compat).** The user decided: portraits are taken during play with Phantasm and
+kept per save, and people the player has only heard of show black, like locked characters. The menu shows them on the
+Nemeses rows and on the life-story page, 4:5 (the source is 256x320); no live 3D views. The menu doesn't know where
+faces come from: `ui::SetPortraitSource(url, seen)` takes two functions, and until something sets them every face is
+black. Rows ask for their faces once drawn (`gbPortraits`, one `gbPortrait` answer per face, so a long list never
+travels as one multi-megabyte call); the page carries its own (`portrait`, `seen`; "Unknown face" when he was
+photographed but never seen). Rows pass `known` = the player met him (`NemesisRow::met`; a companion's enemy may be
+only a name). When mod-197470-compat is merged, one line wires it: `ui::SetPortraitSource(portraits::ImageUrl,
+portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replaces the earlier "portrait-free" list.
+
+**Unverified in game** (built, `sim_test` passes, the menu page checked in a browser with mock data): that a Start
+tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
+`UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
+menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
+closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, the lineup's holes lining up with the live views (and LT/RT arriving as button events), any figure at all until mod-197470-compat is wired, PrismaUI loading and focusing the views at all, the name card on hostile
+actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).

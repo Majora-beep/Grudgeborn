@@ -122,6 +122,7 @@ void Tick() {
     auto* cal = RE::Calendar::GetSingleton();
     auto* ui = RE::UI::GetSingleton();
     letters::Tick();
+    grudge::ui::Tick();  // lines, title cards, the name card (runs while paused too: it hides the HUD view)
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
     mercy::Tick();
@@ -151,6 +152,7 @@ void Tick() {
     st.hold = people::HoldOf(player);
     st.inTown = people::InTown(player);
     st.hall = news::HallOf(player);  // a printed funeral under way there gathers its mourners
+    st.inn = news::InnOf(player);    // a man keeping his evening there is at a table
     const float hour = cal->GetHour();
     st.night = hour >= 21.0f || hour < 5.0f;
     st.speed = speed > 5000 ? 0 : speed;  // a load-door jump is not riding

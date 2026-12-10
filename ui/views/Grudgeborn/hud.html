@@ -1,0 +1,176 @@
+<!doctype html>
+<!-- Grudgeborn HUD (PrismaUI view, Data/PrismaUI/views/Grudgeborn/hud.html). Never focused, never takes input.
+     Three things, all empty until the plugin fills them (plugin/src/ui.cpp):
+       gbNotice(json)   a notice: icon, accent, title, line (gb/notices.h; data/notices.json says how each looks).
+                        Normal ones stack in the corner the player picked; major ones are a banner up top; prompts
+                        stay until gbNoticeDone(key) or their seconds run out.
+       gbNoticeDone(key) a prompt was answered
+       gbNameCard(json) a small card under the crosshair ("" hides it)
+       gbTitle(json)    a nemesis's title card, like the game's location-discovered card -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --ink: #e8e3d6;
+    --dim: #a59e8c;
+    --head: "Futura Condensed", "Futura PT Cond", "Bahnschrift Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
+    --blood: #b8564a;
+    --font: "Futura Condensed", "Futura PT Cond", "Trebuchet MS", "Segoe UI", sans-serif;
+    --serif: "Sovngarde", "Garamond", "Georgia", serif;
+  }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; }
+  body { font-family: var(--font); color: var(--ink); text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+
+  /* notices: a stack in the corner the player picked (data-pos on #notices), newest on top */
+  #notices { position:absolute; display:flex; flex-direction:column; gap:.9vh; width:27vw; }
+  #notices[data-pos="topleft"]     { left:3.2vw; top:7.5vh; }
+  #notices[data-pos="topright"]    { right:3.2vw; top:7.5vh; align-items:flex-end; }
+  #notices[data-pos="top"]         { left:50%; top:7.5vh; transform:translateX(-50%); align-items:center; }
+  #notices[data-pos="bottomleft"]  { left:3.2vw; bottom:16vh; flex-direction:column-reverse; }
+  #notices[data-pos="bottomright"] { right:3.2vw; bottom:16vh; flex-direction:column-reverse; align-items:flex-end; }
+  .nt { --acc:#cdbf9e; position:relative; display:flex; gap:.8vw; align-items:center; width:100%; box-sizing:border-box;
+        padding:.85vh 1vw .85vh .8vw; text-shadow:0 1px 2px #000;
+        background:linear-gradient(90deg, rgba(10,12,14,.86), rgba(10,12,14,.62) 70%, rgba(10,12,14,0));
+        border-left:2px solid var(--acc); opacity:0; transform:translateX(-3vw); transition:opacity .45s ease, transform .45s cubic-bezier(.2,.8,.25,1); }
+  #notices[data-pos$="right"] .nt { transform:translateX(3vw); flex-direction:row-reverse; text-align:right; border-left:0; border-right:2px solid var(--acc);
+        background:linear-gradient(270deg, rgba(10,12,14,.86), rgba(10,12,14,.62) 70%, rgba(10,12,14,0)); }
+  #notices[data-pos="top"] .nt { transform:translateY(-1.5vh); background:radial-gradient(ellipse 60% 100% at 50% 50%, rgba(10,12,14,.85), rgba(10,12,14,0)); border-left:0; justify-content:center; }
+  .nt.on { opacity:1; transform:none !important; }
+  .nt.off { opacity:0; transition-duration:.7s; }
+  .nt .ic { flex:none; width:3vh; height:3vh; transform:rotate(45deg); border:1px solid var(--acc); background:rgba(10,12,14,.7);
+            display:flex; align-items:center; justify-content:center; box-shadow:0 0 .9vh var(--glow); }
+  .nt .ic svg { width:1.9vh; height:1.9vh; transform:rotate(-45deg); stroke:var(--acc); fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .nt .tx { min-width:0; }
+  .nt .tl { font-family:var(--head); font-weight:700; font-size:1.2vh; letter-spacing:.16em; text-transform:uppercase; color:var(--acc); line-height:1.2; }
+  .nt .ln { font-size:1.55vh; line-height:1.3; color:var(--ink); }
+  .nt .mo { font-size:1.25vh; font-style:italic; color:var(--dim); margin-top:.15vh; }
+  .nt.prompt { border-left-width:3px; animation:pulse 1.6s ease-in-out infinite; }
+  .nt.prompt .ln { font-size:1.7vh; }
+  @keyframes pulse { 50% { box-shadow:inset 0 0 1.4vh var(--glow); } }
+
+  /* a major notice: a banner up top, like a quest update */
+  #banner { --acc:#c4584b; position:absolute; left:50%; top:9vh; transform:translate(-50%, -1.5vh); width:46vw; text-align:center; opacity:0;
+            transition:opacity .6s ease, transform .6s cubic-bezier(.2,.8,.25,1); padding:1.2vh 0 1.3vh;
+            background:radial-gradient(ellipse 55% 100% at 50% 50%, rgba(10,12,14,.82), rgba(10,12,14,0) 100%); }
+  #banner.on { opacity:1; transform:translate(-50%, 0); }
+  #banner .ic { width:3.6vh; height:3.6vh; margin:0 auto .7vh; transform:rotate(45deg); border:1px solid var(--acc); background:rgba(10,12,14,.8);
+                display:flex; align-items:center; justify-content:center; box-shadow:0 0 1.4vh var(--glow); }
+  #banner .ic svg { width:2.2vh; height:2.2vh; transform:rotate(-45deg); stroke:var(--acc); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  #banner .tl { font-family:var(--serif); font-size:2.6vh; letter-spacing:.2em; text-transform:uppercase; color:var(--acc); }
+  #banner .rule { height:1px; margin:.6vh auto; width:60%; background:linear-gradient(90deg, transparent, var(--glow), transparent); }
+  #banner .ln { font-size:1.75vh; color:var(--ink); }
+  #banner .mo { font-size:1.3vh; font-style:italic; color:var(--dim); margin-top:.3vh; }
+
+  /* the name card: under the crosshair, small */
+  #card {
+    position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
+    text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw;
+  }
+  #card.on { opacity: 1; }
+  #card .name { font-size: 1.9vh; letter-spacing: 0.06em; text-transform: uppercase; }
+  #card .outfit { font-size: 1.3vh; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 0.2vh; }
+  #card .rule { height: 1px; margin: 0.6vh auto; width: 70%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.55), transparent); }
+  #card .line { font-size: 1.45vh; font-style: italic; color: var(--ink); }
+  #card.nemesis .name { color: #f0c9bd; }
+  #card .hate { font-size: 1.15vh; letter-spacing: 0.18em; color: var(--blood); text-transform: uppercase; margin-top: 0.3vh; }
+
+  /* the title card: upper middle, big, fades in and out like the location card */
+  #title {
+    position: absolute; left: 50%; top: 20vh; transform: translateX(-50%);
+    text-align: center; opacity: 0; transition: opacity 1.2s ease; width: 60vw;
+  }
+  #title.on { opacity: 1; }
+  #title .sub { font-size: 1.5vh; letter-spacing: 0.32em; text-transform: uppercase; color: var(--blood); }
+  #title .name { font-family: var(--serif); font-size: 4.6vh; letter-spacing: 0.08em; text-transform: uppercase; margin: 0.6vh 0; }
+  #title .rule { height: 1px; margin: 0.4vh auto; width: 46%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.7), transparent); }
+  #title .line { font-size: 1.7vh; font-style: italic; color: var(--ink); margin-top: 0.8vh; }
+</style>
+</head>
+<body>
+  <div id="notices" data-pos="topleft"></div>
+  <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
+  <div id="card"><div class="name"></div><div class="outfit"></div><div class="rule"></div><div class="line"></div><div class="hate"></div></div>
+  <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
+<script src="icons.js"></script>
+<script>
+  const $ = (sel) => document.querySelector(sel);
+  const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } };
+  let titleTimer = 0, bannerTimer = 0;
+  const icon = (k) => (typeof gbIcon === "function" ? gbIcon(k) : "");  // icons.js
+  const MAX_STACK = 3;
+
+  function fill(el, n) {
+    const acc = /^#[0-9a-f]{6}$/i.test(n.accent || "") ? n.accent : "#cdbf9e";
+    el.style.setProperty("--acc", acc);
+    el.style.setProperty("--glow", acc + "66");  // the accent, faint (no color-mix: older WebKit)
+    el.querySelector(".ic").innerHTML = icon(n.icon);
+    el.querySelector(".tl").textContent = n.title || "";
+    el.querySelector(".tl").style.display = n.title ? "" : "none";
+    el.querySelector(".ln").textContent = n.text;
+    el.querySelector(".mo").textContent = n.more || "";
+    el.querySelector(".mo").style.display = n.more ? "" : "none";
+  }
+  function drop(el) {
+    if (!el.parentNode || el.classList.contains("off")) return;
+    el.classList.add("off"); el.classList.remove("on");
+    setTimeout(() => el.remove(), 750);
+  }
+
+  window.gbNotice = (s) => {
+    const n = parse(s); if (!n) return;
+    const ms = Math.max(2, n.seconds || 5) * 1000;
+    if (n.level === "major") {  // the banner: one at a time
+      const b = $("#banner");
+      fill(b, n);
+      b.classList.add("on");
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => b.classList.remove("on"), ms);
+      return;
+    }
+    const box = $("#notices");
+    box.dataset.pos = n.pos || "topleft";
+    const el = document.createElement("div");
+    el.className = "nt " + (n.level || "normal");
+    el.dataset.key = n.key || "";
+    el.innerHTML = '<div class="ic"></div><div class="tx"><div class="tl"></div><div class="ln"></div><div class="mo"></div></div>';
+    fill(el, n);
+    if (n.level === "prompt")  // a newer prompt of the same kind replaces the old one
+      [...box.querySelectorAll(".nt.prompt")].filter((c) => c.dataset.key === (n.key || "")).forEach(drop);
+    box.prepend(el);
+    const live = [...box.children].filter((c) => !c.classList.contains("off"));
+    live.slice(MAX_STACK).forEach(drop);  // never more than three on screen
+    void el.offsetWidth;  // laid out once, so the slide-in plays
+    el.classList.add("on");
+    setTimeout(() => drop(el), ms);
+  };
+
+  window.gbNoticeDone = (s) => {
+    const key = parse(s);
+    [...document.querySelectorAll("#notices .nt.prompt")].filter((c) => c.dataset.key === key).forEach(drop);
+  };
+
+  window.gbNameCard = (s) => {
+    const c = parse(s), el = $("#card");
+    if (!c) { el.classList.remove("on"); return; }
+    el.querySelector(".name").textContent = c.name;
+    el.querySelector(".outfit").textContent = c.outfit || "";
+    el.querySelector(".line").textContent = c.line;
+    el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");
+    el.classList.toggle("nemesis", !!c.nemesis);
+    el.classList.add("on");
+  };
+
+  window.gbTitle = (s) => {
+    const t = parse(s); if (!t) return;
+    const el = $("#title");
+    el.querySelector(".sub").textContent = t.subtitle;
+    el.querySelector(".name").textContent = t.display;
+    el.querySelector(".line").textContent = t.line;
+    el.classList.add("on");
+    clearTimeout(titleTimer);
+    titleTimer = setTimeout(() => el.classList.remove("on"), 5500);
+  };
+</script>
+</body>
+</html>

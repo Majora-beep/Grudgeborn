@@ -214,6 +214,7 @@ Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std
     p.gameRef = gameRef;
     p.gameBase = gameBase;
     p.metPlayer = true;
+    ensureKit(p);
     return p;
 }
 
@@ -340,6 +341,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     historyMode_ = false;
     now_ = nowHour;
+    ensureKits();
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
 }

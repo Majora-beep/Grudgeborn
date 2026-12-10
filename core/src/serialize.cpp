@@ -48,6 +48,15 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.intel) out["intel"] = p.intel;
+    if (p.style != Style::Unset) out["style"] = static_cast<int>(p.style);
+    if (p.fear != Fear::Unset) out["fear"] = static_cast<int>(p.fear);
+    if (p.arm != Arm::None) out["arm"] = static_cast<int>(p.arm);
+    if (!p.heirloom.name.empty())
+        out["heirloom"] = { { "name", p.heirloom.name }, { "arm", static_cast<int>(p.heirloom.arm) }, { "form", p.heirloom.form },
+                            { "effect", p.heirloom.effect }, { "lost", p.heirloom.lost } };
+    if (p.routine.inn >= 0) out["routine"] = { { "inn", p.routine.inn }, { "day", p.routine.weekday }, { "from", p.routine.from }, { "to", p.routine.to } };
+    if (!p.leads.empty()) out["leads"] = p.leads;
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -148,6 +157,19 @@ Person personFromJson(const json& j) {
     p.scars = j.value("scars", 0u);
     if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
+    p.intel = j.value("intel", 0u);
+    p.style = static_cast<Style>(j.value("style", 0));
+    p.fear = static_cast<Fear>(j.value("fear", 0));
+    p.arm = static_cast<Arm>(j.value("arm", 0));
+    if (j.contains("heirloom")) {
+        const auto& h = j["heirloom"];
+        p.heirloom = { h.value("name", ""), static_cast<Arm>(h.value("arm", 0)), h.value("form", 0u), h.value("effect", ""), h.value("lost", false) };
+    }
+    if (j.contains("routine")) {
+        const auto& r = j["routine"];
+        p.routine = { r.value("inn", -1), r.value("day", 0), r.value("from", 19), r.value("to", 23) };
+    }
+    p.leads = j.value("leads", std::vector<std::string>{});
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));
     p.nemesis = j.value("nemesis", false);
@@ -252,11 +274,12 @@ std::string World::toJson() const {
     // The player's page and reports on their way: only when there is something (older saves lack both).
     const PlayerRecord blank;
     if (!player_.places.empty() || player_.mainQuestIndex != blank.mainQuestIndex || player_.crimesSeen || player_.kindnesses || player_.rescues ||
-        player_.charity || player_.heals || player_.campsCleared) {
+        player_.charity || player_.heals || player_.campsCleared || !player_.visited.empty()) {
         root["player"] = { { "places", placesToJson(player_.places) },
                            { "mq", { player_.mainQuestIndex, player_.mainQuestStage, player_.mainQuestDone } },
                            { "counts", { player_.crimesSeen, player_.reported, player_.silenced, player_.rescues, player_.charity, player_.heals,
                                          player_.campsCleared, player_.kindnesses } } };
+        if (!player_.visited.empty()) root["player"]["visited"] = player_.visited;
     }
     if (!reports_.empty()) {
         json rs = json::array();
@@ -309,6 +332,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
             r.crimesSeen = (*c)[0]; r.reported = (*c)[1]; r.silenced = (*c)[2]; r.rescues = (*c)[3];
             r.charity = (*c)[4]; r.heals = (*c)[5]; r.campsCleared = (*c)[6]; r.kindnesses = (*c)[7];
         }
+        w->player_.visited = pj->value("visited", std::vector<std::string>{});
     }
     for (const auto& rj : root.value("reports", json::array()))
         w->reports_.push_back({ Witness{ rj[0].get<PersonId>(), rj[1].get<std::uint32_t>(), rj[2].get<std::string>(), static_cast<Temper>(rj[3].get<int>()) },

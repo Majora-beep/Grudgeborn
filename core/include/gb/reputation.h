@@ -43,7 +43,7 @@ struct PendingReport {
 enum class Deed : std::uint8_t { Rescue, Charity, Healed, CampCleared, Mercy, Count };
 std::string_view toString(Deed d);
 
-// The player's own page, for the future menu.
+// The player's own page (the menu's You tab).
 struct PlayerRecord {
     std::map<std::string, Standing> places;  // town (or hold, outside towns) -> standing
     int mainQuestIndex = -1;                 // furthest main quest step reached (WorldData::mainQuest), -1 = not begun
@@ -51,6 +51,7 @@ struct PlayerRecord {
     bool mainQuestDone = false;              // that step completed
     int crimesSeen = 0, reported = 0, silenced = 0;
     int rescues = 0, charity = 0, heals = 0, campsCleared = 0, kindnesses = 0;
+    std::vector<std::string> visited;        // holds the player has been to, in order of first visit (the menu's Chronicle)
 };
 
 }  // namespace gb

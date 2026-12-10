@@ -38,6 +38,11 @@ const xray::Entry& World::recordShot(xray::Entry e) {
             }
             if (e.desc.severity >= xray::Severity::Serious && p->alive) p->memories.push_back({ now_, "wounded: " + e.desc.wound, 0.4f });
         }
+        // The X-ray shows how he took it: a man who fears the element he was hit with flinches from it.
+        const bool flinch = (e.weapon == xray::WeaponClass::Fire && p->fear == Fear::Fire) || (e.weapon == xray::WeaponClass::Frost && p->fear == Fear::Frost) ||
+                            (e.weapon == xray::WeaponClass::Shock && p->fear == Fear::Lightning);
+        if (flinch && !e.killed && e.byPlayer) learn(p->id, Fact::Fear, "the X-ray: you saw him flinch");
+        if (e.desc.severity >= xray::Severity::Serious && e.byPlayer) learn(p->id, Fact::Wounds, "the X-ray log");
     }
     return xray_.add(std::move(e));
 }

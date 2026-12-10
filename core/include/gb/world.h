@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/data.h"
 #include "gb/follower.h"
+#include "gb/inns.h"
 #include "gb/reputation.h"
 #include "gb/letters.h"
 #include "gb/news.h"
@@ -12,6 +13,7 @@
 #include "gb/rng.h"
 
 #include <functional>
+#include <span>
 #include <nlohmann/json_fwd.hpp>
 #include <map>
 #include <memory>
@@ -257,6 +259,7 @@ public:
     // A small kindness (Drink, Coin, Gift): softens a grudge, warms a stranger, and the place notices a little.
     void kindness(PersonId who, Offense kind, const std::string& place);
     void mainQuestProgress(const std::string& quest, int stage, bool completed);
+    void visit(const std::string& hold);  // the player is in this hold (remembered once: the menu's Chronicle filter)
     // Called when a report reaches the guards (the plugin adds the bounty).
     std::function<void(const std::string& hold, int gold, bool violent)> onBounty;
 
@@ -414,6 +417,37 @@ public:
     const std::vector<Caravan>& caravans() const { return caravans_; }
     float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
     std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
+
+    // ---- what the player knows of people he never met (world_leads.cpp) ----
+    // Facts learned one by one (Person::intel): his look, old wounds, resistances, temper and vices, faith, where he is
+    // found, his secrets, kin, how he fights, his heirloom, his routine. BySight: met, a famous lore leader, or his look
+    // learned (the menu shows his figure); Named: some facts but not his look; No: nothing.
+    Known known(const Person& p) const;
+    bool knowsFact(const Person& p, Fact f) const;  // met counts for what meeting shows (look, how he fights)
+    int factsKnown(const Person& p) const;
+    bool learn(PersonId id, Fact f, const std::string& how);  // true if it was new
+    // Up to n facts from the pool the player doesn't know yet, picked at random: the facts learned.
+    std::vector<Fact> learnSome(PersonId id, std::span<const Fact> pool, int n, const std::string& how);
+    // A spared man may give up who he answers to, by his temper, his ties to his outfit and his fear of it. How much he
+    // tells depends on how freely he talks; what he can tell, on how close he is to the man. The sentence for the
+    // mercy line ("" = he kept quiet and there's nothing to say).
+    std::string betrayal(Person& p, MercyOutcome out);
+    float talkChance(const Person& p, MercyOutcome out) const;
+    PersonId superiorOf(const Person& p, bool forBetrayal = true);
+    // A man made to talk some other way (a witness frightened or paid): with `chance`, up to n facts about the man
+    // above him, as one chronicle line. Returns what he gave up ("" = nothing).
+    std::string tellAbove(Person& p, float chance, int n, const std::string& how, const std::string& lead);  // someone above him; prefers men with most unknown
+    void papersFound(int camp, bool strongbox);  // the player cleared a camp or opened its strongbox
+    // Rumours and broadsheets the player heard or read: each officer named gives up a fact from the pool.
+    void heardOf(const std::vector<PersonId>& people, std::span<const Fact> pool, int n, const std::string& how, const std::string& source);
+
+    // ---- kit and habits (world_kit.cpp) ----
+    void ensureKit(Person& p);   // style, heirloom, routine: chosen once from his own hash (never the world's Rng)
+    void ensureKits();           // every living person (genesis, daily)
+    const Inn* innOf(const Person& p) const;
+    // Who keeps his evening at that inn at this hour (his weekday, inside his hours, alive, free, in Skyrim).
+    std::vector<PersonId> drinkersAt(int inn, std::int64_t hour) const;  // where his routine takes him (nullptr = none)
+    void heirloomResolved(PersonId id, std::uint32_t form, const std::string& effect);
 
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }

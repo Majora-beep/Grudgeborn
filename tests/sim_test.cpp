@@ -7,8 +7,12 @@
 #include "gb/world.h"
 #include "rules.h"
 #include "gb/xray.h"
+#include "gb/ui.h"
+#include "gb/notices.h"
+#include "ui_views.h"
 
 #include <algorithm>
+#include <bit>
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -35,7 +39,7 @@ void check(bool ok, const std::string& what) {
 }
 
 struct FakeGame final : GameApi {
-    int notifies = 0, spawns = 0, renames = 0, gives = 0;
+    int notifies = 0, spawns = 0, renames = 0, titleCards = 0, gives = 0;
     std::vector<SpawnRequest> pending;
     std::string lastNotify;  // every notification, one per line
     void notify(const std::string& text) override {
@@ -46,6 +50,7 @@ struct FakeGame final : GameApi {
     void setDisplayName(std::uint32_t, const std::string&) override { ++renames; }
     void spawnNear(const SpawnRequest& req, float, float) override {
         ++spawns;
+        titleCards += req.titleCard ? 1 : 0;
         pending.push_back(req);
     }
     void log(const std::string& line) override { (void)line; }
@@ -1383,6 +1388,8 @@ int main(int argc, char** argv) {
             ++kills;
         }
         check(fw.lastStand() && fw.alive, std::format("the player's kills drive the Forsworn into their last stand ({} kills)", kills));
+        check(std::ranges::any_of(ui::factionList(f), [](const ui::FactionRow& r) { return r.key == "forsworn" && r.lastStand.starts_with("gone to ground"); }),
+              "the Factions tab shows the last stand");
         check(std::ranges::none_of(f.wars(), [&](const War& w) { return w.running() && (w.attacker == fid || w.defender == fid); }),
               "an outfit in its last stand fights no wars");
         int forswornCamps = 0;
@@ -1406,6 +1413,14 @@ int main(int argc, char** argv) {
         check(std::ranges::any_of(f.chronicle(), [](const auto& e) { return e.kind == EventKind::WipedOut && e.player; }), "the chronicle has it");
         check(f.titleFor("Reach", kNoOutfit) == "Shield of the Reach" && f.wipeouts()[0].title == "Shield of the Reach", "in the Reach they call you Shield of the Reach");
         check(f.titleFor("Rift", kNoOutfit).empty(), "a title is used where it was earned");
+        {   // the menu's You tab carries it (ui_views.cpp)
+            const auto pg = ui::playerPage(f);
+            check(pg.wipedOut.size() == 1 && pg.wipedOut[0].starts_with(fw.name) && !pg.earned.empty() && pg.earned[0].starts_with("Shield of the Reach") &&
+                      std::ranges::find(pg.titles, std::string("Shield of the Reach")) != pg.titles.end(),
+                  std::format("the menu shows the wipe-out and the title earned ({})", pg.earned.empty() ? "none" : pg.earned[0]));
+            ChronicleEntry we{ 0, EventKind::WipedOut, "x", {}, kNoOutfit, kNoOutfit, {}, false };
+            check(noticeLevel(we) == Notice::Major, "a wipe-out is a major line");
+        }
         check(f.outfitByKey("hold_reach")->regard > reachRegard + 20, "the Reach is grateful");
         check(f.outfitByKey("stormcloaks")->regard > 0 && f.outfitByKey("legion")->regard > 0, "the Forsworn's enemies warm to the player");
         int stayed = 0;
@@ -1419,6 +1434,8 @@ int main(int argc, char** argv) {
                    (v.camp < 0 || f.camps()[static_cast<std::size_t>(v.camp)].holder == v.takenBy);
         });
         check(taken, "a rival moves into the ground the Forsworn left");
+        check(std::ranges::any_of(ui::playerPage(f).openGround, [](const std::string& g) { return g.find("taken by") != std::string::npos; }),
+              "the menu shows who took the open ground");
         check(!f.outfit(fid)->alive, "the Forsworn stay dead (no resurgence unless the data turns it on)");
         std::cout << "the fall of the Forsworn:\n";
         for (const auto& e : f.chronicle())
@@ -1697,6 +1714,20 @@ int main(int argc, char** argv) {
             check(dw2 && dw2->toJson() == dblob, "defeat state: save -> load -> save is identical");
             check(dw2 && dw2->captivity().active == dw.captivity().active && dw2->captivity().camp == dw.captivity().camp, "a captive stays a captive across a save");
             check(dw2 && dw2->defeats().size() == dw.defeats().size(), "defeat records survive a save");
+            {  // The menu: the You page lists the defeats, newest first, the captivity and the title; his page shows it too.
+                const auto pg = ui::playerPage(dw);
+                check(pg.defeatCount >= 2 && !pg.defeats.empty() && pg.defeats.front().victorPerson == robber2->id, "the You page lists your defeats, newest first");
+                check(!pg.captive.empty() && pg.captive.find(dw.outfit(fo)->name) != std::string::npos, "...and the captivity under way");
+                // The robber beat him last, so the title passed to him (it goes to whoever beats the holder's prize).
+                check(pg.title.holder == dw.title().holder && pg.title.holder != kNoPerson && pg.title.gateOpen && pg.title.passes == dw.title().passes,
+                      "...and who holds the title now");
+                const auto vp = ui::personPage(dw, dw.title().holder);
+                check(vp && !vp->title.empty() && vp->beatPlayer >= 1, "the holder's page shows his title and that he beat you");
+                const auto fp = ui::personPage(dw, fid);
+                check(fp && fp->beatPlayer >= 1 && (dw.title().holder == fid) == !fp->title.empty(), "the Forsworn victor's page shows he beat you, and the title only if he still holds it");
+                const auto rp = ui::personPage(dw, robber2->id);
+                check(rp && rp->took.size() == robber2->held.size(), "a robber's page lists what he took from you");
+            }
             check(dw2 && dw2->person(robber2->id)->held.size() == dw.person(robber2->id)->held.size(), "a robber keeps the loot across a save");
             nlohmann::json old = nlohmann::json::parse(dblob);
             old.erase("defeat");
@@ -2571,6 +2602,12 @@ int main(int argc, char** argv) {
                 check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
                       "the shakedown names a living merchant of a family or guild");
                 check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                {
+                    const auto pg = ui::playerPage(g);
+                    const auto it = std::ranges::find_if(pg.jobs, [&](const ui::JobRow& r) { return r.id == *shake; });
+                    check(it != pg.jobs.end() && it->state == "active" && !it->text.empty() && it->reward == find(*shake)->reward,
+                          "the menu's Jobs section shows the job under way, with its reward");
+                }
                 PersonId other = kNoPerson;
                 for (PersonId pid : everyone) if (pid != markId && g.person(pid)->active()) { other = pid; break; }
                 g.jobMet(other);
@@ -2579,6 +2616,11 @@ int main(int argc, char** argv) {
                 check(find(*shake)->state == JobState::Done, "talking to the mark finishes the shakedown");
                 auto pay = g.takeJobPayouts();
                 check(pay.size() == 1 && pay[0].gold == find(*shake)->reward, "the Guild pays what it promised");
+                {
+                    const auto pg = ui::playerPage(g);
+                    const auto it = std::ranges::find_if(pg.jobs, [&](const ui::JobRow& r) { return r.id == *shake; });
+                    check(it != pg.jobs.end() && it->state == "done" && pg.jobsDone >= 1, "...and among the jobs done once it is finished");
+                }
                 std::cout << std::format("player job: {} -> {}\n", g.viewOf(*find(*shake)).text, pay.empty() ? "" : pay[0].text);
             }
             auto clear = g.offerPlayerJob(cm, "clear_camp");
@@ -4365,5 +4407,559 @@ int main(int argc, char** argv) {
     }
 
     std::cout << (failures ?std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+
+    // ---- 10. the UI's views: name card, title card, the menu (gb/ui.h) ---------------------------------
+    {
+        std::cout << "\n-- the UI --\n";
+        // How loud a line is, and what the settings let through.
+        ChronicleEntry ce{ 0, EventKind::Nemesis, "x", {}, kNoOutfit, kNoOutfit, {}, true };
+        check(noticeLevel(ce) == Notice::Major, "a new nemesis is a major line");
+        ce.kind = EventKind::Killed;
+        check(noticeLevel(ce) == Notice::Minor, "the player's own kill is not announced");
+        ce.kind = EventKind::Grudge;
+        check(noticeLevel(ce) == Notice::Normal, "a deepening grudge is a normal line");
+        ce.kind = EventKind::Marriage;
+        ce.player = false;
+        check(noticeLevel(ce) == Notice::Minor, "the world's daily life stays off the screen");
+        ce.kind = EventKind::WarDeclared;
+        check(noticeLevel(ce) == Notice::Normal, "a war declared is news");
+        ui::Settings us;
+        check(us.shows(Notice::Normal) && us.shows(Notice::Major) && !us.shows(Notice::Minor), "minor lines are never shown");
+        us.quiet = true;
+        check(!us.shows(Notice::Major) && us.shows(Notice::Prompt) && us.showsTitleCard() && !us.showsNameCard(), "quiet keeps only the title card and prompts");
+        us = {};
+        us.titleCard = false;
+        check(!us.showsTitleCard() && us.showsNameCard(), "each element switches off on its own");
+        {
+            FakeGame g2;
+            g2.notice("small", Notice::Minor);
+            g2.notice("big", Notice::Major);
+            check(g2.notifies == 1, "a GameApi without a UI still gets every line but the minor ones");
+        }
+        check(game.titleCards > 0, std::format("a nemesis leading an encounter asks for his title card ({} of {} spawns)", game.titleCards, game.spawns));
+
+        // Notices (gb/notices.h): the catalogue in data, the rules, the queue, the settings.
+        {
+            NoticeCatalogue cat;
+            std::string err;
+            std::ifstream nf(dataDir / "notices.json", std::ios::binary);
+            const std::string ntext((std::istreambuf_iterator<char>(nf)), std::istreambuf_iterator<char>());
+            check(cat.load(ntext, &err), "data/notices.json loads: " + err);
+            check(cat.all().size() >= 40, std::format("the catalogue has the categories ({})", cat.all().size()));
+            for (const char* k : { "nemesis.near", "grudge.made", "title.earned", "lead.added", "lead.deadline", "lead.foiled", "lead.failed", "raid.planned",
+                                   "checkpoint.ahead", "rep.shift", "rep.band", "rank.gained", "rank.lost", "leader.job", "job.offered", "job.done",
+                                   "job.failed", "known.recruited", "known.turned", "known.killed", "story.added", "letter", "rumour", "debt.called",
+                                   "alliance", "war" })
+                check(cat.has(k), std::string("the catalogue has ") + k);
+            std::set<std::string> keys;
+            for (const auto& c : cat.all()) {
+                check(keys.insert(c.key).second, "one entry per key: " + c.key);
+                check(c.accent.size() == 7 && c.accent[0] == '#', "an accent colour #rrggbb: " + c.key);
+            }
+            check(cat.find("lead.added.twice").key == "lead.added" && cat.find("nothing.like.it").key == "general", "unknown keys fall back to their prefix, then general");
+
+            ui::Settings ns;
+            NoticeQueue q;
+            const NoticeContext calm{}, fight{ true, true }, talking{ false, false };
+            using P = NoticeQueue::Push;
+            check(q.push(cat, { .key = "rumour", .text = "A rumour" }, ns, 0) == P::Queued, "a rumour is queued");
+            check(q.push(cat, { .key = "rumour", .text = "Another rumour" }, ns, 0.5) == P::Merged, "a second waiting rumour is merged");
+            check(q.push(cat, { .key = "rumour", .text = "Third" }, ns, 0.6) == P::Merged && q.waiting() == 1, "and a third: one line waits");
+            check(q.push(cat, { .key = "grudge.made", .text = "A rumour" }, ns, 0.7) == P::Dropped, "the same text twice is dropped");
+            check(q.push(cat, { .key = "lead.fact", .text = "Learned his look" }, ns, 0.8) == P::Dropped, "a minor category never reaches the screen or the history");
+            check(!q.next(ns, talking, 1).has_value(), "nothing during dialogue or menus");
+            auto first = q.next(ns, calm, 1);
+            check(first && first->cat.key == "rumour" && first->moreText() == "and 2 more rumours", "merged repeats: 'and 2 more rumours'");
+            check(q.push(cat, { .key = "job.done", .text = "Paid" }, ns, 1.1) == P::Queued, "a job done is queued");
+            check(!q.next(ns, calm, 2).has_value(), "the gap holds the next line back");
+            check(q.push(cat, { .key = "nemesis.near", .text = "He is here", .person = 7 }, ns, 2.5) == P::Queued, "a nemesis near is queued");
+            auto urgent = q.next(ns, fight, 6);
+            check(urgent && urgent->cat.key == "nemesis.near" && urgent->level == Notice::Major, "in a fight only urgent notices show (and banners jump the queue)");
+            check(!q.next(ns, fight, 11).has_value() && q.waiting() == 1, "a job done waits out the fight");
+            auto after = q.next(ns, calm, 16);
+            check(after && after->cat.key == "job.done", "and shows when it is over");
+            check(q.push(cat, { .key = "rumour", .text = "Old news" }, ns, 20) == P::Queued && !q.next(ns, calm, 20 + NoticeQueue::kStaleSeconds + 1) && q.waiting() == 0,
+                  "a line that waited too long is old news");
+            check(q.push(cat, { .key = "mercy", .text = "He is beaten" }, ns, 30) == P::Now && q.prompt().msg.text == "He is beaten", "a prompt shows at once");
+
+            ns.noticeShow = ui::NoticeShow::Important;
+            check(q.push(cat, { .key = "rumour", .text = "Minor gossip" }, ns, 40) == P::Hidden, "important only: a rumour goes to the history only");
+            check(q.push(cat, { .key = "job.failed", .text = "Too late" }, ns, 40) == P::Queued, "important only: a failed job still shows");
+            ns.noticeShow = ui::NoticeShow::Off;
+            check(q.push(cat, { .key = "faction.wiped", .text = "Gone" }, ns, 41) == P::Hidden, "off: even a banner is history only");
+            check(q.push(cat, { .key = "system", .text = "100 gold added" }, ns, 41) == P::Now, "off: what the player must answer still shows");
+            ns.noticeShow = ui::NoticeShow::All;
+            ns.noticeOff.insert("xray");
+            check(q.push(cat, { .key = "xray", .text = "Dead on the spot" }, ns, 42) == P::Dropped, "a category switched off is dropped");
+            const auto& hist = q.history();
+            check(hist.size() >= 8 && hist.front().msg.text == "100 gold added" && std::ranges::none_of(hist, [](const NoticeShown& n) { return n.msg.text == "Dead on the spot"; }),
+                  std::format("the history keeps the last notices, newest first ({} rows)", hist.size()));
+            check(std::ranges::any_of(hist, [](const NoticeShown& n) { return n.msg.text == "Minor gossip" && !n.shown; }), "the history marks what never reached the screen");
+            check(std::ranges::any_of(hist, [](const NoticeShown& n) { return n.msg.person == 7 && n.shown && n.section() == "Nemeses"; }), "a history row knows the page it opens");
+            for (int i = 0; i < 100; ++i) q.push(cat, { .key = "deed", .text = std::format("deed {}", i) }, ns, 100 + i * 10);
+            check(q.history().size() == NoticeQueue::kHistory, "the history is capped");
+
+            // The settings round trip, the menu's one-category switch, and the old switch.
+            ui::Settings a;
+            a.noticeShow = ui::NoticeShow::Important, a.noticePos = "bottomright", a.noticeSeconds = 7, a.noticeOff = { "rumour", "war" };
+            ui::Settings b2;
+            ui::applySettings(b2, ui::settingsText(a));
+            check(b2.noticeShow == a.noticeShow && b2.noticePos == "bottomright" && b2.noticeSeconds == 7 && b2.noticeOff == a.noticeOff, "notice settings round-trip");
+            ui::applySettings(b2, R"({"notice": {"key": "war", "on": true}, "noticePos": "middle", "noticeSeconds": 99})");
+            check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
+            ui::applySettings(b2, R"({"notices": false})");
+            check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
+            const auto hj = nlohmann::json::parse(ui::noticesJson(q, cat, a));
+            check(hj["history"].size() == NoticeQueue::kHistory && hj["categories"].size() >= 30, "the menu gets the history and the switches");
+            const auto nj = nlohmann::json::parse(ui::noticeJson(*first, a));
+            check(nj["icon"] == "ear" && nj["pos"] == "bottomright" && nj["more"] == "and 2 more rumours" && nj["seconds"].get<float>() == 7.0f, "the HUD gets icon, place and time");
+
+            // Which chronicle entries touch the player.
+            World nw(31, data);
+            nw.genesis(start);
+            ChronicleEntry e{ 0, EventKind::Marriage, "wed", {}, kNoOutfit, kNoOutfit, {}, false };
+            check(!noticeFor(nw, e), "the world's daily life stays in the Chronicle");
+            e.player = true, e.kind = EventKind::Grudge;
+            check(noticeFor(nw, e) && noticeFor(nw, e)->key == "grudge.made", "the player's grudge is a notice");
+            e.kind = EventKind::Killed;
+            check(!noticeFor(nw, e), "the player's own kill is not announced");
+            e.kind = EventKind::JobFailed;
+            check(noticeFor(nw, e)->key == "job.failed", "a failed job is a notice");
+            e.player = false, e.kind = EventKind::Death;
+            PersonId stranger = 0, friendId = 0;
+            for (auto& [id, p] : nw.people())
+                if (p.alive && !p.metPlayer && nw.known(p) == Known::No) (stranger ? friendId : stranger) = id;
+            check(stranger && friendId, "two strangers to test with");
+            e.people = { stranger };
+            check(!noticeFor(nw, e), "a stranger's death is not news");
+            nw.person(friendId)->metPlayer = true;
+            e.people = { stranger, friendId };
+            const auto kd = noticeFor(nw, e);
+            check(kd && kd->key == "known.killed" && kd->person == friendId, "the death of someone the player knows is");
+            e.people = {}, e.kind = EventKind::WarDeclared;
+            OutfitId o1 = nw.outfits().front().id, o2 = nw.outfits().back().id;
+            e.a = o1, e.b = o2;
+            nw.outfit(o1)->playerHeat = 0, nw.outfit(o2)->playerHeat = 0;
+            check(!noticeFor(nw, e) || nw.standing(o1, Party::player()) > 0.5f || nw.standing(o2, Party::player()) > 0.5f, "a war far from the player is not");
+            nw.outfit(o2)->playerHeat = 30;
+            check(noticeFor(nw, e) && noticeFor(nw, e)->key == "war", "a war that touches the player is");
+            e.kind = EventKind::WipedOut;
+            check(noticeFor(nw, e)->key == "faction.wiped", "a wipe-out is always news");
+
+            // A crushing defeat: a nemesis beaten in an utterly one-sided fight.
+            const Person& foe = *nw.person(friendId);
+            MercyReport stomp;
+            stomp.playerHealth = 0.95f, stomp.fightSeconds = 10;
+            const auto cd = crushingDefeat(foe, "Grimvar", true, stomp, MercyOutcome::Killed);
+            check(cd && cd->key == "nemesis.crushed" && cd->person == friendId && cat.find(cd->key).level == Notice::Major && cat.find(cd->key).urgent,
+                  "beating a nemesis in a one-sided fight is a crushing defeat (a banner, shown even mid-fight)");
+            check(cd && cd->text.find("over in 10 seconds") != std::string::npos && cd->text.find("95%") != std::string::npos && cd->text.find("finished") != std::string::npos,
+                  "it says how short, how little it cost, and what became of him: " + (cd ? cd->text : std::string()));
+            const auto spared = crushingDefeat(foe, "Grimvar", true, stomp, MercyOutcome::Schemer);
+            check(spared && spared->text.find("pay others") != std::string::npos, "spared, it says what he does now");
+            check(!crushingDefeat(foe, "Grimvar", false, stomp, MercyOutcome::Killed), "a man who was not a nemesis: no crushing defeat");
+            MercyReport close = stomp;
+            close.playerHealth = 0.4f, close.fightSeconds = 60;
+            check(!crushingDefeat(foe, "Grimvar", true, close, MercyOutcome::Killed), "a close fight is no crushing defeat");
+            MercyReport longFight = stomp;
+            longFight.playerHealth = 0.75f, longFight.fightSeconds = 90;
+            check(!crushingDefeat(foe, "Grimvar", true, longFight, MercyOutcome::Killed), "nor a long, costly one");
+        }
+
+        // Phrasing what he remembers.
+        Person her;
+        her.female = true;
+        check(ui::memoryClause(her, "Robbery") == "you robbed her", "a memory phrased for her");
+        check(ui::memoryClause(her, "Robbery (Lydia)") == "Lydia robbed her", "a companion's deed is put on the companion");
+        check(ui::memoryClause(her, "KickedWhileDown") == "you kicked her while she was down", "pronouns fill in");
+        check(ui::memoryClause(her, "saw the player's Murder") == "seeing you kill", "a witness remembers what she saw");
+
+        // The name card: grudge-holders and debtors only; strangers keep the game's name. (The first bandit's actor was
+        // replaced when he came back in an encounter, so wrong a fresh one.)
+        const ActorInfo foe = actor({ "ForswornFaction" }, "Reach");
+        for (Offense o : { Offense::Robbery, Offense::Brawl, Offense::Assault, Offense::Robbery, Offense::Assault, Offense::Robbery }) {
+            GameEvent ev{ GameEvent::Kind::Offense, foe, o };
+            ev.ctx.hold = "Reach";
+            sim->handle(ev);
+        }
+        const ActorInfo victimNow = foe;
+        const auto card = sim->nameCard(victimNow.gameRef);
+        check(card && card->name == sim->nameFor(victimNow.gameRef) && card->line.starts_with("remembers you"),
+              std::format("the wronged bandit's card says what he remembers ({})", card ? card->line : "none"));
+        if (card) std::cout << std::format("name card: {} ({}) - {} [{}]\n", card->name, card->outfit, card->line, card->hate);
+        check(!sim->nameCard(masked.gameRef), "a stranger with no grudge gets no card");
+        check(!sim->nameCard(0xFEEDF00D), "someone the world never met gets no card");
+
+        // The title card: nemeses only.
+        if (sim->isNemesis(victimNow.gameRef)) {
+            const auto tc = sim->titleCard(victimNow.gameRef);
+            check(tc && tc->subtitle.starts_with("Nemesis") && !tc->line.empty() && tc->display == *sim->nameFor(victimNow.gameRef), "a nemesis has a title card");
+            if (tc) std::cout << std::format("title card: {} | {} | {}\n", tc->display, tc->subtitle, tc->line);
+        }
+        check(!sim->titleCard(masked.gameRef), "no title card for someone who isn't a nemesis");
+
+        // Nemeses tab: worst first, the companions' enemies after the player's own.
+        const auto nem = sim->nemesisList();
+        check(!nem.empty(), "the Nemeses tab lists who hates the player");
+        bool sorted = true, sane = true, victimListed = false;
+        for (std::size_t i = 0; i < nem.size(); ++i) {
+            sane &= !nem[i].name.empty() && nem[i].grudge >= 0 && nem[i].grudge <= 1 && !nem[i].status.empty();
+            if (i && nem[i - 1].against.empty() < nem[i].against.empty()) sorted = false;
+            if (i && nem[i - 1].against.empty() == nem[i].against.empty() && nem[i - 1].alive == nem[i].alive && nem[i - 1].nemesis == nem[i].nemesis &&
+                nem[i - 1].grudge < nem[i].grudge)
+                sorted = false;
+            victimListed |= nem[i].against.empty() && nem[i].name == sim->nameFor(victimNow.gameRef).value_or("?");
+        }
+        check(sane && sorted && victimListed, std::format("nemesis rows are filled and sorted ({} rows)", nem.size()));
+        for (std::size_t i = 0; i < nem.size() && i < 3; ++i)
+            std::cout << std::format("  {} ({}) {} {:.0f}% - {} - {}{}\n", nem[i].name, nem[i].outfit, nem[i].hate, nem[i].grudge * 100, nem[i].why, nem[i].status,
+                                     nem[i].against.empty() ? "" : " [vs " + nem[i].against + "]");
+        // His life story.
+        if (!nem.empty()) {
+            const auto pg = sim->personPage(nem[0].person);
+            check(pg && pg->name == nem[0].name && !pg->remembers.empty() && !pg->race.empty() && !pg->temper.empty(), "selecting a nemesis opens his life story");
+            if (pg) std::cout << std::format("  page: {}, {} {}, {} lines of story, remembers {}\n", pg->name, pg->temper, pg->race, pg->story.size(), pg->remembers[0]);
+        }
+        check(!sim->personPage(0xFFFFFFF0u), "no page for someone who doesn't exist");
+
+        // Factions tab: only outfits that know the player, Powers last.
+        const auto fac = sim->factionList();
+        bool facOk = !fac.empty(), powersLast = true;
+        for (std::size_t i = 0; i < fac.size(); ++i) {
+            const auto& f = fac[i];
+            if (!f.power) facOk &= f.heat >= 1 || f.owesYou > 0 || f.youOwe > 0 || f.members > 0;
+            if (i && fac[i - 1].power && !f.power) powersLast = false;
+        }
+        check(facOk && powersLast, std::format("the Factions tab lists the outfits that know the player ({})", fac.size()));
+        if (!fac.empty())
+            std::cout << std::format("  {}: {}, led by {}, {} named + {} men, {} wars, {} camps\n", fac[0].name, fac[0].standing, fac[0].leader, fac[0].named,
+                                     fac[0].men, fac[0].wars.size(), fac[0].camps.size());
+        {  // the chain of command: leader first, then captains, lieutenants, sworn men, ranks never going back up
+            bool chainOk = true;
+            for (const auto& f : fac) {
+                if (f.power) continue;
+                const auto order = [](const std::string& r) { return r == "Leader" ? 0 : r == "Captain" ? 1 : r == "Lieutenant" ? 2 : 3; };
+                chainOk = chainOk && !f.chain.empty() && f.chain[0].rank == "Leader";
+                int named = 0;
+                for (std::size_t k = 0; k < f.chain.size(); ++k) {
+                    if (k && order(f.chain[k].rank) < order(f.chain[k - 1].rank)) chainOk = false;
+                    if (f.chain[k].person) ++named;
+                    if (f.chain[k].vacant && f.chain[k].person) chainOk = false;
+                }
+                if (named != f.named) chainOk = false;  // everyone on the roster has a seat in the tree
+            }
+            check(chainOk, "each outfit's chain of command runs leader, captains, lieutenants, sworn men, with the whole roster in it");
+            bool barsOk = true;
+            for (const auto& f : fac) {
+                if (f.power) continue;
+                for (float x : { f.strength, f.ground, f.menShare, f.money, f.supplyShare }) barsOk = barsOk && x >= 0 && x <= 1;
+                barsOk = barsOk && !f.strengthWord.empty() && static_cast<int>(f.fallen.size()) <= f.fallenCount && f.fallen.size() <= 24;
+                for (std::size_t k = 1; k < f.fallen.size(); ++k) barsOk = barsOk && sim->personPage(f.fallen[k].person).has_value();
+                for (const auto& c : f.chain) barsOk = barsOk && c.threat >= 1 && c.threat <= 5 && (c.vacant || !c.state.empty() || !c.person);
+            }
+            check(barsOk, "the Hierarchy bars stay in 0..1, the fallen are real people, every card has a state and 1-5 stars");
+        }
+
+        // Chronicle tab: newest first, from holds the player has been to (or about him).
+        const auto pp = sim->playerPage();
+        check(!pp.visited.empty(), std::format("the holds ridden through are remembered ({})", pp.visited.size()));
+        const auto ch = sim->chronicleRows(120);
+        bool newestFirst = !ch.empty(), filtered = true;
+        std::set<std::string> visitedTitles(pp.visited.begin(), pp.visited.end());
+        for (std::size_t i = 0; i < ch.size(); ++i) {
+            if (i && ch[i].hour > ch[i - 1].hour) newestFirst = false;
+            if (!ch[i].player && !ch[i].hold.empty() && !visitedTitles.contains(ch[i].hold)) {
+                bool town = false;  // a town in a visited hold
+                for (const auto& [hold, towns] : data.holdTowns)
+                    if (std::ranges::find(towns, ch[i].hold) != towns.end() && visitedTitles.contains(holdTitle(hold))) town = true;
+                filtered &= town;
+            }
+        }
+        check(newestFirst && filtered && ch.size() <= 120, std::format("the Chronicle is newest first and from holds visited ({} rows)", ch.size()));
+        {
+            auto loaded = makeNativeSimulation(game, data, settings);
+            std::string e2;
+            loaded->load(sim->save(), &e2);
+            check(loaded->playerPage().visited == pp.visited, "the holds visited survive a save");
+        }
+
+        // Ledger, companions: every row names both sides.
+        bool ledOk = true;
+        for (const auto& l : sim->ledgerRows()) ledOk &= !l.debtor.empty() && !l.creditor.empty() && (l.debtor == "you" || l.creditor == "you");
+        check(ledOk, "the debt ledger shows only the player's debts");
+
+        // The whole menu as JSON, and the book without PrismaUI.
+        ui::Settings ms;
+        const std::string mj = ui::menuJson(*sim, ms);
+        try {
+            const auto j = nlohmann::json::parse(mj);
+            check(j.at("nemeses").size() == nem.size() && j.at("factions").size() == fac.size() && j.contains("letters") && j.contains("ledger") &&
+                      j.contains("xray") && j.at("settings").at("menuKey") == ms.menuKey && !j.at("date").get<std::string>().empty(),
+                  "the menu's JSON carries every tab");
+            std::cout << std::format("menu json: {:.1f} KB\n", mj.size() / 1024.0);
+        } catch (const std::exception& ex) {
+            check(false, std::string("the menu's JSON parses: ") + ex.what());
+        }
+        if (!nem.empty())
+            if (auto pg = sim->personPage(nem[0].person)) check(nlohmann::json::parse(ui::pageJson(*pg)).at("name") == pg->name, "a life story as JSON");
+        if (card) check(nlohmann::json::parse(ui::cardJson(*card)).at("line") == card->line, "a name card as JSON");
+        const std::string book = ui::menuBook(*sim).str(BookText::Format::Plain);
+        check(book.find("Who Hates You") != std::string::npos && book.find("Chronicle") != std::string::npos, "the menu as a book");
+    }
+
+    // ---- 11. knowing people the player never met: facts from a spared man, papers, rumours; kits and routines ------
+    {
+        std::cout << "\n-- leads, kits, routines --\n";
+        World w(4242, data);
+        w.genesis(start);
+        w.advanceTo(start + 9 * 24);
+        // Kits: everyone civilized has a style; heirlooms go mostly to officers; routines to drinkers and officers.
+        int styled = 0, civil = 0, heirOfficers = 0, officersN = 0, heirSworn = 0, swornN = 0, routines = 0;
+        std::map<int, int> styles;
+        for (const auto& [id, p] : w.people()) {
+            if (!p.alive || !p.civilized()) continue;
+            ++civil;
+            styled += p.style != Style::Unset;
+            ++styles[static_cast<int>(p.style)];
+            const bool off = p.tier == Tier::Leader || p.tier == Tier::Captain || p.tier == Tier::Lieutenant;
+            (off ? officersN : swornN)++;
+            (off ? heirOfficers : heirSworn) += !p.heirloom.name.empty();
+            if (p.routine.inn >= 0) {
+                ++routines;
+                const Inn& inn = kInns[static_cast<std::size_t>(p.routine.inn)];
+                check(p.routine.weekday >= 0 && p.routine.weekday < 7 && p.routine.from >= 18 && p.routine.to <= 23 + 1, "a routine is an evening of the week");
+                if (*inn.only) check(w.outfit(p.outfit) && w.outfit(p.outfit)->key == inn.only, std::format("only {} drink at {}", inn.only, inn.name));
+            }
+            if (p.style == Style::Mage) check(p.heirloom.name.empty(), "a mage carries no blade heirloom");
+            check(p.fear != Fear::Unset, "every civilized person fears something");
+        }
+        std::cout << std::format("  styled {} of {}; heirlooms: {} of {} officers, {} of {} sworn; {} keep a routine\n", styled, civil, heirOfficers,
+                                 officersN, heirSworn, swornN, routines);
+        check(styled == civil, "every civilized person has a fighting style");
+        check(styles.size() >= 5, "every style is in use");
+        check(officersN && swornN && heirOfficers * swornN > heirSworn * officersN * 3, "officers carry heirlooms far more often than sworn men");
+        check(routines > 0, "some people keep an evening at an inn");
+        for (const auto& [id, p] : w.people()) {
+            if (!p.alive || p.jailed || p.routine.inn < 0) continue;
+            std::int64_t at = -1;
+            for (std::int64_t h = w.now(); h < w.now() + 8 * 24; ++h)
+                if (dateOf(h).weekday == p.routine.weekday && h % 24 == p.routine.from) { at = h; break; }
+            const auto has = [&](std::int64_t h) { const auto v = w.drinkersAt(p.routine.inn, h); return std::ranges::find(v, id) != v.end(); };
+            check(at >= 0 && has(at) && has(at + 1), "a man is at his inn on his evening");
+            check(!has(at - 3) && !has(at + 24) && !has(at + 6), "and not at other hours or on other days");
+            break;
+        }
+        {
+            World k1(4242, data), k2(4242, data);
+            k1.genesis(start);
+            k2.genesis(start);
+            check(k1.toJson() == k2.toJson(), "kits are the same for the same seed");
+        }
+
+        // An outfit with a leader, officers and sworn men, none of whom the player has met.
+        const Outfit* gang = nullptr;
+        for (const auto& o : w.outfits()) {
+            if (o.kind == OutfitKind::Power || !o.alive || o.loreLeaderFamous) continue;
+            int officers = 0, sworn = 0;
+            for (PersonId id : w.roster(o.id)) {
+                const Person* q = w.person(id);
+                if (q->tier == Tier::Captain || q->tier == Tier::Lieutenant) ++officers;
+                else if (q->tier != Tier::Leader) ++sworn;
+            }
+            if (o.leader != kNoPerson && officers >= 2 && sworn >= 3) { gang = &o; break; }
+        }
+        check(gang != nullptr, "an outfit with officers and sworn men to test leads on");
+        if (gang) {
+            Person* soldier = nullptr;
+            Person* officerP = nullptr;
+            auto forget = [&] {
+                for (PersonId id : w.roster(gang->id)) {
+                    Person* q = w.person(id);
+                    q->metPlayer = false;
+                    q->intel = 0;
+                    q->leads.clear();
+                }
+            };
+            forget();
+            for (PersonId id : w.roster(gang->id)) {
+                Person* q = w.person(id);
+                if (!soldier && (q->tier == Tier::Soldier || q->tier == Tier::None)) soldier = q;
+                if (!officerP && (q->tier == Tier::Captain || q->tier == Tier::Lieutenant)) officerP = q;
+            }
+            check(soldier && officerP && w.known(*officerP) == Known::No && w.factsKnown(*officerP) == 0, "a stranger is unknown");
+            check(w.learn(officerP->id, Fact::Routine, "a rumour") && w.known(*officerP) == Known::Named, "a fact, but not his look: his figure stays black");
+            check(!w.learn(officerP->id, Fact::Routine, "again") && officerP->leads.size() == 1, "a fact is learned once");
+            check(w.learn(officerP->id, Fact::Look, "orders") && w.known(*officerP) == Known::BySight, "his look learned: known by sight");
+            officerP->metPlayer = true;
+            check(w.knowsFact(*officerP, Fact::Style) && w.knowsFact(*officerP, Fact::Temper) && !w.knowsFact(*officerP, Fact::Kin),
+                  "meeting him shows his face, his temper and how he fights, not his kin");
+            officerP->metPlayer = false;
+            if (auto pg = ui::personPage(w, officerP->id)) {
+                check(pg->facts.size() == static_cast<std::size_t>(Fact::Count), "his page lists every fact there is to learn");
+                int shown = 0;
+                for (const auto& f : pg->facts) {
+                    shown += f.known;
+                    check(f.known == !f.text.empty(), std::format("the {} fact shows text only when known", f.key));
+                }
+                check(shown == w.factsKnown(*officerP) && pg->temper.empty() && pg->kin.empty(), "an unknown temper and kin stay off his page");
+            }
+
+            // Who talks: by temper, how the mercy landed, fear of his own, his ties in the outfit.
+            Person probe = *soldier;
+            probe.bonds.clear();
+            probe.quirks = 0;
+            auto chance = [&](Temper t, MercyOutcome out) { probe.temper = t; return w.talkChance(probe, out); };
+            check(chance(Temper::Coward, MercyOutcome::Softened) > chance(Temper::Proud, MercyOutcome::Softened) &&
+                      chance(Temper::Drifter, MercyOutcome::Softened) > chance(Temper::Loyal, MercyOutcome::Softened),
+                  "cowards and drifters talk more than the proud and the loyal");
+            check(chance(Temper::Coward, MercyOutcome::Enraged) == 0 && chance(Temper::Coward, MercyOutcome::Humiliated) == 0,
+                  "an enraged or humiliated man tells you nothing");
+            check(chance(Temper::Coward, MercyOutcome::LifeDebt) > chance(Temper::Coward, MercyOutcome::Rested), "a life debt loosens his tongue");
+            check(chance(Temper::Coward, MercyOutcome::LifeDebt) < 1.0f, "even a grateful coward doesn't always talk");
+            Person* leader = w.person(gang->leader);
+            const Temper was = leader->temper;
+            leader->temper = Temper::Drifter;
+            const float easy = chance(Temper::Coward, MercyOutcome::Softened);
+            const float easyDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
+            leader->temper = Temper::Cold;
+            const float hard = chance(Temper::Coward, MercyOutcome::Softened);
+            const float hardDrifter = chance(Temper::Drifter, MercyOutcome::Softened);
+            check(hard < easy, std::format("a coward fears a hard leader's retaliation ({:.2f} under a cold leader, {:.2f} otherwise)", hard, easy));
+            check(hard / easy < hardDrifter / easyDrifter, "a coward fears retaliation more than a drifter does");
+            probe.temper = Temper::Drifter;
+            const float loose = w.talkChance(probe, MercyOutcome::Softened);
+            probe.bonds.push_back({ BondKind::Sibling, officerP->id });
+            check(w.talkChance(probe, MercyOutcome::Softened) < loose, "a man with a brother in the outfit keeps quiet more");
+            probe.bonds.clear();
+            probe.quirks = QTraitor;
+            check(w.talkChance(probe, MercyOutcome::Softened) > loose, "a traitor talks more");
+
+            // A spared man talks about someone above him, never below, not always, and how much varies.
+            auto trial = [&](Temper t, std::uint32_t quirks, int& talked, int& facts, int& scaredOne) {
+                for (int i = 0; i < 300; ++i) {
+                    forget();
+                    soldier->temper = t;
+                    soldier->quirks = quirks;
+                    const std::string line = w.betrayal(*soldier, MercyOutcome::Softened);
+                    int got = 0;
+                    for (PersonId id : w.roster(gang->id)) {
+                        const Person* q = w.person(id);
+                        if (!q->intel) continue;
+                        got += std::popcount(q->intel);
+                        check(q->tier == Tier::Leader || q->tier == Tier::Captain || q->tier == Tier::Lieutenant, "he talks about an officer, not a sworn brother");
+                    }
+                    if (got) {
+                        ++talked;
+                        facts += got;
+                        scaredOne += got == 1 && line.find("whispered") != std::string::npos;
+                        check(!line.empty(), "what he gives up is told in the mercy line");
+                    }
+                }
+            };
+            int talkedC = 0, factsC = 0, s1 = 0, talkedT = 0, factsT = 0, s2 = 0;
+            leader->temper = Temper::Drifter;
+            trial(Temper::Coward, 0, talkedC, factsC, s1);
+            trial(Temper::Drifter, QTraitor, talkedT, factsT, s2);
+            leader->temper = Temper::Cold;
+            int talkedH = 0, factsH = 0, scared = 0;
+            trial(Temper::Coward, 0, talkedH, factsH, scared);
+            leader->temper = was;
+            std::cout << std::format("  spared cowards talked {}/300 ({:.1f} facts each); under a cold leader {}/300 ({} only whispered); traitors {}/300 ({:.1f} facts)\n",
+                                     talkedC, talkedC ? factsC / static_cast<float>(talkedC) : 0.0f, talkedH, scared, talkedT,
+                                     talkedT ? factsT / static_cast<float>(talkedT) : 0.0f);
+            check(talkedC > 0 && talkedC < 300, "a spared coward sometimes talks, but not always");
+            check(talkedH < talkedC, "a coward under a hard leader talks less");
+            check(talkedH == 0 || scared == talkedH, "a coward under a hard leader only whispers one thing");
+            check(talkedT && factsT / static_cast<float>(talkedT) > factsC / static_cast<float>(std::max(1, talkedC)), "a traitor tells more");
+
+            // Papers in a cleared camp tell of an officer; a rumour tells of officers, not sworn men.
+            int camp = -1;
+            for (std::size_t i = 0; i < w.camps().size(); ++i)
+                if (w.camps()[i].holder == gang->id) camp = static_cast<int>(i);
+            forget();
+            if (camp >= 0) {
+                w.campCleared(camp, true);
+                int told = 0;
+                for (PersonId id : w.roster(gang->id)) told += w.person(id)->intel != 0;
+                check(told > 0, "clearing a camp turns up orders that tell of who ran it");
+                for (PersonId id : w.roster(gang->id))
+                    check((w.person(id)->intel & (1u << static_cast<int>(Fact::Look))) == 0, "orders never describe a man's look");
+            }
+            forget();
+            static constexpr Fact kPool[]{ Fact::Temper, Fact::Style };
+            w.heardOf({ officerP->id, soldier->id }, kPool, 1, "a rumour in the Pale", "From a rumour in the Pale");
+            check(std::popcount(officerP->intel) == 1 && soldier->intel == 0, "a rumour tells one thing of the officer in it, nothing of the sworn man");
+            check(!w.chronicle().empty() && w.chronicle().back().player && w.chronicle().back().text.find(officerP->displayName()) != std::string::npos,
+                  "the player is told whom he heard of");
+
+            // The X-ray shows a man flinch from what he fears.
+            forget();
+            officerP->fear = Fear::Fire;
+            xray::Entry hit;
+            hit.person = officerP->id;
+            hit.weapon = xray::WeaponClass::Frost;
+            w.recordShot(hit);
+            check(!w.knowsFact(*officerP, Fact::Fear), "a hit with frost shows nothing of a man who fears fire");
+            hit.weapon = xray::WeaponClass::Fire;
+            w.recordShot(hit);
+            check(w.knowsFact(*officerP, Fact::Fear), "the X-ray shows him flinch from the fire he fears");
+
+            // A witness frightened into silence sometimes talks about the man above him; paid, now and then.
+            int frightenedTalked = 0, paidTalked = 0;
+            leader->temper = Temper::Drifter;
+            for (int i = 0; i < 200; ++i) {
+                forget();
+                soldier->temper = Temper::Coward;
+                soldier->quirks = 0;
+                const Witness wt{ soldier->id, 0, soldier->displayName(), soldier->temper };
+                w.witnessed(wt, Crime::Assault, WitnessReaction::Report, "Whiterun", "Whiterun");
+                w.intimidated(wt, "Whiterun");
+                bool any = false;
+                for (PersonId id : w.roster(gang->id)) any |= id != soldier->id && w.person(id)->intel != 0;
+                frightenedTalked += any;
+                forget();
+                soldier->temper = Temper::Greedy;
+                const Witness wt2{ soldier->id, 0, soldier->displayName(), soldier->temper };
+                w.witnessed(wt2, Crime::Theft, WitnessReaction::Report, "Whiterun", "Whiterun");
+                w.bribed(wt2);
+                any = false;
+                for (PersonId id : w.roster(gang->id)) any |= id != soldier->id && w.person(id)->intel != 0;
+                paidTalked += any;
+            }
+            leader->temper = was;
+            std::cout << std::format("  witnesses: frightened cowards talked {}/200, paid greedy men {}/200\n", frightenedTalked, paidTalked);
+            check(frightenedTalked > 0 && frightenedTalked < 200, "a frightened witness sometimes talks about his superior, not always");
+            check(paidTalked > 0 && paidTalked < 200, "a paid witness sometimes sells a little more");
+
+            // Robbed of his weapon while down: the heirloom is the player's now.
+            Person* heir = nullptr;
+            for (PersonId id : w.roster(gang->id))
+                if (!w.person(id)->heirloom.name.empty()) heir = w.person(id);
+            if (heir) {
+                MercyReport rob;
+                rob.robbed = rob.tookWeapon = true;
+                heir->metPlayer = true;
+                w.resolveMercy(heir->id, rob);
+                check(heir->heirloom.lost, "taking a man's weapon while he's down takes his heirloom");
+            }
+            w.heirloomResolved(officerP->id, 0x1234, "burns");
+
+            // The save keeps what he knows, his kit and his routine.
+            auto w2 = World::fromJson(w.toJson(), data);
+            const Person* again = w2 ? w2->person(officerP->id) : nullptr;
+            check(again && again->intel == officerP->intel && again->leads == officerP->leads && again->style == officerP->style &&
+                      again->arm == officerP->arm && again->heirloom.name == officerP->heirloom.name && again->heirloom.form == officerP->heirloom.form &&
+                      again->routine.inn == officerP->routine.inn && again->fear == officerP->fear,
+                  "what the player knows, and every man's kit, survive a save");
+            check(w2 && w2->toJson() == w.toJson(), "a world with facts and kits round-trips exactly");
+        }
+        // The famous are known by sight from the start.
+        for (const auto& o : w.outfits())
+            if (o.loreLeaderFamous)
+                if (const Person* l = w.person(o.leader); l && l->first == o.loreLeader)
+                    check(w.known(*l) == Known::BySight, std::format("{} is known by sight without ever meeting him", l->first));
+    }
+
+    std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }
