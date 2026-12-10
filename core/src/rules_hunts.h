@@ -2,10 +2,8 @@
 // Tuning numbers for hunts and beasts (world_hunts.cpp). Rates are per day and scaled by HuntRules::rate.
 namespace gb::rules::hunts {
 
-// Planned events in general (world_events.cpp)
-constexpr int kKeepFinishedEvents = 80;         // finished events kept for evidence, the menu and leads
+// What a hunt leaves (the shared scheduler's own tuning is rules_planned.h)
 constexpr int kEvidenceDays = 6;                // bodies and carcasses can be found this long
-constexpr int kLiveGraceHours = 3;              // a live event the game never reports is resolved off-screen after its window + this
 
 // The night: when the beasts and raiders move
 constexpr int kNightStart = 20;                 // 8 pm

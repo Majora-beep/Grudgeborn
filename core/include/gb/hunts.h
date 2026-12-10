@@ -1,5 +1,5 @@
 #pragma once
-// Hunts and beasts (world_hunts.cpp), built on planned events (gb/event.h):
+// Hunts and beasts (world_hunts.cpp), built on the shared planned events (gb/planned.h):
 //   - the Hunters of Hircine and the Frostmoon pack: Great Hunts on the nights both moons are full, with omens before
 //     (livestock torn apart at the farms);
 //   - the Silver Hand: hunting known werewolves by name, trophies, raids on the Companions' people;
@@ -7,8 +7,8 @@
 //     Circle hunting in beast form on full moons;
 //   - the Forsworn: a fallen chief or a nemesis the player killed raised as a Briarheart by a hagraven coven, and raids on
 //     Karthwasten and the Reach's mines.
-// Data in data/hunts.json, tuning in core/src/rules_hunts.h, the game side in plugin/src/planned.cpp.
-#include "gb/event.h"
+// Data in data/hunts.json, tuning in core/src/rules_hunts.h, the game side in plugin/src/hunts.cpp.
+#include "gb/planned.h"
 #include "gb/types.h"
 
 #include <filesystem>
@@ -53,6 +53,16 @@ struct Trophy {
     std::int64_t hour = 0;
 };
 
+// How a live hunt ended, as the hunts read a PlannedReport (World::huntEnd). live false: settled off-screen (the window
+// passed, the game could not stage it, or the player left part-way).
+struct HuntEnd {
+    bool live = false;
+    bool succeeded = false;             // the doers did what they came for
+    bool foiled = false;                // they were driven off or killed
+    bool playerHelped = false;          // the player fought on the prey's side
+    bool playerJoined = false;          // ...or on the doers' side
+};
+
 // INI [Hunts].
 struct HuntRules {
     bool enabled = true;
@@ -77,13 +87,14 @@ struct HuntsData {
     std::map<std::string, float> beastShare;             // outfit key -> share of its members with the blood (the Hunters)
     std::string silverHand, companions, forsworn;        // outfit keys
     bool circleBlood = true;                             // the Companions' officers carry the blood (until npc-recruitment's hook)
-    std::map<std::string, std::vector<EventPlace>> grounds;  // hold -> hunting grounds in the wilds
-    std::map<std::string, std::vector<EventPlace>> roads;    // hold -> road stretches (ambushes on the road)
-    std::map<std::string, std::vector<EventPlace>> farms;    // hold -> farms (livestock)
+    std::map<std::string, std::vector<Spot>> grounds;    // hold -> hunting grounds in the wilds
+    std::map<std::string, std::vector<Spot>> roads;      // hold -> road stretches (ambushes on the road)
+    std::map<std::string, std::vector<Spot>> farms;      // hold -> farms (livestock)
     std::vector<std::string> livestock;                  // "two goats", "a milk cow"
     std::vector<std::string> contractTypes;              // the Companions' job types carried out as planned events
-    std::map<std::string, std::vector<EventPlace>> lairs;    // job type -> lairs (giant camps, troll dens) for jobs with no camp
-    std::vector<EventPlace> raidTargets;                 // Karthwasten and the Reach's mines
+    std::map<std::string, std::vector<Spot>> lairs;      // job type -> lairs (giant camps, troll dens) for jobs with no camp
+    std::vector<Spot> raidTargets;                       // Karthwasten and the Reach's mines
+    std::vector<bool> raidMine;                          // ...which of them are mines (hunts.json kind "mine")
     std::vector<std::string> raidVictims;                // "a miner", "a smelter's boy" (never a child: these are grown)
     std::vector<std::string> covens;                     // camps (camps.json names) where a hagraven coven keeps its rites
     // in game (plugin): every editor ID and form checked against the masters

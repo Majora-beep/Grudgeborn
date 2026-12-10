@@ -384,6 +384,7 @@ enum class EventKind : std::uint8_t {
     Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
     Alliance,        // a titled victor won his outfit a friend
     Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
+    Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
     Hunt, Raid, Raised                    // planned hunts and raids, a Briarheart raised (world_hunts.cpp)
 };
 

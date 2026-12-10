@@ -95,7 +95,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
-        const int staged = planned::OnDeath(dying, killer);  // -1: a body laid out for an event, 1: a man in one
+        const int staged = hunts::OnDeath(dying, killer);  // -1: a body laid out for an event, 1: a man in one
         if (staged < 0) return RE::BSEventNotifyControl::kContinue;
         reputation::CheckRescue(dying, killer);  // wolves and bandits alike
         if (Creature(dying) && staged == 0) return RE::BSEventNotifyControl::kContinue;  // a werewolf of the sim's is still a man

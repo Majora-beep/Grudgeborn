@@ -255,6 +255,7 @@ public:
                 pos.x += std::sin(angle) * minDist * 70.0f;
                 pos.y += std::cos(angle) * minDist * 70.0f;
                 existing->SetPosition(pos, true);
+                gear::Apply(existing, req.gear);
                 if (req.ally) favors::MakeAlly(existing);
                 else if (req.aid) favors::JoinAid(existing, true);
                 spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
@@ -268,7 +269,7 @@ public:
             base = f && f->IsBoundObject() ? static_cast<RE::TESBoundObject*>(f) : nullptr;
             if (!base) spdlog::warn("spawn: event base {} not found", req.baseEditorId);
         }
-        if (!base && req.role == "event" && !req.baseEditorId.empty()) return;  // never a stand-in for a beast or a cow
+        if (!base && req.role == "planned" && !req.baseEditorId.empty()) return;  // never a stand-in for a beast or a cow
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
         if (!player || !base) {
             spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
@@ -288,15 +289,15 @@ public:
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
         if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
-        if (req.role == "event") {  // planned events (planned.cpp): its side, a Briarheart's heart, a body laid out
-            planned::Register(req.eventId, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
+        if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
+            hunts::Register(req.planned, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
             if (!req.ability.empty()) {
                 if (auto* spell = RE::TESForm::LookupByEditorID<RE::SpellItem>(req.ability)) actor->AddSpell(spell);
                 else spdlog::warn("spawn: ability {} not found", req.ability);
             }
             if (req.corpse) {
                 actor->KillImmediate();
-                spdlog::info("spawn: {} laid out dead for event {} as {:08X}", req.displayName, req.eventId, actor->GetFormID());
+                spdlog::info("spawn: {} laid out dead for event {} as {:08X}", req.displayName, req.planned, actor->GetFormID());
                 return;  // the dead are not anyone's ref to follow
             }
         }
@@ -311,6 +312,7 @@ public:
             if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
             if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
         }
+        gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
         if (req.ally) favors::MakeAlly(actor);
         else if (req.aid) favors::JoinAid(actor, true);
         if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw

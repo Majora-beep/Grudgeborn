@@ -128,12 +128,23 @@ void Tick();                            // every ticker pass
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
 }
 
-// planned.cpp: planned events played live where the player is (gb/event.h): hunts, raids, rites, and their evidence.
-namespace planned {
+// gear.cpp: what a known person wears (gb/gear.h): tiers, spoils, trophies; the load order's own items by material.
+namespace gear {
+void LoadSettings();                    // Grudgeborn.ini [Gear], before the simulation is made
+void PrepareData(gb::GearData& gear);   // kDataLoaded, before the world: cut lines at missing masters, runtime form ids
+void Install();                         // kDataLoaded: the material pools, the actor-loaded sink
+void Apply(RE::Actor* a, const gb::Loadout& l);
+void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);  // after they were put in his pack
+void Tick();                            // actors that loaded in: dress the ones we know
+void Reset();                           // new game / load
+}
+
+// hunts.cpp: planned hunts and raids played live where the player is (gb/planned.h, gb/hunts.h), and their evidence.
+namespace hunts {
 void Tick(const gb::PlayerState& st);
 void Reset();
-void Register(std::uint32_t eventId, int side, bool corpse, bool named, RE::Actor* actor);  // from spawnNear
-int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out for an event, 1: one of its actors, 0: neither
+void Register(std::uint32_t planned, int side, bool corpse, bool named, RE::Actor* actor);  // from spawnNear (role "planned")
+int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out (evidence, an altar), 1: a hunt's actor, 0: neither
 }
 
 // ticker.cpp: game time and the player, a few times a second on the main thread.

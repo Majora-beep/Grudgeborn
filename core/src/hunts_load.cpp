@@ -13,22 +13,31 @@ using nlohmann::json;
 
 namespace {
 
-EventPlace placeFrom(const json& j, const std::string& hold) {
-    EventPlace p;
+// hunts.json kinds onto the shared spot kinds: a hunting ground is Wilds (its Location), a camp or lair a Keep, a farm or
+// a mine a Farm (planned.h: "a farm, mill or mining camp"), a road a Road, a town a Town.
+SpotKind kindFrom(const std::string& k) {
+    if (k == "road") return SpotKind::Road;
+    if (k == "farm" || k == "mine") return SpotKind::Farm;
+    if (k == "camp" || k == "lair") return SpotKind::Keep;
+    if (k == "town") return SpotKind::Town;
+    return SpotKind::Wilds;
+}
+
+Spot placeFrom(const json& j, const std::string& hold) {
+    Spot p;
     p.name = j.value("name", "");
     p.hold = j.value("hold", hold);
     p.town = j.value("town", "");
-    p.kind = j.value("kind", "wilds");
+    p.kind = kindFrom(j.value("kind", "wilds"));
     p.location = j.value("location", "");
     p.form = j.value("form", "");
-    p.marker = j.value("marker", "");
     if (p.name.empty()) throw std::runtime_error("hunts.json: a place with no name");
     if (p.hold.empty()) throw std::runtime_error(std::format("hunts.json: {} has no hold", p.name));
     return p;
 }
 
-std::map<std::string, std::vector<EventPlace>> placesByHold(const json& root, const char* field) {
-    std::map<std::string, std::vector<EventPlace>> out;
+std::map<std::string, std::vector<Spot>> placesByHold(const json& root, const char* field) {
+    std::map<std::string, std::vector<Spot>> out;
     for (auto& [hold, list] : root.value(field, json::object()).items())
         for (const auto& pj : list) out[hold].push_back(placeFrom(pj, hold));
     return out;
@@ -63,7 +72,10 @@ HuntsData loadHuntsData(const std::filesystem::path& folder) {
         d.contractTypes = root.value("contractTypes", std::vector<std::string>{});
         for (auto& [type, list] : root.value("lairs", json::object()).items())
             for (const auto& pj : list) d.lairs[type].push_back(placeFrom(pj, ""));
-        for (const auto& pj : root.value("raidTargets", json::array())) d.raidTargets.push_back(placeFrom(pj, ""));
+        for (const auto& pj : root.value("raidTargets", json::array())) {
+            d.raidTargets.push_back(placeFrom(pj, ""));
+            d.raidMine.push_back(pj.value("kind", "") == "mine");
+        }
         d.raidVictims = root.value("raidVictims", std::vector<std::string>{});
         d.covens = root.value("covens", std::vector<std::string>{});
         d.werewolfBase = root.value("werewolfBase", "");

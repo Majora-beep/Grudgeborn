@@ -56,7 +56,7 @@ std::string_view toString(EventKind k) {
                                            "CampTaken", "CampCleared", "Grudge", "Nemesis", "Forgiven", "PlayerDeed", "Funeral", "QuitLife",
                                            "Rescue", "Favour", "Omen", "LastStand", "WipedOut",
                                            "PlayerDefeated", "Title", "Alliance",
-                                           "Hired", "JobDone", "JobFailed", "Betrayal",
+                                           "Hired", "JobDone", "JobFailed", "Betrayal", "Gear",
                                            "Hunt", "Raid", "Raised" };
     return n[static_cast<int>(k)];
 }
@@ -341,6 +341,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     historyMode_ = false;
     now_ = nowHour;
+    gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
 }
 
@@ -350,11 +351,13 @@ void World::advanceTo(std::int64_t nowHour) {
     if (nowHour <= now_) return;
     constexpr std::int64_t kMaxStep = std::int64_t{ 30 } * kHoursPerDay;
     if (nowHour - now_ > kMaxStep) now_ = nowHour - kMaxStep;  // a very long wait: the world skips ahead
+    skipping_ = nowHour - now_ > 1;  // a wait, sleep or journey: planned events settle off-screen
     while (now_ < nowHour) {
         ++now_;
         hourly();
         if (now_ % kHoursPerDay == 0) daily();
     }
+    skipping_ = false;
 }
 
 // ---- the player's deeds -------------------------------------------------------------------

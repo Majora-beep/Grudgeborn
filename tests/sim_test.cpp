@@ -2216,6 +2216,197 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- 3f. gear: work and loot buy it, robbery and lost fights take it; trophies; lore limits; uniforms -------
+    std::cout << "\n---- gear ----\n";
+    check(data.gear.loaded && !data.gear.lines.empty(), "gear.json loaded");
+    if (data.gear.loaded) {
+        World gw(77, data);
+        gw.genesis(start);
+        std::uint32_t gref = 0xBB000001;
+
+        // Lore limits: everyone wears a tier his rank allows, from his own outfit's line; the Forsworn never the Legion's.
+        int geared = 0, overCap = 0, crossed = 0;
+        std::set<std::string> legionItems;
+        if (auto it = data.gear.lines.find("legion"); it != data.gear.lines.end())
+            for (const auto& t : it->second.tiers)
+                for (const auto& i : t.items) legionItems.insert(i);
+        for (const auto& [id, p] : gw.people()) {
+            if (!p.active()) continue;
+            const GearLine* l = gw.gearLine(p);
+            if (!l) continue;
+            ++geared;
+            const int t = gw.gearTier(p);
+            if (t < 0 || t > gw.gearCap(p) || t >= static_cast<int>(l->tiers.size())) ++overCap;
+            const Outfit* o = gw.outfit(p.outfit);
+            if (o && o->key == "forsworn") {
+                const Loadout lo = gw.loadout(p);
+                if (l->key != "forsworn" || std::ranges::any_of(lo.items, [&](const std::string& i) { return legionItems.contains(i); })) ++crossed;
+            }
+        }
+        check(geared > 100 && overCap == 0, std::format("{} people geared, none above his rank's cap ({} over)", geared, overCap));
+        check(crossed == 0, "the Forsworn wear their own war-gear, never the Legion's");
+        if (const Outfit* dragons = gw.outfitByKey("dragons"))
+            check(std::ranges::none_of(gw.roster(dragons->id), [&](PersonId id) { return gw.gearRule(*gw.person(id)) != nullptr; }), "dragons wear nothing");
+
+        // A soldier with room to climb.
+        auto climber = [&](const char* key) -> Person* {
+            const Outfit* o = gw.outfitByKey(key);
+            if (!o) return nullptr;
+            for (PersonId id : gw.roster(o->id))
+                if (Person* p = gw.person(id); p && p->active() && p->tier == Tier::Soldier && !p->nemesis && gw.gearTier(*p) < gw.gearCap(*p) && p->gear.edge < 1) {
+                    p->gameRef = gref++;
+                    return p;
+                }
+            return nullptr;
+        };
+        Person* worker = climber("blackblood");
+        check(worker != nullptr, "a Blackblood soldier with room to climb");
+        if (worker) {
+            worker->gear.lastUp = gw.now() - 100 * 24;
+            worker->gear.xp = 0;
+            const int t0 = gw.gearTier(*worker), e0 = worker->gear.edge;
+            gw.gearJobPaid(worker->id, 100);
+            check(gw.gearTier(*worker) == t0 && worker->gear.edge == e0, "one small job buys nothing yet");
+            for (int i = 0; i < 6; ++i) gw.gearJobPaid(worker->id, 300, true);
+            check(worker->gear.edge == e0 + 1 && gw.gearTier(*worker) == t0 + 1, std::format("a run of paid jobs with loot: one step up (tier {} -> {})", t0, gw.gearTier(*worker)));
+            for (int i = 0; i < 20; ++i) gw.gearJobPaid(worker->id, 600, true);
+            check(worker->gear.edge == e0 + 1 && worker->gear.xp <= 1.5f, "...and no second step in the same days, however much he earns: gradual");
+            const auto loadUp = gw.loadout(*worker);
+            check(loadUp.tier == gw.gearTier(*worker) && !loadUp.items.empty() && !loadUp.uniform && !loadUp.materials.empty(),
+                  "his loadout names his tier's pieces, and material keywords for modded stand-ins");
+            const Loadout again = gw.loadout(*worker);
+            check(again.items == loadUp.items && again.revision == loadUp.revision, "the same man draws the same pieces every time");
+
+            // Robbed by the player of his weapon: down a step at once.
+            MercyReport rob;
+            rob.robbed = true;
+            rob.tookWeapon = true;
+            rob.robbedValue = 200;
+            const int before = gw.gearTier(*worker), edgeBefore = worker->gear.edge;
+            gw.resolveMercy(worker->id, rob);
+            check(worker->gear.edge == std::max(-2, edgeBefore - 1) && gw.gearTier(*worker) <= before && worker->gear.xp == 0,
+                  std::format("robbed of his weapon, he is worse armed (tier {} -> {})", before, gw.gearTier(*worker)));
+        }
+
+        // Spoils: a bandit wears what he strips off dead legionaries; never a higher tier for it; at most two pieces.
+        Person* stripper = climber("blackblood");
+        const Outfit* legionO = gw.outfitByKey("legion");
+        if (stripper && legionO) {
+            stripper->gear.lastUp = gw.now();  // no step up from the fights' pay, so the spoils alone are seen
+            const int t0 = gw.gearTier(*stripper);
+            for (PersonId id : gw.roster(legionO->id)) {
+                if (stripper->gear.spoils.size() >= 2) break;
+                if (const Person* d = gw.person(id); d && d->active()) gw.gearSpoils(*stripper, *d, "Whiterun");
+            }
+            const Loadout ls = gw.loadout(*stripper);
+            check(!stripper->gear.spoils.empty() && stripper->gear.spoils.size() <= 2 && !ls.spoils.empty() && gw.gearTier(*stripper) == t0,
+                  std::format("a bandit wears {} piece(s) stripped off dead legionaries, at his own tier", stripper->gear.spoils.size()));
+            if (!stripper->gear.spoils.empty()) std::cout << "  spoil: " << stripper->gear.spoils.back().look << " from " << stripper->gear.spoils.back().from << "\n";
+        }
+        // A legionary in strict uniform strips the Forsworn dead for coin, never wears their bones and hides.
+        Person* legionary = climber("legion");
+        const Outfit* forswornO = gw.outfitByKey("forsworn");
+        if (legionary && forswornO) {
+            for (PersonId id : gw.roster(forswornO->id))
+                if (const Person* d = gw.person(id); d && d->active()) gw.gearSpoils(*legionary, *d, "Reach");
+            const Loadout ll = gw.loadout(*legionary);
+            check(legionary->gear.spoils.empty() && ll.uniform && ll.materials.empty() && !ll.uniformItems.empty(),
+                  "a legionary keeps his uniform: no spoils, no modded stand-ins, only Legion pieces allowed");
+        }
+
+        // Trophies: robbed by a loner bandit, the player's sword and armour turn up on him, and the world says whose they were.
+        WorldData td = data;
+        td.defeat.situationalDeath = false;
+        td.defeat.followerChance = 0;
+        World tw(78, td);
+        tw.genesis(start);
+        Person* thief = &tw.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", gref++, 0x0003DF08);
+        DefeatContext tc;
+        tc.hold = "Whiterun";
+        tc.gold = 500;
+        tc.items = { { 0x1004, "Daedric Sword", 1, 2500, ItemKind::Weapon }, { 0x1005, "Ebony Helmet", 1, 1500, ItemKind::Armor } };
+        tc.kind = KillerKind::Person;
+        tc.hasKiller = true;
+        tc.killerRef = thief->gameRef;
+        tc.killerName = thief->displayName();
+        tc.killerIsBandit = true;
+        const std::size_t chronicleBefore = tw.chronicle().size();
+        const DefeatPlan tp = tw.playerDefeated(tc);
+        check(tp.outcome == DefeatOutcome::Robbed, "a loner bandit robs the player");
+        const bool tookArms = std::ranges::any_of(tp.taken, [](const HeldItem& h) { return h.kind == ItemKind::Weapon || h.kind == ItemKind::Armor; });
+        if (tp.outcome == DefeatOutcome::Robbed && tookArms) {
+            const Loadout tl = tw.loadout(*thief);
+            const bool wornAll = std::ranges::all_of(thief->held, [](const HeldItem& h) { return (h.kind != ItemKind::Weapon && h.kind != ItemKind::Armor) || h.worn; });
+            bool told = false;
+            for (std::size_t i = chronicleBefore; i < tw.chronicle().size(); ++i)
+                if (tw.chronicle()[i].kind == EventKind::Gear && tw.chronicle()[i].player && tw.chronicle()[i].text.find("your") != std::string::npos) told = true;
+            check(wornAll && !tl.trophies.empty(), std::format("the robber wears the player's things as trophies ({} in his loadout)", tl.trophies.size()));
+            check(told, "the chronicle says whose they were");
+            // Gossip: who wears what is talked of where he's seen; the player's things travel.
+            const std::int64_t tn = tw.now();
+            const ChronicleEntry farKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Rift", false };
+            const ChronicleEntry nearKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Whiterun", false };
+            const ChronicleEntry farTrophy{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "Rift", true };
+            const ChronicleEntry nowhereKit{ tn - 5, EventKind::Gear, "", {}, kNoOutfit, kNoOutfit, "", false };
+            const float nearS = rumourScore(tw, nearKit, "Whiterun", tn), farS = rumourScore(tw, farKit, "Haafingar", tn);
+            check(nearS > 0 && farS < nearS / 3 && rumourScore(tw, nowhereKit, "Whiterun", tn) == 0 && rumourScore(tw, farTrophy, "Haafingar", tn) > farS,
+                  "new kit is local gossip, none from nowhere; the player's own things on a robber are talked of further off");
+            check(std::ranges::find(tl.trophies, 0x1004u) != tl.trophies.end() || std::ranges::find(tl.trophies, 0x1005u) != tl.trophies.end(),
+                  "trophies traced to the player's own forms");
+        }
+        // A legionary who takes the player's things wears the sword, and a Legion helmet, but not foreign armour.
+        WorldData ud = data;
+        ud.gear.lineForms["legion"] = { 0x2001 };
+        World uw(79, ud);
+        uw.genesis(start);
+        if (const Outfit* lo = uw.outfitByKey("legion")) {
+            Person* leg = nullptr;
+            for (PersonId id : uw.roster(lo->id))
+                if (Person* p = uw.person(id); p && p->active() && p->tier == Tier::Soldier) {
+                    leg = p;
+                    break;
+                }
+            if (leg) {
+                const std::vector<HeldItem> taken = { { 0x2001, "Imperial Helmet", 1, 60, 0, ItemKind::Armor }, { 0x2002, "Glass Armor", 1, 900, 0, ItemKind::Armor },
+                                                      { 0x2003, "Ebony Sword", 1, 700, 0, ItemKind::Weapon } };
+                for (const auto& h : taken) leg->held.push_back(h);
+                uw.gearTookFromPlayer(*leg, taken);
+                auto wornOf = [&](std::uint32_t f) {
+                    return std::ranges::any_of(leg->held, [&](const HeldItem& h) { return h.form == f && h.worn; });
+                };
+                check(wornOf(0x2001) && wornOf(0x2003) && !wornOf(0x2002), "a legionary wears a taken Legion helmet and sword, never foreign armour");
+            }
+        }
+
+        // The outfit: coin buys arms slowly; a raid or a lost battle takes them at once.
+        if (Outfit* bo = gw.outfitByKey("blackblood"); bo && bo->gear.armoury >= 0) {
+            bo->gear.armoury = 0.5f;
+            bo->money = 100000;
+            const float a0 = bo->gear.armoury;
+            gw.advanceTo(gw.now() + 10 * 24);
+            check(bo->gear.armoury > a0 && bo->gear.armoury - a0 <= 0.35f, std::format("a rich outfit re-arms gradually ({:.2f} -> {:.2f} in ten days)", a0, bo->gear.armoury));
+            const float a1 = bo->gear.armoury;
+            gw.gearArmouryLoss(*bo, 0.35f, ", their supplies burned");
+            check(bo->gear.armoury < a1, "burned supplies set its armoury back");
+        }
+
+        // Saves round-trip the gear, and a save from before gear still loads.
+        const std::string gs = gw.toJson();
+        auto gback = World::fromJson(gs, data);
+        check(gback && gback->toJson() == gs, "gear survives a save");
+        if (gback && worker) {
+            const Person* wb = gback->person(worker->id);
+            check(wb && wb->gear.edge == worker->gear.edge && gback->gearTier(*wb) == gw.gearTier(*worker), "...his edge and tier with it");
+        }
+        auto gj = nlohmann::json::parse(gs);
+        gj.erase("gear");
+        std::unique_ptr<World> gold;
+        try {
+            gold = World::fromJson(gj.dump(), data);
+        } catch (...) {}
+        check(gold && gold->gearStandard(*gold->outfitByKey("legion")) >= 0, "a save from before gear loads, and its outfits are armed");
+    }
+
     // ---- 3d. jobs ------------------------------------------------------------------------
     check(data.jobs.loaded, "jobs.json loads");
     if (data.jobs.loaded) {
@@ -3859,14 +4050,75 @@ int main(int argc, char** argv) {
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
 
-    // ---- 10. hunts and beasts on planned events ------------------------------------------------------
+    // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
+    {
+        World pw(4711, data);
+        pw.genesis(start);
+        int missed = 0, played = 0;
+        PlannedHandler visit;
+        visit.resolve = [&](PlannedEvent& e, const PlannedReport* r) {
+            ++(r ? played : missed);
+            e.outcome = r ? "It played out in front of the player." : "It happened while nobody watched.";
+            if (!r) {
+                Evidence ev;
+                ev.event = e.id;
+                ev.kind = EvidenceKind::Note;
+                ev.spot = e.spot;
+                ev.text = "A note was left on the door.";
+                pw.leaveEvidence(ev);
+            }
+        };
+        pw.addPlannedHandler("test_visit", visit);
+        auto plan = [&](std::int64_t from, std::int64_t until) {
+            PlannedEvent e;
+            e.kind = "test_visit";
+            e.spot.kind = SpotKind::Town;
+            e.spot.name = "Whiterun's streets";
+            e.spot.hold = e.spot.town = "Whiterun";
+            e.from = pw.now() + from;
+            e.until = pw.now() + until;
+            return pw.planEvent(e).id;
+        };
+        PlanContext here;
+        here.hold = here.town = "Whiterun";
+        const PlannedId missedId = plan(2, 5), liveId = plan(1, 4), offId = plan(3, 9), foilId = plan(4, 9);
+        check(pw.upcomingPlanned().size() == 4 && pw.upcomingPlanned().front()->id == liveId, "planned events wait for their window, soonest first");
+        check(!pw.plannedScene(here, nullptr), "nothing goes live before its window");
+        pw.advanceTo(pw.plannedEvent(liveId)->from);
+        auto sc = pw.plannedScene(here, nullptr);
+        check(sc && !sc->hint && sc->id == liveId && pw.plannedEvent(liveId)->state == PlannedState::Live, "the player there inside the window: it goes live");
+        PlannedReport done;
+        done.completed = true;
+        pw.plannedEnded(liveId, done);
+        check(played == 1 && pw.plannedEvent(liveId)->state == PlannedState::Done && pw.plannedEvent(liveId)->live, "the game reports the end: settled by its kind");
+        check(pw.callOffPlanned(offId, "Word got out.") && pw.plannedEvent(offId)->state == PlannedState::Void, "an event can be called off before it starts");
+        check(pw.foilPlanned(foilId, "The player was waiting.") && pw.plannedEvent(foilId)->state == PlannedState::Foiled, "...or foiled");
+        for (int h = 0; h < 6; ++h) pw.advanceTo(pw.now() + 1);  // an hour at a time: not a skip
+        const PlannedEvent* m = pw.plannedEvent(missedId);
+        check(missed == 1 && m->state == PlannedState::Done && !m->live && !m->skipped && m->evidence != 0, "missed, it is resolved off-screen and leaves evidence");
+        const std::string pblob = pw.toJson();
+        const auto found = pw.evidenceAt(here);
+        check(found.size() == 1 && found.front().event == missedId && pw.evidenceAt(here).empty(), "the evidence is found there, once");
+        const PlannedId skipId = plan(1, 3);
+        pw.advanceTo(pw.now() + 10);
+        check(pw.plannedEvent(skipId)->state == PlannedState::Done && pw.plannedEvent(skipId)->skipped, "a wait or sleep over the window settles it off-screen");
+        auto pw2 = World::fromJson(pblob, data);
+        check(pw2 && pw2->toJson() == pblob && pw2->plannedEvents().size() == 4 && pw2->evidence().size() == 1, "planned events survive a save round trip");
+        nlohmann::json oldp = nlohmann::json::parse(pblob);
+        oldp.erase("planned");
+        auto pw3 = World::fromJson(oldp.dump(), data);
+        check(pw3 && pw3->plannedEvents().empty(), "an older save without planned events loads");
+    }
+
+    // ---- 11. hunts and beasts on planned events ------------------------------------------------------
     {
         std::cout << "\n-- hunts and beasts --\n";
         check(data.hunts.loaded, "hunts.json loads");
         auto oid = [&](World& w, const char* key) { const Outfit* o = w.outfitByKey(key); return o ? o->id : kNoOutfit; };
-        auto finishedBy = [](const World& w, const std::string& b) {
+        auto finished = [](PlannedState s) { return s == PlannedState::Done || s == PlannedState::Foiled || s == PlannedState::Void; };
+        auto finishedBy = [&](const World& w, const std::string& b) {
             int n = 0;
-            for (const auto& e : w.plannedEvents()) n += e.behaviour == b && finished(e.state);
+            for (const auto& e : w.plannedEvents()) n += e.kind == b && finished(e.state);
             return n;
         };
 
@@ -3890,8 +4142,8 @@ int main(int argc, char** argv) {
         hw.advanceTo(start + runDays * 24);
         std::map<std::string, int> planned, done;
         for (const auto& e : hw.plannedEvents()) {
-            ++planned[e.behaviour];
-            done[e.behaviour] += finished(e.state);
+            ++planned[e.kind];
+            done[e.kind] += finished(e.state);
         }
         std::cout << "planned events in " << runDays << " days:";
         for (const auto& [b, n] : planned) std::cout << std::format(" {}={} ({} done)", b, n, done[b]);
@@ -3917,7 +4169,7 @@ int main(int argc, char** argv) {
             for (PersonId t : e.targets)
                 if (const Person* p = hw.person(t)) {
                     const Outfit* o = hw.outfit(p->outfit);
-                    check(!(o && !o->loreLeader.empty() && p->first == o->loreLeader), std::format("{} never targets a lore leader", e.behaviour));
+                    check(!(o && !o->loreLeader.empty() && p->first == o->loreLeader), std::format("{} never targets a lore leader", e.kind));
                     check(p->age(dateOf(hw.now()).year) >= 16, "hunts never target children");
                 }
         for (const auto& o : hw.outfits())
@@ -3943,7 +4195,7 @@ int main(int argc, char** argv) {
         check(back && back->plannedEvents().size() == hw.plannedEvents().size(), "planned events come back whole");
         {
             auto old = nlohmann::json::parse(saved);
-            old.erase("events");
+            old.erase("planned");
             old.erase("hunts");
             auto ow = World::fromJson(old.dump(), data, hs);
             check(ow && ow->plannedEvents().empty(), "a save from before planned events loads with none");
@@ -3958,7 +4210,7 @@ int main(int argc, char** argv) {
             ow.genesis(start);
             ow.advanceTo(start + 30 * 24);
             int hunts = 0;
-            for (const auto& e : ow.plannedEvents()) hunts += e.behaviour != "companions_contract" || true;
+            for (const auto& e : ow.plannedEvents()) hunts += e.kind != "companions_contract" || true;
             check(hunts == 0, "[Hunts] Enabled=0 plans nothing");
         }
 
@@ -3980,41 +4232,46 @@ int main(int argc, char** argv) {
             }
             return kNoPerson;
         };
-        int killed = 0, lived = 0, withEvidence = 0;
-        for (int i = 0; i < 8; ++i) {
+        int killed = 0, lived = 0, withEvidence = 0, resolved = 0, lost = 0;
+        for (int i = 0; i < 16 && !(killed > 0 && lived > 0 && resolved >= 6); ++i) {
             const PersonId prey = preyIn("hold_falkreath", "Falkreath");
             auto id = w.planGreatHunt(hircine, prey);
             check(id.has_value(), "a Great Hunt can be planned");
             if (!id) break;
             const PlannedEvent ev = *w.plannedEvent(*id);
-            check(w.fullMoonNight(ev.start) && w.fullMoonNight(ev.end - 1), "a Great Hunt runs on a full-moon night");
-            check(!ev.place.form.empty() && ev.place.hold == "Falkreath", "a Great Hunt has a real place in Falkreath");
+            check(w.fullMoonNight(ev.from) && w.fullMoonNight(ev.until - 1), "a Great Hunt runs on a full-moon night");
+            check(!ev.spot.location.empty() && ev.spot.hold == "Falkreath", "a Great Hunt has a real place in Falkreath");
             check(!ev.signs.empty() && !ev.pattern.empty(), "a Great Hunt is knowable (signs, pattern)");
-            w.advanceTo(ev.end + 1);
+            w.advanceTo(ev.until + 1);
             const PlannedEvent* r = w.plannedEvent(*id);
-            check(r && r->state == EventState::Missed, "a missed Great Hunt is resolved off-screen");
+            if (r && r->state == PlannedState::Void && r->tag == "prey_gone") {  // the prey died of something else first
+                ++lost;
+                continue;
+            }
+            check(r && r->state == PlannedState::Done && !r->live, "a missed Great Hunt is resolved off-screen");
             if (!r) break;
-            if (r->outcome == "killed") {
+            ++resolved;
+            if (r->tag == "killed") {
                 ++killed;
                 check(!w.person(prey)->alive, "the prey of a killing hunt is dead");
-            } else lived += r->outcome == "escaped" || r->outcome == "fought_back";
-            withEvidence += !r->evidence.empty();
+            } else lived += r->tag == "escaped" || r->tag == "fought_back";
+            withEvidence += r->evidence != 0;
             check(w.huntMark(prey) && w.huntMark(prey)->hunted, "the prey is marked as hunted");
         }
-        std::cout << std::format("great hunts off-screen: {} killed, {} lived\n", killed, lived);
+        std::cout << std::format("great hunts off-screen: {} killed, {} lived, {} lost their prey first\n", killed, lived, lost);
         check(killed > 0 && lived > 0, "Great Hunts both kill and miss");
-        check(withEvidence == 8, "every missed Great Hunt leaves evidence");
+        check(resolved > 0 && withEvidence == resolved, "every missed Great Hunt leaves evidence");
         check(finishedBy(w, "hunt_omen") > 0, "omens come before the Great Hunts");
         bool livestock = false;
-        for (const auto& e : w.plannedEvents())
-            if (e.behaviour == "hunt_omen") for (const auto& x : e.evidence) livestock |= x.kind == "livestock";
+        for (const auto& x : w.evidence())
+            if (const PlannedEvent* e = w.plannedEvent(x.event); e && e->kind == "hunt_omen") livestock |= x.kind == EvidenceKind::Carcass;
         check(livestock, "an omen leaves livestock torn apart");
         // The player as prey: off-screen they lose the scent.
         if (auto id = w.planGreatHunt(hircine, kNoPerson, true)) {
-            const std::int64_t end = w.plannedEvent(*id)->end;
+            const std::int64_t end = w.plannedEvent(*id)->until;
             check(w.plannedEvent(*id)->targetsPlayer, "the player can be the prey");
             w.advanceTo(end + 1);
-            check(w.plannedEvent(*id)->outcome == "no_scent", "a hunt for an absent player loses the scent");
+            check(w.plannedEvent(*id)->tag == "no_scent", "a hunt for an absent player loses the scent");
         }
         // Live: the player is in the woods on the night; the prey lives if the hunt is foiled.
         {
@@ -4022,29 +4279,29 @@ int main(int argc, char** argv) {
             auto id = w.planGreatHunt(hircine, prey);
             if (id) {
                 PlannedEvent ev = *w.plannedEvent(*id);
-                w.advanceTo(ev.start + 1);
-                EventContext ctx;
+                w.advanceTo(ev.from + 1);
+                PlanContext ctx;
                 ctx.hold = "Somewhere";
-                check(!w.pollEvents(ctx), "no scene away from the place");
+                check(!w.plannedScene(ctx, nullptr), "no scene away from the place");
                 ctx.hold = "Falkreath";
-                ctx.locations = { ev.place.form };
+                ctx.locations = { ev.spot.location };
                 ctx.night = true;
-                auto scene = w.pollEvents(ctx);
-                check(scene && scene->id == *id && !scene->evidence, "the Great Hunt goes live when the player is there");
+                auto scene = w.plannedScene(ctx, nullptr);
+                check(scene && scene->id == *id && !scene->hint, "the Great Hunt goes live when the player is there");
                 if (scene) {
                     int doers = 0, prey1 = 0;
-                    for (const auto& a : scene->actors) {
+                    for (const auto& a : scene->cast) {
                         doers += a.side == 0;
                         prey1 += a.side == 1 && a.person == prey;
                     }
                     check(doers > 0 && prey1 == 1, "a live hunt brings the hunters and their prey");
-                    check(!w.pollEvents(ctx).has_value() || w.pollEvents(ctx)->evidence, "one live scene at a time");
-                    EventEnd end;
-                    end.live = true;
-                    end.foiled = true;
-                    end.playerHelped = true;
-                    w.eventEnded(*id, end);
-                    check(w.plannedEvent(*id)->state == EventState::Foiled && w.person(prey)->alive, "a foiled live hunt leaves the prey alive");
+                    auto again = w.plannedScene(ctx, nullptr);
+                    check(!again || again->id != *id, "a live event is not handed out twice");
+                    PlannedReport r;
+                    r.interrupted = true;
+                    r.byPlayer = true;
+                    w.plannedEnded(*id, r);
+                    check(w.plannedEvent(*id)->state == PlannedState::Foiled && w.person(prey)->alive, "a foiled live hunt leaves the prey alive");
                 }
             }
         }
@@ -4064,14 +4321,14 @@ int main(int argc, char** argv) {
             if (auto e = w.planSilverHunt(id)) {
                 ++tries;
                 check(w.plannedEvent(*e)->outfit == sh && w.plannedEvent(*e)->targets.front() == id, "the Silver Hand hunt him by name");
-                w.resolveEvent(*w.plannedEvent(*e), {});
-                if (w.plannedEvent(*e)->outcome == "killed") ++skinned;
+                w.advanceTo(w.plannedEvent(*e)->until + 1);  // missed: settled off-screen
+                if (w.plannedEvent(*e)->tag == "killed") ++skinned;
             }
         }
         check(tries > 0, "Silver Hand hunts planned");
         check(static_cast<int>(w.trophies().size()) >= skinned, "every werewolf they kill becomes a trophy");
         if (auto e = w.planSilverRaid()) {
-            w.resolveEvent(*w.plannedEvent(*e), {});
+            w.advanceTo(w.plannedEvent(*e)->until + 1);
             check(finished(w.plannedEvent(*e)->state), "a raid on the Companions' people is resolved");
         }
 
@@ -4087,32 +4344,31 @@ int main(int argc, char** argv) {
                 if (e) {
                     const PlannedEvent& ev = *w.plannedEvent(*e);
                     const auto& c = *std::ranges::find_if(w.contracts(), [&](const Contract& x) { return x.id == *job; });
-                    check(ev.place.kind == "camp" && !ev.place.form.empty() && ev.end <= c.due, "at a real giant camp, before the contract falls due");
+                    check(ev.spot.kind == SpotKind::Keep && !ev.spot.location.empty() && ev.until <= c.due, "at a real giant camp, before the contract falls due");
                     check(!w.planContractEvent(*job), "planned once");
                     w.advanceTo(w.now() + 1);
                     // Live, and they win.
                     PlannedEvent& lev = *w.plannedEvent(*e);
-                    w.advanceTo(lev.start + 1);
-                    EventContext ctx;
-                    ctx.hold = w.plannedEvent(*e)->place.hold;
-                    ctx.locations = { w.plannedEvent(*e)->place.form };
-                    auto scene = w.pollEvents(ctx);
+                    w.advanceTo(lev.from + 1);
+                    PlanContext ctx;
+                    ctx.hold = w.plannedEvent(*e)->spot.hold;
+                    ctx.locations = { w.plannedEvent(*e)->spot.location };
+                    auto scene = w.plannedScene(ctx, nullptr);
                     check(scene && scene->id == *e, "the Companions' outing goes live");
-                    EventEnd end;
-                    end.live = true;
-                    end.succeeded = true;
-                    w.eventEnded(*e, end);
+                    PlannedReport r;
+                    r.completed = true;
+                    w.plannedEnded(*e, r);
                     const auto& c2 = *std::ranges::find_if(w.contracts(), [&](const Contract& x) { return x.id == *job; });
                     check(c2.state == JobState::Done, "a live success finishes the contract");
-                    check(!w.plannedEvent(*e)->evidence.empty(), "a cleared giant camp leaves remains");
+                    check(w.plannedEvent(*e)->evidence != 0, "a cleared giant camp leaves remains");
                 }
             }
         }
         // The Circle on the full moon.
         if (auto e = w.planCircleHunt()) {
-            check(w.fullMoonNight(w.plannedEvent(*e)->start), "the Circle hunts on a full moon");
-            w.resolveEvent(*w.plannedEvent(*e), {});
-            check(!w.plannedEvent(*e)->outcome.empty(), "a Circle hunt is resolved");
+            check(w.fullMoonNight(w.plannedEvent(*e)->from), "the Circle hunts on a full moon");
+            w.advanceTo(w.plannedEvent(*e)->until + 1);
+            check(!w.plannedEvent(*e)->tag.empty(), "a Circle hunt is resolved");
         } else check(false, "a Circle hunt can be planned");
 
         // The Forsworn: a nemesis the player killed raised as a Briarheart; a broken rite leaves him dead.
@@ -4130,12 +4386,11 @@ int main(int argc, char** argv) {
             auto r0 = w.planBriarRite(d0);
             check(r0.has_value(), "a hagraven coven plans a rite");
             if (r0) {
-                check(w.plannedEvent(*r0)->place.kind == "camp", "the rite is at a Forsworn camp");
-                EventEnd end;
-                end.live = true;
-                end.succeeded = true;
-                w.plannedEvent(*r0)->state = EventState::Live;
-                w.eventEnded(*r0, end);
+                check(w.plannedEvent(*r0)->spot.kind == SpotKind::Keep, "the rite is at a Forsworn camp");
+                PlannedReport r;
+                r.completed = true;
+                w.plannedEvent(*r0)->state = PlannedState::Live;
+                w.plannedEnded(*r0, r);
                 const Person& b = *w.person(d0);
                 check(b.alive && w.huntMark(d0) && w.huntMark(d0)->briarheart, "he walks again with a briar heart");
                 check(b.nemesis, "he comes back hating the player");
@@ -4144,11 +4399,11 @@ int main(int argc, char** argv) {
             w.advanceTo(w.now() + 21 * 24);  // the coven's cooldown
             auto r1 = w.planBriarRite(d1);
             if (r1) {
-                EventEnd end;
-                end.live = true;
-                end.foiled = true;
-                w.plannedEvent(*r1)->state = EventState::Live;
-                w.eventEnded(*r1, end);
+                PlannedReport r;
+                r.interrupted = true;
+                r.byPlayer = true;
+                w.plannedEvent(*r1)->state = PlannedState::Live;
+                w.plannedEnded(*r1, r);
                 check(!w.person(d1)->alive && w.huntMark(d1)->riteFoiled, "a broken rite leaves him dead");
             }
             // A raid on a mine, led by the Briarheart.
@@ -4156,25 +4411,25 @@ int main(int argc, char** argv) {
             check(raid.has_value(), "a Forsworn raid is planned");
             if (raid) {
                 const PlannedEvent& rv = *w.plannedEvent(*raid);
-                check(rv.place.name == "Sanuarach Mine" && rv.place.hold == "Reach", "at Sanuarach Mine");
+                check(rv.spot.name == "Sanuarach Mine" && rv.spot.hold == "Reach", "at Sanuarach Mine");
                 check(std::ranges::find(rv.actors, d0) != rv.actors.end(), "the Briarheart leads the raid");
-                w.advanceTo(rv.end + 1);
+                w.advanceTo(rv.until + 1);
                 const PlannedEvent& done2 = *w.plannedEvent(*raid);
-                check(done2.state == EventState::Missed && (done2.outcome == "raided" || done2.outcome == "repelled"), "a missed raid is resolved");
-                check(!done2.evidence.empty(), "a raid leaves evidence");
+                check(done2.state == PlannedState::Done && !done2.live && (done2.tag == "raided" || done2.tag == "repelled"), "a missed raid is resolved");
+                check(done2.evidence != 0, "a raid leaves evidence");
                 check(w.huntAlarms().contains("Reach") && w.huntAlarms().at("Reach").guardsUntil > w.now(), "the Reach puts guards on the doors");
                 // Evidence where the player stands.
-                EventContext ctx;
+                PlanContext ctx;
                 ctx.hold = "Reach";
                 ctx.town = "Karthwasten";
-                ctx.locations = { done2.place.form };
-                auto ev = w.pollEvents(ctx);
-                check(ev && ev->evidence && !ev->text.empty(), "the player finds the raid's evidence");
+                ctx.locations = { done2.spot.location };
+                const auto found = w.evidenceAt(ctx);
+                check(!found.empty() && !found.front().text.empty() && w.evidenceAt(ctx).empty(), "the player finds the raid's evidence, once");
             }
         }
         // Talk of what is coming.
         if (auto id = w.planGreatHunt(hircine, preyIn("hold_falkreath", "Falkreath"))) {
-            w.advanceTo(w.plannedEvent(*id)->start - 48);
+            w.advanceTo(w.plannedEvent(*id)->from - 48);
             check(w.eventRumour("Falkreath").has_value(), "folk talk of the coming Great Hunt");
         }
         check(!w.huntView(wolf).facts.empty(), "the menu has facts about a werewolf");
@@ -4190,18 +4445,21 @@ int main(int argc, char** argv) {
         es->newWorld(31, start);
         es->advanceTo(start + 30 * 24);
         int spawnedForEvents = 0;
-        std::cout << std::format("seam: {} places watched\n", es->eventWatches().size());
-        for (const auto& wtc : es->eventWatches()) {
-            if (wtc.evidence) continue;
-            es->advanceTo(std::max(wtc.start + 1, start + 30 * 24));
-            EventContext ctx;
-            ctx.hold = wtc.place.hold;
-            ctx.town = wtc.place.town;
+        const auto upcoming = es->plannedEvents();
+        std::cout << std::format("seam: {} planned events\n", upcoming.size());
+        for (const auto& pe : upcoming) {
+            if (pe.state != PlannedState::Planned || pe.until <= start + 30 * 24) continue;
+            es->advanceTo(std::max(pe.from + 1, start + 30 * 24));
+            PlanContext ctx;
+            ctx.hold = pe.spot.hold;
+            ctx.town = pe.spot.kind == SpotKind::Town ? pe.spot.town : std::string{};
             ctx.outdoors = true;
-            if (!wtc.place.form.empty()) ctx.locations = { wtc.place.form };
-            if (auto sc = es->pollEvents(ctx); sc && !sc->evidence) {
-                for (const auto& r : eg.pending) spawnedForEvents += r.eventId == sc->id;
-                es->eventEnded(sc->id, EventEnd{ true, true });
+            if (!pe.spot.location.empty()) ctx.locations = { pe.spot.location };
+            if (auto sc = es->pollPlanned(ctx); sc && !sc->hint) {
+                for (const auto& r : eg.pending) spawnedForEvents += r.planned == sc->id;
+                PlannedReport rep;
+                rep.completed = true;
+                es->plannedEnded(sc->id, rep);
                 break;
             }
         }

@@ -744,6 +744,13 @@ void World::resolveContract(Contract& c) {
             r.value -= 6;
             r.grievance += 4;
         }
+        // Gear (world_gear.cpp): a share of the fee goes to the outfit's arms; the men on it spend their cut on kit.
+        gearContractPaid(w.id, c.fee);
+        const bool loot = effect == JobEffect::Steal || effect == JobEffect::Tribute || effect == JobEffect::Recover || effect == JobEffect::Clear ||
+                          effect == JobEffect::Kill;
+        const int cut = c.agents.empty() ? 0 : c.fee / static_cast<int>(c.agents.size());
+        for (PersonId a : c.agents)
+            if (const Person* p = person(a); p && p->active()) gearJobPaid(a, cut, loot);
         c.state = JobState::Done;
         log(EventKind::JobDone, std::format("{} finished the {} for {} ({}).", w.name, t.name, boss, what), { c.targetPerson }, c.worker, c.employer, hold);
     } else {

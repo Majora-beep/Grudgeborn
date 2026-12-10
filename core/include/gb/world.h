@@ -5,10 +5,10 @@
 #include "gb/letters.h"
 #include "gb/news.h"
 #include "gb/jobs.h"
-#include "gb/event.h"
 #include "gb/hunts.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
+#include "gb/planned.h"
 #include "gb/rng.h"
 
 #include <functional>
@@ -120,12 +120,18 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
+    bool gearEnabled = true;
+    float gearPace = 1.0f;
     HuntRules hunts;                    // INI [Hunts]
 };
 
 class World {
 public:
     World(std::uint64_t seed, WorldData data, WorldSettings settings = {});
+    // Planned-event handlers hold this world's address: a World is never copied or moved.
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
 
     // ---- setup ----
     // Builds outfits, leaders, rosters, camps and years of past events. Call once per new world.
@@ -321,6 +327,24 @@ public:
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
     std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
 
+    // ---- gear (world_gear.cpp): outfits and people re-arm through work, loot and coin, and lose it again ----
+    const GearRule* gearRule(const Person& p) const;  // nullptr: his gear never changes (dragons, the Powers...)
+    const GearLine* gearLine(const Person& p) const;
+    int gearCap(const Person& p) const;               // highest tier his rank may wear
+    int gearTier(const Person& p) const;              // the tier he wears now, -1 = none
+    int gearStandard(const Outfit& o) const;          // what its soldiers wear, -1 = none
+    Loadout loadout(const Person& p) const;
+    GearView gearView(const Person& p) const;
+    // A job paid off (faction-jobs: call with the worker's share). loot: he came home with spoils besides.
+    void gearJobPaid(PersonId worker, int pay, bool loot = false);
+    // Coin that reached an outfit's chest from contracts: some of it is set aside for arms.
+    void gearContractPaid(OutfitId o, int coin);
+    void gearGain(Person& p, float xp, const std::string& why);   // toward a step up (gradual: rules_gear.h)
+    void gearLoss(Person& p, int steps, const std::string& why);  // robbed or stripped: down at once
+    void gearSpoils(Person& killer, const Person& dead, const std::string& hold);  // a kill's loot
+    void gearArmouryLoss(Outfit& o, float tiers, const std::string& why);         // stores burned, a battle lost
+    void gearTookFromPlayer(Person& victor, const std::vector<HeldItem>& taken); // the player robbed: trophies
+
     // ---- outfits / wars ----
     Outfit* outfit(OutfitId id);
     const Outfit* outfit(OutfitId id) const;
@@ -399,6 +423,30 @@ public:
     // Called for each new entry (the plugin shows notifications / writes the log).
     std::function<void(const ChronicleEntry&)> onChronicle;
 
+    // ---- planned events (world_planned.cpp): the shared model of gb/planned.h ----
+    // A behaviour registers a handler for its kind, then plans events: a place, a window, the people taking part. Each
+    // hour, events whose window passed are resolved by their handler (evidence left behind); the game plays one live
+    // when the player is there (plannedScene / plannedEnded).
+    void addPlannedHandler(const std::string& kind, PlannedHandler h);
+    // Adds an event (id and planned hour set here). The reference is good until the next event is planned.
+    const PlannedEvent& planEvent(PlannedEvent e);
+    PlannedEvent* plannedEvent(PlannedId id);
+    const PlannedEvent* plannedEvent(PlannedId id) const;
+    const std::vector<PlannedEvent>& plannedEvents() const { return planned_; }
+    // Still to come (Planned), soonest first; kNoOutfit = every outfit's. For leads, rumours and the menu.
+    std::vector<const PlannedEvent*> upcomingPlanned(OutfitId outfit = kNoOutfit) const;
+    bool foilPlanned(PlannedId id, const std::string& how);      // stopped in time (a lead, the player): Foiled
+    bool callOffPlanned(PlannedId id, const std::string& why);   // its outfit learned it was given away: Void
+    // The player is at ctx: an event whose window is open and whose place this is goes Live and is returned for the game
+    // to play (actors: the named men to place). Or, when one is under way in his town, a hint.
+    std::optional<PlannedScene> plannedScene(const PlanContext& ctx, std::vector<PersonId>* actors);
+    void plannedEnded(PlannedId id, const PlannedReport& r);
+    const Evidence& leaveEvidence(Evidence ev);
+    std::vector<Evidence> evidenceAt(const PlanContext& ctx);    // not yet seen and here now; marked found
+    const std::vector<Evidence>& evidence() const { return evidence_; }
+    bool atSpot(const Spot& s, const PlanContext& ctx) const;
+    bool skipping() const { return skipping_; }                  // the hour being simulated is part of a wait, sleep or journey
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -442,30 +490,6 @@ public:
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
 
-    // ---- planned events (world_events.cpp, gb/event.h) ----
-    // What outfits mean to do, where and when: played live when the player is there, resolved off-screen with evidence
-    // when the window passes elsewhere. A behaviour plans events and registers one resolver under its key.
-    using EventResolver = std::function<void(World&, PlannedEvent&, const EventEnd&)>;
-    void setEventResolver(const std::string& behaviour, EventResolver fn) { resolvers_[behaviour] = std::move(fn); }
-    // Optional: who and what a live scene of this behaviour puts in front of the player besides its actors (side 0)
-    // and named targets (side 1): beasts, a hagraven, the body on the altar.
-    using EventStager = std::function<void(const World&, const PlannedEvent&, EventScene&)>;
-    void setEventStager(const std::string& behaviour, EventStager fn) { stagers_[behaviour] = std::move(fn); }
-    EventId planEvent(PlannedEvent e);
-    const std::vector<PlannedEvent>& plannedEvents() const { return events_; }
-    PlannedEvent* plannedEvent(EventId id);
-    const PlannedEvent* plannedEvent(EventId id) const;
-    // Planned events in a hold starting within the next `withinHours` (rumours, leads, the menu). hold "" = anywhere.
-    std::vector<const PlannedEvent*> upcomingEvents(const std::string& hold, int withinHours) const;
-    // Is the player at this event's place? (its Location in his chain, his town, or its hold outdoors for wilds and roads)
-    bool eventHere(const PlannedEvent& e, const EventContext& ctx) const;
-    // An event to play live now, or evidence to lay out where the player stands. One at a time.
-    std::optional<EventScene> pollEvents(const EventContext& ctx);
-    void eventEnded(EventId id, const EventEnd& end);           // the game: how a live one ended
-    void evidenceFound(EventId id);                             // the game: the player came upon its evidence
-    std::vector<EventWatch> eventWatches() const;               // places for the game to watch
-    void resolveEvent(PlannedEvent& e, const EventEnd& end);    // now (the hourly round does this by itself)
-
     // ---- hunts and beasts (world_hunts.cpp, gb/hunts.h) ----
     int moonPhase(std::int64_t hour) const;                     // 0 full (Masser and Secunda) .. 4 new .. 7
     bool fullMoonNight(std::int64_t hour) const;                // the night (8 pm - 4 am) of a full moon
@@ -480,13 +504,13 @@ public:
     // seats), captives, children, nor the Powers' people.
     bool huntable(const Person& p) const;
     // Plan one now (the daily round does this by itself; tests force them). nullopt: nothing fit.
-    std::optional<EventId> planGreatHunt(OutfitId hunters, PersonId prey = kNoPerson, bool player = false);
-    std::optional<EventId> planSilverHunt(PersonId beast);
-    std::optional<EventId> planSilverRaid();
-    std::optional<EventId> planCircleHunt();
-    std::optional<EventId> planBriarRite(PersonId dead);
-    std::optional<EventId> planForswornRaid(int target = -1);   // index into HuntsData::raidTargets, -1 = pick
-    std::optional<EventId> planContractEvent(JobId contract);
+    std::optional<PlannedId> planGreatHunt(OutfitId hunters, PersonId prey = kNoPerson, bool player = false);
+    std::optional<PlannedId> planSilverHunt(PersonId beast);
+    std::optional<PlannedId> planSilverRaid();
+    std::optional<PlannedId> planCircleHunt();
+    std::optional<PlannedId> planBriarRite(PersonId dead);
+    std::optional<PlannedId> planForswornRaid(int target = -1);   // index into HuntsData::raidTargets, -1 = pick
+    std::optional<PlannedId> planContractEvent(JobId contract);
     const std::map<std::string, HuntAlarm>& huntAlarms() const { return alarms_; }
     const std::vector<Trophy>& trophies() const { return trophies_; }
     HuntView huntView(PersonId id) const;
@@ -609,6 +633,12 @@ private:
     void caravansDaily();
     void caravansHourly();
     void suspectsDaily();
+    // world_planned.cpp
+    void plannedHourly();
+    void settlePlanned(PlannedEvent& e, const PlannedReport* report);
+    void prunePlanned();
+    void plannedToJson(nlohmann::json& root) const;
+    void plannedFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -633,6 +663,12 @@ private:
     bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
     void defeatToJson(nlohmann::json& root) const;
     void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_gear.cpp
+    void gearGenesis();
+    void gearDaily();
+    void gearShow(Person& p, const std::string& why);  // tell of a notable change in what he wears
+    void gearToJson(nlohmann::json& root) const;
+    void gearFromJson(const nlohmann::json& root);
     // world_title.cpp
     void titleWon(Person& v, float gained, const Person* from);  // from: the holder he beat for it
     void endTitle(const std::string& why);
@@ -647,10 +683,6 @@ private:
     void fadeAlliances(PersonId by);
     void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
     void hiveDaily();
-    // world_events.cpp
-    void eventsHourly();
-    void eventsToJson(nlohmann::json& root) const;
-    void eventsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_hunts.cpp
     void registerHunts();
     void huntsDaily();
@@ -661,20 +693,22 @@ private:
     HuntMark& markOf(PersonId id);
     bool eventPlanned(const std::string& behaviour, OutfitId o, std::int64_t after) const;
     PlannedEvent huntEvent(const std::string& behaviour, OutfitId o, std::int64_t start, int hours) const;
+    PlannedId planHunt(PlannedEvent e);
     std::vector<PersonId> pickActors(OutfitId o, int count, PersonId lead, const std::vector<PersonId>& exclude) const;
     std::string nearestTown(const std::string& hold) const;
     void leaveBody(PlannedEvent& e, const Person& p, const std::string& text);
-    void leaveEvidence(PlannedEvent& e, std::string kind, std::string text, PersonId who = kNoPerson);
-    void resolveGreatHunt(PlannedEvent& e, const EventEnd& end);
-    void resolveOmen(PlannedEvent& e, const EventEnd& end);
-    void resolveSilverHunt(PlannedEvent& e, const EventEnd& end);
-    void resolveSilverRaid(PlannedEvent& e, const EventEnd& end);
-    void resolveContractEvent(PlannedEvent& e, const EventEnd& end);
-    void resolveCircleHunt(PlannedEvent& e, const EventEnd& end);
-    void resolveBriarRite(PlannedEvent& e, const EventEnd& end);
-    void resolveForswornRaid(PlannedEvent& e, const EventEnd& end);
-    void raiseBriarheart(Person& p, const EventPlace& where);
+    void leaveEvidence(PlannedEvent& e, EvidenceKind kind, std::string text, PersonId who = kNoPerson);
+    void resolveGreatHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveOmen(PlannedEvent& e, const HuntEnd& end);
+    void resolveSilverHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveSilverRaid(PlannedEvent& e, const HuntEnd& end);
+    void resolveContractEvent(PlannedEvent& e, const HuntEnd& end);
+    void resolveCircleHunt(PlannedEvent& e, const HuntEnd& end);
+    void resolveBriarRite(PlannedEvent& e, const HuntEnd& end);
+    void resolveForswornRaid(PlannedEvent& e, const HuntEnd& end);
+    void raiseBriarheart(Person& p, const Spot& where);
     bool contractEventLive(JobId id) const;
+    PlannedHandler huntHandler(void (World::*resolve)(PlannedEvent&, const HuntEnd&), bool HuntRules::*on);
     void huntsToJson(nlohmann::json& root) const;
     void huntsFromJson(const nlohmann::json& root);
     void titleToJson(nlohmann::json& block) const;
@@ -742,6 +776,7 @@ private:
     std::vector<Alliance> alliances_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
+    Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;
@@ -755,11 +790,15 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
-    // planned events (world_events.cpp) and hunts (world_hunts.cpp)
-    std::vector<PlannedEvent> events_;
-    EventId nextEvent_ = 1;
-    std::map<std::string, EventResolver> resolvers_;      // not saved: registered at construction
-    std::map<std::string, EventStager> stagers_;          // not saved: registered at construction
+    // planned events (world_planned.cpp)
+    std::vector<PlannedEvent> planned_;
+    PlannedId nextPlanned_ = 1;
+    std::vector<Evidence> evidence_;
+    std::uint32_t nextEvidence_ = 1;
+    std::map<std::string, PlannedHandler> plannedHandlers_;  // not saved: registered when the world is made
+    std::int64_t lastHint_ = -1000;                          // not saved: a cooldown only
+    bool skipping_ = false;                                  // advanceTo is covering a wait, sleep or journey
+    // hunts (world_hunts.cpp)
     std::map<PersonId, HuntMark> huntMarks_;
     std::map<std::string, HuntAlarm> alarms_;
     std::vector<Trophy> trophies_;

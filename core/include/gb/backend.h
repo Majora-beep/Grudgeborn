@@ -13,9 +13,10 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/defeat.h"
+#include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
-#include "gb/event.h"
+#include "gb/planned.h"
 #include "gb/hunts.h"
 #include "gb/types.h"
 #include "gb/xray.h"
@@ -159,15 +160,16 @@ struct SpawnRequest {
     std::string blessing, blessingText;
     std::string rescue, rescueText;
     bool outlaw = false;              // camps.json "outlaws": the game keeps him out of every crime faction (no bounty)
-    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "event" (planned events)
-    // Planned events (gb/event.h): which event he plays in and on which side (0 doers, 1 prey, 2 bystanders: the two
-    // sides fight each other); an actor base or leveled list by editor ID instead of his own (a beast form, a hagraven);
-    // a spell he carries (a Briarheart's heart); laid out dead (a body, a torn carcass).
-    std::uint32_t eventId = 0;
-    int side = 0;
-    std::string baseEditorId;
-    std::string ability;
-    bool corpse = false;
+    std::string role;                 // "" encounter, "guard" at a strongbox, "caravan" rider, "planned" (a planned event's actor)
+    std::uint32_t planned = 0;        // role "planned": the PlannedEvent he is part of (gb/planned.h)
+    Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
+    // faction-hunts: role "planned" for hunts (gb/hunts.h): which side he plays (0 the doers, 1 their prey, 2 bystanders and
+    // bodies: the two sides fight each other); an actor base or leveled list by editor ID instead of his own (a beast form,
+    // a hagraven); a spell he carries (a Briarheart's heart); laid out dead (a body).
+    int side = 0;                     // faction-hunts
+    std::string baseEditorId;         // faction-hunts
+    std::string ability;              // faction-hunts
+    bool corpse = false;              // faction-hunts
 };
 
 // A Power stepping in (the Psijics, a Daedric Prince, a Divine). action: heal | restore:<AV> | drain:<AV> |
@@ -362,6 +364,10 @@ public:
     // the player cleared that place: they go free
     virtual void freeCaptivesAt(const std::string& location) { (void)location; }
 
+    // gear (gb/gear.h): what a known person wears when his actor loads in (none: not ours, or no gear to change)
+    virtual std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // what the menu shows of a person's gear (by person id)
+    virtual std::optional<GearView> gearView(std::uint32_t person) const { (void)person; return std::nullopt; }
     // jobs (data/jobs.json). Defaults do nothing, so other backends need not implement them.
     virtual std::optional<JobView> pollJobOffer(const PlayerState&) { return std::nullopt; }  // an offer to show now, once
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
@@ -370,13 +376,16 @@ public:
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 
-    // planned events (gb/event.h) and hunts (gb/hunts.h). Defaults do nothing.
-    // Where the player is: an event to play live (its actors arrive through GameApi::spawnNear with eventId set), or
-    // evidence to lay out (bodies, carcasses). The game reports a live event's end with eventEnded.
-    virtual std::optional<EventScene> pollEvents(const EventContext&) { return std::nullopt; }
-    virtual void eventEnded(std::uint32_t event, const EventEnd& end) { (void)event, (void)end; }
-    virtual void evidenceFound(std::uint32_t event) { (void)event; }
-    virtual std::vector<EventWatch> eventWatches() const { return {}; }  // places to watch (Locations as Plugin.esm:FormID)
+    // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
+    // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
+    // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with
+    // plannedEnded. evidenceAt: what was left here by events the player missed.
+    virtual std::optional<PlannedScene> pollPlanned(const PlanContext&) { return std::nullopt; }
+    virtual void plannedEnded(std::uint32_t id, const PlannedReport& r) { (void)id, (void)r; }
+    virtual std::vector<Evidence> evidenceAt(const PlanContext&) { return {}; }
+    virtual std::vector<PlannedEvent> plannedEvents() const { return {}; }  // upcoming and recent (menu, leads)
+
+    // hunts (gb/hunts.h): the moons, the menu, a raised Briarheart met again.
     virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
     virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
     virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again

@@ -1,9 +1,11 @@
 {
   // Hunts and beasts (docs/DESIGN.md "Hunts and beasts"; core/src/world_hunts.cpp). Grudgeborn's own design.
   // Every Location editor ID and FormID below was read from the masters (tools/list_locations.py and a parent-chain
-  // check of each LCTN's PNAM, 2026-12-09): the hold given is the hold the game puts it in. "form" is the Location as
-  // Plugin.esm:FormID (the game keeps no editor IDs for Locations at runtime), "marker" a reference there (its map or
-  // world marker) to send actors to; "" = near the player. Places with no form (roads) match by hold, outdoors.
+  // check of each LCTN's PNAM, 2026-12-09): the hold given is the hold the game puts it in. The sim names a place by its
+  // Location editor ID (gb/planned.h Spot); "form" is the same Location as Plugin.esm:FormID, which the plugin matches
+  // the player's Location chain by (the game keeps no editor IDs for Locations at runtime). "marker" is a reference there
+  // (its map or world marker), kept for the action layer to send actors to. Roads have no Location: outdoors in the hold.
+  // "kind": wilds (a hunting ground), farm and mine (Farm), camp (Keep), road, town.
   //
   // moonPhaseDays: Skyrim.esm SkyrimClimate's moon phase length (TNAM byte 5 & 0x3F = 3; Masser and Secunda both),
   //   so a phase lasts 3 days and the cycle is 24: phase = floor(GameDaysPassed / 3) mod 8, 0 = full (RE::Moon::Phase).

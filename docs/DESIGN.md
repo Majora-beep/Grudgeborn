@@ -973,6 +973,106 @@ Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
 - **Not done:** a band of his own is told, not split off into an outfit of its own (outfits come from the data and
   saves remap them by key; a runtime outfit needs that first), so alliances are always outfit to outfit.
 
+## Gear: what they wear, and how it gets better or worse (branch gear-progression, 2026-12-09)
+
+Inspired by the idea of RDR2's enRAGE that enemies are kitted out by what they've been through; no code or files of
+it. Core `core/src/world_gear.cpp` (tuning `core/src/rules_gear.h`, types `gb/gear.h`), data `data/gear.json`,
+plugin `plugin/src/gear.cpp`, resolver `tools/resolve_gear.py` (writes `data/gear_forms.json`).
+
+### The model
+- **Gear lines** (`gear.json "lines"`): an ordered list of tiers per kind of kit, made of vanilla forms only, each
+  piece checked against the masters by `tools/resolve_gear.py` (339 forms, 0 missing). Bandit (hide → fur → iron →
+  banded/steel → steel plate → dwarven/orcish → ebony), Forsworn (bones and hide, never plate), Legion, Stormcloak,
+  Thalmor, Orcish, Nord, Falmer (Dawnguard tiers), vampire, necromancer, warlock, cultist (Dragonborn), Mythic Dawn,
+  Dawnguard, Companions (Skyforge steel → wolf armour), mage robes, thief, Brotherhood, Morag Tong, Penitus, Blades,
+  Redoran (Dunmer Reavers too), Skaal, Alik'r, caravan guards, hunters, the ragged (Afflicted, Namira's). A tier has
+  `items` (`A|B` alternatives, picked per person by a hash of his id, so the same man always draws the same pieces),
+  a `rank` on the `materialRanks` scale, `materials` (vanilla material keywords: for modded stand-ins), `requires`
+  (a DLC master), and `byRace` overrides (Orcs in orcish, Dunmer in chitin, Nords in Nordic where it fits).
+- **Who wears which line** (`"outfits"` → `"holdGuards"` for every `hold_*` → `"kinds"` → `"loner"`): a start
+  standard and caps by rank (soldier / officer / leader). A line by race inside an outfit (`"races"`: Dunmer Reavers
+  wear Redoran bonemold). Dragons, rieklings, the Powers, broods and hordes wear nothing (`none`).
+- **The armoury** (`Outfit::gear`): a fractional standard per outfit. Coin buys it up (a refit every 3 days for 3
+  septims per head per tier, from the earmarked contract `fund` first, then the chest above a reserve of 1000 + 15
+  per head so jobs and wars keep their purse: real money spent. The years of genesis history neither buy nor wear
+  kit, so purses enter play as before; `gearGenesis` arms everyone when the player arrives); it wears down a little each day, faster when the outfit is poor (under 80 septims).
+- **The edge** (`Person::gear`, −2..+2, +3 with a Power's blessing): one man above or below his outfit's standard.
+  Worn tier = `clamp(floor(armoury) + rank bonus (leader 2, captain/lieutenant 1) + edge, 0, his rank's cap)`.
+- **Gains are gradual**: `xp` builds toward a step; at most one step per 12 days (`kGearStepDays`), never past his
+  cap, xp capped at 1.5. The daily round catches up on gains made in between. INI `fPace` scales every gain.
+- **Uniforms** (`"uniform": true`: Legion, Stormcloak, Thalmor, Penitus, Blades, Dawnguard, Redoran, Morag Tong,
+  Mythic Dawn, Miraak's cult): no modded stand-ins, never a dead enemy's armour (the kill's loot turns into xp), and a
+  trophy of the player's is worn only when it is one of their own line's forms (`GearData::lineForms`, filled by the
+  plugin at load). Weapons are anyone's. `weaponsOnly` lines (hold guards, Vigilants, households) keep the game's
+  armour, so a guard's hold livery is never replaced; only their weapons climb.
+
+### What moves it
+| Up | Down |
+|---|---|
+| a contract done (world_jobs.cpp): each man on it spends his cut of the fee, plus loot for theft, tribute, recovery, clearing and kills (`gearJobPaid`) | robbed by the player of his weapon or 120+ septims: −1 edge at once (`world_mercy.cpp`) |
+| ...and 25% of the fee is earmarked for the outfit's arms (`gearContractPaid`) | treasury robbed: armoury −0.10 (`world_camps.cpp`) |
+| a carriage robbed: purse → xp | supplies burned: armoury −0.35 × the share lost |
+| beating the player: xp, gold taken, a worn trophy +0.6 | a caravan raided: armoury −0.06 |
+| a kill's loot: a duel or a battle; 25% a **spoil** (the dead man's line's armour piece, at his tier: `"spoils"`), otherwise xp | a battle lost: armoury −0.05, and the winners strip up to two of the losers' dead |
+| a caravan arrives: armoury +0.04 | poverty: armoury −0.012 a day under 80 septims |
+| treasury spending: refits | a loss pops his newest spoil |
+| promotion: the rank bonus and a higher cap | |
+| a Power's blessing (1% a day at favour 60+, once): +1 edge, may pass the cap by one, a line in his story | |
+
+Spoils never raise his tier: they're pieces of a foreign kit worn on top ("a Legion helmet taken off a dead man"), at
+most two; a uniform or weapons-only line never wears them, nor his own line's.
+
+### Trophies
+When a person robs the player (`playerDefeated` → Robbed), the player's weapons and armour go to his `held` with their
+kind; each one he may wear is marked `worn` (a weapon always; armour unless his line is weapons-only; for a uniform only
+its own line's pieces). The chronicle says so with `player = true` ("Hroki of the Blackblood Marauders wears your
+Ebony Helmet now. Anyone who sees him knows whose it was."), his story gains "Took the stranger's own ...", innkeepers
+tell it ("walking about in your own ..."), and his `Loadout::trophies` lists the forms. In game `defeat::GiveItems` puts
+them in his pack and `gear::EquipTrophies` equips the worn ones; his corpse carries them (they are in his inventory,
+nothing is duplicated). Taking them back works as before (`held`).
+
+### In game (`plugin/src/gear.cpp`)
+- Every `SpawnRequest` carries a `Loadout` (encounters, patrols, aid, debtors brought in, camp guards, caravan riders,
+  funeral mourners); `gear::Apply` dresses the actor right after placing it, and again when his actor loads in later
+  (`TESObjectLoadedEvent`, `bOnLoad`: cell resets re-equip the base outfit).
+- **No duplicates**: a piece is added only if he hasn't one; the default-outfit piece in the same slot
+  (`ExtraOutfitItem`) is removed when replaced, so the corpse holds one cuirass, not two. A better worn piece is kept
+  unless the man is worse off than his outfit (`downgrade`, INI `bDowngrade`).
+- **Mod compatibility**: forms are `Plugin.esm:local` strings from `gear_forms.json` (no editor-ID lookup needed;
+  falls back to po3's editor IDs if present). Tiers whose `requires` master is missing are cut at load
+  (`PrepareData`); lines left empty are dropped. Material stand-ins: at kDataLoaded the plugin builds a pool of every
+  armour and weapon in the load order that is obtainable (in a leveled list or a recipe), playable, unenchanted and
+  not a template, by material keyword; a non-uniform piece may be swapped for a random pool item of the same material
+  and slot (INI `iModdedGear` 0 / 1 ≈ half / 2 ≈ most). So LoreRim's, Requiem's and armour mods' items turn up
+  where they fit, with their own stats and balance, never something outside the leveled lists.
+- **His weapon kind and heirlooms**: a right-hand weapon with its own name (`ExtraTextDisplayData`: an heirloom from
+  the menu branch's `kit.cpp`, or another mod's named piece) is never replaced, not even by a trophy. A tier weapon of
+  another kind than the one he holds gives way to one of his kind with the tier's materials, or he keeps his own.
+- Left alone: the player, followers and teammates, summons, commanded actors, the dead, and unique NPCs (quest
+  people keep exactly what the game gives them).
+- **The menu**: `Simulation::gearView(person)` → `GearView` (line, tier name, index, max, outfit standard, trophies,
+  spoils, a note); `Simulation::loadoutFor(gameRef)` for any actor the world knows.
+- **INI** `[Gear]`: `bEnabled`, `fPace`, `iModdedGear`, `bDowngrade`, `bOnLoad`, `bEquipTrophies`.
+
+### Chronicle and news
+`EventKind::Gear` (notability 0.3): a notable man's step up or down ("wears steel plate now, paid for out of a job's
+wages" / "is down to hides since you took his weapon"), an outfit's standard ("have been buying arms", "are short of
+arms: their supplies burned"), spoils, blessings, trophies. Only notable people (met the player, nemeses, officers) and
+never during genesis history. Rumour clauses in `news.cpp`.
+
+### Saves
+A `"gear"` block: its own rng (gear's dice never shift the world's other draws), each outfit's armoury/refit/fund,
+each person's edge/xp/last step/blessing/spoils. Held items gain `kind` and `worn` (optional on load). A save from
+before gear seeds it as genesis would.
+
+### Unverified in game
+- Equipping right after `PlaceObjectAtMe` and after a cell reset (the actor may re-equip his base outfit on 3D load;
+  `bOnLoad` re-applies).
+- `ExtraOutfitItem` removal leaving exactly one piece per slot on the corpse.
+- The material pool under LoreRim (how many pieces per material; Requiem's reworked items and keywords).
+- Trophies equipped on the robber and visible; uniformed robbers keeping their uniform.
+- Requiem's armour weight and NPC perks with higher tiers (balance comes from the items' own records).
+
 ## Jobs (branch faction-jobs, 2026-12-08)
 
 Factions hire each other, ordinary people commission them, and they offer work to the player: only work that faction
@@ -1103,32 +1203,46 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
 Hircine's hunters and the Frostmoon pack, the Silver Hand, the Companions and the Forsworn's hagravens act on a
 schedule the player can learn and catch them at. Rules in `core/src/world_hunts.cpp`, tuning in
 `core/src/rules_hunts.h`, the table in `data/hunts.json` (our own design over checked game forms), the game side in
-`plugin/src/planned.cpp`. INI `[Hunts]`: one switch per behaviour plus `Rate`.
+`plugin/src/hunts.cpp`. INI `[Hunts]`: one switch per behaviour plus `Rate`.
 
-### Planned events (`gb/event.h`, `core/src/world_events.cpp`)
+### On the shared planned events (`gb/planned.h`, branch planned-model 31a9376)
 
-- **One event, three ways to meet it.** A `PlannedEvent` has a behaviour key, an outfit, actors (sim people), targets
-  (prey, marks; or the player), a real place (`EventPlace`: a Location form, its hold, town or road), a time window,
-  and a state: Planned, Live, Done, Missed, Foiled or Cancelled. Each behaviour registers a **resolver** (decides
-  the outcome, writes the chronicle, leaves evidence) and optionally a **stager** (builds the live scene).
-- **Live.** `pollEvents(EventContext)` asks, every 2 s, whether a Planned event in its window is where the player
-  is: his Location chain (a form match), his town, or, for road and wilds events, his hold outdoors and out of town; an
-  event that hunts the player only needs his hold, outdoors. Then it turns Live and its actors arrive through
-  `GameApi::spawnNear` with `role "event"`, `eventId` and `side` (0 the doers, 1 their prey, 2 bystanders and bodies),
-  sometimes another base (a beast form, a hagraven) or a spell (a Briarheart's heart). The game sets the sides on each
-  other and reports with `eventEnded`: the doers all dead = foiled, the prey all dead = succeeded, nobody standing
-  against them for a minute = succeeded, the hunted player outrunning them = foiled, the player leaving (85 m for
-  15 s, or an interior) or five minutes passing = `live=false`, settled by the sim. Deaths still come through the usual
-  Killed events (a werewolf the sim knows is still a man, so `planned::OnDeath` lets his death through).
-- **Missed.** An event whose window passed (waits, sleep and fast travel included) is resolved off-screen by its
-  resolver; a Live one the game never reports is resolved 3 hours after its window. Evidence stays 6 days: bodies of
-  named people, torn livestock (`livestockBases`), tracks, ash, a guard on the doors. The same `pollEvents` lays it out
-  when the player comes by (bodies placed dead, `corpse`), and `evidenceFound` notes he saw it.
-- **Knowable.** `upcomingEvents(hold, hours)` and `eventWatches()` (for interrogation leads and the menu), the
-  chronicle kinds `Hunt`, `Raid` and `Raised` (fed to rumours and the broadsheet), `eventRumour` (every third
-  innkeeper rumour: what is coming and where, never who exactly), `huntView` (a person's beast blood, whether he is
-  known, his kills, a Briarheart's story).
-- Saves gain "events" and "hunts" objects; older saves load with none. Live events load as Planned.
+- **Eight kinds, one handler each.** `World::registerHunts` adds a `PlannedHandler` per kind (`great_hunt`,
+  `hunt_omen`, `silver_hand_hunt`, `silver_hand_raid`, `companions_contract`, `circle_hunt`, `briar_rite`,
+  `forsworn_raid`) through `huntHandler`. The PlannedReport is read as a `HuntEnd`, the kind's resolver runs, and an
+  event left unsettled is Done, or Foiled if it was stopped live. `still` voids an event whose people are all dead or
+  gone. `stageable` is the kind's INI switch, so a switched-off kind never plays live. `scene` dresses the live scene.
+- **Appended to the shared structs** (marked `// faction-hunts`, the header's append-only rule):
+  - PlannedEvent: `targets`, `targetsPlayer`, `pattern`, `signs`, `tag` (the outcome as a key; `outcome` is the
+    readable line) and `link` (an omen's hunt, a rite's dead man). They are saved with the event, and a Companions
+    outing uses the shared `contract`.
+  - SpotKind `Wilds` (a hunting ground, by its Location) and EvidenceKind `Carcass` (torn livestock, a slain beast).
+  - `PlannedCast` and `PlannedScene::cast`: each actor's side (0 the doers, 1 their prey, 2 bodies), a base by editor
+    ID (a beast form, a hagraven, livestock), a spell, laid out dead.
+  - `PlannedReport::playerJoined`, and SpawnRequest `side`, `baseEditorId`, `ability` and `corpse`. The native
+    `pollPlanned` dresses the named actors from the cast and places the rest of it.
+- **Places.** Grounds are Wilds, camps and lairs Keep, farms and mines Farm, roads Road, Karthwasten Town. A hunt for
+  the player is a Field (his hold, outdoors, out of town). The plugin matches the player's Location chain by form,
+  from the editor ID / form pairs in hunts.json and camps.json.
+- **Live.** Every 2 s, `plugin/src/hunts.cpp` asks `pollPlanned`. The named actors arrive through `spawnNear` (role
+  "planned"), are registered by side and set on each other. The end is reported with `plannedEnded`:
+  - all the doers dead: interrupted;
+  - all the prey dead: completed;
+  - nobody standing against them for the scene's minutes (a rite, a pen): completed;
+  - the hunted player outrunning them: interrupted by him;
+  - the player gone (85 m for 15 s, or an interior) or five minutes passing: `playerLeft`, settled by the sim.
+
+  A werewolf the sim knows is still a man, so `hunts::OnDeath` lets his death through to the Killed event; bodies laid
+  out are not killings.
+- **Missed.** The shared hourly round settles an event whose window passed (waits, sleep and fast travel included); the
+  game reports none of it. Evidence stays 6 days: bodies of named people (their own base, killed where they lie), torn
+  livestock (`livestockBases`), tracks, ash, a guard on the doors. `evidenceAt` hands it to the plugin once, when the
+  player is at the place.
+- **Knowable.** `upcomingPlanned()` with each event's `signs` and `pattern` (interrogation leads, the menu); the
+  chronicle kinds `Hunt`, `Raid` and `Raised` (rumours and the broadsheet); `eventRumour` (every third innkeeper
+  rumour: what is coming and where, never who exactly); `huntView` (a person's beast blood, whether he is known, his
+  kills, a Briarheart's story).
+- Saves gain a "hunts" object beside the shared "planned" one; older saves load with none.
 
 ### The moons
 
@@ -1173,20 +1287,21 @@ hide) and `Skyrim.esm:03AD61` (a briar heart). No plugin records were needed.
 ### Only the game can verify
 
 Spawning beast forms and hagravens through `spawnNear`, StartCombat between the two sides of freshly placed actors,
-the end detection and its distances, bodies laid out with `KillImmediate`, the moon offset matching the sky,
-Location-chain matching for roads and farms, the INI keys, and the HUD lines.
+the end detection and its distances, bodies and carcasses laid out with `KillImmediate`, the moon offset matching the
+sky, Location-chain matching for grounds, farms and camps, the INI keys, and the HUD lines.
 
 ### Waits on other branches
 
+- **faction-night-crimes / vampire-hunger**: their `plugin/src/planned.cpp` is the shared in-game poller. When the two
+  meet, it polls; `hunts.cpp` keeps only staging hunts' kinds (Register, OnDeath, the side-by-side judgement and the
+  evidence it lays out) and drops its own poll. The two evidence layers must not both lay out the same body.
+  EventKind is saved as numbers: `Hunt, Raid, Raised` follow `Gear`, and whoever merges second appends after.
+  The vampires' per-race corpse bases would let unnamed raid victims lie in the world (text-only for now).
 - **action-layer**: travel and arrival packages; for now live scenes spawn near the player, out of sight, and fight.
-- **vampire-hunger**: the planned-event model is written three times (this branch's `gb/event.h`, night-crimes' and
-  politics' `gb/planned.h`): one must win and the others port to it; the behaviour code here is separate from the
-  scheduler, so a port is bounded. EventKind is saved as numbers: whoever merges second appends after the other's kinds.
-  SpawnRequest's `corpse` is shared with the vampires' bodies; their per-race corpse bases would let unnamed raid
-  victims lie in the world too (text-only evidence for now).
 - **npc-recruitment**: the Circle's blood through `giveBeastBlood`; until then `circleBlood` seeds the Companions'
   officers.
-- **grudgeborn-menu** shows `huntView`; **interrogation-leads** turns `upcomingEvents` into journal leads.
+- **grudgeborn-menu** shows `huntView`; **interrogation-leads** offers `upcomingPlanned()` (with `signs` and
+  `pattern`) as journal leads.
 
 ## Next
 

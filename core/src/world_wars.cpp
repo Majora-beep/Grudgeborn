@@ -3,6 +3,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_gear.h"
 
 #include <algorithm>
 #include <format>
@@ -161,6 +162,21 @@ void World::battle(War& w) {
         std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
                     names.empty() ? "" : std::format(" ({} among the dead)", names)),
         fallen, a.id, d.id, w.hold);
+
+    // The beaten leave their kit on the field; the winners strip their dead (world_gear.cpp).
+    {
+        Outfit& winner = attackerWins ? a : d;
+        Outfit& loser = attackerWins ? d : a;
+        gearArmouryLoss(loser, rules::kBattleLost, std::format(" after the fighting in {}", w.hold));
+        const auto victors = roster(winner.id);
+        int stripped = 0;
+        for (PersonId f : fallen) {
+            const Person* dead = person(f);
+            if (!dead || dead->outfit != loser.id || victors.empty() || stripped >= 2) continue;
+            gearSpoils(people_.at(victors[gearRng_.next() % victors.size()]), *dead, w.hold);
+            ++stripped;
+        }
+    }
 
     // Take a camp in the contested hold.
     if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {
