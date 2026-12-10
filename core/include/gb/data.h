@@ -1,5 +1,6 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/alliance.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/jobs.h"
@@ -74,6 +75,7 @@ struct WorldData {
     std::map<std::string, std::pair<float, float>> holdMap;
     std::vector<std::string> islandHolds;
     std::vector<WipeTitleRule> wipeTitles;
+    AllianceData alliances;             // alliances.json (docs/DESIGN.md "Alliances")
     DefeatData defeat;                  // data/defeat.json (optional)
     RenownData renown;                  // data/renown.json (optional)
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)

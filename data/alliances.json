@@ -1,0 +1,150 @@
+{
+  // Alliances between outfits (docs/DESIGN.md "Alliances"). Our own table, from the lore of the games.
+  //
+  // causes: what outfits stand for or against. weight = how much sharing a cause binds two outfits (and opposing it
+  //   divides them). Each outfit gives a stance per cause from -3 (sworn against) to +3 (sworn to).
+  //   Two stances multiply: +3 and +3 (or -3 and -3, the enemy of my enemy) bind by the full weight; +3 against -2 or
+  //   worse (a product of -6 or less) is a veto: they will never stand together. A milder split makes any pact uneasy.
+  // outfits: per outfit key. causes, maxAllies (default by kind, see rules.maxAllies; dragons, the Falmer, the Rieklings and
+  //   the Powers never ally), hatesRaces (a people it will not stand beside, if that people is a third or more of the other
+  //   outfit's recruits), diplomacy (how readily it sends envoys, 1 = usual), seat (where envoys go, for the chronicle).
+  // bonds: lore ties (or rifts) the causes don't capture, added to the pair's affinity.
+  // never: pairs that will never ally, whatever the numbers say.
+  // rivalPowers: followers of these Powers never warm to each other (on top of the "daedra" cause).
+  // pacts: alliances that stand when the world begins. tier: pact (uneasy) | alliance | sworn. secret: known only to the two.
+  // rules: tuning (defaults in core/include/gb/alliance.h AllianceRules). Shared enemies, shared Powers (a Power's
+  //   "followers" in outfits.json), a shared people and the pair's relation count on top of the causes.
+  "causes": {
+    "vampires":   { "weight": 35, "for": "the blood and the night", "against": "hunting vampires" },
+    "necromancy": { "weight": 25, "for": "raising the dead", "against": "putting the dead back in their graves" },
+    "werebeasts": { "weight": 30, "for": "the beast blood", "against": "hunting werewolves" },
+    "daedra":     { "weight": 25, "for": "the Daedric Princes", "against": "rooting out Daedra worship" },
+    "empire":     { "weight": 35, "for": "the Empire", "against": "throwing off the Empire" },
+    "talos":      { "weight": 30, "for": "the worship of Talos", "against": "stamping out Talos worship" },
+    "dominion":   { "weight": 35, "for": "the Aldmeri Dominion", "against": "fighting the Thalmor" },
+    "nords":      { "weight": 25, "for": "Skyrim for the Nords", "against": "the Nords' fall" },
+    "reach":      { "weight": 30, "for": "the Reach for the Reachfolk", "against": "holding the Reach for the Nords" },
+    "law":        { "weight": 25, "for": "the law of the holds", "against": "living outside the law" },
+    "coin":       { "weight": 20, "for": "coin", "against": "scorning coin" },
+    "dragons":    { "weight": 30, "for": "the dragons", "against": "slaying dragons" },
+    "magic":      { "weight": 20, "for": "the arcane", "against": "distrust of magic" },
+    "orcs":       { "weight": 25, "for": "the Orc Code", "against": "the Orcs' ruin" },
+    "solstheim":  { "weight": 25, "for": "Solstheim's own", "against": "Solstheim's ruin" },
+    "miraak":     { "weight": 35, "for": "Miraak's return", "against": "keeping Miraak in Apocrypha" }
+  },
+
+  "outfits": {
+    "legion":          { "causes": { "empire": 3, "law": 2, "dominion": -1 }, "maxAllies": 3, "seat": "Castle Dour" },
+    "stormcloaks":     { "causes": { "empire": -3, "talos": 3, "nords": 3, "dominion": -2, "law": 1, "magic": -1 }, "hatesRaces": [ "Altmer" ], "diplomacy": 1.2, "seat": "the Palace of the Kings" },
+    "thalmor":         { "causes": { "dominion": 3, "talos": -3, "nords": -1, "law": 1, "magic": 1 }, "maxAllies": 2, "diplomacy": 1.2, "seat": "the Thalmor Embassy" },
+    "penitus":         { "causes": { "empire": 3, "law": 2 }, "diplomacy": 0.7 },
+    "forsworn":        { "causes": { "reach": 3, "nords": -3, "empire": -2, "law": -2, "daedra": 1 }, "hatesRaces": [ "Nord", "Imperial" ], "maxAllies": 1, "diplomacy": 0.3 },
+    "silverhand":      { "causes": { "werebeasts": -3, "vampires": -1, "law": -2, "coin": 1 }, "diplomacy": 0.7, "seat": "Driftshade Refuge" },
+    "vigilants":       { "causes": { "vampires": -2, "necromancy": -3, "daedra": -3, "werebeasts": -1, "law": 1, "coin": -1 }, "seat": "the Hall of the Vigilant" },
+    "dawnguard":       { "causes": { "vampires": -3, "necromancy": -2, "werebeasts": -1, "daedra": -1, "law": 1 }, "diplomacy": 1.3, "seat": "Fort Dawnguard" },
+    "vampires":        { "causes": { "vampires": 3, "necromancy": 1, "daedra": 1, "law": -1 }, "diplomacy": 0.5 },
+    "volkihar":        { "causes": { "vampires": 3, "necromancy": 2, "daedra": 1, "magic": 1 }, "diplomacy": 0.8, "seat": "Castle Volkihar" },
+    "necromancers":    { "causes": { "necromancy": 3, "magic": 2, "law": -1 }, "diplomacy": 0.5 },
+    "warlocks":        { "causes": { "necromancy": 1, "magic": 2, "daedra": 2, "law": -1 }, "diplomacy": 0.6, "seat": "Fellglow Keep" },
+    "namira":          { "causes": { "daedra": 2, "law": -2 }, "maxAllies": 1, "diplomacy": 0.3 },
+    "hircine":         { "causes": { "daedra": 2, "werebeasts": 3 }, "maxAllies": 1, "diplomacy": 0.4 },
+    "afflicted":       { "causes": { "daedra": 2, "law": -1 }, "maxAllies": 1, "diplomacy": 0.3 },
+    "mythicdawn":      { "causes": { "daedra": 3, "empire": -2, "law": -2, "magic": 1 }, "diplomacy": 0.6 },
+    "boethiahcult":    { "causes": { "daedra": 3, "law": -2 }, "diplomacy": 0.5 },
+    "moragtong":       { "causes": { "coin": 2, "daedra": 1 }, "diplomacy": 0.5 },
+    "darkbrotherhood": { "causes": { "law": -3, "coin": 2 }, "diplomacy": 0.6, "seat": "the Sanctuary" },
+    "thievesguild":    { "causes": { "law": -3, "coin": 3 }, "diplomacy": 1.4, "seat": "the Ragged Flagon" },
+    "blackbriar":      { "causes": { "coin": 3, "law": -1, "empire": 1 }, "diplomacy": 1.5, "seat": "Black-Briar Manor" },
+    "caravans":        { "causes": { "coin": 2, "law": -1 }, "diplomacy": 1.2 },
+    "alikr":           { "causes": { "coin": 2 }, "maxAllies": 1, "diplomacy": 0.4 },
+    "battleborn":      { "causes": { "empire": 2, "nords": 1, "coin": 1 }, "diplomacy": 0.8, "seat": "the Battle-Born farm" },
+    "graymane":        { "causes": { "empire": -2, "talos": 2, "nords": 2, "dominion": -1 }, "diplomacy": 0.8 },
+    "shattershield":   { "causes": { "empire": -1, "talos": 1, "nords": 1, "coin": 1 }, "diplomacy": 0.8 },
+    "cruelsea":        { "causes": { "empire": -1, "nords": 1, "coin": 1 }, "diplomacy": 0.8 },
+    "companions":      { "causes": { "werebeasts": 2, "nords": 2, "talos": 1, "law": 1, "magic": -1 }, "diplomacy": 0.7, "seat": "Jorrvaskr" },
+    "college":         { "causes": { "magic": 3, "necromancy": -1, "dominion": -1 }, "diplomacy": 0.6, "seat": "the Hall of the Elements" },
+    "bards":           { "causes": { "empire": 1, "law": 1 }, "maxAllies": 1, "diplomacy": 0.6 },
+    "blades":          { "causes": { "dominion": -3, "dragons": -3, "talos": 1 }, "diplomacy": 0.5, "seat": "Sky Haven Temple" },
+    "largashbur":      { "causes": { "orcs": 2 }, "diplomacy": 0.5 },
+    "dushnikhyal":     { "causes": { "orcs": 2 }, "diplomacy": 0.5 },
+    "morkhazgur":      { "causes": { "orcs": 2 }, "diplomacy": 0.5 },
+    "narzulbur":       { "causes": { "orcs": 2 }, "diplomacy": 0.5 },
+    "redoran":         { "causes": { "solstheim": 2, "miraak": -2, "law": 1 }, "seat": "Raven Rock" },
+    "skaal":           { "causes": { "solstheim": 2, "miraak": -3, "coin": -1, "nords": 1 }, "diplomacy": 0.6, "seat": "Skaal Village" },
+    "miraakcult":      { "causes": { "miraak": 3, "solstheim": -2, "daedra": 1 }, "diplomacy": 0.4 },
+    "reavers":         { "causes": { "law": -3, "coin": 1, "solstheim": -1 }, "diplomacy": 0.6 },
+    "blackblood":      { "causes": { "law": -3, "coin": 1, "solstheim": -1 }, "diplomacy": 0.6 },
+    "hold_haafingar":  { "causes": { "empire": 2, "law": 2 }, "maxAllies": 1, "diplomacy": 0.5, "seat": "the Blue Palace" },
+    "hold_hjaalmarch": { "causes": { "empire": 2, "law": 2 }, "maxAllies": 1, "diplomacy": 0.5 },
+    "hold_falkreath":  { "causes": { "empire": 2, "law": 2 }, "maxAllies": 1, "diplomacy": 0.5 },
+    "hold_reach":      { "causes": { "empire": 2, "law": 2, "reach": -3 }, "maxAllies": 1, "diplomacy": 0.5, "seat": "Understone Keep" },
+    "hold_pale":       { "causes": { "empire": -2, "talos": 1, "law": 2 }, "maxAllies": 1, "diplomacy": 0.5 },
+    "hold_winterhold": { "causes": { "empire": -2, "talos": 1, "law": 2, "magic": -1 }, "maxAllies": 1, "diplomacy": 0.5 },
+    "hold_eastmarch":  { "causes": { "empire": -2, "talos": 2, "nords": 1, "law": 2 }, "maxAllies": 1, "diplomacy": 0.5 },
+    "hold_rift":       { "causes": { "empire": -2, "talos": 1, "law": 1 }, "maxAllies": 1, "diplomacy": 0.5, "seat": "Mistveil Keep" },
+    "hold_whiterun":   { "causes": { "law": 2 }, "maxAllies": 1, "diplomacy": 0.5, "seat": "Dragonsreach" }
+  },
+
+  "bonds": [
+    [ "thalmor", "legion", 25, "the White-Gold Concordat" ],
+    [ "blackbriar", "thievesguild", 20, "Maven Black-Briar's coin keeps the Ragged Flagon open" ],
+    [ "blackbriar", "darkbrotherhood", 10, "Maven Black-Briar's standing contracts" ],
+    [ "silverhand", "dawnguard", 10, "both hunt what hunts men" ],
+    [ "volkihar", "necromancers", 10, "Valerica's art and the Soul Cairn" ],
+    [ "volkihar", "warlocks", 15, "Harkon's court buys a conjurer's services and trades in souls" ],
+    [ "necromancers", "warlocks", 12, "renegade mages, the College's castoffs" ],
+    [ "college", "warlocks", -30, "the Caller robbed the College" ],
+    [ "caravans", "thievesguild", 5, "Khajiit fence for the Guild" ],
+    [ "penitus", "legion", 10, "the Emperor's Watch and his legions" ],
+    [ "skaal", "redoran", 5, "neighbours against the Earth Stones' pull" ],
+    [ "companions", "graymane", 8, "the Gray-Manes have Companions in the blood" ],
+    [ "battleborn", "graymane", -20, "the feud in Whiterun" ],
+    [ "dushnikhyal", "morkhazgur", -10, "old stronghold rivalry" ]
+  ],
+
+  "never": [
+    [ "darkbrotherhood", "moragtong" ],
+    [ "darkbrotherhood", "penitus" ],
+    [ "thalmor", "blades" ],
+    [ "thalmor", "stormcloaks" ],
+    [ "legion", "stormcloaks" ],
+    [ "dawnguard", "volkihar" ],
+    [ "companions", "silverhand" ],
+    [ "skaal", "miraakcult" ]
+  ],
+
+  "rivalPowers": [
+    [ "divine_stendarr", "prince_molagbal" ],
+    [ "divine_akatosh", "prince_molagbal" ],
+    [ "divine_talos", "prince_molagbal" ]
+  ],
+
+  "pacts": [
+    { "a": "thalmor", "b": "legion", "tier": "pact", "why": "the White-Gold Concordat" },
+    { "a": "penitus", "b": "legion", "tier": "alliance", "why": "the Emperor's Watch and his legions" },
+    { "a": "blackbriar", "b": "thievesguild", "tier": "alliance", "secret": true, "why": "Maven Black-Briar's coin" },
+    { "a": "blackbriar", "b": "darkbrotherhood", "tier": "pact", "secret": true, "why": "Maven Black-Briar's standing contracts" }
+  ],
+
+  // What the game's quests do to alliances. Stages read from Skyrim.esm with tools/list_quest_stages.py:
+  //   MQ302 (Season Unending) 300: "I persuaded General Tullius and Ulfric Stormcloak to agree to a truce in order to
+  //     defeat Alduin". MQ305 (Dragonslayer) 200: "We fought and defeated him."
+  // The armistice is held by the quest (incidents strain it, nothing in the sim ends it) until Alduin falls. Then, if
+  // the civil war is still undecided (Tullius and Ulfric both alive and leading), it resumes: the two turn on each other.
+  "questEvents": [
+    { "quest": "MQ302", "stage": 300, "effect": "pact", "a": "legion", "b": "stormcloaks", "against": "dragons",
+      "tier": "pact", "strength": 40, "holds": true,
+      "text": "Season Unending: at High Hrothgar, General Tullius and Ulfric Stormcloak agreed to a truce until Alduin is dealt with. Neither man trusts the other." },
+    { "quest": "MQ305", "stage": 200, "effect": "end", "a": "legion", "b": "stormcloaks", "turn": 1, "whileLoreLeaders": true,
+      "text": "Alduin is dead, and the armistice agreed at High Hrothgar died with him.",
+      "turnText": "The civil war resumes: the Imperial Legion and the Stormcloaks are at each other's throats again.",
+      "elseText": "Alduin is dead. The armistice agreed at High Hrothgar has lapsed; the war it paused was decided long ago." }
+  ],
+
+  "rules": {
+    "threshold": 28,
+    "allianceAt": 45,
+    "swornAt": 65,
+    "envoyChance": 0.012
+  }
+}

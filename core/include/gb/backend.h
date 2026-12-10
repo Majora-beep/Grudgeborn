@@ -197,6 +197,9 @@ struct SpawnRequest {
     std::uint32_t heirloomForm = 0;   // 0 = not resolved yet
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
     std::string horse;                // his own horse: editor ID of a vanilla saddled horse ("" = on foot)
+    // A joint crew (allied outfits riding together): the game factions of the other outfits in it. The game puts him in
+    // them too, so the crew doesn't turn on itself. Empty for a crew of one outfit.
+    std::vector<std::string> bandFactions;
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
@@ -251,6 +254,37 @@ struct Correspondent {
     std::uint32_t person = 0;
     std::string name, outfit, hold;
     std::string standing;             // "nemesis (Vengeful)", "pen pal", "acquaintance"
+};
+
+// ---- alliances (world_alliances.cpp) --------------------------------------------
+
+// One alliance as the menu shows it. Secret pacts stay out until they come to light.
+struct AllianceView {
+    std::string a, b;                 // outfit keys
+    std::string aName, bName;
+    std::string tier;                 // "pact" (uneasy) | "alliance" | "sworn"
+    std::string origin;               // "envoys", "common enemy", "shared defeat", "the player", "champion", "lore"
+    std::string bound;                // "bound by hunting vampires", "against the Stormcloaks", "against you", ""
+    std::string since;                // date it was made
+    int days = 0;                     // how long it has held
+    float trust = 0;                  // 0..100
+    float strength = 0;               // 0..100: how firmly it holds now (incidents' strain already taken off)
+    bool uneasy = false;              // easily broken, and may turn them on each other
+    bool againstPlayer = false;
+};
+
+// One outfit's friends and foes, for the factions tab.
+struct FactionTies {
+    std::vector<std::string> allies;  // "the Vigilants of Stendarr (sworn, bound by hunting vampires)"
+    std::vector<std::string> rivals;  // "the Volkihar Clan (at war)", "the vampire covens (blood feud)"
+    std::vector<std::string> broken;  // "the Silver Hand (betrayal)": alliances that ended lately
+};
+
+// The player paid one outfit to break with another (Simulation::turnAlly).
+struct TurnAllyResult {
+    bool broke = false;
+    int refund = 0;                   // gold the courier brings back
+    std::string text;
 };
 
 // ---- camps (world_camps.cpp) ---------------------------------------------------
@@ -507,6 +541,11 @@ public:
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
+    // alliances between outfits (a backend without them returns nothing)
+    virtual std::vector<AllianceView> alliances() const { return {}; }
+    virtual FactionTies factionTies(const std::string& outfitKey) const { (void)outfitKey; return {}; }
+    // gold is already out of the player's purse; refund comes back to him
+    virtual TurnAllyResult turnAlly(const std::string& target, const std::string& ally, int gold) { (void)target, (void)ally; return { false, gold, {} }; }
 };
 
 struct WorldData;

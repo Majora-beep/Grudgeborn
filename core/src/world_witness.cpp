@@ -709,7 +709,11 @@ void World::applyKnown(KillCase& c) {
         if (Outfit* o = outfit(c.outfit)) {
             // A turncoat who attacked the player while his comrades helped him: they hardly hold it against him.
             const bool traitor = v->turnedOn && c.killed - v->turnedOn <= rules::kTurncoatWindowHours;
+            const float heatBefore = o->playerHeat;
             o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(v->tier) * (traitor ? rules::kTurncoatHeatShare : 1.0f) * c.confidence);
+            alliesHearOfPlayer(o->id, o->playerHeat - heatBefore);  // world_alliances.cpp
+            notePlayerHit(o->id);
+            if (v->tier == Tier::Leader) alliesMournLeader(*v, *o);  // allies may swear an avenger
         }
         kinHearOfDeath(*v, true, c.confidence);
     } else {

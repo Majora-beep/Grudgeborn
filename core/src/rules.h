@@ -302,6 +302,19 @@ constexpr float kDownedAgainMinutes = 30;       // the same man won't go down ag
 constexpr float kDuelSpared = 0.35f, kDuelWinnerGrows = 0.3f, kDuelMightEdge = 0.08f;
 constexpr float kBattleWounded = 0.25f;
 
+// Wars (world_wars.cpp). A war spends both sides: a long peace after it, and a chief fresh from one war (or still in one)
+// is slow to start the next. Without this the same two outfits went back to war within days of every peace.
+constexpr int kPeaceDaysMin = 60, kPeaceDaysMax = 120;  // the truce after a war ends; x1.5 when they agreed one
+constexpr float kWarSpentGrievance = 0.7f;               // grievance left once a war has bled it
+constexpr int kWarWearyDays = 240;                       // an outfit that fought a war in this window...
+constexpr float kWarWeary = 0.35f;                       // ...is this much as hungry for another, per war
+constexpr float kWarSecondFront = 0.15f;                 // already at war elsewhere
+constexpr float kWarStartChance = 0.25f;                 // a flashpoint between bitter, hungry neighbours becomes a war
+// Deep enmities don't fade to nothing: without fresh wrongs, a pair outfits.json starts at kOldHatredBelow or worse
+// (the Dawnguard and the Volkihar, the Forsworn and the holds) settles toward this share of it, so old enemies keep
+// simmering and the world keeps having the odd war after the history's first ones are over. The rest fade to neutral.
+constexpr float kOldHatredBelow = -50, kOldHatred = 0.5f;
+
 inline float injuryChance(int defeats, const MercyReport& r) {
     float c = std::min(kInjuryCap, kInjuryBase + kInjuryPerDefeat * static_cast<float>(std::max(0, defeats - 1)));
     if (r.heal != HealKind::None) c *= kInjuryHealedScale;

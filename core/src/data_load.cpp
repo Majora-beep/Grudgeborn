@@ -410,6 +410,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         }
         ns.deedChance = set.value("deedChance", 0.0f);
     }
+    d.alliances = loadAllianceData(folder);
     d.defeat = loadDefeatData(folder / "defeat.json");
     d.renown = loadRenownData(folder / "renown.json");
     d.gear = loadGearData(folder / "gear.json");

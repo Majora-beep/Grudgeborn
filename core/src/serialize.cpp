@@ -311,6 +311,7 @@ std::string World::toJson() const {
     witnessToJson(root);   // kill cases, searches, the player's known weapons (world_witness.cpp)
     hideoutsToJson(root);  // caravans, suspects, burned supplies (world_camps.cpp)
     plannedToJson(root);   // world_planned.cpp
+    alliancesToJson(root);  // world_alliances.cpp
     defeatToJson(root);
     gearToJson(root);  // world_gear.cpp
     jobsToJson(root);  // world_jobs.cpp
@@ -506,6 +507,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->hideoutsFromJson(root, remap);
     w->plannedFromJson(root, remap);  // world_planned.cpp; absent in older saves
+    w->alliancesFromJson(root);  // by outfit key; a save from before alliances gets the lore's pacts
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves
     w->witnessFromJson(root, remap);

@@ -362,7 +362,7 @@ void World::reactions(Person& h) {
 // ---- alliances -------------------------------------------------------------------------------------------------------
 
 bool World::mayCourt(const Person& h, const Outfit& his, const Outfit& other) const {
-    const AllianceRules& ar = data_.renown.alliances;
+    const ChampionAllianceRules& ar = data_.renown.alliances;
     auto group = [&](const Outfit& x) -> std::string {
         if (auto it = ar.groupOf.find(x.key); it != ar.groupOf.end()) return it->second;
         switch (x.kind) {
@@ -412,7 +412,7 @@ bool World::mayCourt(const Person& h, const Outfit& his, const Outfit& other) co
 
 void World::courtAlliance(Person& h) {
     const RenownData& rd = data_.renown;
-    const AllianceRules& ar = rd.alliances;
+    const ChampionAllianceRules& ar = rd.alliances;
     Outfit* o = outfit(h.outfit);
     if (!o || !o->present()) return;
     const float f = std::clamp(fameOf(h.id) / rd.fameCap, 0.0f, 1.0f);
@@ -438,6 +438,9 @@ void World::courtAlliance(Person& h) {
     if (truce) r.truceUntil = std::max(r.truceUntil, now_ + static_cast<std::int64_t>(ar.truceDays * kHoursPerDay));
     o->men = std::min(o->menCap, o->men + ar.menGain);
     alliances_.push_back({ o->id, ally.id, h.id, r.value - before, now_, o->leader == h.id });
+    alliances_.back().origin = AllianceOrigin::Champion;  // one of the alliances (world_alliances.cpp): strength, intel, aid, breaks
+    alliances_.back().feudBelow = std::min(-45.0f, before - 15);
+    alliances_.back().strength = allianceTarget(alliances_.back());
     log(EventKind::Alliance,
         std::format("{} of {} won the friendship of {}{}. The name of the one who beat the Dragonborn opens doors.", h.displayName(), o->name, ally.name, truce ? ", and a truce" : ""),
         { h.id }, o->id, ally.id, h.lastSeenHold, true);
@@ -559,13 +562,7 @@ void World::titleToJson(json& block) const {
     const TitleState& t = title_;
     block["title"] = { { "holder", t.holder }, { "epithet", t.epithet }, { "former", t.formerEpithet }, { "since", t.since }, { "lastDeed", t.lastDeed },
                        { "passes", t.passes }, { "knownIn", t.knownIn }, { "admirers", t.admirers }, { "band", t.band }, { "leaderRival", t.leaderRival } };
-    json allies = json::array();
-    for (const auto& a : alliances_) {
-        const Outfit* x = outfit(a.of);
-        const Outfit* y = outfit(a.with);
-        if (x && y) allies.push_back({ { "of", x->key }, { "with", y->key }, { "by", a.by }, { "delta", a.delta }, { "since", a.since }, { "tied", a.outfitTied } });
-    }
-    block["alliances"] = allies;
+    // The champion's alliances are saved with the rest (root "alliances", world_alliances.cpp).
     json hive = json::array();
     for (const auto& h : hiveCaptives_) {
         const Outfit* c = outfit(h.captor);
@@ -597,10 +594,13 @@ void World::titleFromJson(const json& j, const std::vector<OutfitId>& remap) {
         title_.leaderRival = t->value("leaderRival", false);
         if (!person(title_.holder)) title_.holder = kNoPerson;
     }
-    for (const auto& a : j.value("alliances", json::array())) {
+    for (const auto& a : j.value("alliances", json::array())) {  // a save from before the champion's alliances joined the rest
         const Outfit* x = outfitByKey(a.value("of", ""));
         const Outfit* y = outfitByKey(a.value("with", ""));
-        if (x && y) alliances_.push_back({ x->id, y->id, a.value("by", kNoPerson), a.value("delta", 0.0f), a.value("since", std::int64_t{ 0 }), a.value("tied", false) });
+        if (!x || !y || allied(x->id, y->id)) continue;
+        alliances_.push_back({ x->id, y->id, a.value("by", kNoPerson), a.value("delta", 0.0f), a.value("since", std::int64_t{ 0 }), a.value("tied", false) });
+        alliances_.back().origin = AllianceOrigin::Champion;
+        alliances_.back().strength = allianceTarget(alliances_.back());
     }
     for (const auto& h : j.value("hive", json::array())) {
         Person* p = person(h.value("who", kNoPerson));

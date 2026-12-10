@@ -17,6 +17,22 @@
   - Relations, grievances, flashpoints, wars (goals, heat, battles, named dead, camps taken,
     truces, burn-out). The Legion and the Stormcloaks are story-locked: the civil war is left to
     the game's own quests.
+  - War pacing (`rules.h`, `World::warWeariness`, 2026-12-09). Wars come at a steady 4-6 a year across Skyrim, in the
+    history and in play alike.
+    - **Before.** The history burned through 45-60 wars in its first years, with the same two outfits back at war
+      within days of every peace. Then relations faded to neutral and play had 0-1 wars a year.
+    - **Peace.** Every war ends in a peace of 60-120 days (half as long again when they agreed a truce) and bleeds off
+      30% of the grievance.
+    - **Weariness.** A chief is far less eager for war while he is fighting one (x0.15), and for 240 days after each
+      war he fought (x0.35 per war). This counts for every way a war starts: flashpoints, allies turning on each other,
+      sworn allies joining, rivals for a fallen outfit's ground.
+    - **Old hatreds.** The deep enmities in outfits.json (-50 or worse: the Dawnguard and the Volkihar, the Forsworn and
+      the holds) don't fade to nothing. They settle toward half of that, so old enemies keep simmering. Milder starts
+      fade to neutral as before.
+    - **Broken treaties.** A broken lore treaty (the Concordat) can sour the pair but never starts a war.
+    - **Checks.** `sim_test data N wars` prints wars per year and the number of bitter neighbours. sim_test checks:
+      at most 6 wars in 120 days of play, no history year over 18, at least 2 in the history's last two years, and at
+      most one pair back at war within 60 days of a peace.
   - Everyday life: drinking, card feuds and duels, carriage robberies, jail, marriage, sickness,
     snapping under stress, quitting the life.
   - Encounters: tension builds faster at night, when riding and when notorious, then a nemesis or
@@ -836,6 +852,273 @@ fire hits on containers (TESHitEvent for non-actors), caravan placement on the p
 from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
 
+## Alliances between outfits (`core/src/world_alliances.cpp`, `data/alliances.json`, branch faction-alliances, 2026-12-09)
+
+Outfits make common cause, within reason: the closer their interests, the likelier the pact and the firmer it gets. The
+Dawnguard and the Vigilants of Stendarr find each other quickly. The Silver Hand join them only against the vampires
+and the werebeasts, and the pact is uneasy. The Forsworn never treat with Nords. Inspired by the faction diplomacy in
+RDR2's enRAGE, but written from scratch: no enRAGE code, files or data.
+
+### Affinity: what two outfits have in common (`World::affinity`)
+
+`alliances.json` lists **causes** (vampires, necromancy, werebeasts, daedra, empire, talos, dominion, nords, reach,
+law, coin, dragons, magic, orcs, solstheim, miraak), each with a weight. Each outfit takes a **stance** on each
+cause, from -3 (sworn against) to +3 (its whole reason to exist). For each cause, the two stances are multiplied and
+scaled by the cause's weight:
+
+- **Both for, or both against, the same thing.** This is the common interest. The Dawnguard and the Vigilants both
+  stand at -3 on vampires.
+- **On opposite sides, even mildly.** The pact is marked **uneasy**: it stays a pact and never grows firmer.
+- **A product of -6 or worse.** This is a **veto**: no pact, ever.
+
+Static parts (cached per pair):
+
+- **Bonds.** Hand-written lore links in the data, positive or negative: the Concordat, Maven's coin, Harkon buying a
+  conjurer's services, the Battle-Born/Gray-Mane feud.
+- **Powers.** Shared Powers (Stendarr for the Vigilants and the Dawnguard) add `samePowerBonus`. Rival Powers
+  (Stendarr, Akatosh or Talos against Molag Bal) subtract `powerClash`.
+- **Race.** A shared main race adds a little. A race on an outfit's `hatesRaces` list makes up a third or more of the
+  other outfit and vetoes the pair. This is how the Forsworn never ally with the Nords, the Legion or the holds.
+- **Never pairs.** These are vetoes: Brotherhood–Morag Tong, Brotherhood–Penitus Oculatus, Thalmor–Blades,
+  Thalmor–Stormcloaks, Legion–Stormcloaks, Dawnguard–Volkihar, Companions–Silver Hand, Skaal–Miraak's cult.
+
+Live parts (each day):
+
+- **Enemies.** Each shared enemy, whether in a running war or at a relation of -50 or below, adds `sharedEnemyBonus`
+  (capped). Being friends with the other's enemy subtracts.
+- **Relation and grievance.** The pair's relation counts at 30%, minus whatever the alliance itself added, so a pact
+  doesn't feed itself. Half the grievance between them is subtracted.
+
+### Within reason
+
+`allianceBlock` refuses a pair when any of these holds:
+
+- Either outfit is absent, away or in a last stand.
+- The two are at war, or already allied.
+- A recent break is still cooling down.
+- Either outfit is out of ally slots. An outfit takes at most `maxAllies` allies. The default comes from its kind
+  (Army/Order 3, others 2, Brood/Horde/Power none) and can be set per outfit. The holds and the Forsworn take 1. The
+  INI `MaxAllies` caps all of them.
+- Their relation is below -15, or their grievance is above 45.
+- Their affinity is under the threshold (28), or the pair is vetoed.
+
+A common enemy or the player's threat relaxes the relation, grievance and threshold limits by 20. Hard vetoes always
+hold.
+
+### How they form
+
+- **Envoys.** Each day an outfit with free slots may send envoys (`envoyChance` × the outfit's `diplomacy` × its
+  leader's temper × `ChanceScale`). It picks a partner weighted by affinity. The partner accepts more readily the
+  higher the affinity. A refusal starts a 60-day cooldown and sometimes a chronicle line ("…were turned away").
+- **A common enemy.** The defender in a war, or an outfit sharing ground with a rising power (expanding, on three or
+  more holds, 35+ men) that it hates, looks for a partner that also hates the threat.
+- **A shared defeat.** Two outfits beaten by the same victor within 120 days, by losing a camp or breaking in a war.
+  A hold's guard that loses men to a dragon raid counts as beaten by Alduin's dragons.
+- **Necessity.** A dire threat makes strange bedfellows: a foe half again as strong as the defender (`direRatio`), or
+  dragons burning two holds. It relaxes the relation, grievance and affinity limits by 40 (`necessityRelief`), so two
+  outfits that would never court each other make an uneasy pact against it (`AllianceOrigin::Necessity`). Hard vetoes
+  still hold.
+- **The player.** Two outfits the player has hit at least three times each in the last 30 days, both with heat 35 or
+  more, may join against him (`againstPlayer`). This never happens during the six years of history.
+- **Lore pacts.** These are standing at genesis:
+  - the Thalmor and the Legion (the White-Gold Concordat, an uneasy pact);
+  - the Penitus Oculatus and the Legion (an alliance);
+  - the Black-Briars with the Thieves Guild (a secret alliance);
+  - the Black-Briars with the Dark Brotherhood (a secret pact).
+
+  These are canon at 4E 201. During the six years of history only a war or a fall ends them. From the player's
+  arrival every rule applies.
+- **Quests** (`questEvents` in alliances.json; the plugin polls each stage, "or later"). See "The Season Unending
+  armistice" below.
+
+**Tiers.**
+
+- **Pact.** One enemy or one cause. Uneasy pairs never get past this.
+- **Alliance.** A pact becomes an alliance after 120 days with trust 75+ and affinity 45+.
+- **Sworn.** An alliance becomes sworn after 90 more days with trust 85+ and affinity 65+.
+
+Forming an alliance raises the pair's relation by 8, 18 or 28 depending on the tier. The rise is recorded as the
+alliance's `delta` and taken back when the alliance ends. A pair that starts from a negative relation also gets a
+truce.
+
+**Secret alliances.** These never reach the chronicle or the menu until one of them acts for the other (`revealed`).
+
+### Strength: how firmly it holds (`Alliance::strength`, 0..100)
+
+Strength is separate from trust. Trust is the record of deeds between the two: aid given raises it, refusals cost it.
+Strength is how firmly the alliance holds right now. Each day it moves 10% of the way toward a target:
+
+- **Trust.** Trust × 0.5.
+- **Affinity.** Affinity × 0.5.
+- **Tier.** +10 for a pact, +25 for an alliance, +40 for sworn.
+- **The threat.** +25 while the threat it was made against is still there (`allianceBound`): at war with one of them,
+  hated by both, or the player still hunted.
+- **A lore treaty.** +20.
+- **Age.** Up to +10 for years held.
+- **Uneasy.** -15.
+
+The strain of recent incidents comes off the result and fades 3% a day. In sim_test's six-year worlds, natural alliances
+sit at 85-100 and ordinary pacts at 40-50. Pacts of necessity are much lower once their threat is gone.
+
+**Uneasy** (`Alliance::uneasy`) is set when some cause divides them, when necessity or a quest made the pact, or
+when their affinity is under the courting threshold. An uneasy pact never grows past a pact.
+
+**Incidents** (`allianceStrains`, daily).
+- **How often.** `incidentChance` × (1 - strength/100)² × (1 + what divides them). What divides them: uneasy, old
+  grievance, the same ground.
+- **What one does.** A brawl, a knifing over dice, a sentry shot in the dark. It adds 10-25 strain and costs a
+  little relation.
+- **When one ends it.** Under strength 25 (`fragileBelow`), an incident may end the pact (FallingOut). A firm alliance
+  hardly ever has one, and shrugs it off when it does.
+- **The chronicle.** About half of the incidents get a Feud line: "…Their pact holds, for now."
+
+**Spent.** When the threat a pact was made against is gone (beaten, at peace with both, or the player no longer
+hunted), it dissolves within days. Weak pacts go fastest.
+
+**Turning on each other** (`turnOnEachOther`).
+- **The chance.** A break can leave the two worse than before they met: `turnOn[end]` × (1 - strength/100) ×
+  (1.5 if uneasy, else 0.5). By end: falling out .7, betrayal .8, spent .45, turned .35, refused .25, new leader .2,
+  drift .05.
+- **Turned.** Their relation drops to -55 or worse, they gain 25 grievance, and the cooldown becomes 730 days. The
+  line: "…are enemies now".
+- **War.** 20% of turned pairs go to war, attacked by the side that was wronged, if they share ground. Never in a war
+  the game's quests own.
+- **How often.** In the six-year sim_test worlds, about three alliances a year turn this way.
+
+### The Season Unending armistice, and the civil war resuming
+
+Stages verified in Skyrim.esm with `tools/list_quest_stages.py`:
+
+| Quest | Stage | Journal | Effect |
+|---|---|---|---|
+| MQ302 (Season Unending) | 300 | "persuaded General Tullius and Ulfric Stormcloak to agree to a truce in order to defeat Alduin" | The Legion and the Stormcloaks make an armistice. It is a quest pact against Alduin's dragons: forced past the "never" veto, uneasy, strength 40, and `held`. |
+| MQ305 (Dragonslayer) | 200 | "We fought and defeated him" | The armistice ends (Spent). |
+
+**While it lasts.** A held pact takes incidents and strain, but nothing in the sim ends it: no drift, falling out,
+spending or renouncing. Only the next quest event ends it, or the player's gold (`turnAlly`).
+
+**When Alduin falls**, the armistice ends. What follows depends on the civil war:
+- **Undecided** (`whileLoreLeaders`: General Tullius and Ulfric both alive and leading their sides). The two turn on
+  each other for certain. The chronicle line "The civil war resumes", with the headline "THE TRUCE IS OVER: WAR
+  RETURNS TO SKYRIM".
+- **Already decided.** The chronicle says the armistice lapsed and the war it paused was decided long ago. Nothing
+  turns.
+
+Why the lore leaders: no global in Skyrim.esm marks the civil war as finished (every `CW*` global was checked). The
+`CWFinale` stages carry no journal text. `CWSiegeObj` 9000 is shared with the Battle for Whiterun. The finale kills
+Tullius or Ulfric, and the death sink already matches lore leaders by name.
+
+**Game side: nothing to re-enable.** Vanilla Skyrim already does this. UESP's Season Unending and Civil War pages:
+the civil war questline is put on hold by the ceasefire, and its quests are unavailable until the Main Questline is
+complete; then it can be resumed. So the sim's "civil war resumes" at Dragonslayer matches what the game itself does,
+and the plugin leaves the game's civil war quests alone. (The masters agree: none of the 398 conditions on MQ302 in
+Skyrim.esm and Update.esm sits on a `CW*` quest, so the hold is in the quests' scripts and lifts with the main quest.)
+Season Unending also trades holds between the two sides. The sim doesn't model that yet.
+
+**Other quest events.** `questEvents` also takes `end` (by pair, by outfit, or every pact against an outfit), `strain`
+and `firm`. Each quest event applies once (`allianceQuestsDone_`, saved).
+
+### What allies do
+
+- **Intel.** A wrong done to one outfit (an offence, a killing, an unnamed kill) passes 12%, 30% or 45% of its heat to
+  each ally, by tier, and 1.5× if they are allied against the player. The `HeatShare` setting scales this. The
+  chronicle says "…passed word of you" at most every 5 days per alliance.
+- **War aid.** Allies in a war are asked once per war per alliance. A pact helps only against its own enemy or cause.
+  - Willingness depends on tier and temper. It drops when the asked outfit likes the enemy, is low on supplies or men,
+    or is in a last stand.
+  - Help means men moving across. A sworn ally that hates the enemy may join the war outright, unless that war belongs
+    to a quest.
+  - A refusal costs trust. Enough refusals end the alliance (Refused).
+- **Last stands.** A cornered ally gets men and coin, with the line "whoever means to finish them will have to go
+  through them too". A pact doesn't stretch that far: refusing costs a little trust.
+- **Strongboxes and camps.** A rich ally (not a pact) opens its strongbox to a broke one. A sworn ally gives a camp
+  to one that has none. Never its treasury or its stores.
+- **Joint hit squads** (`JointCrews`):
+  - When a nemesis rides out, an allied nemesis who hates the player as much may ride with him.
+  - A warband may bring one or two soldiers from an ally that also wants the player.
+  - The plugin puts every actor in such a mixed crew into the other outfits' factions, so they don't fight each
+    other.
+- **Avengers.** When the player kills an outfit's leader, each ally (not a pact) gains 15 heat and may swear an
+  avenger. A wiped-out outfit's allies mourn it: heat, lost regard, maybe an avenger, and up to two of its survivors
+  taken in. Then the alliance ends (Fell).
+
+### How they end (`AllianceEnd`, chronicle `AllianceBroken`)
+
+| End | When |
+|---|---|
+| Drift | Trust wears down while affinity sits below 15 (`breakBelow`) |
+| Refused | One would not come when needed |
+| Betrayal | A greedy chief sells a weak ally to a rich enemy: the victim loses 2-5 men in a trap and the chronicle names the dead. 730-day cooldown, a deep grievance |
+| NewLeader | A new chief renounces his predecessor's pact (likelier if proud, a hothead, or affinity is weak; less likely if loyal or sworn) |
+| Turned | The player bribed one side (`turnAlly`), or an outfit that thinks well of him (regard 40+) won't ride with one that hunts him (heat 60+) |
+| Feud | The two went to war, or their relation fell 15 below where it stood when they allied (or to -45, whichever is lower) |
+| Fell / Faded | One side was wiped out or left Skyrim for good (Fell isn't logged on its own: the mourning line is) |
+| Spent | The threat it was made against is gone, or a quest ended it (the armistice when Alduin falls) |
+| FallingOut | An incident between their men broke a weak pact |
+
+Breaks set a cooldown (180 days, 60 for a refusal, 730 for a betrayal) and take back the relation the alliance added.
+A betrayal or refusal also costs relation and grievance. The rumours and broadsheet pick both kinds up (`news.cpp`):
+Alliance is notability 0.55, AllianceBroken 0.65. A betrayal, a turn to enmity, the truce at High Hrothgar and the
+civil war resuming have their own wording.
+
+**Bribing one side** (`Simulation::turnAlly(target, ally, gold)`):
+
+- **The price.** 600 × (tier + 1) × (0.5 + strength/100). A weak, uneasy pact comes cheap. Greedy and drifter chiefs
+  sell cheap; loyal and proud ones are dear. The outfit's regard for the player takes some off.
+- **Enough gold** breaks the alliance (Turned).
+- **Half the price or more** is kept and weakens trust.
+- **Less than half** comes back to the player.
+- **A sworn alliance under a proud or loyal chief** sends the gold back with a curse (and a little heat).
+
+### The seam, the menu and the INI
+
+- **Views.** `Simulation::alliances()` returns `AllianceView` rows with tier, origin, bound, since, days, trust,
+  `strength` (strain already taken off), `uneasy` and `againstPlayer`. Unrevealed secrets are skipped. `factionTies(key)` returns allies, up to 6 rivals (at war or at
+  relation -50 or below) and recent breaks. These are for the menu's factions tab.
+- **Spawns.** `SpawnRequest::bandFactions` lists the factions a spawned actor joins.
+- **Ini `[Alliances]`.**
+  - `Enabled`
+  - `ChanceScale` (formation)
+  - `MaxAllies` (cap)
+  - `HeatShare`
+  - `JointCrews`
+  - `WarAid`
+
+### Saves
+
+- **Format.** A root block `alliances {list, breaks, defeats, hits, rng, questsDone}`, keyed by outfit key. Each
+  alliance also carries `strength`, `strain`, `uneasy`, `feudBelow`, `quest` and `held`.
+- **Own RNG.** Alliances roll their own dice (`allyRng_`, saved in `rng`), so alliance rolls don't reshuffle the rest
+  of the sim.
+- **Missing outfits.** An alliance whose outfit isn't in this load order is dropped.
+- **Older saves.** A save without the block gets the lore pacts seeded. Format stays 1.
+
+### Merged with player-defeat, faction-jobs and gear (2026-12-09)
+
+- **One struct.** player-defeat's titled-victor alliance is now an `Alliance` (gb/alliance.h) with origin Champion.
+  - `courtAlliance` (world_title.cpp) still does its own courting, but the alliance it makes is one of `alliances_`:
+    it gets strength, intel, aid and breaks like any other. A champion's alliance not tied to his outfit still fades
+    with him (`fadeAlliances`).
+  - renown.h's own rules are renamed `ChampionAllianceRules`.
+  - The title save block no longer writes alliances. It still reads them from older saves, skipping pairs already
+    allied.
+- **Events.** The EventKind order is main-first (PlayerDefeated, Title, Alliance, Hired... Gear), with `AllianceBroken`
+  appended after Gear.
+- **Names.** My lost-wars record is `outfitDefeats_`; `defeats_` is the player's defeats.
+- **Faction-jobs.** Faction-jobs' contracts can call `formAlliance` / `breakAlliance` (Betrayal) instead of keeping
+  their own list. Not done yet.
+
+### Unverified in game
+
+Built, and `sim_test` passes, but none of this has run in Skyrim:
+
+- **Mixed crews.** `AddToFaction` on spawned actors in a mixed crew. It is unverified whether LoreRim's faction
+  relations then keep a Forsworn and a Silver Hand man from fighting.
+- **Notifications.** How often Alliance and AllianceBroken lines reach the player as notifications.
+- **Joint spawns.** Joint nemesis and warband spawns depend on per-outfit actor bases, as with the hit squads.
+- **Quest polling.** The plugin's poll of MQ302 300 and MQ305 200 ("or later").
+- **The menu.** Nothing in game calls `turnAlly` yet. The menu (another branch) needs a "bribe them to break with…"
+  action, and the factions tab needs to read `factionTies`.
 ## Defeat: when the player would die (branch player-defeat, 2026-12-08)
 
 Our own design. When the player goes down, who did it, where, and who stands near decide one of: **robbed and left**,

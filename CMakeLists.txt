@@ -18,6 +18,8 @@ add_library(gb_core STATIC
     core/src/world.cpp
     core/src/world_sim.cpp
     core/src/world_wars.cpp
+    core/src/world_alliances.cpp
+    core/src/alliance_load.cpp
     core/src/serialize.cpp
     core/src/data_load.cpp
     core/src/native_sim.cpp
@@ -63,6 +65,8 @@ target_link_libraries(sim_test PRIVATE gb_core)
 target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
     target_compile_options(sim_test PRIVATE /utf-8)
+    # One main() holds every test section's locals: past the default 1 MB stack once all branches are merged.
+    target_link_options(sim_test PRIVATE /STACK:33554432)
 endif ()
 
 # ---------------------------------------------------------------------------

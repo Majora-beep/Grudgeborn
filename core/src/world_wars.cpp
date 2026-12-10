@@ -22,10 +22,21 @@ bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) co
 }
 
 void World::relationsDrift() {
+    if (naturalRelation_.empty()) {  // the deep enmities outfits.json sets (seedRelations); a sentinel when there are none
+        naturalRelation_[{ kNoOutfit, kNoOutfit }] = 0;
+        for (const auto& [keys, value] : data_.relations) {
+            const Outfit* a = outfitByKey(keys.first);
+            const Outfit* b = outfitByKey(keys.second);
+            if (a && b && value <= rules::kOldHatredBelow) naturalRelation_[{ std::min(a->id, b->id), std::max(a->id, b->id) }] = value;
+        }
+    }
     for (auto& [pair, r] : relations_) {
         r.grievance *= 0.99f;
-        // Without fresh wrongs, relations creep back toward neutral; grievance holds them down.
-        const float target = -r.grievance;
+        // Without fresh wrongs, relations creep back toward neutral, or toward a share of a deep old enmity; grievance
+        // holds them down further.
+        const auto nat = naturalRelation_.find(pair);
+        const float old = nat == naturalRelation_.end() ? 0.0f : nat->second * rules::kOldHatred;
+        const float target = old - r.grievance;
         r.value += (target - r.value) * 0.004f;
         r.value = std::clamp(r.value, -100.0f, 100.0f);
     }
@@ -67,15 +78,26 @@ void World::flashpoints() {
                     if (l->temper == Temper::Coward) h *= 0.3f;
                 }
                 if (o.supplies < 25) h = 0;  // can't start a war without supplies
-                return h;
+                return h * warWeariness(o.id);
             };
             const float ha = hunger(a), hb = hunger(b);
             if (ha + hb <= 0) continue;
-            if (!rng_.chance(0.35f * std::max(ha, hb) / 2.0f)) continue;
+            if (!rng_.chance(rules::kWarStartChance * std::max(ha, hb) / 2.0f)) continue;
             if (ha >= hb) startWar(a.id, b.id, hold);
             else startWar(b.id, a.id, hold);
         }
     }
+}
+
+float World::warWeariness(OutfitId o) const {
+    // Every war fought lately, and any still running, takes the appetite for another.
+    float m = 1.0f;
+    for (const War& w : wars_) {
+        if (w.attacker != o && w.defender != o) continue;
+        if (w.running()) m *= rules::kWarSecondFront;
+        else if (now_ - w.ended < std::int64_t{ rules::kWarWearyDays } * kHoursPerDay) m *= rules::kWarWeary;
+    }
+    return m;
 }
 
 void World::startWar(OutfitId attacker, OutfitId defender, const std::string& hold) {
@@ -99,7 +121,11 @@ void World::endWar(War& w, std::string outcome) {
     w.ended = now_;
     w.outcome = outcome;
     Relation& r = relation(w.attacker, w.defender);
-    r.truceUntil = now_ + std::int64_t{ rng_.range(3, 6) } * kHoursPerDay;
+    // Both sides are spent: a long peace (longer when they agreed one), and some of the bitterness bled out.
+    std::int64_t peace = rng_.range(rules::kPeaceDaysMin, rules::kPeaceDaysMax);
+    if (outcome == "a truce") peace = peace * 3 / 2;
+    r.truceUntil = std::max(r.truceUntil, now_ + peace * kHoursPerDay);
+    r.grievance *= rules::kWarSpentGrievance;
     log(EventKind::Peace, std::format("The war between {} and {} is over: {}.", outfits_[w.attacker].name, outfits_[w.defender].name, outcome), {},
         w.attacker, w.defender, w.hold);
 }
@@ -183,6 +209,7 @@ void World::battle(War& w) {
         for (auto& c : camps_) {
             if (c.holder == d.id && c.hold == w.hold && canHold(a.id, c)) {  // the Falmer take no camp in the open
                 campTaken(c, d.id, a.id);
+                noteDefeat(d.id, a.id);  // world_alliances.cpp: those who lost to the same hand may band together
                 c.holder = a.id;
                 log(EventKind::CampTaken, std::format("{} took {} from {}.", a.name, c.name, d.name), {}, a.id, d.id, c.hold);
                 ensureCampDuties();
@@ -204,8 +231,8 @@ void World::warStep(War& w) {
     if (rng_.chance(w.heat / 100.0f * 0.6f)) battle(w);
     if (!w.running()) return;
 
-    if (a.men + static_cast<int>(roster(a.id).size()) < 6) { endWar(w, std::format("{} broke", a.name)); return; }
-    if (d.men + static_cast<int>(roster(d.id).size()) < 6) { endWar(w, std::format("{} broke", d.name)); return; }
+    if (a.men + static_cast<int>(roster(a.id).size()) < 6) { noteDefeat(a.id, d.id); endWar(w, std::format("{} broke", a.name)); return; }
+    if (d.men + static_cast<int>(roster(d.id).size()) < 6) { noteDefeat(d.id, a.id); endWar(w, std::format("{} broke", d.name)); return; }
     if (w.heat < 4) { endWar(w, "it burned out"); return; }
 
     const std::int64_t days = (now_ - w.started) / kHoursPerDay;

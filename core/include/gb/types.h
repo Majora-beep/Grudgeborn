@@ -382,9 +382,10 @@ enum class EventKind : std::uint8_t {
     LastStand, WipedOut,  // world_wipeout.cpp (appended: saved as numbers)
     PlayerDefeated,  // the player was beaten and lived (gb/defeat.h)
     Title,           // the one who beat the Dragonborn: the title, its fame, who fears, hunts or follows him (gb/renown.h)
-    Alliance,        // a titled victor won his outfit a friend
+    Alliance,        // a titled victor won his outfit a friend; world_alliances.cpp: any alliance made, kept, called on
     Hired, JobDone, JobFailed, Betrayal,  // jobs (world_jobs.cpp)
     Gear,            // world_gear.cpp: someone re-armed, robbed bare, wearing a trophy of the player's or a rival's spoils
+    AllianceBroken   // world_alliances.cpp: an alliance ended
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

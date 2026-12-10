@@ -5,6 +5,7 @@
 // worth more the more famous the player is. Once the Greybeards have trained him (MQ105) whoever beats him takes the
 // title: fear, rage, worship, glory hunters and alliances follow, and the title changes hands when someone beats the
 // holder. The numbers and the quest table are data (data/renown.json).
+#include "gb/alliance.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -46,7 +47,7 @@ struct EpithetTier {
 // Who a titled victor may court, by background. Groups: "outlaw", "shady", "imperial", "stormcloak", "lawful",
 // "never". Outlaws court outlaws and the shady; the shady court both; soldiers court their own side and the neutral
 // lawful; the neutral lawful court any lawful side; cults court cults of the same or a friendly Prince.
-struct AllianceRules {
+struct ChampionAllianceRules {  // a titled victor courting friends (World::courtAlliance)
     float chancePerDay = 0.12f;         // at full fame, with a strong outfit
     float relationGain = 25;            // what the alliance adds to the relation
     float enemyCool = 10;               // the new friend's enemies cool toward his outfit by this
@@ -84,7 +85,7 @@ struct RenownData {
     int bandAdmirers = 5;               // admirers who ride with him: a band of his own
     float playerKillFame = 0.5f;        // share of the holder's fame the player takes back by killing him
     float admirerGrudge = 60;           // what his admirers swear when the player kills him
-    AllianceRules alliances;
+    ChampionAllianceRules alliances;
 };
 
 // The title and who holds it.
@@ -101,13 +102,7 @@ struct TitleState {
 };
 
 // An alliance a titled victor won for his outfit (or for himself).
-struct Alliance {
-    OutfitId of = kNoOutfit, with = kNoOutfit;
-    PersonId by = kNoPerson;
-    float delta = 0;                    // what it added to the relation (taken back when it fades)
-    std::int64_t since = 0;
-    bool outfitTied = false;            // he leads the outfit: the alliance is the outfit's and outlives his fame
-};
+// A titled victor's alliance is an Alliance (gb/alliance.h) with origin Champion; outfitTied when he leads the outfit.
 
 // Someone the Falmer (a hive outfit) dragged below. Freed with the player, by the player, or dead after a while.
 struct HiveCaptive {

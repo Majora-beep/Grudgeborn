@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/alliance.h"
 #include "gb/data.h"
 #include "gb/follower.h"
 #include "gb/inns.h"
@@ -181,6 +182,14 @@ struct WorldSettings {
     float aidRangeMetres = 0;           // 0: rules.h
     float patrolChance = -1;            // -1: rules.h, 0: no sim patrols
     int xrayCap = 200;                  // X-ray log entries kept per save
+    // Alliances (INI [Alliances]): on/off, how often they form, a cap on allies per outfit (0 = the data's), how much
+    // of the player's notoriety allies pass on, nemeses and warbands of allied outfits riding together, allies in wars.
+    bool alliancesEnabled = true;
+    float allianceChanceScale = 1.0f;
+    int allianceMaxAllies = 0;
+    float allianceHeatScale = 1.0f;
+    bool allianceJointCrews = true;
+    bool allianceWarAid = true;
     // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
     bool gearEnabled = true;
     float gearPace = 1.0f;
@@ -412,7 +421,6 @@ public:
     float winWorth() const;             // fame for beating the player now: base x renownFactor, capped
     const TitleState& title() const { return title_; }
     float fameOf(PersonId p) const;
-    const std::vector<Alliance>& alliances() const { return alliances_; }
     RenownHooks& renownHooks() { return renownHooks_; }
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
@@ -450,6 +458,58 @@ public:
     std::vector<PersonId> roster(OutfitId id) const;  // living, active members, leader first
     // A locked lore leader (Tullius, Ulfric, Madanach...): only the game's own quests decide his fate.
     bool untouchable(const Person& p) const;
+
+    // ---- alliances (world_alliances.cpp) ----
+    // Why two outfits would (or never would) stand together: shared causes, enemies, Powers, people, relation, lore.
+    Affinity affinity(OutfitId a, OutfitId b) const;
+    // What stops them allying today ("" = nothing): the veto, war, bad blood, full ranks, a recent break. relief: a
+    // common enemy or the player makes strange bedfellows (threshold and relation relax by this much).
+    std::string allianceBlock(OutfitId a, OutfitId b, float relief = 0) const;
+    const Alliance* allianceBetween(OutfitId a, OutfitId b) const;
+    Alliance* allianceBetween(OutfitId a, OutfitId b);
+    bool allied(OutfitId a, OutfitId b) const { return allianceBetween(a, b) != nullptr; }
+    std::vector<OutfitId> alliesOf(OutfitId o) const;
+    int maxAllies(const Outfit& o) const;
+    const std::vector<Alliance>& alliances() const { return alliances_; }
+    const std::vector<AllianceBreak>& allianceBreaks() const { return allianceBreaks_; }
+    // Make one directly (genesis pacts, a champion's fame, tests). nullptr if either side can't (allianceBlock with
+    // `relief`), unless force. Logs the chronicle line (text = "" for the usual one; secret ones log nothing).
+    struct AllianceTerms {
+        AllianceOrigin origin = AllianceOrigin::Envoys;
+        AllianceTier tier = AllianceTier::Pact;
+        std::string cause;
+        OutfitId against = kNoOutfit;
+        bool againstPlayer = false, secret = false;
+        PersonId by = kNoPerson;
+        float relief = 0;
+        bool force = false;
+        std::string text;
+        float strength = -1;            // how firm it starts (-1 = allianceTarget)
+        bool uneasy = false;            // whatever the numbers say
+        bool held = false;              // a quest holds it (Alliance::held)
+        std::string quest;              // the quest event that made it
+    };
+    Alliance* formAlliance(OutfitId of, OutfitId with, const AllianceTerms& terms);
+    // End one (index into alliances()). culprit: who broke it (kNoOutfit = neither). text "" = the usual line.
+    // turn: the chance they turn on each other (-1 = by the rules); turnText: the line if they do ("" = the usual).
+    void breakAlliance(std::size_t index, AllianceEnd why, OutfitId culprit = kNoOutfit, std::string text = {}, bool player = false, float turn = -1,
+                       std::string turnText = {});
+    // How firm it is right now, toward which its strength drifts (trust, affinity, tier, the threat, a treaty, age).
+    float allianceTarget(const Alliance& al) const;
+    bool allianceBound(const Alliance& al) const;  // the threat it was made against is still there
+    // The player tries to buy `target` out of its alliance with `ally` (gold already taken from him; refund = what
+    // comes back). Proud and loyal men may take it as an insult.
+    struct TurnResult {
+        bool broke = false, insulted = false;
+        int refund = 0;
+        std::string text;
+    };
+    TurnResult turnAlly(OutfitId target, OutfitId ally, int gold);
+    // The player's deed raised `victim`'s notoriety by `heat`: allies hear of it (a share by how close they are).
+    void alliesHearOfPlayer(OutfitId victim, float heat);
+    // An encounter is going out: a nemesis may bring one from an allied outfit, a warband men of an ally that also
+    // wants the player (called at the end of pollEncounter).
+    void shapeAlliedEncounter(EncounterRequest& req);
 
     // ---- letters and the courier (world_letters.cpp) ----
     struct SendResult {
@@ -759,6 +819,27 @@ private:
     std::string personHold(const Person& p) const;
     void lettersToJson(nlohmann::json& root) const;
     void lettersFromJson(const nlohmann::json& root);
+    // world_alliances.cpp
+    void alliancesDaily();
+    const Affinity& staticAffinity(OutfitId a, OutfitId b) const;  // causes, bonds, Powers, peoples, vetoes (cached)
+    void seedAlliances();                         // the pacts that stand when the world begins
+    void allianceUpkeep();                        // drift, new leaders, betrayal, the player turning one, upgrades
+    void allianceEnvoys();
+    void allianceCommonEnemies();                 // a war or a rising power pushes its victims together
+    void allianceSharedDefeats();
+    void alliancePlayerThreat();                  // the player hit both
+    void allianceWarAid();
+    void allianceStandAid();                      // last stands, empty strongboxes, homeless friends
+    void allianceStrains();                       // incidents between allies' men; pacts whose threat is gone
+    void turnOnEachOther(const Alliance& al, AllianceEnd why, OutfitId culprit, bool quiet, float chance = -1, const std::string& text = {});
+    void allianceQuestStage(const std::string& quest, int stage);  // alliances.json questEvents
+    void noteDefeat(OutfitId loser, OutfitId winner);  // a war lost or a camp taken (world_wars.cpp)
+    void notePlayerHit(OutfitId o);               // the player killed one of theirs
+    void alliesMournLeader(const Person& dead, const Outfit& o);  // the player killed their leader
+    void alliesAvengeWipeout(Outfit& o, const std::vector<PersonId>& survivors, bool fled);
+    void revealAlliance(Alliance& a);
+    void alliancesToJson(nlohmann::json& root) const;
+    void alliancesFromJson(const nlohmann::json& root);
     // world_jobs.cpp
     void jobsDaily();
     void hireDaily();
@@ -811,6 +892,7 @@ private:
     void flashpoints();
     void warStep(War& w);
     void startWar(OutfitId attacker, OutfitId defender, const std::string& hold);
+    float warWeariness(OutfitId o) const;  // 1 = fresh; less for a war running elsewhere or each one fought lately (rules.h)
     void endWar(War& w, std::string outcome);
     void battle(War& w);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
@@ -888,11 +970,15 @@ private:
     bool lowLatch_ = false, wasInCombat_ = false, undeadLatch_ = false;  // trigger edges (not saved)
     bool historyMode_ = false;  // genesis: only notable events go in the chronicle
     Rng rng_;
+    Rng allyRng_;  // alliances roll their own dice, so they don't reshuffle every other system's (world_alliances.cpp)
     WorldData data_;
     WorldSettings settings_;
     std::unordered_map<PersonId, Person> people_;
     std::vector<Outfit> outfits_;
     std::map<std::pair<OutfitId, OutfitId>, Relation> relations_;
+    // The deep enmities outfits.json starts pairs at (rules::kOldHatredBelow or worse): relations settle back toward a
+    // share of them (rules::kOldHatred). Not saved: the data decides it.
+    mutable std::map<std::pair<OutfitId, OutfitId>, float> naturalRelation_;
     std::vector<War> wars_;
     std::vector<Camp> camps_;
     std::vector<ChronicleEntry> chronicle_;
@@ -932,13 +1018,24 @@ private:
     std::vector<Wipeout> wipeouts_;
     std::vector<Vacancy> vacancies_;
     std::vector<EarnedTitle> earnedTitles_;
+    // world_alliances.cpp
+    std::vector<Alliance> alliances_;
+    std::vector<AllianceBreak> allianceBreaks_;
+    std::vector<std::string> allianceQuestsDone_;  // "MQ302:300": quest events applied (saved)
+    mutable std::vector<Affinity> affinityCache_;  // staticAffinity, by pair (not saved: the data decides it)
+    mutable std::vector<bool> affinityKnown_;  // recent breaks and envoys turned away: no talks before `until`
+    struct OutfitDefeat {
+        OutfitId loser = kNoOutfit, winner = kNoOutfit;
+        std::int64_t hour = 0;
+    };
+    std::vector<OutfitDefeat> outfitDefeats_;    // the last few months' lost wars and camps
+    std::map<OutfitId, std::pair<int, std::int64_t>> playerHits_;  // the player's kills per outfit lately: count, last hour
     std::vector<DefeatRecord> defeats_;
     Captivity captivity_;
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;
     TitleState title_;
     std::map<PersonId, float> fame_;
-    std::vector<Alliance> alliances_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
     Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)

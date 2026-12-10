@@ -84,7 +84,7 @@ RenownData loadRenownData(const std::filesystem::path& file) {
         num(*r, "admirerGrudge", d.admirerGrudge);
     }
     if (auto a = j.find("alliances"); a != j.end()) {
-        AllianceRules& ar = d.alliances;
+        ChampionAllianceRules& ar = d.alliances;
         num(*a, "chancePerDay", ar.chancePerDay);
         num(*a, "relationGain", ar.relationGain);
         num(*a, "enemyCool", ar.enemyCool);

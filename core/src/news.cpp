@@ -138,6 +138,8 @@ float notability(EventKind k) {
     case EventKind::Robbery: return 0.7f;
     case EventKind::Death: return 0.55f;
     case EventKind::Truce: case EventKind::Peace: case EventKind::Flashpoint: return 0.6f;
+    case EventKind::Alliance: return 0.55f;
+    case EventKind::AllianceBroken: return 0.65f;
     case EventKind::Feud: case EventKind::Grudge: return 0.5f;
     case EventKind::Jailed: return 0.45f;
     case EventKind::Forgiven: return 0.4f;
@@ -382,6 +384,29 @@ struct Teller {
             if (e.text.find("walk right") != std::string::npos) return std::format("{} will limp the rest of {} days, thanks to {}", name(p), his(p), pl);
             return std::format("{} crawled away from a fight with {} {}, scarred for life", name(p), pl, wn);
         }
+        // Alliance lines cover making one, calling on one and refusing: the chronicle's own wording tells them apart.
+        case EventKind::Alliance: {
+            if (e.b == kNoOutfit) return std::nullopt;
+            if (e.text.find("turned away") != std::string::npos) return std::format("{} sent envoys to {} {}, and got the door for their trouble", A, B, wn);
+            if (e.text.find("would not") != std::string::npos) return std::format("{} begged {} for men and got nothing; that friendship won't last", B, A);
+            if (e.text.find(" men to ") != std::string::npos)
+                return std::format("{} have sent men to stand with {}; friends in need, they say", A, B);
+            if (e.text.find("swore to avenge") != std::string::npos && p) return std::format("{}{} has sworn to avenge {}'s chief, and means it", name(p), of(p), B);
+            if (e.player) return std::format("{} and {} have been trading word about {}", A, B, player());
+            switch (variant(3, "ally")) {
+            case 0: return std::format("{} and {} are hand in glove these days", A, B);
+            case 1: return std::format("{} have been seen drinking with {}; something's afoot between them", cap(A), B);
+            default: return std::format("word is {} and {} have made common cause", A, B);
+            }
+        }
+        case EventKind::AllianceBroken:
+            if (e.b == kNoOutfit) return std::nullopt;
+            if (e.text.find("sold out") != std::string::npos || e.text.find("betrayed") != std::string::npos)
+                return std::format("{} sold out their own friends {}; never trust a smiling ally", A, B);
+            if (e.text.find("civil war resumes") != std::string::npos) return "the truce is dead with the dragon; it's Legion against Stormcloak again";
+            if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {} were allies a season ago, and now they'd kill each other on sight", A, B);
+            if (rng.chance(0.5f)) return std::format("{} and {} have fallen out, and it was ugly", A, B);
+            return std::format("whatever was between {} and {} is finished", A, B);
         default: return std::nullopt;
         }
     }
@@ -611,6 +636,13 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::Grudge: return "An old grudge turns black";
     case EventKind::Forgiven: return "A grudge laid to rest";
     case EventKind::Funeral: return "A stranger among the mourners";
+    case EventKind::Alliance:
+        if (e.text.find("High Hrothgar") != std::string::npos) return "TRUCE AT HIGH HROTHGAR";
+        return std::format("{} and {} join hands", cap(A), B);
+    case EventKind::AllianceBroken:
+        if (e.text.find("civil war resumes") != std::string::npos) return "THE TRUCE IS OVER: WAR RETURNS TO SKYRIM";
+        if (e.text.find("enemies now") != std::string::npos) return std::format("{} and {}: from allies to enemies", cap(A), B);
+        return e.text.find("sold out") != std::string::npos ? std::format("Betrayal! {} sell out {}", cap(A), B) : std::format("{} and {} part ways", cap(A), B);
     default: return "News from the holds";
     }
 }
@@ -636,6 +668,8 @@ std::string codaFor(Rng& rng, const World& w, const ChronicleEntry& e, bool name
     case EventKind::Flashpoint: return "Both sides deny starting it.";
     case EventKind::Nemesis: case EventKind::Grudge: return "Innkeepers are asked to send word to the guard if a hard-faced man asks after a traveller.";
     case EventKind::PlayerDeed: return named ? "Neither party would speak to this paper." : "The traveller's name is not known to this paper.";
+    case EventKind::Alliance: return "Their rivals are said to be counting their swords.";
+    case EventKind::AllianceBroken: return "Old friends make the worst enemies.";
     default: return "";
     }
 }
@@ -662,6 +696,8 @@ std::string witnessQuote(Rng& rng, const World& w, const ChronicleEntry& e, cons
     case EventKind::Death: line = "Arkay keep the poor soul"; break;
     case EventKind::Nemesis: case EventKind::Grudge: line = "Eyes like a frozen lake, and asking about a stranger"; break;
     case EventKind::PlayerDeed: line = "Never seen a man so angry to be alive"; break;
+    case EventKind::Alliance: line = "Saw their captains shake hands in the inn, bold as you like"; break;
+    case EventKind::AllianceBroken: line = "Friends last week, knives out this week"; break;
     default: break;
     }
     static constexpr std::array<const char*, 5> spare{ "I'll say no more, for my own sake", "Mara keep us, it's not safe to sleep",
@@ -728,6 +764,7 @@ bool isHeadlineKind(EventKind k) {
     switch (k) {
     case EventKind::Killed: case EventKind::Battle: case EventKind::WarDeclared: case EventKind::CampTaken: case EventKind::NewLeader:
     case EventKind::Duel: case EventKind::Robbery: case EventKind::Truce: case EventKind::Peace: case EventKind::Death: case EventKind::Flashpoint:
+    case EventKind::Alliance: case EventKind::AllianceBroken:
         return true;
     default: return false;
     }

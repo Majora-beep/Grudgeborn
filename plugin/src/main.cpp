@@ -48,9 +48,18 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
+            if (section == "Alliances") {
+                if (key == "Enabled") st.alliancesEnabled = std::stoi(value) != 0;
+                else if (key == "ChanceScale") st.allianceChanceScale = std::max(0.0f, std::stof(value));
+                else if (key == "MaxAllies") st.allianceMaxAllies = std::max(0, std::stoi(value));
+                else if (key == "HeatShare") st.allianceHeatScale = std::max(0.0f, std::stof(value));
+                else if (key == "JointCrews") st.allianceJointCrews = std::stoi(value) != 0;
+                else if (key == "WarAid") st.allianceWarAid = std::stoi(value) != 0;
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -68,6 +77,8 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
+    spdlog::info("ini: Alliances {}, ChanceScale {}, MaxAllies {}, HeatShare {}, JointCrews {}, WarAid {}", st.alliancesEnabled, st.allianceChanceScale,
+                 st.allianceMaxAllies, st.allianceHeatScale, st.allianceJointCrews, st.allianceWarAid);
 }
 
 std::int64_t NowHour() {

@@ -248,6 +248,12 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
         if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
         if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
     }
+    // A joint crew of allied outfits: in each other's factions too, so they don't fall on each other.
+    // (Unverified in game: whether AddToFaction on a freshly placed actor settles their aggression at once.)
+    for (const auto& edid : req.bandFactions) {
+        if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(edid)) actor->AddToFaction(f, 0);
+        else spdlog::warn("spawn: band faction {} not found", edid);
+    }
     kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
     gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
     if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
