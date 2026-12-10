@@ -1,0 +1,53 @@
+## male
+Aleeh-Ei, Akeel-Jas, Azum-Tul, Baleek, Beekus, Beel-Wan, Bijeel, Chaleez, Dakee-Jas, Dar-Ei, Deel-Tul, Deeshus, Ekalus, Eleeh-Ja,
+Gaheel, Geeh-Lan, Geem-Ja, Gilm-Ei, Gulshus, Haj-Ei, Heeth-Lan, Hulee-Jas, Huzzik, Ikath-Ei, Ixtul, Jaleez, Jeel-Wan, Jeerith,
+Jush-Tul, Kaleeth, Keem-Ja, Keleshus, Kiz-Ei, Kuzeel, Laheeth, Leem-Jas, Lukesh, Maheel-Ei, Meekus, Meel-Tul, Miz-Jas, Nakeel,
+Neeth-Ja, Nojeel, Nuxus, Okaz-Ei, Oleeth, Otumeel, Pajeel, Paxtul, Razeel, Reeh-Ja, Ruxith, Seeth-Jas, Shuxeel, Tahleel, Teeth-Wan,
+Tulik-Ei, Tuxeel, Ukeel, Utaleez, Vakeeth, Veeth-Ja, Vos-Ei, Waleez, Weeh-Tul, Wuleem, Xal-Jas, Xeeth-Ei, Xuleeth, Yeel-Ja, Zaheel,
+Zeem-Tul, Zuleeth, Azeekus, Baxitus, Deeleus, Haxus, Meeleus, Nexius, Ruxeeth, Seekeus, Tuleeth, Uxith, Xikus, Zuteelus,
+Meerith, Vushta, Okaw-Jeeh, Asum-Jas, Bun-Tul, Chee-Wan, Dum-Ei, Ee-Jas, Gam-Tul, Heem-Lan, Ix-Wan, Jaz-Ei, Kuz-Ja, Lum-Tul,
+Mah-Jas, Noh-Ei, Ota-Wan, Pah-Tul, Ruk-Ja, Sah-Ei, Tum-Jas, Uk-Tul, Vee-Lan, Wum-Ja, Xum-Ei, Yah-Tul, Zum-Jas, Aleeth, Beeshus,
+Cheekus, Dooleeth, Eeshus, Galeeth, Hareekus, Ijeelus, Jukeeth, Kaxus, Leexus, Mukeeth, Naleeth, Ozeekus, Peeshus, Rakeeth,
+Sulexus, Teekus, Uleekus, Vaxeeth, Wexus, Xileeth, Yukeeth, Zexus, Ajum-Kai, Beel-Kai, Dosu-Kai, Hul-Kai, Tsona-Ei, Xin-Tul,
+Ukaspa, Tsleeixth, Mobareed, Hixeeth, Jilux, Okeeth, Raxeeth, Sakeepa, Tikasa, Wazeeh
+
+## female
+Ajeeta, Akeesha, Beeleta, Beesha, Bejeeta, Chee-Ra, Chuleesa, Dajeeta, Daleeza, Deesha, Ehleeta, Gaheesa, Geela, Gulmeeta, Haleesha,
+Heeta-Ra, Huleeta, Ixeeta, Jeesha, Juxeeta, Kaleesha, Keeta, Kozeeta, Leesha, Luxeeta, Maheesa, Mixeeta, Naleeza, Neeshala,
+Nuxeeta, Okeeta, Oleesa, Paheeza, Raleeza, Reesha, Ruxeeta, Saheeza, Seesa-Ra, Shuleeta, Taleesa, Teesha, Tuxeeta, Uleeza,
+Ushaleet, Valeeza, Veesha, Waheeta, Weeza, Wuxeeta, Xaleesha, Xeeta, Yaleeta, Yeesha, Zaheeta, Zeesha, Zuleeta, Asha-Ei, Bura-Ra,
+Dee-Neeka, Huma-Ra, Ixa-Lee, Jaza-Ra, Kesa-Ei, Lumi-Ra, Nesha-Ra, Ruma-Ei, Sela-Ra, Tasa-Ei, Uma-Ra, Vasa-Lee, Wena-Ra, Xula-Ei,
+Zema-Ra, Neeshi, Ulaw-Ei, Saheeta, Akaleeta, Beexa, Chalxa, Deexa, Eexa, Gixa, Haxeeta, Ijeesa, Jexa, Kuxa, Leexa, Muxa, Nixa,
+Oxeeta, Paxa, Ruxa, Sixa, Teexa, Uxa, Vixa, Wixa, Xixa, Yuxa, Zixa, Aleena-Ra, Beena-Ei, Cheena-Lee, Deena-Ra, Geena-Ei,
+Heena-Lee, Jeena-Ra, Keena-Ei, Leena-Lee, Meena-Ra, Neena-Ei, Reena-Lee, Seena-Ra, Teena-Ei, Weena-Lee, Xeena-Ra, Zeena-Ei,
+Ajaxa, Bijaxa, Gajeeta, Hajeeta, Jajeeta, Majeeta, Najeeta, Rajeeta, Tajeeta, Ukeesa, Vajeeta, Wajeeta, Xajeeta, Yajeeta,
+Nam-Ra, Sei-Ra, Tsla-Ei, Xuxeeta, Oshaleeta, Mereeta, Talesha, Kaxeeta
+
+## deeds.go
+Swims, Walks, Hides, Wanders, Waits, Runs, Sleeps, Climbs, Dances, Sings, Dreams, Hunts, Lurks, Floats, Wades, Crawls, Lives, Sits,
+Laughs, Weeps, Prays, Drifts, Basks, Burrows, Fishes, Glides, Dives, Lies, Rests, Watches, Listens, Fights, Breathes, Steps, Roams,
+Sails, Paddles, Creeps, Whistles, Hums
+
+## deeds.where
+In-Mud, Under-Roots, Beyond-Fog, In-Reeds, Through-Rain, By-Water, At-Low-Tide, In-Ash, In-Deep-Water, On-Far-Shores, Among-Stones,
+Under-Leaves, In-Shadow, Below-Bridges, By-The-Hist, Under-Moons, Through-Smoke, Near-Fires, In-Bogs, Beneath-Lilies,
+On-Black-Water, In-Still-Pools, With-Eels, Among-Crabs, Under-Mangroves, Past-Midnight, In-Warm-Mud, Along-Rivers, In-Sunlight,
+Behind-Walls, On-Rooftops, Into-Storms, In-Silence, With-Strangers, Among-Dead-Trees, At-Dusk, At-Dawn, Under-Docks, Between-Roots,
+In-High-Grass, Under-Ice, Through-Marsh
+
+## deeds.do
+Keeps, Sees, Hears, Counts, Bites, Seeks, Tends, Steals, Carries, Mends, Breaks, Finds, Holds, Eats, Takes, Follows, Gathers,
+Brings, Trusts, Knows, Fears, Guards, Hates, Loves, Remembers, Forgets, Smells, Cuts, Sharpens, Buries, Owes, Sells, Wears, Hoards,
+Chases, Tastes, Weaves, Ties, Pulls, Lights, Mocks, Hunts
+
+## deeds.what
+The-Dark, Many-Roads, Old-Bones, The-Nets, Two-Moons, Quiet-Steps, The-Coin, Sharp-Stones, Bright-Scales, Many-Eggs, Small-Fish,
+Dry-Leaves, Red-Feathers, Long-Knives, Cold-Iron, The-Tide, Every-Debt, Black-Pearls, Bitter-Roots, Wet-Ropes, Broken-Shells,
+The-Fire, Sweet-Water, Hist-Sap, Hidden-Paths, Old-Grudges, Many-Secrets, Stolen-Boats, Warm-Stones, Lost-Things, Silver-Hooks,
+The-Stars, Many-Skulls, Bad-Luck, Good-Luck, The-Wind, Two-Daggers, Ashen-Feathers, Cracked-Pots, Thunder, Rumors, Every-Face
+
+## epithets
+the Shadowscale, Hist-Touched, Marsh-Born, Egg-Brother, the Saxhleel, Blackmarsh-Born, the Bog-Runner, Scale-Sworn, the Lukiul,
+the Naga, the Sap-Drinker, the Hist-Speaker, Black-Scales, Green-Scales, the Hatchling, Tail-Biter, Swamp-Lamp, the Xanmeer,
+the Riverhand, the Unhatched, Mud-Mother's Own, Reed-Crown, the Slaver-Killer, the Freed, Water-Breath, the Net-Caster,
+the Wamasu, Cold-Blooded, the Thorn of Lilmoth, Deep-Diver

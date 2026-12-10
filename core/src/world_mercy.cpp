@@ -4,6 +4,7 @@
 #include "gb/world.h"
 
 #include "gb/calendar.h"
+#include "gb/names.h"
 #include "rules.h"
 
 #include <algorithm>
@@ -153,7 +154,7 @@ int World::injure(Person& p, BeatenBy by) {
     const int i = static_cast<int>(rng_.weighted(w));
     p.injuries |= 1u << i;
     p.might = std::clamp(p.might + kInjuryMight[static_cast<std::size_t>(i)], kMightMin, kMightMax);
-    if (p.epithet.empty()) p.epithet = kInjuryEpithet[i];
+    if (p.epithet.empty()) p.epithet = injuryEpithet(rng_, data_, i);  // "One-Eye", or a variant ("Patch-Eye")
     return i;
 }
 

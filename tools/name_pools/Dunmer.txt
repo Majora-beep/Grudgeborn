@@ -1,0 +1,55 @@
+## male
+Aldaro, Aldren, Alvos, Andril, Arilen, Arvel, Athalen, Avron, Balvos, Banor, Baradras, Belnor, Beradas, Bervyn, Bolvyn, Bralen,
+Bralis, Brelos, Brerin, Dalam, Daldyn, Dandras, Daran, Darvam, Delvos, Denur, Deren, Dolvas, Dranas, Dravos, Drelas, Drerel, Dreyn,
+Drovas, Dulor, Dunel, Edras, Eldil, Elvas, Endar, Ennos, Eradan, Erns, Fadren, Falvel, Faras, Farvyn, Fedris, Felas, Fenas, Fevyn,
+Folms, Fothyn, Galos, Galvyn, Gavas, Gilyn, Golven, Goras, Gulvos, Hlaren, Hloval, Hlenir, Idros, Ilvel, Inlos, Irer, Ivulen,
+Jiron, Lenas, Llandras, Llaren, Llether, Llevos, Llorayn, Lluvys, Lorin, Lovor, Madran, Malvas, Mandran, Maren, Marvos, Mathis,
+Meder, Melvor, Mendyn, Meril, Mevel, Milvos, Mivul, Moroth, Muldyn, Nalvos, Naryn, Nedras, Neldyn, Nelvas, Neth, Nevil, Nilas,
+Nivos, Norvas, Nuvel, Odral, Ondres, Orven, Othren, Ovis, Raldas, Ralen, Ranis, Ravyn, Redas, Relam, Rendil, Reval, Rivos, Rovus,
+Sadas, Salyn, Saren, Selvil, Sendus, Sevil, Sodrin, Sulas, Tadas, Talam, Tanor, Tedril, Teris, Thalen, Theldyn, Tholvas, Tiras,
+Tolas, Travos, Treras, Tredyn, Ulmon, Ulven, Uvren, Vadus, Valdas, Valen, Varon, Vaval, Velas, Velyn, Vendil, Veros, Vilas, Vilyn,
+Vonos, Vudras, Aldyn, Alenus, Arethan, Avrel, Belvayn, Brevas, Dalin, Darnis, Drathas, Dreloth, Elmus, Falso, Felen, Galdal, Garvs,
+Hlodir, Ilden, Indrel, Javam, Kaveth, Lladrin, Llovyn, Malur, Mavus, Merlas, Mulvys, Nalur, Neldrin, Ondrel, Osvel, Raston, Rethis,
+Rothyn, Sarvos, Seldyn, Sevrin, Taldyn, Tervus, Trelan, Ulyn, Uvos, Vandril, Velos, Vethis, Dravin, Faral, Garyn, Llevule, Malyn,
+Nelos, Rilos, Sadri, Tolvis, Vanus, Dreveth, Adril, Alvan, Arsyn, Bedal, Belos, Brathus, Dalvor, Delyn, Dovyn, Drarel, Dravil,
+Elvil, Erenis, Fadas, Falvis, Fenrel, Gadris, Gilvas, Hlavas, Ildren, Ivrosa? , Larrius, Llarar, Llemen, Lluros, Manos, Mervs,
+Mithras? , Nalis, Navil, Nelyn, Nervion, Ondar, Orvas, Ralvas, Ranel, Relyn, Rilvin, Sadal, Sarvil, Sedris, Tadral, Telvas, Tevyn,
+Thervam, Tralas, Ulvas, Uryn, Vadyn, Varvur, Velms, Vilval, Vulnor, Athyn, Bradil, Davur, Drelos, Elval, Fervas, Golvin, Hlerel,
+Ilvas, Llerel, Mavos, Nethril, Oldram, Ralvon, Savil, Tarvyn, Uvil, Velsyn
+
+## female
+Adosi, Aldyne, Alvura, Andasi, Aralen, Arvela, Athira, Avula, Balyna, Benessa, Beraya, Bervasi, Bralyna, Brelsi, Daldura, Dalsa,
+Danara, Darasi, Davela, Delmene, Deloria, Denasi, Dirara, Dovera, Dralasa, Dravasa, Drelasa, Drerana, Dunsalu, Eldrasea, Elmera,
+Enerele, Erasi, Ervesa, Faldrisa, Falura, Fanara, Faralsi, Fedura, Felsa, Fervasi, Fevasa, Galdora, Galsa, Gilvasa, Golena,
+Guldrise, Hlaalsa, Hlerasi, Idrenie, Ilvara, Indrasi, Irara, Ivela, Jolda, Lalura, Lledasi, Llerisa, Llivasa, Lloryne, Lorasa,
+Lothsi, Madrale, Malvasi, Mandari, Mathra, Medresi, Melvasa, Mevasi, Milara, Milvela, Mirisa, Mivanu, Mordasa, Muldra, Nalvyna,
+Nedrasa, Neldris, Nelvene, Nerasa, Nevena, Nilera, Nivera, Nolvasa, Odrasi, Olvyia, Ondrasa, Orvasa, Othrela, Ralvasa, Ranosa,
+Ravasi, Redasa, Relasi, Rendasi, Revyna, Rilvasa, Rovasa, Sadrasa, Salvela, Sanasi, Sarvura, Selmasa, Sendasi, Seryne, Sevala,
+Sodrasa, Sulasi, Tadera, Talmeni, Tanasa, Tedrasi, Telisa, Thalasi, Theldra, Tilvasa, Tolera, Tralsa, Trevasi, Ulvasi, Uryne,
+Uvasa, Vadasa, Valvesa, Varsi, Vedrasa, Velsa, Vendasa, Verasi, Vilena, Vilyne, Vonasa, Vudasa, Aleri, Areni, Bethra, Dalvisa,
+Elvasi, Fathasa, Gadrina, Hlenisa, Ildisa, Jelasi, Lledra, Malesi, Nalvisa, Orlesa, Raleni, Sereni, Tarvasi, Ulvina, Vethra,
+Aduri, Brelasa, Dalvilu, Erisa, Galdrasi, Indara, Llirala, Neria, Ravila, Sarethi, Tirasa, Adraya, Alvela, Andilu, Avrusa,
+Belyne, Bradasa, Dalara, Delvasa, Dilvene, Drovasa, Elmasi, Eranu, Fadila, Felvura, Ganasi, Gilyne, Hlavora, Idalsi, Ilmeni,
+Lanasi, Lleraya, Llivura, Madasi, Mervasa, Mindasa, Nadyne, Nethra, Novasa, Orvela, Ralyne, Ravela, Selvura, Sevasi, Taldra,
+Tevasa, Thervura, Travasa, Ulvara, Velasa, Vilvasi, Ainab? , Arelvi, Bervani, Dalvesi, Drenisa, Elverni, Felvasi, Galvisa,
+Hlervi, Ilvasa, Lladasi, Maldrasa, Neldasi, Orvani, Relvasi, Sarvani, Tolvasi, Uvela, Vadrasi, Velnura
+
+## surnames
+Adrys, Alvel, Andalen, Andrano, Aralor, Arethi, Arvelas, Avani, Balen, Balvel, Baram, Belas, Beleran, Benerys, Berethi, Bethrano,
+Bolvel, Brandas, Bralas, Brivani, Dalothran, Daren, Darethi, Delvanu, Dalvilo, Dovor, Draler, Dralor, Dreleth, Drevayn, Drethan,
+Dulnea, Eleth, Ervyn, Falas, Falvayn, Fathryon, Felothran, Fendryn, Fervas, Folvayn, Gadayn, Galen, Galthar, Garil, Gilnith,
+Golvayn, Hlaren, Hlervu, Hloran, Idavel, Ilvayn, Indaren, Irethi, Lalor, Llarys, Llendo, Llervu, Llethri, Lloran, Llovyn, Lorvayn,
+Mallam, Malvys, Mandas, Marvayn, Mathendis, Meleth, Mendas, Mervayn, Milvayn, Morvayn, Mothril, Mulvayn, Nalor, Nedalor,
+Nelvayn, Neloren, Nerano, Nilvayn, Norvayn, Odaren, Omani, Ondaren, Orethi, Orvayn, Othrelas, Raloran, Ranoth, Ravel, Releth,
+Rendas, Rethandus, Revyn, Rilvayn, Rothan, Ralvel, Salvani, Sarano, Selvayn, Sendel, Seran, Sevarys, Sobor, Sulen, Talvayn, Tanor,
+Telvayn, Tharys, Theleth, Tholvayn, Tilvur, Treloran, Trevyn, Ulvel, Uvayn, Vadrel, Valas, Vandas, Varvur, Velandas, Verano,
+Vilvayn, Vules, Andaren, Berano, Llethan, Moryn, Rethan, Sarys, Alen, Aryon, Athelas? , Beloren, Daryon, Drals, Ethelas? ,
+Faven, Gilvoth, Hlavel, Indalen, Llerano, Maryon, Nedaren, Ondrys, Ravethi, Saram, Selvel, Teleth, Ulvayn, Vedran, Vothryn,
+Adarys, Bradyn, Darvel, Elvayn, Fothas, Golven, Hleran, Ilnith, Llaro, Mirvayn, Nilen, Orvel, Rathryon, Senim, Thalor, Uvrel
+
+## epithets
+Ash-Born, the Exile, the Ashlander, Ash-Walker, Ghost-Talker, the Pilgrim, Saint-Spurned, Kwama-Eater, Netch-Herder, Guar-Rider,
+Red-Year, the Refugee, Mournhold-Born, the Tong's Knife, Writ-Bearer, the Hlaalu Coin, Ancestor-Sworn, Bone-Speaker, the Nix-Hound,
+Scuttle-Fingers, the Mudcrab, Cliff-Racer, the Hollow, Sixth-House, the Necromancer's Child, the Telvanni Dog, the Wise Woman's Son,
+Fire-Eyes, Ember-Tongue, the Unburied, the Spore-Eater, Greef-Drinker, the Sload-Touched, Ashfall, the Indoril Debt, the Slaver,
+Three-Saints, the Sorrowful, Sheogorad-Born, Lava-Walker

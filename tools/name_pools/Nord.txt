@@ -1,0 +1,79 @@
+## male
+Agnar, Alfgeir, Alrik, Ambjorn, Angvald, Arnfinn, Arngrim, Arnkel, Arnulf, Arnvid, Asbrand, Asgaut, Asgrim, Askell, Asmund, Asolf, Asvald,
+Atli, Audun, Bardi, Baugi, Bersi, Bjarnulf, Bjartmar, Bjolfr, Bodvar, Borgar, Bork, Botolf, Brandulf, Brodd, Dagfinn, Dagvar, Drafn,
+Eilif, Eindridi, Einulf, Eldgrim, Erlend, Eskil, Eyjolf, Eyulf, Eyvald, Eyvind, Falgeir, Falkir, Finnbogi, Finngeir, Fjolnir, Flosi,
+Fridgeir, Fridmar, Gardar, Geirmund, Geirolf, Geirstein, Gellir, Gest, Gisli, Glum, Gorm, Grani, Grimkel, Grimolf, Grimvar, Gudbrand,
+Gudmar, Gunnbjorn, Gunnstein, Gunnulf, Gunnvald, Hafgrim, Hakvar, Halfgeir, Hallbjorn, Halldor, Hallgrim, Hallstein, Hallvard,
+Halmund, Halvar, Hargrim, Harek, Hastein, Hauk, Hedin, Helgrim, Herjolf, Hjalmund, Hjorleif, Hjorvard, Holmgeir, Hrafnkel, Hraldur,
+Hrapp, Hreidar, Hrolmir, Hromund, Hrorik, Hrut, Hunbogi, Ingjald, Ingolf, Ingvar, Isleif, Jarngrim, Jokul, Jorgrim, Jorund, Kalf,
+Kari, Ketil, Ketilbjorn, Kjallak, Kjartan, Kjeld, Klaeng, Kolbein, Kolgrim, Kollsvein, Kormak, Leidolf, Ljot, Lodmund, Modolf, Mord,
+Narfi, Oddgeir, Oddmar, Ofeig, Olvir, Onund, Orlyg, Ormar, Ormulf, Orvald, Osvif, Ottar, Ozur, Ragnulf, Randvar, Rannulf, Reidar,
+Rognvald, Rorlund, Runolf, Saemund, Sighvat, Sigtrygg, Sigvaldi, Sigvar, Skafti, Skeggi, Skjorvald, Skorri, Snaebjorn, Solmund, Solvar,
+Starkad, Steinar, Steinolf, Stenvar, Styr, Svanulf, Sveinbjorn, Sverrir, Thangbrand, Thidrek, Thorbrand, Thordar, Thorgest, Thorgils,
+Thorgrim, Thorkel, Thorleif, Thormod, Thorolf, Thorstein, Thorvald, Thrain, Thrand, Tofi, Torbrand, Torgeir, Torsten, Tostig, Ulfar,
+Ulfgar, Ulfljot, Uni, Vagn, Valbrand, Vandil, Vermund, Vestein, Vigfus, Vigmund, Vigulf, Yngvar, Yngolf,
+Arnjolf, Bergulf, Berrik, Bolvar, Borvald, Brakki, Brunvald, Durnar, Durvald, Eldvar, Engar, Faldrin, Fjalgar, Fjorn, Galdur, Garvald,
+Gjukar, Gorvald, Grelfar, Grimsvar, Gruvald, Gulfar, Haddvar, Hafnar, Hagvald, Hammar, Hjorn, Hrafvar, Hrodulf, Hrogvald, Hrolfar,
+Hrunvar, Hrolgeir, Jakvar, Jarnulf, Jorgvald, Jorlak, Kaldvar, Karvald, Keldrin, Kjornar, Knud, Kolvar, Korvald, Kraldar, Kyrvald,
+Lodvar, Mjolvar, Mordvar, Narvald, Njordulf, Odvar, Olgvar, Ottvar, Rolvar, Runvald, Saldrik, Sarvald, Skaldvar, Skeggvald, Skuli,
+Snorvald, Solgar, Sorvald, Stigvar, Sturlvar, Svaldvar, Svarnulf, Thjorvald, Throdvar, Thrunvar, Torgvar, Torolf, Tryggvar, Udvar,
+Ulfrin, Uthgar, Valgrim, Valdar, Varnulf, Vigrolf, Viljar, Vordar, Vulfstan, Wulfmar, Wulfrik, Yrvald, Asvar, Bjarnvald, Hjolvar,
+Haldvar, Ralgar, Rennulf, Skarn, Brolf, Erngar, Fastvar, Geirvar, Gisvar, Hroald, Hunvar, Jorvar, Ketvar, Leifvar, Magvar, Ormvar,
+Rakvar, Stenulf, Thorvar, Ulgrim, Varg, Vigvald, Yngulf, Bjornulf, Bragvald, Dagstan, Eirvald, Frostulf, Geirhard, Grimstan, Hallmar,
+Hjaldur, Hrafnar, Ingmar, Jorstan, Kolfinn, Kragnar, Lodulf, Morvald, Oddulf, Rognar, Skjold, Sturlaug, Svartulf, Tormund, Ulfhedin,
+Vemund, Bard, Bergthor, Brynjar, Egvald, Fenrik, Gaut, Gunnlaug, Hakmund, Hrafnulf, Ivald, Jarl? , Ketilmund, Kolskegg, Lambi, Mar,
+Ottulf, Rafn, Sigmar, Skapti, Snorvar, Thorbjorn, Thrym, Ulfkel, Vali, Yngvi, Atlvar, Bodmar, Dagulf, Eyvar, Fridulf, Grimm, Hallgeir,
+Hrolleif, Isgrim, Jokulvar, Kalvar, Lofgeir, Mjolnar, Njalvar, Oskar, Rjorn, Sigulf, Skagvar, Steingrim, Thorulf, Ulfstein, Vragi
+
+## female
+Aldis, Alfhild, Alfrun, Arnbjorg, Arndis, Arnora, Asa, Asdis, Asgerd, Ashild, Asvor, Audhild, Bera, Bergdis, Bergljot, Bergthora,
+Bjarnhild, Bjorg, Bodil, Borghild, Brynja, Dagrun, Dalla, Eldrid, Erna, Eydis, Eyja, Finna, Fjola, Freygerd, Fridgerd, Frida, Gerd,
+Geirhild, Geirny, Gisla, Grima, Groa, Gudny, Gudrid, Gunnhild, Gunnvor, Gyda, Hallbera, Halldis, Hallgerd, Hallveig, Halla, Hedda,
+Herdis, Hervor, Hild, Hildigunn, Hjordis, Hlif, Hrafnhild, Hrodny, Hulda, Ingibjorg, Ingigerd, Ingrid, Ingunn, Inga, Jofrid, Jorunn,
+Kadlin, Ketilrid, Kolfinna, Kjersti, Liv, Ljufa, Oddny, Olof, Osk, Ragna, Ragnfrid, Ragnhild, Rannveig, Runa, Signy, Sigrid, Sigrun,
+Sigthrud, Solveig, Svala, Svana, Thjodhild, Thora, Thordis, Thorgerd, Thorhild, Thorunn, Thurid, Thyra, Torunn, Tove, Una, Unn,
+Valdis, Valgerd, Vigdis, Ylva, Yngvild,
+Asvild, Barvild, Bergny, Bjarna, Borvild, Brenna, Brunvor, Dagmar, Edda, Eldvi, Eyrny, Fastvild, Fjora, Freyra, Frostrun, Gerdis,
+Gilda, Gjalla, Grelda, Grenna, Gunnvi, Gyrid, Haldora, Hallvi, Haldis, Hekka, Hilde, Hildra, Hjalla, Hjorga, Hrefna, Hrodvi, Isvild,
+Jarna, Jorgrid, Jorna, Kaldra, Karla, Kelda, Kjelvi, Kolla, Lofna, Lydvi, Marvild, Nilda, Njorna, Odvi, Olfrid, Orla, Ragnvi, Ranvild,
+Runvi, Saldis, Sigvild, Snjola, Solvi, Svenja, Thorvi, Thrudvi, Tilda, Torvild, Ulfhild, Ulla, Valka, Vigny, Vilda,
+Alfdis, Arnhild, Asny, Bergrun, Bjartey, Borgny, Dagbjort, Eirny, Eyvor, Finnvi, Fridny, Geirrun, Gjaflaug, Gudlaug, Gunnbjorg,
+Hallny, Herja, Hjalmvi, Hrodlaug, Ingvild, Jorlaug, Ketilny, Kolbrun, Ljotunn, Mjallhvit, Oddbjorg, Ragnlaug, Rannvi, Sigbjorg,
+Sigurlin, Skjaldvor, Snaefrid, Solbjorg, Steinunn, Svanhild, Thorbjorg, Thordny, Torgunn, Ulfrun, Valborg, Vigrun, Ylfa, Yrsvi,
+Aslog, Bjorgvild, Dagrid, Eldbjorg, Frostvi, Geirlaug, Gnyrdis, Halgerd, Hjalmdis, Hrafnvi, Isrun, Jodis, Kaldvi, Lidrun, Mardis,
+Njoldis, Olvor, Ragnvor, Runhild, Sigdis, Skuldvi, Stenvi, Sturla, Thorvor, Tyrvi, Ulfvor, Valvi, Vigdra, Yrdis, Aldvi, Bergvor,
+Eyrun, Fjolvi, Grimhild, Hallrun, Hrodrun, Ingvor, Jarnvi, Kolrun, Marvi, Oddrun, Ragnrid, Saldrun, Sigvor, Steinvor, Svanvor,
+Thorrun, Ulfdis, Vigvor, Brynhild? , Eirdis, Frostdis, Gyrdis, Hjordvi, Jorvi, Lofrun, Njolvi, Skadvi, Sunnvi, Tordis
+
+## surnames
+Frost-Mane, Iron-Hand, Grey-Beard, Cold-Blood, Wolf-Born, Bear-Hide, Ice-Veins, Storm-Shield, Ash-Brow, Hollow-Eye, Black-Thorn,
+Raven-Hair, Tusk-Breaker, Mead-Belly, Axe-Hewer, Bear-Arm, Black-Fell, Blood-Oar, Bone-Crest, Bright-Helm, Broad-Shield, Cold-Hearth,
+Crow-Caller, Dawn-Brand, Deep-Delver, Elk-Rider, Ember-Brow, Fair-Hair, Fell-Hammer, Fire-Beard, Flint-Jaw, Frost-Beard, Frost-Hand,
+Ghost-Walker, Glacier-Heart, Gold-Mane, Grey-Cloak, Grim-Helm, Hard-Hand, Hawk-Eye, Hearth-Ward, High-Crag, Horn-Blower, Ice-Fist,
+Ice-Mantle, Iron-Brow, Iron-Helm, Long-Arm, Long-Beard, Mead-Song, Moon-Shield, Mountain-Born, Night-Wolf, Oak-Arm, Oath-Sworn,
+Old-Axe, Pine-Strider, Raven-Wing, Red-Beard, Red-Brand, Rime-Brow, Rock-Jaw, Rune-Carver, Salt-Sail, Sea-Wolf, Shield-Breaker,
+Skald-Kin, Sky-Watcher, Sleet-Cloak, Snow-Mane, Snow-Walker, Spear-Shaker, Star-Gazer, Steel-Heart, Stone-Brow, Stone-Hewer,
+Storm-Caller, Storm-Born, Strong-Arm, Sun-Hair, Swift-Foot, Thunder-Fist, True-Hand, Tusk-Hide, War-Hammer, White-Brow, White-Pelt,
+Wind-Rider, Winter-Born, Winter-Mane, Wolf-Pelt, Wolf-Tooth, Wyrm-Bane, Ash-Fell, Axe-Arm, Bear-Heart, Black-Mane, Blood-Axe,
+Bone-Hand, Brass-Horn, Cold-Water, Crag-Born, Deep-Water, Elk-Horn, Fair-Brow, Fire-Hand, Frost-Fang, Frost-Vale, Glacier-Born,
+Gold-Brow, Grey-Horn, Grim-Water, Hammer-Hand, Hard-Rock, Hawk-Wing, Helm-Breaker, High-Shield, Horn-Hand, Ice-Water, Iron-Fang,
+Iron-Oar, Long-Oar, Long-Shield, Mead-Hand, Moon-Brow, Night-Mane, Oak-Heart, Oath-Brand, Pine-Heart, Raven-Brow, Red-Hand,
+Rime-Mane, Rock-Fist, Rune-Hand, Salt-Beard, Sea-Brow, Shield-Arm, Sky-Brand, Sleet-Brow, Snow-Brand, Snow-Fang, Spear-Arm,
+Steel-Brow, Stone-Heart, Storm-Brow, Storm-Hammer, Sun-Brand, Thunder-Brow, True-Shield, Tusk-Fang, War-Helm, White-Water,
+Wind-Brow, Winter-Hand, Wolf-Heart, Ash-Hewer, Barrow-Born, Birch-Arm, Boar-Tusk, Coal-Brow, Ember-Hand, Fjord-Born, Goat-Horn,
+Hearth-Fire, Horker-Hide, Kettle-Brow, Rune-Song, Seal-Skin, Skull-Cleaver, Thane-Kin, Troll-Hide, Whale-Road, Wolf-Song,
+Ashenwood, Coldwater, Hardrock, Frosthelm, Stonebrook, Ironwood, Blackwater, Greymoor, Snowfall, Wolfsbane, Mistvale, Highfell,
+Duskwater, Ravenhill, Stormwatch, Elkwood, Pinecrest, Hornwall, Coldhollow, Icemoor, Bearwood, Graywater, Thornfell, Ashcrag
+
+## epithets
+the Skald, the Shield-Biter, Troll-Slayer, Giant-Bane, the Barrow-Robber, Frost-Beard, Bear-Wrestler, the Whale-Hunter, Mead-Hall,
+the Unbowed, the Iron-Willed, Horn-Blower, the Berserker, the Bear, the Elk, Bone-Breaker, the Grim, the Loud, the Red, the Wolf,
+Half-Ear, the Bold, the Unbroken, Ice-Blooded, Snow-Born, the Thu'um-Deaf, Saga-Teller, the Drowned, Draugr-Bane, the Barrow-Born,
+Bjorn's-Bane, Axe-Kisser, the Mammoth, Sabre-Tooth, the Ice-Fisher, the Shipwright, Oar-Breaker, Ale-Belly, the Horker,
+Kin-Sworn, the Sea-Raider, Wolf-Brother, Hearth-Guard, the Grey, the White, Storm-Sworn, the Old Ways, Shor's-Own, Rune-Reader,
+the Frost-Bitten, Snow-Blind, the Cairn-Keeper, Thrice-Drowned, the Snowback, Bloody-Axe, the Hoarfrost, the Sleet, Ysmir's-Man,
+the Avalanche, Goat-Herd, the Winterborn, the Mead-Maker, Troll-Fist, Giant-Toes, Thick-Skull
+
+## patronymic
+male: {f}-Son
+female: {f}-Dottir

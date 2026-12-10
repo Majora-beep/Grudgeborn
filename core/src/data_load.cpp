@@ -362,14 +362,53 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     }
 
     const json names = readJson(folder / "names.json");
+    using Strings = std::vector<std::string>;
     for (auto& [raceName, set] : names.items()) {
+        if (raceName == "Common") {
+            CommonNames& c = d.commonNames;
+            c.epithets = set.value("epithets", Strings{});
+            for (auto& [k, v] : set.value("temper", json::object()).items()) c.temper[k] = v.get<Strings>();
+            for (auto& [k, v] : set.value("injuries", json::object()).items()) c.injuries[k] = v.get<Strings>();
+            continue;
+        }
         auto race = raceFromString(raceName);
         if (!race) throw std::runtime_error("names.json: unknown race '" + raceName + "'");
         NameSet& ns = d.names[*race];
-        ns.male = set.value("male", std::vector<std::string>{});
-        ns.female = set.value("female", std::vector<std::string>{});
-        ns.surnames = set.value("surnames", std::vector<std::string>{});
-        ns.epithets = set.value("epithets", std::vector<std::string>{});
+        ns.male = set.value("male", Strings{});
+        ns.female = set.value("female", Strings{});
+        ns.surnames = set.value("surnames", Strings{});
+        ns.epithets = set.value("epithets", Strings{});
+        ns.surnameChance = set.value("surnameChance", ns.surnames.empty() ? 0.0f : ns.surnameChance);
+        ns.epithetChance = set.value("epithetChance", ns.epithetChance);
+        if (set.contains("patronymic")) {
+            const json& p = set["patronymic"];
+            ns.patronymicChance = p.value("chance", 0.5f);
+            ns.patronymicMale = p.value("male", "{f}");
+            ns.patronymicFemale = p.value("female", "{f}");
+        }
+        if (set.contains("surnameFormat")) {
+            ns.surnameMale = set["surnameFormat"].value("male", "{s}");
+            ns.surnameFemale = set["surnameFormat"].value("female", "{s}");
+        }
+        if (set.contains("stems")) {
+            ns.maleStems = set["stems"].value("male", Strings{});
+            ns.femaleStems = set["stems"].value("female", Strings{});
+        }
+        if (set.contains("prefixes")) {
+            static constexpr const char* ranks[3]{ "common", "officer", "leader" };
+            for (int i = 0; i < 3; ++i) ns.prefixes[i] = set["prefixes"].value(ranks[i], Strings{});
+        }
+        ns.prefixChance = set.value("prefixChance", 0.0f);
+        ns.suffixes = set.value("suffixes", Strings{});
+        ns.suffixChance = set.value("suffixChance", 0.0f);
+        if (set.contains("deeds")) {
+            const json& dj = set["deeds"];
+            ns.deedGo = dj.value("go", Strings{});
+            ns.deedWhere = dj.value("where", Strings{});
+            ns.deedDo = dj.value("do", Strings{});
+            ns.deedWhat = dj.value("what", Strings{});
+        }
+        ns.deedChance = set.value("deedChance", 0.0f);
     }
     d.defeat = loadDefeatData(folder / "defeat.json");
     d.renown = loadRenownData(folder / "renown.json");

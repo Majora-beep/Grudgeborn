@@ -1,0 +1,48 @@
+## male
+Abazar, Abdarin, Adeyem, Aflaq, Ahzadi, Ajum, Alazar, Amadou, Amirad, Anwaar, Arzad, Asheem, Ashraj, Azam, Azhar, Baadir, Babak,
+Badar, Bahram, Bakari, Barzin, Basim, Bayo, Behzar, Burhan, Cassad, Dariun, Dawit, Dhakir, Djibar, Dumaq, Ebrim, Efrem, Emkar, Fadil,
+Fahim, Fakhar, Faleed, Fariq, Farzan, Fennar, Ghazi, Gorab, Habib, Hakeem, Hamadi, Hamzir, Hazim, Hesham, Hormaz, Ibar, Idriz,
+Ikram, Imaru, Iqbar, Isaam, Ishkar, Izan, Jabari, Jahar, Jalil, Jarrah, Jazir, Jibrin, Joraan, Juma, Kadar, Kaleb, Kamran, Karim,
+Kashif, Kazeem, Kedar, Khalun, Khemir, Labaan, Lateef, Lukmar, Maahir, Madu, Makan, Mamadu, Mansur, Marouf, Masud, Mazin, Mehrad,
+Mirzan, Mosi, Mukhtar, Munir, Murad, Nadeer, Naeem, Najib, Nasar, Navid, Nizam, Nuri, Obasi, Omari, Osaze, Qadir, Qasim, Rafiq,
+Rahim, Ramin, Rashan, Rauf, Reza, Saaliq, Sabir, Sadiq, Safar, Sahib, Saif, Salim, Samir, Sanjar, Sarosh, Shadid, Shahram, Shakir,
+Sharif, Siamak, Suhail, Tahmir, Talib, Tamir, Tariq, Tayyib, Teymur, Ubaid, Usman, Wahid, Waleed, Yahir, Yazdan, Yemi, Zafar,
+Zahid, Zakar, Zamir, Zarek, Zubair, Amir, Baakir, Dajan, Faraj, Hadi, Ihsan, Jamal, Kasim, Malik, Rashad, Saadi, Tahir, Zayn,
+Akhtar, Ajaddan, Bazrah, Dhoran, Erakhim, Gaafar, Hadrun, Ibnaz, Jazeem, Lazhir, Mazrath, Nabeer, Orzan, Qazim, Raadi, Sefrim,
+Tazrum, Uzmar, Vazeer, Yazrin, Zakkar, Harazim, Fazar, Gharib, Ahmun, Bashran, Dakhar, Emzar, Farouz, Ghadim, Hazrad, Imrah,
+Jarim, Kahzad, Lahim, Mahzir, Nazrim, Odar, Qaram, Rahzad, Sahzim, Tarim, Umzad, Wazir, Yahram, Zahrad, Andaal, Beshir, Darhan,
+Esmail, Fahrad, Ghaleb, Hamdan, Iyad, Jawad, Kamal, Lutfi, Mahmud, Nadim, Raed, Sami, Tawfiq, Wael, Yasir, Zuhayr, Abeed, Anzar,
+Barakah, Daaruk, Ebben, Fasil, Hazrun, Irfan, Jadun, Khamal, Lamek, Mbaku, Nassim, Oduya, Ruhan, Sefu, Tebah, Uzari, Yaro, Zuberi
+
+## female
+Abeni, Adaeze, Adila, Afsaneh, Afua, Ahlam, Akosua, Almaz, Amani, Ameera, Anisa, Arezoo, Arwa, Asal, Asma, Atiya, Ayana, Azadeh, Azra,
+Bahar, Banafsheh, Basma, Bayan, Bisa, Chiamaka, Darya, Dunya, Ebun, Efua, Elham, Esi, Faiza, Farida, Fariha, Farzaneh, Fayola,
+Fatin, Firuza, Gulnar, Habiba, Hadiza, Hafsa, Hala, Haleh, Hana, Hasina, Hayat, Ifeoma, Ilham, Imani, Inaya, Jaleh, Jumana, Kadiya,
+Kalila, Kamaria, Kanza, Karima, Kesi, Laleh, Lamya, Latifa, Lina, Lubna, Madiha, Mahsa, Malak, Manal, Marjan, Maysa, Mehri, Mina,
+Mona, Nabila, Nadia, Nafisa, Nahid, Naila, Najma, Nasrin, Nawal, Nazanin, Nia, Nour, Nuha, Oluchi, Parisa, Parveen, Rabia, Rahela,
+Rasha, Raziya, Reem, Roksana, Ruqaya, Saba, Sabah, Sadia, Safiya, Sahar, Salma, Sanaa, Shabnam, Shadi, Shirin, Simin, Soraya, Suha,
+Sumaya, Tahira, Taraneh, Thana, Wafa, Yara, Yasmin, Zainab, Zaria, Zarina, Zeinab, Zubeida, Zuri, Amira, Basra, Dalila, Farah,
+Halima, Jamila, Kalima, Leyla, Nadira, Rania, Samira, Zahra,
+Aazira, Bahzara, Dhalia, Elzara, Fazima, Ghazara, Haddira, Ishana, Jazira, Khaleena, Lazaria, Maziya, Nazrah, Orzala, Qamira,
+Sefra, Tazira, Uzmira, Yazmeen, Zahrin, Kezia, Shazra, Imzara, Adeola, Bahiya, Dafina, Eshe, Faraha, Gamila, Hadiya, Ishara,
+Jendaya, Kadira, Lulu, Makena, Nala, Obioma, Qadira, Rashida, Safira, Tahani, Uzma, Waseema, Yaminah, Zalika, Ashira, Bisharah,
+Dahlia, Emara, Fahima, Ghaliya, Huda, Ikram? , Jalila, Khalida, Lamees, Mariam, Nimah, Rafah, Sadira, Taslima, Wardah, Zakiya,
+Anan, Bushra, Dima, Fadwa, Ghada, Hiba, Iqra, Kawthar, Lujain, Maram, Nisrin, Rihana, Sawsan, Tamara, Widad, Yusra, Zinat,
+Aminata, Binta, Dalanda, Fanta, Hawa, Kadija? , Mariama, Nene, Oumou, Ramata, Salimata, Tenin, Aysel, Delara, Golnar, Mahin,
+Pari, Roxana, Shahla, Tahmina, Vida, Zhaleh, Ilara, Sefira, Mazhara, Raziya
+
+## surnames
+of Sentinel, of Rihad, of Taneth, of Hegathe, of Gilane, of Skaven, of Elinhir, of Bergama, of Satakalaam, of Kozanset, of Stros M'Kai,
+of the Alik'r, of Abah's Landing, of Dragonstar, of Hew's Bane, of Sutch, of Antiphyllos, of Lainlyn, of Tava's Rest, of Shornhelm Road,
+at-Sahr, al-Hazir, al-Farran, at-Tahmar, al-Kazim, at-Zubair, al-Rahzad, at-Bashran, al-Qadim, at-Murad, al-Nasr, at-Hakeem,
+al-Dhoran, at-Rashan, al-Jazeem, at-Faleed, al-Imrah, at-Sefrim, al-Zakkar, at-Mansur, al-Gharib, at-Ishkar, al-Hamadi, at-Ziyad,
+al-Sharif, at-Khemir, al-Bakari, at-Jalil, al-Raadi, at-Tazrum, Ahn-Zaal, Ra-Kesh, Ansei-Haddar, Sword-Hand, Sand-Walker,
+Dune-Born, Hammerfell, Crown-Kin, Forebear, Singer-Blood, Hammad, Daruun, Kazdar, Mehrzad, Okonkwo? , Yokudar, Zaimar, Badari,
+Felhar, Ghamal, Hazzar, Jebari, Khaleel, Moussa? , Nazari, Orwah, Qassar, Sabbar, Tahrani, Wahhab, Zeyrek
+
+## epithets
+the Sword-Singer, the Crown, the Forebear, the Sand-Walker, the Ansei, Shehai-Born, the Corsair, Dune-Strider, the Camel-Thief,
+Scimitar, the Desert Wind, the Yokudan, Ra Gada, Salt-Blood, the Caravaneer, Sun-Scorched, the Pearl-Diver, the Horse-Lord,
+the Sentinel Blade, Two-Swords, the Dancer, Crown-Sworn, the Mercenary, the Pit-Fighter, the Snake-Charmer, Sand-Eyes,
+the Spice-Trader, the Water-Seller, the Prophet's Son, the Duelist, Hundred-Cuts, the Sirocco, the Oasis, the Dervish,
+Sword-Saint, the Quiet Blade, Tavern-Brawler, the Hawk of Hegathe, Shaper-of-Blades, the Nomad

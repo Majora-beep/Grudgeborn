@@ -3,7 +3,7 @@
 ## Done (framework, 2026-12-08)
 
 - **Core simulation** (`core/`), headless and deterministic per seed:
-  - People: race-aware names (Nord patronymics, Orsimer gro-/gra-, Argonian deed-names), temper
+  - People: race-aware names (see "Names" below), temper
     (Hothead, Proud, Cold, Coward, Greedy, Loyal, Drifter), traits, quirks, needs, stress, goals,
     memories, kin and friends, and a life story dated in 4E years: the Great War, the Markarth
     Incident, Thalmor justiciars, Cidhna Mine, the Windhelm docks...
@@ -1448,6 +1448,52 @@ plan to the sim. sim_test checks:
 11. Evidence placing: the forced door left unlocked and goods gone from the container (Burgled), a body at the marker.
 12. Spawned actors are removed after their run (the removal queue) and nothing piles up in a save.
 13. Hand-back on wait/sleep/fast travel: the man is gone and the sim finishes the plan, with no double result.
+## Names (`core/src/names.cpp`, `data/names.json`, 2026-12-09)
+
+Every generated person gets a first name, maybe a surname and maybe an epithet, all from `data/names.json`.
+Dragons, Falmer and Rieklings are the exception: their names are built from syllables in code.
+
+- **Pools per race**: `male`, `female`, `surnames`, `epithets`. Counts went from about 400 entries in all to about 6,200 (shared epithets included):
+  Nord 362 m / 249 f / 196 clan names, Imperial 301 / 231 / 191, Breton 266 / 223 / 186, Redguard 241 / 233 / 77,
+  Dunmer 265 / 216 / 155, Altmer 197 / 202 / 64, Bosmer 185 / 157 / 45, Orsimer 190 / 153 / 124, Khajiit 121 / 107 + 110 / 85
+  stems, Argonian 153 / 139 Jel names + 3,444 deed-names. The lists are hand-written in the race's naming style:
+  Nordic, Colovian Latin and Nibenese Italianate, French and Breton-Celtic, Yokudan, Dunmeri, Altmeri, Bosmeri, Orcish,
+  Khajiiti and Argonian.
+- **Surnames**: `surnameChance` sets how often there is one. It is high for Nords, Orcs, Imperials, Bretons and Dunmer,
+  and low for Redguards, Altmer and Bosmer, who mostly go by one name or "of <place>". Khajiit and Argonians have none.
+  - `patronymic` (`{f}` = the father's name) is rolled first, half the time, and always when the father is known:
+    Nords become "Hakon-Son" or "Hakon-Dottir", Orcs "gro-Burzog" or "gra-Burzog".
+  - Otherwise `surnameFormat` (`{s}` = the surname) frames a clan name: "gro-Bagol" for a son, "gra-Bagol" for a daughter.
+- **Khajiit**: half of them take a prefix by rank on a lower-case stem. Soldiers get J', Ja', Ma', M' or S'; captains
+  and lieutenants Do', Ra', S' or Ja'; leaders Ri', Ra' or Dro'. One in ten of these also gets a suffix (-dar, -jo,
+  -ri): "Ri'zahjar-dar". The rest take a whole name ("Kharim").
+- **Argonians**: 55% get a deed-name, from `deeds.go` + `deeds.where` ("Wades-In-Reeds") or `deeds.do` + `deeds.what`
+  ("Counts-Every-Debt"). Splitting the verbs this way keeps the grammar right. The rest take a Jel name ("Teeth-Wan",
+  "Wuxeeta").
+- **Epithets**: rolled at `epithetChance` (12%; 15% for Nords, 25% for Khajiit and Argonians), x2.5 for leaders and
+  x1.6 for captains. Each pick is 35% from the person's temper (`Common.temper`: "the Hothead", "Coin-Biter",
+  "Oath-Keeper"...), 35% from the race's own list, and 30% from `Common.epithets`, deeds anyone could earn ("Twice-Hanged",
+  "the Gravedigger").
+  - An epithet starting with "the " follows the full name ("Bergny Storm-Hammer the Bold"). Any other replaces the
+    surname ("Lagdakh Fire-Tongue").
+- **Injury epithets** (mercy): `injuryEpithet` gives the classic name (`rules::kInjuryEpithet`: "One-Eye", "the Lame"...)
+  half the time, and otherwise a variant from `Common.injuries` ("Patch-Eye", "Drag-Foot"). The variants are kept by
+  injury key: scar, eye, limp, hand, jaw, burn. Without the data, the classic name is used.
+- **No vanilla names**: `tools/list_npc_names.py <Data> <strings> --words` lists every word of every NPC name in the five
+  masters into `tests/vanilla_npc_names.txt` (CamelCase placeholders of audio-template and test actors are skipped).
+  - sim_test fails if any pool name, surname word, Khajiit prefix+stem(+suffix) or Argonian deed-name is in that list.
+  - The pool sources are `tools/name_pools/*.txt`. `python -I tools/name_pools/build_names.py .` rebuilds names.json
+    from them, dropping duplicates, vanilla names and famous ones: real people, myth, Tolkien, and Elder Scrolls lore
+    figures such as Ulfric, Talos or Uriel.
+- **sim_test checks**: no empty or duplicate lists, and no name that is both male and female. It also generates 4,000
+  names per race across sex, rank and temper and checks that each is well-formed: ASCII letters, apostrophes, hyphens
+  and spaces, capitalised, and at most 60 characters shown. The race rules must hold (-Son only for sons, gro-/gra- for
+  Orcs, Khajiit prefixes of the right rank, enough deed-names), the same seed must give the same names, and both
+  classic and variant injury epithets must turn up. It prints a sample per race.
+- **Generating names changes the world's random stream**: names draw from the world's Rng, so new pools or rules give
+  a different (still deterministic) world for the same seed. The rumours check in sim_test was reworded for this. It
+  now weighs tellable events by the teller's own freshness before comparing how many are near, so a world whose near
+  news happens to be old no longer fails it.
 
 ## Next
 

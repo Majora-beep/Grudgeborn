@@ -4,6 +4,7 @@
 // save, and checks invariants. Exit code != 0 on any failure.
 #include "gb/backend.h"
 #include "gb/calendar.h"
+#include "gb/names.h"
 #include "gb/world.h"
 #include "rules.h"
 #include "gb/xray.h"
@@ -13,6 +14,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <cctype>
+#include <cmath>
 
 #include <array>
 #include <nlohmann/json.hpp>
@@ -121,6 +124,167 @@ xray::Skeleton beast() {
     return b.s;
 }
 bool contains(const std::string& s, std::string_view part) { return s.find(part) != std::string::npos; }
+
+// ---- names: pools, vanilla clashes, well-formed generated names ----------------------
+// tests/vanilla_npc_names.txt holds every word of every NPC name in Skyrim's masters (tools/list_npc_names.py --words).
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+void checkNames(const WorldData& data, const std::filesystem::path& vanillaFile) {
+    std::set<std::string> vanilla;
+    std::ifstream in(vanillaFile);
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty() && line[0] != '#') vanilla.insert(lower(line));
+    }
+    check(vanilla.size() > 1000, std::format("names: vanilla NPC name list read ({} words from {})", vanilla.size(), vanillaFile.string()));
+    std::vector<std::string> problems;
+    auto problem = [&](std::string what) { if (problems.size() < 400) problems.push_back(std::move(what)); };
+    auto isVanilla = [&](const std::string& n) { return vanilla.contains(lower(n)); };
+    auto noDupes = [&](const std::vector<std::string>& v, const std::string& what) {
+        std::set<std::string> seen;
+        for (const auto& x : v)
+            if (!seen.insert(lower(x)).second) problem(std::format("duplicate {} '{}'", what, x));
+    };
+    auto wellFormed = [](const std::string& s) {
+        if (s.empty() || s.front() == ' ' || s.back() == ' ' || s.back() == '-' || s.find("  ") != std::string::npos || s.find("--") != std::string::npos) return false;
+        return std::ranges::all_of(s, [](char c) { return std::isalpha(static_cast<unsigned char>(c)) || c == '\'' || c == '-' || c == ' '; });
+    };
+    auto upper = [](char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; };
+
+    // Shared epithets: deeds, every temper, every injury.
+    const CommonNames& common = data.commonNames;
+    if (common.epithets.empty()) problem("Common.epithets is empty");
+    noDupes(common.epithets, "Common epithet");
+    for (int t = 0; t < static_cast<int>(Temper::Count); ++t) {
+        auto it = common.temper.find(std::string(toString(static_cast<Temper>(t))));
+        if (it == common.temper.end() || it->second.empty()) problem(std::format("no temper epithets for {}", toString(static_cast<Temper>(t))));
+    }
+    for (int i = 0; i < kInjuryKinds; ++i) {
+        auto it = common.injuries.find(kInjuryKeys[i]);
+        if (it == common.injuries.end() || it->second.empty()) problem(std::format("no injury epithets for {}", kInjuryKeys[i]));
+    }
+
+    constexpr Race races[]{ Race::Nord, Race::Imperial, Race::Breton, Race::Redguard, Race::Dunmer, Race::Altmer, Race::Bosmer, Race::Orsimer, Race::Khajiit, Race::Argonian };
+    for (Race race : races) {
+        const std::string rn(toString(race));
+        auto it = data.names.find(race);
+        if (it == data.names.end()) { problem(rn + ": no name set"); continue; }
+        const NameSet& ns = it->second;
+        if (ns.male.empty() || ns.female.empty() || ns.epithets.empty()) problem(rn + ": an empty first-name or epithet list");
+        if (ns.surnameChance > 0 && ns.surnames.empty()) problem(rn + ": surnameChance but no surnames");
+        noDupes(ns.male, rn + " male name");
+        noDupes(ns.female, rn + " female name");
+        noDupes(ns.surnames, rn + " surname");
+        noDupes(ns.epithets, rn + " epithet");
+        std::set<std::string> males;
+        for (const auto& m : ns.male) males.insert(lower(m));
+        for (const auto& f : ns.female)
+            if (males.contains(lower(f))) problem(std::format("{}: '{}' is both a male and a female name", rn, f));
+        // No pool name is a vanilla NPC's: first names whole, surnames word by word ("of Alinor" -> "Alinor").
+        for (const auto* list : { &ns.male, &ns.female })
+            for (const auto& n : *list) {
+                if (isVanilla(n)) problem(std::format("{}: '{}' is a vanilla NPC name", rn, n));
+                if (!wellFormed(n) || !upper(n.front())) problem(std::format("{}: malformed name '{}'", rn, n));
+            }
+        for (const auto& sn : ns.surnames) {
+            if (!wellFormed(sn)) problem(std::format("{}: malformed surname '{}'", rn, sn));
+            for (std::size_t a = 0; a < sn.size();) {
+                const std::size_t b = std::min(sn.find(' ', a), sn.size());
+                const std::string w = sn.substr(a, b - a);
+                if (!w.empty() && upper(w.front()) && isVanilla(w)) problem(std::format("{}: surname '{}' uses vanilla name '{}'", rn, sn, w));
+                a = b + 1;
+            }
+        }
+        // Khajiit: every prefix + stem (+ suffix) a Khajiit can be given. Argonian: every deed-name.
+        for (const auto* stems : { &ns.maleStems, &ns.femaleStems })
+            for (const auto& st : *stems)
+                for (const auto& prefixes : ns.prefixes)
+                    for (const auto& p : prefixes) {
+                        if (isVanilla(p + st)) problem(std::format("{}: '{}{}' is a vanilla NPC name", rn, p, st));
+                        for (const auto& x : ns.suffixes)
+                            if (isVanilla(p + st + x)) problem(std::format("{}: '{}{}{}' is a vanilla NPC name", rn, p, st, x));
+                    }
+        for (const auto& [verbs, tails] : { std::pair{ &ns.deedGo, &ns.deedWhere }, std::pair{ &ns.deedDo, &ns.deedWhat } })
+            for (const auto& v : *verbs)
+                for (const auto& t : *tails)
+                    if (isVanilla(v + "-" + t)) problem(std::format("{}: deed-name '{}-{}' is a vanilla NPC name", rn, v, t));
+
+        // Generate: by sex, rank and temper. Every name well-formed, never a vanilla NPC's, race rules kept.
+        int prefixed = 0, deeds = 0, epithets = 0, surnamed = 0;
+        std::set<std::string> firsts;
+        std::string sample;
+        Rng rng(0xC0FFEEull + static_cast<std::uint64_t>(race));
+        constexpr Tier tiers[]{ Tier::Leader, Tier::Captain, Tier::Lieutenant, Tier::Soldier, Tier::None };
+        for (int i = 0; i < 4000; ++i) {
+            const bool female = i % 2 == 1;
+            const Tier tier = tiers[(i / 2) % 5];
+            const NameHints hints{ tier, static_cast<Temper>(i % static_cast<int>(Temper::Count)) };
+            const GeneratedName n = generateName(rng, data, race, female, {}, hints);
+            firsts.insert(n.first);
+            const std::string full = n.last.empty() ? n.first : n.first + " " + n.last;
+            const std::string shown = n.epithet.empty() ? full : n.epithet.starts_with("the ") ? full + " " + n.epithet : n.first + " " + n.epithet;
+            if (!wellFormed(n.first) || !upper(n.first.front()) || isVanilla(n.first)) problem(std::format("{}: generated first name '{}'", rn, n.first));
+            if (!n.last.empty()) {
+                ++surnamed;
+                const bool lowerPrefix = n.last.starts_with("gro-") || n.last.starts_with("gra-") || n.last.starts_with("of ") ||
+                                         n.last.starts_with("at-") || n.last.starts_with("al-");
+                if (!wellFormed(n.last) || !(upper(n.last.front()) || lowerPrefix)) problem(std::format("{}: generated surname '{}'", rn, n.last));
+                if (n.last.ends_with("-Son") && female) problem(std::format("{}: a daughter named '{}'", rn, full));
+                if (n.last.ends_with("-Dottir") && !female) problem(std::format("{}: a son named '{}'", rn, full));
+                if (race == Race::Orsimer && !n.last.starts_with(female ? "gra-" : "gro-")) problem(std::format("Orsimer: '{}' lacks gro-/gra-", full));
+            }
+            if (!n.epithet.empty()) {
+                ++epithets;
+                if (!wellFormed(n.epithet) || !(upper(n.epithet.front()) || n.epithet.starts_with("the ") || n.epithet.starts_with("of ")))
+                    problem(std::format("{}: generated epithet '{}'", rn, n.epithet));
+            }
+            if (i % 97 == 0 && i < 1200) sample += (sample.empty() ? "" : ", ") + shown;
+            if (shown.size() > 60) problem(std::format("{}: name too long for a nameplate: '{}'", rn, shown));
+            if (n.first.find('\'') != std::string::npos && race == Race::Khajiit) {
+                ++prefixed;
+                const auto& allowed = ns.prefixes[tier == Tier::Leader ? 2 : (tier == Tier::Captain || tier == Tier::Lieutenant) ? 1 : 0];
+                if (std::ranges::none_of(allowed, [&](const std::string& p) { return n.first.starts_with(p); }))
+                    problem(std::format("Khajiit: '{}' has a prefix not of its rank", n.first));
+            }
+            if (race == Race::Argonian && std::ranges::count(n.first, '-') >= 2) ++deeds;
+        }
+        std::cout << std::format("names: {}: {}\n", rn, sample);
+        if (firsts.size() < 300) problem(std::format("{}: only {} different first names in 4000", rn, firsts.size()));
+        if (race == Race::Khajiit && prefixed < 1000) problem(std::format("Khajiit: only {} prefixed names in 4000", prefixed));
+        if (race == Race::Argonian && deeds < 1000) problem(std::format("Argonian: only {} deed-names in 4000", deeds));
+        if (epithets < 200) problem(std::format("{}: only {} epithets in 4000", rn, epithets));
+        if (ns.surnameChance > 0.5f && surnamed < 2000) problem(std::format("{}: only {} surnames in 4000", rn, surnamed));
+    }
+
+    // The same seed names the same people.
+    std::vector<std::string> one, two;
+    for (auto* out : { &one, &two }) {
+        Rng rng(77);
+        for (int i = 0; i < 300; ++i) {
+            const GeneratedName n = generateName(rng, data, races[i % 10], i % 3 == 0, {}, { Tier::Soldier, Temper::Proud });
+            out->push_back(n.first + "|" + n.last + "|" + n.epithet);
+        }
+    }
+    if (one != two) problem("the same seed made different names");
+
+    // Injury epithets: the classic name ("One-Eye") and the variants both turn up.
+    Rng rng(5);
+    for (int i = 0; i < kInjuryKinds; ++i) {
+        bool key = false, variant = false;
+        for (int k = 0; k < 100; ++k) {
+            const std::string e = injuryEpithet(rng, data, i);
+            if (e.empty() || !wellFormed(e)) problem(std::format("bad injury epithet '{}'", e));
+            (e == rules::kInjuryEpithet[i] ? key : variant) = true;
+        }
+        if (!key || !variant) problem(std::format("injury {}: classic name and variants should both appear", kInjuryKeys[i]));
+    }
+
+    for (std::size_t i = 0; i < std::min<std::size_t>(problems.size(), 30); ++i) std::cout << "  names: " << problems[i] << "\n";
+    check(problems.empty(), std::format("names: pools full, no vanilla NPC names, generated names well-formed ({} problems)", problems.size()));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -136,6 +300,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::cout << std::format("data: {} outfits, {} camps, {} name sets\n", data.outfits.size(), data.camps.size(), data.names.size());
+    checkNames(data, dataDir / ".." / "tests" / "vanilla_npc_names.txt");
 
     // ---- 1. genesis is deterministic ------------------------------------------------
     const std::int64_t start = fromSkyrimHours(0);
@@ -582,10 +747,16 @@ int main(int argc, char** argv) {
             accepted += outcomeOf(l) == LetterOutcome::Accepted;
             if (outcomeOf(l) == LetterOutcome::Accepted) check(w.person(id)->grudge < grudgeBefore[id], "an accepted peace offer buys the grudge down");
         }
-        for (auto [l, id] : prouds) proudInsults += outcomeOf(l) == LetterOutcome::Insulted;
+        // The subjects are real people of the world: one may die before the courier reaches him (his letter comes back
+        // unread, gold and all), so only the living count.
+        int proudAlive = 0;
+        for (auto [l, id] : prouds) {
+            proudAlive += w.person(id)->alive;
+            proudInsults += outcomeOf(l) == LetterOutcome::Insulted;
+        }
         refunded = mail.gold;
         check(accepted >= 6, std::format("cowards accept a peace offer with gold ({} of 8)", accepted));
-        check(proudInsults == 8, std::format("the proud are insulted by money ({} of 8)", proudInsults));
+        check(proudAlive >= 6 && proudInsults == proudAlive, std::format("the proud are insulted by money ({} of {} living)", proudInsults, proudAlive));
         check(refunded >= 8 * 200, std::format("refused gold comes back by courier ({} septims)", refunded));
 
         // A Murderous nemesis never just accepts; any gold comes back.
@@ -3430,7 +3601,13 @@ int main(int argc, char** argv) {
                 }
                 check(coldPaid == 0, "the cold wait for a fitting moment: never in passing");
                 check(hotPaid == 0, "a hothead doesn't hand you coin or tips");
-                auto fight = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(hot.gameRef, 5.0f) }, 0 });
+                // He is a person of the world and may have died in those 30 days: then a fresh hothead owes the same.
+                Person* fighter = &hot;
+                if (!hot.alive) {
+                    fighter = &stranger(Temper::Hothead, 0x5203);
+                    f.owe(Party::person(fighter->id), Party::player(), FavourKind::Rescue, 150, "test");
+                }
+                auto fight = f.repayAt(MomentInfo{ Moment::NearDeath, "Whiterun", { Seen(fighter->gameRef, 5.0f) }, 0 });
                 check(fight && fight->kind == Repayment::Life, "a debtor at hand repays by fighting for you");
                 Person& scared = stranger(Temper::Coward);
                 scared.lastSeenHold = holdName;
@@ -3911,10 +4088,14 @@ int main(int argc, char** argv) {
 
         // What innkeepers actually tell, over many askings, leans recent and near against all they could tell.
         const auto cands = rumourCandidates(w, "Whiterun", t);
-        double candAge = 0, candNear = 0;
+        double candAge = 0, candNear = 0, freshNear = 0, freshAll = 0;
         for (const auto& c : cands) {
             candAge += static_cast<double>(t - c.hour) / 24.0;
             candNear += holdDistance(c.hold, "Whiterun") <= 1;
+            // Weighted by the teller's own freshness (rumourScore's recency), so nearness is judged apart from age.
+            const double fresh = std::exp(-static_cast<double>(t - c.hour) / 24.0 / 6.0);
+            freshAll += fresh;
+            freshNear += fresh * (holdDistance(c.hold, "Whiterun") <= 1);
         }
         double toldAge = 0, toldNear = 0;
         int told = 0;
@@ -3931,9 +4112,11 @@ int main(int argc, char** argv) {
                                      candAge / cands.size(), 100 * candNear / cands.size(), toldAge / told, 100 * toldNear / told);
             check(toldAge / told < candAge / cands.size(), "told rumours are fresher than the average tellable event");
             // Told rumours rotate (toldRecently) through the best dozen, so when most candidates are near the two shares meet
-            // and wobble with the world: allow 5 points. Freshness (above) is the strong signal.
-            check(toldNear / told >= candNear / cands.size() - 0.05,
-                  std::format("told rumours are at least as near as the average tellable event ({:.3f} vs {:.3f})", toldNear / told, candNear / cands.size()));
+            // and wobble with the world: allow 5 points. Candidates are weighted by freshness, since fresh far news can
+            // rightly beat old near news; freshness itself is checked above.
+            check(toldNear / told >= freshNear / freshAll - 0.05,
+                  std::format("told rumours are at least as near as the average tellable event, weighted by freshness ({:.3f} vs {:.3f})",
+                              toldNear / told, freshNear / freshAll));
         }
 
         // A world where the player has been busy in Whiterun Hold, just before a press day.

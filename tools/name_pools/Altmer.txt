@@ -1,0 +1,47 @@
+## male
+Aedrimo, Aicil, Alcantor, Aldarmo, Almaril, Ancalmo, Andarion, Anvaril, Arcalor, Ardanir, Arinamo, Ascandil, Astormo, Calandro,
+Calarmo, Caldorne, Celenmar, Cirantor, Corinthil, Elandor, Elarmo, Elinamar, Endaril, Erantar, Estarion, Falcamo, Faramil, Faruvar,
+Galenmar, Halcandil, Halorne, Henantier, Ildarmo, Ilmarion, Imandil, Indaril, Irondil, Isilmo, Lanarmo, Larandil, Laurion, Lenarion,
+Lorantar, Lorimo, Luthrand, Maerandil, Malthorne, Mandiril, Meldarion, Merandor, Mirondil, Nalandar, Narimo, Nelandor, Nerimo,
+Norandil, Olandro, Ondilmar, Orantel, Ormacil, Pelanor, Quaranir, Quelindor, Rulantir, Rulindil, Saarimo, Salandar, Sarondil,
+Silandor, Silmaro, Talarion, Talcarmo, Tanimar, Tarinmo, Telandil, Telmarion, Thalandor, Tirandil, Ulandor, Umbarmo, Valandil,
+Valcarmo, Varimo, Velandor, Vinarion, Yaranir, Yelanmo, Aeradil, Alorne, Anarmo, Cendaril, Corimo, Elanthir, Faeramil, Hecantar,
+Ilaromo, Iralmo, Lindarmo, Merrimo, Nantarion, Nerendil, Oranmo, Rilmarion, Sarvarmo, Sintaro, Tauramil, Urandil, Varondil, Ylarmo,
+Eraldo, Mathalcor, Caldarmo, Taarondil, Firandil, Celimo, Arondil, Calindil, Faendir, Harrandil, Lorcalin, Mathragor, Nerien,
+Varaldo, Aelandor, Aranmo, Calcorne, Eldaril, Faranthil, Hiranmo, Ilvandor, Larcamo, Mirantar, Nolarmo, Ormarion, Quilandor,
+Sarcantar, Tilmarion, Vanarmo, Yldarion, Ancarmo, Cirandil, Endimo, Haldarmo, Lunarion, Merithil, Narcandil, Orimo, Pelarmo,
+Saldarion, Tarcantor, Vilmarion, Aldorne, Carimo, Elcantar, Ferandil, Ilcarmo, Lorandil, Mernarion, Nimarmo, Quorandil, Sindarmo,
+Taurion, Velarmo, Arcantel, Ceranmo, Erimarion, Fildaril, Halarmo, Ingarmo, Lanthorne, Morimo, Nirandil, Olcantar, Ralmarion,
+Senthil, Tolarmo, Ulmarion, Ventarmo, Yarandil, Alcarion, Belandil, Calmaro, Daranil, Essimo, Glandor, Heramil, Istormo, Kalandil,
+Lerimo, Melcantar, Naarion, Olorne, Pirandil, Raldarmo, Serimo, Thalmo, Uranmo, Valdarion, Elnaril, Firimo, Gaelandil, Lothmar
+
+## female
+Aelinwe, Aldarwe, Alinde, Ancirwe, Andarwen, Arandiel, Arcanwe, Ardaline, Calawen, Calindre, Celandine, Celenwe, Cirelle, Elanya,
+Elarwe, Elinde, Elisse, Endarwe, Enirwe, Estelwe, Faelinde, Falarwe, Faranya, Halanwe, Henyawe, Ilarwe, Ilinde, Imaire, Indarwe,
+Irawen, Isilwe, Lanwe, Larawe, Laurinde, Lelanya, Lirasse, Lorawen, Lorindel, Maerinde, Melawe, Melindre, Mirawe, Mirelle, Nalawe,
+Nelarwe, Nerinde, Nimawe, Nirawen, Olawe, Ondarwe, Orinde, Quelanwe, Rilawe, Rulinde, Saralde, Sarinwe, Selwen, Silanya, Silwe,
+Sorinde, Talawe, Tarawen, Telinde, Thalarwe, Tirawe, Ulawe, Umarwe, Valanya, Valinde, Vanarwe, Varawen, Velinde, Vinawe, Yarawe,
+Ylinde, Aelanya, Caliarwe, Elsinde, Ferawe, Galinwe, Halinde, Ilmawe, Lisanwe, Merawen, Narawe, Orawe, Quarinde, Serinwe, Tarinde,
+Ulinde, Vilawe, Aranwe, Carawe, Elmawe, Lethawe, Moranwe, Sinawe, Telawe, Aldarya, Carinya, Faldarie, Ilaldra, Lorarie, Marilda,
+Narilda, Senarie, Tarilda, Velarie, Yarilda, Ancarya, Coralde, Ellarie, Fenarya, Imarya, Larilde, Quenarie, Siralda, Talrie,
+Unarya, Aranya, Calanya, Indawen, Lirenwe, Taarielle, Vanyare, Aelirie, Alcarwe, Calirya, Eldarwe, Fanirie, Halcarwe, Ilvanya,
+Lanirie, Mircarwe, Nolanwe, Orlinde, Quilawe, Saldarwe, Tilvanya, Vanirie, Yldarwe, Ancirie, Celirya, Endawe, Haldarwe, Lunawe,
+Merilda, Narcawe, Orilde, Pelarwe, Saldarie, Tarcawe, Vilmarie, Aldarie, Carinwe, Elcarwe, Ferinde, Ilcarya, Lorandel, Mernawe,
+Nimarie, Quorinde, Sindarwe, Taurinde, Velarya, Arcarwe, Cerinde, Erimawe, Fildarie, Halarya, Ingarwe, Lanthawe, Morinde, Nirarie,
+Olcarwe, Ralmawe, Sentarie, Tolarwe, Ulmarya, Ventawe, Yarinde, Alcarya, Belanwe, Calmarie, Daranwe, Essinde, Glarwe, Heramie,
+Istarwe, Kalanya, Lerinde, Melcawe, Naariel, Olorie, Pirawe, Raldarie, Serinde, Thalmawe, Uranwe, Valdarie, Elnarwe, Firinde
+
+## surnames
+of Alinor, of Lillandril, of Skywatch, of Cloudrest, of Firsthold, of Shimmerene, of Sunhold, of Dusk, of Errinorne, of Rellenthil,
+of Eton Nir, of Auridon, of Vulkhel Guard, of Torinaan, of Mathiisen, of Silsailen, of Tava's Blessing, of Ebon Stadmont,
+of Kingshaven, of Corgrad, of Russafeld, of Sil-Var-Woad, of the Crystal Tower, of Archon's Grove, of Wasten Coraldale, of Lilmoth Isle? ,
+of the Golden Coast, of Ealinor, of Wavemark, of Sunhaven, of Firsthold Bay, of Errinorne Isle,
+Ancaril, Mirandal, Salcantar, Elsimor, Lorandeth, Calcantis, Thalrion, Valandor, Aldariel, Ascaril, Corimonde, Faerindel, Ilmarith,
+Laurendil, Merilthas, Nalcarion, Ondarith, Quelmaris, Sarethion, Tilvandor, Vinamar, Yldarith, Aerandis, Celmaris, Elcarion,
+Haldaril, Isilmaris, Lindaros, Nerimaris, Rilthandor, Silvaris, Taurendil, Valmaris
+
+## epithets
+the Justiciar, the Unsmiling, the Proud-Blooded, the Sapiarch's Pupil, Dominion-Sworn, the Purist, the Cold Star, Sun-Gilded,
+the Long-Lived, Alinor-Born, the Lecturer, the Thalmor Dog, the Exiled Scholar, the Eagle-Eyed, Crystal-Tongue, the Ascetic,
+the Pale Hand, Gold-Skinned, the Patient, the Measured, the Ancestor's Shadow, the Sea-Elf, the Courtesan, the Disgraced,
+the Orator of Firsthold, the Lineage-Keeper, the Silent Judge, Willow-Thin, the Annealer, the Archivist
