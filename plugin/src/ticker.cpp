@@ -129,6 +129,7 @@ void Tick() {
     favors::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
     people::TickRescues();
+    travel::Tick();
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();
@@ -153,6 +154,7 @@ void Tick() {
     st.inTown = people::InTown(player);
     st.hall = news::HallOf(player);  // a printed funeral under way there gathers its mourners
     st.inn = news::InnOf(player);    // a man keeping his evening there is at a table
+    st.bound = travel::BoundHold();  // where his quest takes him: informants may tell a hunter
     const float hour = cal->GetHour();
     st.night = hour >= 21.0f || hour < 5.0f;
     st.speed = speed > 5000 ? 0 : speed;  // a load-door jump is not riding

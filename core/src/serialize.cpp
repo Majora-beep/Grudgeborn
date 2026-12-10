@@ -57,6 +57,7 @@ json personToJson(const Person& p) {
                             { "effect", p.heirloom.effect }, { "lost", p.heirloom.lost } };
     if (p.routine.inn >= 0) out["routine"] = { { "inn", p.routine.inn }, { "day", p.routine.weekday }, { "from", p.routine.from }, { "to", p.routine.to } };
     if (!p.leads.empty()) out["leads"] = p.leads;
+    if (p.horseRank >= 0) out["horse"] = { p.horse, p.horseRank };  // world_travel.cpp; older saves lack it
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -190,6 +191,10 @@ Person personFromJson(const json& j) {
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");
     p.regard = j.value("regard", 0.0f);
+    if (auto h = j.find("horse"); h != j.end() && h->size() == 2) {
+        p.horse = (*h)[0].get<std::string>();
+        p.horseRank = (*h)[1].get<int>();
+    }
     for (const auto& g : j.value("fg", json::array()))
         p.followerGrudges[g[0].get<FollowerId>()] = { g[1].get<float>(), static_cast<Hate>(g[2].get<int>()), g[3].get<bool>(), g[4].get<int>() };
     return p;
@@ -310,6 +315,7 @@ std::string World::toJson() const {
     gearToJson(root);  // world_gear.cpp
     jobsToJson(root);  // world_jobs.cpp
     plansToJson(root);  // world_plans.cpp
+    journeysToJson(root);  // on the road to the player (world_travel.cpp)
     return root.dump();
 }
 
@@ -503,6 +509,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves
     w->witnessFromJson(root, remap);
+    w->journeysFromJson(root);  // outfits by key; older saves have none
     return w;
 }
 

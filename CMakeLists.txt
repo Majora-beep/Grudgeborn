@@ -36,6 +36,7 @@ add_library(gb_core STATIC
     core/src/xray.cpp
     core/src/world_xray.cpp
     core/src/world_camps.cpp
+    core/src/world_travel.cpp
     core/src/world_wipeout.cpp
     core/src/ui.cpp
     core/src/ui_views.cpp
@@ -118,6 +119,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/jobs.cpp
             plugin/src/actions.cpp
             plugin/src/witness.cpp
+            plugin/src/travel.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

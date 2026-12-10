@@ -36,7 +36,27 @@ struct PlayerContext {
     bool inDialogue = false;
     bool outdoors = true;
     bool undeadNear = false;            // hostile undead close by in this fight
+    std::string bound;                  // the hold his tracked quest's target is in ("" = unknown): an informant may know it
 };
+
+// One stop on the player's trail (world_travel.cpp): a hold he passed through. Hunters learn of stops only as word
+// reaches them, by investigating, or by tracking.
+struct TrailStop {
+    std::uint32_t id = 0;
+    std::string hold;
+    std::int64_t arrived = 0, left = 0;  // left 0 = still there
+    std::string bound;                  // where he was bound while here (his quest's hold), if the game knew
+};
+
+// What a hunter on the road is doing.
+enum class JourneyMode : std::uint8_t {
+    Chase,        // heading for the latest place he heard the player was
+    Track,        // reading the trail stop by stop (a tracker)
+    Investigate,  // asking around where the player was
+    Ambush,       // lying in wait where an informant said the player was bound (or on the way there)
+    Known,        // he knows where to go: a meeting kept, a debtor told where to come
+};
+const char* toString(JourneyMode m);
 
 // The sim asks the game layer to put someone in front of the player.
 enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Sniper, BountyHunters, TownGrudge, Warband, Aftermath,
@@ -46,12 +66,50 @@ enum class EncounterKind : std::uint8_t { RoadAmbush, Tailing, CampByRoad, Snipe
                                           HiredBlades, JobMark,    // jobs: a contract on the player; the mark of a player job
                                           JobAmbush };             // ...and those who come to free the man he escorts
 struct EncounterRequest {
-    EncounterKind kind;
+    EncounterKind kind = EncounterKind::RoadAmbush;
     PersonId lead = kNoPerson;
     std::vector<PersonId> crew;
     OutfitId outfit = kNoOutfit;
     std::string reason;
     FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
+    bool here = false;                        // already where the player is (a meeting kept): no road to travel
+};
+
+// Someone on the road to the player (world_travel.cpp). Map points are on the couriers' 0..100 hold map.
+struct Journey {
+    std::uint32_t id = 0;
+    EncounterRequest req;               // who goes and why (lead, crew, outfit, kind, target follower)
+    bool ally = false;                  // a debtor coming to warn or help the player
+    std::string fromHold;               // where he set out
+    std::string fromLocation;           // his camp's Location editor ID, if he set out from a camp
+    std::string toHold;                 // the hold he is heading for (the player's, as last known)
+    JourneyMode mode = JourneyMode::Chase;
+    bool tracker = false;               // someone in the party can read a trail
+    std::uint32_t clue = 0;             // the trail stop he is going on (0 = none)
+    std::int64_t busyUntil = 0;         // the current investigation round, or the ambush, ends then
+    int rounds = 0;                     // failed investigation rounds at this place
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // this leg on the map: from, to (the seat of toHold)
+    bool mapped = false;                // both ends are on the map (else the leg is a flat number of hours)
+    std::int64_t setOut = 0;            // hour he set out
+    std::int64_t legStart = 0, legEnd = 0;  // on the road this leg between these hours
+    std::int64_t arrives = 0;           // reaches the player's hold (legEnd + the last stretch)
+    std::int64_t givesUp = 0;           // patience: gone home if not there by then
+    std::int64_t waitingSince = 0;      // in the player's hold, waiting for him to step out (0 = not yet)
+    bool mounted = false;               // the whole party rides
+    int retargets = 0;                  // times the player moved on and he followed
+};
+
+// A journey that reached the player: the game brings these people in from out of sight.
+struct Arrival {
+    EncounterRequest req;
+    std::uint32_t journey = 0;
+    bool ally = false;
+    bool mounted = false;
+    std::string fromHold, fromLocation;
+    float bearing = 0;                  // radians clockwise from north (Skyrim's heading) toward where he came from
+    bool bearingKnown = false;
+    float hoursOnRoad = 0;
+    bool ambush = false;                // he lay in wait: the game puts him ahead of the player, not behind
 };
 
 // A Power asks the game to act (heal the player, cast a spell, change the weather...). See PowerIntervention.
@@ -480,6 +538,38 @@ public:
     std::vector<PersonId> drinkersAt(int inn, std::int64_t hour) const;  // where his routine takes him (nullptr = none)
     void heirloomResolved(PersonId id, std::uint32_t form, const std::string& effect);
 
+    // ---- travelling to the player (world_travel.cpp) ----
+    // He (and his crew) set out for the player's hold. Nothing is placed: pollArrival hands him to the game when he
+    // gets there. Members already on another journey leave it. Returns the journey (nullptr: nobody could go).
+    const Journey* setOut(const EncounterRequest& req, const PlayerContext& ctx);
+    // A debtor coming to warn or help: to `toward` (where the hunters are headed), else where the player is.
+    const Journey* setOutAlly(PersonId debtor, const PlayerContext& ctx, const std::string& toward = {});
+    // Every poll, before pollArrival: the player's trail (a new stop when he enters another hold).
+    void notePlayer(const PlayerContext& ctx);
+    const std::vector<TrailStop>& trail() const { return trail_; }
+    const TrailStop* trailStop(std::uint32_t id) const;
+    // Hours for word of the player at stopHold to reach someone of `outfit` at listenerHold.
+    float wordHours(OutfitId outfit, const std::string& stopHold, const std::string& listenerHold) const;
+    // The latest trail stop whose word has reached someone of `outfit` at listenerHold by now (0 = none).
+    std::uint32_t wordOf(OutfitId outfit, const std::string& listenerHold) const;
+    bool tracks(const Person& p) const;  // can read a trail (hunters by trade, the Forsworn, the Silver Hand...)
+    // Holds the player keeps coming back to (rules::travel::kHauntVisits in the last kHauntWindowDays), most visited first.
+    std::vector<std::pair<std::string, int>> haunts() const;
+    float notoriety(const std::string& hold) const;  // renown + infamy + fear in a hold and its towns
+    // Every poll: follow the player to a new hold, wait, give up, or arrive (at most one arrival per call).
+    std::optional<Arrival> pollArrival(const PlayerContext& ctx);
+    bool onJourney(PersonId id) const;
+    int hunting() const;                // journeys underway that come for the player (allies not counted)
+    const std::vector<Journey>& journeys() const { return journeys_; }
+    // Hours from one hold to another (the last stretch inside the hold included), on foot or mounted.
+    float travelHours(const std::string& fromHold, const std::string& toHold, bool mounted, bool limp = false) const;
+    // Does he own a horse? Decided once (again only if he rises in rank); never the Falmer, dragons, Rieklings...
+    const std::string& horseOf(PersonId id, EncounterKind kind = EncounterKind::RoadAmbush);
+    std::function<void(const std::string&)> onTravelNote;  // set out, changed course, waits, gave up (for the log)
+    float mountChance(const Person& p, EncounterKind kind = EncounterKind::RoadAmbush) const;
+    std::string startHold(const Person& p, const std::string& toward, std::string* location = nullptr) const;
+    std::string outfitStart(OutfitId o, const std::string& toward, std::string* location = nullptr) const;
+
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
     void log(EventKind kind, std::string text, std::vector<PersonId> people = {}, OutfitId a = kNoOutfit, OutfitId b = kNoOutfit,
@@ -703,6 +793,19 @@ private:
     int campIndexNamed(const std::string& name) const;
     void plansToJson(nlohmann::json& root) const;
     void plansFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_travel.cpp
+    std::optional<std::pair<float, float>> seat(const std::string& hold) const;
+    std::string nearestHold(float x, float y) const;
+    void turnToward(Journey& j, const std::string& hold);
+    std::string waylay(const std::string& fromHold, const std::string& bound, const std::string& hunterHold) const;
+    void investigate(Journey& j, std::vector<std::string>& notes);
+    void lieInWait(Journey& j, const std::string& hold, float hours);
+    const Journey* depart(const EncounterRequest& req, const PlayerContext& ctx, bool ally, const std::string& toward);
+    void plotLeg(Journey& j, float fx, float fy, bool fromMapped, const std::string& fromHold, const std::string& toHold, std::int64_t start, bool limp) const;
+    std::pair<float, float> whereNow(const Journey& j) const;
+    bool partyLimps(const Journey& j) const;
+    void journeysToJson(nlohmann::json& root) const;
+    void journeysFromJson(const nlohmann::json& root);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -870,6 +973,11 @@ private:
     std::map<std::string, std::int64_t> playerSeen_;  // hold -> last hour the player was seen in one of its towns
     std::vector<KillHook> killHooks_;                // not saved: set up by whoever listens
     std::vector<UnnamedLoss> unnamed_;
+    // world_travel.cpp
+    std::vector<Journey> journeys_;
+    std::uint32_t nextJourneyId_ = 1;
+    std::vector<TrailStop> trail_;
+    std::uint32_t nextStopId_ = 1;
 };
 
 }  // namespace gb

@@ -219,6 +219,64 @@ struct Rescue {
 };
 std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both run there)
 
+}  // namespace
+
+// A new actor for a spawn request, placed at `at` (an anchor far away, or the player when the caller moves him at
+// once), named and marked by his fights with the player. Not yet set on anyone.
+RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
+    auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
+    if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
+    if (!at || !base) {
+        spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
+        return nullptr;
+    }
+    auto placed = at->PlaceObjectAtMe(base, false);
+    auto* actor = placed ? placed->As<RE::Actor>() : nullptr;
+    if (!actor) {
+        spdlog::warn("spawn: PlaceObjectAtMe failed for {:08X}", req.gameBase);
+        return nullptr;
+    }
+    if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+    // His fights with the player left their mark: strength up or down, and the injuries he carries.
+    if (auto* av = actor->AsActorValueOwner()) {
+        auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
+        const float health = av->GetBaseActorValue(RE::ActorValue::kHealth);
+        mod(RE::ActorValue::kHealth, health * 0.1f * static_cast<float>(req.might));
+        for (auto skill : { RE::ActorValue::kOneHanded, RE::ActorValue::kTwoHanded, RE::ActorValue::kArchery, RE::ActorValue::kBlock })
+            mod(skill, 5.0f * static_cast<float>(req.might));
+        if (req.injuries & gb::ILimp) mod(RE::ActorValue::kSpeedMult, -20);
+        if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
+        if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
+    }
+    kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
+    gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
+    if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
+    spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
+    if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
+    return actor;
+}
+
+// He got to the player: on his side, at his throat, or at his follower's; his patron's help comes now.
+void Engage(RE::Actor* actor, const gb::SpawnRequest& req) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!actor || actor->IsDead() || !player) return;
+    if (req.ally) favors::MakeAlly(actor);
+    else if (req.aid) favors::JoinAid(actor, true);
+    // He came for a follower: go for him. A follower who wants him dead goes for him too.
+    // (Unverified in game: StartCombat may need a frame or two to stick.)
+    if (auto* target = req.targetRef ? RE::TESForm::LookupByID<RE::Actor>(req.targetRef) : nullptr; target && !target->IsDead()) actor->StartCombat(target);
+    else if (req.hostile && !req.ally && !req.aid && !actor->IsInCombat()) actor->StartCombat(player);
+    if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
+    if (!req.blessing.empty()) {
+        ActFor(actor, req.blessing);
+        if (!req.blessingText.empty()) ui::Notice("blessing", req.blessingText);
+    }
+    if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
+    if (req.titleCard) ui::WatchTitle(actor);  // his title card when he comes into view
+}
+
+namespace {
+
 class SkyrimGame final : public gb::GameApi {
 public:
     void notify(const std::string& text) override { ui::Notice(text, gb::Notice::Normal); }
@@ -243,40 +301,13 @@ public:
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) a->SetDisplayName(name.c_str(), true);
     }
 
+    // Only the funeral's mourners (already gathered in the hall) and backends without travel still come this way;
+    // everyone the sim sends to the player goes through approach() (travel.cpp).
     void spawnNear(const gb::SpawnRequest& req, float minDist, float maxDist) override {
-        // Framework stage: spawning needs per-outfit actor bases (a resolved table, see docs/DESIGN.md).
-        // Until then, only people who were met in the world (gameBase known) can be brought back.
         auto* player = RE::PlayerCharacter::GetSingleton();
-        // A debtor already in the world comes himself, from behind the player.
-        if (req.existingRef) {
-            auto* existing = RE::TESForm::LookupByID<RE::Actor>(req.existingRef);
-            if (player && existing && !existing->IsDead() && !existing->IsDisabled()) {
-                existing->MoveTo(player);
-                const float angle = player->GetAngleZ() + RE::NI_PI;
-                auto pos = player->GetPosition();
-                pos.x += std::sin(angle) * minDist * 70.0f;
-                pos.y += std::cos(angle) * minDist * 70.0f;
-                existing->SetPosition(pos, true);
-                gear::Apply(existing, req.gear);
-                if (req.ally) favors::MakeAlly(existing);
-                else if (req.aid) favors::JoinAid(existing, true);
-                spdlog::info("spawn: {} brought in as {:08X}", req.displayName, existing->GetFormID());
-                if (S().sim) S().sim->onSpawned(req.requestId, existing->GetFormID());
-                return;
-            }
-        }
-        auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
-        if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
-        if (!player || !base) {
-            spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
-            return;
-        }
-        auto placed = player->PlaceObjectAtMe(base, false);
-        auto* actor = placed ? placed->As<RE::Actor>() : nullptr;
-        if (!actor) {
-            spdlog::warn("spawn: PlaceObjectAtMe failed for {:08X}", req.gameBase);
-            return;
-        }
+        if (!player) return;
+        auto* actor = Create(req, player);
+        if (!actor) return;
         // Out of sight, behind the player.
         const float angle = player->GetAngleZ() + RE::NI_PI + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.6f;
         const float dist = (minDist + (maxDist - minDist) * static_cast<float>(std::rand() % 1000) / 1000.0f) * 70.0f;  // metres -> units
@@ -284,36 +315,10 @@ public:
         pos.x += std::sin(angle) * dist;
         pos.y += std::cos(angle) * dist;
         actor->SetPosition(pos, true);
-        if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
-        // His fights with the player left their mark: strength up or down, and the injuries he carries.
-        if (auto* av = actor->AsActorValueOwner()) {
-            auto mod = [&](RE::ActorValue v, float by) { av->SetActorValue(v, std::max(0.0f, av->GetBaseActorValue(v) + by)); };
-            const float health = av->GetBaseActorValue(RE::ActorValue::kHealth);
-            mod(RE::ActorValue::kHealth, health * 0.1f * static_cast<float>(req.might));
-            for (auto skill : { RE::ActorValue::kOneHanded, RE::ActorValue::kTwoHanded, RE::ActorValue::kArchery, RE::ActorValue::kBlock })
-                mod(skill, 5.0f * static_cast<float>(req.might));
-            if (req.injuries & gb::ILimp) mod(RE::ActorValue::kSpeedMult, -20);
-            if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
-            if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
-        }
-        kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
-        gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
-        if (req.ally) favors::MakeAlly(actor);
-        else if (req.aid) favors::JoinAid(actor, true);
-        if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
-        spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
-        // He came for a follower: go for him. A follower who wants him dead goes for him too.
-        // (Unverified in game: StartCombat on a freshly placed actor may need a frame or two to stick.)
-        if (auto* target = req.targetRef ? RE::TESForm::LookupByID<RE::Actor>(req.targetRef) : nullptr; target && !target->IsDead()) actor->StartCombat(target);
-        if (auto* avenger = req.avengerRef ? RE::TESForm::LookupByID<RE::Actor>(req.avengerRef) : nullptr; avenger && !avenger->IsDead()) avenger->StartCombat(actor);
-        if (!req.blessing.empty()) {
-            ActFor(actor, req.blessing);
-            if (!req.blessingText.empty()) ui::Notice("blessing", req.blessingText);
-        }
-        if (!req.rescue.empty()) g_rescues.push_back({ actor->GetHandle(), req.rescue, req.rescueText });
-        if (req.titleCard) ui::WatchTitle(actor);  // his title card when he comes into view
-        if (S().sim) S().sim->onSpawned(req.requestId, actor->GetFormID());
+        Engage(actor, req);
     }
+
+    void approach(const gb::SpawnRequest& req, const gb::Approach& how) override { travel::Approach(req, how); }
 
     void courierGold(int amount) override { letters::GiveGold(amount); }
 

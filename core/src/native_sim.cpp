@@ -228,12 +228,19 @@ public:
         if (st.inn >= 0) evening(st.inn);
         world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
+        ctx.bound = st.bound;
+        world_->notePlayer(ctx);  // his trail: what hunters can come to know (world_travel.cpp)
         auto iv = world_->pollIntervention(ctx, dtHours);
         if (!iv) iv = world_->pollInvocation(ctx, dtHours);
         if (iv) {
             const Outfit* power = world_->outfit(iv->power);
             api_.log(std::format("intervention: {} -> {}", power ? power->key : std::string{ "?" }, iv->action));
             api_.intervene({ power ? power->key : std::string{}, iv->action, iv->text });
+        }
+        // Someone on the road got here: the game brings him in from out of sight (world_travel.cpp).
+        if (auto arrival = world_->pollArrival(ctx)) {
+            dispatch(*arrival);
+            return;
         }
         auto req = world_->pollCollectors(st.hold);  // an overdue loan comes first
         const bool collecting = req.has_value();
@@ -244,54 +251,41 @@ public:
         if (!req) req = world_->pollWipeout(ctx, dtHours);  // last stands, hit squads from abroad
         if (!req) return;
         api_.log(std::format("encounter: {}", req->reason));
-        // Someone who owes the player may find him and warn him off it, or turn up to fight at his side.
+        // Someone who owes the player may hear of it and come to warn him off it, or to fight at his side.
         std::optional<RepayAction> help = collecting ? std::nullopt : world_->ambushFavour(*req, st.hold);
         if (help) api_.log(std::format("favour: {} ({})", help->text, toString(help->kind)));
         if (help && help->cancelAmbush) {
-            bringIn(help->debtor);  // he came to tell you in person
+            world_->setOutAlly(help->debtor, ctx);  // he comes to tell you in person (he knows where: he heard them plan it)
             return;
         }
-        auto spawn = [&](PersonId id, bool lead) {
-            const Person* p = world_->person(id);
-            if (!p) return;
-            SpawnRequest s;
-            s.requestId = nextRequest_++;
-            s.person = id;
-            s.gameBase = p->gameBase;
-            const Outfit* o = world_->outfit(p->outfit);
-            if (!o) o = world_->outfit(req->outfit);  // outfitless people sent in an outfit's colours (hit squads)
-            s.outfitKey = o ? o->key : std::string{};
-            s.race = p->race;
-            s.female = p->female;
-            s.displayName = p->displayName();
-            s.hate = p->hate;
-            s.injuries = p->injuries;
-            s.might = p->might;
-            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
-            s.hostile = req->kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
-            if (req->kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
-            if (req->kind == EncounterKind::HiredBlades || req->kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
-            if (const Follower* target = world_->followerById(req->targetFollower)) {
-                s.targetRef = target->gameRef;
-                const FollowerGrudge* g = world_->grudgeAgainst(*p, target->id);
-                s.hate = g ? g->hate : Hate::Resentful;
-                s.hostile = true;  // he came for blood; the player can still step in
-            }
-            for (const auto& [fid, f] : world_->followers())
-                if (f.withPlayer && f.nemesis == id) s.avengerRef = f.gameRef;
-            const MortalAid aid = world_->aidFor(id);
-            s.blessing = aid.blessing;
-            s.blessingText = aid.blessingText;
-            s.rescue = aid.rescue;
-            s.rescueText = aid.rescueText;
-            s.outlaw = world_->outlaw(p->outfit);
-            s.titleCard = lead && p->nemesis;  // his title card when he comes into view (gb/ui.h)
-            pending_[s.requestId] = id;
-            this->spawn(s, lead ? 60.0f : 50.0f, lead ? 90.0f : 110.0f);
-        };
-        if (req->lead) spawn(req->lead, true);
-        for (PersonId id : req->crew) spawn(id, false);
-        if (help && help->bringIn) bringIn(help->debtor);  // the warner or the sword at your side, in person
+        // Nobody is placed now: they set out from where they are and travel to the player.
+        const Journey* hunt = world_->setOut(*req, ctx);
+        if (!hunt) return;
+        if (help && help->bringIn) world_->setOutAlly(help->debtor, ctx, hunt->toHold);  // the sword at your side goes where they go
+    }
+
+    std::vector<JourneyView> journeys() const override {
+        std::vector<JourneyView> out;
+        if (!world_) return out;
+        for (const auto& j : world_->journeys()) {
+            JourneyView v;
+            v.id = j.id;
+            const Person* p = world_->person(j.req.lead != kNoPerson ? j.req.lead : j.req.crew.empty() ? kNoPerson : j.req.crew.front());
+            v.who = p ? p->displayName() : std::string{};
+            v.why = j.req.reason;
+            v.fromHold = j.fromHold;
+            v.toHold = j.toHold;
+            v.mounted = j.mounted;
+            v.ally = j.ally;
+            v.waiting = j.waitingSince != 0;
+            v.mode = toString(j.mode);
+            v.setOut = j.setOut;
+            v.arrives = j.arrives;
+            v.givesUp = j.givesUp;
+            v.people = static_cast<int>(j.req.crew.size()) + (j.req.lead != kNoPerson ? 1 : 0);
+            out.push_back(std::move(v));
+        }
+        return out;
     }
 
     StandingPerks perksFor(const ActorInfo& a) const override {
@@ -358,8 +352,9 @@ public:
             s.aid = true;
             s.existingRef = p->gameRef;
             s.gear = world_->loadout(*p);
+            s.horse = p->horse;
             pending_[s.requestId] = m;
-            spawn(s, 25.0f, 40.0f);
+            approach(s, urgentApproach());  // they come up the road, never out of thin air
         }
         for (int i = 0; i < a->extra && base; ++i) {  // unnamed men from the same actor base, the game's own name
             SpawnRequest s;
@@ -367,7 +362,7 @@ public:
             s.gameBase = base;
             s.outfitKey = o ? o->key : std::string{};
             s.aid = true;
-            spawn(s, 25.0f, 40.0f);
+            approach(s, urgentApproach());
         }
         return true;
     }
@@ -411,8 +406,8 @@ public:
         if (world_) world_->heirloomResolved(static_cast<PersonId>(person), form, effect);
     }
 
-    // Every spawn goes through here: his kit rides along for the game to equip.
-    void spawn(SpawnRequest s, float minDist, float maxDist) {
+    // Every spawn and approach goes through these: his kit rides along for the game to equip.
+    void withKit(SpawnRequest& s) {
         if (Person* p = world_ ? world_->person(s.person) : nullptr) {
             world_->ensureKit(*p);
             s.style = p->style;
@@ -422,7 +417,14 @@ public:
                 s.heirloomForm = p->heirloom.form;
             }
         }
+    }
+    void spawn(SpawnRequest s, float minDist, float maxDist) {
+        withKit(s);
         api_.spawnNear(s, minDist, maxDist);
+    }
+    void approach(SpawnRequest s, const Approach& how) {  // travel: they come up the road, never out of thin air
+        withKit(s);
+        api_.approach(s, how);
     }
 
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
@@ -846,7 +848,8 @@ private:
         world_->recordRescue(*rescuer, *rescued, attacker, ev.lifeSaved, hold, ev.witnessed);
     }
 
-    // A debtor who isn't in the scene: the game brings him to the player (moved in if he's in the world, else placed).
+    // A debtor near enough to step in (an inn, an arrest, a fight being lost): the game brings him in by the nearest way
+    // out of sight (he walks over if he's in the world already); never placed beside the player.
     void bringIn(PersonId id) {
         const Person* p = world_->person(id);
         if (!p) return;
@@ -860,8 +863,78 @@ private:
         s.ally = true;
         s.existingRef = p->gameRef;
         s.gear = world_->loadout(*p);
+        s.horse = p->horse;
         pending_[s.requestId] = id;
-        spawn(s, 8.0f, 15.0f);
+        approach(s, urgentApproach());
+    }
+
+    static Approach urgentApproach() {
+        Approach a;
+        a.urgent = true;
+        a.lead = true;
+        return a;
+    }
+
+    // A journey got there: everyone in it is brought in by the game from out of sight, on the side they came from.
+    void dispatch(const Arrival& arr) {
+        const EncounterRequest& req = arr.req;
+        auto send = [&](PersonId id, bool lead) {
+            const Person* p = world_->person(id);
+            if (!p) return;
+            SpawnRequest s;
+            s.requestId = nextRequest_++;
+            s.person = id;
+            s.gameBase = p->gameBase;
+            s.existingRef = p->gameRef;  // still in the world (his camp, the road): that very man comes
+            const Outfit* o = world_->outfit(p->outfit);
+            if (!o) o = world_->outfit(req.outfit);  // outfitless people sent in an outfit's colours (hit squads)
+            s.outfitKey = o ? o->key : std::string{};
+            s.race = p->race;
+            s.female = p->female;
+            s.displayName = p->displayName();
+            s.hate = p->hate;
+            s.injuries = p->injuries;
+            s.might = p->might;
+            s.horse = p->horse;
+            s.gear = world_->loadout(*p);  // what he wears now: his tier, spoils, the player's things as trophies
+            if (arr.ally) {
+                s.ally = true;
+            } else {
+                s.hostile = req.kind == EncounterKind::Meeting ? false : lead ? p->hate >= Hate::Vengeful : true;
+                if (req.kind == EncounterKind::JobMark) s.hostile = false;     // the player's job decides what happens to him
+                if (req.kind == EncounterKind::HiredBlades || req.kind == EncounterKind::JobAmbush) s.hostile = true;  // paid to kill; come to free him
+                if (const Follower* target = world_->followerById(req.targetFollower)) {
+                    s.targetRef = target->gameRef;
+                    const FollowerGrudge* g = world_->grudgeAgainst(*p, target->id);
+                    s.hate = g ? g->hate : Hate::Resentful;
+                    s.hostile = true;  // he came for blood; the player can still step in
+                }
+                for (const auto& [fid, f] : world_->followers())
+                    if (f.withPlayer && f.nemesis == id) s.avengerRef = f.gameRef;
+                const MortalAid aid = world_->aidFor(id);
+                s.blessing = aid.blessing;
+                s.blessingText = aid.blessingText;
+                s.rescue = aid.rescue;
+                s.rescueText = aid.rescueText;
+                s.outlaw = world_->outlaw(p->outfit);
+                s.titleCard = lead && p->nemesis;  // his title card when he comes into view (gb/ui.h)
+            }
+            Approach how;
+            how.journey = arr.journey;
+            how.fromHold = arr.fromHold;
+            how.fromLocation = arr.fromLocation;
+            how.bearing = arr.bearing;
+            how.bearingKnown = arr.bearingKnown;
+            how.lead = lead;
+            how.hoursOnRoad = arr.hoursOnRoad;
+            how.ambush = arr.ambush;
+            pending_[s.requestId] = id;
+            approach(s, how);
+        };
+        api_.log(std::format("arrival: {} ({} from {}, {:.0f} h on the road{})", req.reason, arr.ally ? "ally" : "hunt", arr.fromHold, arr.hoursOnRoad,
+                             arr.mounted ? ", mounted" : ""));
+        if (req.lead) send(req.lead, true);
+        for (PersonId id : req.crew) send(id, !req.lead && id == req.crew.front());
     }
 
     // A printed funeral under way where the player stands: the mourners gather, and a nemesis among them makes a scene.
@@ -1050,6 +1123,9 @@ private:
     void hook() {
         if (!playerName_.empty()) world_->setPlayerName(playerName_);
         world_->onBounty = [this](const std::string& hold, int gold, bool violent) { api_.addBounty(hold, gold, violent); };
+        world_->onTravelNote = [this](const std::string& line) {
+            if (!quiet_) api_.log("travel: " + line);
+        };
         world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
             if (quiet_) return;
