@@ -4050,6 +4050,260 @@ int main(int argc, char** argv) {
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }
 
+    // ---- action plans: the steps of planned events, played by the action layer (world_plans.cpp) ----------------
+    {
+        check(data.actions.loaded && data.actions.place("riverwood_alvor") && data.actions.place("riverwood_faendal"), "actions.json loads its places");
+        auto stepsOf = [](const ActionPlan& a) {
+            std::string s;
+            for (const auto& st : a.steps) s += std::format("{}{}", s.empty() ? "" : ",", toString(st.kind));
+            return s;
+        };
+        World pw(901, data);
+        pw.genesis(start);
+        pw.advanceTo(start + 30);  // mid-afternoon of the next day or so
+        const PlannedId id = pw.planTestVisit("riverwood_alvor");
+        check(id != 0, "a test night visit is planned");
+        const ActionPlan* plan = pw.actionPlan(id);
+        const PlannedEvent* ev = pw.plannedEvent(id);
+        check(plan && ev && plan->event == id && ev->kind == "night_visit", "it is a planned event, with its steps keyed by the event's id");
+        if (plan && ev) {
+            std::cout << std::format("night visit {}: {} from {} to {}, {} to {} [{}]\n", id, pw.person(ev->actors[0])->displayName(), plan->home,
+                                     plan->place, formatDate(ev->from), formatDate(ev->until), stepsOf(*plan));
+            check(stepsOf(*plan) == "Travel,WaitUntil,EnterHome,Loiter,LeaveHome,ReturnHome", "the visit walks, waits, goes in, stays, comes out, goes home");
+            check(plan->state == ActionState::Planned && ev->state == PlannedState::Planned && ev->from >= pw.now() && ev->until > ev->from,
+                  "the visit is planned ahead with a sensible window");
+            check(ev->spot.kind == SpotKind::Home && ev->spot.town == "Riverwood" && !ev->verb.empty(), "the event names the house, for leads and rumours");
+            check(plan->home.starts_with("camp:") && pw.targetHold(plan->home) != "", "the visitor sets out from a camp his outfit holds");
+            const Outfit* vo = pw.outfit(pw.person(ev->actors[0])->outfit);
+            bool holds = false;
+            for (const auto& c : pw.camps()) holds |= "camp:" + c.name == plan->home && c.holder == vo->id;
+            check(holds, "...and it is his outfit's camp");
+        }
+        check(pw.planTestVisit("nowhere") == 0, "no visit to a place that isn't in the data");
+        {
+            PlannedEvent e;
+            e.kind = "night_visit";
+            e.actors = { ev ? ev->actors[0] : kNoPerson };
+            e.from = pw.now();
+            e.until = pw.now() + 5;
+            ActionPlan bad;
+            const std::size_t before = pw.plannedEvents().size();
+            check(pw.planAction(e, bad) == 0, "an event without steps is refused");
+            bad.steps.push_back({ StepKind::Travel, "place:nowhere" });
+            check(pw.planAction(e, bad) == 0, "an event going to an unknown place is refused");
+            bad.steps.back().target = "place:riverwood_alvor";
+            bad.steps.push_back({ StepKind::Evidence, "place:riverwood_alvor", "no such evidence" });
+            check(pw.planAction(e, bad) == 0, "an event leaving an unknown kind of evidence is refused");
+            bad.steps.pop_back();
+            e.until = pw.now() - 1;
+            check(pw.planAction(e, bad) == 0, "an event whose window is over is refused");
+            check(pw.plannedEvents().size() == before, "...and a refused one plans no event");
+        }
+
+        // Off-screen: it moves along by the hour and the event is settled when the steps end.
+        if (plan && ev) {
+            const std::int64_t s0 = ev->from, e0 = ev->until;
+            const std::string home = plan->home;
+            const std::string blob = pw.toJson();
+            pw.advanceTo(s0);
+            check(pw.actionPlan(id)->state == ActionState::Underway && pw.actionPlan(id)->step == 0, "at the start of its window he sets out (step 0 under way)");
+            const std::int64_t midnight = s0 - dateOf(s0).hour;
+            pw.advanceTo(std::max(pw.now(), midnight + 22));
+            if (pw.stepTravelHours(home, "place:riverwood_alvor") <= 6.0f)
+                check(pw.actionPlan(id)->step == 1 && pw.actionPlan(id)->steps[1].state == StepState::Running, "by ten at night he is waiting at the door");
+            check(pw.plannedEvent(id)->state == PlannedState::Planned, "...while the event itself still waits to be settled");
+            // A save in the middle of it comes back the same, and goes on the same.
+            auto mid = World::fromJson(pw.toJson(), data);
+            check(mid && mid->toJson() == pw.toJson() && mid->actionPlan(id) && mid->actionPlan(id)->event == id, "the steps survive a save round trip mid-way, with their event");
+            pw.advanceTo(e0 + 1);
+            mid->advanceTo(e0 + 1);
+            check(mid->toJson() == pw.toJson(), "...and go on the same after loading");
+            const ActionPlan* done = pw.actionPlan(id);
+            const PlannedEvent* settled = pw.plannedEvent(id);
+            check(done && done->finished() && done->how == PlanEnd::OffScreen, "the steps run out off-screen");
+            check(settled && (settled->state == PlannedState::Done) && !settled->live && !settled->outcome.empty(), "...and the event is settled by its handler, with an outcome");
+            if (settled) std::cout << std::format("  off-screen: {} ({})\n", settled->outcome, toString(done->state));
+            // The same seed plans and resolves the same.
+            auto again = World::fromJson(blob, data);
+            again->advanceTo(e0 + 1);
+            check(again->toJson() == pw.toJson(), "the same world resolves the same visit the same way");
+        }
+
+        // Live: the player is there; the plugin plays it out and reports each step.
+        {
+            World lw(902, data);
+            lw.genesis(start);
+            lw.advanceTo(start + 30);
+            const PlannedId lid = lw.planTestVisit("riverwood_alvor");
+            const ActionPlan* la = lw.actionPlan(lid);
+            check(la != nullptr, "a second visit is planned");
+            if (la) {
+                ActionContext here{ "Whiterun", "Riverwood", { "riverwood_alvor" }, {} };
+                ActionContext away{ "Whiterun", "Whiterun", { "riverwood_faendal" }, {} };
+                PlanContext inTown;
+                inTown.hold = "Whiterun";
+                inTown.town = "Riverwood";
+                check(lw.actionsNear(here).empty(), "nothing to play out before the window opens");
+                lw.advanceTo(lw.plannedEvent(lid)->from);
+                check(lw.actionsNear(here).size() == 1 && lw.actionsNear(here)[0].id == lid, "in its window, near the house: the game is offered it");
+                check(lw.actionsNear(away).empty(), "...but not elsewhere");
+                auto other = lw.plannedScene(inTown, nullptr);
+                check(!other || other->id != lid, "the generic scene pipeline leaves an event with steps to the action layer");
+                const ActionView v = lw.actionsNear(here)[0];
+                check(v.place.door == "Skyrim.esm:013420" && v.actors.size() == 1 && !v.actors[0].name.empty() && v.kind == "night_visit",
+                      "the view carries the place's door, the visitor and the event's kind");
+                check(lw.actionGoLive(lid) && lw.actionPlan(lid)->state == ActionState::Live && lw.plannedEvent(lid)->state == PlannedState::Live,
+                      "the game claims it: the steps and the event are live");
+                lw.actionSpawned(lid, 0, 0xFF00AB01);
+                check(lw.person(lw.plannedEvent(lid)->actors[0])->gameRef == 0xFF00AB01, "the spawned visitor is bound to his person");
+                const int steps = static_cast<int>(la->steps.size());
+                for (int i = 0; i < steps; ++i) {
+                    lw.actionReport(lid, i, StepState::Running, "", true);
+                    lw.advanceTo(lw.now() + 1);  // reports keep it live
+                    check(lw.actionPlan(lid)->state == ActionState::Live || i == steps - 1, std::format("still live while reporting (step {})", i));
+                    lw.actionReport(lid, i, StepState::Done, i == 2 ? "picked the lock" : "", true);
+                }
+                const ActionPlan* fin = lw.actionPlan(lid);
+                const PlannedEvent* fe = lw.plannedEvent(lid);
+                check(fin->finished() && fin->state == ActionState::Done && fin->how == PlanEnd::Live && fin->seen, "played out in front of the player: done, live, seen");
+                check(fe->state == PlannedState::Done && fe->live && fe->evidence != 0, "the event is settled as played live, and left evidence");
+                std::cout << std::format("  live: {}\n", fe->outcome);
+                std::size_t forced = 0;
+                for (const auto& x : lw.evidence()) forced += x.event == lid && x.kind == EvidenceKind::Burgled && x.place == "riverwood_alvor";
+                check(forced == 1, "a picked lock leaves one forced door behind: a planned-event Evidence at the house");
+                // Evidence at the house: offered to the plugin once, until placed.
+                auto evs = lw.evidenceToPlace(here);
+                check(evs.size() == 1 && evs[0].evidence.event == lid && evs[0].place.key == "riverwood_alvor", "the evidence is there to be put in the world at the house");
+                check(lw.evidenceToPlace(away).empty(), "...and not elsewhere");
+                lw.evidencePlaced(evs.empty() ? 0 : evs[0].evidence.id);
+                check(lw.evidenceToPlace(here).empty(), "placed once, it isn't offered again");
+                check(lw.evidenceAt(inTown).size() == 1, "the same evidence is what the planned-event model tells of in town");
+                const std::string lblob = lw.toJson();
+                auto lw2 = World::fromJson(lblob, data);
+                check(lw2 && lw2->toJson() == lblob, "evidence keeps its place and placed flag through a save");
+            }
+        }
+
+        // Handed back: live, then the player sleeps (no word for hours): the sim finishes it.
+        {
+            World hw(903, data);
+            hw.genesis(start);
+            hw.advanceTo(start + 30);
+            const PlannedId hid = hw.planTestVisit("riverwood_alvor");
+            if (const PlannedEvent* he = hw.plannedEvent(hid)) {
+                const std::int64_t hend = he->until;
+                hw.advanceTo(he->from);
+                hw.actionGoLive(hid);
+                hw.actionReport(hid, 0, StepState::Done, "", true);
+                check(hw.actionPlan(hid)->step == 1, "a reported step moves the steps on");
+                hw.advanceTo(hw.now() + 3);
+                check(hw.actionPlan(hid)->state != ActionState::Live && hw.actionPlan(hid)->how == PlanEnd::HandedBack, "no word for hours (sleep, wait): handed back to the sim");
+                check(hw.actionPlan(hid)->steps[0].state == StepState::Done, "...keeping the steps already played out");
+                check(hw.plannedEvent(hid)->state != PlannedState::Live, "...and the event is no longer live");
+                hw.advanceTo(hend + 1);
+                check(hw.actionPlan(hid)->finished() && hw.actionPlan(hid)->how == PlanEnd::HandedBack, "the sim finishes what the player left");
+                check(hw.plannedEvent(hid)->state == PlannedState::Done && hw.plannedEvent(hid)->live, "...and settles the event as part-played (the player left)");
+                // and explicitly
+                const PlannedId h2 = hw.planTestVisit("riverwood_faendal");
+                if (const PlannedEvent* e2 = hw.plannedEvent(h2)) {
+                    const PersonId visitor = e2->actors[0];
+                    hw.advanceTo(e2->from);
+                    hw.actionGoLive(h2);
+                    hw.actionEnded(h2, PlanEnd::HandedBack);
+                    check(hw.actionPlan(h2)->state == ActionState::Underway, "the game can hand the steps back itself (the player walked away)");
+                    // a dead participant ends it
+                    hw.person(visitor)->alive = false;
+                    hw.advanceTo(hw.now() + 1);
+                    check(hw.actionPlan(h2)->state == ActionState::Cancelled && hw.actionPlan(h2)->how == PlanEnd::Dead, "a dead participant cancels the steps");
+                    check(hw.plannedEvent(h2)->state == PlannedState::Foiled, "...and the event is settled as stopped");
+                } else {
+                    check(false, "a visit to Faendal's is planned");
+                }
+                // A lead foils the event: its steps stop with it.
+                const PlannedId h3 = hw.planTestVisit("riverwood_alvor");
+                check(h3 != 0 && hw.foilPlanned(h3, "The player was waiting for him."), "a third visit is planned and foiled by a lead");
+                hw.advanceTo(hw.now() + 1);
+                check(hw.actionPlan(h3) && hw.actionPlan(h3)->state == ActionState::Cancelled, "...and its steps stop with it");
+            } else {
+                check(false, "a third visit is planned");
+            }
+        }
+
+        // An Evidence step off-screen: what it leaves is planned-event evidence at the step's place.
+        {
+            World xw(905, data);
+            xw.genesis(start);
+            xw.advanceTo(start + 30);
+            PersonId who = kNoPerson;
+            for (const auto& [pid, p] : xw.people())
+                if (p.active() && p.civilized() && (who == kNoPerson || pid < who)) who = pid;
+            PlannedEvent e;
+            e.kind = "test_mark";
+            e.actors = { who };
+            e.spot.kind = SpotKind::Home;
+            e.spot.name = "Faendal's house";
+            e.spot.hold = "Whiterun";
+            e.spot.town = "Riverwood";
+            e.from = xw.now() + 1;
+            e.until = xw.now() + 6;
+            ActionPlan a;
+            a.place = "riverwood_faendal";
+            a.steps.push_back({ StepKind::Travel, "place:riverwood_faendal" });
+            a.steps.push_back({ StepKind::Evidence, "place:riverwood_faendal", "mark" });
+            const PlannedId xid = xw.planAction(e, a);
+            check(xid != 0, "an event with an Evidence step is planned");
+            xw.advanceTo(xw.now() + 8);
+            std::size_t marks = 0;
+            for (const auto& x : xw.evidence()) marks += x.event == xid && x.kind == EvidenceKind::Mark && x.place == "riverwood_faendal";
+            check(marks == 1 && xw.plannedEvent(xid) && xw.plannedEvent(xid)->state == PlannedState::Done,
+                  "off-screen, the Evidence step leaves a mark at the house and the event (no handler) is done");
+        }
+
+        // Locks: Faendal's door (Apprentice) at night is forced now and then, and sometimes holds.
+        {
+            int picked = 0, failed = 0, n = 0;
+            for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+                World fw(1000 + seed, data);
+                fw.genesis(start);
+                fw.advanceTo(start + 30);
+                const PlannedId fid = fw.planTestVisit("riverwood_faendal");
+                const PlannedEvent* fe = fw.plannedEvent(fid);
+                if (!fe) continue;
+                fw.advanceTo(fe->until + 1);
+                ++n;
+                for (const auto& s : fw.actionPlan(fid)->steps)
+                    if (s.kind == StepKind::EnterHome) (s.state == StepState::Done ? picked : failed) += 1;
+                if (fw.actionPlan(fid)->state == ActionState::Done) check(fw.plannedEvent(fid)->evidence != 0, "a forced lock at night is left as evidence");
+            }
+            std::cout << std::format("  Faendal's door at night: {} forced, {} held, of {}\n", picked, failed, n);
+            check(n == 20 && picked > failed && failed > 0, "most intruders get in at night, not all");
+        }
+
+        // Through the seam.
+        {
+            FakeGame g2;
+            auto ns = makeNativeSimulation(g2, data, settings);
+            ns->newWorld(904, start);
+            ns->advanceTo(start + 30);
+            const std::uint32_t sid = ns->planTestVisit("riverwood_alvor");
+            check(sid != 0, "the seam plans the test visit");
+            auto view = ns->action(sid);
+            check(view && view->state == ActionState::Planned && view->steps.size() == 6, "the seam reports the planned visit");
+            check(!ns->plannedEvents().empty(), "...as a planned event the menu and leads can see");
+            if (view) {
+                ns->advanceTo(view->start);
+                ActionContext here{ "Whiterun", "Riverwood", { "riverwood_alvor" }, {} };
+                auto near = ns->pollActions(here);
+                check(near.size() == 1 && ns->actionStart(sid), "the seam offers it near the house, and the game claims it");
+                ns->actionReport(sid, 0, StepState::Done, "", false);
+                check(ns->action(sid)->step == 1, "the seam takes step reports");
+                ns->actionEnd(sid, PlanEnd::Interrupted);
+                check(ns->action(sid)->state == ActionState::Failed, "an interrupted visit fails");
+            }
+        }
+    }
+
+
     // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
     {
         World pw(4711, data);

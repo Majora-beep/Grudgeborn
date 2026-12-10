@@ -123,6 +123,8 @@ struct Evidence {
     int step = 0;                       // Trail: 1, 2, 3...
     std::int64_t from = 0, until = 0;
     bool found = false;                 // the player saw it
+    std::string place;                  // action-layer: a place key of data/actions.json (a house: its door, container, marker)
+    bool placed = false;                // action-layer: the plugin has put it in the world (a door left unlocked, a body laid out)
 };
 
 // ---- across the seam -------------------------------------------------------------------------------

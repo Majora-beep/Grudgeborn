@@ -7,6 +7,7 @@
 #include "gb/jobs.h"
 #include "gb/outfit.h"
 #include "gb/person.h"
+#include "gb/plan.h"
 #include "gb/planned.h"
 #include "gb/rng.h"
 
@@ -487,6 +488,34 @@ public:
     JobView viewOf(const PlayerJob& j) const;
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
+    // ---- action plans (gb/plan.h, world_plans.cpp): the steps of a planned event ----
+    // A behaviour plans an event (gb/planned.h) with the steps its actors carry out. Returns the event's id, 0 if refused:
+    // no steps or actors, an unknown place or camp, a window already over, a dead or missing actor. The sim moves the
+    // steps along by the hour while nobody watches; the plugin plays them out when the player is there. When they end,
+    // the event is settled by its PlannedHandler (World::addPlannedHandler), which reads the steps to see how it went.
+    PlannedId planAction(PlannedEvent e, ActionPlan steps);
+    const std::vector<ActionPlan>& actionPlans() const { return plans_; }
+    ActionPlan* actionPlan(PlannedId event);
+    const ActionPlan* actionPlan(PlannedId event) const;
+    void registerBehaviour(const std::string& kind, PlanBehaviour b);
+    bool resolveStep(const PlannedEvent& e, ActionPlan& a, ActionStep& s);  // the default off-screen outcome of a step
+    float stepHours(const ActionPlan& a, std::size_t step, std::int64_t at) const;  // the sim's estimate of a step
+    float stepTravelHours(const std::string& from, const std::string& to) const;    // between two step targets
+    std::string targetHold(const std::string& target) const;  // the hold a step target lies in ("" unknown)
+    // The plugin's side: events with steps to play out where the player is, going live, progress, the end of a live run.
+    std::vector<ActionView> actionsNear(const ActionContext& ctx) const;
+    ActionView actionView(const ActionPlan& a) const;
+    bool actionGoLive(PlannedId id);
+    void actionReport(PlannedId id, int step, StepState st, const std::string& note, bool seen);
+    void actionEnded(PlannedId id, PlanEnd how);
+    void actionSpawned(PlannedId id, int actor, std::uint32_t gameRef);
+    // Evidence at places of data/actions.json near the player, not yet put in the world; then marked placed.
+    std::vector<EvidenceView> evidenceToPlace(const ActionContext& ctx) const;
+    void evidencePlaced(std::uint32_t evidenceId);
+    // The test behaviour: a man walks from his camp to a house at night, waits for the dark, goes in, comes out, goes home.
+    PlannedId planNightVisit(PersonId who, const std::string& placeKey, std::int64_t day);
+    PlannedId planTestVisit(const std::string& placeKey);  // picks a visitor whose outfit holds a camp nearby
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -584,6 +613,14 @@ private:
     std::string jobTargetName(const Contract& c) const;
     void jobsToJson(nlohmann::json& root) const;
     void jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_plans.cpp
+    void plansHourly();
+    void advancePlan(ActionPlan& a);                   // off-screen: as far as the clock allows
+    void finishPlan(ActionPlan& a, ActionState st, PlanEnd how);  // and settles its event
+    void registerBuiltinBehaviours();
+    int campIndexNamed(const std::string& name) const;
+    void plansToJson(nlohmann::json& root) const;
+    void plansFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -733,6 +770,9 @@ private:
     std::unordered_map<PersonId, OffenseContext> killContext_;  // noted by the game just before a death, used once
     std::string jobPlayerHold_;                           // where the player was at the last encounter poll
     std::map<PersonId, std::int64_t> personalCooldown_;   // no new favour asked before this hour
+    // action plans (world_plans.cpp)
+    std::vector<ActionPlan> plans_;                       // one per planned event with steps, keyed by ActionPlan::event
+    std::map<std::string, PlanBehaviour> behaviours_;     // not saved: registered when the World is built
     // planned events (world_planned.cpp)
     std::vector<PlannedEvent> planned_;
     PlannedId nextPlanned_ = 1;

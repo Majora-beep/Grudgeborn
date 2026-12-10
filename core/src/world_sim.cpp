@@ -17,6 +17,7 @@ void World::hourly() {
     lettersHourly();
     caravansHourly();
     captivityHourly();
+    plansHourly();    // world_plans.cpp: the steps of planned events move along (before their events settle)
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
 }
 

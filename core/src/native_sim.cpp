@@ -811,6 +811,49 @@ private:
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
     std::vector<QuestGate> jobGates() const override { return data_.jobs.gates(); }
 
+    // action plans (world_plans.cpp): the steps of planned events
+    std::vector<ActionView> pollActions(const ActionContext& ctx) override { return world_ ? world_->actionsNear(ctx) : std::vector<ActionView>{}; }
+    bool actionStart(std::uint32_t id) override {
+        if (!world_ || !world_->actionGoLive(id)) return false;
+        api_.log(std::format("action {} live", id));
+        return true;
+    }
+    void actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef) override {
+        if (!world_) return;
+        world_->actionSpawned(id, actor, gameRef);
+        if (const PlannedEvent* e = world_->plannedEvent(id); e && actor >= 0 && actor < static_cast<int>(e->actors.size()))
+            if (const Person* p = world_->person(e->actors[static_cast<std::size_t>(actor)])) api_.setDisplayName(gameRef, p->displayName());
+    }
+    void actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen) override {
+        if (world_) world_->actionReport(id, step, st, note, seen);
+    }
+    void actionEnd(std::uint32_t id, PlanEnd how) override {
+        if (!world_) return;
+        world_->actionEnded(id, how);
+        const ActionPlan* a = world_->actionPlan(id);
+        const PlannedEvent* e = world_->plannedEvent(id);
+        api_.log(std::format("action {} ended ({}): {}", id, a ? toString(a->how) : std::string_view{ "?" }, e ? e->outcome : std::string{}));
+    }
+    std::optional<ActionView> action(std::uint32_t id) const override {
+        const ActionPlan* a = world_ ? world_->actionPlan(id) : nullptr;
+        return a ? std::optional<ActionView>(world_->actionView(*a)) : std::nullopt;
+    }
+    std::vector<EvidenceView> evidenceToPlace(const ActionContext& ctx) const override {
+        return world_ ? world_->evidenceToPlace(ctx) : std::vector<EvidenceView>{};
+    }
+    void evidencePlaced(std::uint32_t evidenceId) override {
+        if (world_) world_->evidencePlaced(evidenceId);
+    }
+    std::uint32_t planTestVisit(const std::string& placeKey) override {
+        if (!world_) return 0;
+        const PlannedId id = world_->planTestVisit(placeKey);
+        if (const PlannedEvent* e = world_->plannedEvent(id))
+            api_.log(std::format("action {}: test night visit to {} by {}, {} to {}", id, placeKey, world_->person(e->actors.front())->displayName(),
+                                 formatDate(e->from), formatDate(e->until)));
+        else
+            api_.log(std::format("action: no test visit to {} (no such place, or no outfit with a camp to send someone from)", placeKey));
+        return id;
+    }
     // ---- planned events (gb/planned.h) ----
     // The named actors of an event going live are placed here (role "planned"); a behaviour's own part of the scene
     // (unnamed men, spells, a body) is the plugin's. Evidence comes back for the plugin to show or lay out.

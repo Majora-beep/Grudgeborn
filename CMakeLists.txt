@@ -42,6 +42,7 @@ add_library(gb_core STATIC
     core/src/world_gear.cpp
     core/src/jobs_load.cpp
     core/src/world_jobs.cpp
+    core/src/world_plans.cpp
     core/src/world_planned.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
@@ -55,6 +56,24 @@ target_link_libraries(sim_test PRIVATE gb_core)
 target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
     target_compile_options(sim_test PRIVATE /utf-8)
+endif ()
+
+# ---------------------------------------------------------------------------
+# Grudgeborn.esp: generated from data/plugin/*.json by tools/build_plugin.py into build/plugin/ (an ESPFE). Needs
+# Python 3; without it the DLL still builds (plugin/src/plugin_forms.h is checked in) and the .esp is simply not made.
+# ---------------------------------------------------------------------------
+find_package(Python3 COMPONENTS Interpreter)
+if (Python3_Interpreter_FOUND)
+    file(GLOB GB_PLUGIN_SPECS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/data/plugin/*.json)
+    set(GB_ESP ${CMAKE_BINARY_DIR}/plugin/Grudgeborn.esp)
+    add_custom_command(OUTPUT ${GB_ESP}
+        COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tools/build_plugin.py --out ${GB_ESP} --check
+        DEPENDS ${GB_PLUGIN_SPECS} ${CMAKE_SOURCE_DIR}/tools/build_plugin.py
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        COMMENT "Writing Grudgeborn.esp from data/plugin")
+    add_custom_target(GrudgebornEsp ALL DEPENDS ${GB_ESP})
+else ()
+    message(STATUS "Python 3 not found: Grudgeborn.esp will not be generated (tools/build_plugin.py)")
 endif ()
 
 # ---------------------------------------------------------------------------
@@ -89,6 +108,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
+            plugin/src/actions.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

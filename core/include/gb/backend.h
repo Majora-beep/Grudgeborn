@@ -16,6 +16,7 @@
 #include "gb/gear.h"
 #include "gb/renown.h"
 #include "gb/jobs.h"
+#include "gb/plan.h"
 #include "gb/planned.h"
 #include "gb/types.h"
 #include "gb/xray.h"
@@ -368,6 +369,22 @@ public:
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 
+    // action plans (gb/plan.h): the steps of planned events, played by the action layer. Defaults: nothing to play.
+    // Planned events with steps to play out where the player is now, as of the step the sim has reached (Live ones
+    // included, so the game can pick them up again after a load). The game claims one with actionStart, reports every
+    // step (and at least once a game hour while it runs), and ends it with actionEnd; one left without word for two game
+    // hours (sleep, wait, fast travel, the player gone) is finished by the sim. Ids are the events' PlannedIds.
+    virtual std::vector<ActionView> pollActions(const ActionContext&) { return {}; }
+    virtual bool actionStart(std::uint32_t id) { (void)id; return false; }
+    virtual void actionSpawned(std::uint32_t id, int actor, std::uint32_t gameRef) { (void)id, (void)actor, (void)gameRef; }
+    virtual void actionReport(std::uint32_t id, int step, StepState st, const std::string& note, bool seen) { (void)id, (void)step, (void)st, (void)note, (void)seen; }
+    virtual void actionEnd(std::uint32_t id, PlanEnd how) { (void)id, (void)how; }
+    virtual std::optional<ActionView> action(std::uint32_t id) const { (void)id; return std::nullopt; }  // its state now
+    // Evidence (gb/planned.h) at places of data/actions.json near the player, not yet put in the world.
+    virtual std::vector<EvidenceView> evidenceToPlace(const ActionContext&) const { return {}; }
+    virtual void evidencePlaced(std::uint32_t evidenceId) { (void)evidenceId; }
+    // The test behaviour (INI [Actions] TestVisit=<place key>): a night visit to that place, planned for tonight.
+    virtual std::uint32_t planTestVisit(const std::string& placeKey) { (void)placeKey; return 0; }
     // planned events (gb/planned.h): every faction behaviour planned at a place and a window. Defaults do nothing.
     // The player is at ctx: a planned event whose window is open here goes live (its actors arrive through
     // GameApi::spawnNear with role "planned"), or a hint of one under way nearby; the game reports the end with

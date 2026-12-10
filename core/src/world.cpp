@@ -93,7 +93,9 @@ Notoriety Outfit::notoriety() const {
 // ---- World -------------------------------------------------------------------------
 
 World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
-    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {}
+    rng_(seed), data_(std::move(data)), settings_(settings), seed_(seed) {
+    registerBuiltinBehaviours();  // world_plans.cpp
+}
 
 Person* World::person(PersonId id) {
     auto it = people_.find(id);

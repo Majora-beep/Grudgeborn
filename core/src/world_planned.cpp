@@ -173,6 +173,7 @@ std::optional<PlannedScene> World::plannedScene(const PlanContext& ctx, std::vec
     if (ctx.inQuestScene || ctx.inCombat) return std::nullopt;
     for (auto& e : planned_) {
         if (e.state != PlannedState::Planned || e.unstageable || now_ < e.from || now_ >= e.until) continue;
+        if (actionPlan(e.id)) continue;  // action-layer: an event with steps is played by the action toolkit (pollActions)
         if (!atSpot(e.spot, ctx) || busyAt(e.spot, ctx)) continue;
         auto it = plannedHandlers_.find(e.kind);
         if (it == plannedHandlers_.end()) continue;
@@ -267,7 +268,7 @@ void World::plannedToJson(json& root) const {
     for (const auto& x : evidence_)
         ev.push_back({ { "id", x.id }, { "e", x.event }, { "k", static_cast<int>(x.kind) }, { "s", spotJson(x.spot) }, { "t", x.text }, { "p", x.person },
                        { "r", static_cast<int>(x.race) }, { "f", x.female }, { "b", x.gameBase }, { "n", x.step }, { "fr", x.from }, { "un", x.until },
-                       { "fd", x.found } });
+                       { "fd", x.found }, { "pl", x.place }, { "pd", x.placed } });  // pl, pd: action-layer
     root["planned"] = { { "next", nextPlanned_ }, { "nextEvidence", nextEvidence_ }, { "events", std::move(events) }, { "evidence", std::move(ev) } };
 }
 
@@ -326,6 +327,8 @@ void World::plannedFromJson(const json& root, const std::vector<OutfitId>& remap
         x.from = j.value("fr", std::int64_t{ 0 });
         x.until = j.value("un", std::int64_t{ 0 });
         x.found = j.value("fd", false);
+        x.place = j.value("pl", "");      // action-layer
+        x.placed = j.value("pd", false);  // action-layer
         evidence_.push_back(std::move(x));
     }
 }
