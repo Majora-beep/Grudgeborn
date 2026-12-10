@@ -204,6 +204,8 @@ void World::battle(War& w) {
         }
     }
 
+    checkpointsAfterBattle(w, attackerWins);  // the loser's roadblocks there may be overrun (world_checkpoints.cpp)
+
     // Take a camp in the contested hold.
     if (attackerWins && (w.goal == WarGoal::TakeCamp || w.goal == WarGoal::WinGround) && rng_.chance(0.4f)) {
         for (auto& c : camps_) {

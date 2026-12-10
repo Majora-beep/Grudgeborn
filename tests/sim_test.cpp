@@ -7383,6 +7383,259 @@ int main(int argc, char** argv) {
         check(fw2 && fw2->toJson() == fblob && fw2->taken().size() == fw.taken().size(), "the taken, thralls and informants survive a save");
     }
 
+    // ---- checkpoints: posts by the war's severity, lifted as it cools, overrun on lost ground; caravans, travel, enemies, the player
+    std::cout << "\n---- checkpoints ----\n";
+    check(data.checkpoints.loaded && data.checkpoints.sites.size() > 50, std::format("checkpoint data loaded ({} sites, {} rules)", data.checkpoints.sites.size(),
+                                                                                   data.checkpoints.rules.size()));
+    if (data.checkpoints.loaded) {
+        World cw(91, data);
+        cw.genesis(start);
+        // Invariant over the grown world: only outfits with a rule, only while at war.
+        bool onlyAtWar = true, onlyRuled = true;
+        for (const auto& p : cw.posts()) {
+            if (!p.manned()) continue;
+            onlyRuled &= cw.checkpointRule(p.outfit) != nullptr;
+            onlyAtWar &= std::ranges::any_of(cw.wars(), [&](const War& w) { return w.running() && (w.attacker == p.outfit || w.defender == p.outfit); });
+        }
+        check(onlyRuled && onlyAtWar, "posts belong only to ruled outfits at war");
+        check(!data.checkpoints.rules.contains("bandits") && !data.checkpoints.rules.contains("necromancers"), "gangs and cults never set up checkpoints");
+
+        Outfit* hr = cw.outfitByKey("hold_reach");
+        Outfit* fs = cw.outfitByKey("forsworn");
+        check(hr && fs, "the Reach's guard and the Forsworn exist");
+        if (hr && fs) {
+            const OutfitId H = hr->id, F = fs->id;
+            auto endWarsOf = [&](OutfitId o) {
+                for (const auto& x : cw.outfits())
+                    if (War* w = cw.warBetween(o, x.id)) w->ended = cw.now(), w->outcome = "test";
+            };
+            auto steady = [&] {  // both sides whole and on their ground
+                for (Outfit* o : { hr, fs }) {
+                    o->men = 60;
+                    o->menCap = 80;
+                    o->playerHeat = 0;
+                    o->regard = 0;
+                }
+                if (std::ranges::find(hr->holds, "Reach") == hr->holds.end()) hr->holds.push_back("Reach");
+                if (std::ranges::find(fs->holds, "Reach") == fs->holds.end()) fs->holds.push_back("Reach");
+            };
+            auto mine = [&] { return static_cast<int>(std::ranges::count_if(cw.postsIn("Reach"), [&](const CheckpointPost* p) { return p->outfit == H; })); };
+            auto days = [&](int n, float heat) {
+                for (int i = 0; i < n; ++i) {
+                    steady();
+                    if (War* w = cw.warBetween(F, H)) w->heat = heat;
+                    cw.advanceTo(cw.now() + 24);
+                }
+            };
+            // Peace.
+            endWarsOf(H);
+            endWarsOf(F);
+            days(5, 0);
+            check(mine() == 0, std::format("no roadblocks in peace ({} manned)", mine()));
+            // War, but cool: still none.
+            cw.declareWar(F, H, "Reach");
+            days(5, 10);
+            check(cw.warBetween(F, H) && mine() == 0, std::format("a cool war puts up no roadblocks (severity {:.0f}, {} manned)", cw.severity(H, "Reach"), mine()));
+            // Hot: the gate first, then the roads.
+            days(1, 50);
+            const int warm = mine();
+            days(6, 95);
+            const int hot = mine();
+            const auto here = cw.postsIn("Reach");
+            const bool gate = std::ranges::any_of(here, [&](const CheckpointPost* p) { return p->outfit == H && data.checkpoints.site(p->site)->kind == "gate"; });
+            check(warm >= 1 && hot > warm && gate, std::format("more roadblocks as the war heats up ({} warm, {} hot, gate {})", warm, hot, gate));
+            check(std::ranges::all_of(cw.posts(), [&](const CheckpointPost& p) { return !p.manned() || data.checkpoints.site(p.site)->hold == p.hold; }), "every post stands in its own hold");
+            const bool fsPosts = std::ranges::any_of(here, [&](const CheckpointPost* p) { return p->outfit == F; });
+            check(std::ranges::none_of(cw.posts(), [&](const CheckpointPost& p) {
+                      const auto* site = data.checkpoints.site(p.site);
+                      return (site->kind == "gate" || site->kind == "town") && cw.outfits()[p.outfit].kind != OutfitKind::Army;
+                  }), "only armies keep city gates and towns");
+            std::cout << std::format("Reach at severity {:.0f}: {} of the guard's posts, Forsworn posts {}\n", cw.severity(H, "Reach"), hot, fsPosts);
+
+            // Travel: a little slower for anyone, much slower (and stopped) for the enemy.
+            bool stopped = false;
+            const float anyone = cw.checkpointDelay(kNoOutfit, "Reach");
+            const float enemy = cw.checkpointDelay(F, "Reach", &stopped);
+            check(anyone > 0 && anyone <= 1.0f && enemy > anyone && stopped, std::format("roadblocks slow travel ({:.2f} h) and stop the enemy ({:.1f} h)", anyone, enemy));
+
+            // Caravans: the enemy's seized or turned the long way, an outsider's barely held up.
+            OutfitId neutral = kNoOutfit;
+            for (const auto& o : cw.outfits())
+                if (o.present() && o.id != H && o.id != F && !cw.outlaw(o.id) && o.kind == OutfitKind::Family &&
+                    std::ranges::none_of(cw.postsIn("Reach"), [&](const CheckpointPost* p) { return cw.warBetween(o.id, p->outfit) != nullptr; }))
+                    neutral = o.id;
+            auto caravan = [&](std::uint32_t id, OutfitId o) {
+                Caravan k;
+                k.id = id;
+                k.outfit = o;
+                k.from = "test";
+                k.to = "test";
+                k.fromHold = k.toHold = "Reach";
+                k.departs = cw.now() - 1;
+                k.arrives = cw.now() + 48;
+                k.cargo = 10;
+                k.coin = 50;
+                cw.caravans().push_back(k);
+            };
+            caravan(0xC0FFEE01, F);
+            if (neutral != kNoOutfit) caravan(0xC0FFEE02, neutral);
+            const std::int64_t due = cw.now() + 48;
+            cw.advanceTo(cw.now() + 2);
+            const Caravan* ek = nullptr;
+            const Caravan* nk = nullptr;
+            for (const auto& k : cw.caravans()) {
+                if (k.id == 0xC0FFEE01) ek = &k;
+                if (k.id == 0xC0FFEE02) nk = &k;
+            }
+            check(ek && (ek->state == Caravan::State::Raided || ek->arrives >= due + hot * 3), "an enemy caravan is seized or sent the long way round");
+            if (nk) std::cout << std::format("outsider caravan of {}: state {} arrives +{} h; enemy caravan state {} arrives +{} h\n", cw.outfits()[neutral].key, static_cast<int>(nk->state),
+                                             nk->arrives - due, ek ? static_cast<int>(ek->state) : -1, ek ? ek->arrives - due : 0);
+            check(neutral == kNoOutfit || (nk && nk->state == Caravan::State::Underway && nk->arrives <= due + 1), "an outsider's caravan is barely held up (an hour at most a hold)");
+
+            // Enemies caught on the road: their named men about in the Reach.
+            int caught = 0;
+            for (int i = 0; i < 25 && caught == 0; ++i) {
+                for (PersonId id : cw.roster(F))
+                    if (Person* m = cw.person(id); m && m->tier != Tier::Leader) m->lastSeenHold = "Reach";
+                days(1, 95);
+                caught = 0;
+                for (const auto& p : cw.posts()) caught += p.caught;
+            }
+            check(caught > 0, std::format("roadblocks catch the enemy's men on the road ({})", caught));
+
+            // Raids on posts: planned events of the shared model (gb/planned.h), settled off-screen when the window passes.
+            auto raidCount = [&](bool settled) {
+                return static_cast<int>(std::ranges::count_if(cw.plannedEvents(), [&](const PlannedEvent& e) {
+                    return e.kind == "checkpoint_raid" && (!settled || e.state == PlannedState::Done || e.state == PlannedState::Foiled);
+                }));
+            };
+            for (int i = 0; i < 20 && raidCount(true) == 0; ++i) days(1, 95);
+            const PlannedEvent* settledRaid = nullptr;
+            for (const auto& e : cw.plannedEvents())
+                if (e.kind == "checkpoint_raid" && (e.state == PlannedState::Done || e.state == PlannedState::Foiled)) settledRaid = &e;
+            check(settledRaid && !settledRaid->outcome.empty() && !settledRaid->live, std::format("the enemy plans raids on the roadblocks and they are settled off-screen ({} planned, {} settled)",
+                                                                                                  raidCount(false), raidCount(true)));
+            // ...or played at the post: the game says it began, and that the post held.
+            const CheckpointPost* raided = nullptr;
+            for (int i = 0; i < 20 && !raided; ++i) {
+                for (const auto& p : cw.posts())
+                    if (p.manned() && p.outfit == H && p.raid)
+                        if (const PlannedEvent* e = cw.plannedEvent(p.raid); e && e->state == PlannedState::Planned) raided = &p;
+                if (!raided) days(1, 95);
+            }
+            check(raided != nullptr, "a raid is waiting on one of the guard's posts");
+            if (raided) {
+                const std::uint32_t pid = raided->id;
+                const PlannedId rid = raided->raid;
+                check(cw.raidLeaders(pid).size() <= 2, "a raid has at most two named leaders");
+                cw.checkpointEvent({ CheckpointEvent::Kind::RaidLive, pid, false, false });
+                check(cw.plannedEvent(rid) && cw.plannedEvent(rid)->state == PlannedState::Live, "the game playing a raid makes it live");
+                cw.checkpointEvent({ CheckpointEvent::Kind::RaidEnded, pid, true, true });
+                const PlannedEvent* e = cw.plannedEvent(rid);
+                check(e && e->state == PlannedState::Foiled && e->live && cw.post(pid)->manned() && cw.post(pid)->raid == 0,
+                      "a raid the post held off ends foiled, and the post still stands");
+            }
+
+            // The player at the gate: by who he is to them.
+            const CheckpointPost* gp = nullptr;
+            for (const CheckpointPost* p : cw.postsIn("Reach"))
+                if (p->outfit == H) gp = p;
+            check(gp != nullptr, "the guard still has a post to stop the player at");
+            if (gp) {
+                const std::uint32_t pid = gp->id;
+                CheckpointFacts plain;
+                plain.gold = 500;
+                plain.speech = 30;
+                int waved = 0;
+                for (int i = 0; i < 40; ++i) {
+                    steady();
+                    const auto o = cw.checkpointStop(pid, plain);
+                    waved += o.demand == CheckpointDemand::Wave;
+                    if (o.demand == CheckpointDemand::Wave) (void)cw.checkpointChoice(pid, CheckpointOption::Pass, plain);
+                    else (void)cw.checkpointChoice(pid, CheckpointOption::TurnBack, plain);
+                }
+                check(waved >= 25, std::format("an outsider is mostly waved through ({} of 40)", waved));
+                CheckpointFacts colours = plain;
+                colours.wearing = "forsworn";
+                check(cw.checkpointStop(pid, colours).demand == CheckpointDemand::Attack, "the enemy's colours are fought on sight");
+                CheckpointFacts sworn = plain;
+                sworn.member = { "forsworn" };
+                check(cw.checkpointStop(pid, sworn).demand == CheckpointDemand::Attack, "one of the enemy's is fought on sight");
+                CheckpointFacts disguised = plain;
+                disguised.wearing = "hold_reach";
+                disguised.member = { "forsworn" };
+                check(cw.checkpointStop(pid, disguised).demand == CheckpointDemand::Wave, "in their own colours he's waved through");
+                hr->regard = -70;
+                check(cw.checkpointStop(pid, plain).demand == CheckpointDemand::Attack, "an outfit that hates him falls on him");
+                hr->regard = 50;
+                CheckpointFacts wanted = plain;
+                wanted.bounty = 120;
+                check(cw.checkpointStop(pid, wanted).demand == CheckpointDemand::Wave, "a friend of theirs is waved through");
+                hr->regard = 0;
+                const auto arrest = cw.checkpointStop(pid, wanted);
+                check(arrest.demand == CheckpointDemand::Arrest && std::ranges::find(arrest.options, CheckpointOption::PayBounty) != arrest.options.end(),
+                      "the hold's guard stops the wanted");
+                const auto paid = cw.checkpointChoice(pid, CheckpointOption::PayBounty, wanted);
+                check(paid.pass && paid.payBounty, "paying the bounty lets him through");
+                // A suspect carrying skooma: searched, and it's taken.
+                CheckpointFacts smuggler = plain;
+                smuggler.skooma = true;
+                hr->regard = -40;
+                CheckpointOffer so;
+                for (int i = 0; i < 40 && so.demand != CheckpointDemand::Search; ++i) {
+                    so = cw.checkpointStop(pid, smuggler);
+                    if (so.demand != CheckpointDemand::Search) (void)cw.checkpointChoice(pid, CheckpointOption::TurnBack, smuggler);
+                }
+                check(so.demand == CheckpointDemand::Search, "a disliked man carrying skooma gets searched");
+                if (so.demand == CheckpointDemand::Search) {
+                    const auto out = cw.checkpointChoice(pid, CheckpointOption::Submit, smuggler);
+                    check(out.pass && !out.confiscate.empty() && out.confiscate.front() == "skooma" && out.goldTaken > 0, "the search takes the skooma and fines him");
+                }
+                hr->regard = 0;
+            }
+
+            // Saves round-trip.
+            const std::string blob = cw.toJson();
+            auto cw2 = World::fromJson(blob, data);
+            check(cw2 && cw2->toJson() == blob, "checkpoints survive a save round trip");
+            check(cw2 && cw2->postsIn("Reach").size() == cw.postsIn("Reach").size(), "the same posts stand after loading");
+
+            // Broken by the player.
+            if (gp) {
+                const std::uint32_t pid = gp->id;
+                const float heat0 = hr->playerHeat;
+                cw.checkpointEvent({ CheckpointEvent::Kind::Overrun, pid, true, false });
+                check(cw.post(pid) && cw.post(pid)->state == PostState::Overrun && hr->playerHeat > heat0, "a post the player breaks is overrun, and they remember it");
+            }
+
+            // Cooling: lifted over a few days.
+            days(8, 5);
+            const int cooled = mine();
+            const bool liftedLogged = std::ranges::any_of(cw.chronicle(), [&](const ChronicleEntry& e) { return e.kind == EventKind::Checkpoint && e.text.find("lifted") != std::string::npos; });
+            check(cooled == 0 && liftedLogged, std::format("roadblocks are lifted as the war cools ({} left)", cooled));
+
+            // Hot again, then the Reach is lost to the Forsworn: the posts there are overrun.
+            if (!cw.warBetween(F, H)) cw.declareWar(F, H, "Reach");  // a cool war may have ended in peace
+            days(8, 95);
+            const int before = mine();
+            std::erase(hr->holds, std::string("Reach"));
+            if (War* w = cw.warBetween(F, H)) w->heat = 95;
+            hr->men = 60;
+            cw.advanceTo(cw.now() + 24);
+            int overrun = 0;
+            for (const auto& p : cw.posts()) overrun += p.outfit == H && p.hold == "Reach" && p.state == PostState::Overrun && p.ended >= cw.now() - 24;
+            check(before > 0 && mine() == 0 && overrun > 0, std::format("losing the ground loses its roadblocks to the enemy ({} were up, {} overrun)", before, overrun));
+
+            // Switched off: everything comes down.
+            steady();
+            days(3, 95);
+            cw.settings().checkpointsEnabled = false;
+            cw.advanceTo(cw.now() + 24);
+            check(std::ranges::none_of(cw.posts(), [](const CheckpointPost& p) { return p.manned(); }), "switched off, no posts stand");
+        }
+    }
+
+
     // ---- 10. planned events: the shared model (gb/planned.h), with a kind of the test's own -------------------
     {
         WorldSettings onlyTest;  // only the test's own kind plans events here
@@ -8246,7 +8499,8 @@ int main(int argc, char** argv) {
                     ctx.hold = w.plannedEvent(*e)->spot.hold;
                     ctx.locations = { w.plannedEvent(*e)->spot.location };
                     auto scene = w.plannedScene(ctx, nullptr);
-                    check(scene && scene->id == *e, "the Companions' outing goes live");
+                    for (int other = 0; other < 8 && scene && scene->id != *e; ++other) scene = w.plannedScene(ctx, nullptr);  // others in the hold (politics, raids) may go first
+                    check(scene && scene->id == *e, std::format("the Companions' outing goes live (scene {} kind {}, ours state {} from {} now {} spot {})", scene ? scene->id : 0, scene ? scene->kind : std::string{}, toString(w.plannedEvent(*e)->state), w.plannedEvent(*e)->from, w.now(), w.plannedEvent(*e)->spot.location));
                     PlannedReport r;
                     r.completed = true;
                     w.plannedEnded(*e, r);
@@ -8304,7 +8558,8 @@ int main(int argc, char** argv) {
             if (raid) {
                 const PlannedEvent& rv = *w.plannedEvent(*raid);
                 check(rv.spot.name == "Sanuarach Mine" && rv.spot.hold == "Reach", "at Sanuarach Mine");
-                check(std::ranges::find(rv.actors, d0) != rv.actors.end(), "the Briarheart leads the raid");
+                check(w.person(d0)->active() ? std::ranges::find(rv.actors, d0) != rv.actors.end() : std::ranges::find(rv.actors, d0) == rv.actors.end(),
+                      "the Briarheart leads the raid (unless the 21 days' wars killed him: then not his corpse)");
                 w.advanceTo(rv.until + 1);
                 const PlannedEvent& done2 = *w.plannedEvent(*raid);
                 check(done2.state == PlannedState::Done && !done2.live && (done2.tag == "raided" || done2.tag == "repelled"), "a missed raid is resolved");

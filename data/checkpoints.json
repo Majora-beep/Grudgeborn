@@ -1,0 +1,93 @@
+{
+  // Checkpoints and roadblocks (docs/DESIGN.md "Checkpoints"): who among the outfits at war may post men on its roads,
+  // how strict they are and what they look for. Hand-written; the places themselves are data/checkpoint_sites.json
+  // (tools/resolve_checkpoints.py, from the masters). Every form is "Plugin.esm:XXXXXX", checked with tools/list_records.py.
+  //
+  // Per outfit (outfits.json key; an outfit not listed never sets up a checkpoint, at war or not):
+  //   strictness  0..1: how hard they look (searches, turning back, how big a bribe they want)
+  //   toll        septims a traveller pays to pass (0 = none)
+  //   seeks       what they stop people for: wanted (a bounty in the post's hold), skooma, stolen (stolen goods),
+  //               enemy (the colours or the company of their enemy at war), talos (an Amulet of Talos)
+  //   law         the hold's own guard: a wanted traveller is arrested (pay the bounty, jail, or resist)
+  //   holds       only these holds of its ground (empty = all of it)
+  //   nearCamps   only sites near one of its own camps (strongholds guarding their approaches)
+  //   colours     what its men wear: wearing it at someone else's post is the enemy's colours; at its own, a disguise
+  //   soldiers    actor bases for its men at the post: "imperial"/"sons" (a hold guard, by who holds the hold in the
+  //               civil war), or "any"; none = forms.json spawnBases
+  //   tent        a props key below, put up behind the barricade
+  //   halt        what the guard says when he stops the player
+  "props": {
+    "barricade": "Skyrim.esm:071E62",
+    "barrier": "Skyrim.esm:01AE18",
+    "fire": "Skyrim.esm:0DB682",
+    "tentImperial": "Skyrim.esm:0800DC",
+    "tentNord": "Skyrim.esm:0800E2",
+    "marker": "Skyrim.esm:000034"
+  },
+  "crime": {
+    "Whiterun": "Skyrim.esm:0267EA", "Eastmarch": "Skyrim.esm:0267E3", "Haafingar": "Skyrim.esm:029DB0", "Reach": "Skyrim.esm:02816C",
+    "Rift": "Skyrim.esm:02816B", "Falkreath": "Skyrim.esm:028170", "Hjaalmarch": "Skyrim.esm:02816D", "Pale": "Skyrim.esm:02816E",
+    "Winterhold": "Skyrim.esm:02816F"
+  },
+  "contraband": {
+    "skooma": ["Skyrim.esm:057A7A", "Skyrim.esm:03F4BD", "Skyrim.esm:057A7B"],
+    "talos": ["Skyrim.esm:0CC846", "Skyrim.esm:064796"]
+  },
+  "outfits": {
+    "hold_whiterun": { "law": true, "strictness": 0.45, "toll": 0, "seeks": ["wanted", "skooma", "enemy"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:02150D"], "soldiers": { "imperial": "Skyrim.esm:0ABE18", "sons": "Skyrim.esm:0ABE28" },
+      "halt": "Halt. Nobody passes into Whiterun Hold without a word with the guard." },
+    "hold_haafingar": { "law": true, "strictness": 0.6, "toll": 10, "seeks": ["wanted", "skooma", "enemy", "stolen"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:0C7F5B"], "soldiers": { "imperial": "Skyrim.esm:0268F3", "sons": "Skyrim.esm:0268F2" },
+      "halt": "Stop there. The Jarl's road; the Jarl's toll." },
+    "hold_reach": { "law": true, "strictness": 0.7, "toll": 15, "seeks": ["wanted", "skooma", "enemy", "stolen"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:021508"], "soldiers": { "imperial": "Skyrim.esm:0AC9CA", "sons": "Skyrim.esm:0D66FB" },
+      "halt": "Hold. With the Forsworn about, every stranger on this road answers to the guard." },
+    "hold_falkreath": { "law": true, "strictness": 0.4, "toll": 5, "seeks": ["wanted", "enemy"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:02151E"], "soldiers": { "imperial": "Skyrim.esm:021823", "sons": "Skyrim.esm:021825" },
+      "halt": "Wait there, traveller. Where are you headed?" },
+    "hold_hjaalmarch": { "law": true, "strictness": 0.4, "toll": 5, "seeks": ["wanted", "enemy"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:021520"], "soldiers": { "imperial": "Skyrim.esm:02C81B", "sons": "Skyrim.esm:02C81C" },
+      "halt": "Hold up. The Jarl wants to know who comes through the marsh." },
+    "hold_pale": { "law": true, "strictness": 0.45, "toll": 5, "seeks": ["wanted", "skooma", "enemy"], "tent": "tentNord",
+      "colours": ["Skyrim.esm:021525"], "soldiers": { "imperial": "Skyrim.esm:087578", "sons": "Skyrim.esm:08757D" },
+      "halt": "Stop. Nobody comes down this road without the Pale's leave." },
+    "hold_winterhold": { "law": true, "strictness": 0.35, "toll": 0, "seeks": ["wanted", "enemy"], "tent": "tentNord",
+      "colours": ["Skyrim.esm:021522"], "soldiers": { "imperial": "Skyrim.esm:024B49", "sons": "Skyrim.esm:024B63" },
+      "halt": "Hold there. Winterhold's guard has questions for anyone on the road." },
+    "hold_eastmarch": { "law": true, "strictness": 0.65, "toll": 10, "seeks": ["wanted", "skooma", "enemy"], "tent": "tentNord",
+      "colours": [], "soldiers": { "imperial": "Skyrim.esm:0FCE7F", "sons": "Skyrim.esm:045C31" },
+      "halt": "Halt. Eastmarch is at war; state your business." },
+    "hold_rift": { "law": true, "strictness": 0.5, "toll": 20, "seeks": ["wanted", "skooma", "stolen", "enemy"], "tent": "tentNord",
+      "colours": ["Skyrim.esm:021507"], "soldiers": { "imperial": "Skyrim.esm:045853", "sons": "Skyrim.esm:045854" },
+      "halt": "Hold it. Toll's going up while the fighting lasts. Visitor's tax, you understand." },
+
+    "legion": { "strictness": 0.7, "toll": 0, "seeks": ["enemy", "wanted", "skooma"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:0136D5", "Skyrim.esm:013ED9"],
+      "halt": "Halt, citizen. The Legion is searching this road." },
+    "stormcloaks": { "strictness": 0.7, "toll": 0, "seeks": ["enemy", "wanted"], "tent": "tentNord",
+      "colours": ["Skyrim.esm:0A6D7B", "Skyrim.esm:08697E"],
+      "halt": "Stop right there. Whose side are you on?" },
+    "thalmor": { "strictness": 0.9, "toll": 0, "seeks": ["talos", "enemy", "skooma"], "holds": ["Haafingar"], "tent": "tentImperial",
+      "colours": ["Skyrim.esm:065BBF", "Skyrim.esm:10C698"],
+      "halt": "You there. By order of the Aldmeri Dominion, you will submit to an inspection." },
+    "forsworn": { "strictness": 0.8, "toll": 40, "seeks": ["enemy"], "holds": ["Reach"], "tent": "",
+      "colours": ["Skyrim.esm:0D8D50"],
+      "halt": "This is our land. You pay to walk it, outsider, or you leave your bones on it." },
+    "dawnguard": { "strictness": 0.6, "toll": 0, "seeks": ["enemy"], "nearCamps": true, "tent": "tentNord",
+      "colours": ["Dawnguard.esm:00F3F7", "Dawnguard.esm:00F3FB"],
+      "halt": "Stop. Show your face in the light; we've had vampires come up this road." },
+    "largashbur": { "strictness": 0.6, "toll": 20, "seeks": ["enemy"], "nearCamps": true, "tent": "",
+      "soldiers": { "any": "Skyrim.esm:01E780" },
+      "halt": "Outsider. The stronghold is at war. Pay, or turn back." },
+    "dushnikhyal": { "strictness": 0.6, "toll": 20, "seeks": ["enemy"], "nearCamps": true, "tent": "",
+      "soldiers": { "any": "Skyrim.esm:01E780" },
+      "halt": "Stop there. Dushnikh Yal has enemies on this road; are you one?" },
+    "morkhazgur": { "strictness": 0.7, "toll": 25, "seeks": ["enemy"], "nearCamps": true, "tent": "",
+      "soldiers": { "any": "Skyrim.esm:01E780" },
+      "halt": "Halt, outsider. Mor Khazgur is at war. You pay the chief's price to pass." },
+    "narzulbur": { "strictness": 0.5, "toll": 15, "seeks": ["enemy"], "nearCamps": true, "tent": "",
+      "soldiers": { "any": "Skyrim.esm:01E780" },
+      "halt": "Hold. Narzulbur watches its road while there's fighting." }
+  }
+}

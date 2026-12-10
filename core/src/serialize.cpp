@@ -315,6 +315,7 @@ std::string World::toJson() const {
     nightToJson(root);     // world_nightcrimes.cpp
     defeatToJson(root);
     gearToJson(root);  // world_gear.cpp
+    checkpointsToJson(root);  // world_checkpoints.cpp
     jobsToJson(root);  // world_jobs.cpp
     plansToJson(root);  // world_plans.cpp
     journeysToJson(root);  // on the road to the player (world_travel.cpp)
@@ -522,6 +523,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->journeysFromJson(root);  // outfits by key; older saves have none
     w->vampiresFromJson(root, remap);  // world_vampires.cpp; absent in old saves
     w->politicsFromJson(root, remap);  // world_politics.cpp; absent in old saves
+    w->checkpointsFromJson(root, remap);  // absent in old saves
     return w;
 }
 

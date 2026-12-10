@@ -390,7 +390,8 @@ enum class EventKind : std::uint8_t {
     // politics (world_politics.cpp): speeches, shrines, taxes, smuggling, gates; ambushes and raids on the
     // roads; executions; bribes, sabotage and burnings; the clans' brawls; orc challenges, outcasts, poachers; songs
     Unrest, Ambush, Execution, Sabotage, Brawl, Challenge, Song,
-    Hunt, Raid, Raised                    // planned hunts and raids, a Briarheart raised (world_hunts.cpp)
+    Hunt, Raid, Raised,                   // planned hunts and raids, a Briarheart raised (world_hunts.cpp)
+    Checkpoint       // world_checkpoints.cpp: a roadblock set up, lifted, overrun; caravans seized, scouts caught
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

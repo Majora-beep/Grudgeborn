@@ -19,6 +19,7 @@ void World::hourly() {
     caravansHourly();
     captivityHourly();
     plansHourly();    // world_plans.cpp: the steps of planned events move along (before their events settle)
+    checkpointsHourly();  // caravans and travellers at the roadblocks, raids on them (world_checkpoints.cpp)
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
@@ -72,6 +73,7 @@ void World::daily() {
     flashpoints();
     for (auto& w : wars_)
         if (w.running()) warStep(w);
+    checkpointsDaily();  // roadblocks go up as wars worsen and come down as they cool (world_checkpoints.cpp)
     titleDaily();  // world_title.cpp
     hiveDaily();
     alliancesDaily();  // world_alliances.cpp

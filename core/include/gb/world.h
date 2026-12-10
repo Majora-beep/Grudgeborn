@@ -205,6 +205,9 @@ struct WorldSettings {
     VampireRules vampires;              // INI [Vampires]
     PoliticsRules politics;             // INI [Politics]
     HuntRules hunts;                    // INI [Hunts]
+    // Checkpoints (INI [Checkpoints]): outfits at war post men on their roads; a multiplier on how strict they are.
+    bool checkpointsEnabled = true;
+    float checkpointStrictness = 1.0f;
 };
 
 class World {
@@ -576,6 +579,7 @@ public:
     const Caravan* caravanThrough(const std::string& hold) const;  // underway on a road in that hold now
     void caravanEncountered(std::uint32_t id);
     const std::vector<Caravan>& caravans() const { return caravans_; }
+    std::vector<Caravan>& caravans() { return caravans_; }  // tests and other systems
     float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
     std::vector<PersonId> campGarrison(int camp, int count) const;  // named men to stand guard there
 
@@ -641,6 +645,26 @@ public:
     float mountChance(const Person& p, EncounterKind kind = EncounterKind::RoadAmbush) const;
     std::string startHold(const Person& p, const std::string& toward, std::string* location = nullptr) const;
     std::string outfitStart(OutfitId o, const std::string& toward, std::string* location = nullptr) const;
+
+    // ---- checkpoints (world_checkpoints.cpp): outfits at war post men on their roads, by how bad the war is ----
+    const std::vector<CheckpointPost>& posts() const { return posts_; }
+    const CheckpointPost* post(std::uint32_t id) const;
+    std::vector<const CheckpointPost*> postsIn(const std::string& hold) const;  // manned, in that hold
+    const std::vector<WarSeverity>& severities() const { return severity_; }     // the last daily round's
+    float severity(OutfitId o, const std::string& hold) const;                   // 0..100, 0 = no war there
+    const CheckpointRule* checkpointRule(OutfitId o) const;                      // nullptr: never sets one up
+    // Hours a traveller of `traveller` (kNoOutfit: anyone) loses to the roadblocks in `hold` (for journeys and couriers);
+    // *stopped: the posts there would seize him (his outfit is at war with theirs).
+    float checkpointDelay(OutfitId traveller, const std::string& hold, bool* stopped = nullptr) const;
+    // The player at a post: what the guard wants, then what came of the player's answer.
+    CheckpointOffer checkpointStop(std::uint32_t post, const CheckpointFacts& f);
+    CheckpointOutcome checkpointChoice(std::uint32_t post, CheckpointOption choice, const CheckpointFacts& f);
+    void checkpointEvent(const CheckpointEvent& ev);
+    std::vector<CheckpointView> checkpointViews() const;
+    std::vector<PersonId> postGarrison(std::uint32_t post) const;   // named men standing it
+    std::vector<PersonId> raidLeaders(std::uint32_t post) const;    // named men of its planned raid
+    // Start a war now (other systems, tests); the usual chronicle line.
+    void declareWar(OutfitId attacker, OutfitId defender, const std::string& hold) { startWar(attacker, defender, hold); }
 
     // ---- chronicle ----
     const std::vector<ChronicleEntry>& chronicle() const { return chronicle_; }
@@ -1129,6 +1153,17 @@ private:
     void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_gear.cpp
     void gearGenesis();
+    // world_checkpoints.cpp
+    void checkpointsGenesis();
+    void checkpointsDaily();
+    void checkpointsHourly();
+    void checkpointsAfterBattle(const War& w, bool attackerWins);
+    void endPost(CheckpointPost& p, PostState how, const std::string& why);
+    void checkpointsRegister();  // the "checkpoint_raid" planned-event handler (from the constructor)
+    void resolveCheckpointRaid(PlannedEvent& e, const PlannedReport* report);
+    float computeSeverity(const Outfit& o, const std::string& hold, WarId* driver, const std::vector<std::pair<OutfitId, std::string>>& nemeses) const;
+    void checkpointsToJson(nlohmann::json& root) const;
+    void checkpointsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     void gearDaily();
     void gearShow(Person& p, const std::string& why);  // tell of a notable change in what he wears
     void gearToJson(nlohmann::json& root) const;
@@ -1295,6 +1330,14 @@ private:
     std::map<PersonId, float> fame_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
+    // checkpoints (world_checkpoints.cpp)
+    std::vector<CheckpointPost> posts_;
+    std::uint32_t nextPostId_ = 1;
+    std::vector<WarSeverity> severity_;
+    std::map<WarId, std::pair<int, float>> warWatch_;  // war -> (battles seen, recent battles, decaying)
+    std::vector<std::uint64_t> caravanChecked_;        // caravan id << 32 | post id: each caravan meets each post once
+    Rng cpRng_{ 0x63686B70ULL };                       // checkpoints' own rolls (saved)
+    std::map<std::uint32_t, CheckpointOffer> offers_;  // what each post's guard last asked of the player (not saved)
     Rng gearRng_{ 0x6765617221ULL };            // gear's own rolls, so the rest of the world's draws stay as they were (saved)
     // planned events (world_planned.cpp)
     std::vector<PlannedEvent> planned_;

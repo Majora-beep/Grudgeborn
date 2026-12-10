@@ -421,4 +421,12 @@ std::optional<gb::PlannedReport> Watch();                     // every pass whil
 void Reset();
 }
 
+// checkpoints.cpp: roadblocks in the game: the barricade and its soldiers where the world has a post, the guard who stops
+// the player, raids on posts, a post broken or sneaked round.
+namespace checkpoints {
+void Install();
+void Reset();                           // new game / load: everything placed is gone with the old world
+void Tick(const gb::PlayerState& st);
+}
+
 }  // namespace grudge

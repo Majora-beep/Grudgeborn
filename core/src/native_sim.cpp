@@ -986,6 +986,37 @@ public:
         return text;
     }
 
+    std::vector<CheckpointView> checkpoints() const override { return world_ ? world_->checkpointViews() : std::vector<CheckpointView>{}; }
+    CheckpointOffer checkpointStop(std::uint32_t post, const CheckpointFacts& f) override {
+        if (!world_) return Simulation::checkpointStop(post, f);
+        return world_->checkpointStop(post, f);
+    }
+    CheckpointOutcome checkpointChoice(std::uint32_t post, CheckpointOption choice, const CheckpointFacts& f) override {
+        if (!world_) return Simulation::checkpointChoice(post, choice, f);
+        return world_->checkpointChoice(post, choice, f);
+    }
+    void checkpointEvent(const CheckpointEvent& ev) override {
+        if (world_) world_->checkpointEvent(ev);
+    }
+    std::vector<SpawnRequest> checkpointGuards(std::uint32_t post, int count) override {
+        std::vector<SpawnRequest> out;
+        if (!world_) return out;
+        const CheckpointPost* cp = world_->post(post);
+        const Outfit* o = cp ? world_->outfit(cp->outfit) : nullptr;
+        const bool hostile = o && o->playerHeat >= 60.0f;
+        for (PersonId id : world_->postGarrison(post))
+            if (static_cast<int>(out.size()) < count)
+                if (const Person* p = world_->person(id)) out.push_back(request(*p, "checkpoint", hostile));
+        return out;
+    }
+    std::vector<SpawnRequest> checkpointRaiders(std::uint32_t post) override {
+        std::vector<SpawnRequest> out;
+        if (!world_) return out;
+        for (PersonId id : world_->raidLeaders(post))
+            if (const Person* p = world_->person(id)) out.push_back(request(*p, "raider", false));
+        return out;
+    }
+
 private:
     // The game's look at a kill, in the world's terms: witnesses get their outfit (and person, if known).
     KillSight sightOf(const GameEvent& ev) const {

@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -80,6 +80,11 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "Briarhearts") h.briarhearts = on;
                 else if (key == "ForswornRaids") h.forswornRaids = on;
                 else if (key == "Rate") h.rate = std::max(0.0f, std::stof(value));
+                continue;
+            }
+            if (section == "Checkpoints") {  // the rest of [Checkpoints] is read by checkpoints.cpp
+                if (key == "bEnabled") st.checkpointsEnabled = value == "1" || value == "true";
+                else if (key == "fStrictness") st.checkpointStrictness = std::clamp(std::stof(value), 0.0f, 2.0f);
                 continue;
             }
             if (section == "Aid") {
@@ -200,6 +205,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             witness::Install();
             planned::Install();
             raids::Install();
+            checkpoints::Install();
             ticker::Start();
         }
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent

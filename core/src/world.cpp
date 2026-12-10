@@ -60,8 +60,8 @@ std::string_view toString(EventKind k) {
                                            "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken",
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
                                            "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
-                                           "Hunt", "Raid", "Raised" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Raised) + 1, "a name for every event kind");
+                                           "Hunt", "Raid", "Raised", "Checkpoint" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Checkpoint) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -106,6 +106,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     registerPolitics();  // world_politics.cpp: its planned events' handler
     registerRaids();  // world_raids.cpp: the "raid" kind on the planned-event model
     registerHunts();  // world_hunts.cpp: the hunts' planned-event resolvers
+    checkpointsRegister();  // world_checkpoints.cpp: raids on roadblocks are planned events
 }
 
 Person* World::person(PersonId id) {
@@ -355,6 +356,7 @@ void World::genesis(std::int64_t nowHour) {
     historyMode_ = false;
     now_ = nowHour;
     ensureKits();
+    checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
 }

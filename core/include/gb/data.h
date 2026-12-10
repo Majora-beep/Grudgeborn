@@ -1,6 +1,7 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/alliance.h"
+#include "gb/checkpoint.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/hunts.h"
@@ -85,6 +86,7 @@ struct WorldData {
     NightData night;                    // data/nightcrimes.json (optional): the night crimes' places and settings
     RenownData renown;                  // data/renown.json (optional)
     GearData gear;                      // data/gear.json + gear_forms.json (optional: no file, no gear progression)
+    CheckpointData checkpoints;         // checkpoints.json + checkpoint_sites.json (optional: none, no checkpoints)
     JobsData jobs;                      // jobs.json (optional)
     ActionData actions;                 // actions.json (optional): places and forms for planned events (gb/plan.h)
     WitnessData witness;                // witness.json: clues investigators read (optional file)

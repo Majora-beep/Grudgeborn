@@ -1,0 +1,11 @@
+{
+ "_comment": [
+  "Checkpoints (docs/DESIGN.md 'Checkpoints'): the soldiers standing a roadblock. plugin/src/checkpoints.cpp puts this package",
+  "on each of them (PutCreatedPackage) with his linked ref under GB_LinkTarget set to the post's anchor marker: they idle,",
+  "sit by the fire and pace about the barricade, never wandering off it. No conditions: the DLL decides who carries it."
+ ],
+ "records": [
+  { "type": "PACK", "edid": "GB_CheckpointPost", "template": "Sandbox",
+    "inputs": { "Location": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 450 }, "Allow Sleeping": false, "Allow Wandering": false } }
+ ]
+}
