@@ -442,9 +442,11 @@ std::optional<PlannedId> World::planPolitic(Politic kind, OutfitId want) {
         e.spot = sh->second.place;
         // An orc with nowhere to go: no outfit, or out of the life, from anywhere in Skyrim.
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.race == Race::Orsimer && p.alive && !p.jailed && !p.captive && (p.outfit == kNoOutfit || p.quit) && canHarm(p) && !busy(id, e.from))
                 pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (!pool.empty() && polRng_.chance(0.5f)) {
             e.target = pool[static_cast<std::size_t>(polRng_.range(0, static_cast<int>(pool.size()) - 1))];
@@ -871,8 +873,10 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* l
         if (happened) {
             std::erase_if(shrines_, [&](const TalosShrine& s) { return s.town == e.spot.town; });
             shrines_.push_back({ e.spot.town, hold, now_, leadOf(e), false, 0 });
-            for (auto& [id, p] : people_)
+            for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                auto& p = people_.at(id);
                 if (p.active() && p.faith == "Talos" && p.homeHold == hold) p.stress = std::max(0.0f, p.stress - 0.05f);
+            }
         } else if (leadOf(e)) {
             jail(leadOf(e), legion && std::ranges::find(legion->holds, hold) != legion->holds.end());
         }
@@ -1079,8 +1083,10 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* l
             o->money += 120;
             if (polRng_.chance(0.25f)) {
                 std::vector<PersonId> pool;
-                for (const auto& [id, p] : people_)
+                for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                    const auto& p = people_.at(id);
                     if (p.active() && p.homeHold == hold && p.outfit == kNoOutfit && canHarm(p) && !p.hasQuirk(QSkoomaFiend)) pool.push_back(id);
+                }
                 std::ranges::sort(pool);
                 if (!pool.empty()) people_.at(polRng_.pick(pool)).quirks |= QSkoomaFiend;
             }

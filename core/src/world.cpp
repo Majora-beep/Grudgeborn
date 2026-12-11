@@ -519,8 +519,10 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);
     auto inSkyrim = [&](const Person& p) { const Outfit* o = outfit(p.outfit); return !o || !o->away(); };
     int nemeses = 0;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.nemesis && p.active() && !p.crippled && inSkyrim(p)) ++nemeses;
+    }
     if (nemeses == 0 && worst < 30) return std::nullopt;
 
     const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;

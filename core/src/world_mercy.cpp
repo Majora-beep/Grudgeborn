@@ -51,7 +51,8 @@ std::string World::downedLine(const Person& p, int kick) const {
 
 std::optional<FalseAccusation> World::townSighting(const MomentInfo& m) {
     using namespace rules;
-    for (auto& [id, p] : people_) {
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        auto& p = people_.at(id);
         if (p.temper != Temper::Coward || !p.alive || !p.active() || p.presumedDead || !p.gameRef || p.hate == Hate::None) continue;
         if (p.resolve == Resolve::GaveUp || p.resolve == Resolve::Devoted) continue;
         if (std::ranges::find(m.nearby, p.gameRef, &Seen::ref) == m.nearby.end()) continue;  // he has to see you
@@ -419,7 +420,8 @@ bool World::cheatsDeath(Person& p) {
 
 // Daily: the mended come again, resented debts run out, and schemers pay others to come for the player.
 void World::wakeBiding() {
-    for (auto& [id, p] : people_) {
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        auto& p = people_.at(id);
         if (!p.alive || p.quit) continue;
         if (p.resolve == Resolve::Schemer && p.hate != Hate::None && now_ >= p.schemeAt) {
             p.schemeAt = now_ + std::int64_t{ rng_.range(rules::kSchemeDaysMin, rules::kSchemeDaysMax) } * kHoursPerDay;

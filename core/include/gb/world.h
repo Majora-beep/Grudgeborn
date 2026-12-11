@@ -30,6 +30,7 @@
 #include <optional>
 #include <set>
 #include <nlohmann/json_fwd.hpp>
+#include <algorithm>
 #include <unordered_map>
 
 namespace gb {
@@ -239,6 +240,16 @@ struct WorldSettings {
     bool storyDeeds = true;
     int storyDeedsMax = 400;
 };
+
+// People in id order. The people map's own order depends on how it was filled, so a world loaded from a save walks it
+// differently from the one that was saved: every loop over people that draws from a random stream walks this instead.
+inline std::vector<PersonId> sortedIds(const std::unordered_map<PersonId, Person>& people) {
+    std::vector<PersonId> ids;
+    ids.reserve(people.size());
+    for (const auto& [id, p] : people) ids.push_back(id);
+    std::ranges::sort(ids);
+    return ids;
+}
 
 class World {
 public:

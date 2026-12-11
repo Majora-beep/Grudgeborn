@@ -986,6 +986,7 @@ void World::leadInformantsDaily() {
         if (inf.checks == 1 && inf.witnessed) c += R::kLearnWitnessed;
         if (silent && !inf.witnessed) c = 0;
         if (!silent && p->outfit == inf.outfit) c += R::kLearnHome * static_cast<float>(inf.checks);
+        c *= std::max(0.0f, settings_.intel.learnScale);
         if (!rng_.chance(c)) {
             if (silent && !inf.witnessed) inf.done = true;
             continue;

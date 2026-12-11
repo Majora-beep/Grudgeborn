@@ -1108,7 +1108,8 @@ void World::shapeAlliedEncounter(EncounterRequest& req) {
             if (!al.involves(req.outfit)) continue;
             const OutfitId other = al.other(req.outfit);
             if (!outfits_[other].present()) continue;
-            for (const auto& [id, p] : people_) {
+            for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                const auto& p = people_.at(id);
                 if (p.outfit != other || !p.nemesis || !p.active() || p.crippled || p.hate < Hate::Vengeful || taken(id) || untouchable(p)) continue;
                 pool.push_back(id);
                 weight.push_back((1.0f + static_cast<float>(p.hate)) * (al.tier == AllianceTier::Sworn ? 1.5f : 1.0f));

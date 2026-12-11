@@ -281,7 +281,8 @@ const PoolEffect* World::drawPool(const Outfit& power, const std::string& pool) 
 std::optional<InterventionRequest> World::pollInvocation(const PlayerContext& ctx, float dtHours) {
     if (ctx.inDialogue || dtHours <= 0 || now_ - lastInvocation_ < std::int64_t{ kInvokeCooldownDays } * kHoursPerDay) return std::nullopt;
     std::vector<PersonId> eligible;
-    for (const auto& [id, p] : people_) {
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (!p.nemesis || !p.active() || p.hate < Hate::Vengeful || p.patronFavour < kInvokeFavour) continue;
         const Outfit* patron = outfit(p.patron);
         if (!patron || !patron->awake || patron->curses.empty()) continue;

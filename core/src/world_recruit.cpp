@@ -670,8 +670,10 @@ void World::refillCommoners() {
     const int per = settings_.commonersPerHold >= 0 ? settings_.commonersPerHold : R::kCommonersPerHold;
     if (per <= 0) return;
     std::map<std::string, int> count;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.outfit == kNoOutfit && p.active() && !p.calling.outlaw && p.civilized() && p.gameRef == 0) ++count[p.lastSeenHold];
+    }
     for (const auto& hold : data_.holds)
         if (count[hold] < per && rng_.chance(R::kCommonerRefill)) makeCommoner(hold);
 }
@@ -698,15 +700,6 @@ void World::recruitDaily() {
     bloodDaily();
 }
 
-namespace {
-std::vector<PersonId> sortedIds(const std::unordered_map<PersonId, Person>& people) {
-    std::vector<PersonId> ids;
-    ids.reserve(people.size());
-    for (const auto& [id, p] : people) ids.push_back(id);
-    std::ranges::sort(ids);
-    return ids;
-}
-}  // namespace
 
 // Poverty wears the unaffiliated down; past a point some take to the roads.
 void World::wantDaily() {

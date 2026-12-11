@@ -333,7 +333,10 @@ void World::gearGenesis() {
         o.gear.shown = gearStandard(o);
     }
     std::vector<PersonId> ids;
-    for (const auto& [id, p] : people_) ids.push_back(id);
+    for (PersonId id : sortedIds(people_)) {  // id order (world.h)
+        const auto& p = people_.at(id);
+        ids.push_back(id);
+    }
     std::ranges::sort(ids);
     for (PersonId id : ids) {
         Person& p = people_.at(id);
@@ -382,8 +385,10 @@ void World::gearDaily() {
         g.shown = s;
     }
     std::vector<PersonId> ids;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.active() && (p.gear.xp > 0 || p.patron != kNoOutfit || notable(p))) ids.push_back(id);
+    }
     std::ranges::sort(ids);  // id order: the rolls don't depend on hash order
     for (PersonId id : ids) {
         Person& p = people_.at(id);
@@ -415,7 +420,8 @@ void World::gearToJson(json& root) const {
         if (o.gear.armoury >= 0) outfits.push_back({ o.key, o.gear.armoury, o.gear.lastRefit, o.gear.spent, o.gear.shown, o.gear.fund });
     json people = json::array();
     std::vector<const Person*> sorted;
-    for (const auto& [id, p] : people_) {
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         const PersonGear blank;
         if (p.gear.edge != blank.edge || p.gear.xp != blank.xp || p.gear.lastUp != blank.lastUp || p.gear.blessed || !p.gear.spoils.empty() ||
             p.gear.shown != blank.shown)

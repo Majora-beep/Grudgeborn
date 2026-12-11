@@ -252,7 +252,10 @@ const Feeding* World::hunt(PersonId vid, std::optional<FeedPlace> forcedPlace, P
             float embrace = 0;
             if (coven && !coven->lastStand()) {
                 int named = 0;
-                for (const auto& [id, q] : people_) named += q.outfit == coven->id && q.active() && q.tier == Tier::Soldier;
+                for (PersonId id : sortedIds(people_)) {  // id order (world.h)
+                    const auto& q = people_.at(id);
+                    named += q.outfit == coven->id && q.active() && q.tier == Tier::Soldier;
+                }
                 const int roster = static_cast<int>(this->roster(coven->id).size());
                 const int full = (coven->seatCaptains + coven->seatLieutenants + coven->namedSoldiers + 1) * 3 / 2;
                 const bool takesMore = prey ? roster < full : coven->men < coven->menCap;
@@ -660,8 +663,10 @@ void World::dreadDaily() {
 
 void World::avengersDaily() {
     std::vector<PersonId> hunters;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.blood.hunting) hunters.push_back(id);
+    }
     std::ranges::sort(hunters);
     for (PersonId id : hunters) {
         Person& h = people_.at(id);
@@ -709,8 +714,10 @@ void World::followersFedOn() {
         // the hungriest vampire of a coven holding that ground
         Person* v = nullptr;
         std::vector<PersonId> ids;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.active() && isVampire(p) && p.blood.thirst >= vr::kLieLow) ids.push_back(id);
+        }
         std::ranges::sort(ids);
         for (PersonId id : ids) {
             Person& p = people_.at(id);

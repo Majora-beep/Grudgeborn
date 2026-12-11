@@ -128,6 +128,7 @@ struct IntelRules {
     bool enabled = true;
     float talkScale = 1.0f;             // multiplies the chance a man talks
     float lieScale = 1.0f;              // multiplies the chance he lies
+    float learnScale = 1.0f;            // multiplies the chance his outfit learns he talked (and changes its plans); 0 = never
     float factDays = 3.0f;              // a fact lead (treasury, supplies, the leader's bed) holds this many days
     float windowScale = 1.0f;           // widens (or narrows) every plan's window around its hour
     int slots = 8;                      // journal quests in the plugin's pool

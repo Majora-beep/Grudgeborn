@@ -311,7 +311,8 @@ void World::followersDaily() {
 
         // Left at home, a follower can be caught by someone who hates him. Only the chronicle hears of it.
         if (f.withPlayer || now_ < f.woundedUntil || f.home.empty()) continue;
-        for (auto& [pid, p] : people_) {
+        for (PersonId pid : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            auto& p = people_.at(pid);
             const FollowerGrudge* g = grudgeAgainst(p, fid);
             if (!g || !g->nemesis || !p.active() || p.crippled || !rng_.chance(rules::kAmbushAtHomePerDay)) continue;
             if (const Outfit* o = outfit(p.outfit); o && o->away()) continue;

@@ -142,7 +142,8 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
         if (rng_.chance(0.22f)) {
             // A named man falls (never a locked lore leader, nor one of a wipeable outfit's last seats).
             auto r = roster(oid);
-            std::erase_if(r, [&](PersonId id) { return shieldedFromSim(people_.at(id)); });
+            // A battle in a hold: a man away on the road (after the player, to a meeting) is not on the field.
+            std::erase_if(r, [&](PersonId id) { return shieldedFromSim(people_.at(id)) || (w && onJourney(id)); });
             if (!r.empty()) {
                 const PersonId victim = r[static_cast<std::size_t>(rng_.range(0, static_cast<int>(r.size()) - 1))];
                 if (rng_.chance(rules::kBattleWounded)) {  // carried off the field alive, marked for life

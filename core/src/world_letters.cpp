@@ -607,7 +607,8 @@ void World::lettersDaily() {
 
     // A nemesis writes first, now and then.
     if (now_ - lastTaunt_ >= std::int64_t{ L::kTauntMinDays } * day) {
-        for (auto& [id, p] : people_) {
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            auto& p = people_.at(id);
             if (!p.nemesis || !p.active() || p.hate < Hate::Vengeful || !p.civilized() || !rng_.chance(L::kTauntChancePerDay)) continue;
             const std::string what = grievance(p);
             const auto towns = data_.holdTowns.find(personHold(p));

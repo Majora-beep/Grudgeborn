@@ -559,9 +559,11 @@ void World::contractsOnPlayer() {
         if (o.present() && jobsOf(o.id).takes.contains("contract_player")) takers.push_back(o.id);
     if (takers.empty()) return;
     std::vector<PersonId> ids;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         // Schemers (too afraid to come themselves) take out their contracts in wakeBiding (world_mercy.cpp).
         if (p.nemesis && p.hate == Hate::Murderous && p.active() && !p.crippled && p.civilized()) ids.push_back(id);
+    }
     std::ranges::sort(ids);
     for (PersonId id : ids) {
         if (active() >= J::kMaxContractsOnPlayer) return;
@@ -1057,8 +1059,10 @@ void World::playerJobsDaily() {
     // Someone in the player's hold comes to him with a favour to ask.
     if (!jobPlayerHold_.empty() && !data_.jobs.personal.empty() && rng_.chance(J::kPersonalDailyChance)) {
         std::vector<PersonId> here;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.lastSeenHold == jobPlayerHold_ && (!jobsNeedPlaceable || p.gameBase != 0) && askable(p)) here.push_back(id);
+        }
         std::ranges::sort(here);
         while (!here.empty()) {
             const auto i = static_cast<std::size_t>(rng_.range(0, static_cast<int>(here.size()) - 1));

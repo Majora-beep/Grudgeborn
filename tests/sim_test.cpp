@@ -7435,6 +7435,9 @@ int main(int argc, char** argv) {
             auto days = [&](int n, float heat) {
                 for (int i = 0; i < n; ++i) {
                     steady();
+                    // A war at this heat, kept going: the world may make peace on its own (a truce, a peace quest), and the
+                    // test is of the roadblocks of a running war.
+                    if (heat > 0 && !cw.warBetween(F, H)) cw.declareWar(F, H, "Reach");
                     if (War* w = cw.warBetween(F, H)) w->heat = heat;
                     cw.advanceTo(cw.now() + 24);
                 }
@@ -7731,6 +7734,7 @@ int main(int argc, char** argv) {
         lw.advanceTo(start + 24);
         lw.settings().intel.lieScale = 0;
         lw.settings().intel.talkScale = 100;  // he talks (0.95)
+        lw.settings().intel.learnScale = 0;   // and his outfit never hears of it: the window plays out (learning is tested above)
         const Contract* job = nullptr;
         for (const auto& e : lw.outfits()) {
             for (const auto& w : lw.outfits()) {
@@ -7795,6 +7799,7 @@ int main(int argc, char** argv) {
                 auto mw = World::fromJson(blob, data);
                 check(mw && mw->toJson() == blob, "leads survive a save round trip");
                 if (mw) {
+                    mw->settings().intel = lw.settings().intel;  // settings are the INI's, not the save's
                     mw->advanceTo(until + 2);
                     const Lead* m = mw->lead(lid);
                     const Contract* mc = nullptr;
@@ -9518,7 +9523,13 @@ int main(int argc, char** argv) {
                 check(p.race != Race::Dunmer && p.race != Race::Argonian && p.race != Race::Altmer, std::format("no {} among Ulfric's men", toString(p.race)));
             }
             if (k == "legion")
-                check(rw.admits(p, p.outfit) || p.calling.joinedAt == 0 || p.jailed, std::format("Legion man {} is one the Legion takes", p.displayName()));
+            {
+                std::string why;
+                // Joining is checked when he joins; a price on his head earned since is the law's business, as a cell is.
+                const bool ok = rw.admits(p, p.outfit, &why) || p.calling.joinedAt == 0 || p.jailed || why == "a price on his head";
+                check(ok, std::format("Legion man {} is one the Legion takes ({}; joined day {}, vampire {}, hold {})", p.displayName(), why,
+                                      (p.calling.joinedAt - start) / 24, rw.isVampire(p), p.lastSeenHold));
+            }
             if (k == "volkihar" || k == "vampires") check(rw.bloodOf(p) == BloodKind::Vampire, std::format("{} of the {} is a vampire", p.displayName(), k));
             if (k == "frostmoon")
                 check(p.calling.blood == BloodKind::Werewolf || p.calling.blood == BloodKind::Werebear, std::format("{} of the Frostmoon pack carries the blood", p.displayName()));

@@ -189,7 +189,8 @@ void World::nightRound() {
             // The Black Sacrament: a desperate man with a grudge prays to the Night Mother. The Brotherhood takes the
             // contract like any other (world_jobs.cpp); linkContracts makes it a night's work.
             std::vector<std::pair<PersonId, PersonId>> pleas;
-            for (const auto& [id, p] : people_) {
+            for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                const auto& p = people_.at(id);
                 if (!p.active() || !p.civilized() || p.outfit == o->id || p.stress < 0.5f || untouchable(p)) continue;
                 for (const Bond& bd : p.bonds)
                     if (bd.kind == BondKind::Rival)
@@ -316,10 +317,12 @@ std::optional<PlannedId> World::planGraves(const NightBehaviour& b, int place) {
     };
     auto freshDead = [&](const std::string& hold) {
         std::vector<PersonId> out;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (!p.alive && p.civilized() && p.deathHour >= now_ - std::int64_t{ rn::kFreshDeadDays } * kHoursPerDay && p.lastSeenHold == hold &&
                 !thralls_.contains(id) && !untouchable(p) && !taken(id))
                 out.push_back(id);
+        }
         std::ranges::sort(out);
         return out;
     };
@@ -377,7 +380,8 @@ std::optional<PlannedId> World::planAbduction(const NightBehaviour& b, PersonId 
     if (!t && rng_.chance(0.3f)) {
         // A vampire for the Caller's experiments: one of the covens' lesser blood.
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_) {
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             const Outfit* po = outfit(p.outfit);
             if (po && (po->key == "vampires" || po->key == "volkihar") && (p.tier == Tier::Soldier || p.tier == Tier::Lieutenant) && nightPrey(p) &&
                 std::ranges::find(o->holds, p.lastSeenHold) != o->holds.end())
@@ -418,8 +422,10 @@ std::optional<PlannedId> World::planAtronach(const NightBehaviour& b) {
     PlannedEvent e = nightEvent(b, *o, std::move(s));
     if (rng_.chance(0.25f)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (civilian(*this, p) && p.lastSeenHold == e.spot.hold && nightPrey(p)) pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (!pool.empty()) {
             const Person& t = people_.at(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);
@@ -463,9 +469,11 @@ std::optional<PlannedId> World::planLure(const NightBehaviour& b, PersonId targe
     const Person* t = person(target);
     if (!t && rng_.chance(rn::kNamedBeggar)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.lastSeenHold == "Reach" && civilian(*this, p) && (p.hasQuirk(QDrunk) || p.hasQuirk(QSkoomaFiend) || p.trade == "beggar") && nightPrey(p))
                 pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (!pool.empty()) t = person(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);
     }
@@ -542,9 +550,11 @@ std::optional<PlannedId> World::planArrest(const NightBehaviour& b, PersonId tar
     const Person* t = person(target);
     if (!t) {
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.faith == "Talos" && p.outfit != o->id && nightPrey(p) && !p.lastSeenHold.empty() && data_.holdTowns.contains(p.lastSeenHold))
                 pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (pool.empty()) return std::nullopt;
         t = person(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);
@@ -802,8 +812,10 @@ void World::resolveNight(PlannedEvent& e, const PlannedReport* r) {
             Person* v = nullptr;
             if (rng_.chance(0.4f)) {
                 std::vector<PersonId> pool;
-                for (const auto& [id, p] : people_)
+                for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                    const auto& p = people_.at(id);
                     if (p.lastSeenHold == hold && civilian(*this, p) && nightPrey(p) && std::ranges::find(dragged, id) == dragged.end()) pool.push_back(id);
+                }
                 std::ranges::sort(pool);
                 if (!pool.empty()) v = person(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);
             }
@@ -1192,7 +1204,8 @@ void World::informantsDaily() {
     const auto active = std::ranges::count_if(informants_, [](const ThalmorInformant& i) { return !i.exposed; });
     if (active < rn::kInformantsMax && rng_.chance(rn::kInformantPerDay)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_) {
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (!p.active() || !p.civilized() || p.faith == "Talos" || untouchable(p) || !civilian(*this, p)) continue;
             if (!(p.temper == Temper::Greedy || p.temper == Temper::Coward || p.race == Race::Altmer)) continue;
             if (p.age(dateOf(now_).year) < 18 || !data_.holdTowns.contains(p.lastSeenHold)) continue;
@@ -1219,8 +1232,10 @@ void World::informantsDaily() {
         if (!me) continue;
         const bool lie = rng_.chance(rn::kFalseAccusation * (me->temper == Temper::Greedy ? 1.5f : 1.0f));
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (id != inf.who && p.lastSeenHold == inf.hold && nightPrey(p) && p.outfit != thalmor->id && (lie ? p.faith != "Talos" : p.faith == "Talos")) pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (pool.empty()) continue;
         const PersonId target = pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))];

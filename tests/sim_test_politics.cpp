@@ -11,6 +11,8 @@
 #include <memory>
 #include <set>
 
+#include <nlohmann/json.hpp>
+
 namespace gb {
 
 namespace {

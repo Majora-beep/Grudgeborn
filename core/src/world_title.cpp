@@ -292,7 +292,8 @@ void World::reactions(Person& h) {
     // Rage: the player's loyal friends, and those who hated him already, hunt him.
     if (rng_.chance(rd.rageChance * f)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, q] : people_) {
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& q = people_.at(id);
             if (id == hid || !q.active() || !q.civilized() || q.crippled || untouchable(q) || (q.outfit == h.outfit && q.outfit != kNoOutfit)) continue;
             const bool loyal = q.temper == Temper::Loyal && q.metPlayer && q.grudge < 10 && !q.nemesis && knows(q);
             const bool hater = rivals(q, hid) || (q.outfit != kNoOutfit && h.outfit != kNoOutfit && warBetween(q.outfit, h.outfit));
@@ -304,7 +305,8 @@ void World::reactions(Person& h) {
     // Worship: the devout and the drifters follow him; men come to his outfit; enough of them and he has a band.
     if (rng_.chance(rd.worshipChance * f * famous)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, q] : people_) {
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& q = people_.at(id);
             if (id == hid || !q.active() || !q.civilized() || untouchable(q) || q.nemesis || hasId(title_.admirers, id)) continue;
             if (q.tier != Tier::None && q.tier != Tier::Soldier) continue;
             if ((q.traits.piety > 0.5f || q.temper == Temper::Drifter) && knows(q)) pool.push_back(id);
@@ -330,8 +332,10 @@ void World::reactions(Person& h) {
     // Glory hunters: the player's own nemeses, the hotheads and the proud, want the title for themselves.
     if (rng_.chance(rd.gloryChance * f * famous)) {
         std::vector<PersonId> pool;
-        for (const auto& [id, q] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& q = people_.at(id);
             if (id != hid && q.nemesis && q.active() && !q.crippled && !untouchable(q) && (q.temper == Temper::Hothead || q.temper == Temper::Proud)) pool.push_back(id);
+        }
         if (Person* q = pickFrom(pool)) {
             const float prize = fameOf(hid);
             Person& holder = h;
@@ -490,9 +494,11 @@ void World::takeHiveCaptive(const Outfit& brood, const std::string& hold, const 
     if (!pickCamp(brood.id, &rit->second, hold, &camp, &loc)) return;
     if (std::ranges::count_if(hiveCaptives_, [&](const HiveCaptive& h) { return h.location == loc; }) >= 4) return;  // the pens are full
     std::vector<PersonId> pool;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.active() && p.civilized() && !untouchable(p) && !p.nemesis && p.lastSeenHold == hold && p.outfit != brood.id && p.tier != Tier::Leader && p.tier != Tier::Captain)
             pool.push_back(id);
+    }
     std::ranges::sort(pool);
     Person* p = nullptr;
     if (!pool.empty() && rng_.chance(0.5f)) p = person(pool[static_cast<std::size_t>(rng_.range(0, static_cast<int>(pool.size()) - 1))]);

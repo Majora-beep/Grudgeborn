@@ -806,7 +806,11 @@ void World::checkpointsToJson(json& root) const {
     }
     json watch = json::array();
     for (const auto& [war, w] : warWatch_) watch.push_back({ war, w.first, w.second });
-    root["checkpoints"] = { { "posts", posts }, { "nextPost", nextPostId_ }, { "watch", watch }, { "caravans", caravanChecked_ },
+    // The last daily round's severity: the hours until the next round (a post's raid chance) read it, so a loaded world
+    // must have it as the saved one did.
+    json sev = json::array();
+    for (const auto& s : severity_) sev.push_back({ s.outfit, s.hold, s.value, s.war, s.wanted });
+    root["checkpoints"] = { { "posts", posts }, { "nextPost", nextPostId_ }, { "watch", watch }, { "severity", sev }, { "caravans", caravanChecked_ },
                             { "rng", { cpRng_.state(), cpRng_.inc() } } };
 }
 
@@ -847,6 +851,9 @@ void World::checkpointsFromJson(const json& root, const std::vector<OutfitId>& r
     }
     for (const auto& w : c->value("watch", json::array()))
         if (w.size() == 3) warWatch_[w[0].get<WarId>()] = { w[1].get<int>(), w[2].get<float>() };
+    for (const auto& s : c->value("severity", json::array()))  // older saves: empty until the next daily round, as before
+        if (s.size() == 5 && map(s[0].get<OutfitId>()) != kNoOutfit)
+            severity_.push_back({ map(s[0].get<OutfitId>()), s[1].get<std::string>(), s[2].get<float>(), s[3].get<WarId>(), s[4].get<int>() });
     caravanChecked_ = c->value("caravans", std::vector<std::uint64_t>{});
     if (const auto& r = c->value("rng", json::array()); r.size() == 2) cpRng_.restore(r[0], r[1]);
 }

@@ -323,8 +323,10 @@ PersonId World::banditChief(Membership& m) {
     std::string hold = jobPlayerHold_;
     if (hold.empty() || hold == "Solstheim") hold = "Whiterun";
     std::vector<PersonId> pool;
-    for (const auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& p = people_.at(id);
         if (p.active() && p.calling.outlaw && p.outfit == kNoOutfit && (p.lastSeenHold == hold || p.homeHold == hold)) pool.push_back(id);
+    }
     std::ranges::sort(pool);
     if (!pool.empty()) {
         m.chief = pool[static_cast<std::size_t>(memberRng_.range(0, static_cast<int>(pool.size()) - 1))];

@@ -92,6 +92,7 @@ void LoadIni(gb::WorldSettings& st) {
                 if (key == "bEnabled") in.enabled = std::stoi(value) != 0;
                 else if (key == "fTalkScale") in.talkScale = std::max(0.0f, std::stof(value));
                 else if (key == "fLieRate") in.lieScale = std::max(0.0f, std::stof(value));
+                else if (key == "fLearnScale") in.learnScale = std::max(0.0f, std::stof(value));
                 else if (key == "fFactDays") in.factDays = std::clamp(std::stof(value), 0.5f, 30.0f);
                 else if (key == "fWindowScale") in.windowScale = std::clamp(std::stof(value), 0.25f, 4.0f);
                 else if (key == "iQuestSlots") in.slots = std::clamp(std::stoi(value), 1, 8);  // GB_Lead00..07 in Grudgeborn.esp

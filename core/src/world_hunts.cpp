@@ -291,8 +291,10 @@ void World::huntsDaily() {
     if (const Outfit* fs = outfitByKey(data_.hunts.forsworn); fs && fs->present()) {
         if (r.briarhearts && now_ - lastRite_ >= std::int64_t{ H::kRiteCooldownDays } * kDay && !eventPlanned("briar_rite", fs->id, now_)) {
             std::vector<PersonId> dead;
-            for (const auto& [id, p] : people_)
+            for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+                const auto& p = people_.at(id);
                 if (p.outfit == fs->id && !p.alive && p.deathHour >= 0 && now_ - p.deathHour <= std::int64_t{ H::kRiteWindowDays } * kDay) dead.push_back(id);
+            }
             std::ranges::sort(dead);
             for (PersonId id : dead) {
                 const Person& p = people_.at(id);
@@ -833,8 +835,10 @@ void World::resolveCircleHunt(PlannedEvent& e, const HuntEnd& end) {
     if (roll < H::kCirclePerson) {
         // An outlaw on the road: the Circle's hunts take the wicked, if anyone.
         std::vector<PersonId> pool;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (huntable(p) && p.civilized() && outlaw(p.outfit) && (p.lastSeenHold.empty() ? p.homeHold : p.lastSeenHold) == hold) pool.push_back(id);
+        }
         std::ranges::sort(pool);
         if (!pool.empty()) {
             Person& v = people_.at(rng_.pick(pool));

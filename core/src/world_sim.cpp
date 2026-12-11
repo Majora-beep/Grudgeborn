@@ -28,8 +28,10 @@ void World::hourly() {
 
 void World::daily() {
     ensureKits();  // newcomers get their style, heirloom and routine (world_kit.cpp)
-    for (auto& [id, p] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        auto& p = people_.at(id);
         if (p.active()) needsAndStress(p);
+    }
     grudgeDecay();
     healWounds();
     shameDaily();  // the shamed lose their seats (world_shame.cpp)
@@ -261,7 +263,8 @@ void World::lifeEvents() {
         return;
     }
     // Otherwise: release one jailed man now and then.
-    for (auto& [id, q] : people_) {
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        auto& q = people_.at(id);
         if (q.jailed && q.alive && rng_.chance(0.02f)) {
             q.jailed = false;
             log(EventKind::Jailed, std::format("{} walked out of the cells.", q.displayName()), { q.id }, q.outfit, kNoOutfit, q.lastSeenHold);
@@ -279,8 +282,10 @@ void World::shakeup(Outfit& o) {
 
     auto countTier = [&](Tier t) {
         int n = 0;
-        for (const auto& [id, p] : people_)
+        for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+            const auto& p = people_.at(id);
             if (p.outfit == o.id && p.active() && p.tier == t) ++n;
+        }
         return n;
     };
     for (int n = countTier(Tier::Captain); n < o.seatCaptains; ++n) fillSeat(o, Tier::Captain, kNoPerson);

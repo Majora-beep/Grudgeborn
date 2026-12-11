@@ -378,8 +378,10 @@ std::vector<RepayAction> World::takeFavourActions() { return std::exchange(favou
 std::optional<RepayAction> World::crossing(const MomentInfo& m) {
     using namespace rules;
     std::vector<const Person*> nemeses;
-    for (const auto& [id, q] : people_)
+    for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
+        const auto& q = people_.at(id);
         if (q.nemesis && q.active() && !q.lastSeenHold.empty()) nemeses.push_back(&q);
+    }
     for (auto& e : ledger_) {
         if (!e.creditor.isPlayer() || e.debtor.kind != PartyKind::Person || e.resented || e.favour <= 0 || e.kind == FavourKind::Loan) continue;
         Person* d = person(e.debtor.id);
