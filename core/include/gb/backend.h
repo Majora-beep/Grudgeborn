@@ -25,6 +25,7 @@
 #include "gb/notices.h"
 #include "gb/raids.h"
 #include "gb/hunts.h"
+#include "gb/membership.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/witness.h"
@@ -91,6 +92,7 @@ struct GameEvent {
         CorpsePlanted,  // the player left `item` on it or beside it (itemKeywords)
         CorpseMoved,    // dragged away from where it fell
         CorpseGone,     // ash, eaten, disintegrated, deleted
+        BeastSeen,        // actor turned into his beast (werewolf, werebear) where the player could see (hold in ctx)
     };
     Kind kind;
     ActorInfo actor;
@@ -223,6 +225,11 @@ struct SpawnRequest {
     // spell he carries (a Briarheart's heart).
     std::string baseEditorId;
     std::string ability;
+    // Recruitment (world_recruit.cpp): he changed outfits since the game knew him, or carries a blood.
+    std::vector<std::string> joinFactions;   // game factions of his new outfit (or a bandit's) to put him in
+    std::vector<std::string> leaveFactions;  // ...and of the old one to take him out of
+    std::string look;                 // BGSOutfit editor ID: his new outfit's look ("" = keep his own)
+    std::string blood;                // "werewolf" | "werebear": can turn in a fight; "vampire": his race's vampire form
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
@@ -630,6 +637,18 @@ public:
     virtual std::optional<Nature> natureOfRef(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual void alignmentFoundOut(std::uint32_t victimRef, const std::string& hold) { (void)victimRef; (void)hold; }
     virtual bool alignmentOn() const { return false; }
+    // recruitment (data/recruitment.json): quests whose stage means a battle won, watched for every new entry into it
+    virtual std::vector<std::pair<std::string, int>> warQuests() const { return {}; }
+    // the player's memberships (data/membership.json): outfits the game never let him join, their ranks and leaders' jobs
+    virtual void playerProfile(const PlayerProfile&) {}                  // race, level, skills, blood, bounty, stats...
+    // gameName: a unique NPC the sim knows only by name (the game's own leader: Elenwen, Burguk)
+    virtual std::optional<MembershipPrompt> membershipPrompt(std::uint32_t gameRef, const std::string& gameName) { (void)gameRef, (void)gameName; return std::nullopt; }
+    virtual JoinAnswer askToJoin(const std::string& key, std::uint32_t recruiterRef) { (void)key, (void)recruiterRef; return {}; }
+    virtual bool challengeLeader(const std::string& key) { (void)key; return false; }
+    virtual bool leaveMembership(const std::string& key) { (void)key; return false; }
+    virtual std::vector<MembershipView> memberships() const { return {}; }
+    virtual std::vector<MemberFaction> memberFactions() const { return {}; }
+    virtual std::vector<std::string> membershipFactionNames() const { return {}; }  // every faction the table can put him in
 };
 
 struct WorldData;

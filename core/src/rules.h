@@ -11,6 +11,10 @@
 
 namespace gb::rules {
 
+// Island outfits (Solstheim's) abroad: the rare exceptions to keeping to the island.
+inline constexpr float kAbroadContract = 0.15f;  // weight of an off-island contract for an outfit whose "abroad" allows it
+inline constexpr float kAbroadNemesis = 0.15f;   // an island nemesis crossing the sea after the player (weight), alone
+
 inline float offenseWeight(Offense o) {
     switch (o) {
     case Offense::Insult: return 8;

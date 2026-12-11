@@ -280,6 +280,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
         if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(edid)) actor->AddToFaction(f, 0);
         else spdlog::warn("spawn: band faction {} not found", edid);
     }
+    recruit::Dress(actor, req);  // a new outfit's factions and look; the beast blood (before his gear, which it would undo)
     kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
     gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
     if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw

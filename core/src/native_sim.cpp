@@ -179,6 +179,7 @@ public:
         }
         case GameEvent::Kind::LocationCleared: break;
         case GameEvent::Kind::Shot: break;
+        case GameEvent::Kind::BeastSeen: world_->sawTurn(p->id, ev.ctx.hold.empty() ? ev.actor.hold : ev.ctx.hold); break;
         case GameEvent::Kind::FollowerStatus: break;
         case GameEvent::Kind::FollowerHurt:
             if (fol) world_->recordFollowerHurt(fol->id, p->id, ev.downed, ev.actor.hold);
@@ -229,6 +230,7 @@ public:
         if (!st.hall.empty()) funeral(st.hall);
         if (st.inn >= 0) evening(st.inn);
         world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
+        world_->membershipTick();  // the leader's jobs that ended since the last poll
         PlayerContext ctx{ st.hold, st.inTown, st.inQuestScene, st.night, st.speed, st.health, st.inCombat, st.inDialogue, st.outdoors, st.undeadNear };
         ctx.bound = st.bound;
         world_->notePlayer(ctx);  // his trail: what hunters can come to know (world_travel.cpp)
@@ -421,6 +423,7 @@ public:
                 s.heirloomForm = p->heirloom.form;
             }
         }
+        dress(s);  // recruitment: a new outfit's colours and factions, the beast blood
     }
     void spawn(SpawnRequest s, float minDist, float maxDist) {
         withKit(s);
@@ -1246,7 +1249,7 @@ private:
                         s.displayName = g->displayName();
                         s.hostile = false;
                         pending_[s.requestId] = g->id;
-                        api_.spawnNear(s, 6.0f, 12.0f);
+                        spawnNear(s, 6.0f, 12.0f);
                     }
         }
         api_.log(std::format("job offer {}: {} ({}) {}", offer->id, offer->employer, offer->typeName, offer->text));
@@ -1261,6 +1264,8 @@ private:
         for (const auto& q : data_.politics.peaceQuests)   // the civil war's end shuts the wartime behaviours
             if (const auto colon = q.find(':'); colon != std::string::npos)
                 gates.push_back(QuestGate{ q.substr(0, colon), { std::atoi(q.c_str() + colon + 1) }, false });
+        for (auto& r : data_.recruit.gates()) gates.push_back(std::move(r));      // recruitment's quest gates ride the same poll
+        for (auto& r : data_.membership.gates()) gates.push_back(std::move(r));   // ...and membership's (kin and block stages)
         return gates;
     }
 
@@ -1358,6 +1363,51 @@ private:
         return data_.hunts.briarAbility;
     }
 
+    std::vector<std::pair<std::string, int>> warQuests() const override {
+        std::vector<std::pair<std::string, int>> out;
+        for (const auto& e : data_.recruit.warEvents) out.push_back({ e.quest, e.stage });
+        return out;
+    }
+
+    // ---- the player's memberships ----
+    void playerProfile(const PlayerProfile& p) override {
+        if (world_) world_->setPlayerProfile(p);
+    }
+    std::optional<MembershipPrompt> membershipPrompt(std::uint32_t gameRef, const std::string& gameName) override {
+        if (!world_) return std::nullopt;
+        Person* p = world_->personByGameRef(gameRef);
+        if (!p && !gameName.empty()) {
+            p = world_->loreLeaderNamed(gameName);  // the game's own leader, met in his hall
+            if (p && !p->gameRef) p->gameRef = gameRef;
+        }
+        return p ? world_->membershipPrompt(p->id) : std::nullopt;
+    }
+    JoinAnswer askToJoin(const std::string& key, std::uint32_t recruiterRef) override {
+        if (!world_) return {};
+        const Person* p = world_->personByGameRefConst(recruiterRef);
+        JoinAnswer a = world_->askToJoin(key, p ? p->id : kNoPerson);
+        api_.log(std::format("membership: asked to join {}: {}{}", key, a.joined ? "joined" : a.trial ? "trial set" : "refused (" + a.reason + ")",
+                             a.text.empty() ? "" : " - " + a.text));
+        return a;
+    }
+    bool challengeLeader(const std::string& key) override { return world_ && world_->challengeLeader(key).has_value(); }
+    bool leaveMembership(const std::string& key) override { return world_ && world_->leaveMembership(key); }
+    std::vector<MembershipView> memberships() const override { return world_ ? world_->membershipViews() : std::vector<MembershipView>{}; }
+    std::vector<MemberFaction> memberFactions() const override { return world_ ? world_->memberFactions() : std::vector<MemberFaction>{}; }
+    std::vector<std::string> membershipFactionNames() const override {
+        std::vector<std::string> out;
+        for (const auto& [key, d] : data_.membership.defs) {
+            auto add = [&](const std::string& f) {
+                if (std::ranges::find(out, f) == out.end()) out.push_back(f);
+            };
+            for (const auto& f : d.gameFactions) add(f);
+            if (d.gameFactions.empty())
+                for (const auto& o : data_.outfits)
+                    if (o.outfit.key == d.outfit && !o.outfit.gameFactions.empty()) add(o.outfit.gameFactions.front());
+        }
+        return out;
+    }
+
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
     void recordShot(const GameEvent& ev) {
@@ -1422,6 +1472,27 @@ private:
         if (!c.name.empty()) s.displayName = c.name;
     }
 
+    // Every spawn goes through here: a man who changed outfits wears the new one, and his blood goes with him.
+    void spawnNear(SpawnRequest s, float minDist, float maxDist) { spawn(std::move(s), minDist, maxDist); }  // kit and dress (withKit)
+    void dress(SpawnRequest& s) const {
+        const Person* p = world_ ? world_->person(s.person) : nullptr;
+        if (!p) return;
+        const Calling& c = p->calling;
+        if (c.blood != BloodKind::None) s.blood = std::string(toString(c.blood));
+        if (!c.newLook) return;
+        const auto& gear = data_.recruit.gear;
+        if (c.outlaw) {
+            s.joinFactions = data_.recruit.banditFactions;
+            if (auto g = gear.find("bandits"); g != gear.end()) s.look = g->second;
+        } else if (const Outfit* o = world_->outfit(p->outfit)) {
+            s.joinFactions = o->gameFactions;
+            if (auto g = gear.find(o->key); g != gear.end()) s.look = g->second;
+        }
+        if (const Outfit* f = world_->outfit(c.formerOutfit); f && f->id != p->outfit)
+            for (const auto& fac : f->gameFactions)
+                if (std::ranges::find(s.joinFactions, fac) == s.joinFactions.end()) s.leaveFactions.push_back(fac);
+    }
+
     SpawnRequest request(const Person& p, const char* role, bool hostile) {
         SpawnRequest s;
         s.requestId = nextRequest_++;
@@ -1439,6 +1510,7 @@ private:
         s.gear = world_->loadout(p);
         s.vampire = p.blood.vampire;
         pending_[s.requestId] = p.id;
+        dress(s);
         return s;
     }
 

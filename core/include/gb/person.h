@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/defeat.h"
 #include "gb/gear.h"
+#include "gb/recruit.h"
 #include "gb/types.h"
 #include "gb/vampire.h"
 #include "gb/xray.h"
@@ -95,6 +96,8 @@ struct Person {
     // gear progression (world_gear.cpp): his own steps above or below his outfit's standard, spoils of rivals
     PersonGear gear;
     Blood blood;                        // thirst, feedings, Sanguinare Vampiris (world_vampires.cpp; saved in "vampires")
+    // recruitment (world_recruit.cpp): the blood he carries, his poverty, where he came from
+    Calling calling;
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

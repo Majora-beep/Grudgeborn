@@ -8,10 +8,12 @@
 #include "gb/hunts.h"
 #include "gb/jobs.h"
 #include "gb/nightcrimes.h"
+#include "gb/membership.h"
 #include "gb/outfit.h"
 #include "gb/plan.h"
 #include "gb/politics.h"
 #include "gb/raids.h"
+#include "gb/recruit.h"
 #include "gb/renown.h"
 #include "gb/witness.h"
 #include "gb/vampire.h"
@@ -96,6 +98,8 @@ struct WorldData {
     RaidData raids;                     // raids.json (optional; world_raids.cpp)
     HuntsData hunts;                    // hunts.json (optional)
     AlignData align;                    // alignment.json (optional: no file, no light and dark)
+    RecruitData recruit;                // recruitment.json (optional)
+    MembershipData membership;          // membership.json (optional): outfits the player can join
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

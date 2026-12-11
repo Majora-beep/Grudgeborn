@@ -52,6 +52,15 @@ bool World::covenOutfit(OutfitId id) const {
 
 bool World::isVampire(const Person& p) const { return p.blood.vampire || covenOutfit(p.outfit); }
 
+BloodKind World::bloodOf(const Person& p) const { return isVampire(p) ? BloodKind::Vampire : p.calling.blood; }
+
+OutfitId World::bloodFromOf(const Person& p) const {
+    if (!isVampire(p)) return p.calling.bloodFrom;
+    if (p.blood.infectedBy != kNoOutfit) return p.blood.infectedBy;
+    if (const Person* s = person(p.blood.sire); s && s->outfit != kNoOutfit) return s->outfit;
+    return covenOutfit(p.outfit) ? p.outfit : kNoOutfit;  // born to a coven (seeded members carry infectedBy)
+}
+
 bool World::preyable(const Person& p) const {
     if (!p.active() || isVampire(p) || !p.civilized() || p.blood.infectedAt) return false;
     if (p.age(dateOf(now_).year) < vr::kMinPreyAge) return false;  // children never

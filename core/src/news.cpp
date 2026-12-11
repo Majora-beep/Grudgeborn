@@ -142,6 +142,9 @@ float notability(EventKind k) {
     case EventKind::AllianceBroken: return 0.65f;
     case EventKind::Feud: case EventKind::Grudge: return 0.5f;
     case EventKind::Jailed: return 0.45f;
+    case EventKind::Beast:  return 0.7f;     // only the sightings are talked of (clause says which)
+    case EventKind::Deserted: return 0.55f;
+    case EventKind::Joined: return 0.35f;
     case EventKind::Forgiven: return 0.4f;
     case EventKind::Drunk: case EventKind::Sick: return 0.35f;
     case EventKind::Marriage: case EventKind::QuitLife: case EventKind::Funeral: case EventKind::Promotion: return 0.3f;
@@ -331,6 +334,25 @@ struct Teller {
             if (!p) return std::nullopt;
             if (rng.chance(0.5f)) return std::format("{} leads {} now", name(p), outfit(p->outfit));
             return std::format("{} have a new chief, {}, and they say {}'s harder than the last", cap(outfit(p->outfit)), name(p), he(p));
+        case EventKind::Joined:
+            if (!p) return std::nullopt;
+            if (e.a == kNoOutfit) {
+                if (rng.chance(0.5f)) return std::format("{} has gone to the bandits {}; hard times will do that to a man", name(p), wn);
+                return std::format("{} couldn't pay {} debts and took to the roads with an axe", name(p), his(p));
+            }
+            if (e.b != kNoOutfit) return std::format("{} has left {} for {}, and {} won't forget it", name(p), B, A, B);
+            if (rng.chance(0.5f)) return std::format("{} has taken up with {} {}", name(p), A, wn);
+            return std::format("{} joined {}; {}'ll be wearing their colours now", name(p), A, he(p));
+        case EventKind::Deserted:
+            if (!p) return std::nullopt;
+            if (e.text.find("hanged") != std::string::npos) return std::format("{} caught {} and hanged {} for a deserter", A, name(p), him(p));
+            if (e.text.find("dragged") != std::string::npos) return std::format("{} dragged {} back in chains; that's what running gets you", A, name(p));
+            return std::format("{} has run out on {}, and they're looking for {}", name(p), A, him(p));
+        case EventKind::Beast:
+            // The blood is a secret; only what folk saw is talked about.
+            if (!p || e.text.find("swear they saw") == std::string::npos) return std::nullopt;
+            if (rng.chance(0.5f)) return std::format("folk near {} swear they saw {} turn into a beast {}", t, name(p), wn);
+            return std::format("there's talk {} is not what {} seems; a hunter near {} saw something and won't speak of it", name(p), he(p), t);
         case EventKind::Promotion:
             if (!p) return std::nullopt;
             return std::format("{} has risen in {}; watch that one", name(p), outfit(p->outfit));
@@ -719,6 +741,9 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::Unrest: return std::format("Trouble in {}", town);
     case EventKind::Brawl: return "Fists fly at the Bannered Mare";
     case EventKind::Song: return "A new song from the Bards College";
+    case EventKind::Joined: return e.a == kNoOutfit ? std::format("Another farmer turns bandit near {}", town) : std::format("{} swell their ranks", cap(A));
+    case EventKind::Deserted: return std::format("A deserter from {}", A);
+    case EventKind::Beast: return std::format("Beast seen near {}", town);
     default: return "News from the holds";
     }
 }
@@ -749,6 +774,9 @@ std::string codaFor(Rng& rng, const World& w, const ChronicleEntry& e, bool name
     case EventKind::Drained: return "The guard ask folk to keep indoors after dark and to report any pale stranger.";
     case EventKind::Turned: return "The temples urge anyone bitten in the night to seek a cure at once.";
     case EventKind::Dread: return "The Vigilants of Stendarr have been seen at the gates.";
+    case EventKind::Joined: return "Recruiters have been seen in every tavern this month.";
+    case EventKind::Deserted: return "Anyone sheltering the man is warned they will share his fate.";
+    case EventKind::Beast: return "The Jarl's steward urges calm, and silver.";
     default: return "";
     }
 }

@@ -325,6 +325,8 @@ std::string World::toJson() const {
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     intelToJson(root);  // world_intel.cpp
     alignToJson(&root);  // light and dark (world_alignment.cpp)
+    recruitToJson(root);  // world_recruit.cpp
+    membershipToJson(root);  // world_membership.cpp
     return root.dump();
 }
 
@@ -528,6 +530,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->vampiresFromJson(root, remap);  // world_vampires.cpp; absent in old saves
     w->politicsFromJson(root, remap);  // world_politics.cpp; absent in old saves
     w->checkpointsFromJson(root, remap);  // absent in old saves
+    w->recruitFromJson(root, remap);  // world_recruit.cpp; old saves get their ordinary folk and their outfits' blood
+    w->membershipFromJson(root);      // world_membership.cpp; by outfit key; absent in old saves
     return w;
 }
 

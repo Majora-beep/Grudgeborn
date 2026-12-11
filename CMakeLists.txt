@@ -68,6 +68,10 @@ add_library(gb_core STATIC
     core/src/world_raids.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
+    core/src/recruit_load.cpp
+    core/src/world_recruit.cpp
+    core/src/membership_load.cpp
+    core/src/world_membership.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -152,6 +156,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/checkpoints.cpp
             plugin/src/intel.cpp
             plugin/src/alignment.cpp
+            plugin/src/recruit.cpp
+            plugin/src/membership.cpp
     )
     target_link_libraries(Grudgeborn PRIVATE gb_core)
     target_compile_definitions(Grudgeborn PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)

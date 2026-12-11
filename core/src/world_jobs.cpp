@@ -103,10 +103,15 @@ bool World::canHire(OutfitId employer, OutfitId worker, const std::string& typeK
     if (w->kind == OutfitKind::Army && (!lore || *lore < J::kAllyRelation)) return false;
     // No one takes a contract on one of their own: a Brotherhood the player has joined won't take his name.
     if (t->againstPlayer && !jw.playerGate.empty() && playerGateOpen(worker)) return false;
+    if (t->againstPlayer && (memberOf(worker) || memberOf(employer))) return false;  // ...nor on a member (world_membership.cpp)
     for (const auto& war : wars_)
         if (war.running() && ((war.attacker == employer && war.defender == worker) || (war.attacker == worker && war.defender == employer))) return false;
     // They must be able to reach each other: shared ground, or a guild or covert outfit that works all over Skyrim.
     if (!sharesGround(*e, *w, nullptr) && w->kind != OutfitKind::Covert && w->kind != OutfitKind::Guild && !w->holds.empty() && !e->holds.empty()) return false;
+    // An island outfit works off its island only where its rare exception allows: the Morag Tong's contracts on a mark.
+    if (!w->island.empty() && !std::ranges::any_of(e->holds, [&](const std::string& h) { return h == w->island; }) &&
+        !(abroadAllows(*w, "contracts") && t->effect == JobEffect::Kill))
+        return false;
     // Lawful outfits never hire outlaws or crimes openly; a few do it quietly (the Thalmor, Maven).
     if (lawfulOutfit(employer) && (outlawOutfit(worker) || t->outlaw)) {
         if (je.hiresOutlaws != HiresOutlaws::Secretly) return false;
@@ -359,6 +364,7 @@ std::optional<JobId> World::commission(PersonId clientId, OutfitId worker, const
     if (client->outfit != kNoOutfit && neverDeal(client->outfit, worker)) return std::nullopt;  // a Vigilant never performs the Black Sacrament
     const std::string where = client->lastSeenHold.empty() ? client->homeHold : client->lastSeenHold;
     if (w->kind != OutfitKind::Covert && !w->holds.empty() && std::ranges::find(w->holds, where) == w->holds.end()) return std::nullopt;
+    if (!onGround(*w, where) && !(abroadAllows(*w, "contracts") && t->effect == JobEffect::Kill)) return std::nullopt;  // keeps to its island
     Contract c;
     c.type = type;
     c.client = clientId;
@@ -449,7 +455,9 @@ void World::hireDaily() {
         for (const auto& w : outfits_) {
             if (!canHire(e.id, w.id, type)) continue;
             workers.push_back(w.id);
-            ww.push_back(std::max(0.5f, outfitStrength(w.id) / 20.0f) * (1.0f + std::max(0.0f, relationValue(e.id, w.id)) / 50.0f));
+            const bool abroad = !w.island.empty() && !std::ranges::any_of(e.holds, [&](const std::string& h) { return h == w.island; });
+            ww.push_back(std::max(0.5f, outfitStrength(w.id) / 20.0f) * (1.0f + std::max(0.0f, relationValue(e.id, w.id)) / 50.0f) *
+                         (abroad ? rules::kAbroadContract : 1.0f));
         }
         if (workers.empty()) continue;
         if (hire(e.id, workers[rng_.weighted(ww)], type)) ++running;
@@ -500,10 +508,15 @@ void World::peopleCommissions() {
             if (p.race == Race::Dunmer || p.lastSeenHold == "Solstheim")
                 for (OutfitId w : writs) options.push_back({ w, "writ" });
             std::vector<float> wt;
-            for (const auto& [w, type] : options) wt.push_back(outfits_[w].kind == OutfitKind::Covert ? 3.0f : 1.0f);
+            const std::string here = p.lastSeenHold.empty() ? p.homeHold : p.lastSeenHold;
+            for (const auto& [w, type] : options)
+                wt.push_back((outfits_[w].kind == OutfitKind::Covert ? 3.0f : 1.0f) * (onGround(outfits_[w], here) ? 1.0f : rules::kAbroadContract));
             while (!options.empty()) {
                 const std::size_t k = rng_.weighted(wt);
-                if (commission(id, options[k].first, options[k].second, q->id)) break;
+                if (commission(id, options[k].first, options[k].second, q->id)) {
+                    if (outfits_[options[k].first].key == "darkbrotherhood") p.calling.deeds |= DSacrament;  // a door opens (world_recruit.cpp)
+                    break;
+                }
                 options.erase(options.begin() + static_cast<std::ptrdiff_t>(k));
                 wt.erase(wt.begin() + static_cast<std::ptrdiff_t>(k));
             }
@@ -1102,6 +1115,7 @@ JobView World::viewOf(const PlayerJob& j) const {
     } else if (auto it = jobsOf(j.employer).playerOffers.find(j.type); it != jobsOf(j.employer).playerOffers.end()) {
         v.why = it->second;
     }
+    if (std::string mw = memberJobWhy(j.id); !mw.empty()) v.why = mw;  // the leader's own job (world_membership.cpp)
     if (const Person* g = person(j.giver)) {
         v.giver = g->displayName();
         v.giverRef = g->gameRef;

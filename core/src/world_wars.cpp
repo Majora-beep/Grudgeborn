@@ -15,10 +15,14 @@ bool World::sharesGround(const Outfit& a, const Outfit& b, std::string* hold) co
     if (a.power() || b.power()) return false;
     std::vector<std::string> shared;
     for (const auto& h : a.holds)
-        if (std::ranges::find(b.holds, h) != b.holds.end()) shared.push_back(h);
+        if (std::ranges::find(b.holds, h) != b.holds.end() && onGround(a, h) && onGround(b, h)) shared.push_back(h);
     if (shared.empty()) return false;
     if (hold) *hold = shared[static_cast<std::size_t>(const_cast<Rng&>(rng_).range(0, static_cast<int>(shared.size()) - 1))];
     return true;
+}
+
+bool World::abroadAllows(const Outfit& o, std::string_view what) const {
+    return o.island.empty() || std::ranges::find(o.abroad, what) != o.abroad.end();
 }
 
 void World::relationsDrift() {
@@ -188,6 +192,7 @@ void World::battle(War& w) {
         std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
                     names.empty() ? "" : std::format(" ({} among the dead)", names)),
         fallen, a.id, d.id, w.hold);
+    noteBattle(attackerWins ? a.id : d.id, attackerWins ? d.id : a.id);  // how the war goes: drives and desertions (world_recruit.cpp)
 
     // The beaten leave their kit on the field; the winners strip their dead (world_gear.cpp).
     {

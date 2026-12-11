@@ -60,8 +60,9 @@ std::string_view toString(EventKind k) {
                                            "Hired", "JobDone", "JobFailed", "Betrayal", "Gear", "AllianceBroken",
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
                                            "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
-                                           "Hunt", "Raid", "Raised", "Checkpoint" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Checkpoint) + 1, "a name for every event kind");
+                                           "Hunt", "Raid", "Raised", "Checkpoint",
+                                           "Joined", "Deserted", "Beast" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Beast) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -167,8 +168,10 @@ std::vector<PersonId> World::roster(OutfitId id) const {
 
 void World::log(EventKind kind, std::string text, std::vector<PersonId> who, OutfitId a, OutfitId b, std::string hold, bool player) {
     if (!who.empty() && kind != EventKind::Omen) mortalDeed(who.front(), kind);  // the doer's patron notices, even in the old history
+    if (!who.empty()) recruitDeed(kind, who, text);  // killings and robberies open doors (world_recruit.cpp)
     if (historyMode_) {
         switch (kind) {
+        case EventKind::Joined: case EventKind::Deserted: case EventKind::Beast:
         case EventKind::Sick: case EventKind::Drunk: case EventKind::Marriage: case EventKind::Jailed:
         case EventKind::Robbery: case EventKind::Feud: case EventKind::Promotion: case EventKind::Funeral:
         case EventKind::Fed: case EventKind::Cured:  // the years before: only the dead and the turned are remembered
@@ -218,6 +221,7 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
     if (!hold.empty()) p.lastSeenHold = hold;
     else if (o && !o->holds.empty()) p.lastSeenHold = rng_.pick(o->holds);
     if (p.homeHold.empty()) p.homeHold = p.lastSeenHold;
+    recruitBorn(p);  // world_recruit.cpp: his outfit's blood, faith and ground
     assignPatron(p);
     return p;
 }
@@ -232,10 +236,6 @@ Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std
 }
 
 // ---- genesis -------------------------------------------------------------------------
-
-namespace {
-Race pickRace(Rng& rng, const Outfit& o) { return o.races.empty() ? Race::Nord : rng.pick(o.races); }
-}  // namespace
 
 void World::populateOutfit(OutfitId oid) {
     // Outfit ids follow data order (genesis and fromJson both build them that way).
@@ -266,7 +266,7 @@ void World::populateOutfit(OutfitId oid) {
     }
     const bool sharedLeader = outfits_[oid].leader != kNoPerson;
     const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
-    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(pickRace(rng_, o), femaleLeader, oid, Tier::Leader, {});
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(rosterRace(o), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
         leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + "." });
     } else if (!o.loreLeader.empty()) {
@@ -278,8 +278,8 @@ void World::populateOutfit(OutfitId oid) {
     }
     outfits_[oid].leader = leader.id;
     const int captains = std::max(1, def.officers / 3);
-    for (int c = 0; c < def.officers; ++c) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
-    for (int s = 0; s < def.soldiers; ++s) createPerson(pickRace(rng_, outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
+    for (int c = 0; c < def.officers; ++c) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
+    for (int s = 0; s < def.soldiers; ++s) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
 
     // Kin and friends inside the outfit.
     auto members = roster(oid);
@@ -343,6 +343,7 @@ void World::genesis(std::int64_t nowHour) {
 
     for (OutfitId id = 0; id < outfits_.size(); ++id) seedRelations(id);
     seedAlliances();  // the pacts that stand when the world begins (world_alliances.cpp)
+    if (settings_.recruitEnabled) seedCommoners();  // the ordinary folk of each hold (world_recruit.cpp)
 
     log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
 
@@ -490,6 +491,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
         titleHolderDied(*p, false);  // world_title.cpp: the title ends, his alliances fade
         jobsOnDeath(p->id, false);
         raidsOnDeath(p->id, false);  // world_raids.cpp: a raid's lead killed before it set out
+        membershipOnDeath(p->id, false);  // world_membership.cpp: an empty seat in an outfit the player belongs to
         return;
     }
     // Heat, the town's opinion and his kin's grudges wait until someone knows it was the player (world_witness.cpp);
@@ -500,6 +502,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
     titleHolderDied(*p, true);  // world_title.cpp: the title ends; the player takes the fame back (he knows he did it)
     jobsOnDeath(p->id, true);   // a contract on him is done whoever knows it
     raidsOnDeath(p->id, true);  // world_raids.cpp: a raid's lead killed before it set out
+    membershipOnDeath(p->id, true);  // world_membership.cpp: enemies made, betrayal, an empty seat
 }
 
 // ---- encounters ----------------------------------------------------------------------------
@@ -533,8 +536,11 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     std::vector<float> weights;
     for (const auto& [id, p] : people_) {
         if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p) || onJourney(id)) continue;
+        // A man of Solstheim's outfits crosses the sea after the player only rarely, and alone.
+        const Outfit* po = outfit(p.outfit);
+        const float abroad = po && !onGround(*po, ctx.hold) ? rules::kAbroadNemesis : 1.0f;
         candidates.push_back(id);
-        weights.push_back(1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f));
+        weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f)) * abroad);
     }
     EncounterRequest req{};
     if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {
@@ -553,7 +559,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         // The most notorious grudge-holding outfit sends a crew.
         const Outfit* hunter = nullptr;
         for (const auto& o : outfits_)
-            if (o.present() && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
+            if (o.present() && onGround(o, ctx.hold) && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
         if (!hunter || hunter->playerHeat < 30) return std::nullopt;
         req.outfit = hunter->id;
         req.kind = ctx.inTown ? EncounterKind::TownGrudge : EncounterKind::Warband;
@@ -563,7 +569,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             if (people_.at(id).tier == Tier::Lieutenant && !onJourney(id)) { req.lead = id; break; }
     }
     // Crew: men of the same outfit, more the higher the notoriety.
-    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood) {
+    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood && onGround(outfits_[req.outfit], ctx.hold)) {
         const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
         for (PersonId id : roster(req.outfit)) {
             if (static_cast<int>(req.crew.size()) >= crewSize) break;

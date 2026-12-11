@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -107,6 +107,19 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bAreaNotice") st.alignAreaNotice = on;
                 continue;
             }
+            if (section == "Recruitment") {
+                if (key == "bEnabled") st.recruitEnabled = std::stoi(value) != 0;
+                else if (key == "fScale") st.recruitScale = std::stof(value);
+                else if (key == "iCommonersPerHold") st.commonersPerHold = std::stoi(value);
+                continue;
+            }
+            if (section == "Membership") {
+                if (key == "bEnabled") st.membershipEnabled = std::stoi(value) != 0;
+                else if (key == "bTrials") st.memberTrials = std::stoi(value) != 0;
+                else if (key == "bSuccession") st.memberSuccession = std::stoi(value) != 0;
+                else if (key == "fJobRate") st.memberJobRate = std::stof(value);
+                continue;
+            }
             if (section == "Aid") {
                 if (key == "Enabled") st.aidEnabled = std::stoi(value) != 0;
                 else if (key == "Range") st.aidRangeMetres = std::stof(value);
@@ -147,6 +160,8 @@ void LoadIni(gb::WorldSettings& st) {
                  st.intel.lieScale, st.intel.factDays, st.intel.windowScale, st.intel.slots);
     spdlog::info("ini: Alignment {}, prices {}, speech {}, remarks {}, stance {}, area notice {}", st.alignment, st.alignPrices, st.alignSpeech,
                  st.alignRemarks, st.alignStance, st.alignAreaNotice);
+    spdlog::info("ini: Recruitment {}, Scale {}, CommonersPerHold {}", st.recruitEnabled, st.recruitScale, st.commonersPerHold);
+    spdlog::info("ini: Membership {}, Trials {}, Succession {}, JobRate {}", st.membershipEnabled, st.memberTrials, st.memberSuccession, st.memberJobRate);
 }
 
 std::int64_t NowHour() {
@@ -231,6 +246,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             planned::Install();
             raids::Install();
             checkpoints::Install();
+            membership::Install();
             ticker::Start();
         }
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent

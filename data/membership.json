@@ -1,0 +1,466 @@
+{
+  // The player joining outfits the base game never let him join, and climbing their ranks through the leader's jobs.
+  // Read by core/src/membership_load.cpp; rules in core/src/world_membership.cpp (docs/DESIGN.md "The player joins").
+  //
+  // The hard rule is the outfit's own admission in data/recruitment.json, the same rule every NPC faces (race, blood,
+  // faith, deeds, sponsor, test, lawful, never...), read for the player: his race, his blood, his faith (the Powers'
+  // favour and an Amulet of Talos worn), his deeds (Skyrim's own crime stats and bounties), a member's word, his skills.
+  // On top of it, per outfit here:
+  //   outfit        outfits.json key ("" = plain bandits, who have no outfit: the chief is one of the world's outlaws)
+  //   gameFactions  factions the player is put in on joining (default: the outfit's first game faction)
+  //   waive         admission rules that are not read for the player ("homeHolds": he was born nowhere in Skyrim;
+  //                 "bloodOnly": Maven hires muscle she is not related to)
+  //   kin           ways round the race and home rules: { gate | spouse | bloodKin | blood | power + favour, why }
+  //   band          { min, max, why }: names from "bands" below; the player's reputation must lie between them
+  //   trueScore     judge his true record (outfits with spies everywhere), not what is known of him on their ground
+  //   standing      least standing (favour ledger less half its heat) to be heard at all
+  //   maxKills      most of its members he may have killed and still be heard ("killsWhy")
+  //   rivals        outfit keys: a member of any of them (here or by the game's own questline) is refused
+  //   level, skills least character level and skills { "Destruction": 40 } ("skillsWhy")
+  //   trial         job types the leader sets as the trial; the trial also stands in for a sponsor where one is asked
+  //   block         { quest, stages }: the game's own questline takes over from this stage (Harkon's offer)
+  //   says          what the player is told when refused, by reason: race, faith, blood, reputation, standing, kills,
+  //                 rival, skills, level, deeds, sponsor, lawful, never, gate, home, block, away
+  //   ranks         [ { title, female, jobs, standing, deeds, gift, stipend, perk } ]: jobs done for the leader, least
+  //                 standing, enemies of the outfit he has killed; gift is a jobs.json itemForms key given on reaching it
+  //   jobs          { type: least rank }: work the leader gives members (data/jobs.json types with a player objective)
+  //   succession    duel (the Code of Malacath), force (kill the chief), appointment (the seat falls empty), none
+  // The joinable factions have no ranks of their own in the masters (FACT RNAM read 2026-12-09: ThalmorFaction,
+  // ForswornFaction, SilverHandFaction, VigilantOfStendarrFaction, PenitusOculatusFaction, TownLargashburFaction...
+  // all empty), so the titles are Grudgeborn's and the game rank stays 0. OrcFriendFaction (Skyrim.esm 024029, rank 0
+  // "Blood-Brother"/"Blood-Sister") is the game's own blood-kin of every stronghold.
+  // Quest stages checked with tools/list_quest_stages.py: MS02 100 (helped Madanach escape), DA06 200 (the Cursed
+  // Tribe: Malacath's champion), DLC1VQ02 20 (Harkon offers his blood: the game's own questline from there).
+
+  // The light-to-dark bands of the player's reputation (-1000..1000), highest first. Stand-in for the player-reputation
+  // branch's ranks: a band's floor; the last band runs to -1000.
+  "bands": [
+    { "name": "Paragon",      "min": 700 },
+    { "name": "Honourable",   "min": 400 },
+    { "name": "Decent",       "min": 150 },
+    { "name": "Unremarkable", "min": -150 },
+    { "name": "Ruthless",     "min": -400 },
+    { "name": "Wicked",       "min": -700 },
+    { "name": "Dreaded",      "min": -1000 }
+  ],
+
+  // Entrance tests read as skills for the player: the best of these skills must reach atBar0 + bar x perBar.
+  "tests": {
+    "magic":  { "skills": [ "Destruction", "Conjuration", "Alteration", "Illusion", "Restoration" ], "atBar0": 20, "perBar": 50 },
+    "honour": { "skills": [ "OneHanded", "TwoHanded", "Archery", "Block", "HeavyArmor" ], "atBar0": 20, "perBar": 50 },
+    "voice":  { "skills": [ "Speechcraft" ], "atBar0": 20, "perBar": 50 }
+  },
+
+  "outfits": {
+    "thalmor": {
+      "why": "The Thalmor are Summerset's Altmer. An Altmer of the Dominion with a clean enough name, no love of Talos and a quiet tongue may serve the Embassy.",
+      "trueScore": true,
+      "band": { "min": "Wicked", "max": "Decent", "why": "the Dominion wants a cold servant: neither a known butcher nor the people's hero" },
+      "standing": -10, "maxKills": 0, "killsWhy": "Thalmor blood on your hands",
+      "rivals": [ "stormcloaks", "blades" ], "rivalWhy": "you serve the Dominion's enemies",
+      "level": 10,
+      "trial": [ "prisoner_talos", "plant_talos" ], "trialWhy": "prove your loyalty: bring the Dominion a heretic",
+      "says": {
+        "race": "The Dominion has no place for your kind.",
+        "faith": "You keep the heretic's god. The Justiciars have a cell for people like you.",
+        "reputation": "Your name is too loud. The Dominion works quietly.",
+        "rival": "You wear the colours of the Dominion's enemies. Leave, before I have you arrested.",
+        "kills": "You have killed servants of the Dominion. Did you think we would not know?",
+        "level": "Come back when you are worth the Embassy's time.",
+        "lawful": "A common criminal? The Dominion does not employ thieves."
+      },
+      "welcome": "You are of the Aldmeri Dominion now. Serve it well, and Summerset will remember your name.",
+      "ranks": [
+        { "title": "Informant", "jobs": 0 },
+        { "title": "Agent", "jobs": 2, "standing": 10, "gift": "ClothesThalmorrobes", "stipend": 50, "perk": "the Embassy's door is open to you" },
+        { "title": "Justiciar", "jobs": 5, "standing": 25, "deeds": 3, "stipend": 120, "perk": "Justiciars at your call on the road" },
+        { "title": "Inquisitor", "jobs": 9, "standing": 45, "deeds": 8, "stipend": 220 },
+        { "title": "First Emissary's Hand", "jobs": 14, "standing": 70, "deeds": 15, "stipend": 400, "perk": "a share of the Embassy's coin" }
+      ],
+      "jobs": { "intimidation": 0, "prisoner_talos": 0, "plant_talos": 1, "intercept_courier": 1, "contract": 2 },
+      "succession": "appointment",
+      "safeHouses": [ "Thalmor Embassy", "Northwatch Keep" ]
+    },
+
+    "alikr": {
+      "why": "The Alik'r are Redguard warriors of the desert, in Skyrim on a contract. A Redguard who can fight may ride with them.",
+      "band": { "min": "Ruthless", "max": "Paragon", "why": "warriors, not murderers" },
+      "standing": -10, "maxKills": 0, "killsWhy": "you have killed Alik'r",
+      "level": 8,
+      "says": {
+        "race": "You are no child of the Alik'r. Go back to your own people.",
+        "skills": "The desert would eat you alive. Learn to hold a blade first.",
+        "reputation": "We are warriors, not butchers. Your name is a stain on any who ride with you.",
+        "kills": "You have Alik'r blood on your sword. There is only one thing left between us.",
+        "away": "The Alik'r are gone back to Hammerfell."
+      },
+      "welcome": "Ride with us, then. The sands remember every warrior.",
+      "ranks": [
+        { "title": "Outrider", "jobs": 0 },
+        { "title": "Warrior of the Alik'r", "jobs": 3, "standing": 15, "stipend": 60 },
+        { "title": "Sword-Singer", "jobs": 7, "standing": 35, "deeds": 4, "stipend": 150, "perk": "riders of the band at your call" },
+        { "title": "Kematu's Right Hand", "jobs": 12, "standing": 60, "deeds": 10, "stipend": 260 }
+      ],
+      "jobs": { "bounty": 0, "intimidation": 0, "clear_camp": 1, "contract": 2 },
+      "succession": "appointment"
+    },
+
+    "forsworn": {
+      "why": "The Forsworn are Reachmen fighting for the Reach. A Breton may swear to the hagravens; an outlander who freed Madanach from Cidhna Mine has earned his place by deed.",
+      "waive": [ "homeHolds" ],
+      "kin": [ { "gate": { "quest": "MS02", "stages": [ 100 ], "exact": true }, "why": "you freed the King in Rags from Cidhna Mine" } ],
+      "band": { "min": "Dreaded", "max": "Decent", "why": "a settler's hero is no friend of the Reach" },
+      "standing": -10, "maxKills": 2, "killsWhy": "Forsworn dead by your hand",
+      "rivals": [ "silverhand", "legion", "stormcloaks" ], "rivalWhy": "you fight for the Nords who took the Reach",
+      "trial": [ "intercept_courier", "clear_camp" ], "trialWhy": "blood a settler's man for the Reach",
+      "says": {
+        "race": "You are not of the Reach. The hills will not have you.",
+        "reputation": "The Nords sing your name. We do not trust what Nords sing.",
+        "rival": "You wear a Nord's colours. The Reach remembers.",
+        "kills": "You have killed our brothers. Briarhearts do not forget.",
+        "block": "Madanach is dead by your hand. The Reach will never have you."
+      },
+      "block": { "quest": "MS02", "stages": [ 250 ], "exact": true }, "blockWhy": "you killed the King in Rags",
+      "welcome": "The Reach is yours, and you are the Reach's. Do not forget it.",
+      "ranks": [
+        { "title": "Forsworn", "jobs": 0 },
+        { "title": "Raider", "jobs": 2, "standing": 10, "gift": "ForswornCuirass", "stipend": 30 },
+        { "title": "Forsworn Ravager", "jobs": 5, "standing": 30, "deeds": 4, "stipend": 80, "perk": "Forsworn at your call in the Reach" },
+        { "title": "Briarheart", "jobs": 9, "standing": 50, "deeds": 10, "stipend": 140 },
+        { "title": "Voice of the King in Rags", "jobs": 14, "standing": 70, "deeds": 18, "stipend": 220 }
+      ],
+      "jobs": { "intercept_courier": 0, "intimidation": 0, "clear_camp": 1, "contract": 2 },
+      "succession": "appointment",
+      "safeHouses": [ "Druadach Redoubt" ]
+    },
+
+    "silverhand": {
+      "why": "The Silver Hand hunt werewolves. Anyone with a grudge against the beasts and no beast blood may take the silver.",
+      "band": { "min": "Dreaded", "max": "Decent", "why": "they are killers; a saint would turn them in" },
+      "standing": -10, "maxKills": 1, "killsWhy": "Silver Hand dead by your hand",
+      "rivals": [ "companions" ], "rivalWhy": "you run with the dogs of Jorrvaskr",
+      "trial": [ "clear_camp", "contract" ], "trialWhy": "show you can kill",
+      "says": {
+        "blood": "I can smell the beast on you. Run, while you still can.",
+        "rival": "A Companion? We skin your kind.",
+        "reputation": "The guards know your face as a good man's. We don't need your kind of trouble."
+      },
+      "welcome": "Take the silver. Every beast you put down is one less in the world.",
+      "ranks": [
+        { "title": "Silver Hand", "jobs": 0 },
+        { "title": "Hunter", "jobs": 3, "standing": 10, "stipend": 30 },
+        { "title": "Silver-Blood", "jobs": 7, "standing": 30, "deeds": 5, "stipend": 80, "perk": "hunters at your call" },
+        { "title": "Master of the Hunt", "jobs": 12, "standing": 50, "deeds": 12, "stipend": 150 }
+      ],
+      "jobs": { "clear_camp": 0, "intercept_courier": 0, "contract": 1 },
+      "succession": "force"
+    },
+
+    "vigilants": {
+      "why": "The Vigilants of Stendarr take only the most devout and blameless servants of the Divines, never a Daedra worshipper or a carrier of the beast or the vampire's blood.",
+      "band": { "min": "Paragon", "why": "only the most blameless" },
+      "trueScore": true,
+      "standing": 0, "maxKills": 0, "killsWhy": "a Vigilant's blood on your hands",
+      "rivals": [ "darkbrotherhood", "volkihar", "vampires", "necromancers", "warlocks", "namira", "hircine", "afflicted", "boethiahcult", "mythicdawn" ], "rivalWhy": "you serve the darkness they hunt",
+      "trial": [ "hunt_daedric", "hunt_necro" ], "trialWhy": "cleanse one of the Daedra's dens",
+      "says": {
+        "reputation": "Stendarr sees what you have done, even if the world does not. Atone first.",
+        "faith": "You keep company with Daedra. The Hall of the Vigilant is closed to you.",
+        "blood": "There is a curse in your blood. We would burn it out of you, not take you in.",
+        "rival": "You serve the very darkness we hunt.",
+        "lawful": "Clear your name with the guards before you take Stendarr's vows."
+      },
+      "welcome": "Take Stendarr's vows, and may his mercy steady your hand.",
+      "ranks": [
+        { "title": "Initiate", "jobs": 0 },
+        { "title": "Vigilant", "jobs": 2, "standing": 15, "gift": "ReligiousStendarrMercy", "stipend": 40 },
+        { "title": "Keeper", "jobs": 6, "standing": 35, "deeds": 5, "stipend": 100, "perk": "Vigilants at your call against the Daedra's servants" },
+        { "title": "Keeper of the Hall", "jobs": 11, "standing": 60, "deeds": 12, "stipend": 160 }
+      ],
+      "jobs": { "hunt_necro": 0, "hunt_daedric": 0, "hunt_vampire": 1, "clear_camp": 1 },
+      "succession": "appointment",
+      "safeHouses": [ "Hall of the Vigilant" ]
+    },
+
+    "penitus": {
+      "why": "The Penitus Oculatus are the Emperor's own eyes. They choose an Imperial with a clean record; they never take a volunteer on his word alone.",
+      "band": { "min": "Unremarkable", "why": "an agent of the Emperor must be beyond reproach" },
+      "trueScore": true,
+      "standing": 10, "maxKills": 0, "killsWhy": "dead Penitus agents",
+      "rivals": [ "darkbrotherhood", "stormcloaks" ], "rivalWhy": "you serve the Emperor's enemies",
+      "level": 15,
+      "trial": [ "bounty", "intercept_courier" ], "trialWhy": "a task to prove you are worth choosing",
+      "says": {
+        "race": "The Emperor's eyes are Imperial. You are not.",
+        "reputation": "Your record would not survive a week in Cyrodiil.",
+        "rival": "We know who you keep company with. Get out.",
+        "standing": "We don't know you. That is the problem.",
+        "level": "Come back when you are worth recruiting."
+      },
+      "welcome": "Welcome to the Penitus Oculatus. You were never here, and neither were we.",
+      "ranks": [
+        { "title": "Recruit", "jobs": 0 },
+        { "title": "Agent", "jobs": 3, "standing": 20, "gift": "ArmorPenitusCuirass", "stipend": 80 },
+        { "title": "Senior Agent", "jobs": 7, "standing": 40, "deeds": 4, "stipend": 160, "perk": "agents at your call" },
+        { "title": "Commander's Second", "jobs": 12, "standing": 65, "deeds": 10, "stipend": 300 }
+      ],
+      "jobs": { "bounty": 0, "intercept_courier": 0, "prisoner_outlaw": 1, "contract": 2 },
+      "succession": "appointment"
+    },
+
+    "largashbur": {
+      "why": "An orc stronghold takes Orcs, and the blood-kin of the Code of Malacath: one married into it, one Malacath named his champion, or one the strongholds already call kin.",
+      "kin": [ { "spouse": true, "why": "you married into the stronghold" },
+               { "gate": { "quest": "DA06", "stages": [ 200 ] }, "why": "Malacath named you his champion" },
+               { "bloodKin": true, "why": "the strongholds call you blood-kin" } ],
+      "band": { "min": "Dreaded", "max": "Paragon" },
+      "standing": -5, "maxKills": 0, "killsWhy": "you have killed our blood",
+      "trial": [ "clear_camp", "bounty" ], "trialWhy": "the chief's test of strength",
+      "says": {
+        "race": "You are not of the blood. Only Orcs live in the stronghold, and those Malacath calls kin.",
+        "skills": "You are weak. Malacath has no use for the weak.",
+        "kills": "You spilled our blood. Leave, or spill more and die."
+      },
+      "welcome": "Malacath sees you. You are of the stronghold now: fight for it, and it will fight for you.",
+      "gameFactions": [ "TownLargashburFaction", "OrcFriendFaction" ],
+      "ranks": [
+        { "title": "Blood-Kin", "female": "Blood-Kin", "jobs": 0 },
+        { "title": "Hunter", "jobs": 2, "standing": 10, "stipend": 20 },
+        { "title": "Warrior", "jobs": 5, "standing": 30, "deeds": 4, "stipend": 50, "perk": "the stronghold's warriors at your call" },
+        { "title": "Chief's Right Hand", "jobs": 9, "standing": 50, "deeds": 10, "stipend": 90 },
+        { "title": "Chief", "female": "Chief", "jobs": 999 }
+      ],
+      "jobs": { "clear_camp": 0, "bounty": 0, "intimidation": 1, "contract": 2 },
+      "succession": "duel"
+    },
+    "dushnikhyal": {
+      "why": "An orc stronghold takes Orcs, and the blood-kin of the Code of Malacath.",
+      "kin": [ { "spouse": true, "why": "you married into the stronghold" },
+               { "gate": { "quest": "DA06", "stages": [ 200 ] }, "why": "Malacath named you his champion" },
+               { "bloodKin": true, "why": "the strongholds call you blood-kin" } ],
+      "band": { "min": "Dreaded", "max": "Paragon" },
+      "standing": -5, "maxKills": 0, "killsWhy": "you have killed our blood",
+      "trial": [ "clear_camp", "bounty" ], "trialWhy": "the chief's test of strength",
+      "says": { "race": "You are not of the blood. Only Orcs live in the stronghold, and those Malacath calls kin.", "skills": "You are weak. Malacath has no use for the weak." },
+      "welcome": "Malacath sees you. You are of Dushnikh Yal now.",
+      "gameFactions": [ "TownDushnikhYalFaction", "OrcFriendFaction" ],
+      "ranks": [
+        { "title": "Blood-Kin", "jobs": 0 },
+        { "title": "Hunter", "jobs": 2, "standing": 10, "stipend": 20 },
+        { "title": "Warrior", "jobs": 5, "standing": 30, "deeds": 4, "stipend": 50, "perk": "the stronghold's warriors at your call" },
+        { "title": "Chief's Right Hand", "jobs": 9, "standing": 50, "deeds": 10, "stipend": 90 },
+        { "title": "Chief", "jobs": 999 }
+      ],
+      "jobs": { "clear_camp": 0, "bounty": 0, "intimidation": 1, "contract": 2 },
+      "succession": "duel"
+    },
+    "morkhazgur": {
+      "why": "An orc stronghold takes Orcs, and the blood-kin of the Code of Malacath.",
+      "kin": [ { "spouse": true, "why": "you married into the stronghold" },
+               { "gate": { "quest": "DA06", "stages": [ 200 ] }, "why": "Malacath named you his champion" },
+               { "bloodKin": true, "why": "the strongholds call you blood-kin" } ],
+      "band": { "min": "Dreaded", "max": "Paragon" },
+      "standing": -5, "maxKills": 0, "killsWhy": "you have killed our blood",
+      "trial": [ "clear_camp", "bounty" ], "trialWhy": "the chief's test of strength",
+      "says": { "race": "You are not of the blood. Only Orcs live in the stronghold, and those Malacath calls kin.", "skills": "You are weak. Malacath has no use for the weak." },
+      "welcome": "Malacath sees you. You are of Mor Khazgur now.",
+      "gameFactions": [ "TownMorKhazgurFaction", "OrcFriendFaction" ],
+      "ranks": [
+        { "title": "Blood-Kin", "jobs": 0 },
+        { "title": "Hunter", "jobs": 2, "standing": 10, "stipend": 20 },
+        { "title": "Warrior", "jobs": 5, "standing": 30, "deeds": 4, "stipend": 50, "perk": "the stronghold's warriors at your call" },
+        { "title": "Chief's Right Hand", "jobs": 9, "standing": 50, "deeds": 10, "stipend": 90 },
+        { "title": "Chief", "jobs": 999 }
+      ],
+      "jobs": { "clear_camp": 0, "bounty": 0, "intimidation": 1, "contract": 2 },
+      "succession": "duel"
+    },
+    "narzulbur": {
+      "why": "An orc stronghold takes Orcs, and the blood-kin of the Code of Malacath.",
+      "kin": [ { "spouse": true, "why": "you married into the stronghold" },
+               { "gate": { "quest": "DA06", "stages": [ 200 ] }, "why": "Malacath named you his champion" },
+               { "bloodKin": true, "why": "the strongholds call you blood-kin" } ],
+      "band": { "min": "Dreaded", "max": "Paragon" },
+      "standing": -5, "maxKills": 0, "killsWhy": "you have killed our blood",
+      "trial": [ "clear_camp", "bounty" ], "trialWhy": "the chief's test of strength",
+      "says": { "race": "You are not of the blood. Only Orcs live in the stronghold, and those Malacath calls kin.", "skills": "You are weak. Malacath has no use for the weak." },
+      "welcome": "Malacath sees you. You are of Narzulbur now.",
+      "gameFactions": [ "TownNarzulburFaction", "OrcFriendFaction" ],
+      "ranks": [
+        { "title": "Blood-Kin", "jobs": 0 },
+        { "title": "Hunter", "jobs": 2, "standing": 10, "stipend": 20 },
+        { "title": "Warrior", "jobs": 5, "standing": 30, "deeds": 4, "stipend": 50, "perk": "the stronghold's warriors at your call" },
+        { "title": "Chief's Right Hand", "jobs": 9, "standing": 50, "deeds": 10, "stipend": 90 },
+        { "title": "Chief", "jobs": 999 }
+      ],
+      "jobs": { "clear_camp": 0, "bounty": 0, "intimidation": 1, "contract": 2 },
+      "succession": "duel"
+    },
+
+    "volkihar": {
+      "why": "Outside Harkon's own questline, the Volkihar court takes a vampire who comes to it with nothing to fear from the sun and no Dawnguard ties.",
+      "band": { "min": "Dreaded", "max": "Unremarkable", "why": "the court despises the soft-hearted" },
+      "standing": -10, "maxKills": 0, "killsWhy": "you have killed the court's own",
+      "rivals": [ "dawnguard", "vigilants" ], "rivalWhy": "you hunt our kind",
+      "block": { "quest": "DLC1VQ02", "stages": [ 20 ] }, "blockWhy": "Harkon has made you his offer himself",
+      "trial": [ "contract", "intimidation" ], "trialWhy": "feed the court a death",
+      "says": {
+        "blood": "You are mortal. Cattle do not join the court; they feed it.",
+        "rival": "Dawnguard filth. You came here to die?",
+        "reputation": "Your heart is too warm for this court.",
+        "block": "Harkon will deal with you himself."
+      },
+      "welcome": "The court opens its doors to you. Do not mistake it for kindness.",
+      "ranks": [
+        { "title": "Fledgling", "jobs": 0 },
+        { "title": "Thrall-Master", "jobs": 3, "standing": 15, "stipend": 60 },
+        { "title": "Night Stalker", "jobs": 7, "standing": 35, "deeds": 5, "stipend": 150, "perk": "the court's vampires at your call by night" },
+        { "title": "Lord of the Court", "jobs": 12, "standing": 60, "deeds": 12, "stipend": 260 }
+      ],
+      "jobs": { "contract": 0, "intimidation": 0, "intercept_courier": 1 },
+      "succession": "appointment"
+    },
+
+    "hircine": {
+      "why": "The Hunters of Hircine take the Huntsman's own: one he favours, or one who carries his blood.",
+      "kin": [ { "blood": "werewolf", "why": "you carry Hircine's blood" }, { "blood": "werebear", "why": "you carry Hircine's blood" } ],
+      "band": { "min": "Dreaded", "max": "Honourable" },
+      "standing": -10, "maxKills": 0, "killsWhy": "you have killed the Huntsman's own",
+      "rivals": [ "silverhand", "vigilants" ], "rivalWhy": "you hunt Hircine's children",
+      "trial": [ "contract", "clear_camp" ], "trialWhy": "the Hunt: bring down prey worthy of the Huntsman",
+      "says": {
+        "faith": "Hircine does not know you. Go and earn his eye.",
+        "rival": "You hunt the Huntsman's children. You will be hunted in turn."
+      },
+      "welcome": "The Hunt welcomes you. May your prey run fast, and die well.",
+      "ranks": [
+        { "title": "Prey-Taker", "jobs": 0 },
+        { "title": "Hunter of Hircine", "jobs": 3, "standing": 15, "stipend": 25 },
+        { "title": "Stalker", "jobs": 7, "standing": 35, "deeds": 5, "stipend": 70, "perk": "the Hunt at your call" },
+        { "title": "Master of the Hunt", "jobs": 12, "standing": 60, "deeds": 12, "stipend": 120 }
+      ],
+      "jobs": { "contract": 0, "clear_camp": 0, "bounty": 1 },
+      "succession": "duel"
+    },
+
+    "necromancers": {
+      "why": "Necromancers take anyone with a mage's talent, a death-mage's stomach and no love of the Vigilants.",
+      "band": { "min": "Dreaded", "max": "Unremarkable", "why": "the squeamish run to the Vigilants" },
+      "standing": -10, "maxKills": 1, "killsWhy": "you have killed our brothers in the art",
+      "rivals": [ "vigilants" ], "rivalWhy": "you serve Stendarr's dogs",
+      "skills": { "Conjuration": 35 }, "skillsWhy": "you cannot raise so much as a skeever",
+      "says": {
+        "skills": "You cannot raise so much as a skeever. Come back when the dead answer you.",
+        "rival": "A Vigilant's pet. Begone, before you join my thralls.",
+        "reputation": "You have too clean a soul for this work. It would break you."
+      },
+      "welcome": "Welcome to the art. Death is only the beginning of a servant.",
+      "ranks": [
+        { "title": "Adept of Bones", "jobs": 0 },
+        { "title": "Necromancer", "jobs": 3, "standing": 15, "stipend": 30 },
+        { "title": "Master Necromancer", "jobs": 7, "standing": 35, "deeds": 4, "stipend": 80, "perk": "thralls raised at your call" },
+        { "title": "Lich-Lord's Heir", "jobs": 12, "standing": 60, "deeds": 10, "stipend": 140 }
+      ],
+      "jobs": { "artifact": 0, "contract": 1, "clear_camp": 1 },
+      "succession": "force"
+    },
+
+    "warlocks": {
+      "why": "The Caller's warlocks take talented mages the College turned out or would not have.",
+      "band": { "min": "Dreaded", "max": "Decent" },
+      "standing": -10, "maxKills": 1, "killsWhy": "you have killed our circle",
+      "rivals": [ "vigilants" ], "rivalWhy": "you serve Stendarr's dogs",
+      "skills": { "Destruction": 35 }, "skillsWhy": "you have no fire in you",
+      "says": {
+        "skills": "There is no fire in you. Go back to your farm.",
+        "rival": "The Vigilants send spies now? Burn."
+      },
+      "welcome": "Fellglow keeps its secrets, and now it keeps yours.",
+      "ranks": [
+        { "title": "Hedge-Warlock", "jobs": 0 },
+        { "title": "Warlock", "jobs": 3, "standing": 15, "stipend": 30 },
+        { "title": "Master Warlock", "jobs": 7, "standing": 35, "deeds": 4, "stipend": 80, "perk": "warlocks at your call" },
+        { "title": "The Caller's Hand", "jobs": 12, "standing": 60, "deeds": 10, "stipend": 140 }
+      ],
+      "jobs": { "artifact": 0, "clear_camp": 1, "contract": 2 },
+      "succession": "force"
+    },
+
+    "blackbriar": {
+      "why": "The Black-Briars take only blood into the family, but Maven hires muscle: a hard hand with no scruples, on a word from someone she trusts or a job done right.",
+      "waive": [ "bloodOnly" ],
+      "band": { "min": "Dreaded", "max": "Decent", "why": "Maven has no use for a do-gooder" },
+      "standing": 0, "maxKills": 0, "killsWhy": "you have killed Black-Briar men",
+      "rivals": [ "graymane" ], "rivalWhy": "you carry water for Maven's rivals",
+      "trial": [ "persuade", "mead_delivery" ], "trialWhy": "an errand for Maven",
+      "says": {
+        "reputation": "You're a hero, aren't you? I have no use for heroes. Get out of my sight.",
+        "rival": "You've been running errands for my enemies. Don't come back.",
+        "kills": "You killed my men. You'll pay for that, one way or another.",
+        "sponsor": "I don't know you. Nobody I trust has vouched for you."
+      },
+      "welcome": "You work for me now. Do as you're told and you'll never want for coin.",
+      "gameFactions": [ "RiftenBlackBriarMeaderyFaction" ],
+      "ranks": [
+        { "title": "Hired Muscle", "jobs": 0 },
+        { "title": "Enforcer", "jobs": 3, "standing": 15, "stipend": 60 },
+        { "title": "Maven's Fixer", "jobs": 7, "standing": 35, "deeds": 3, "stipend": 150, "perk": "the Riften guard looks the other way" },
+        { "title": "Maven's Right Hand", "jobs": 12, "standing": 60, "deeds": 8, "stipend": 300 }
+      ],
+      "jobs": { "mead_delivery": 0, "persuade": 0, "bribe": 1, "plant_evidence": 1, "intimidation": 1, "contract": 2 },
+      "succession": "none"
+    },
+
+    "reavers": {
+      "why": "Solstheim's Reavers take anyone with a blade and no conscience.",
+      "band": { "min": "Dreaded", "max": "Ruthless", "why": "only the worst" },
+      "standing": -10, "maxKills": 2, "killsWhy": "you have killed our crew",
+      "says": { "reputation": "You? You're soft. Come back when people cross the road to avoid you." },
+      "welcome": "You're a Reaver now. Take what you want; just give the chief his share.",
+      "ranks": [
+        { "title": "Reaver", "jobs": 0 },
+        { "title": "Cutthroat", "jobs": 3, "standing": 10, "stipend": 20 },
+        { "title": "Reaver Lord", "jobs": 7, "standing": 30, "deeds": 4, "stipend": 60, "perk": "Reavers at your call" },
+        { "title": "Reaver Chief", "jobs": 999 }
+      ],
+      "jobs": { "shakedown": 0, "intimidation": 0, "clear_camp": 1, "contract": 1 },
+      "succession": "force"
+    },
+    "blackblood": {
+      "why": "The Blackblood Marauders take anyone with a blade and no conscience.",
+      "band": { "min": "Dreaded", "max": "Ruthless", "why": "only the worst" },
+      "standing": -10, "maxKills": 2, "killsWhy": "you have killed our crew",
+      "says": { "reputation": "You? You're soft. Come back when people cross the road to avoid you." },
+      "welcome": "You're a Marauder now. The sea takes, and so do we.",
+      "ranks": [
+        { "title": "Marauder", "jobs": 0 },
+        { "title": "Cutthroat", "jobs": 3, "standing": 10, "stipend": 20 },
+        { "title": "Marauder Captain", "jobs": 7, "standing": 30, "deeds": 4, "stipend": 60, "perk": "Marauders at your call" },
+        { "title": "Marauder Chief", "jobs": 999 }
+      ],
+      "jobs": { "shakedown": 0, "intimidation": 0, "clear_camp": 1, "contract": 1 },
+      "succession": "force"
+    },
+
+    "bandits": {
+      "why": "Plain bandits have no outfit; a lair's chief takes only those whose name is already a curse. The lowest reputation there is, nothing less.",
+      "outfit": "",
+      "band": { "max": "Dreaded", "why": "only the most feared name in Skyrim" },
+      "says": {
+        "reputation": "You're no killer. Honest folk don't cross the road for you. Come back when they do.",
+        "kills": "You've been killing our kind for coin. Not a chance."
+      },
+      "maxKills": 4, "killsWhy": "bandits dead by your hand",
+      "gameFactions": [ "BanditFaction" ],
+      "welcome": "You're one of us now. Every lair in Skyrim will know you.",
+      "ranks": [
+        { "title": "Cutthroat", "jobs": 0 },
+        { "title": "Highwayman", "jobs": 2, "stipend": 15 },
+        { "title": "Marauder", "jobs": 5, "deeds": 3, "stipend": 40, "perk": "the lair's men at your call" },
+        { "title": "Bandit Chief", "jobs": 999 }
+      ],
+      "jobs": { "shakedown": 0, "persuade": 0, "clear_camp": 1, "plant_evidence": 2 },
+      "succession": "force"
+    }
+  }
+}

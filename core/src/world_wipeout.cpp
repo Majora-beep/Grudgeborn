@@ -88,6 +88,7 @@ void World::recordUnnamedKill(OutfitId oid, const std::string& hold) {
     Outfit* o = outfit(oid);
     if (!o || !o->alive || o->away()) return;  // a remnant of a dead outfit, or one gone from Skyrim
     const float heatBefore = o->playerHeat;
+    membershipOnKill(oid, nullptr);  // world_membership.cpp: one of its men dead by the player's hand
     o->playerHeat = std::min(100.0f, o->playerHeat + rules::killHeat(Tier::Soldier) * 0.5f);
     alliesHearOfPlayer(oid, o->playerHeat - heatBefore);  // world_alliances.cpp
     notePlayerHit(oid);
@@ -483,6 +484,7 @@ void World::vacancyDaily() {
         std::vector<float> w;
         for (const auto& x : outfits_) {
             if (!x.present() || x.lastStand() || x.id == v.from || x.kind == OutfitKind::Brood || x.kind == OutfitKind::Horde) continue;
+            if (!onGround(x, v.hold)) continue;  // Solstheim's outfits keep to the island
             const bool there = std::ranges::find(x.holds, v.hold) != x.holds.end();
             // Who takes ground at all: gangs, clans, cults, the covert ones who aren't a guild in all but name, and an
             // army only on its own ground (the hold garrisons a redoubt). Guilds and families don't seize camps.
@@ -575,6 +577,7 @@ void World::markRemnant(Person& p, OutfitId wiped) {
     p.tier = Tier::None;
     p.story.push_back({ dateOf(now_).year, std::format("Was one of {} until the end. Drifts now, a remnant.", o->name) });
     p.memories.push_back({ now_, std::format("the fall of {}", o->name), 1.5f });
+    recruitRemnant(p);  // nothing left: poverty pushes (world_recruit.cpp)
     if (rng_.chance(0.5f)) {  // some know whose work it was
         p.metPlayer = true;
         p.grudge += 25 * settings_.grudgeScale;

@@ -391,7 +391,8 @@ enum class EventKind : std::uint8_t {
     // roads; executions; bribes, sabotage and burnings; the clans' brawls; orc challenges, outcasts, poachers; songs
     Unrest, Ambush, Execution, Sabotage, Brawl, Challenge, Song,
     Hunt, Raid, Raised,                   // planned hunts and raids, a Briarheart raised (world_hunts.cpp)
-    Checkpoint       // world_checkpoints.cpp: a roadblock set up, lifted, overrun; caravans seized, scouts caught
+    Checkpoint,      // world_checkpoints.cpp: a roadblock set up, lifted, overrun; caravans seized, scouts caught
+    Joined, Deserted, Beast               // recruitment (world_recruit.cpp): changed outfits, walked out, took the beast blood
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

@@ -216,6 +216,15 @@ struct WorldSettings {
     bool alignment = true, alignPrices = true, alignSpeech = true, alignRemarks = true;
     bool alignAreaNotice = true;  // a notice of the hold's reputation of him when he enters it
     bool alignStance = true;  // his figure on the Reputation page stands as his rank does (alignment.json ranks' stance)
+    // Recruitment (INI [Recruitment]): people joining and leaving outfits.
+    bool recruitEnabled = true;
+    float recruitScale = 1.0f;          // multiplies every drive and push
+    int commonersPerHold = -1;          // ordinary folk kept per hold (-1: rules_recruit.h, 0: none)
+    // The player's memberships (INI [Membership]): on/off, trials, taking the leader's seat, how often the leader has work.
+    bool membershipEnabled = true;
+    bool memberTrials = true;           // off: no trial asked, where a trial would stand in for a sponsor or a conversion
+    bool memberSuccession = true;       // off: no challenges and no appointments
+    float memberJobRate = 1.0f;         // multiplies the leader's daily chance of a job
 };
 
 class World {
@@ -855,6 +864,10 @@ public:
     // answer. The daily round runs it; these are for the game, the menu and tests.
     bool covenOutfit(OutfitId id) const;                    // vampires.json "covens"
     bool isVampire(const Person& p) const;                  // turned, or a member of a coven
+    // The one answer to "what blood does he carry": a vampire by the vampires' model above (Person::blood, the covens),
+    // else recruitment's beast blood (Person::calling: werewolf, werebear). calling.blood never holds Vampire.
+    BloodKind bloodOf(const Person& p) const;
+    OutfitId bloodFromOf(const Person& p) const;            // who gave it: the coven that turned him, or calling.bloodFrom
     // May a vampire feed on him off-screen? Never lore leaders, Powers' people, other vampires, the captive or the
     // shielded (a wipeable outfit's last seats), nor anyone under 16.
     bool preyable(const Person& p) const;
@@ -950,6 +963,64 @@ public:
     void leadFightOver(LeadId id, bool playerWon);          // the game: everyone put there is dead or gone (won) / he fled
     const std::vector<Informant>& leadInformants() const { return leadInformants_; }
     IntelHooks& intelHooks() { return intelHooks_; }
+
+    // ---- recruitment (world_recruit.cpp): people joining, leaving and being turned ----
+    // An island outfit (Solstheim's) acts only on its island; abroadAllows names its rare exceptions ("contracts").
+    bool onGround(const Outfit& o, std::string_view hold) const { return o.island.empty() || hold.empty() || hold == o.island; }
+    bool abroadAllows(const Outfit& o, std::string_view what) const;
+    const RecruitDef& recruitDef(OutfitId id) const;        // the outfit's own entry, else its kind's
+    // The hard rule: would outfit o take p at all? why: the rule that refused him. approached: its recruiter asked him
+    // (a recruiter's eye counts as a sponsor for the light-fingered).
+    bool admits(const Person& p, OutfitId o, std::string* why = nullptr, bool approached = false) const;
+    bool rankAllows(const Person& p, OutfitId o, Tier t, std::string* why = nullptr) const;
+    float fitFor(const Person& p, OutfitId o) const;       // the soft side: how well he suits it (0..5)
+    float pushOn(const Person& p, OutfitId o) const;       // what drives him toward it (0..2)
+    float recruitDrive(OutfitId o) const;                   // today's effort to seek men out
+    float talent(const Person& p, const std::string& test) const;  // magic | voice | honour, -1..1
+    bool atWar(OutfitId o) const;                           // a running war, or a story war still being fought
+    float warFortune(OutfitId o) const;                     // -1 losing .. +1 winning
+    // p leaves his outfit for o, if o admits him (force: skip the rule, for turnedBy). false if refused or not allowed.
+    bool join(PersonId p, OutfitId o, const std::string& how, PersonId sponsor = kNoPerson, bool force = false);
+    bool takeToBanditry(PersonId p, const std::string& why); // no outfit: a bandit lair in his hold
+    // The vampire branch's hook: p was turned by outfit `by` (a coven, the Volkihar): the blood, and his place there.
+    void turnedBy(PersonId p, OutfitId by, BloodKind blood = BloodKind::Vampire);
+    void giveBlood(Person& p, BloodKind b, OutfitId from, const std::string& storyText);
+    void cureBeastBlood(PersonId p, const std::string& how);     // Kodlak's wish, a Glenmoril witch's head
+    void sawTurn(PersonId p, const std::string& hold);      // someone saw him turn into the beast: the secret is out
+    void warTurn(OutfitId winner, OutfitId loser, const std::string& hold, const std::string& text);  // a battle the game decided
+    const std::vector<JoinRecord>& joins() const { return joins_; }  // the latest, kept in the save
+    RecruitHooks& recruitHooks() { return recruitHooks_; }
+
+    // ---- the player's memberships (world_membership.cpp): outfits the game never let him join, ranks, the leader's jobs ----
+    void setPlayerProfile(const PlayerProfile& p) { profile_ = p; }      // what the game reports of the player
+    const PlayerProfile& playerProfile() const { return profile_; }
+    int playerAlignment() const;                                         // his true record, -1000 dark .. 1000 light
+    int knownAlignment(const std::vector<std::string>& holds) const;     // what that ground believes (empty: anywhere)
+    const std::string& reputationBand(int score) const;                  // "Paragon" .. "Dreaded"
+    const MembershipDef* membershipDef(const std::string& key) const;
+    OutfitId membershipOutfit(const std::string& key) const;             // kNoOutfit for plain bandits or a missing outfit
+    // The hard rule (recruitment.json's admission read for the player) and his own factors, all at once. reason: the
+    // MembershipDef::says key that refused him; why: the rule's own words. needsTrial: he passes, but only by a trial.
+    bool playerAdmissible(const std::string& key, std::string* reason = nullptr, std::string* why = nullptr, bool* needsTrial = nullptr) const;
+    std::string refusalText(const std::string& key, const std::string& reason, const std::string& why) const;
+    JoinAnswer askToJoin(const std::string& key, PersonId recruiter = kNoPerson);
+    bool leaveMembership(const std::string& key);
+    const Membership* membership(const std::string& key) const;
+    const std::map<std::string, Membership>& memberships() const { return memberships_; }
+    bool memberOf(OutfitId o) const;                                     // a member of it, or its leader
+    int memberRank(OutfitId o) const;                                    // -1: not a member
+    float memberStanding(OutfitId o) const;                              // what his rank adds to its standing (perks, aid)
+    std::string memberTitle(const std::string& key) const;              // "Justiciar of the Thalmor", "" if none
+    // Talking to someone: may he ask to join, or challenge the leader? (the game shows the choice)
+    std::optional<MembershipPrompt> membershipPrompt(PersonId spokeTo) const;
+    std::optional<JobId> challengeLeader(const std::string& key);       // duel / force: the leader is marked for the player
+    std::optional<JobId> offerMemberJob(const std::string& key, const std::string& type, bool trial = false);
+    std::vector<MembershipView> membershipViews() const;
+    std::vector<MemberFaction> memberFactions() const;                   // game factions to be in, or out of
+    const std::vector<MemberJob>& memberJobs() const { return memberJobs_; }
+    std::string memberJobWhy(JobId id) const;                            // "on Elenwen's orders": for the offer's text
+    void membershipTick();                                               // the leader's jobs that ended: credit, failure
+    MembershipHooks& membershipHooks() { return membershipHooks_; }
 
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
@@ -1107,6 +1178,41 @@ private:
     bool partyLimps(const Journey& j) const;
     void journeysToJson(nlohmann::json& root) const;
     void journeysFromJson(const nlohmann::json& root);
+    // world_recruit.cpp
+    void recruitDaily();
+    void seedCommoners();
+    void refillCommoners();
+    Person& makeCommoner(const std::string& hold);
+    void recruitBorn(Person& p);                // a new member of an outfit: its blood, its faith, its ground
+    Race rosterRace(const Outfit& o);            // the roster mix, filtered by who it admits
+    void wantDaily();
+    void drivesDaily();
+    void seekersDaily();
+    void leaversDaily();
+    void marriagesDaily();
+    void deserterHuntsDaily();
+    void bloodDaily();
+    void kinFollow(const Person& joiner, OutfitId o);
+    bool movable(const Person& p) const;        // may change outfits at all (never a lore leader or an outfit's head)
+    void noteBattle(OutfitId winner, OutfitId loser);
+    void recruitQuestStage(const std::string& quest, int stage);
+    void recruitRaided(const std::string& hold); // a raid burned farms there
+    void recruitRemnant(Person& p);             // his outfit was wiped out
+    void recruitDeed(EventKind kind, const std::vector<PersonId>& who, const std::string& text);  // duels, robberies: deeds that open doors
+    void recruitToJson(nlohmann::json& root) const;
+    void recruitFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_membership.cpp
+    void membershipDaily();
+    void membershipOnDeath(PersonId victim, bool byPlayer);
+    void membershipOnKill(OutfitId victimOutfit, const Person* victim);  // a member of victimOutfit died by the player's hand
+    void memberJoin(Membership& m, const MembershipDef& d, const std::string& how);
+    void memberExpel(Membership& m, const std::string& why, bool forGood);
+    void memberPromote(Membership& m, const MembershipDef& d);
+    void memberLeads(Membership& m, const MembershipDef& d, const std::string& how);
+    PersonId memberLeader(const Membership& m) const;
+    PersonId banditChief(Membership& m);
+    void membershipToJson(nlohmann::json& root) const;
+    void membershipFromJson(const nlohmann::json& root);
     // world_wars.cpp
     void relationsDrift();
     void flashpoints();
@@ -1519,6 +1625,22 @@ private:
     std::string alignHold_;                               // the player's hold at the last poll
     std::map<std::string, std::int64_t> areaNoticed_;      // hold -> hour of its last entry notice (not saved)
     Rng alignRng_{ 0x6c69676874ULL };                     // its own rolls (remarks, word getting out), so the world's draws stay as they were
+    // recruitment (world_recruit.cpp)
+    std::vector<JoinRecord> joins_;
+    std::map<OutfitId, float> fortune_;                   // -1..1: how its wars go (saved)
+    std::map<OutfitId, std::int64_t> lastBattle_;         // its last battle, won or lost (saved)
+    RecruitHooks recruitHooks_;
+    bool commonersSeeded_ = false;                        // genesis made the ordinary folk (saved: old saves get them once)
+    // the player's memberships (world_membership.cpp)
+    PlayerProfile profile_;                               // saved
+    std::map<std::string, Membership> memberships_;       // by membership key (saved)
+    std::vector<MemberJob> memberJobs_;                   // saved
+    std::map<OutfitId, int> playerKillsOf_;               // members of each outfit the player killed (saved by key)
+    int banditKills_ = 0;                                 // outlaws of no outfit (saved)
+    std::map<std::string, std::int64_t> memberJobNext_;   // no new leader's job before this hour (saved)
+    JobId jobsSeenUpTo_ = 0;                              // betrayal check: player jobs looked at so far (saved)
+    MembershipHooks membershipHooks_;
+    Rng memberRng_{ 0x6D656D626572ULL };                  // membership's own rolls (saved), so the world's draws stay as they were
 };
 
 }  // namespace gb

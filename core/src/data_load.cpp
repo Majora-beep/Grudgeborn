@@ -171,6 +171,10 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.provokedOnly = oj.value("provokedOnly", false);
         o.storyWar = oj.value("storyWar", "");
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});
+        o.island = oj.value("island", std::string{});
+        o.abroad = oj.value("abroad", std::vector<std::string>{});
+        if (!o.island.empty() && std::ranges::any_of(o.holds, [&](const std::string& h) { return h != o.island; }))
+            throw std::runtime_error(std::format("outfits.json: {} keeps to {} but holds ground off it", o.key, o.island));
         o.requiresPlugin = oj.value("requires", "");
         for (const auto& rj : oj.value("questRules", nlohmann::json::array())) {
             QuestRule r;
@@ -453,6 +457,12 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.hunts = loadHuntsData(folder);
     d.checkpoints = loadCheckpointData(folder);
     d.align = loadAlignData(folder / "alignment.json");
+    {
+        std::map<std::string, OutfitKind> kinds;
+        for (const auto& def : d.outfits) kinds[def.outfit.key] = def.outfit.kind;
+        d.recruit = loadRecruitData(folder / "recruitment.json", kinds);
+    }
+    d.membership = loadMembershipData(folder);
     return d;
 }
 

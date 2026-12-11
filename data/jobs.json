@@ -557,6 +557,10 @@
     "SoulGemCommon": "Skyrim.esm|02E4E6",
     "SoulGemGreater": "Skyrim.esm|02E4F4",
     "SpellTomeCandlelight": "Skyrim.esm|09E2A7",
-    "SteelArrow": "Skyrim.esm|01397F"
+    "SteelArrow": "Skyrim.esm|01397F",
+    "ClothesThalmorrobes": "Skyrim.esm|065BBF",
+    "ForswornCuirass": "Skyrim.esm|0D8D50",
+    "ReligiousStendarrMercy": "Skyrim.esm|0CC844",
+    "ArmorPenitusCuirass": "Skyrim.esm|0D3EA0"
   }
 }
