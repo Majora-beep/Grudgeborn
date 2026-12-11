@@ -10205,6 +10205,144 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- the player's story (gb/story.h) --------------------------------------------
+    {
+        check(data.story.rules.size() >= 100 && !data.story.stats.empty(), std::format("the story table loads ({} rules)", data.story.rules.size()));
+        auto keysOk = std::ranges::all_of(data.story.rules, [&](const StoryRule& r) {
+            for (const auto& lists : { r.needs, r.needsAny, r.unless })
+                for (const auto& k : lists)
+                    if (std::ranges::none_of(data.story.rules, [&](const StoryRule& o) { return o.key == k; })) return false;
+            return !r.text.empty() && !contains(r.text, "you") && !contains(r.text, "You");
+        });
+        check(keysOk, "every story rule names known keys and speaks of the player, not to them");
+        check(formatDay(start) == "17th of Last Seed, 4E 201", "a story date is the day in Skyrim's calendar: " + formatDay(start));
+        check(lifeDate(201, 0) == "4E 201" && lifeDate(201, start + 30) == formatDay(start + 30), "an NPC's life entry carries its full date when it has one");
+
+        World sw(4242, data);
+        sw.genesis(start);
+        sw.setPlayerName("Hrefna");
+        auto entry = [&](const std::string& key) -> const StoryEntry* {
+            for (const auto& e : sw.story())
+                if (e.key == key) return &e;
+            return nullptr;
+        };
+        auto lineOf = [&](const std::string& text) -> std::optional<StoryLine> {
+            for (const auto& l : sw.storyLines())
+                if (contains(l.text, text)) return l;
+            return std::nullopt;
+        };
+        auto report = [&](std::vector<std::string> done, std::int64_t hour, bool catchUp, std::map<std::string, int> stats = {}) {
+            StoryReport r;
+            r.done = std::move(done);
+            r.hour = hour;
+            r.catchUp = catchUp;
+            r.stats = std::move(stats);
+            sw.storyReport(r);
+        };
+
+        // The first look after a load: what is already done gets no date of its own, only "by" the day it was seen.
+        const std::int64_t firstLook = start + 3 * 24 + 14;
+        report({ "helgen", "vampire" }, firstLook, true, { { "Dragon Souls Collected", 12 } });
+        const StoryEntry* helgen = entry("helgen");
+        check(helgen && !helgen->dated && helgen->hour == firstLook, "a quest found done on the first look keeps no invented date");
+        const auto helgenLine = lineOf("Helgen");
+        check(helgenLine && helgenLine->date == "by " + formatDay(firstLook) && helgenLine->date == "by 20th of Last Seed, 4E 201",
+              "a caught-up line reads \"by <day>\": " + (helgenLine ? helgenLine->date : std::string("none")));
+        check(entry("souls10") && !entry("souls10")->dated, "a stat already past its mark when first seen is undated");
+
+        // Later polls: dated to the hour the game reports.
+        const std::int64_t later = start + 5 * 24 + 9;
+        report({ "helgen", "riverwood", "vampire" }, later, false, { { "Dragon Souls Collected", 24 } });
+        const StoryEntry* riverwood = entry("riverwood");
+        check(riverwood && riverwood->dated && riverwood->hour == later, "a quest stage done during play is dated");
+        const auto rwLine = lineOf("Jarl Balgruuf");
+        check(rwLine && rwLine->date == "22nd of Last Seed, 4E 201", "the dated line names the day: " + (rwLine ? rwLine->date : std::string("none")));
+        check(std::ranges::count_if(sw.story(), [](const StoryEntry& e) { return e.key == "helgen"; }) == 1, "a line is written once");
+        check(entry("souls25") == nullptr, "a stat line waits for its count");
+        report({ "helgen", "riverwood", "vampire" }, later + 3, false, { { "Dragon Souls Collected", 25 } });
+        check(entry("souls25") && entry("souls25")->dated && entry("souls25")->hour == later + 3, "a stat seen below its mark and then past it is dated");
+
+        // requires / unless.
+        check(entry("vampire") != nullptr, "a global state writes its line");
+        report({ "helgen", "riverwood", "vampire_cured" }, later + 30, false);
+        check(entry("vampire_cured") && entry("vampire_cured")->dated, "a cure needs the sickness seen before");
+        report({ "werewolf", "c_circle" }, later + 40, false);
+        check(entry("c_circle") && !entry("werewolf"), "a line another one tells better is left out (unless)");
+        {
+            World fresh(4243, data);
+            fresh.genesis(start);
+            StoryReport r;
+            r.done = { "vampire_cured", "werewolf_cured" };
+            r.hour = start + 10;
+            fresh.storyReport(r);
+            check(fresh.story().empty(), "no cure for a sickness never caught (requires)");
+            WorldSettings off;
+            off.playerStory = false;
+            World quiet(4244, data, off);
+            quiet.genesis(start);
+            r.done = { "helgen" };
+            quiet.storyReport(r);
+            quiet.log(EventKind::Nemesis, "You beat Gorm. He swore a grudge against you.", {}, kNoOutfit, kNoOutfit, {}, true);
+            check(quiet.story().empty(), "[Story] Enabled=0 writes nothing");
+        }
+
+        // Grudgeborn's own deeds: copied from the chronicle as it is logged, told in the third person, not duplicated.
+        check(storyThirdPerson("You killed Gorm. He is now your nemesis.", "Hrefna") == "Killed Gorm. He is now Hrefna's nemesis.",
+              "the chronicle's \"you\" becomes the player's name");
+        check(storyThirdPerson("Gorm came for you at Riverwood and you drove him off.", "Hrefna") == "Gorm came for Hrefna at Riverwood and Hrefna drove him off.",
+              "every \"you\" in a deed is the player");
+        sw.advanceTo(later + 48);
+        const auto deedsBefore = std::ranges::count_if(sw.story(), [](const StoryEntry& e) { return e.key.empty(); });
+        const std::size_t chronicleBefore = sw.chronicle().size();
+        sw.log(EventKind::Nemesis, "You beat Gorm the Red. He swore a grudge against you.", {}, kNoOutfit, kNoOutfit, "Whiterun", true);
+        sw.log(EventKind::PlayerDeed, "You turned down a job from the Silver-Blood.", {}, kNoOutfit, kNoOutfit, "Reach", true);
+        check(sw.chronicle().size() == chronicleBefore + 2, "the chronicle keeps its own entries");
+        const auto deeds = std::ranges::count_if(sw.story(), [](const StoryEntry& e) { return e.key.empty(); });
+        check(deeds == deedsBefore + 1, std::format("only the deeds worth a life story are copied ({})", deeds));
+        const auto gorm = lineOf("Gorm the Red");
+        check(gorm && gorm->line == "grudgeborn" && gorm->kind == "Nemesis" && gorm->text == "Beat Gorm the Red. He swore a grudge against Hrefna." &&
+                  gorm->dated && gorm->date == formatDay(sw.now()),
+              "a Grudgeborn deed comes from the chronicle, dated, in the third person: " + (gorm ? gorm->text : std::string("none")));
+        bool ordered = true;
+        const auto lines = sw.storyLines();
+        for (std::size_t i = 1; i < lines.size(); ++i) ordered &= lines[i - 1].hour <= lines[i].hour;
+        check(ordered && lines.front().text.find("Helgen") != std::string::npos, "the story reads oldest first");
+
+        // Saves round-trip; an older save without the story fills it from its chronicle, with the chronicle's dates.
+        const std::string blob = sw.toJson();
+        auto sw2 = World::fromJson(blob, data);
+        check(sw2 && sw2->toJson() == blob, "the story survives a save");
+        if (sw2) {
+            sw2->setPlayerName("Hrefna");  // the name is not in the save: the seam sets it again after every load
+            const auto l1 = sw.storyLines(), l2 = sw2->storyLines();
+            check(l1.size() == l2.size() && std::ranges::equal(l1, l2, [](const StoryLine& x, const StoryLine& y) { return x.date == y.date && x.text == y.text; }),
+                  "the loaded story reads the same");
+            StoryReport again;
+            again.done = { "helgen", "riverwood" };
+            again.hour = later + 100;
+            again.catchUp = true;
+            sw2->storyReport(again);
+            check(sw2->story().size() == sw.story().size(), "a load writes nothing twice");
+        }
+        auto old = nlohmann::json::parse(blob);
+        old.erase("story");
+        auto sw3 = World::fromJson(old.dump(), data);
+        check(sw3 && sw3->story().size() == static_cast<std::size_t>(deeds) && gorm && sw3->story().back().hour == gorm->hour &&
+                  std::ranges::all_of(sw3->story(), [](const StoryEntry& e) { return e.key.empty() && e.dated; }),
+              "an older save's story comes from its chronicle, with real dates and no quest lines invented");
+
+        // Through the seam.
+        FakeGame sg;
+        auto ns = makeNativeSimulation(sg, data, settings);
+        ns->newWorld(99, start);
+        StoryReport r;
+        r.done = { "helgen" };
+        r.hour = start + 2;
+        ns->storyReport(r);
+        const auto ps = ns->playerStory();
+        check(ps.size() == 1 && ps.front().date == "17th of Last Seed, 4E 201" && ps.front().line == "main", "the seam reports and reads the story");
+    }
+
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
 }

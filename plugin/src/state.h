@@ -471,4 +471,10 @@ void Tick();
 void Reset();
 }
 
+// story.cpp: the player's story (gb/story.h): which rules of data/player_story.json hold, every 2 s from the ticker.
+namespace story {
+void Reset();  // a save loaded or a new game: the next look is a catch-up (no dates of its own), stats asked again
+void Poll();
+}
+
 }  // namespace grudge

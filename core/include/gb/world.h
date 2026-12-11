@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <nlohmann/json_fwd.hpp>
 #include <unordered_map>
 
@@ -225,6 +226,10 @@ struct WorldSettings {
     bool memberTrials = true;           // off: no trial asked, where a trial would stand in for a sponsor or a conversion
     bool memberSuccession = true;       // off: no challenges and no appointments
     float memberJobRate = 1.0f;         // multiplies the leader's daily chance of a job
+    // The player's story (INI [Story]): kept at all; Grudgeborn's own deeds copied into it; how many of those it keeps.
+    bool playerStory = true;
+    bool storyDeeds = true;
+    int storyDeedsMax = 400;
 };
 
 class World {
@@ -789,6 +794,16 @@ public:
     float raidStanding(OutfitId o) const;                            // ledger standing less half the heat, as the perks read it
     bool playerMayJoin(const Raid& r) const;
 
+    // ---- the player's story (world_story.cpp, gb/story.h) ----
+    // What the game says is true now (data/player_story.json rules) and its misc stats: new lines, dated with r.hour
+    // (undated when r.catchUp: found already done after a load). Lines are written once.
+    void storyReport(const StoryReport& r);
+    const std::vector<StoryEntry>& story() const { return story_; }
+    bool storyHas(const std::string& key) const;
+    // The story as the menu shows it: oldest first, dated, the chronicle's deeds told in the third person.
+    std::vector<StoryLine> storyLines() const;
+    std::string storyName() const;      // what the story calls the player: the name, else "the Dragonborn" or "the stranger"
+
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
     const NewsDesk& news() const { return news_; }
@@ -1032,6 +1047,12 @@ public:
 
 private:
     friend struct WorldAccess;
+    // world_story.cpp
+    bool storyWorthy(const ChronicleEntry& e) const;  // a chronicle entry the player's story keeps
+    void storyFromChronicle(const ChronicleEntry& e);
+    void storyStats(const std::map<std::string, int>& stats, std::int64_t hour);
+    void storyToJson(nlohmann::json& root) const;
+    void storyFromJson(const nlohmann::json& root);
     void populateOutfit(OutfitId id);   // leader, officers, soldiers, kin and friends (world.cpp)
     void seedRelations(OutfitId id);    // starting relations of one outfit with every other
     // world_sim.cpp
@@ -1641,6 +1662,11 @@ private:
     JobId jobsSeenUpTo_ = 0;                              // betrayal check: player jobs looked at so far (saved)
     MembershipHooks membershipHooks_;
     Rng memberRng_{ 0x6D656D626572ULL };                  // membership's own rolls (saved), so the world's draws stay as they were
+    // the player's story (world_story.cpp)
+    std::vector<StoryEntry> story_;
+    std::set<std::string> storySeen_;                     // rule keys the game has reported true at least once
+    std::map<std::string, int> storyStatSeen_;            // misc stat -> the count at the last report
+    std::int64_t storySince_ = -1;                        // the first report: the story has watched the game since then
 };
 
 }  // namespace gb

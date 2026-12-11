@@ -173,7 +173,7 @@ void World::recordKill(PersonId victim, const Blame& blame, const std::string& h
             f->withPlayer);
     }
     f->hatred.erase(p->id);
-    f->deeds.push_back({ dateOf(now_).year, std::format("Killed {}{}.", p->displayName(), of) });
+    f->deeds.push_back({ dateOf(now_).year, std::format("Killed {}{}.", p->displayName(), of), now_ });
     if (f->deeds.size() > 40) f->deeds.erase(f->deeds.begin());
     earnTitle(*f);
     openCase(*p, blame, hold, sight, nemesisKill);  // world_witness.cpp: known now, later, or never
@@ -252,7 +252,7 @@ void World::recordFollowerHurt(FollowerId id, PersonId attacker, bool downed, co
     if (downed) {
         ++f->downs;
         if (rng_.chance(0.3f)) ++f->scars;
-        f->deeds.push_back({ dateOf(now_).year, std::format("Beaten down by {}, and got up again.", p->displayName()) });
+        f->deeds.push_back({ dateOf(now_).year, std::format("Beaten down by {}, and got up again.", p->displayName()), now_ });
     }
     const float current = f->nemesis != kNoPerson && f->hatred.contains(f->nemesis) ? f->hatred[f->nemesis] : 0.0f;
     if (h >= 50 && f->nemesis != attacker && h > current) {
@@ -324,7 +324,7 @@ void World::followersDaily() {
                     f.renown += 5;
                     log(EventKind::Killed, std::format("{} ambushed {} outside {}, and died for it.", p.displayName(), f.displayName(), f.home), { p.id }, p.outfit,
                         kNoOutfit, f.home, false);
-                    f.deeds.push_back({ dateOf(now_).year, std::format("Killed {}, who came for {} at home.", p.displayName(), f.female ? "her" : "him") });
+                    f.deeds.push_back({ dateOf(now_).year, std::format("Killed {}, who came for {} at home.", p.displayName(), f.female ? "her" : "him"), now_ });
                 } else {
                     ++p.scars;
                     log(EventKind::Duel, std::format("{} ambushed {} outside {} and was driven off, bleeding.", p.displayName(), f.displayName(), f.home), { p.id },
@@ -335,7 +335,7 @@ void World::followersDaily() {
                 f.woundedUntil = now_ + std::int64_t{ rng_.range(3, 7) } * kHoursPerDay;
                 log(EventKind::Duel, std::format("{} ambushed {} outside {} and left {} wounded.", p.displayName(), f.displayName(), f.home, f.female ? "her" : "him"),
                     { p.id }, p.outfit, kNoOutfit, f.home, false);
-                f.deeds.push_back({ dateOf(now_).year, std::format("Wounded by {} outside {}.", p.displayName(), f.home) });
+                f.deeds.push_back({ dateOf(now_).year, std::format("Wounded by {} outside {}.", p.displayName(), f.home), now_ });
             }
             earnTitle(f);
             break;  // one ambush a day is plenty

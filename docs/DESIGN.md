@@ -3715,6 +3715,77 @@ sim_test checks:
 - after stage 10: cult encounters with crews in Whiterun, still no ground there and no mainland recruits;
 - the gate survives a save round trip.
 
+## The player's story (branch player-story, 2026-12-09)
+
+Every NPC has a life story. The player now has one too, told in the third person and dated in Skyrim's calendar
+("17th of Last Seed, 4E 201: Escaped the headsman's block at Helgen..."). The table is `data/player_story.json` and
+the rules are in `core/src/world_story.cpp` (`gb/story.h`). The game side is `plugin/src/story.cpp`. The INI section
+is `[Story]`.
+
+- **Two sources, nothing written twice.**
+  - **The game's quests:** 121 rules in `data/player_story.json`. They cover the main quest, Dawnguard (both sides),
+    Dragonborn, the Companions, the College, the Thieves Guild, the Dark Brotherhood (joined, or destroyed), the civil
+    war (side, Whiterun, the end), 15 Daedric quests, the nine thane titles, marriage, the six houses and the
+    Hearthfire land, and the bards' and other notable deeds. They also cover vampirism and lycanthropy (caught, cured)
+    and dragon souls (10/25/50/100, from Game.QueryStat).
+  - **Grudgeborn's own chronicle:** what it already logs about the player is copied into the story as it is logged
+    (`World::log`). That means grudges sworn, nemeses, notable kills (a nemesis, a sworn enemy, a captain or better),
+    defeats survived, titles, wipe-outs, rescues, outfits' camps cleared and jobs finished. The chronicle's "You
+    killed Gorm" reads "Killed Gorm" in the story, and every other "you"/"your" becomes the player's name
+    (`storyThirdPerson`). The small change (a turned-down job, a witness, a scar) stays out. At most `DeedsMax` deeds
+    are kept (oldest go first); quest lines are always kept.
+- **What a rule checks** (the plugin, every 2 s from the ticker's quest poll):
+  - a quest stage done: GetStageDone, asked through a `TESConditionItem` on the player, so a stage the quest has
+    passed or stopped at still counts;
+  - an objective shown (not dormant or failed);
+  - a global's value;
+  - a unique actor reference dead;
+  - an interior cell owned by PlayerFaction (or the player).
+
+  Rules from a master that isn't loaded are skipped. The world decides `requires` / `requiresAny` / `unless` against
+  everything it has seen true before. So a cure needs the sickness seen, the werewolf line gives way to the Circle's,
+  and the civil war's end needs the side joined.
+- **Verified against the masters, never guessed.** `tools/check_player_story.py` checks every quest, stage, objective,
+  global, cell (editor ID and FormID) and dead reference in the master that defines it last (Skyrim, Update,
+  Dawnguard, HearthFires, Dragonborn): 121 rules, 0 problems. With `--profile Ultra` it scans LoreRim's 3416 active
+  plugins for quest overrides: 169 override a quest the table uses, and none drops a stage it uses.
+  `tools/list_quest_stages.py` now shows which stages complete or fail a quest. `tools/quest_fragments.py` maps stage
+  to script fragment to the calls it makes (VMAD + the compiled .pex), which settled the quests with no telling stage:
+  - **Thanes:** Favor250-258 stage 25 runs the fragment that makes the player thane (AddItem, GetOutofJailCard,
+    SetRelationshipRank). In the Rift it is FreeformRiftenThane 200.
+  - **Marriage:** RelationshipMarriageWedding 100 (AddAchievement, the ring).
+  - **Houses:** HousePurchaseScript sets PlayerFaction as the cell's owner, so a house is read from its cell
+    (Breezehome, Proudspire, Honeyside, Vlindrel Hall, Hjerim, Severin Manor).
+  - **The civil war's end:** no stage. It is read as Tullius or Ulfric dead, with the opposite side joined.
+    CWSiegeObj 9000 marks Whiterun.
+  - **Dawnguard's ending:** DLC1VQ08 200, split by DLC1PlayingVampireLine.
+- **Dates, never invented.** A line is dated with the game's own calendar globals (GameYear, GameMonth, GameDay,
+  GameHour), which is what the wait menu shows. The first look after a load (or a new install on an old save) is a
+  catch-up. Whatever is already done then gets no date of its own: it shows as "by 3rd of Hearthfire, 4E 201", the
+  day it was first seen. A stat line is dated only if the count was seen below its mark first. Chronicle deeds keep
+  the chronicle's hour.
+- **NPCs' dates.** `LifeEvent` now carries the hour (39 live sites stamp it). Saves write `[year, text, hour]`, while
+  genesis history and older saves stay year-only. `lifeDate()` gives "17th of Last Seed, 4E 201", or "4E 180" when
+  only the year is known.
+- **Saves.** A "story" object holds the lines, the keys seen and the stat counts seen. A save from before the story
+  fills it from its chronicle, with the chronicle's real dates and no quest lines invented. The next look adds the
+  quests as "by" lines.
+- **Menu.** `Simulation::playerStory()` returns the lines oldest first, and `NativeSimulation` logs each new one. The
+  menu lives on grudgeborn-menu, so its side is a patch kept in the shared notes folder
+  (`player-story-menu.patch`, checked with `git apply --check` against 54ceb53). It adds:
+  - "Your story" on the You page (newest first, the questline as a tag, "by" dates in italics) and in menuBook;
+  - a story block in the menu JSON;
+  - full dates on NPC pages (`lifeDate`, and the page's date regex loosened).
+- **INI** `[Story]`: `Enabled`, `Deeds`, `DeedsMax`.
+- **Not yet seen in game** (built and tested in sim_test only):
+  - GetStageDone through a hand-built condition item;
+  - the objective states for the Hearthfire land;
+  - Severin Manor's cell owner once it is the player's;
+  - whether PlayerIsVampire is set for Harkon's vampire lord (the vampire line is kept out by `unless`, and the cure
+    needs the sickness seen either way);
+  - the Calendar globals against `fromSkyrimHours` (they differ only if a mod moves the start date);
+  - Game.QueryStat's "Dragon Souls Collected" name.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

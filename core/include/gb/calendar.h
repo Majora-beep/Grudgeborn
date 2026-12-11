@@ -21,6 +21,8 @@ constexpr int kDaysPerYear = 365;
 std::int64_t hourOf(int year, int month, int day, int hour);
 Date dateOf(std::int64_t absHour);
 std::string formatDate(std::int64_t absHour);         // "Tirdas, 17th of Last Seed, 4E 201"
+std::string formatDay(std::int64_t absHour);          // "17th of Last Seed, 4E 201"
+std::string lifeDate(int year, std::int64_t hour);    // a life story's date: formatDay(hour), or "4E 201" when only the year is known
 const char* monthName(int month);
 const char* weekdayName(int weekday);
 

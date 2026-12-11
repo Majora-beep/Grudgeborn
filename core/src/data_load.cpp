@@ -467,6 +467,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         d.recruit = loadRecruitData(folder / "recruitment.json", kinds);
     }
     d.membership = loadMembershipData(folder);
+    d.story = loadStoryData((folder / "player_story.json").string());
     return d;
 }
 

@@ -201,7 +201,7 @@ void World::swearVengeance(Person& p, const Outfit& o) {
     p.metPlayer = true;
     p.quit = false;
     p.grudge = std::max(p.grudge, rules::breakingPoint(p.temper) + 45);
-    p.story.push_back({ dateOf(now_).year, std::format("Swore to avenge {} on the one who broke {}.", o.loreLeader.empty() ? "his captain" : o.loreLeader, o.name) });
+    p.story.push_back({ dateOf(now_).year, std::format("Swore to avenge {} on the one who broke {}.", o.loreLeader.empty() ? "his captain" : o.loreLeader, o.name), now_ });
     updateHate(p);
 }
 
@@ -554,7 +554,7 @@ void World::resurge(Outfit& o) {
     o.agenda = Agenda::Revenge;
     o.lastShakeup = 0;  // officers fill at the next shake-up
     Person& l = createPerson(o.races.empty() ? Race::Nord : rng_.pick(o.races), rng_.chance(0.25f), o.id, Tier::Leader, {});
-    l.story.push_back({ dateOf(now_).year, std::format("Raised {} again from the ashes, years after the stranger broke them.", o.name) });
+    l.story.push_back({ dateOf(now_).year, std::format("Raised {} again from the ashes, years after the stranger broke them.", o.name), now_ });
     l.metPlayer = true;
     o.leader = l.id;
     for (std::size_t c = 0; c < camps_.size(); ++c) {
@@ -575,7 +575,7 @@ void World::markRemnant(Person& p, OutfitId wiped) {
     if (!o) return;
     p.outfit = kNoOutfit;
     p.tier = Tier::None;
-    p.story.push_back({ dateOf(now_).year, std::format("Was one of {} until the end. Drifts now, a remnant.", o->name) });
+    p.story.push_back({ dateOf(now_).year, std::format("Was one of {} until the end. Drifts now, a remnant.", o->name), now_ });
     p.memories.push_back({ now_, std::format("the fall of {}", o->name), 1.5f });
     recruitRemnant(p);  // nothing left: poverty pushes (world_recruit.cpp)
     if (rng_.chance(0.5f)) {  // some know whose work it was
@@ -628,7 +628,7 @@ std::optional<EncounterRequest> World::pollWipeout(const PlayerContext& ctx, flo
             for (int k = 0; k < n; ++k) {
                 Person& p = createPerson(look->races.empty() ? Race::Nord : rng_.pick(look->races), rng_.chance(0.3f), kNoOutfit, Tier::None, ctx.hold);
                 p.trade = a.name;
-                p.story.push_back({ dateOf(now_).year, std::format("Sent from {} to answer for the fall of {}.", a.from.empty() ? "abroad" : a.from, o->name) });
+                p.story.push_back({ dateOf(now_).year, std::format("Sent from {} to answer for the fall of {}.", a.from.empty() ? "abroad" : a.from, o->name), now_ });
                 if (k == 0) {
                     req.lead = p.id;
                     if (p.temper == Temper::Coward) p.temper = Temper::Cold;  // a killer sent to do it in person, not a schemer

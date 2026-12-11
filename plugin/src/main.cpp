@@ -48,7 +48,7 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -136,6 +136,12 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "Followers") v.followers = std::stoi(value) != 0;
                 continue;
             }
+            if (section == "Story") {
+                if (key == "Enabled") st.playerStory = std::stoi(value) != 0;
+                else if (key == "Deeds") st.storyDeeds = std::stoi(value) != 0;
+                else if (key == "DeedsMax") st.storyDeedsMax = std::max(1, std::stoi(value));
+                continue;
+            }
             if (key == "DownedMode") st.downedMode = std::stoi(value);
             else if (key == "YieldChanceScale") st.yieldChanceScale = std::stof(value);
             else if (key == "MaxHostiles") st.downedMaxHostiles = std::stoi(value);
@@ -162,6 +168,7 @@ void LoadIni(gb::WorldSettings& st) {
                  st.alignRemarks, st.alignStance, st.alignAreaNotice);
     spdlog::info("ini: Recruitment {}, Scale {}, CommonersPerHold {}", st.recruitEnabled, st.recruitScale, st.commonersPerHold);
     spdlog::info("ini: Membership {}, Trials {}, Succession {}, JobRate {}", st.membershipEnabled, st.memberTrials, st.memberSuccession, st.memberJobRate);
+    spdlog::info("ini: Story {}, Deeds {}, DeedsMax {}", st.playerStory, st.storyDeeds, st.storyDeedsMax);
 }
 
 std::int64_t NowHour() {

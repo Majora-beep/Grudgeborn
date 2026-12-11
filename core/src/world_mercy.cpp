@@ -70,7 +70,7 @@ std::optional<FalseAccusation> World::townSighting(const MomentInfo& m) {
                              m.hold.empty() ? std::string("this hold") : m.hold,
                              a.gloats ? std::format("{} is there with the guard, grinning.", p.displayName())
                                       : std::format("You catch sight of {} slipping away.", p.displayName()));
-        p.story.push_back({ dateOf(now_).year, std::format("Paid a guard to accuse the player of {}.", crime) });
+        p.story.push_back({ dateOf(now_).year, std::format("Paid a guard to accuse the player of {}.", crime), now_ });
         log(EventKind::Grudge, a.text, { id }, p.outfit, kNoOutfit, m.hold, true);
         return a;
     }
@@ -189,7 +189,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     const std::string what = deeds(*p, r);
 
     if (r.killed) {
-        p->story.push_back({ year, "Beaten by the one he hunted, and finished where he lay." });
+        p->story.push_back({ year, "Beaten by the one he hunted, and finished where he lay.", now_ });
         log(EventKind::PlayerDeed, what.empty() ? std::format("You finished {} where {} lay.", p->displayName(), he(*p))
                                                 : std::format("You {}, then finished {}.", what, him(*p)),
             { p->id }, p->outfit, kNoOutfit, p->lastSeenHold, true);
@@ -240,7 +240,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     if (rng_.chance(injuryChance(p->defeats, r))) {
         if (const int i = injure(*p, r.beatenBy); i >= 0) {
             p->grudge = std::clamp(p->grudge + kInjuryGrudge[t] * settings_.grudgeScale, 0.0f, 200.0f);
-            p->story.push_back({ year, std::format("Carries {} from the day the player beat him and let him live.", kInjuryWhat[i]) });
+            p->story.push_back({ year, std::format("Carries {} from the day the player beat him and let him live.", kInjuryWhat[i]), now_ });
             marks += std::format(" {} will carry {} for the rest of {} life.", He(*p), kInjuryWhat[i], his(*p));
             injured = true;
         }
@@ -250,19 +250,18 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     if (rng_.chance(growChance(p->temper, r, p->defeats))) {
         p->might = std::min(kMightMax, p->might + 1);
         const bool close = closeness(r) >= 0.5f;
-        p->story.push_back({ year, close ? "Came within a blow of killing his enemy, and has trained hard since." : "Learned his enemy's ways the hard way." });
+        p->story.push_back({ year, close ? "Came within a blow of killing his enemy, and has trained hard since." : "Learned his enemy's ways the hard way.", now_ });
         marks += close ? std::format(" {} came close, and {} knows it: {}'ll be stronger next time.", He(*p), he(*p), he(*p))
                        : std::format(" {} learned something about how you fight.", He(*p));
     } else if (rng_.chance(wiltChance(p->temper, r))) {
         p->might = std::max(kMightMin, p->might - 1);
-        p->story.push_back({ year, "Lost his nerve after the beating his enemy gave him." });
+        p->story.push_back({ year, "Lost his nerve after the beating his enemy gave him.", now_ });
         marks += std::format(" The beating took something out of {} that won't come back.", him(*p));
     }
 
     auto finish = [&](MercyOutcome out, std::string text, std::string story) {
         text += marks;
-        text += betrayal(*p, out);  // he may give up who he answers to (world_leads.cpp)
-        if (!story.empty()) p->story.push_back({ year, std::move(story) });
+        if (!story.empty()) p->story.push_back({ year, std::move(story), now_ });
         log(out == MercyOutcome::Softened || out == MercyOutcome::LifeDebt || out == MercyOutcome::Forgiven ? EventKind::Forgiven
             : out == MercyOutcome::Broken                                                                 ? EventKind::QuitLife
                                                                                                           : EventKind::Grudge,
@@ -396,9 +395,9 @@ bool World::cheatsDeath(Person& p) {
     p.grudge = std::min(200.0f, p.grudge + kCheatDeathGrudge * settings_.grudgeScale);
     if (rng_.chance(kCheatDeathInjury)) {
         if (const int i = injure(p, BeatenBy::Blade); i >= 0)
-            p.story.push_back({ year, std::format("Left for dead by the player. Crawled out with {}.", kInjuryWhat[i]) });
+            p.story.push_back({ year, std::format("Left for dead by the player. Crawled out with {}.", kInjuryWhat[i]), now_ });
     }
-    p.story.push_back({ year, "Left for dead by the player, and lived." });
+    p.story.push_back({ year, "Left for dead by the player, and lived.", now_ });
     updateHate(p);
     return true;
 }

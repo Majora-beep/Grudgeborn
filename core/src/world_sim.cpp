@@ -201,7 +201,7 @@ void World::lifeEvents() {
                     const std::string before = loser.displayName();
                     const int i = injure(loser, rng_.chance(0.7f) ? BeatenBy::Blade : BeatenBy::Unarmed);
                     if (rng_.chance(rules::kDuelWinnerGrows)) winner.might = std::min(rules::kMightMax, winner.might + 1);
-                    if (i >= 0) loser.story.push_back({ dateOf(now_).year, std::format("Lost a duel to {} and carries {} for it.", winner.displayName(), rules::kInjuryWhat[i]) });
+                    if (i >= 0) loser.story.push_back({ dateOf(now_).year, std::format("Lost a duel to {} and carries {} for it.", winner.displayName(), rules::kInjuryWhat[i]), now_ });
                     log(EventKind::Duel, std::format("{} and {} fell out over cards; {} lost the duel that followed{}.", winner.displayName(), before, before,
                                                      i >= 0 ? std::format(" and carries {} for it", rules::kInjuryWhat[i]) : std::string{}),
                         { winner.id, loser.id }, winner.outfit, loser.outfit, where);

@@ -17,6 +17,7 @@
 #include "gb/renown.h"
 #include "gb/witness.h"
 #include "gb/vampire.h"
+#include "gb/story.h"
 
 #include <filesystem>
 #include <map>
@@ -100,6 +101,7 @@ struct WorldData {
     AlignData align;                    // alignment.json (optional: no file, no light and dark)
     RecruitData recruit;                // recruitment.json (optional)
     MembershipData membership;          // membership.json (optional): outfits the player can join
+    StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

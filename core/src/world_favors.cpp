@@ -149,7 +149,7 @@ void World::recordRescue(Party rescuer, Party rescued, std::optional<Party> atta
         owe(rescued, rescuer, lifeSaved ? FavourKind::Life : FavourKind::Rescue, worth, origin, resented);
         if (rp) {
             rp->story.push_back({ dateOf(now_).year, std::format("{} by {} from {}{}.", lifeSaved ? "Saved from death" : "Rescued",
-                                                                rescuer.isPlayer() ? std::string("the player") : partyName(rescuer), from, where) });
+                                                                rescuer.isPlayer() ? std::string("the player") : partyName(rescuer), from, where), now_ });
             if (rp->outfit != kNoOutfit && !(sp && sp->outfit == rp->outfit))
                 owe(Party::outfit(rp->outfit), rescuer, FavourKind::Rescue, worth * kOutfitShare, std::format("{} saved one of theirs", partyName(rescuer)));
         }
@@ -205,7 +205,7 @@ void World::recordSparedPlayer(PersonId enemy) {
     Person* p = person(enemy);
     if (!p || !p->alive) return;
     owe(Party::player(), Party::person(enemy), FavourKind::Life, rules::kSparedPlayerFavour, std::format("{} spared you when you lay beaten", p->displayName()));
-    p->story.push_back({ dateOf(now_).year, "Had his enemy at his feet, and let him live." });
+    p->story.push_back({ dateOf(now_).year, "Had his enemy at his feet, and let him live.", now_ });
     log(EventKind::Favour, std::format("{} had you beaten and let you live. You owe {} your life.", p->displayName(), p->female ? "her" : "him"), { p->id },
         p->outfit, kNoOutfit, p->lastSeenHold, true);
 }
@@ -259,7 +259,7 @@ void World::spend(LedgerEntry& e, float cost, std::string& text) {
         d->debt = Debt::None;
         d->debtUntil = 0;
         d->restUntil = 0;
-        d->story.push_back({ dateOf(now_).year, "Paid his debt to the one who spared him, and is free to hunt him again." });
+        d->story.push_back({ dateOf(now_).year, "Paid his debt to the one who spared him, and is free to hunt him again.", now_ });
         text += std::format(" \"Now we're even. Next time we meet, it's with swords.\"");
         updateHate(*d);
     } else {
@@ -751,13 +751,13 @@ void World::onPlayerDeed(Person& p, Offense what) {
                 p.debt = Debt::None;
                 p.debtUntil = 0;
                 e.favour = 0;
-                p.story.push_back({ dateOf(now_).year, "Wronged by the one he owed. He owes nothing now." });
+                p.story.push_back({ dateOf(now_).year, "Wronged by the one he owed. He owes nothing now.", now_ });
                 log(EventKind::Grudge, std::format("You wronged {}, who owed you. {} owes you nothing now.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit,
                     p.lastSeenHold, true);
             } else if (e.debtor == me && e.creditor == him && e.kind != FavourKind::Loan) {
                 p.grudge = std::min(200.0f, p.grudge + e.favour * kWrongedCreditorScale * settings_.grudgeScale);
                 e.favour = 0;
-                p.story.push_back({ dateOf(now_).year, "Wronged by the very one he once helped." });
+                p.story.push_back({ dateOf(now_).year, "Wronged by the very one he once helped.", now_ });
                 log(EventKind::Grudge, std::format("You wronged {}, after all {} did for you. {} won't forget the ingratitude.", p.displayName(), he(p), He(p)),
                     { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
             }
@@ -874,7 +874,7 @@ void World::favoursDaily() {
             if (c && static_cast<float>(now_ - e.made) / kHoursPerDay > kIngratePatienceDays[ti(c->temper)]) {
                 c->metPlayer = true;
                 c->grudge = std::min(200.0f, c->grudge + e.favour * kIngrateScale[ti(c->temper)] * settings_.grudgeScale);
-                c->story.push_back({ dateOf(now_).year, "Helped the player once, and never saw a thing for it." });
+                c->story.push_back({ dateOf(now_).year, "Helped the player once, and never saw a thing for it.", now_ });
                 log(EventKind::Grudge, std::format("{} hasn't forgotten what {} did for you, or that you never paid it back. {} calls you an ingrate.", c->displayName(),
                                                    he(*c), He(*c)),
                     { c->id }, c->outfit, kNoOutfit, c->lastSeenHold, true);
@@ -890,7 +890,7 @@ void World::favoursDaily() {
                 if (d->temper == Temper::Loyal) {
                     log(EventKind::QuitLife, std::format("{} left {} rather than break {} word to you.", d->displayName(), o->name, his(*d)), { d->id }, o->id,
                         kNoOutfit, d->lastSeenHold, true);
-                    d->story.push_back({ dateOf(now_).year, std::format("Left {} rather than break his oath.", o->name) });
+                    d->story.push_back({ dateOf(now_).year, std::format("Left {} rather than break his oath.", o->name), now_ });
                     if (o->leader == d->id) o->leader = kNoPerson;
                     d->outfit = kNoOutfit;
                     d->tier = Tier::None;
@@ -901,7 +901,7 @@ void World::favoursDaily() {
                     d->resolve = Resolve::Hunts;
                     if (d->epithet.empty()) d->epithet = "Oathbreaker";
                     d->grudge = std::max(d->grudge, breakingPoint(d->temper) + 10);
-                    d->story.push_back({ dateOf(now_).year, std::format("Broke his oath to the one who spared him, under pressure from {}.", o->name) });
+                    d->story.push_back({ dateOf(now_).year, std::format("Broke his oath to the one who spared him, under pressure from {}.", o->name), now_ });
                     log(EventKind::Nemesis, std::format("Pressed by {}, {} broke {} oath to you. {} comes for you again, in shame.", o->name, d->displayName(), his(*d),
                                                         He(*d)),
                         { d->id }, o->id, kNoOutfit, d->lastSeenHold, true);

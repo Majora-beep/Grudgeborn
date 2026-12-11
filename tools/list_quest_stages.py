@@ -89,6 +89,8 @@ def main():
         for t, d in subs:
             if t == b"INDX" and len(d) >= 2:
                 print(f"  stage {struct.unpack_from('<H', d, 0)[0]}")
+            elif t == b"QSDT" and len(d) >= 1 and d[0] & 3:  # the log entry's flags: 1 completes, 2 fails the quest
+                print(f"      [{'completes the quest' if d[0] & 1 else 'fails the quest'}]")
             elif t == b"CNAM" and len(d) == 4:
                 print(f"      log: {text.get(struct.unpack('<I', d)[0], '?')}")
             elif t == b"QOBJ":

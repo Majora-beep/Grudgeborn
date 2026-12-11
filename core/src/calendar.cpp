@@ -47,11 +47,15 @@ Date dateOf(std::int64_t absHour) {
 const char* monthName(int month) { return kMonths[static_cast<std::size_t>(month % 12)]; }
 const char* weekdayName(int weekday) { return kWeekdays[static_cast<std::size_t>(weekday % 7)]; }
 
-std::string formatDate(std::int64_t absHour) {
+std::string formatDay(std::int64_t absHour) {
     const Date d = dateOf(absHour);
     const char* suffix = (d.day % 10 == 1 && d.day != 11) ? "st" : (d.day % 10 == 2 && d.day != 12) ? "nd" : (d.day % 10 == 3 && d.day != 13) ? "rd" : "th";
-    return std::format("{}, {}{} of {}, 4E {}", weekdayName(d.weekday), d.day, suffix, monthName(d.month), d.year);
+    return std::format("{}{} of {}, 4E {}", d.day, suffix, monthName(d.month), d.year);
 }
+
+std::string formatDate(std::int64_t absHour) { return std::format("{}, {}", weekdayName(dateOf(absHour).weekday), formatDay(absHour)); }
+
+std::string lifeDate(int year, std::int64_t hour) { return hour > 0 ? formatDay(hour) : std::format("4E {}", year); }
 
 std::int64_t fromSkyrimHours(double hoursPassed) {
     return hourOf(kSkyrimStartYear, kSkyrimStartMonth, kSkyrimStartDay, kSkyrimStartHour) + static_cast<std::int64_t>(hoursPassed);

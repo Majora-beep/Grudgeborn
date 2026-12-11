@@ -26,6 +26,7 @@
 #include "gb/raids.h"
 #include "gb/hunts.h"
 #include "gb/membership.h"
+#include "gb/story.h"
 #include "gb/types.h"
 #include "gb/ui.h"
 #include "gb/witness.h"
@@ -649,6 +650,10 @@ public:
     virtual std::vector<MembershipView> memberships() const { return {}; }
     virtual std::vector<MemberFaction> memberFactions() const { return {}; }
     virtual std::vector<std::string> membershipFactionNames() const { return {}; }  // every faction the table can put him in
+
+    // the player's story (gb/story.h): the plugin's poll of data/player_story.json, and the story as the menu shows it
+    virtual void storyReport(const StoryReport& r) { (void)r; }
+    virtual std::vector<StoryLine> playerStory() const { return {}; }    // oldest first
 };
 
 struct WorldData;

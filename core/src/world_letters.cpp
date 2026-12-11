@@ -233,7 +233,7 @@ void World::lettersHourly() {
             pp.lastLetter = now_;
             if (!was && pp.regard >= L::kPenPalRegard) {
                 pp.lastNews = now_;
-                p->story.push_back({ dateOf(now_).year, "Began writing letters to the player." });
+                p->story.push_back({ dateOf(now_).year, "Began writing letters to the player.", now_ });
             }
         }
         if (e.outfitHeat != 0)
@@ -242,7 +242,7 @@ void World::lettersHourly() {
             p->quit = true;
             p->goal = {};
             p->grudge = std::min(p->grudge, rules::breakingPoint(p->temper) * 0.3f);
-            p->story.push_back({ dateOf(now_).year, "Frightened out of the life by a letter from the player." });
+            p->story.push_back({ dateOf(now_).year, "Frightened out of the life by a letter from the player.", now_ });
             log(EventKind::QuitLife, std::format("{} left {} and went home.", p->displayName(), outfit(p->outfit) ? outfit(p->outfit)->name : "the life"),
                 { p->id }, p->outfit, kNoOutfit, p->homeHold, true);
         }
@@ -681,7 +681,7 @@ std::optional<EncounterRequest> World::meetingEncounter(const PlayerContext& ctx
             req.kind = EncounterKind::Meeting;
             req.reason = std::format("{} meets you in {} as agreed", p->displayName(), m.town);
             p->grudge = std::max(0.0f, p->grudge - L::kMeetHonestCut * settings_.grudgeScale);
-            p->story.push_back({ dateOf(now_).year, std::format("Met the player in {} to settle their quarrel.", m.town) });
+            p->story.push_back({ dateOf(now_).year, std::format("Met the player in {} to settle their quarrel.", m.town), now_ });
             updateHate(*p);
         }
         return req;
