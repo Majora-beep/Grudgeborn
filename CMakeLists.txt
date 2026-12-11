@@ -37,6 +37,12 @@ add_library(gb_core STATIC
     core/src/book_text.cpp
     core/src/xray.cpp
     core/src/world_xray.cpp
+    core/src/world_taunts.cpp
+    core/src/world_chain.cpp
+    core/src/world_comeback.cpp
+    core/src/world_threats.cpp
+    core/src/world_shame.cpp
+    core/src/world_traits.cpp
     core/src/world_camps.cpp
     core/src/world_travel.cpp
     core/src/world_wipeout.cpp
@@ -85,7 +91,7 @@ add_executable(sim_test tests/sim_test.cpp tests/sim_test_politics.cpp)
 target_link_libraries(sim_test PRIVATE gb_core)
 target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
-    target_compile_options(sim_test PRIVATE /utf-8)
+    target_compile_options(sim_test PRIVATE /utf-8 /bigobj)  # sim_test.cpp outgrew the default section limit
     # One main() holds every test section's locals: past the default 1 MB stack once all branches are merged.
     target_link_options(sim_test PRIVATE /STACK:33554432)
 endif ()
@@ -139,6 +145,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/xray.cpp
             plugin/src/camps.cpp
             plugin/src/ui.cpp
+            plugin/src/intro.cpp
+    plugin/src/traits.cpp
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp

@@ -32,6 +32,8 @@ void World::daily() {
         if (p.active()) needsAndStress(p);
     grudgeDecay();
     healWounds();
+    shameDaily();  // the shamed lose their seats (world_shame.cpp)
+    chainDaily();  // who answers to whom, after deaths and departures (world_chain.cpp)
 
     for (auto& o : outfits_) {
         if (!o.alive || o.power()) continue;  // Powers: no coin, no men, no shake-ups (powersDaily)
@@ -289,6 +291,7 @@ void World::shakeup(Outfit& o) {
         const Race r = rosterRace(o);  // the roster mix, filtered by who it admits (world_recruit.cpp)
         createPerson(r, rng_.chance(0.2f), o.id, Tier::Soldier, {});
     }
+    chainOfCommand(o);  // the new men find their places; bodyguards, shield-brothers (world_chain.cpp)
 }
 
 void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
@@ -298,6 +301,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     for (auto& [id, p] : people_) {
         if (p.outfit != o.id || !p.active() || p.tier != from || p.crippled) continue;
         if (!rankAllows(p, o.id, tier)) continue;  // a rank's own rule (world_recruit.cpp)
+        if (p.shame >= rules::kShameBarsRise) continue;  // no one follows a man they saw shamed (world_shame.cpp)
         pool.push_back(id);
         float ambition = 1.0f;
         if (p.temper == Temper::Proud || p.temper == Temper::Hothead) ambition += 1.5f;
@@ -362,11 +366,20 @@ void World::kinHearOfDeath(const Person& dead, bool byPlayer, float certainty) {
         q->stress = std::min(1.0f, q->stress + (kin ? 0.25f : 0.12f));
         if (!byPlayer) continue;
         // Some grieve. Some come for blood.
+        const bool sworn = b.kind == BondKind::Sworn;  // a shield-brother always takes it up, and at once
         const float vengeful = (q->temper == Temper::Loyal || q->temper == Temper::Hothead || q->temper == Temper::Proud) ? 0.8f : 0.45f;
-        if (rng_.chance(vengeful * certainty)) {  // a rumour moves fewer of them than a witness
+        if (sworn || rng_.chance(vengeful * certainty)) {  // sworn to it, or as a rumour moves fewer of them than a witness
             q->metPlayer = true;
             q->grudge += rules::offenseWeight(kin ? Offense::KilledKin : Offense::KilledFriend) * settings_.grudgeScale *
                          rules::temperGrudgeScale(q->temper, kin ? Offense::KilledKin : Offense::KilledFriend);
+            if (sworn) {
+                q->memories.push_back({ now_, "KilledKin", 3.0f });
+                q->grudge = std::max(q->grudge, rules::breakingPoint(q->temper) + 5.0f);
+                q->story.push_back({ dateOf(now_).year, std::format("Swore over the body of {} to kill the one who did it.", dead.displayName()) });
+                log(EventKind::Nemesis, std::format("{} swore over the body of {} shield-brother {} to kill you.", q->displayName(), q->female ? "her" : "his",
+                                                    dead.displayName()),
+                    { q->id, dead.id }, q->outfit, kNoOutfit, q->lastSeenHold, true);
+            }
             updateHate(*q);
         } else {
             log(EventKind::Funeral, std::format("{} grieves for {}.", q->displayName(), dead.displayName()), { q->id, dead.id }, q->outfit);

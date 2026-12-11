@@ -504,6 +504,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
     jobsOnDeath(p->id, true);   // a contract on him is done whoever knows it
     raidsOnDeath(p->id, true);  // world_raids.cpp: a raid's lead killed before it set out
     membershipOnDeath(p->id, true);  // world_membership.cpp: enemies made, betrayal, an empty seat
+    threatKept(*p, hold);    // world_threats.cpp: a threat letter carried out shakes his outfit
 }
 
 // ---- encounters ----------------------------------------------------------------------------
@@ -547,7 +548,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             abroad = rules::kAbroadNemesis;
         }
         candidates.push_back(id);
-        weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f)) * abroad);
+        weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f) + (threatened(p) ? rules::kThreatWeight : 0.0f)) * abroad);
     }
     EncounterRequest req{};
     if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {

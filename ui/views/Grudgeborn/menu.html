@@ -114,6 +114,11 @@
   .card.nemesis { border-color:var(--red); box-shadow:0 0 1.4vh rgba(192,64,44,.4); }
   .card.lead { width:13.2vw; height:9vh; border:4px double var(--gold); }
   .card.lead.hate { border-color:var(--red); }
+  /* the chain of command: a bodyguard's or shield-brother's mark, and the selected card's officer and men lit */
+  .card .mark { position:absolute; right:.55vw; top:.55vh; font-family:var(--head); font-weight:700; font-size:.95vh; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); opacity:.8; }
+  .card.boss { outline:1px solid var(--gold); outline-offset:3px; }
+  .card.man { outline:1px dashed var(--goldd); outline-offset:3px; }
+  .card.brother { outline:1px solid var(--blue); outline-offset:3px; }
   .card.vacant { border:1px dashed #4a463d; background:rgba(14,16,18,.55); cursor:default; display:flex; align-items:center; justify-content:center; }
   .card.vacant .cn { color:#5e594d; font-variant:normal; font-weight:normal; font-family:var(--body); font-size:1.25vh; letter-spacing:.12em; text-transform:uppercase; }
   .card.dead { border:1px solid #2c2a25; background:rgba(28,28,26,.6); }
@@ -582,13 +587,25 @@ function card(c, isLead, f) {
   if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
   const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
   const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know him on sight." : c.named ? "Never met you; you know his name." : "Has never met you.") : "";
-  const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", said].filter(Boolean).join(" ");
-  return `<div class="${cls}" data-nav ${c.person ? `data-p="${c.person}"` : ""} data-blurb="${esc(blurb)}"><div class="cn">${esc(c.fullName || c.name)}</div>
-    <div class="ce">${esc(c.epithet)}</div><div class="cs">${esc(c.nemesis ? "Nemesis" : c.state)}</div>${stars(c.threat || 1)}</div>`;
+  const role = c.role ? c.role + "." : "";
+  const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", role, said].filter(Boolean).join(" ");
+  const mark = c.guardOf ? "Guard" : c.sworn ? "Sworn" : "";
+  return `<div class="${cls}" data-nav ${c.person ? `data-p="${c.person}"` : ""} data-under="${c.guardOf || c.under || 0}" data-sworn="${c.sworn || 0}" data-blurb="${esc(blurb)}"><div class="cn">${esc(c.fullName || c.name)}</div>
+    <div class="ce">${esc(c.epithet)}</div>${mark ? `<div class="mark">${mark}</div>` : ""}<div class="cs">${esc(c.nemesis ? "Nemesis" : c.state)}</div>${stars(c.threat || 1)}</div>`;
 }
 // The note beside the chosen card: to the right of its row, when the row leaves room for it.
 function showBlurb(e) {
   document.querySelectorAll(".blurb").forEach((b) => b.textContent = "");
+  // Light up who he answers to, the men under him and his shield-brother.
+  document.querySelectorAll(".card.boss, .card.man, .card.brother").forEach((x) => x.classList.remove("boss", "man", "brother"));
+  if (e && e.dataset && e.dataset.p) {
+    const me = e.dataset.p, up = e.dataset.under, bro = e.dataset.sworn;
+    document.querySelectorAll(".tcards .card[data-p]").forEach((x) => {
+      if (up !== "0" && x.dataset.p === up) x.classList.add("boss");
+      else if (x.dataset.under === me) x.classList.add("man");
+      if (bro !== "0" && x.dataset.p === bro) x.classList.add("brother");
+    });
+  }
   if (!e || e.dataset.blurb === undefined || !e.parentElement.classList.contains("tcards")) return;
   const wrap = e.parentElement.parentElement, b = wrap.querySelector(".blurb"), cards = [...e.parentElement.children];
   const w = wrap.getBoundingClientRect(), last = cards[cards.length - 1].getBoundingClientRect(), r = e.getBoundingClientRect();

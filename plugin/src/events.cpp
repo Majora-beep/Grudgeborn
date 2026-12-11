@@ -89,8 +89,30 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
     }
 };
 
+// Making death stick (world_comeback.cpp): was a soul trap on him, or fire, as he died? Read at the dying start, when
+// his effects are still on him, and kept for the death that follows.
+struct SureMarks { bool soul = false, fire = false; };
+std::unordered_map<RE::FormID, SureMarks> g_sure;
+SureMarks ReadSure(RE::Actor* a) {
+    SureMarks m;
+    auto* mt = a ? a->AsMagicTarget() : nullptr;
+    if (!mt) return m;
+    m.soul = mt->HasEffectWithArchetype(RE::EffectArchetypes::ArchetypeID::kSoulTrap);
+    if (auto* list = mt->GetActiveEffectList())
+        for (auto* ae : *list)
+            if (auto* fx = ae ? ae->GetBaseObject() : nullptr; fx && !ae->flags.any(RE::ActiveEffect::Flag::kInactive) &&
+                fx->data.resistVariable == RE::ActorValue::kResistFire && fx->IsHostile())
+                m.fire = true;
+    return m;
+}
+
 struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override {
+        if (e && e->actorDying && !e->dead)  // the dying start
+            if (auto* a = e->actorDying->As<RE::Actor>(); a && !IsPlayerSide(a)) {
+                if (const SureMarks m = ReadSure(a); m.soul || m.fire) g_sure[a->GetFormID()] = m;
+                else g_sure.erase(a->GetFormID());
+            }
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
         favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
@@ -110,6 +132,16 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         ev.ctx.faceSeen = FaceSeen(dying);
         ev.ctx.hold = ev.actor.hold;
         if (ev.byPlayer) witness::Scan(dying, killer, ev);  // who saw it, and what the body tells
+        {
+            SureMarks m = ReadSure(dying);
+            if (auto it = g_sure.find(dying->GetFormID()); it != g_sure.end()) {
+                m.soul |= it->second.soul;
+                m.fire |= it->second.fire;
+                g_sure.erase(it);
+            }
+            ev.soulTrapped = m.soul && ev.byPlayer;
+            ev.burned = m.fire && ev.byPlayer;
+        }
         Push(std::move(ev));
         return RE::BSEventNotifyControl::kContinue;
     }

@@ -39,6 +39,8 @@ struct Person {
     // place in the world
     OutfitId outfit = kNoOutfit;
     Tier tier = Tier::None;
+    PersonId under = kNoPerson;         // the officer he answers to (world_chain.cpp); none for a leader or the outfitless
+    PersonId guardOf = kNoPerson;       // he is this man's bodyguard: goes where his master goes
     bool alive = true;
     bool crippled = false;
     bool jailed = false;
@@ -75,6 +77,11 @@ struct Person {
     std::int64_t schemeAt = 0;          // Schemer: next time he pays someone to come for the player
     std::int64_t turnedOn = 0;          // last time he turned on the player while his patrol helped him (a breach)
     std::int64_t framedAt = 0;          // last time he weighed paying a guard to accuse the player (cowards)
+    float shame = 0;                    // face lost to the player (world_shame.cpp)
+    bool mad = false;                   // his mind broke: erratic, frenzied in a fight
+    std::int64_t threatenedAt = -1;     // the hour he took the player's death threat (world_threats.cpp); -1 = none
+    int returns = 0;                    // times he came back from being left for dead (world_comeback.cpp)
+    std::string returnedAs;             // how he came back the last time: "scarred", "briarheart", "bargain", "turned"
     bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)
     float regard = 0;                   // a good opinion of the player, 0..100 (kindness to someone with no grudge)
     // toward the player's followers (empty in old saves): follower id -> grudge

@@ -84,6 +84,14 @@ struct EncounterRequest {
     OutfitId outfit = kNoOutfit;
     std::string reason;
     FollowerId targetFollower = kNoFollower;  // he comes for one of the player's followers, not the player
+    // Those who come later, into the fight (world_chain.cpp): a shield-brother, a rival nemesis after the same prey.
+    struct Late {
+        PersonId who = kNoPerson;
+        float afterHours = 0.2f;  // game hours after the encounter starts (about a minute of real time at 20x)
+        bool rival = false;       // he hates the lead too: he goes for him, not only the player
+        std::string why;          // shown when he arrives
+    };
+    std::vector<Late> late;
     bool here = false;                        // already where the player is (a meeting kept): no road to travel
 };
 
@@ -495,6 +503,40 @@ public:
     const TitleState& title() const { return title_; }
     float fameOf(PersonId p) const;
     RenownHooks& renownHooks() { return renownHooks_; }
+
+    // ---- what a nemesis says to the player's face (world_taunts.cpp, data/taunts.json) ----
+    // The tags his record gives him ("beatPlayer", "spared", "cameBack", "burned", "hothead", "nord"...), and a line
+    // for the moment, chosen from the matching ones (the most specific first) and filled in. "" = nothing fits.
+    // Pure: the same meeting gives the same line; the next meeting may give another.
+    std::vector<std::string> tauntTags(const Person& p) const;
+
+    // ---- the chain of command (world_chain.cpp) ----
+    // Who answers to whom, bodyguards, shield-brothers. Kept after every shake-up and checked daily (old saves too).
+    void chainOfCommand(Outfit& o);
+    void chainDaily();
+    std::vector<PersonId> bodyguardsOf(PersonId master) const;
+    PersonId swornOf(PersonId p) const;  // his living shield-brother, if any
+    // An encounter takes shape: his bodyguards ride with him; his shield-brother and a rival nemesis may come later.
+    void bringSworn(EncounterRequest& req);
+
+    // ---- making death stick (world_comeback.cpp) ----
+    // The game saw how he died: his soul went into the player's gem, or he burned. Such a death is sure: he will not
+    // crawl away from it. Call before recordDeath; it applies to that one death.
+    void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
+
+    // ---- combat traits (world_traits.cpp): read from his record, applied by the game ----
+    std::vector<CombatTrait> combatTraits(const Person& p) const;
+    std::vector<std::string> combatTraitKeys(const Person& p) const;
+
+    // ---- shame and madness (world_shame.cpp) ----
+    void shamed(Person& p, const MercyReport& r);  // the player beat and spared him
+    void shameDaily();                             // the shamed lose their seats
+
+    // ---- death threats (world_threats.cpp) ----
+    bool threatened(const Person& p) const;
+    void takeThreat(Person& p);                          // he takes the player's letter as a death threat
+    void threatKept(Person& p, const std::string& hold); // the player killed him anyway
+    std::string taunt(PersonId id, TauntMoment m) const;
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
     std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
@@ -1107,6 +1149,8 @@ private:
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
     bool cheatsDeath(Person& p);
+    void comesBack(Person& p);  // he turns up again: how he came back (world_comeback.cpp)
+    float comebackRoll(const Person& p) const;  // its own dice, not the world's stream
     int injure(Person& p, BeatenBy by);
     // world_favors.cpp
     void favoursDaily();                       // fading, ingrates, oath pressure, heat, relations, war allies, off-screen rescues
@@ -1535,6 +1579,10 @@ private:
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;
     TitleState title_;
+    struct SureDeath {
+        PersonId who = kNoPerson;
+        bool soul = false, fire = false, executed = false;
+    } sureDeath_;  // not saved: it lives from the death event to recordDeath
     std::map<PersonId, float> fame_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;

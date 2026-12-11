@@ -863,6 +863,7 @@ const char* bondWord(BondKind k, bool female) {
     case BondKind::Cousin: return "cousin";
     case BondKind::Spouse: return female ? "wife" : "husband";
     case BondKind::Friend: return "friend";
+    case BondKind::Sworn: return female ? "shield-sister" : "shield-brother";
     default: return "acquaintance";
     }
 }

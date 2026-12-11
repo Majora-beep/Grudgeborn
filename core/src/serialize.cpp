@@ -43,11 +43,11 @@ json personToJson(const Person& p) {
         { "memories", mem }, { "story", story }, { "bonds", bonds },
         { "outfit", p.outfit }, { "tier", static_cast<int>(p.tier) }, { "patron", p.patron }, { "patronFavour", p.patronFavour }, { "invoked", p.lastInvoked },
         { "alive", p.alive }, { "crippled", p.crippled }, { "jailed", p.jailed }, { "quit", p.quit },
-        { "death", p.deathHour }, { "scars", p.scars },
+        { "death", p.deathHour }, { "scars", p.scars }, { "under", p.under }, { "guard", p.guardOf },
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
         { "defeats", p.defeats }, { "mercies", p.mercies }, { "debt", static_cast<int>(p.debt) }, { "debtUntil", p.debtUntil }, { "restUntil", p.restUntil }, { "framedAt", p.framedAt }, { "turnedOn", p.turnedOn },
         { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
-        { "presumedDead", p.presumedDead },
+        { "presumedDead", p.presumedDead }, { "returns", p.returns }, { "threatened", p.threatenedAt }, { "shame", p.shame }, { "mad", p.mad }, { "returnedAs", p.returnedAs },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
         { "wounds", xray::woundsToJson(p.wounds) },
     };
@@ -160,6 +160,8 @@ Person personFromJson(const json& j) {
     p.quit = j.value("quit", false);
     p.deathHour = j.value("death", std::int64_t{ -1 });
     p.scars = j.value("scars", 0u);
+    p.under = j.value("under", kNoPerson);   // older saves: filled in at the next chain pass
+    p.guardOf = j.value("guard", kNoPerson);
     if (j.contains("wounds")) p.wounds = xray::woundsFromJson(j["wounds"]);
     p.metPlayer = j.value("met", false);
     p.intel = j.value("intel", 0u);
@@ -191,6 +193,11 @@ Person personFromJson(const json& j) {
     p.resolve = static_cast<Resolve>(j.value("resolve", 0));
     p.schemeAt = j.value("schemeAt", std::int64_t{ 0 });
     p.presumedDead = j.value("presumedDead", false);
+    p.returns = j.value("returns", 0);
+    p.threatenedAt = j.value("threatened", std::int64_t{ -1 });
+    p.shame = j.value("shame", 0.0f);
+    p.mad = j.value("mad", false);
+    p.returnedAs = j.value("returnedAs", std::string{});
     p.gameRef = j.value("ref", 0u);
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");

@@ -17,6 +17,7 @@
 #include "gb/defeat.h"
 #include "gb/gear.h"
 #include "gb/renown.h"
+#include "gb/taunts.h"
 #include "gb/jobs.h"
 #include "gb/plan.h"
 #include "gb/nightcrimes.h"
@@ -136,6 +137,7 @@ struct GameEvent {
     bool ammo = false;
     std::string item;                 // "Plugin.esm:LocalId"
     std::vector<std::string> itemKeywords;
+    bool soulTrapped = false, burned = false;  // Killed: a sure death (his soul in the player's gem; fire did it)
 };
 
 // How a place sees the player (for logs now, the map/UI later).
@@ -231,6 +233,7 @@ struct SpawnRequest {
     std::vector<std::string> leaveFactions;  // ...and of the old one to take him out of
     std::string look;                 // BGSOutfit editor ID: his new outfit's look ("" = keep his own)
     std::string blood;                // "werewolf" | "werebear": can turn in a fight; "vampire": his race's vampire form
+    std::vector<std::string> traits;  // combat traits (World::combatTraits keys), applied by the game (plugin/src/traits.cpp)
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:
@@ -515,6 +518,8 @@ public:
     // Grudgeborn's own UI (gb/ui.h): read-only views. A backend without them shows an empty menu.
     virtual std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }    // aiming at him
     virtual std::optional<ui::TitleCard> titleCard(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // nemeses only
+    // A line for him to say now (gb/taunts.h): hurt, beaten down, dying. "" = none, or not one of ours.
+    virtual std::string taunt(std::uint32_t gameRef, TauntMoment m) const { (void)gameRef; (void)m; return {}; }
     virtual std::vector<ui::NemesisRow> nemesisList() const { return {}; }         // worst first; companions' enemies after
     virtual std::optional<ui::PersonPage> personPage(std::uint32_t person) const { (void)person; return std::nullopt; }
     virtual std::vector<ui::FactionRow> factionList() const { return {}; }         // outfits that know the player, hottest first

@@ -50,6 +50,9 @@ struct TitleCard {
     std::string display;              // "Grimvar Mead-Belly": how the game names him
     std::string subtitle;             // "Nemesis - Captain of the Forsworn"
     std::string line;                 // "You robbed him on the road. Third meeting."
+    std::string taunt;                // what he says as he comes (data/taunts.json "intro"; "" = nothing fits)
+    std::string join;                 // the same when the player is already fighting ("join")
+    std::uint32_t person = 0;         // who he is (for his portrait)
 };
 
 // One row of the Nemeses tab: someone who holds something against the player (or one of his companions).
@@ -117,6 +120,9 @@ struct ChainLink {
     bool known = false;  // known by sight (met, Ulfric and the jarls, or clues enough): his figure, never blacked out
     bool named = false;  // some facts known, not his look
     int facts = 0, factsTotal = 0;  // facts known of everything there is to learn
+    // The chain of command (world_chain.cpp): who he answers to, whose bodyguard he is, his shield-brother.
+    std::uint32_t under = 0, guardOf = 0, sworn = 0;
+    std::string role;                 // "Bodyguard of Thonar", "Answers to Hroki", plus "Shield-brother of Ulf" ("" = none)
 };
 
 // Someone of the outfit who is dead.

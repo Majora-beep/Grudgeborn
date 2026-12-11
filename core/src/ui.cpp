@@ -63,7 +63,8 @@ json rowJson(const FactionRow& r) {
                   for (const auto& c : r.chain)
                       a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
                                     { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
-                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "facts", c.facts }, { "factsTotal", c.factsTotal }, { "vacant", c.vacant } });
+                                    { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "facts", c.facts }, { "factsTotal", c.factsTotal }, { "vacant", c.vacant },
+                                    { "under", c.under }, { "guardOf", c.guardOf }, { "sworn", c.sworn }, { "role", c.role } });
                   return a;
               }() },
              { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
@@ -214,7 +215,7 @@ std::string cardJson(const NameCard& c) {
 }
 
 std::string cardJson(const TitleCard& c) {
-    const json j{ { "name", c.name }, { "epithet", c.epithet }, { "display", c.display }, { "subtitle", c.subtitle }, { "line", c.line } };
+    const json j{ { "name", c.name }, { "epithet", c.epithet }, { "display", c.display }, { "subtitle", c.subtitle }, { "line", c.line }, { "taunt", c.taunt }, { "join", c.join }, { "person", c.person } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

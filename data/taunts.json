@@ -1,0 +1,150 @@
+// What nemeses say to the player's face (core/src/world_taunts.cpp; docs/DESIGN.md "The meeting").
+// Our own lines. Each moment holds lines: a plain string, or {"text", "when": [tags], "weight"}.
+// A line needs every tag in "when" ("!tag" = must not have it). Among the lines that fit, the most specific win,
+// so a line about the scar you gave him beats a line about his temper.
+//
+// Tags: first, again, often (this is his fourth meeting or more), beatPlayer, beatPlayerOften, beaten, beatenOften, spared, robbed, kicked,
+//   insulted, shotAt, horse, kinKilled, scarredFace, oneEye, limp, maimedHand, brokenJaw, burned, scarred, cameBack,
+//   title (holds the title of the one who beat the Dragonborn), holds (has something he took from the player),
+//   resentedDebt, male, female, a temper (hothead proud cold coward greedy loyal drifter), a race (nord imperial breton
+//   redguard dunmer altmer bosmer orsimer khajiit argonian), a hate (resentful vengeful murderous), a rank (leader
+//   captain lieutenant soldier), quirks (drunk gambler braggart traitor honest superstitious sadist family skooma),
+//   bodyguard (sworn sword of an officer), sworn (has a living shield-brother),
+//   faith:<god> (faith:talos, faith:molagbal...), outfit:<key> (outfit:forsworn), kind:<kind>.
+// Placeholders: {player} {name} {full} {epithet} {outfit} {leader} {rank} {meeting} {defeats} {wins} {scar} {kin}
+//   {item} {hold} {god} {master} (the officer he guards) {brother} (his shield-brother). A line whose placeholder has nothing to fill it is skipped.
+{
+  "lines": {
+    "intro": [
+      "There you are. I have been asking after you in every inn from here to {hold}.",
+      "I know your face, {player}. I have seen it every night since.",
+      { "text": "You don't remember me. That's all right. I remember you.", "when": ["first"] },
+      { "text": "So this is the one they talk about. You look smaller than the stories.", "when": ["first"] },
+      { "text": "Our {meeting} meeting. Let's make it the last.", "when": ["often"] },
+      { "text": "Again, {player}? One of us has to stop getting up.", "when": ["often"] },
+
+      { "text": "I left you face-down in the dirt once. I can do it again.", "when": ["beatPlayer"] },
+      { "text": "I've beaten you {wins}. I'm starting to enjoy it.", "when": ["beatPlayerOften"] },
+      { "text": "Still wearing your bruises from last time? Let me add to them.", "when": ["beatPlayer", "sadist"] },
+      { "text": "I still have your {item}. Come and take it back, if you can.", "when": ["holds"] },
+      { "text": "Your {item} sits well in my hand. It knows its new master.", "when": ["holds", "proud"] },
+      { "text": "They call me the one who broke the Dragonborn. Let's remind them why.", "when": ["title"] },
+      { "text": "Every tavern in Skyrim sings of the day I beat you. Today I give them a second verse.", "when": ["title", "braggart"] },
+
+      { "text": "You've put me down {defeats}. Not today.", "when": ["beatenOften"] },
+      { "text": "You beat me once. Luck. Nothing more.", "when": ["beaten", "!beatenOften"] },
+      { "text": "You beat me and walked away laughing. Laugh now.", "when": ["beaten", "hothead"] },
+      { "text": "You spared me. You should have finished it.", "when": ["spared"] },
+      { "text": "You let me live like a dog you couldn't be bothered to drown. I won't make the same mistake.", "when": ["spared", "proud"] },
+      { "text": "I owe you my life, and I hate you for every breath of it.", "when": ["resentedDebt"] },
+      { "text": "You kicked me while I lay bleeding. I'll return the favour.", "when": ["kicked"] },
+      { "text": "You robbed me as I lay there. Did you think I'd forget?", "when": ["robbed", "spared"] },
+      { "text": "You took what was mine. I've come to collect, with interest.", "when": ["robbed"] },
+      { "text": "Every coin you stole from me, I'll take back in blood.", "when": ["robbed", "greedy"] },
+      { "text": "You put arrows in me from the dark. Face me now.", "when": ["shotAt"] },
+      { "text": "You stole my horse. Of all the things... you stole my horse.", "when": ["horse"] },
+      { "text": "You mocked me once. Say it again, to my face.", "when": ["insulted"] },
+
+      { "text": "{kin} is in the ground because of you. You'll keep them company.", "when": ["kinKilled"] },
+      { "text": "I buried {kin} with my own hands. Today I dig another grave.", "when": ["kinKilled", "loyal"] },
+      { "text": "I lit a candle for {kin} at the shrine of {god}. Today I light one for you.", "when": ["kinKilled", "faith:talos"] },
+
+      { "text": "You gave me {scar}. I've come to give you something to match.", "when": ["scarred"] },
+      { "text": "Look at my face, {player}. Look at what you did.", "when": ["scarredFace"] },
+      { "text": "One eye is all I need to watch you die.", "when": ["oneEye"] },
+      { "text": "You burned me. I still smell it when I sleep. Now it's your turn.", "when": ["burned"] },
+      { "text": "I limp because of you. I limped all the way here.", "when": ["limp"] },
+      { "text": "You ruined this hand. The other one works well enough.", "when": ["maimedHand"] },
+      { "text": "You left me for dead. You should have made sure.", "when": ["cameBack"] },
+      { "text": "Surprised? The grave didn't want me. It wants you.", "when": ["cameBack"] },
+      { "text": "Feel that? No heartbeat. The briar does the work now, and it does not tire.", "when": ["returned:briarheart"] },
+      { "text": "The hagravens took my heart and gave me something better. Come and try to stop it.", "when": ["returned:briarheart"] },
+      { "text": "My Prince bought me back from the dark, {player}. The price is your life.", "when": ["returned:bargain"] },
+      { "text": "I died, and {god} would not have me. Someone else would.", "when": ["returned:bargain"] },
+      { "text": "You left me bleeding, and the night drank. Now I am the one who's thirsty.", "when": ["returned:turned"] },
+      { "text": "Cold, isn't it? I've been cold since you killed me.", "when": ["returned:turned"] },
+      { "text": "How many times now? You keep killing me. I keep coming back.", "when": ["cameBackOften"] },
+      { "text": "I got your letter, {player}. I came to answer it in person.", "when": ["threatened"] },
+      { "text": "Ha! Ha ha! The little voice said you'd come. The little voice is always right.", "when": ["mad"] },
+      { "text": "Do you hear them? The cheese wheels are screaming your name. Shh. Listen.", "when": ["mad"] },
+      { "text": "You broke something in here. Now let's see what breaks in you.", "when": ["mad"] },
+      { "text": "My men won't look at me since you spared me. Your blood will make them look.", "when": ["shamed"] },
+      { "text": "I had a seat at {leader}'s table, before you. I'll have your head on it instead.", "when": ["shamed"] },
+      { "text": "You put my death in writing. Brave, with a courier between us. There's no courier now.", "when": ["threatened"] },
+      { "text": "I read your threat to my men. They laughed. Then they sharpened their blades.", "when": ["threatened", "!cold"] },
+      { "text": "You told me you were coming. I came to you first.", "when": ["threatened", "cold"] },
+      { "text": "Burn me next time. It's the only thing that will work.", "when": ["cameBackOften", "!returned:briarheart"] },
+      { "text": "I crawled out of the dark with {scar}, and your name on my lips.", "when": ["cameBack", "scarred"] },
+
+      { "text": "You want {master}? You'll have to go through me.", "when": ["bodyguard"] },
+      { "text": "{brother} and I swore an oath. Whatever happens to me, {brother} finishes it.", "when": ["sworn"] },
+
+      { "text": "No more talk.", "when": ["hothead"] },
+      { "text": "I've waited long enough. Draw.", "when": ["hothead", "murderous"] },
+      { "text": "Kneel, and I'll make it quick. I won't offer twice.", "when": ["proud"] },
+      { "text": "Nothing personal. Well. Mostly nothing personal.", "when": ["cold"] },
+      { "text": "I have a price on your head and a debt to settle. Today you pay both.", "when": ["greedy"] },
+      { "text": "Stay back! I mean it. I have friends close by.", "when": ["coward"] },
+      { "text": "{leader} wants your head. Who am I to refuse?", "when": ["loyal"] },
+      { "text": "Shor's bones, I've waited for this.", "when": ["nord"] },
+      { "text": "By Ysmir, today you fall.", "when": ["nord", "faith:talos"] },
+      { "text": "The Reach does not forget its enemies, and neither do I.", "when": ["outfit:forsworn"] },
+      { "text": "Malacath curse you. An Orc never forgives a debt of blood.", "when": ["orsimer"] },
+      { "text": "The Dominion is patient. I am not.", "when": ["outfit:thalmor"] },
+      { "text": "Sithis sees you, {player}. So do I.", "when": ["outfit:darkbrotherhood"] },
+      { "text": "The moons are watching. This one will not miss.", "when": ["khajiit"] },
+      { "text": "The Hist remembers. So does this one.", "when": ["argonian"] },
+      { "text": "Ancestors, watch this. I'll make it worth your while.", "when": ["dunmer"] }
+    ],
+
+    "join": [
+      "{player}! Save some of that fight for me!",
+      "Keep busy, {player}. I'll wait. Not for long.",
+      { "text": "You! Leave them. Your business is with me.", "when": ["hothead"] },
+      { "text": "Busy? Good. I'd hate for this to be fair.", "when": ["cold"] },
+      { "text": "Remember me, {player}? You gave me {scar}!", "when": ["scarred"] },
+      { "text": "Back from the grave, {player}! Did you miss me?", "when": ["cameBack"] },
+      { "text": "Here's a familiar face! I beat you once, I'll do it with an audience!", "when": ["beatPlayer"] },
+      { "text": "Fight on, {player}. When you're tired, I'll finish it.", "when": ["coward"] },
+      { "text": "{kin}! This is for {kin}!", "when": ["kinKilled"] },
+      { "text": "Give me back my things, thief!", "when": ["robbed"] },
+      { "text": "The one who broke the Dragonborn has come! Make way!", "when": ["title"] },
+      { "text": "Hands off {master}!", "when": ["bodyguard"] },
+      { "text": "{brother}! I'm here! Together, like we swore!", "when": ["sworn"] }
+    ],
+
+    "hurt": [
+      "Is that all?",
+      "I've had worse. From you, even.",
+      { "text": "You'll pay for every drop of that.", "when": ["hothead"] },
+      { "text": "Lucky. Do it again.", "when": ["proud"] },
+      { "text": "Help me! Somebody!", "when": ["coward"] },
+      { "text": "Not this time. Not like last time!", "when": ["beaten"] },
+      { "text": "I came back once. I'll come back again!", "when": ["cameBack"] },
+      { "text": "Blood for blood. Mine for yours.", "when": ["nord"] }
+    ],
+
+    "yield": [
+      "Enough... enough.",
+      "Go on, then. Get it over with.",
+      { "text": "Mercy... please. I have family.", "when": ["family"] },
+      { "text": "Not again. Not at your feet again.", "when": ["beaten"] },
+      { "text": "Finish it. I won't beg. Not to you.", "when": ["proud"] },
+      { "text": "I'll pay! Name your price!", "when": ["greedy"] },
+      { "text": "Spare me again and I'll only come back.", "when": ["spared", "hothead"] }
+    ],
+
+    "lastWords": [
+      "Not... like this...",
+      "Damn you...",
+      { "text": "{kin}... I'm coming.", "when": ["kinKilled"] },
+      { "text": "Sovngarde... at last.", "when": ["nord"] },
+      { "text": "Others... will come... for you.", "when": ["loyal"] },
+      { "text": "{leader} will... have your head...", "when": ["loyal"] },
+      { "text": "This time... I stay dead...", "when": ["cameBack"] },
+      { "text": "Should have... stayed home...", "when": ["coward"] },
+      { "text": "{brother}... avenge me...", "when": ["sworn"] },
+      { "text": "Forgive me, {master}...", "when": ["bodyguard"] }
+    ]
+  }
+}

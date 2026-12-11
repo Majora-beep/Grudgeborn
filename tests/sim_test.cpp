@@ -746,8 +746,13 @@ int main(int argc, char** argv) {
             const std::int64_t t1 = pw.now();
             std::int64_t lastCall = -100000;
             bool spaced = true;
+            int diedDay = 365;
             for (std::int64_t h = 1; h <= 365 * 24; ++h) {
                 pw.advanceTo(t1 + h);
+                if (!hunter.alive) {  // the world can still kill him (a hold's bounty on an outlaw chief): the year ends for him there
+                    diedDay = static_cast<int>(h / 24);
+                    break;
+                }
                 hunter.patronFavour = 95;  // keep him eligible
                 hunter.nemesis = true;
                 hunter.hate = Hate::Murderous;
@@ -760,7 +765,8 @@ int main(int argc, char** argv) {
                     lastCall = pw.now();
                 }
             }
-            check(calls >= 1 && calls <= 9 && spaced, std::format("a favoured nemesis calls on his patron rarely ({} times in a year)", calls));
+            check((calls >= 1 || diedDay < 180) && calls <= 9 && spaced,
+                  std::format("a favoured nemesis calls on his patron rarely ({} times in {} days)", calls, diedDay));
         }
 
         int omens = 0;
@@ -8937,7 +8943,15 @@ int main(int argc, char** argv) {
             if (raid) {
                 const PlannedEvent& rv = *w.plannedEvent(*raid);
                 check(rv.spot.name == "Sanuarach Mine" && rv.spot.hold == "Reach", "at Sanuarach Mine");
-                check(w.person(d0)->active() ? std::ranges::find(rv.actors, d0) != rv.actors.end() : std::ranges::find(rv.actors, d0) == rv.actors.end(),
+                // A Briarheart leads when one is free: this one, or another the world raised in those 21 days. He may be out on
+                // another planned event already (a raid the world planned meanwhile), or have changed outfits; a dead one is
+                // never among them.
+                const Person& bh = *w.person(d0);
+                const bool busyElsewhere = std::ranges::any_of(w.plannedEvents(), [&](const PlannedEvent& pe) {
+                    return pe.id != *raid && (pe.state == PlannedState::Planned || pe.state == PlannedState::Live) && std::ranges::contains(pe.actors, d0); });
+                const bool free = bh.active() && !busyElsewhere && std::ranges::contains(w.roster(w.outfitByKey("forsworn")->id), d0);
+                const bool briarLed = std::ranges::any_of(rv.actors, [&](PersonId a) { const HuntMark* m = w.huntMark(a); const Person* q = w.person(a); return m && m->briarheart && q && q->active(); });
+                check(bh.active() ? (!free || briarLed) : !std::ranges::contains(rv.actors, d0),
                       "the Briarheart leads the raid (unless the 21 days' wars killed him: then not his corpse)");
                 w.advanceTo(rv.until + 1);
                 const PlannedEvent& done2 = *w.plannedEvent(*raid);
@@ -8981,12 +8995,13 @@ int main(int argc, char** argv) {
             ctx.town = pe.spot.kind == SpotKind::Town ? pe.spot.town : std::string{};
             ctx.outdoors = true;
             if (!pe.spot.location.empty()) ctx.locations = { pe.spot.location };
-            if (auto sc = es->pollPlanned(ctx); sc && !sc->hint) {
+            auto scd = es->pollPlanned(ctx);
+            if (auto sc = scd; sc && !sc->hint) {
                 for (const auto& r : eg.pending) spawnedForEvents += r.planned == sc->id;
                 PlannedReport rep;
                 rep.completed = true;
                 es->plannedEnded(sc->id, rep);
-                break;
+                if (spawnedForEvents > 0) break;  // one whose men were all gone placed no one: try the next
             }
         }
         std::cout << std::format("seam: {} actors spawned for a live event\n", spawnedForEvents);
@@ -10341,6 +10356,259 @@ int main(int argc, char** argv) {
         ns->storyReport(r);
         const auto ps = ns->playerStory();
         check(ps.size() == 1 && ps.front().date == "17th of Last Seed, 4E 201" && ps.front().line == "main", "the seam reports and reads the story");
+    }
+
+    // ---- the meeting: what nemeses say (world_taunts.cpp, data/taunts.json) -----------------------------
+    check(!data.taunts.empty(), "taunts.json loads");
+    {
+        static const std::set<std::string> kTags{ "first", "again", "often", "beatPlayer", "beatPlayerOften", "beaten", "beatenOften", "spared", "robbed",
+                                                  "kicked", "insulted", "shotAt", "horse", "kinKilled", "scarredFace", "oneEye", "limp", "maimedHand",
+                                                  "brokenJaw", "burned", "scarred", "cameBack", "title", "holds", "resentedDebt", "male", "female",
+                                                  "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
+                                                  "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
+                                                  "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened", "mad", "shamed" };
+        static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
+                                                   "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
+        World tw(77, data);
+        tw.genesis(start);
+        for (const TauntLine& l : data.taunts.lines) {
+            for (std::string tag : l.when) {
+                if (tag.starts_with('!')) tag = tag.substr(1);
+                const bool prefixed = tag.starts_with("faith:") || tag.starts_with("kind:");
+                const bool outfitTag = tag.starts_with("outfit:") && tw.outfitByKey(tag.substr(7)) != nullptr;
+                check(prefixed || outfitTag || kTags.contains(tag), std::format("taunts.json: known tag '{}' ({})", tag, l.text));
+            }
+            for (auto at = l.text.find('{'); at != std::string::npos; at = l.text.find('{', at + 1)) {
+                const auto end = l.text.find('}', at);
+                check(end != std::string::npos && kFills.contains(l.text.substr(at, end - at + 1)), std::format("taunts.json: known placeholder in '{}'", l.text));
+            }
+        }
+        // Every nemesis-to-be gets an intro line, filled in completely, and the same one when asked again.
+        int asked = 0, unfilled = 0, none = 0;
+        for (const auto& [id, p] : tw.people()) {
+            if (!p.active() || !p.civilized() || ++asked > 300) continue;
+            for (int m = 0; m < static_cast<int>(TauntMoment::Count); ++m) {
+                const std::string line = tw.taunt(id, static_cast<TauntMoment>(m));
+                if (line.empty()) ++none;
+                if (line.find('{') != std::string::npos) ++unfilled;
+            }
+            check(tw.taunt(id, TauntMoment::Intro) == tw.taunt(id, TauntMoment::Intro), "a taunt is the same when asked twice");
+        }
+        check(unfilled == 0, std::format("every taunt is filled in ({} were not)", unfilled));
+        check(none == 0, std::format("every moment has a line for everyone ({} had none)", none));
+        // His record decides: burned and beaten twice by him, the line is about that, not his temper.
+        Person* v = nullptr;
+        for (auto& [id, p] : tw.people())
+            if (p.active() && p.civilized() && p.outfit != kNoOutfit && !v) v = tw.person(id);
+        if (v) {
+            v->injuries |= IBurned;
+            v->beatPlayer = 2;
+            v->encounters = 1;
+            const auto tags = tw.tauntTags(*v);
+            check(std::ranges::find(tags, "burned") != tags.end() && std::ranges::find(tags, "beatPlayerOften") != tags.end(), "his tags come from his record");
+            int specific = 0;
+            for (int e = 1; e <= 40; ++e) {
+                v->encounters = e;
+                const std::string line = tw.taunt(v->id, TauntMoment::Intro);
+                if (line.find("burn") != std::string::npos || line.find("beaten you") != std::string::npos || line.find("face-down") != std::string::npos ||
+                    line.find("bruises") != std::string::npos || line.find("gave me") != std::string::npos || line.find("scar") != std::string::npos)
+                    ++specific;
+            }
+            std::cout << std::format("taunts: {} of 40 meetings with a burned man who beat the player twice spoke of it; e.g. \"{}\"\n", specific,
+                                     tw.taunt(v->id, TauntMoment::Intro));
+            check(specific >= 30, "a man's own history comes first in what he says");
+        }
+    }
+
+    // ---- the chain of command (world_chain.cpp) ------------------------------------------------------------
+    {
+        World cw(88, data);
+        cw.genesis(start);
+        cw.advanceTo(start + 8 * kHoursPerDay);  // a shake-up or two
+        int members = 0, linked = 0, guardedLeaders = 0, leaders = 0, sworn = 0;
+        for (const auto& o : cw.outfits()) {
+            if (!o.alive || o.power()) continue;
+            for (PersonId id : cw.roster(o.id)) {
+                const Person& p = *cw.person(id);
+                if (p.tier == Tier::Leader) {
+                    ++leaders;
+                    if (!cw.bodyguardsOf(id).empty()) ++guardedLeaders;
+                    continue;
+                }
+                ++members;
+                const Person* b = cw.person(p.under);
+                if (b && b->active() && b->outfit == o.id && static_cast<int>(b->tier) < static_cast<int>(p.tier)) ++linked;
+                if (cw.swornOf(id) != kNoPerson) ++sworn;
+            }
+        }
+        std::cout << std::format("chain: {} of {} men answer to someone above them; {} of {} leaders have bodyguards; {} shield-brothers\n", linked, members,
+                                 guardedLeaders, leaders, sworn);
+        check(members > 0 && linked * 100 >= members * 95, "nearly everyone answers to an officer above him");
+        check(guardedLeaders * 2 >= leaders, "most leaders keep bodyguards");
+        check(sworn > 0, "some men are sworn shield-brothers");
+        const std::string cs = cw.toJson();
+        auto cback = World::fromJson(cs, data);
+        check(cback && cback->toJson() == cs, "the chain survives a save");
+
+        // A leader's bodyguards ride with him; his shield-brother may follow.
+        for (const auto& o : cw.outfits()) {
+            Person* l = cw.person(o.leader);
+            if (!o.alive || !l || cw.bodyguardsOf(l->id).empty()) continue;
+            EncounterRequest req{};
+            req.lead = l->id;
+            req.outfit = o.id;
+            cw.bringSworn(req);
+            const auto guards = cw.bodyguardsOf(l->id);
+            check(std::ranges::all_of(guards, [&](PersonId g) { return std::ranges::find(req.crew, g) != req.crew.end(); }), "his bodyguards ride with him");
+            break;
+        }
+        // A shield-brother killed by the player: the other takes it up at once, past his breaking point.
+        PersonId a = kNoPerson, b = kNoPerson;
+        for (const auto& [id, p] : cw.people())
+            if (p.active() && cw.swornOf(id) != kNoPerson && !p.nemesis) {
+                a = id;
+                b = cw.swornOf(id);
+                break;
+            }
+        if (a && b) {
+            cw.person(a)->metPlayer = true;
+            cw.recordDeath(a, true, cw.person(a)->lastSeenHold);
+            const Person* q = cw.person(b);
+            check(q && q->grudge >= rules::breakingPoint(q->temper), "a shield-brother takes up the grudge at once");
+            const auto tags = cw.tauntTags(*q);
+            check(std::ranges::find(tags, "kinKilled") != tags.end(), "...and speaks of it");
+        }
+    }
+
+    // ---- coming back wrong, making death stick (world_comeback.cpp) ------------------------------------------------
+    {
+        const auto cutDown = [&](bool sure) {
+            World kw(93, data);
+            kw.genesis(start);
+            std::vector<PersonId> ids, back;
+            for (const auto& [id, p] : kw.people())
+                if (p.active() && p.civilized() && p.tier != Tier::Leader && ids.size() < 300) ids.push_back(id);
+            for (PersonId id : ids) {
+                Person* q = kw.person(id);
+                q->metPlayer = true;
+                q->nemesis = true;
+                q->grudge = 150;
+                if (sure) kw.deathConfirmed(id, true, false);
+                kw.recordDeath(id, true, q->lastSeenHold);
+                if (kw.person(id)->presumedDead) back.push_back(id);
+            }
+            int returned = 0;
+            if (!sure) {
+                kw.advanceTo(start + 60 * kHoursPerDay);
+                for (PersonId id : back) returned += kw.person(id) && !kw.person(id)->returnedAs.empty();
+            }
+            return std::pair{ static_cast<int>(back.size()), returned };
+        };
+        const auto [unsure, returned] = cutDown(false);
+        const auto [sure, unused] = cutDown(true);
+        std::cout << std::format("comebacks: {} of 300 nemeses cut down crawled away ({} back within 60 days); soul-trapped: {}\n", unsure, returned, sure);
+        check(unsure >= 6, "a nemesis cut down and left often isn't dead");
+        check(returned > 0, "...and comes back changed");
+        check(sure == 0, "a soul in the player's gem stays dead");
+    }
+
+    // ---- death threats (world_threats.cpp) ------------------------------------------------------------------------
+    {
+        World dw(95, data);
+        dw.genesis(start);
+        Person* proud = nullptr;
+        Person* coward = nullptr;
+        for (const auto& [id, p] : dw.people()) {
+            if (!p.active() || !p.civilized() || p.outfit == kNoOutfit || p.tier == Tier::Leader) continue;
+            if (!proud && p.temper == Temper::Proud) proud = dw.person(id);
+            if (!coward && p.temper == Temper::Coward) coward = dw.person(id);
+        }
+        check(proud && coward, "a proud man and a coward to threaten");
+        if (proud && coward) {
+            proud->metPlayer = coward->metPlayer = true;
+            const int edge = proud->gear.edge;
+            dw.takeThreat(*proud);
+            dw.takeThreat(*coward);
+            check(proud->nemesis && proud->resolve == Resolve::Hunts, "a threatened proud man comes for the player himself");
+            check(proud->gear.edge >= edge, "...readied (never worse armed)");
+            check(coward->resolve == Resolve::Schemer, "a threatened coward pays others to come");
+            const auto tags = dw.tauntTags(*proud);
+            check(std::ranges::find(tags, "threatened") != tags.end(), "...and the proud man speaks of the letter");
+            const std::string blob = dw.toJson();
+            auto dw2 = World::fromJson(blob, data);
+            check(dw2 && dw2->person(proud->id)->threatenedAt == proud->threatenedAt, "a death threat survives a save");
+            Outfit* o = dw.outfit(proud->outfit);
+            const float heat = o->playerHeat;
+            float stressBefore = 0, stressAfter = 0;
+            for (PersonId id : dw.roster(o->id)) stressBefore += dw.person(id)->stress;
+            dw.deathConfirmed(proud->id, true, false);
+            dw.recordDeath(proud->id, true, proud->lastSeenHold);
+            for (PersonId id : dw.roster(o->id)) stressAfter += dw.person(id)->stress;
+            bool kept = false;
+            for (const auto& e : dw.chronicle()) kept |= e.text.find("kept your word") != std::string::npos;
+            check(kept && o->playerHeat > heat && stressAfter > stressBefore, "kill a threatened man anyway: his outfit is shaken, the world remembers");
+        }
+    }
+
+    // ---- shame and madness (world_shame.cpp) --------------------------------------------------------------------
+    {
+        World sw(97, data);
+        sw.genesis(start);
+        int officers = 0, unseated = 0, mad = 0;
+        std::vector<PersonId> capts;
+        for (const auto& [id, p] : sw.people())
+            if (p.active() && p.civilized() && p.tier == Tier::Captain && p.temper == Temper::Proud && capts.size() < 20) capts.push_back(id);
+        MercyReport shame;
+        shame.robbed = true;
+        shame.strikes = 1;
+        shame.witnessed = true;
+        for (PersonId id : capts) {
+            ++officers;
+            sw.resolveMercy(id, shame);
+            sw.advanceTo(sw.now() + kHoursPerDay + 1);
+            if (sw.person(id)->tier != Tier::Captain) ++unseated;
+        }
+        for (int round = 0; round < 4; ++round)
+            for (PersonId id : capts) {
+                if (Person* p = sw.person(id); p && p->alive && !p->mad) sw.resolveMercy(id, shame);
+                sw.advanceTo(sw.now() + 2);
+            }
+        for (PersonId id : capts) mad += sw.person(id) && sw.person(id)->mad;
+        std::cout << std::format("shame: {} of {} proud captains spared, robbed and kicked before their men lost their seats; {} went mad\n", unseated, officers, mad);
+        check(officers > 0 && unseated == officers, "a captain shamed before his men loses his seat");
+        check(mad > 0 && mad < officers, "shamed again and again, some proud men break");
+        const std::string blob = sw.toJson();
+        auto sw2 = World::fromJson(blob, data);
+        check(sw2 && sw2->toJson() == blob, "shame and madness survive a save");
+    }
+
+    // ---- combat traits (world_traits.cpp) -------------------------------------------------------------------------
+    {
+        World xw(99, data);
+        xw.genesis(start);
+        Person* m = nullptr;
+        for (const auto& [id, p] : xw.people())
+            if (p.active() && p.civilized() && (p.temper == Temper::Hothead || p.temper == Temper::Greedy) && p.fear != Fear::Frost && p.fear != Fear::Lightning) {
+                m = xw.person(id);
+                break;
+            }
+        check(m != nullptr, "a man to read traits from");
+        if (m) {
+            const auto has = [&](const char* k) { const auto keys = xw.combatTraitKeys(*m); return std::ranges::find(keys, k) != keys.end(); };
+            m->injuries |= IBurned;
+            check(has("fearFire") && !has("fireScarred"), "burned once, he fears fire");
+            m->returns = 1;
+            m->returnedAs = "turned";
+            check(has("fireScarred") && !has("fearFire") && has("weakFire"), "burned and back from the dead: fire-scarred (a vampire: and fire is his bane)");
+            m->mad = true;
+            check(has("mad"), "a madman fights like one");
+            int withTraits = 0, men = 0;
+            for (const auto& [id, p] : xw.people())
+                if (p.active() && p.civilized() && ++men <= 300) withTraits += !xw.combatTraits(p).empty();
+            std::cout << std::format("traits: {} of 300 men have at least one combat trait at genesis\n", withTraits);
+            check(withTraits > 30, "many men have something that makes them a different fight");
+        }
     }
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");

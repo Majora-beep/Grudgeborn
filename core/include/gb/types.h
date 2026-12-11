@@ -42,7 +42,7 @@ enum Quirk : std::uint32_t {
     QSkoomaFiend = 1u << 8,
 };
 
-enum class BondKind : std::uint8_t { Sibling, Parent, Child, Cousin, Spouse, Friend, Rival };
+enum class BondKind : std::uint8_t { Sibling, Parent, Child, Cousin, Spouse, Friend, Rival, Sworn };  // Sworn: shield-brothers (world_chain.cpp). Saved as a number: append only
 struct Bond {
     BondKind kind;
     PersonId other;
@@ -404,6 +404,12 @@ enum class Known : std::uint8_t { No, Named, BySight };
 enum class Fact : std::uint8_t { Look, Wounds, Resist, Temper, Faith, Haunt, Secrets, Kin, Style, Heirloom, Routine, Fear, Count };
 // What a man fears (world_kit.cpp): one thing, from his hash, his scars and his superstitions. Saved as a number: append only.
 enum class Fear : std::uint8_t { Unset, Fire, Frost, Lightning, TheDead, Daedra, Beasts, Dragons, Spiders, DeepWater, Count };
+
+// What makes a man a different fight (world_traits.cpp): read from his record, applied by the game.
+// Keys: fireScarred briarheart bargain unbending mad rage weakFire weakPoison fearFire fearFrost fearShock.
+struct CombatTrait {
+    std::string key, text;
+};
 
 // How he fights (world_kit.cpp): chosen once, from his race, trade and outfit; the game equips it when he is spawned.
 enum class Style : std::uint8_t { Unset, OneHandShield, TwoHanded, DualWield, Archer, Mage, Count };

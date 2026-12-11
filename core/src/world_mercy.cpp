@@ -201,9 +201,12 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
             ac.victim = p->id;
             alignmentDeed("killed_beaten", ac);
         }
+        sureDeath_ = { p->id, false, false, true };  // finished where he lay: only plain luck saves him now
         recordDeath(p->id, true, p->lastSeenHold);
         return MercyOutcome::Killed;
     }
+
+    shamed(*p, r);  // face lost before his men (world_shame.cpp)
 
     // ---- how the mercy lands, and the cruelty that came with it (rules::mercyDelta)
     const MercyDelta md = mercyDelta(p->temper, h0, r, n);
@@ -377,7 +380,19 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
 // The player killed him, or thinks so. Logged exactly like a death, so the player can't tell; wakeBiding reveals it.
 bool World::cheatsDeath(Person& p) {
     using namespace rules;
-    if (p.presumedDead || untouchable(p) || !goesDown(p, DownContext{ true, p.grudge, 1 }) || !rng_.chance(kCheatDeath * kCheatDeathTemper[ti(p.temper)])) return false;
+    const SureDeath sure = sureDeath_.who == p.id ? sureDeath_ : SureDeath{};
+    sureDeath_ = {};
+    if (p.presumedDead || untouchable(p) || !goesDown(p, DownContext{ true, p.grudge, 1 })) return false;
+    if (sure.soul || sure.fire) {  // a sure death (world_comeback.cpp): no crawling away from this one
+        if (p.nemesis || p.returns > 0)
+            log(EventKind::Nemesis, sure.soul ? std::format("{}'s soul is in your gem. {} will not be back.", p.displayName(), He(p))
+                                              : std::format("{} burned. There is nothing left to come back.", p.displayName()),
+                { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+        return false;
+    }
+    // Luck, as for anyone; and a nemesis's grit: an unsure death of a man who hates you is often not the end.
+    const bool luck = rng_.chance(kCheatDeath * kCheatDeathTemper[ti(p.temper)]);
+    if (!luck && !(p.nemesis && !sure.executed && comebackRoll(p) < kComebackNemesis * kCheatDeathTemper[ti(p.temper)])) return false;
     const int year = dateOf(now_).year;
     log(EventKind::Killed, std::format("You killed {}{}.", p.displayName(), p.outfit != kNoOutfit ? std::format(" of {}", outfits_[p.outfit].name) : ""), { p.id },
         p.outfit, kNoOutfit, p.lastSeenHold, true);
@@ -448,8 +463,7 @@ void World::wakeBiding() {
             if (p.presumedDead) {
                 p.presumedDead = false;
                 revealed = true;
-                log(EventKind::Nemesis, std::format("{}, whom you left for dead, is alive. {} remembers.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit,
-                    p.lastSeenHold, true);
+                comesBack(p);  // how he came back: scarred, a Briarheart, a Prince's bargain, turned (world_comeback.cpp)
             }
         }
         if (!woke || biding(p)) continue;

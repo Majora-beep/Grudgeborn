@@ -18,6 +18,7 @@
 #include "gb/witness.h"
 #include "gb/vampire.h"
 #include "gb/story.h"
+#include "gb/taunts.h"
 
 #include <filesystem>
 #include <map>
@@ -102,6 +103,7 @@ struct WorldData {
     RecruitData recruit;                // recruitment.json (optional)
     MembershipData membership;          // membership.json (optional): outfits the player can join
     StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)
+    TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

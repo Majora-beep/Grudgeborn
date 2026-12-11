@@ -283,6 +283,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     recruit::Dress(actor, req);  // a new outfit's factions and look; the beast blood (before his gear, which it would undo)
     kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
     gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
+    traits::Apply(actor, req.traits);  // what his life made of him (traits.cpp)
     if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
     spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
     vampires::Dress(actor, req);    // a vampire's look and powers, or a body laid out dead

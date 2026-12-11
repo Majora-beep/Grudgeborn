@@ -4068,3 +4068,165 @@ tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Star
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
 closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, the lineup's holes lining up with the live views (and LT/RT arriving as button events), any figure at all until mod-197470-compat is wired, PrismaUI loading and focusing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).
+
+## The meeting: a nemesis comes for the player (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 1. Built on grudgeborn-menu (merged into this branch): its title card is the
+moment.
+
+**What he says** (`core/src/world_taunts.cpp`, `gb/taunts.h`, `data/taunts.json`). Lines in the data, our own words,
+by moment: `intro` (he has come for the player), `join` (the same, while the player is already fighting), `hurt`
+(first below a third of his health), `yield` (beaten down), `lastWords`. A line may ask for tags; `World::tauntTags`
+reads them off his record: meetings (`first`, `again`, `often`), what passed between them (`beatPlayer`,
+`beatPlayerOften`, `beaten`, `beatenOften`, `spared`, `robbed`, `kicked`, `insulted`, `shotAt`, `horse`, `kinKilled`,
+`resentedDebt`, `holds` something he took), his marks (`scarredFace`, `oneEye`, `limp`, `maimedHand`, `brokenJaw`,
+`burned`, `scarred`), `cameBack` from being left for dead, `title` (he holds the Dragonborn-Breaker's title), and who he
+is (temper, race, hate, rank, quirks, `faith:<god>`, `outfit:<key>`, `kind:<kind>`). History tags count double against
+who-he-is tags; the most specific lines win (the two top tiers are kept, the top one weighing three times), so a man
+the player burned talks about the fire, not about being a Nord. Placeholders fill in the player's name, his scar, the
+kin the player killed, the thing he took, the meeting count...; a line whose placeholder has nothing to say is skipped.
+The pick is a hash of the world seed, the man and his meeting count: the same meeting gives the same line, the next one
+may not. `ui::TitleCard` carries `taunt` and `join`; `Simulation::taunt(gameRef, moment)` gives the fight lines.
+
+**In game** (`plugin/src/intro.cpp`, `[Intro]` in Grudgeborn.ini). When the menu's title watch sees him (leading the
+encounter, in sight, within 60 m), `intro::Begin` decides:
+- **Out of combat: the camera shot.** Controls locked (movement, looking, fighting, POV, jump...; menus stay), time at
+  0.3x, the game's free camera (`PlayerCamera::ToggleFreeCameraMode`) glides 0.9 s from the player's view to a point
+  in front of his face, a little to one side and below his eyes, holds 2.8 s, and glides back 0.6 s (real seconds).
+  A hook on `FreeCameraState::Update` (vtable 3) moves it every frame and only acts while a shot runs. The HUD view
+  closes black bars, shows his card low between them and his line as a film subtitle in the lower bar. Then
+  everything is given back as it was (control state, the time multiplier as it was before, the camera). At most one
+  shot per 30 s; none when mounted, in dialogue, past 50 m, or if the free camera is already up. A watchdog in the
+  half-second tick ends a shot that overruns, or one a dialogue interrupts.
+- **Already fighting: no interruption.** No camera, no slowed time, no lost control: his card comes in small at the
+  top, his `join` line as a subtitle, and a sting (`UIQuestNew`).
+- **In the fight:** his `hurt`, `yield` and `lastWords` lines, fetched when he arrived, as subtitles when the moment
+  comes (checked twice a second).
+Without PrismaUI the card and lines go to the game's notifications and there are no bars.
+
+**External mods considered.** BossCinematicIntro (in LoreRim) does a similar shot, but only for actors its boss lists
+name (TrueHUD/TDM INIs: races, base NPCs, location ref types; LoreRim's curated list removes the Boss ref type), and it
+offers no way for another plugin to start one, so Grudgeborn drives its own camera. TrueHUD boss bars for nemeses need
+TrueHUD's plugin API header (not vendored yet): a follow-up.
+
+**Not done:** voiced lines (lines are subtitles only; a vanilla bark per voice type is a follow-up), an idle for him
+during the hold, Phantasm's live portrait in the corner for the in-combat case (when mod-197470-compat is merged).
+
+**Unverified in game:** the free camera's angle order and pitch sign (`bSwapRotation`, `bInvertPitch` if it looks the
+wrong way), that toggling the free camera keeps the HUD view drawn, that `SetControlsState` restores exactly, the
+time multiplier restore when Slow Time was active, and whether `GetLookingAtLocation` gives his eyes on spawned actors.
+
+## The chain of command: who answers to whom, bodyguards, shield-brothers, rivals (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposals 2 and 8 (`core/src/world_chain.cpp`).
+
+- **Who answers to whom** (`Person::under`, saved as "under"). Captains answer to the leader, lieutenants to a captain
+  (the one with the fewest men, of their own race if one is free), soldiers to a lieutenant, or the next rank up when
+  that one is empty. A link that still holds is kept, so the tree changes only when the outfit does. Set after every
+  shake-up; a daily pass repairs links broken by deaths and departures (and fills them in for older saves).
+- **Bodyguards** (`Person::guardOf`, saved as "guard"). A leader keeps up to two, a captain one about a third of the
+  time (decided at a shake-up): soldiers, the loyal and the quick to violence first, never a nemesis or a cripple. A
+  bodyguard answers to his master and rides with him: `World::bringSworn` puts him first in the crew of any encounter
+  his master leads. Broods, hordes and the Powers keep none.
+- **Shield-brothers** (`BondKind::Sworn`, appended to the bond kinds). At a shake-up, two friends, brothers or cousins
+  of the same outfit may swear to stand by each other (one each; never cowards or traitors). When one leads an
+  encounter, the other comes into the fight 9-21 game minutes later, about two times in three (`EncounterRequest::late`,
+  sent by the sim once the fight is on, 40-70 m out, with a Major notice: "X has come to stand by his shield-brother
+  Y!"). When one dies at the player's hand, the other takes up the grudge at once and always, past his breaking point,
+  and says so ("swore over the body of his shield-brother"). Taunt tags `bodyguard` and `sworn`, placeholders
+  `{master}` and `{brother}`.
+- **Rivals crash the fight** (proposal 8). When a nemesis comes for the player, about one time in eight another
+  nemesis of a different outfit comes too: one with a Rival bond to the lead (four times as likely), or one last seen
+  in the same hold. A rival goes for the lead as well as the player (`SpawnRequest::targetRef` = the lead's actor).
+- **Dice of its own.** The chain rolls from a hash of the world seed, the people and the hour, not the world's random
+  stream, so adding it changed no other system's sequence (the sim tests that hang on particular rolls still pass).
+- **In the menu.** `ui::ChainLink` gains `under`, `guardOf`, `sworn` and `role`; each rank's cards sit in the order of
+  the men they answer to; bodyguards and shield-brothers carry a small mark ("Guard", "Sworn"); the selected card's
+  note says whom he answers to or guards and his shield-brother, and lights his officer (solid), his men (dashed) and
+  his shield-brother (blue).
+- **Measured** (sim_test, 8 days after genesis): 483 of 485 men answer to someone above them, 51 of 55 leaders keep
+  bodyguards, 44 shield-brothers.
+- **Unverified in game:** late arrivals placed 40-70 m away while the player fights (nemesis-travel, when merged, may
+  want them brought in as journeys instead), a rival's `StartCombat` on the lead.
+
+## Coming back wrong, and making death stick (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 5 (`core/src/world_comeback.cpp`).
+
+- **Unsure deaths.** Anyone the player kills has the old 1% luck (`kCheatDeath`, by temper). A *nemesis* the player
+  cut down in the fight and walked away from also has his grit: 8% more (`kComebackNemesis`, by temper), halved for
+  every time he has already come back (`Person::returns`). It uses its own hashed dice, so other systems' sequences
+  don't change. Finishing him where he lay (the mercy choice "kill") is sure against grit: only the plain luck stays.
+- **Sure deaths.** The plugin reads the dying actor at the death event's start: a soul trap effect on him, or an
+  active hostile fire effect (resist variable ResistFire). Either, when the player's side killed him, makes the death
+  sure (`GameEvent::soulTrapped` / `burned` → `World::deathConfirmed`, kept for that one `recordDeath`), and a nemesis
+  or a returner gets a closing line in the chronicle ("X's soul is in your gem. He will not be back.").
+- **Coming back changed** (when wakeBiding reveals him): a Forsworn comes back a **Briarheart** (60%); a man his
+  Power favours (25+) through a **bargain** with it (50%); anyone may be **turned** by vampires who found him (12%);
+  else **scarred**. Saved as `returns` and `returnedAs`; a story line; a chronicle line naming it. Taunt tags
+  `returned:briarheart` / `bargain` / `turned` / `scarred` and `cameBackOften`, with their own lines.
+- **Measured** (sim_test): of 300 nemeses cut down, 29 crawled away and all 29 were back within 60 days; soul-trapped,
+  none. 400 executed nemeses: 5 lived (plain luck, as before).
+- **Not done:** the change shows in his record and his words only. A Briarheart's look, a vampire's race or powers,
+  a Prince's mark in game wait for combat traits (proposal 3) to turn `returnedAs` into effects.
+
+## Death threats (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 7 (`core/src/world_threats.cpp`). It builds on the threat letter courier-letters
+already had (`LetterKind::Threat`), so there is no new menu: the stakes come from what the answer means.
+
+- **Taking it as a death threat.** When the reply to a threat reaches the player and it angered him, or a proud man
+  or a hothead shrugged it off, he takes it as a death threat (`Person::threatenedAt`, saved as "threatened").
+  Frightened men (backed off, quit the life) are untouched, as before.
+- **By temper.** Cowards pay others to come (they become schemers at once). The cold lay an ambush: when they lead an
+  encounter it brings two more men and is a road ambush or a sniper. Everyone else comes in person: grudge to his
+  breaking point plus 10 (a nemesis), no resting, a gear step ("readied"). Each gets a story line and a chronicle line.
+- **When he comes.** He weighs 6 more among the nemeses who might come; his shield-brother always comes (not two in
+  three); his bodyguards ride with him as always. Taunt tag `threatened` with its own lines ("I got your letter").
+- **Kill him anyway.** "You promised X death in a letter, and kept your word." His outfit's heat rises 10 and every
+  man of it gains 0.25 stress (the stressed snap, desert or quit by the rules already there).
+- **Not done:** a note pinned to his camp's door (needs an activator and a placed note), a better gear drop on his
+  body (the game side of gear).
+
+## Shame and madness (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 9 (`core/src/world_shame.cpp`).
+
+- **Shame** (`Person::shame`, saved). Each time the player beats and spares a man: 1, +1 robbed, +1 kicked, +0.5
+  disarmed, all doubled when his own men saw it. It fades by 0.03 a day.
+- **Losing the seat.** An officer at 3 or more loses his seat at the next daily round: one rank down (a leader's seat
+  is left empty for the next shake-up), 3 shame spent, his grudge up 15, a story and a chronicle line. A man with 1.5
+  or more shame is never raised by a shake-up ("no one follows a man they saw shamed").
+- **Madness** (`Person::mad`, saved). Past 8 shame, each shaming has a 10% chance (20% for the proud) to break him: a
+  new epithet ("the Babbler", "the Laughing", "Moon-Touched"...), might +2, a chronicle line. In the fight he is
+  frenzied (combat traits). Taunt tags `mad` and `shamed`, with lines.
+- **Measured** (sim_test): 14 of 14 proud captains spared, robbed and kicked before their men lost their seats; after
+  five such shamings 10 of 14 went mad.
+
+## Combat traits (branch nemesis-intro, 2026-12-09)
+
+From `docs/NEMESIS_IDEAS.md`, proposal 3, the first part (`core/src/world_traits.cpp`, `plugin/src/traits.cpp`).
+
+- **Read from the record, not stored**, so they grow with his history: `fearFire` (his fear, or burned once),
+  `fireScarred` (burned and back from the dead, or scarred twice: resists fire, no longer fears it), `fearFrost`,
+  `fearShock`, `unbending` (Proud or Loyal: never afraid), `briarheart` (+30% health), `bargain` (+25 magic
+  resistance), `weakFire` (turned), `weakPoison` (drunk or skooma), `rage` (the player killed his kin or friend: +25%
+  damage), `mad` (+20% damage, frenzied). At genesis 215 of 300 men have at least one.
+- **Shown** with his blood: the person page's Resist fact ("His blood") adds each trait's line, so they are learned the
+  way grudgeborn-menu's facts already are, with no new fact bit.
+- **In the game.** `SpawnRequest::traits` carries the keys; at spawn the plugin sets resistances and damage as actor
+  values (scaled by [Traits] fResistScale for Requiem-style load orders), Confidence 4 for the unbending, Aggression 3
+  for a madman (bMadFrenzy). A man with a fear gets a hit sink entry: a fire, frost or shock hit (the spell's, or the
+  weapon enchantment's, resist variable) drops his Confidence to Cowardly for fFearSeconds (5), then the ticker
+  restores it.
+- **Not done** (the second part of proposal 3): horn-caller, a word of power, arrow-proof, never sleeps, rage
+  triggers on sight (the player wearing his brother's armour), fear of the Voice, beasts or the dead.
+- **Unverified in game:** all of it. In particular whether a Confidence drop makes a man in combat run (it should; the
+  game re-evaluates his package), and how Requiem's resistances stack with these.
+
+## Power struggles: deferred (2026-12-09)
+
+Proposal 4 (power struggles you can see coming and meddle in) builds on the planned-events model and the action layer
+(branches `planned-model` and `action-layer`), neither on main yet. Building it here would mean writing a third,
+throwaway version of planned events. It waits until those land; the chain of command (`Person::under`, bodyguards)
+is the part of it this branch could already give.

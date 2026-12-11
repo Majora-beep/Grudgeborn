@@ -164,6 +164,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
         std::string t = "Nothing his blood gives him.";
         for (const auto& [r, text] : kRace)
             if (r == p.race) t = text;
+        for (const auto& c : w.combatTraits(p)) t += " " + c.text;  // what his life made of him (world_traits.cpp)
         add(Fact::Resist, "resist", "His blood", t, 1);
     }
     // Temper and vices.
@@ -211,7 +212,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
     {
         std::vector<std::string> v;
         static constexpr std::string_view kKin[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" },
-                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" } };
+                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" }, { "shield-brother", "shield-sister" } };
         for (const auto& b : p.bonds)
             if (const Person* q = w.person(b.other); q && b.kind != BondKind::Rival)
                 v.push_back(std::format("{} {}{}{}", kKin[static_cast<int>(b.kind)][q->female ? 1 : 0], q->displayName(),
@@ -442,6 +443,10 @@ std::optional<TitleCard> titleCard(const World& w, std::uint32_t gameRef) {
     if (p->female) {
         for (auto at = t.line.find(" him"); at != std::string::npos; at = t.line.find(" him", at + 4)) t.line.replace(at, 4, " her");
     }
+    t.taunt = w.taunt(p->id, TauntMoment::Intro);
+    t.join = w.taunt(p->id, TauntMoment::Join);
+    if (t.join.empty()) t.join = t.taunt;
+    t.person = p->id;
     return t;
 }
 
@@ -548,7 +553,7 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
         const Person* q = w.person(b.other);
         if (!q) continue;
         static constexpr std::string_view kKin[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" },
-                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" } };
+                                                    { "husband", "wife" },    { "friend", "friend" }, { "rival", "rival" }, { "shield-brother", "shield-sister" } };
         const auto& word = kKin[static_cast<int>(b.kind)][q->female ? 1 : 0];
         pg.kin.push_back(std::format("{} {}{}", word, q->displayName(), q->alive ? "" : " (dead)"));
     }
@@ -610,6 +615,12 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             }
             c.state = !c.hate.empty() ? c.hate : c.owes ? std::string("Owes you") : p.crippled ? std::string("Crippled")
                     : p.metPlayer ? std::string("Knows you") : std::string("Stranger");
+            c.under = static_cast<std::uint32_t>(p.under);
+            c.guardOf = static_cast<std::uint32_t>(p.guardOf);
+            c.sworn = static_cast<std::uint32_t>(w.swornOf(id));
+            if (const Person* m = w.person(p.guardOf); m && m->active()) c.role = "Bodyguard of " + m->displayName();
+            else if (const Person* b = w.person(p.under); b && b->active() && p.tier != Tier::Captain) c.role = "Answers to " + b->displayName();
+            if (const Person* s = w.person(w.swornOf(id))) c.role += (c.role.empty() ? "" : ". ") + std::string(p.female ? "Shield-sister of " : "Shield-brother of ") + s->displayName();
             out.push_back(std::move(c));
             ++n;
         }
@@ -625,6 +636,22 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
     tier(Tier::Captain, "Captain", o.seatCaptains);
     tier(Tier::Lieutenant, "Lieutenant", o.seatLieutenants);
     tier(Tier::Soldier, "", 0);
+    // Each rank's cards in the order of the men they answer to, so a captain's lieutenants sit together under him
+    // (vacant seats last in their rank).
+    std::map<std::uint32_t, std::size_t> at;
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (out[i].person) at[out[i].person] = i;
+    const auto order = [&](const ChainLink& c) {
+        if (c.vacant) return out.size() + 1;
+        const std::uint32_t boss = c.guardOf ? c.guardOf : c.under;
+        const auto it = at.find(boss);
+        return it == at.end() ? out.size() : it->second;
+    };
+    for (const char* rank : { "Lieutenant", "" }) {
+        auto first = std::ranges::find_if(out, [&](const ChainLink& c) { return c.rank == rank; });
+        auto last = std::find_if(first, out.end(), [&](const ChainLink& c) { return c.rank != rank; });
+        std::stable_sort(first, last, [&](const ChainLink& a, const ChainLink& b) { return order(a) < order(b); });
+    }
     return out;
 }
 
