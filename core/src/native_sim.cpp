@@ -1266,6 +1266,8 @@ private:
                 gates.push_back(QuestGate{ q.substr(0, colon), { std::atoi(q.c_str() + colon + 1) }, false });
         for (auto& r : data_.recruit.gates()) gates.push_back(std::move(r));      // recruitment's quest gates ride the same poll
         for (auto& r : data_.membership.gates()) gates.push_back(std::move(r));   // ...and membership's (kin and block stages)
+        for (const auto& d : data_.outfits)  // an island outfit's exceptions that wait on a quest (Miraak's cult)
+            if (!d.outfit.abroadQuest.empty()) gates.push_back(QuestGate{ d.outfit.abroadQuest, { d.outfit.abroadStage }, false });
         return gates;
     }
 

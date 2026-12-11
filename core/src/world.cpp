@@ -536,9 +536,15 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
     std::vector<float> weights;
     for (const auto& [id, p] : people_) {
         if (!p.nemesis || !p.active() || p.crippled || !inSkyrim(p) || onJourney(id)) continue;
-        // A man of Solstheim's outfits crosses the sea after the player only rarely, and alone.
+        // A man of Solstheim's outfits crosses the sea after the player only rarely, and alone; one whose outfit hunts in
+        // Skyrim only after a quest (Miraak's cult: the Cultists' Orders) does not come at all before it, and comes freely
+        // after it.
         const Outfit* po = outfit(p.outfit);
-        const float abroad = po && !onGround(*po, ctx.hold) ? rules::kAbroadNemesis : 1.0f;
+        float abroad = 1.0f;
+        if (po && !onGround(*po, ctx.hold) && !abroadAllows(*po, "hunt")) {
+            if (!po->abroadQuest.empty()) continue;
+            abroad = rules::kAbroadNemesis;
+        }
         candidates.push_back(id);
         weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f)) * abroad);
     }
@@ -559,7 +565,7 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         // The most notorious grudge-holding outfit sends a crew.
         const Outfit* hunter = nullptr;
         for (const auto& o : outfits_)
-            if (o.present() && onGround(o, ctx.hold) && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
+            if (o.present() && (onGround(o, ctx.hold) || abroadAllows(o, "hunt")) && (!hunter || o.playerHeat > hunter->playerHeat) && (!o.provokedOnly || o.playerHeat >= 30)) hunter = &o;
         if (!hunter || hunter->playerHeat < 30) return std::nullopt;
         req.outfit = hunter->id;
         req.kind = ctx.inTown ? EncounterKind::TownGrudge : EncounterKind::Warband;
@@ -569,7 +575,8 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
             if (people_.at(id).tier == Tier::Lieutenant && !onJourney(id)) { req.lead = id; break; }
     }
     // Crew: men of the same outfit, more the higher the notoriety.
-    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood && onGround(outfits_[req.outfit], ctx.hold)) {
+    if (req.outfit != kNoOutfit && outfits_[req.outfit].kind != OutfitKind::Brood &&
+        (onGround(outfits_[req.outfit], ctx.hold) || abroadAllows(outfits_[req.outfit], "hunt"))) {
         const int crewSize = rules::crewSize(outfits_[req.outfit].notoriety(), req.lead ? people_.at(req.lead).hate : Hate::Resentful);
         for (PersonId id : roster(req.outfit)) {
             if (static_cast<int>(req.crew.size()) >= crewSize) break;

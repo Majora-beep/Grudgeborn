@@ -3536,7 +3536,7 @@ contracts on targets in Skyrim.
 In `data/outfits.json`, `"island": "Solstheim"` marks the nine Solstheim outfits: the Rieklings, the Thirsk, the
 Frostmoon pack, House Redoran, the Skaal, Miraak's cult, the Reavers, the Blackblood Marauders and the Morag Tong. Their
 `holds` must all be the island, and loading refuses data that breaks this. The Morag Tong lost its Eastmarch ground.
-`"abroad"` lists an island outfit's rare exceptions; today only the Tong has one, `"contracts"`.
+`"abroad"` lists an island outfit's rare exceptions; the Tong has `"contracts"`, and Miraak's cult has `"hunt"` once the letter is read (below).
 
 `World::onGround(outfit, hold)` and `World::abroadAllows(outfit, what)` check the rule wherever an outfit could act off
 its ground:
@@ -3691,6 +3691,29 @@ recruitment.json's lairs. He asks the work himself (as the job's client) and pay
 - the spouse alias (RelationshipMarriageFIN LoveInterest) and werewolf detection by the WerewolfChange power;
 - a challenge against a unique chief, and his death reported by name;
 - gift and stipend payouts.
+
+### Miraak's cult crosses the sea after the letter
+
+The user asked that Miraak's cult operate in Skyrim too, but only once the player has read the letter at the start of
+Dragonborn. In Dragonborn.esm (read with `tools/list_quest_stages.py`), quest `DLC2MQ01` "Dragonborn" goes from stage 7
+("I've found a note on one of the cultists") to stage 10 when the player reads it (objective 7 "Read Cultists' Orders";
+stage 10's log sends him to the boat in Windhelm).
+
+- `outfits.json` gives the cult `"abroad": [ "hunt" ]` and `"abroadAfter": { "quest": "DLC2MQ01", "stage": 10 }`.
+  `abroadAfter` holds back all of an outfit's `abroad` exceptions until the game's quest is at that stage or later. The
+  plugin polls it with the job gates (`jobGates()`), and the world keeps the stages it saw in the save.
+- `"hunt"` abroad: the outfit's nemeses come for the player in Skyrim at full weight, and its war parties come with crews.
+- Before the letter, a nemesis of such an outfit never comes in Skyrim. This is stricter than the other island outfits'
+  rare crossing.
+- The cult's camps, ground and recruits stay on Solstheim after the letter.
+- A player who reaches Solstheim without reading the letter moves DLC2MQ01 to stage 20 or later. That also opens the gate.
+
+sim_test checks:
+
+- before the letter: no cult encounter in Whiterun in 10 days, though the cult does come on Solstheim;
+- stage 7 alone opens nothing;
+- after stage 10: cult encounters with crews in Whiterun, still no ground there and no mainland recruits;
+- the gate survives a save round trip.
 
 ## Next
 

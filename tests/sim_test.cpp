@@ -9675,6 +9675,57 @@ int main(int argc, char** argv) {
                 check(rw.abroadAllows(*tong, "contracts") && !rw.abroadAllows(*tong, "camps") && !rw.onGround(*tong, "Eastmarch") && rw.onGround(*tong, "Solstheim"),
                       "the Morag Tong keeps to Solstheim but for its contracts");
             }
+            // Miraak's cult crosses to Skyrim only once the player has read the Cultists' Orders (DLC2MQ01 stage 10).
+            {
+                World mw(4242, data);
+                mw.genesis(start);
+                Outfit* cult = mw.outfitByKey("miraakcult");
+                if (cult && cult->present()) {
+                    check(!mw.abroadAllows(*cult, "hunt") && !mw.abroadAllows(*cult, "contracts"), "Miraak's cult does not hunt in Skyrim before the letter");
+                    for (const auto& o : mw.outfits()) mw.outfitByKey(o.key)->playerHeat = 0;
+                    cult->playerHeat = 95;
+                    std::vector<PersonId> all;
+                    for (const auto& [pid, p] : mw.people()) all.push_back(pid);
+                    for (PersonId pid : all) mw.person(pid)->nemesis = false;
+                    PersonId zealot = kNoPerson;
+                    for (PersonId pid : mw.roster(cult->id))
+                        if (mw.person(pid)->tier == Tier::Lieutenant) { zealot = pid; break; }
+                    if (zealot) {
+                        mw.person(zealot)->nemesis = true;
+                        mw.person(zealot)->hate = Hate::Murderous;
+                    }
+                    PlayerContext pc;
+                    pc.hold = "Whiterun";
+                    auto cultComes = [&](int hours) {
+                        int n = 0, crew = 0;
+                        for (int h = 0; h < hours; ++h)
+                            if (auto req = mw.pollEncounter(pc, 1.0f); req && req->outfit == cult->id) {
+                                ++n;
+                                crew += static_cast<int>(req->crew.size());
+                            }
+                        return std::pair{ n, crew };
+                    };
+                    const auto before = cultComes(24 * 10);
+                    check(before.first == 0, std::format("before the letter, Miraak's cult never comes for you in Skyrim ({})", before.first));
+                    pc.hold = "Solstheim";
+                    const auto home = cultComes(24 * 10);
+                    check(home.first > 0, std::format("...though it hunts you on Solstheim ({})", home.first));
+                    pc.hold = "Whiterun";
+                    mw.questStage("DLC2MQ01", 7);  // found the note, not yet read
+                    check(!mw.abroadAllows(*cult, "hunt"), "finding the Cultists' Orders is not reading them");
+                    mw.questStage("DLC2MQ01", 10);
+                    check(mw.abroadAllows(*cult, "hunt") && !mw.abroadAllows(*cult, "contracts") && !mw.onGround(*cult, "Whiterun"),
+                          "after the letter the cult hunts in Skyrim, still holding no ground there");
+                    const auto after = cultComes(24 * 10);
+                    check(after.first > 0 && after.second > 0, std::format("after the letter its men and war parties come for you in Skyrim ({} times, {} men)", after.first, after.second));
+                    Person mainlander = probe;
+                    mainlander.lastSeenHold = mainlander.homeHold = "Whiterun";
+                    check(!mw.admits(mainlander, cult->id, &why), "...but it still takes no recruits from the mainland");
+                    std::unique_ptr<World> back = World::fromJson(mw.toJson(), data);
+                    check(back && back->abroadAllows(*back->outfitByKey("miraakcult"), "hunt"), "the letter is remembered after loading");
+                    std::cout << std::format("  Miraak's cult in Whiterun: {} before the letter, {} after ({} men); on Solstheim {}\n", before.first, after.first, after.second, home.first);
+                }
+            }
         }
 
         // -- the INI switch --
