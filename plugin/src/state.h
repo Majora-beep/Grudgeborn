@@ -16,6 +16,7 @@ struct State {
     bool dataOk = false;
     bool worldReady = false;      // a world exists for the current save
     bool loadedFromSave = false;  // the co-save carried one
+    bool savedWithUs = false;     // the co-save had any Grudgeborn record: the save was made with Grudgeborn installed
 };
 State& S();
 

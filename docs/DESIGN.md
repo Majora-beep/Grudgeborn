@@ -45,6 +45,15 @@
   speed), co-save persistence with a readable copy, names over strangers' heads, spawning near the
   player for people with a known actor base.
 
+## Old saves: adapt or start over (`plugin/src/main.cpp`, 2026-12-13)
+
+A save made before Grudgeborn was installed (its co-save has no Grudgeborn record at all) is not built into silently:
+after the load a message box asks **Adapt this save** (a new world now, as such a load always did, and the catch-ups
+that read the save run as on any old save) or **Main menu** (the Journal's quit to main menu; no world is built, nothing
+is written to that save). Until it is answered no world exists, so nothing ticks. A save made with Grudgeborn whose
+world was missing (the data failed then) is not asked about. `[Saves] bAskOnOldSave=0` never asks.
+Unverified in game: the box after the loading screen, and Main menu through `Main::resetGame`.
+
 ## Factions (52, every editor ID checked against the masters with tools/list_factions.py)
 
 - Base game: the Legion, the Stormcloaks, the Thalmor, the Forsworn, the Silver Hand, the Vigilants, the vampire covens,

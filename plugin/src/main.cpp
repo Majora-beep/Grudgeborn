@@ -26,6 +26,8 @@ void SetupLog() {
     spdlog::set_default_logger(std::move(log));
 }
 
+bool g_askOnOldSave = true;  // [Saves] bAskOnOldSave: a save from before Grudgeborn asks before a world is built into it
+
 // Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini: a few switches over the defaults in rules.h. Missing file or keys: defaults.
 void LoadIni(gb::WorldSettings& st) {
     std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
@@ -48,6 +50,10 @@ void LoadIni(gb::WorldSettings& st) {
             continue;
         }
         const auto eq = line.find('=');
+        if (eq != std::string::npos && section == "Saves") {
+            if (trim(line.substr(0, eq)) == "bAskOnOldSave") g_askOnOldSave = trim(line.substr(eq + 1)) != "0";
+            continue;
+        }
         if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
@@ -220,6 +226,54 @@ void StartNewWorld(const char* why) {
     spdlog::info("world: new ({}) - {}", why, s.sim->summary());
 }
 
+// A save from before Grudgeborn was installed (its co-save has no Grudgeborn record at all): ask before a world is built
+// into it (user, 2026-12-13: "you should get menu which either let's you go back to main menu to start a new or attempt
+// to adapt those session with grudgeborn info"). Adapt = what such a load always did: a new world now, and the
+// catch-ups that read the save (player story deeds already done, crime stats, membership...) run as on any old save.
+// Main menu = the Journal's "Quit to main menu"; no world is built and nothing is written to this save.
+// A save made with Grudgeborn but without a world (data failed then) is not asked about: a world starts as before.
+// [Saves] bAskOnOldSave=0 = never ask, always adapt.
+std::uint32_t g_loads = 0;  // a newer load makes an old prompt's answer moot
+
+class OldSaveAnswer final : public RE::IMessageBoxCallback {
+public:
+    explicit OldSaveAnswer(std::uint32_t load) : load_(load) {}
+    void Run(std::uint8_t button) override {
+        const auto load = load_;
+        // after the box has closed, on the main thread
+        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([load, button] { Answer(load, button); });
+    }
+
+private:
+    static void Answer(std::uint32_t load, std::uint8_t button) {
+        auto& s = S();
+        if (load != g_loads || s.worldReady) return;
+        if (button == 1) {
+            spdlog::info("old save: back to the main menu (no world built)");
+            if (auto* main = RE::Main::GetSingleton()) main->resetGame = true;
+            return;
+        }
+        StartNewWorld("old save adapted");
+    }
+    std::uint32_t load_;
+};
+
+void AskAboutOldSave() {
+    const auto load = g_loads;
+    spdlog::info("old save: made before Grudgeborn was installed - asking");
+    RE::BSString body(
+        "Grudgeborn\n\n"
+        "This save was made before Grudgeborn was installed.\n\n"
+        "Adapt it: Grudgeborn builds its living world - factions, leaders, feuds and rivals - around this playthrough "
+        "and reads what you have already done from the save where it can.\n\n"
+        "Or go back to the main menu and start a new game for the whole story from the beginning.");
+    RE::BSTArray<RE::BSString> buttons;
+    buttons.push_back(RE::BSString("Adapt this save"));
+    buttons.push_back(RE::BSString("Main menu"));
+    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new OldSaveAnswer(load));
+    RE::MessageBoxMenu::Create(body, cb, 0, 25, 4, buttons);
+}
+
 void OnMessage(SKSE::MessagingInterface::Message* msg) {
     auto& s = S();
     switch (msg->type) {
@@ -261,6 +315,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         liveview::Register();
         break;
     case SKSE::MessagingInterface::kNewGame:
+        ++g_loads;
         phantasm::OnGameLoad();
         liveview::Reset();
         alignment::Reset();
@@ -272,7 +327,9 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         phantasm::OnGameLoad();
         liveview::Reset();
         alignment::Reset();
-        if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
+        ++g_loads;
+        if (!s.loadedFromSave && s.dataOk && g_askOnOldSave && !s.savedWithUs) AskAboutOldSave();
+        else if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
             s.worldReady = true;
             ticker::ResetClock();

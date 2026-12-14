@@ -40,6 +40,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
     auto& st = S();
     std::uint32_t type = 0, version = 0, length = 0;
     while (s->GetNextRecordInfo(type, version, length)) {
+        st.savedWithUs = true;
         if (camps::Load(s, type, version, length)) continue;
         if (portraits::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
@@ -66,6 +67,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     auto& st = S();
     st.worldReady = false;
     st.loadedFromSave = false;
+    st.savedWithUs = false;
     camps::Revert();
     travel::Reset();
     portraits::Revert();
