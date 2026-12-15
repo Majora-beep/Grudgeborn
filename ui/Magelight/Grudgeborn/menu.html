@@ -43,15 +43,18 @@
            color:var(--ink); font-family:var(--head); font-weight:700; font-size:1.25vh; vertical-align:middle; }
 
   /* top bar: sections left and right, the title in the middle */
-  header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding-bottom:1.4vh; flex:none; }
-  .nav { display:flex; align-items:center; gap:2vw; }
+  /* The tabs take the room they need and the title the rest, so no tab is ever pushed off the screen (at 1920x1080
+     the six left tabs are wider than a third of the frame); fitBar() shrinks them when even that is too little. */
+  header { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; column-gap:1.2vw; align-items:center; padding-bottom:1.4vh;
+           flex:none; --fit:1; }
+  .nav { display:flex; align-items:center; gap:calc(1.7vw * var(--fit)); }
   .nav.right { justify-content:flex-end; }
-  .sec { font-family:var(--head); font-weight:700; font-size:2.25vh; letter-spacing:.06em; color:var(--dim); text-transform:uppercase; cursor:pointer; white-space:nowrap; }
+  .sec { font-family:var(--head); font-weight:700; font-size:calc(2.25vh * var(--fit)); letter-spacing:.06em; color:var(--dim); text-transform:uppercase; cursor:pointer; white-space:nowrap; }
   .sec:hover { color:var(--ink); }
   .sec.on { color:var(--ink); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.55vh; text-decoration-thickness:2px;
             text-shadow:0 0 1vh rgba(236,228,208,.35); }
-  .title { text-align:center; min-width:30vw; padding:0 1vw; }
-  .title h1 { margin:0; font-family:var(--serif); font-weight:normal; font-size:3.7vh; letter-spacing:.16em; text-transform:uppercase; line-height:1.15;
+  .title { text-align:center; min-width:0; overflow:hidden; }
+  .title h1 { margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--serif); font-weight:normal; font-size:3.7vh; letter-spacing:.16em; text-transform:uppercase; line-height:1.15;
               text-shadow:0 0 1.4vh rgba(236,228,208,.18); }
   .title div { color:var(--dim); font-size:1.3vh; margin-top:.6vh; letter-spacing:.08em; }
 
@@ -349,7 +352,17 @@ function frame(title, subtitle) {
   document.querySelectorAll("[data-sec]").forEach((e) => e.onclick = () => go(e.dataset.sec));
   $("title").textContent = title;
   $("subtitle").textContent = subtitle || "";
+  fitBar();
 }
+// Every tab on screen: shrink the tabs (to 60% at most) until the bar fits the frame, the title keeping 18% of it.
+function fitBar() {
+  const h = document.querySelector("header");
+  let fit = 1;
+  h.style.setProperty("--fit", fit);
+  const tight = () => $("navL").offsetWidth + $("navR").offsetWidth + window.innerWidth * 0.024 > h.clientWidth * 0.82;
+  while (fit > 0.6 && tight()) h.style.setProperty("--fit", (fit -= 0.04).toFixed(2));
+}
+window.addEventListener("resize", fitBar);
 function strip(items, on, pick) {
   $("strip").innerHTML = `<span class="chip">${pad ? "LT" : "Q"}</span><div class="items">${items.map((t, i) =>
     `<span class="it ${i === on ? "on" : ""}" data-i="${i}">${esc(t)}</span>`).join("")}</div><span class="chip">${pad ? "RT" : "E"}</span>`;
