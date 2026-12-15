@@ -153,7 +153,7 @@ void Revert();
 }
 
 // ui.cpp: Grudgeborn's own UI (docs/DESIGN.md "The UI"): notices, the name card, the nemesis title card, the menu.
-// PrismaUI views when PrismaUI is installed; the game's notifications and Book Menu otherwise.
+// Magelight UI pages when Magelight is installed; the game's notifications and Book Menu otherwise.
 namespace intro {
 void LoadSettings();                              // Grudgeborn.ini [Intro]
 void Install();                                   // hooks the free camera's update (only while a shot runs does it act)
@@ -197,7 +197,7 @@ bool MenuOpen();
 using PortraitUrlFn = std::string (*)(std::uint32_t person, bool known);
 using PortraitSeenFn = bool (*)(std::uint32_t person);
 void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
-// Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views drawn under the page,
+// Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views shown on the page,
 // and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
 // no stand-in figures of its own. Wired in main.cpp (kDataLoaded, after ui::Install):
 //   ui::SetFigureSource({ .show = liveview::Show,
@@ -218,14 +218,14 @@ struct FigureStill {
 struct FigureSource {
     void (*show)(bool on) = nullptr;  // the menu opened / closed
     bool (*open)(std::string_view slot, std::uint32_t person, std::uint32_t wDevicePx, std::uint32_t hDevicePx, bool faceOn, bool known) = nullptr;
-    void (*stage)(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex) = nullptr;
+    void (*stage)(std::string_view slot, std::uint32_t wDevicePx, std::uint32_t hDevicePx, float radiusDevicePx, std::string_view fillHex) = nullptr;
     void (*close)(std::string_view slot) = nullptr;
     void (*orbit)(std::string_view slot, float yawDegrees, float pitchPixels) = nullptr;
     void (*zoom)(std::string_view slot, float wheel, float u, float v) = nullptr;
     std::optional<FigureStill> (*still)(std::uint32_t person, bool known) = nullptr;
 };
 void SetFigureSource(const FigureSource& src);
-void FigureStatus(const std::string& slot, const std::string& state);  // the live views' status sink
+void FigureStatus(const std::string& slot, const std::string& state, const std::string& imageUrl);  // the live views' status sink
 // What someone says about the player's reputation (light and dark): a speech balloon on the HUD view (shown over
 // dialogue too), else the game's notification.
 void Remark(const std::string& speaker, const std::string& text);
@@ -310,7 +310,7 @@ namespace phantasm {
 struct ViewOptions {
     bool faceOn = false;   // camera on the face (aim=face, Phantasm 1.1.0+), else the whole figure
     bool live = true;      // their live pose and idles; false: the classic rest pose
-    bool hostless = false; // the menu draws the SRV itself (ImGui, PrismaUI underlay); false: a Magelight image
+    bool hostless = false; // the client draws the SRV itself (liveview.cpp's keyed figures); false: Phantasm's Magelight image
     bool floor = true;
     std::string lighting;  // studio, daylight, hearth, torchlight, moonlight, here; "" = Phantasm's default (hearth)
     // Phantasm's idle hint (needs live): "file:<path under meshes>" loops that animation while the view is open, ""
@@ -365,9 +365,10 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
 bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done);
 }
 
-// liveview.cpp: Phantasm's live views of people drawn under the PrismaUI menu (the page leaves each stage see-through
-// and reports it with SetStage). Someone the player hasn't seen yet is drawn as a live black figure, the locked-
-// character look. Game thread only; everything is a no-op returning false without Phantasm.
+// liveview.cpp: Phantasm's live views of people in the menu page, each slot a Magelight texture image of Grudgeborn's
+// own (the page shows it in an <img>; its size and colour come with SetStage). Someone the player hasn't seen yet is
+// drawn as a live black figure, the locked-character look. Game thread only; everything is a no-op returning false
+// without Phantasm or without Magelight's GPU texture images.
 namespace liveview {
 struct PersonViewOptions {
     bool faceOn = false;   // head and shoulders, else the whole figure
@@ -378,19 +379,19 @@ struct PersonViewOptions {
 };
 constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" for the player himself
 // slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
-// tokens: "not-loaded" = too far to draw, show his stored portrait instead).
-using StatusFn = std::function<void(const std::string& slot, const std::string& state)>;
+// tokens: "not-loaded" = too far to draw, show his stored portrait instead), and with "shown..." the slot's image URL.
+using StatusFn = std::function<void(const std::string& slot, const std::string& state, const std::string& imageUrl)>;
 void Register();  // kDataLoaded, after phantasm::Connect
-bool Ready();     // Phantasm found and the drawing menu registered
+bool Ready();     // Phantasm found, the drawing menu registered and Magelight takes GPU texture images
 void SetStatusSink(StatusFn fn);
 void Show(bool on);  // the menu opened / closed (closing ends every view)
 void Reset();        // a game load
 // Opens (or re-targets) a slot on a person: width/height in device pixels (CSS px x devicePixelRatio). False: he has
 // no actor in the world, or no Phantasm; show portraits::ImageUrl instead.
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt);
-// Where the slot's stage is on the page, in page (CSS) pixels of a page pageW x pageH, its corner radius, and the
-// stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the layout changes.
-void SetStage(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex);
+// The slot's size on the page in device pixels (its image is drawn at that size), its corner radius in device pixels,
+// and the stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the slot's size changes.
+void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view fillHex);
 void Close(std::string_view slot);
 }
 

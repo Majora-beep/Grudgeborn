@@ -1,9 +1,14 @@
 <!doctype html>
-<!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
-     plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id), gbSetting(json),
-     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbNotices(json), gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
+<!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
+     gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
+     gbSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbNotices(json), gbPortrait, gbInput(json), gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json),
+     gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
-     a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets. -->
+     a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets.
+     Input: keys and the mouse from Magelight. The pad: Magelight's gamepad layer types the d-pad / left stick as the
+     arrow keys, A as Enter and B as Escape (the page captures Escape: back a page, or close); the plugin forwards the
+     other buttons as gbPad (and every button when the layer is off). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -17,7 +22,7 @@
           --body:"Futura Book","Bahnschrift Light","Bahnschrift","Segoe UI","Arial",sans-serif; }
   html, body { margin:0; height:100%; overflow:hidden; color:var(--ink); font-family:var(--body); font-size:1.5vh; background:#0c0e10; }
   /* the backdrop: dark, uneven, smudged at the edges */
-  body::before, .mask { content:""; position:fixed; inset:0; z-index:-1;
+  body::before { content:""; position:fixed; inset:0; z-index:-1;
     background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px;
     background:
       radial-gradient(ellipse 65% 55% at 50% 40%, rgba(52,60,66,.45), transparent 72%),
@@ -28,10 +33,6 @@
       url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"),
       #0c0e10;
     background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px; }
-  /* Live figures are drawn under the page: while a stage is up, the backdrop is painted as four pieces around it */
-  html.holes, html.holes body { background:transparent; }
-  html.holes body::before { display:none; }
-  .mask { inset:auto; display:none; } html.holes .mask { display:block; }
   #frame { position:absolute; inset:5.5vh 8.2vw 4vh; display:flex; flex-direction:column; }
   .hr { height:1px; background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent); flex:none; position:relative; }
   .hr.orn::after { content:""; position:absolute; left:calc(50% - 4px); top:-4px; width:7px; height:7px; transform:rotate(45deg);
@@ -215,7 +216,7 @@
   .slot { position:relative; flex:1; overflow:hidden; cursor:pointer;
           background:radial-gradient(ellipse 60% 26% at 50% 96%, rgba(150,170,180,.16), transparent 70%),
                      radial-gradient(ellipse 50% 70% at 50% 45%, rgba(60,72,80,.35), transparent 75%), #0d1114; }
-  .slot.live { background:transparent; }  /* Phantasm draws him here, under the page */
+  .slot > img.live { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }  /* his live view */
   .slot .slab { position:absolute; left:0; right:0; top:1.6vh; text-align:center; z-index:1; pointer-events:none; }
   .badge { width:3.4vh; height:3.4vh; margin:0 auto .8vh; transform:rotate(45deg); border:1px solid var(--gold); background:rgba(12,14,16,.75);
            display:flex; align-items:center; justify-content:center; box-shadow:0 0 1vh rgba(201,164,92,.25); }
@@ -284,7 +285,6 @@
   #astage { position:relative; height:100%; }
   #astage .slot { height:100%; cursor:grab; background:radial-gradient(ellipse 46% 40% at 50% 38%, var(--glow), transparent 72%),
                   radial-gradient(ellipse 70% 70% at 50% 45%, var(--glowd), transparent 80%), #0b0d0f; }
-  #astage .slot.live { background:transparent; }
   #astage .fig { top:0; }
   #astage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
   #astage .rk { position:absolute; top:1.4vh; left:0; right:0; text-align:center; pointer-events:none; z-index:1; }
@@ -318,7 +318,6 @@
 </style>
 </head>
 <body>
-<div class="mask" id="mT"></div><div class="mask" id="mB"></div><div class="mask" id="mL"></div><div class="mask" id="mR"></div>
 <div id="frame">
   <header><div class="nav" id="navL"></div><div class="title"><h1 id="title">Grudgeborn</h1><div id="subtitle"></div></div><div class="nav right" id="navR"></div></header>
   <div class="hr orn"></div>
@@ -332,6 +331,8 @@
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
+let padKeys = false;  // Magelight's gamepad layer types the pad's d-pad, A and B as keys (gbInput)
+const PAD_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape"]);
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
@@ -374,7 +375,6 @@ function render() {
   cur = null;
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
   closeSlots();
-  document.documentElement.classList.remove("holes");
   if (!D) { frame("Grudgeborn", ""); return; }
   if (person) { personScreen(person); return afterLayout(); }
   ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: youPage, Notices: notices, Settings: settings })[sec]();
@@ -498,53 +498,48 @@ function toggleView() {
   render();
 }
 
-// ---- figures: the plugin draws Phantasm's live view under a see-through slot, or sends his stored still -------------
+// ---- figures: the plugin gives each slot Phantasm's live view as an image of its own, or his stored still ------------
+// The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its colour.
 function stageRect(el) {
-  const r = el.getBoundingClientRect();
-  return { pageW: window.innerWidth, pageH: window.innerHeight, x: r.left, y: r.top, w: r.width, h: r.height, radius: 0, fill: el.dataset.fill || "#0d1114" };
+  const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || "#0d1114" };
 }
 function openSlots() {
   if (!figuresOn) return;
   document.querySelectorAll(".slot[data-p][data-slot]").forEach((el) => {
-    const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     slotsOpen.add(el.dataset.slot);
     figs[el.dataset.slot] = { person: +el.dataset.p };
-    call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, w: Math.round(r.width * dpr), h: Math.round(r.height * dpr),
-      faceOn: el.dataset.slot === "person", known: el.dataset.known === "1", stage: stageRect(el) }));
+    call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: el.dataset.slot === "person", known: el.dataset.known === "1",
+      ...stageRect(el) }));
   });
 }
 function closeSlots() {
   if (slotsOpen.size) call("gbFigureClose", "*");
   slotsOpen.clear(); figs = {};
 }
-// The masks: the backdrop around the stage, so the stage itself stays a hole the live views show through.
-function placeMasks() {
-  const st = $("stage") || $("pstage") || $("astage");
-  if (!st) return;
-  document.documentElement.classList.add("holes");
-  const r = st.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
-  const put = (id, x, y, w, h) => { const m = $(id); Object.assign(m.style, { left: x + "px", top: y + "px", width: Math.max(0, w) + "px", height: Math.max(0, h) + "px", backgroundPosition: `${-x}px ${-y}px` }); };
-  put("mT", 0, 0, W, r.top); put("mB", 0, r.bottom, W, H - r.bottom); put("mL", 0, r.top, r.left, r.height); put("mR", r.right, r.top, W - r.right, r.height);
-}
 function afterLayout() {
   if (!$("stage") && !$("pstage") && !$("astage")) return;
-  placeMasks();
   openSlots();
 }
 let restage = 0;
 function sendStages() {
-  if (!slotsOpen.size) return placeMasks();
+  if (!slotsOpen.size) return;
   cancelAnimationFrame(restage);
   restage = requestAnimationFrame(() => {
-    placeMasks();
     const out = [];
     document.querySelectorAll(".slot[data-slot]").forEach((el) => { if (slotsOpen.has(el.dataset.slot)) out.push({ slot: el.dataset.slot, ...stageRect(el) }); });
     if (out.length) call("gbStage", JSON.stringify(out));
   });
 }
 window.addEventListener("resize", sendStages);
-document.addEventListener("scroll", sendStages, true);
-// From the plugin: {slot, person, state: "shown"|"shown:silhouette"|"waiting:..."|"still"|"none", url, standingPx, silhouette}
+// From the plugin: {slot, person, state: "shown"|"shown:silhouette"|"shown:last-seen"|"waiting:..."|"still"|"none", url,
+// standingPx, silhouette}. A shown one's url is its live image (the plugin redraws it every frame).
+function liveImg(el, url) {
+  let img = [...el.children].find((c) => c.tagName === "IMG" && c.classList.contains("live"));
+  if (!url) { if (img) img.remove(); return; }
+  if (!img) { img = document.createElement("img"); img.className = "live"; img.alt = ""; el.insertBefore(img, el.firstChild); }
+  if (img.getAttribute("src") !== url) img.src = url;
+}
 window.gbFigureState = (s) => {
   let f; try { f = JSON.parse(s); } catch (e) { return; }
   const el = document.querySelector(`.slot[data-slot="${f.slot}"]`);
@@ -553,14 +548,15 @@ window.gbFigureState = (s) => {
   const fig = el.querySelector(".fig");
   if (f.state.startsWith("shown")) {
     el.classList.add("live"); fig.innerHTML = "";
+    liveImg(el, f.url);
     if (f.state === "shown:silhouette") markUndiscovered(el);
   } else if (f.state === "still") {
-    el.classList.remove("live");
+    el.classList.remove("live"); liveImg(el, null);
     fig.innerHTML = `<img alt="" src="${f.url}">`;
     if (f.silhouette) markUndiscovered(el);
     scaleStills();
   } else if (f.state === "none") {
-    el.classList.remove("live"); fig.innerHTML = "";
+    el.classList.remove("live"); liveImg(el, null); fig.innerHTML = "";
   }
 };
 function markUndiscovered(el) {
@@ -1043,8 +1039,8 @@ document.addEventListener("keydown", (e) => {
     render();
     return;
   }
-  setPad(false);
   const k = e.code;
+  if (!(padKeys && PAD_KEYS.has(k))) setPad(false);  // Magelight's gamepad layer types these for the pad too
   if (k === "Escape") { e.preventDefault(); cancel(); }
   else if (k === "Tab" || (D && DIK[k] === D.settings.menuKey)) { e.preventDefault(); call("gbClose"); }
   else if (k === "ArrowLeft") { e.preventDefault(); move(-1, 0); }
@@ -1059,7 +1055,8 @@ document.addEventListener("keydown", (e) => {
   else if (k === "KeyZ") flip(-1);
   else if (k === "KeyC") flip(1);
 });
-// A gamepad: the plugin forwards its buttons while the menu is open, as W3C button numbers (Start closes there).
+// A gamepad: the plugin forwards its buttons while the menu is open, as W3C button numbers (Start closes there). With
+// Magelight's gamepad layer on, d-pad, A and B come as keys instead and only the others come here.
 window.gbPad = (n) => {
   const b = +n;
   if (capturing) { if (b === 1) { capturing = false; render(); } return; }
@@ -1092,6 +1089,8 @@ window.gbPortrait = (s) => {
   document.querySelectorAll(`img[data-face="${f.person}"]`).forEach(paintFace);
 };
 
+// From the plugin at each opening: {pad: opened from the gamepad, padKeys: the gamepad layer is on}.
+window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } padKeys = !!f.padKeys; pad = !!f.pad; };
 window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };

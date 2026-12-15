@@ -1,16 +1,20 @@
-// Live 3D views of people in the PrismaUI menu, drawn by Phantasm, painted under the page by Grudgeborn.
+// Live 3D views of people in the Magelight menu page, drawn by Phantasm, keyed and framed by Grudgeborn.
 //
-// PrismaUI pages are rendered on the CPU and cannot show another mod's texture, so the menu page leaves each stage
-// see-through and reports where it is (SetStage). An engine menu of ours draws Phantasm's offscreen for that slot into
-// the frame from its PostDisplay, during the UI render; PrismaUI draws its pages from its Present hook, after every
-// menu, so the page always lands on top. The same approach as Phantasm Showcase's PrismaUI underlay (its design notes,
-// MIT), written for Grudgeborn.
+// Each figure slot on the page is a Magelight texture image of ours (RegisterTextureImageEx, MagelightUI_API.h v2/v4
+// "Texture images"): a D3D11 texture on the game's device, one per slot name, kept for the session. The page shows
+// its URL in an <img> that fills the slot (gbFigureState "shown" carries it) and reports the slot's size in device
+// pixels (SetStage), which is the texture's size. Phantasm's views are opened hostless: it hands us the SRV of its
+// offscreen, and an engine menu of ours draws that into the slot's texture from its PostDisplay (the game thread,
+// during the UI render, where Magelight wants texture images rendered), then InvalidateImage. Magelight composites
+// the page afterwards, in its Present, with the fresh picture.
 //
 // The locked-character look: someone the player has not seen yet is drawn as a black figure. Phantasm's live views come
 // on an opaque backdrop (one flat clear colour per lighting preset; no floor drawn), so the shader takes the backdrop
 // colour from the offscreen's top corners and paints every pixel that differs from it black, dilated by a texel to
 // close pinholes where the figure is as dark as the backdrop, over the stage's own colour. Live: his idles move.
 #include "state.h"
+
+#include "magelight.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -24,23 +28,38 @@ namespace {
 
 using Microsoft::WRL::ComPtr;
 
+namespace ML = MAGELIGHT_API;
+
 constexpr const char* kMenuName = "GrudgebornLiveView";
-constexpr std::int8_t kDepth = 5;  // over the HUD; the PrismaUI page is drawn after every menu anyway
+constexpr std::int8_t kDepth = 5;  // only its PostDisplay matters: it draws into our textures, not onto the screen
+constexpr std::uint32_t kMaxSide = 4096;
 
 struct Slot {
-    float x = 0, y = 0, w = 0, h = 0, radius = 0;  // the stage in page pixels
+    std::uint32_t w = 0, h = 0;                    // the slot on the page in device pixels: its image's size
+    float radius = 0;                              // corner radius, device pixels
     float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
-    bool hasStage = false;
     bool silhouette = false;
     bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
-    ComPtr<ID3D11ShaderResourceView> srv;  // AddRef'd from Shown, dropped at Waiting / Ended / close
+    ComPtr<ID3D11ShaderResourceView> srv;  // Phantasm's offscreen: AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
+};
+
+// A slot's texture image. Made on first use and kept for the session under its slot name ("grudgeborn.figure.card0"):
+// Magelight wants an image unregistered only once no page shows it, and the slot names are a small fixed set.
+struct Image {
+    ML::ImageId id = 0;
+    std::string url;
+    std::uint32_t w = 0, h = 0;
+    ComPtr<ID3D11Texture2D> tex;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    ComPtr<ID3D11ShaderResourceView> srv;
+    ComPtr<ID3D11ShaderResourceView> previous;  // the texture before the last resize, in case Magelight still reads it
 };
 
 std::mutex g_mutex;
 bool g_shown = false;
-float g_pageW = 0, g_pageH = 0;
 std::map<std::string, Slot, std::less<>> g_slots;
+std::map<std::string, Image, std::less<>> g_images;
 StatusFn g_status;
 bool g_registered = false;
 
@@ -255,21 +274,82 @@ struct SavedState {
     }
 };
 
+ID3D11Device* GameDevice() {
+    auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+    return renderer ? reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder) : nullptr;
+}
+
+// The slot's image at w x h, made or resized; its URL, "" when Magelight can't take it. Caller holds g_mutex.
+std::string EnsureImage(const std::string& name, std::uint32_t w, std::uint32_t h) {
+    auto* ml = magelight::Api();
+    auto* device = GameDevice();
+    if (!ml || !device || !ml->IsGpuAccelerated()) return {};
+    w = std::clamp(w, 1u, kMaxSide);
+    h = std::clamp(h, 1u, kMaxSide);
+    auto& img = g_images[name];
+    if (img.id && img.w == w && img.h == h) return img.url;
+    // sRGB-encoded bytes behind a UNORM view, premultiplied alpha: what Magelight's texture images expect.
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = w;
+    td.Height = h;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    ComPtr<ID3D11Texture2D> tex;
+    ComPtr<ID3D11RenderTargetView> rtv;
+    ComPtr<ID3D11ShaderResourceView> srv;
+    HRESULT hr = device->CreateTexture2D(&td, nullptr, &tex);
+    if (SUCCEEDED(hr)) hr = device->CreateRenderTargetView(tex.Get(), nullptr, &rtv);
+    if (SUCCEEDED(hr)) hr = device->CreateShaderResourceView(tex.Get(), nullptr, &srv);
+    if (FAILED(hr)) {
+        spdlog::warn("liveview: no {}x{} texture for {} ({:#x})", w, h, name, static_cast<std::uint32_t>(hr));
+        return {};
+    }
+    if (!img.id) {
+        const std::string imageName = "grudgeborn.figure." + name;
+        ML::ImageId id = 0;
+        if (const auto r = ml->RegisterTextureImageEx(magelight::Mod(), imageName.c_str(), srv.Get(), w, h, &id); r != ML::Result::Ok || !id) {
+            spdlog::warn("liveview: Magelight refused the image {} (result {}: {})", imageName, static_cast<int>(r), magelight::LastError());
+            g_images.erase(name);
+            return {};
+        }
+        const char* url = ml->ImageUrl(id);
+        img.id = id;
+        img.url = url ? url : "";
+    } else {
+        ml->UpdateTextureImage(img.id, srv.Get());  // re-point the image at the new size
+        img.previous = img.srv;
+    }
+    img.w = w, img.h = h;
+    img.tex = tex;
+    img.rtv = rtv;
+    img.srv = srv;
+    spdlog::info("liveview: image {} at {}x{}", name, w, h);
+    return img.url;
+}
+
 void Draw() {
     struct Job {
         Slot slot;
+        ComPtr<ID3D11RenderTargetView> rtv;
+        ML::ImageId id = 0;
+        float w = 0, h = 0;
     };
     std::vector<Job> jobs;
-    float pageW = 0, pageH = 0;
     {
         std::lock_guard lock(g_mutex);
-        if (!g_shown || g_pageW <= 0 || g_pageH <= 0) return;
-        pageW = g_pageW;
-        pageH = g_pageH;
-        for (const auto& [name, s] : g_slots)
-            if (s.hasStage && s.w > 0 && s.h > 0) jobs.push_back({ s });
+        if (!g_shown) return;
+        for (const auto& [name, s] : g_slots) {
+            const auto it = g_images.find(name);
+            if (it == g_images.end() || !it->second.rtv) continue;
+            jobs.push_back({ s, it->second.rtv, it->second.id, static_cast<float>(it->second.w), static_cast<float>(it->second.h) });
+        }
     }
-    if (jobs.empty()) return;
+    auto* ml = magelight::Api();
+    if (jobs.empty() || !ml) return;
     auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
     if (!renderer) return;
     auto* device = reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder);
@@ -278,19 +358,6 @@ void Draw() {
 
     SavedState saved;
     ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, saved.rtvs, &saved.dsv);
-    ID3D11RenderTargetView* rtv = saved.rtvs[0];
-    if (!rtv) return;
-    float tw = 0, th = 0;
-    {
-        ComPtr<ID3D11Resource> res;
-        rtv->GetResource(&res);
-        ComPtr<ID3D11Texture2D> texture;
-        if (!res || FAILED(res.As(&texture))) return;
-        D3D11_TEXTURE2D_DESC td{};
-        texture->GetDesc(&td);
-        tw = static_cast<float>(td.Width);
-        th = static_cast<float>(td.Height);
-    }
     saved.Save(ctx);
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     ctx->IASetInputLayout(nullptr);
@@ -308,16 +375,18 @@ void Draw() {
     ctx->OMSetBlendState(g_gpu.blend.Get(), zero, 0xFFFFFFFF);
     ctx->OMSetDepthStencilState(g_gpu.depth.Get(), 0);
     ctx->RSSetState(g_gpu.raster.Get());
-    const D3D11_VIEWPORT vp{ 0, 0, tw, th, 0, 1 };
-    ctx->RSSetViewports(1, &vp);
-    ctx->OMSetRenderTargets(1, &rtv, nullptr);
 
-    const float sx = tw / pageW, sy = th / pageH;
+    std::vector<ML::ImageId> drawn;
     for (const auto& j : jobs) {
         const auto& s = j.slot;
+        const D3D11_VIEWPORT vp{ 0, 0, j.w, j.h, 0, 1 };
+        ctx->RSSetViewports(1, &vp);
+        ID3D11RenderTargetView* rtv = j.rtv.Get();
+        ctx->OMSetRenderTargets(1, &rtv, nullptr);
+        ctx->ClearRenderTargetView(rtv, zero);  // the rounded corners stay transparent
         Params p{};
-        p.rect[0] = s.x * sx, p.rect[1] = s.y * sy, p.rect[2] = s.w * sx, p.rect[3] = s.h * sy;
-        p.target[0] = tw, p.target[1] = th, p.target[2] = s.radius * std::min(sx, sy);
+        p.rect[0] = 0, p.rect[1] = 0, p.rect[2] = j.w, p.rect[3] = j.h;
+        p.target[0] = j.w, p.target[1] = j.h, p.target[2] = s.radius;
         p.target[3] = !s.srv ? (s.glow ? 4.0f : 0.0f) : s.glow ? 3.0f : s.silhouette ? 2.0f : 1.0f;
         std::copy_n(s.fill, 3, p.fill);
         p.tex[0] = s.texW ? 1.0f / s.texW : 0.0f;
@@ -331,10 +400,12 @@ void Draw() {
         ID3D11ShaderResourceView* srv = s.srv.Get();
         ctx->PSSetShaderResources(0, 1, &srv);
         ctx->Draw(4, 0);
+        drawn.push_back(j.id);
     }
     ID3D11ShaderResourceView* none = nullptr;
     ctx->PSSetShaderResources(0, 1, &none);
     saved.Restore(ctx);
+    for (const auto id : drawn) ml->InvalidateImage(id);  // the page picks up the new picture
 }
 
 class LiveViewMenu final : public RE::IMenu {
@@ -359,13 +430,13 @@ float Hex(std::string_view s, std::size_t at) {
     return (nib(s[at]) * 16 + nib(s[at + 1])) / 255.0f;
 }
 
-void Report(const std::string& slot, const std::string& state) {
+void Report(const std::string& slot, const std::string& state, const std::string& url) {
     StatusFn fn;
     {
         std::lock_guard lock(g_mutex);
         fn = g_status;
     }
-    if (fn) fn(slot, state);
+    if (fn) fn(slot, state, url);
 }
 
 }  // namespace
@@ -379,7 +450,10 @@ void Register() {
     spdlog::info("liveview: menu '{}' registered", kMenuName);
 }
 
-bool Ready() { return g_registered && phantasm::Available(); }
+bool Ready() {
+    auto* ml = magelight::Api();
+    return g_registered && phantasm::Available() && ml && ml->IsGpuAccelerated();
+}
 
 void SetStatusSink(StatusFn fn) {
     std::lock_guard lock(g_mutex);
@@ -435,7 +509,7 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(ref);
     const bool seen = isPlayer || opt.known || portraits::Seen(person) || (key && key->met);
     phantasm::ViewOptions vo;
-    vo.hostless = true;  // we draw the SRV; PrismaUI cannot
+    vo.hostless = true;  // Phantasm hands us the SRV; we key it into the slot's own image (silhouette, glow)
     vo.faceOn = opt.faceOn;
     vo.live = true;
     vo.floor = seen && opt.floor && !opt.glow;  // the silhouette and the glow key on a flat backdrop: no floor
@@ -444,13 +518,15 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     const std::string name(slot);
     {
         std::lock_guard lock(g_mutex);
+        if (EnsureImage(name, width, height).empty()) return false;  // no texture images: his stored still instead
         auto& st = g_slots[name];
+        st.w = width, st.h = height;
         st.silhouette = !seen;
         st.glow = opt.glow;
         st.srv.Reset();
     }
     const bool ok = phantasm::OpenActorView(slot, ref, width, height, vo, [name](const phantasm::ViewState& v) {
-        std::string state;
+        std::string state, url;
         {
             std::lock_guard lock(g_mutex);
             const auto it = g_slots.find(name);
@@ -472,8 +548,10 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
                 break;
             }
             if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
+            if (state.starts_with("shown"))
+                if (const auto img = g_images.find(name); img != g_images.end()) url = img->second.url;
         }
-        Report(name, state);
+        Report(name, state, url);
     });
     if (!ok) {
         std::lock_guard lock(g_mutex);
@@ -482,15 +560,16 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     return ok;
 }
 
-void SetStage(std::string_view slot, float pageW, float pageH, float x, float y, float w, float h, float radius, std::string_view fillHex) {
+void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view fillHex) {
     std::lock_guard lock(g_mutex);
-    g_pageW = pageW;
-    g_pageH = pageH;
     const auto it = g_slots.find(slot);
     if (it == g_slots.end()) return;
     auto& s = it->second;
-    s.x = x, s.y = y, s.w = w, s.h = h, s.radius = radius;
-    s.hasStage = true;
+    if (width != s.w || height != s.h) {  // the slot's image follows its size on the page
+        if (EnsureImage(it->first, width, height).empty()) return;
+        s.w = width, s.h = height;
+    }
+    s.radius = radius;
     if (fillHex.size() == 7 && fillHex[0] == '#')
         for (int c = 0; c < 3; ++c) s.fill[c] = Hex(fillHex, 1 + c * 2);
 }

@@ -9,7 +9,7 @@
 //
 // The camera is the game's own free camera (PlayerCamera::ToggleFreeCameraMode), moved every frame from a hook on
 // FreeCameraState::Update, and given back as it was. The bars, the card and the lines are painted by the HUD view
-// (PrismaUI); without it the card and lines go to the game's notifications and there are no bars.
+// (Magelight UI); without it the card and lines go to the game's notifications and there are no bars.
 // Settings: Grudgeborn.ini [Intro].
 #include "state.h"
 

@@ -258,5 +258,5 @@ int InnOf(RE::TESObjectREFR* ref) {
 }  // namespace grudge::news
 
 namespace grudge::news {
-void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the UI's menu without PrismaUI
+void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the UI's menu without Magelight UI
 }  // namespace grudge::news
