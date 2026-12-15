@@ -2190,13 +2190,13 @@ Camp guards and caravans keep the camps branch's placement. Neither of those com
 AE 1.6.x and VR. It draws live 3D pictures of actors and items on the game's own D3D11 device: the real character in
 their outfit, overlays, hair and SMP/CBPC physics, posed or following their live pose and idles, with expressions,
 lighting presets and a floor. Another mod opens *views* in named slots and shows them as a Magelight UI image or draws
-the texture itself (ImGui, a PrismaUI underlay, an overlay), or asks for *stills* (Figure, Cutout, Portrait, item
+the texture itself (ImGui, an overlay, its own texture image), or asks for *stills* (Figure, Cutout, Portrait, item
 shots) as RGBA pixels. It does nothing on its own: no ESP, nothing in the save, one DLL, one ini. API: one C header,
 `RequestPluginAPI(kInterface1)` exported from `Phantasm.dll`, append-only with sized structs. Clients so far:
 SeverActions (which ships its own copy) and its Showcase.
 
 **In LoreRim.** Phantasm 1.3.0 is installed (`mods/Phantasm 1.3.0`; off in the OOT BRIDGE ULTRA profile). Tailor
-4.0.9 ships only Phantasm's licence, not the DLL. MagelightUI 1.10.0, Prisma UI 1.5.1 and SKSE Menu Framework are there.
+4.0.9 ships only Phantasm's licence, not the DLL. Magelight UI and SKSE Menu Framework are there.
 
 **What it gives Grudgeborn.** Faces. Grudgeborn has no menu yet (Next, 4), and that menu is where this pays off:
 - *A person's page*: the nemesis live, face on (`aim=face`), in what he wears now, scars and all once scars change his
@@ -2233,7 +2233,7 @@ floor) with a callback carrying Shown / Waiting / Ended, `CloseView`, `CloseAll`
 `RequestPortrait` (RGBA, needs Phantasm 1.1.0+ for face-on aim). Views are matched by id, never by slot, and forgotten
 on a load. The live-view calls have no caller yet; `RequestPortrait` is used by the portraits below.
 
-**The user decided (2026-12-09).** The menu is PrismaUI (as the menu branch already built it). Portraits are taken
+**The user decided (2026-12-09).** The menu is an HTML page (Magelight UI, see "The UI"). Portraits are taken
 during play and kept per save. People the player has only heard of show black, like locked characters in a game.
 
 **Portraits** (`plugin/src/portraits.cpp`, `[Phantasm] bPortraits`, `fPortraitRange`, `fSeenRange`):
@@ -2250,15 +2250,17 @@ during play and kept per save. People the player has only heard of show black, l
 - *Seen*: the player has seen someone once the sim says they met (`metPlayer` or an encounter) or he was in the
   player's line of sight within 25 m. A loaded person near but out of sight is still photographed, so the menu shows
   his own shape in black until the player sees him.
-- *For the menu*: `portraits::ImageUrl(person, known)` gives a `data:` URL for an `<img>` in the PrismaUI page: his
+- *For the menu*: `portraits::ImageUrl(person, known)` gives a `data:` URL for an `<img>` in the menu page: his
   Phantasm portrait if seen (or `known`), that portrait blacked out if not, or nothing when Phantasm never pictured
   him. Grudgeborn draws no stand-in images of its own (the user, 2026-12-09). `portraits::Seen`, `portraits::HasPicture`.
 
-**Live views in the PrismaUI menu** (`plugin/src/liveview.cpp`). PrismaUI renders its pages on the CPU and cannot show
-another mod's texture, so the page leaves a stage see-through and reports where it is, and Grudgeborn draws
-Phantasm's offscreen there: an engine menu (`GrudgebornLiveView`, depth 5, Phantasm's blank `phantasm.swf` as its
-movie) draws from its `PostDisplay` during the UI render, and PrismaUI's page lands on top from its Present hook. This
-is the approach Phantasm Showcase documents for PrismaUI; the code is Grudgeborn's own. Views are opened `hostless`.
+**Live views in the menu** (`plugin/src/liveview.cpp`). Each figure slot on the page is a Magelight texture image of
+Grudgeborn's own (`RegisterTextureImageEx`, named `grudgeborn.figure.<slot>`, kept for the session): a D3D11 texture on
+the game's device at the slot's size in device pixels, shown by the page in an `<img>` that fills the slot (its URL
+comes with `gbFigureState` "shown"). Views are opened `hostless`, so Phantasm hands over its offscreen's SRV, and an
+engine menu (`GrudgebornLiveView`, Phantasm's blank `phantasm.swf` as its movie) draws it into the slot's texture from
+its `PostDisplay` (the game thread, during the UI render), then `InvalidateImage`; Magelight composites the page in its
+Present afterwards. Needs Magelight's GPU renderer (`IsGpuAccelerated`); without it the slots show stored stills.
 - *The locked-character look, live*: someone the player hasn't seen is drawn as his own figure in black, still
   moving through his idles. Phantasm's live views come on one flat clear colour per lighting preset (no floor), so the
   shader reads the backdrop from the offscreen's top corners and paints every other pixel black (tolerance 0.008 on
@@ -2266,7 +2268,7 @@ is the approach Phantasm Showcase documents for PrismaUI; the code is Grudgeborn
   light, which follows the camera, so the figure stands clear of the dark backdrop. Checked offline on Windows' WARP
   device with a synthetic figure (a cloak nearly as dark as the backdrop stays solid); not seen in game.
 - *API for the menu*: `liveview::OpenPerson(slot, person, w, h, {faceOn, floor, lighting, known})`,
-  `SetStage(slot, pageW, pageH, x, y, w, h, radius, "#rrggbb")`, `Close`, `Show(on)` when the menu opens or closes,
+  `SetStage(slot, w, h (device px), radius, "#rrggbb")`, `Close`, `Show(on)` when the menu opens or closes,
   `SetStatusSink` for "shown", "shown:silhouette", "waiting:busy", "ended:not-loaded"...; `phantasm::Orbit/Zoom` by
   slot for drags. A load ends every view (`Reset`).
 - *Limits*: Phantasm draws only actors whose 3D is loaded (near the player), or their last look this session; anyone
@@ -3259,7 +3261,7 @@ leaves it "on the road", and on load `ensureCampDuties` reassigns it, so such a 
 Fame (renown, titles) says how many people know of the player; this says what they think of him. Inspired by RDR2
 enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code or files). Data `data/alignment.json`
 (our own design; every Skyrim name in it checked against the masters), types `core/include/gb/alignment.h`, rules
-`core/src/world_alignment.cpp`, the game side `plugin/src/alignment.cpp`, the page in `ui/views/Grudgeborn/menu.html`.
+`core/src/world_alignment.cpp`, the game side `plugin/src/alignment.cpp`, the page in `ui/Magelight/Grudgeborn/menu.html`.
 
 - **True, overall and area.** `AlignmentState::truth` (-1000 dark .. 1000 light) is what he really did. His
   **overall reputation** (`World::alignmentOverall`, the slider) is the truth less what no one knows: deeds still hidden
@@ -3347,7 +3349,7 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   red by his overall reputation, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
   slider beside him with the rank marks (gold arrow: his overall reputation, "Across Skyrim"; grey: this hold's), "Here in <hold>" with the shift for what he did there, each hold
   (bars from the centre, "never heard"), the last deeds (the same deed the same day folded into one row, the unknown
-  ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each faction makes of him (with its shift). Without PrismaUI the book has the same page.
+  ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each faction makes of him (with its shift). Without Magelight UI the book has the same page.
   The slider's ends read Revered (top) and Reviled (bottom).
 - **His stance on the page**: each rank in alignment.json may name a `stance`, an animation file under Data\meshes for a
   man and for a woman, which the figure loops through Phantasm's `idle` hint (`file:<path>`; it needs `pose` captured
@@ -3902,7 +3904,7 @@ life", "wants Lydia dead"). Strangers get nothing; the game's own prompt already
 in, has a small icon and an accent colour by category, a title and one line, and fades after `fSeconds` (5 s). Up to
 three stack in the corner the player picked; a Major notice is a banner up top instead (half as long again); a Prompt
 (a beaten man at your feet, a reward in hand, a letter just sent) shows at once with a pulsing edge and stays until it
-is answered (`ui::NoticeDone`, `gbNoticeDone`) or 8 s pass. Without PrismaUI, or with a menu up, the same line goes to
+is answered (`ui::NoticeDone`, `gbNoticeDone`) or 8 s pass. Without Magelight UI, or with a menu up, the same line goes to
 the game's own notifications.
 
 *Categories, in data.* Every notice has a key; `data/notices.json` is the catalogue: label, group, icon, accent, level
@@ -4027,16 +4029,15 @@ Grudgeborn draws no figures of its own (the user):
 - *Where figures come from*: `ui::SetFigureSource` (state.h; the wiring for mod-197470-compat is written there, a few
   lines in main.cpp when it is merged) and `liveview::SetStatusSink(ui::FigureStatus)`. Unset, as on this branch, the
   lineup and the page show names only.
-- *Per slot* (`card0`..`card3`, `person`; four live at most): the page sends `gbFigure` with the slot's size in device
-  pixels (CSS px x devicePixelRatio) and its stage; the plugin calls `SetStage` then `OpenPerson`. "shown" makes the
-  slot see-through (the live view is drawn under the page); "ended:..." or a false `OpenPerson` sends his stored
-  figure (`FigureFor`), drawn in the slot; none: his name only. The answer comes back as `gbFigureState`.
-- *Holes*: while a stage is up the page's backdrop is painted as four pieces around it (`.mask`), so nothing of the
-  page lies under a live view; slots showing a still or a name paint their own dark stage.
+- *Per slot* (`card0`..`card3`, `person`, `you`; four live at most): the page sends `gbFigure` with the slot's size in
+  device pixels (CSS px x devicePixelRatio), its corner radius and colour; the plugin calls `OpenPerson` then
+  `SetStage`. "shown" carries the slot's image URL, which the page puts in an `<img>` filling the slot under its name;
+  "ended:..." or a false `OpenPerson` sends his stored figure (`FigureFor`), drawn in the slot; none: his name only.
+  The answer comes back as `gbFigureState`.
 - *One floor*: stored figures share one scale with the feet at the picture's foot (to be confirmed with
   mod-197470-compat), so one factor per page, from the tallest `standingPx`, keeps true relative heights.
 - *Housekeeping*: leaving the lineup or the page closes its slots (`gbFigureClose`), layout changes re-send the
-  stages (`gbStage`: resize, scroll), and every way the menu closes (B, Esc, Tab, the menu key, Start, a load) closes
+  slots' sizes (`gbStage`, on resize; the image follows), and every way the menu closes (B, Esc, Tab, the menu key, Start, a load, UI mode ending) closes
   the slots and calls `Show(false)`; opening calls `Show(true)`.
 
 **The look.** Skyrim's palette, CSS only (no game assets): smoke-blue backdrop with mist at the edges and a
@@ -4045,8 +4046,12 @@ hatred; frost blue for debts; the title in a spaced serif (Sovngarde or Trajan w
 in Futura Condensed when installed (else Bahnschrift Condensed, which every Windows has). Letters are shown on parchment.
 
 **Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
-the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: the plugin forwards the buttons while the menu is open (`gbPad`, W3C
-numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, LT/RT turn the lineup's page, Y switches to and from the lineups, View the section, Start closes.
+the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: d-pad moves, A opens, B goes back or
+closes, LB/RB switch outfit, LT/RT turn the lineup's page, Y switches to and from the lineups, View the section, Start
+closes. With Magelight's gamepad layer (1.6.0+, `SetViewGamepad`, keys style) the d-pad / left stick, A and B reach the
+page as the arrow keys, Enter and Escape, and the right stick scrolls; the plugin forwards the other buttons (`gbPad`,
+W3C numbers). With the layer off it forwards every button. The page shows pad or keyboard names (`gbInput` says
+whether the menu was opened from the pad).
 
 **How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
 `core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
@@ -4054,12 +4059,21 @@ numbers): d-pad moves, A opens, B goes back or closes, LB/RB switch outfit, LT/R
 `xrayText`. `ui::menuJson` and `ui::menuBook` build the menu from the seam alone, so another backend gets the same
 menu. The holds the player has visited are saved (`player.visited`). sim_test section 10 checks the views.
 
-The painter is **PrismaUI** (HTML/CSS views for SKSE, built on CommonLibSSE-NG, SE and AE; already in the LoreRim
-list). It was picked over a Scaleform SWF because the views are plain HTML (`ui/views/Grudgeborn/hud.html`,
-`menu.html`, deployed to `Data/PrismaUI/views/Grudgeborn/`) that can be written and diffed here, with no Flash tool
-chain. Its header is vendored as `plugin/src/PrismaUI_API.h`. It is a soft dependency: without it, lines and the title
-card use the game's notifications and the menu opens in the Book Menu (the broadsheet's reader). A tab in the vanilla
-Journal would need the Journal SWF edited; not done.
+The painter is **Magelight UI** (HTML/CSS pages for SKSE on Ultralight, MIT, github.com/Severause/MagelightUI; in the
+LoreRim list). It was picked over a Scaleform SWF because the pages are plain HTML (`ui/Magelight/Grudgeborn/hud.html`,
+`menu.html`, `icons.js`, deployed to `Data/Magelight/Grudgeborn/`) that can be written and diffed here, with no Flash
+tool chain. Its API header (v4, from Magelight 1.10.0) is vendored unchanged as `plugin/src/third_party/MagelightUI_API.h`.
+The plugin registers the mod `Grudgeborn` (`RegisterMod`) and makes two fullscreen views from the pages' absolute paths
+(`CreateViewEx`): `hud` (layer Hud, click-through, always there, shown while the world is on screen) and `menu` (layer
+Panel, hidden until opened, prepainted). Opening the menu asks for UI mode with the pause flag (`RequestUIMode`), closing
+releases it (`ReleaseUIMode`) and hides the view; UI mode ending any other way (a load, render death, another exit) closes
+the menu too (`UIModeExited`). The page captures Escape (`SetEscapeCapture`): Escape and the pad's B go back a page or
+close. The pages call the plugin through JS listeners (`RegisterJSListenerEx`), which fire on Magelight's render or page
+thread and post their work to the game thread with `PostGameTask`; the plugin calls the pages with `InteropCall`.
+Requires Magelight 1.6.0 or later. It is a soft dependency: without it (or `[UI] bUseMagelightUI=0`), lines and the
+title card use the game's notifications and the menu opens in the Book Menu (the broadsheet's reader). A tab in the
+vanilla Journal would need the Journal SWF edited; not done. (History: the UI moved from PrismaUI to Magelight UI on
+2026-12-14.)
 
 **Faces (Phantasm portraits, mod-197470-compat).** The user decided: portraits are taken during play with Phantasm and
 kept per save, and people the player has only heard of show black, like locked characters. The menu shows them on the
@@ -4075,7 +4089,7 @@ portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replace
 tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
 `UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
-closing the menu and the forwarded gamepad buttons (`gbPad`) while PrismaUI has focus, the lineup's holes lining up with the live views (and LT/RT arriving as button events), any figure at all until mod-197470-compat is wired, PrismaUI loading and focusing the views at all, the name card on hostile
+closing the menu and the forwarded gamepad buttons (`gbPad`: whether LB/RB/LT/RT/Y/View still reach the game's input sink while Magelight's gamepad layer holds the pad) while the menu holds UI mode, the live views' texture images (drawn from an engine menu's PostDisplay while Magelight's pause is up), any figure at all until mod-197470-compat is wired, Magelight making and showing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).
 
 ## The meeting: a nemesis comes for the player (branch nemesis-intro, 2026-12-09)
@@ -4111,7 +4125,7 @@ encounter, in sight, within 60 m), `intro::Begin` decides:
   top, his `join` line as a subtitle, and a sting (`UIQuestNew`).
 - **In the fight:** his `hurt`, `yield` and `lastWords` lines, fetched when he arrived, as subtitles when the moment
   comes (checked twice a second).
-Without PrismaUI the card and lines go to the game's notifications and there are no bars.
+Without Magelight UI the card and lines go to the game's notifications and there are no bars.
 
 **External mods considered.** BossCinematicIntro (in LoreRim) does a similar shot, but only for actors its boss lists
 name (TrueHUD/TDM INIs: races, base NPCs, location ref types; LoreRim's curated list removes the Boss ref type), and it

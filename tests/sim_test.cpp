@@ -8368,7 +8368,7 @@ int main(int argc, char** argv) {
         for (const auto& l : sim->ledgerRows()) ledOk &= !l.debtor.empty() && !l.creditor.empty() && (l.debtor == "you" || l.creditor == "you");
         check(ledOk, "the debt ledger shows only the player's debts");
 
-        // The whole menu as JSON, and the book without PrismaUI.
+        // The whole menu as JSON, and the book without Magelight UI.
         ui::Settings ms;
         const std::string mj = ui::menuJson(*sim, ms);
         try {

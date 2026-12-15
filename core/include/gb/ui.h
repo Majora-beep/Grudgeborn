@@ -286,7 +286,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
 std::string pageJson(const PersonPage& p);
 std::string cardJson(const NameCard& c);
 std::string cardJson(const TitleCard& c);
-// Without PrismaUI the menu opens in the game's Book Menu: the same content, as pages.
+// Without Magelight UI the menu opens in the game's Book Menu: the same content, as pages.
 BookText menuBook(const Simulation& sim, std::size_t chronicleMax = 40);
 
 }  // namespace ui

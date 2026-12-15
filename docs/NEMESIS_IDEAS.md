@@ -75,7 +75,7 @@ situation (first meeting, beat you, you beat him, spared him, robbed him, came b
 the person's record.
 
 **Game side:** the camera and bars from an external mod where installed (see section 4: BossCinematicIntro is already
-in the LoreRim list), otherwise a time multiplier and a letterbox overlay (PrismaUI view); `SetHeadTracking`/look-at;
+in the LoreRim list), otherwise a time multiplier and a letterbox overlay (Magelight UI view); `SetHeadTracking`/look-at;
 a vanilla idle (names checked against the masters); the subtitle through the HUD notice queue at Prompt loudness. Voice: trigger a vanilla
 combat bark of his own voice type so the mouth moves and the tone fits, with Grudgeborn's text as the subtitle (the
 words won't match the audio; acceptable, or text only if it jars). No custom voice.
@@ -334,7 +334,7 @@ action layer are on main. 1, 2, 5, 6, 7, 8 and 9 can each be one session, indepe
 **The encounter moment.** Vanilla Skyrim gives mods no cutscene camera (the free camera is a console toggle; the
 kill camera only fires on killing blows), but SKSE plugins can drive the camera, and the user's LoreRim list already
 has ones that do. So the beat can lean on **external mods as soft requirements**, the way Grudgeborn already treats
-PrismaUI and Phantasm (used when present, a plain fallback when not):
+Magelight UI and Phantasm (used when present, a plain fallback when not):
 
 - **BossCinematicIntro** (Nexus 194003, v2.1.0 in LoreRim; SKSE, CommonLibSSE-NG, GPL-3.0 with a modding exception,
   source published with each release). When combat starts with a boss within its trigger distance it moves the camera
@@ -350,14 +350,14 @@ PrismaUI and Phantasm (used when present, a plain fallback when not):
   for the boss-bar calls). Cheap and very Mordor.
 - **CinematicClash** (in LoreRim): weapon-clash standoffs, optionally only with bosses, recognising bosses from its own
   lists and TrueHUD's. If nemeses count as TrueHUD bosses, a clash with a nemesis gets the standoff for free.
-- **Letterbox bars**: if none of those draws them, PrismaUI (already a soft dependency) draws two black bars in
+- **Letterbox bars**: if none of those draws them, Magelight UI (already a soft dependency) draws two black bars in
   Grudgeborn's own HUD view, timed with the camera shot.
 
 Without any of them: slow time (the Slow Time shout's global time multiplier) for about 1.5 s, the actor turns and
-head-tracks the player, a vanilla idle, the title card and the subtitle; a Prompt-level notice without PrismaUI. Once
+head-tracks the player, a vanilla idle, the title card and the subtitle; a Prompt-level notice without Magelight UI. Once
 per meeting either way.
 
-Requirement or soft dependency: soft, as with PrismaUI and Phantasm. A hard requirement would stop the DLL loading
+Requirement or soft dependency: soft, as with Magelight UI and Phantasm. A hard requirement would stop the DLL loading
 on a load order without the mod; a soft one only loses the camera shot. Grudgeborn is private and LoreRim has all
 three, so in practice the user always gets them.
 
