@@ -1,0 +1,2733 @@
+{
+ "_comment": [
+  "Voiced lines (docs/DESIGN.md 'Voices'), written by tools/voice_lines.py lines from data/voices.json; do",
+  "not edit. The DLL sets GB_VoicePick to a line's id and has the speaker Say GB_VoiceLine: the one",
+  "INFO whose condition holds plays Sound/Voice/Grudgeborn.esp/<VoiceType>/GB_Voices_GB_VoiceLine_<INFO>_1."
+ ],
+ "records": [
+  {
+   "type": "QUST",
+   "edid": "GB_Voices",
+   "flags": [
+    "StartGameEnabled"
+   ],
+   "priority": 50,
+   "_comment": "owns the voiced topic; no stages, no aliases"
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_VoicePick",
+   "valueType": "short",
+   "value": 0,
+   "_comment": "the line to say next (data/voices.json id), set by the DLL right before Say"
+  },
+  {
+   "type": "DIAL",
+   "edid": "GB_VoiceLine",
+   "quest": "GB_Voices",
+   "priority": 50,
+   "infos": [
+    {
+     "edid": "GB_VL0001",
+     "text": "There you are. I have been asking after you in every inn from here to Haafingar.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0002",
+     "text": "There you are. I have been asking after you in every inn from here to the Reach.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0003",
+     "text": "There you are. I have been asking after you in every inn from here to Falkreath.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0004",
+     "text": "There you are. I have been asking after you in every inn from here to Whiterun.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0005",
+     "text": "There you are. I have been asking after you in every inn from here to Hjaalmarch.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0006",
+     "text": "There you are. I have been asking after you in every inn from here to the Pale.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0007",
+     "text": "There you are. I have been asking after you in every inn from here to Winterhold.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 7
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0008",
+     "text": "There you are. I have been asking after you in every inn from here to Eastmarch.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 8
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0009",
+     "text": "There you are. I have been asking after you in every inn from here to the Rift.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 9
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0010",
+     "text": "There you are. I have been asking after you in every inn from here to Solstheim.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0011",
+     "text": "I know your face. I have seen it every night since.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 11
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0012",
+     "text": "You don't remember me. That's all right. I remember you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 12
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0013",
+     "text": "So this is the one they talk about. You look smaller than the stories.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 13
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0014",
+     "text": "Our fourth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 14
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0015",
+     "text": "Our fifth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 15
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0016",
+     "text": "Our sixth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 16
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0017",
+     "text": "Our seventh meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 17
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0018",
+     "text": "Our eighth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 18
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0019",
+     "text": "Our ninth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 19
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0020",
+     "text": "Our tenth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0021",
+     "text": "Our umpteenth meeting. Let's make it the last.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 21
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0022",
+     "text": "Again? One of us has to stop getting up.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 22
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0023",
+     "text": "I left you face-down in the dirt once. I can do it again.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 23
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0024",
+     "text": "I've beaten you twice. I'm starting to enjoy it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 24
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0025",
+     "text": "I've beaten you three times. I'm starting to enjoy it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 25
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0026",
+     "text": "I've beaten you four times. I'm starting to enjoy it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 26
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0027",
+     "text": "I've beaten you five times. I'm starting to enjoy it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 27
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0028",
+     "text": "I've beaten you more times than I can count. I'm starting to enjoy it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 28
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0029",
+     "text": "Still wearing your bruises from last time? Let me add to them.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 29
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0030",
+     "text": "I still have what I took from you. Come and take it back, if you can.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0031",
+     "text": "What I took from you sits well in my hand. It knows its new master.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 31
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0032",
+     "text": "They call me the one who broke the Dragonborn. Let's remind them why.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 32
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0033",
+     "text": "Every tavern in Skyrim sings of the day I beat you. Today I give them a second verse.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 33
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0034",
+     "text": "You've put me down twice. Not today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 34
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0035",
+     "text": "You've put me down three times. Not today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 35
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0036",
+     "text": "You've put me down four times. Not today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 36
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0037",
+     "text": "You've put me down five times. Not today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 37
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0038",
+     "text": "You've put me down more times than I can count. Not today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 38
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0039",
+     "text": "You beat me once. Luck. Nothing more.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 39
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0040",
+     "text": "You beat me and walked away laughing. Laugh now.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 40
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0041",
+     "text": "You spared me. You should have finished it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 41
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0042",
+     "text": "You let me live like a dog you couldn't be bothered to drown. I won't make the same mistake.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 42
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0043",
+     "text": "I owe you my life, and I hate you for every breath of it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 43
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0044",
+     "text": "You kicked me while I lay bleeding. I'll return the favour.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 44
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0045",
+     "text": "You robbed me as I lay there. Did you think I'd forget?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 45
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0046",
+     "text": "You took what was mine. I've come to collect, with interest.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 46
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0047",
+     "text": "Every coin you stole from me, I'll take back in blood.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 47
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0048",
+     "text": "You put arrows in me from the dark. Face me now.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 48
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0049",
+     "text": "You stole my horse. Of all the things... you stole my horse.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 49
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0050",
+     "text": "You mocked me once. Say it again, to my face.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 50
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0051",
+     "text": "Someone I loved is in the ground because of you. You'll keep them company.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 51
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0052",
+     "text": "I buried my own with these hands. Today I dig another grave.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 52
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0053",
+     "text": "I lit a candle for my dead at the shrine of Talos. Today I light one for you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 53
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0054",
+     "text": "You gave me a scar across the face. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 54
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0055",
+     "text": "You gave me the loss of an eye. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 55
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0056",
+     "text": "You gave me a limp. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 56
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0057",
+     "text": "You gave me a maimed hand. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 57
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0058",
+     "text": "You gave me a jaw that healed crooked. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 58
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0059",
+     "text": "You gave me burns that never healed. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 59
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0060",
+     "text": "You gave me the scars you gave me. I've come to give you something to match.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 60
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0061",
+     "text": "Look at my face. Look at what you did.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 61
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0062",
+     "text": "One eye is all I need to watch you die.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 62
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0063",
+     "text": "You burned me. I still smell it when I sleep. Now it's your turn.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 63
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0064",
+     "text": "I limp because of you. I limped all the way here.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 64
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0065",
+     "text": "You ruined this hand. The other one works well enough.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 65
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0066",
+     "text": "You left me for dead. You should have made sure.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 66
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0067",
+     "text": "Surprised? The grave didn't want me. It wants you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 67
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0068",
+     "text": "Feel that? No heartbeat. The briar does the work now, and it does not tire.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 68
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0069",
+     "text": "The hagravens took my heart and gave me something better. Come and try to stop it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 69
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0070",
+     "text": "My Prince bought me back from the dark. The price is your life.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 70
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0071",
+     "text": "I died, and my god would not have me. Someone else would.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 71
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0072",
+     "text": "You left me bleeding, and the night drank. Now I am the one who's thirsty.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 72
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0073",
+     "text": "Cold, isn't it? I've been cold since you killed me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 73
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0074",
+     "text": "How many times now? You keep killing me. I keep coming back.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 74
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0075",
+     "text": "I got your letter. I came to answer it in person.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 75
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0076",
+     "text": "Ha! Ha ha! The little voice said you'd come. The little voice is always right.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 76
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0077",
+     "text": "Do you hear them? The cheese wheels are screaming your name. Shh. Listen.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 77
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0078",
+     "text": "You broke something in here. Now let's see what breaks in you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 78
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0079",
+     "text": "My men won't look at me since you spared me. Your blood will make them look.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 79
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0080",
+     "text": "I had a seat at my chief's table, before you. I'll have your head on it instead.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 80
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0081",
+     "text": "You put my death in writing. Brave, with a courier between us. There's no courier now.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 81
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0082",
+     "text": "I read your threat to my men. They laughed. Then they sharpened their blades.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 82
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0083",
+     "text": "You told me you were coming. I came to you first.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 83
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0084",
+     "text": "Burn me next time. It's the only thing that will work.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 84
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0085",
+     "text": "I crawled out of the dark with a scar across the face, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 85
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0086",
+     "text": "I crawled out of the dark with the loss of an eye, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 86
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0087",
+     "text": "I crawled out of the dark with a limp, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 87
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0088",
+     "text": "I crawled out of the dark with a maimed hand, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 88
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0089",
+     "text": "I crawled out of the dark with a jaw that healed crooked, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 89
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0090",
+     "text": "I crawled out of the dark with burns that never healed, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 90
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0091",
+     "text": "I crawled out of the dark with the scars you gave me, and your name on my lips.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 91
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0092",
+     "text": "You want my master? You'll have to go through me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 92
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0093",
+     "text": "I have a sworn brother. Whatever happens to me, my brother finishes it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 93
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0094",
+     "text": "No more talk.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 94
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0095",
+     "text": "I've waited long enough. Draw.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 95
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0096",
+     "text": "Kneel, and I'll make it quick. I won't offer twice.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 96
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0097",
+     "text": "Nothing personal. Well. Mostly nothing personal.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 97
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0098",
+     "text": "I have a price on your head and a debt to settle. Today you pay both.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 98
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0099",
+     "text": "Stay back! I mean it. I have friends close by.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 99
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0100",
+     "text": "My chief wants your head. Who am I to refuse?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 100
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0101",
+     "text": "Shor's bones, I've waited for this.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 101
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0102",
+     "text": "By Ysmir, today you fall.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 102
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0103",
+     "text": "The Reach does not forget its enemies, and neither do I.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 103
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0104",
+     "text": "Malacath curse you. An Orc never forgives a debt of blood.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 104
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0105",
+     "text": "The Dominion is patient. I am not.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 105
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0106",
+     "text": "Sithis sees you. So do I.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 106
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0107",
+     "text": "The moons are watching. This one will not miss.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 107
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0108",
+     "text": "The Hist remembers. So does this one.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 108
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0109",
+     "text": "Ancestors, watch this. I'll make it worth your while.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 109
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0110",
+     "text": "You there! Save some of that fight for me!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 110
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0111",
+     "text": "Keep busy. I'll wait. Not for long.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 111
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0112",
+     "text": "You! Leave them. Your business is with me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 112
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0113",
+     "text": "Busy? Good. I'd hate for this to be fair.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 113
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0114",
+     "text": "Remember me? You gave me a scar across the face!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 114
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0115",
+     "text": "Remember me? You gave me the loss of an eye!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 115
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0116",
+     "text": "Remember me? You gave me a limp!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 116
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0117",
+     "text": "Remember me? You gave me a maimed hand!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 117
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0118",
+     "text": "Remember me? You gave me a jaw that healed crooked!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 118
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0119",
+     "text": "Remember me? You gave me burns that never healed!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 119
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0120",
+     "text": "Remember me? You gave me the scars you gave me!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 120
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0121",
+     "text": "Back from the grave! Did you miss me?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 121
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0122",
+     "text": "Here's a familiar face! I beat you once, I'll do it with an audience!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 122
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0123",
+     "text": "Fight on. When you're tired, I'll finish it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 123
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0124",
+     "text": "This is for the one you killed!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 124
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0125",
+     "text": "Give me back my things, thief!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 125
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0126",
+     "text": "The one who broke the Dragonborn has come! Make way!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 126
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0127",
+     "text": "Hands off my master!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 127
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0128",
+     "text": "I'm here! Together, like we swore!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 128
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0129",
+     "text": "Is that all?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 129
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0130",
+     "text": "I've had worse. From you, even.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 130
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0131",
+     "text": "You'll pay for every drop of that.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 131
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0132",
+     "text": "Lucky. Do it again.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 132
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0133",
+     "text": "Help me! Somebody!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 133
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0134",
+     "text": "Not this time. Not like last time!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 134
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0135",
+     "text": "I came back once. I'll come back again!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 135
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0136",
+     "text": "Blood for blood. Mine for yours.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 136
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0137",
+     "text": "Enough... enough.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 137
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0138",
+     "text": "Go on, then. Get it over with.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 138
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0139",
+     "text": "Mercy... please. I have family.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 139
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0140",
+     "text": "Not again. Not at your feet again.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 140
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0141",
+     "text": "Finish it. I won't beg. Not to you.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 141
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0142",
+     "text": "I'll pay! Name your price!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 142
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0143",
+     "text": "Spare me again and I'll only come back.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 143
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0144",
+     "text": "Not... like this...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 144
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0145",
+     "text": "Damn you...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 145
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0146",
+     "text": "Wait for me... I'm coming.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 146
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0147",
+     "text": "Sovngarde... at last.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 147
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0148",
+     "text": "Others... will come... for you.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 148
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0149",
+     "text": "My chief will... have your head...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 149
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0150",
+     "text": "This time... I stay dead...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 150
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0151",
+     "text": "Should have... stayed home...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 151
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0152",
+     "text": "Brother... avenge me...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 152
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0153",
+     "text": "Forgive me... I failed you...",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 153
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0154",
+     "text": "Enough! Enough, I yield!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 154
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0155",
+     "text": "Gah... you got lucky.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 155
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0156",
+     "text": "Finish it, or get out of my sight.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 156
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0157",
+     "text": "Curse you!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 157
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0158",
+     "text": "Go ahead, do it! I'll see you in Sovngarde.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 158
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0159",
+     "text": "This isn't over. You hear me? It's never over.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 159
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0160",
+     "text": "I yield. You fought well.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 160
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0161",
+     "text": "Do it quickly, if you've any honour.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 161
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0162",
+     "text": "Beaten... by you.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 162
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0163",
+     "text": "Go ahead, do it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 163
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0164",
+     "text": "I won't beg. Not to you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 164
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0165",
+     "text": "Kill me, or I'll never stop.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 165
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0166",
+     "text": "Well. Get on with it.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 166
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0167",
+     "text": "You've made your point.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 167
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0168",
+     "text": "Do what you came to do.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 168
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0169",
+     "text": "Finish it. You'll regret it if you don't.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 169
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0170",
+     "text": "Remember my face.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 170
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0171",
+     "text": "Go on, then.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 171
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0172",
+     "text": "Spare me, please!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 172
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0173",
+     "text": "Don't kill me! I'll go, I swear!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 173
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0174",
+     "text": "Please! I have gold, take it!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 174
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0175",
+     "text": "I won't ever come after you again, I swear it!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 175
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0176",
+     "text": "Mercy! Please, it was a mistake!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 176
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0177",
+     "text": "Spare me, please, I beg you!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 177
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0178",
+     "text": "Take my coin, just let me live!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 178
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0179",
+     "text": "Wait, wait! We can make a deal!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 179
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0180",
+     "text": "Gold? I've got gold. Name it.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 180
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0181",
+     "text": "Alright, you win! What's my life worth to you?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 181
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0182",
+     "text": "Spare me and I'll pay. Anything.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 182
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0183",
+     "text": "Curse you... how much?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 183
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0184",
+     "text": "I yield. Do with me what you will.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 184
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0185",
+     "text": "Spare me, and I'll not forget it.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 185
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0186",
+     "text": "Tell my kin I fought well.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 186
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0187",
+     "text": "Do it. My brothers will avenge me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 187
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0188",
+     "text": "Kill me, and they'll come for you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 188
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0189",
+     "text": "Curse you. Go ahead.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 189
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0190",
+     "text": "Easy, easy. I'm done.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 190
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0191",
+     "text": "Spare me. I'm leaving these parts.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 191
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0192",
+     "text": "You win. I won't ever come after you again.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 192
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0193",
+     "text": "Spare me... please.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 193
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0194",
+     "text": "Again?! Curse you!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 194
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0195",
+     "text": "You again... just end it.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 195
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0196",
+     "text": "Every time. Every damned time.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 196
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0197",
+     "text": "Twice now. Don't shame me with mercy again.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 197
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0198",
+     "text": "Finish it this time.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 198
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0199",
+     "text": "You again. Do it properly.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 199
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0200",
+     "text": "So. Again.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 200
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0201",
+     "text": "You should have killed me last time.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 201
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0202",
+     "text": "Get it over with.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 202
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0203",
+     "text": "Not again, please! I learned, I swear!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 203
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0204",
+     "text": "Spare me again, I'll never cross you!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 204
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0205",
+     "text": "Please, not again!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 205
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0206",
+     "text": "Last time I paid you nothing. This time, name a price!",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 206
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0207",
+     "text": "Again? Let's talk.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 207
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0208",
+     "text": "Spare me once more, it'll be worth your while.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 208
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0209",
+     "text": "Spare me again, and I owe you twice.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 209
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0210",
+     "text": "You again. Do what you must.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 210
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0211",
+     "text": "My brothers warned me about you.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 211
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0212",
+     "text": "Should've left these parts. Spare me?",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 212
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0213",
+     "text": "Alright, alright, I'm done for good.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 213
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0214",
+     "text": "You again. I'm finished.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 214
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0215",
+     "text": "Coward! Fight me standing!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 215
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0216",
+     "text": "Have you no honour?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 216
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0217",
+     "text": "Just kill me already!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 217
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0218",
+     "text": "Are you done?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 218
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0219",
+     "text": "I'll remember that.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 219
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0220",
+     "text": "Please, stop! Please!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 220
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0221",
+     "text": "I yield, I yield!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 221
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0222",
+     "text": "Stop! I'll pay!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 222
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0223",
+     "text": "Bastard!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 223
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0224",
+     "text": "My kin will hear of this.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 224
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0225",
+     "text": "Ow! Enough!",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 225
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

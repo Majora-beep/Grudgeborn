@@ -38,6 +38,7 @@ add_library(gb_core STATIC
     core/src/xray.cpp
     core/src/world_xray.cpp
     core/src/world_taunts.cpp
+    core/src/voice.cpp
     core/src/world_chain.cpp
     core/src/world_comeback.cpp
     core/src/world_threats.cpp
@@ -146,6 +147,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
+            plugin/src/voice.cpp
     plugin/src/traits.cpp
             plugin/src/defeat.cpp
             plugin/src/gear.cpp

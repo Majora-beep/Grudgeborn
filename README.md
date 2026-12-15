@@ -48,3 +48,9 @@ slot in if he agrees.
 ```
 
 `lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG (same commit as the OoT bridge uses).
+
+## Credits
+
+- Voices (optional voice pack, `tools/voice_lines.py`): built with [VoiceStudio](https://github.com/debpalash/VoiceStudio)
+  (MIT) and its OmniVoice model (CC-BY-NC; Boson Higgs Audio 2 and Meta Llama 3 licence terms). The voices are clones
+  of Skyrim's own voice types, as Mantella and CHIM do; Grudgeborn and the voice pack are free.

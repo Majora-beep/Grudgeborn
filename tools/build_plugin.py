@@ -12,7 +12,8 @@ The generator also writes plugin/src/plugin_forms.h: the local IDs as C++ consta
 
 Records the writer knows: KYWD, FACT, GLOB, FLST, PACK (on a vanilla package template, layouts copied from Skyrim.esm
 into data/plugin/pack_templates.json by tools/extract_pack_templates.py), QUST (aliases with packages and factions,
-stages with log entries, objectives with targets), MESG; and "raw" records for anything else (subrecords as hex), so a
+stages with log entries, objectives with targets), MESG, DIAL (a topic with its INFOs: own responses, or shared ones
+that point at a vanilla INFO's recording); and "raw" records for anything else (subrecords as hex), so a
 branch is never blocked on the writer. Form references in specs: a Grudgeborn editor ID ("GB_LinkTarget") or
 "Plugin.esm:XXXXXX" (a master's local ID). --check also parses the written file back.
 """
@@ -48,13 +49,14 @@ CTDA_FUNCTIONS = {
     "GetStageDone": 59, "GetInFaction": 71, "GetIsID": 72, "GetFactionRank": 73, "GetGlobalValue": 74,
     "GetIsReference": 136, "GetIsCurrentPackage": 161, "IsInCombat": 289, "IsInInterior": 300, "GetInCurrentLoc": 359,
     "HasKeyword": 560, "GetIsAliasRef": 566, "GetVMQuestVariable": 629,
+    "GetIsVoiceType": 426,  # Skyrim.esm: 5208 INFO conditions with a VTYP as parameter 1, all function 426
 }
 # Which parameter of a function is a form (resolved through refs) - the rest are ints.
 CTDA_FORM_PARAMS = {"GetActorValue": (), "GetCurrentTime": (), "GetDead": (), "IsInCombat": (), "IsInInterior": (),
                     "GetStage": (1,), "GetStageDone": (1,), "GetQuestRunning": (1,), "GetInFaction": (1,), "GetIsID": (1,),
                     "GetFactionRank": (1,), "GetGlobalValue": (1,), "GetIsReference": (1,), "GetIsCurrentPackage": (1,),
                     "GetInCurrentLoc": (1,), "HasKeyword": (1,), "GetDistance": (1,), "GetIsAliasRef": (),
-                    "GetVMQuestVariable": (1,)}
+                    "GetVMQuestVariable": (1,), "GetIsVoiceType": (1,)}
 CTDA_OPS = {"==": 0, "!=": 1, ">": 2, ">=": 3, "<": 4, "<=": 5}
 CTDA_RUN_ON = {"subject": 0, "target": 1, "reference": 2, "combatTarget": 3, "linkedRef": 4, "alias": 5,
                "packageData": 6, "eventData": 7}
@@ -123,6 +125,11 @@ class Builder:
             if e in self.edids:
                 raise SpecError(f"{file}: editor ID {e} defined twice (also in {self.edids[e]})")
             self.edids[e] = file
+            for info in r.get("infos", []) if r.get("type") == "DIAL" else []:  # INFOs: own FormIDs, inside the topic
+                ie = info.get("edid")
+                if not ie or ie in self.edids:
+                    raise SpecError(f"{file}: INFO of {e} without an edid, or one used twice ({ie})")
+                self.edids[ie] = file
         self.new_ids = self._assign_ids()
 
     # ---- ids and references ----
@@ -412,6 +419,35 @@ class Builder:
         out += sub("ALED", b"")
         return out
 
+    # Topic: as vanilla custom topics (Skyrim.esm DIAL 0001360E: EDID PNAM QNAM DATA SNAM=CUST TIFC); its INFOs go
+    # in the topic's child group (written by build()).
+    def rec_DIAL(self, r):
+        out = sub("EDID", zstr(r["edid"]))
+        if r.get("name"):
+            out += sub("FULL", zstr(r["name"]))
+        out += sub("PNAM", struct.pack("<f", float(r.get("priority", 50))))
+        out += sub("QNAM", struct.pack("<I", self.ref(r["quest"], "quest")))
+        out += sub("DATA", struct.pack("<BBH", 0, 0, 0)) + sub("SNAM", b"CUST")
+        out += sub("TIFC", struct.pack("<I", len(r.get("infos", []))))
+        return out
+
+    EMOTIONS = {"Neutral": 0, "Anger": 1, "Disgust": 2, "Fear": 3, "Sad": 4, "Happy": 5, "Surprise": 6, "Puzzled": 7}
+
+    # A response: as vanilla INFOs (Skyrim.esm INFO 00000E3D: ENAM CNAM TRDT NAM1 NAM2 NAM3 CTDA...), one response
+    # (number 1: the voice file ends _1). "shared": a vanilla INFO whose recording it borrows instead (DNAM, as
+    # Skyrim.esm's own shared-response INFOs, e.g. 00013629: ENAM CNAM DNAM CTDA...).
+    def rec_INFO(self, r):
+        out = sub("EDID", zstr(r["edid"])) + sub("ENAM", struct.pack("<HH", 0, 0)) + sub("CNAM", b"\0")
+        if r.get("shared"):
+            out += sub("DNAM", struct.pack("<I", self.ref(r["shared"], "shared INFO")))
+        else:
+            emotion = self.EMOTIONS[r.get("emotion", "Neutral")]
+            out += sub("TRDT", struct.pack("<II I B3s I B3s", emotion, int(r.get("emotionValue", 50)), 0, 1, b"\0" * 3, 0,
+                                           0, b"\0" * 3))
+            out += sub("NAM1", zstr(r["text"])) + sub("NAM2", b"\0") + sub("NAM3", b"\0")
+        out += self.conditions(r.get("conditions"))
+        return out
+
     def rec_raw(self, r):
         out = sub("EDID", zstr(r["edid"]))
         for tag, hexdata in r.get("subrecords", []):
@@ -440,7 +476,13 @@ class Builder:
             if g not in groups:
                 continue
             recs = sorted(groups[g], key=lambda x: self.id_map["ids"][x["edid"]])
-            content = b"".join(self.record(x) for x in recs)
+            content = b""
+            for x in recs:
+                content += self.record(x)
+                if x["type"] == "DIAL" and x.get("infos"):  # topic children: group type 7, labelled with the topic
+                    infos = b"".join(self.record({**i, "type": "INFO"}) for i in x["infos"])
+                    content += b"GRUP" + struct.pack("<IIiHHI", 24 + len(infos), self.own(x["edid"]), 7, 0, 0, 0) + infos
+                    nrec += len(x["infos"]) + 1
             body += b"GRUP" + struct.pack("<I4sIHHI", 24 + len(content), g.encode(), 0, 0, 0, 0) + content
             nrec += len(recs) + 1
         hedr = struct.pack("<fiI", 1.7, nrec, self.id_map["next"])
@@ -514,7 +556,8 @@ def check(path, builder):
         consumed = sum(6 + len(d) for _, d in subrecords(payload))
         assert consumed == len(payload), f"{rtype} {formid:08X}: subrecords don't fill the record"
         seen += 1
-    assert seen == len(builder.specs), f"{seen} records written, {len(builder.specs)} specified"
+    want = len(builder.specs) + sum(len(r.get("infos", [])) for _, r in builder.specs if r["type"] == "DIAL")
+    assert seen == want, f"{seen} records written, {want} specified"
     print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}")
 
 

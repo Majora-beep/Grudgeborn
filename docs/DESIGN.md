@@ -349,7 +349,8 @@ hit sink runs. `kNoBleedoutRecovery` holds him down while the player decides:
 - Activate near him opens the choice box (Finish it / Search / Give a potion / Let live).
 - **He talks** (`World::downedLine`, tables in `rules.h`): by temper, and by whether he hates you. A coward begs ("Spare
   me, please!", "I won't ever come after you again, I swear it!"), a proud man won't ("Go ahead, do it."), a hothead
-  curses you. Beaten before, he says so ("You again..."); kicked, he answers that too. HUD lines for now, no voice.
+  curses you. Beaten before, he says so ("You again..."); kicked, he answers that too. Spoken in his own voice type
+  when it is recorded (see "Voices"), a HUD line otherwise.
 
 How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
 
@@ -3797,6 +3798,101 @@ is `[Story]`.
   - the Calendar globals against `fromSkyrimHours` (they differ only if a mod moves the start date);
   - Game.QueryStat's "Dragon Souls Collected" name.
 
+## Voices: written lines in the speaker's own voice (branch vanilla-voices, 2026-12-15)
+
+Grudgeborn's lines (a nemesis's taunts in `data/taunts.json`, a beaten man's words in `core/src/rules.h`) are spoken
+in the speaker's own Skyrim voice type, with lip sync and the game's subtitles, through Skyrim's own dialogue. One layer
+serves every recording, whatever made it: our own lines recorded per voice type, and (to come) vanilla lines borrowed
+for moments with no written line of their own.
+
+**The catalogue** (`data/voices.json`, written by `tools/voice_lines.py lines`, never by hand): every voiced line with
+an id, a category (`taunt.intro`, `downed.plea`...), the words it says, the written line it answers (`match`, when it
+differs) and the voice types meant to record it. Ids never change or get reused (removed lines are kept under
+"retired"), because a line's id names its INFO and so its voice files.
+- A written line with no placeholder is voiced as written.
+- A finite placeholder becomes one line per value: `{hold}` (the ten holds; "Reach" is said "the Reach"), `{meeting}`
+  (fourth...umpteenth: "often" lines), `{defeats}`/`{wins}` (twice...more times than I can count), `{scar}` (the six
+  marks and "the scars you gave me").
+- Free text (`{player}`, `{kin}`, `{leader}`, `{item}`, `{master}`, `{brother}`, `{god}`...) can't be baked into a
+  recording: `data/voice_rewrites.json` gives the spoken version ("I know your face, {player}." is said "I know your
+  face."; "{leader} wants your head" is said "My chief wants your head"). The written line still matches: its
+  placeholders match any text. A line without a rewrite stays text; `lines` lists them, and rewrites whose line is gone.
+- Tags limit who records it: `male`/`female`, a race (`khajiit` lines only in the Khajiit voice types; `nord`, `breton`,
+  `outfit:forsworn`... only in the human ones; `outfit:thalmor` in the elf ones). Everything else: the 38 generic adult
+  voice types, most common first (MaleNord, MaleEvenToned, MaleBrute...).
+- Now: 225 lines (taunts 153, downed 72), 8322 recordings planned; nothing written is left text-only.
+
+**The plugin records** (`data/plugin/voices.json`, written by the same tool for `tools/build_plugin.py`, which learned
+DIAL and INFO for it): quest `GB_Voices` (start-game enabled, nothing else), global `GB_VoicePick`, and one custom topic
+`GB_VoiceLine` (as vanilla custom topics: PNAM QNAM DATA SNAM=CUST TIFC) holding one INFO per line, `GB_VL<id>`, with one
+response (emotion by category: taunts Anger, pleas Fear, last words Sad) and the single condition
+`GetGlobalValue(GB_VoicePick) == id`. The INFO's FormID names the files:
+`Sound\Voice\Grudgeborn.esp\<VoiceType>\GB_Voices_GB_VoiceLine_<INFO, 8 hex>_1.fuz` (quest and topic IDs are short
+enough that the engine never truncates them). Topic and global cost 3 records plus one per line (light range: fine).
+A borrowed vanilla line is the same INFO with `"shared": "Skyrim.esm:XXXXXX"` (DNAM -> the vanilla INFO, no response of
+its own, as Skyrim.esm's own shared-response INFOs): it plays the vanilla recording of whichever voice type says it.
+`GetIsVoiceType` (426, read off 5208 Skyrim.esm conditions) is in the generator's table for such INFOs. xEdit's
+check (tools/check_plugin.py) passes and decodes the INFOs as written.
+
+**Speaking** (`plugin/src/voice.cpp`): `voice::Say(actor, text)` looks the written text up (`VoiceBook::forText`: exact
+lines by hash, placeholder lines by a literal-runs match, the most literal first) for his voice type (the actor base's
+VTCK, mapped by FormID to the catalogue's names). Recorded for him: set `GB_VoicePick`, send `ObjectReference.Say
+(GB_VoiceLine)` to the Papyrus VM (no script of ours; the VM binds ObjectReference as for the other natives). One Say in
+flight at a time (the next waits for the VM's answer, 2 s at most), so the global can't change under the engine's pick.
+Not recorded, no voice type, dead, or the same man voiced less than `fSpeakerCooldown` ago: the text, as before.
+`voice::Line(actor, who, text, cinematic)` = say it and show it as `ui::Say` would (unless `bTextWithVoice=0`);
+`voice::ShowText(voiced)` for callers with their own display (mercy's notice). Wired: the meeting's intro and shout,
+hurt and yield lines (plugin/src/intro.cpp), the downed man's words (plugin/src/mercy.cpp). Last words stay text: they
+come when he is already dead.
+
+**Category picks** for borrowed vanilla lines: `voice::SayCategory(actor, "mercy.thanks", tags)` returns the words when
+voiced. `VoiceBook::pick`: lines of the category recorded for his voice type whose `when` tags he has (as taunts.json:
+"!tag" = must not; male/female added from the actor), not said within `fLineRepeat` (else the one said longest ago),
+none while he is in his cooldown. No line: the caller shows its own text.
+
+**Keys for other branches** (call `voice::SayCategory(actor, key)` where the moment is; the lines come with the vanilla
+catalogue): on main `meeting.again`, `taunt.threat`, `mercy.beg`, `mercy.thanks`, `mercy.curse`, `surrender`,
+`hunter.arrive` ("You've got a price on your head..."), `guard.deed`, `guard.crime`, `follower.grudge`, `follower.debt`,
+`inn.rumour`, `witness.call`; `rep.light`, `rep.dark`, `rep.threat`, `rep.greet` (player-reputation); `checkpoint.stop`,
+`checkpoint.search`, `checkpoint.pass` (war-checkpoints); `intel.answer`, `intel.refuse` (interrogation-leads);
+`politics.speech.stormcloak`, `politics.speech.legion`, `politics.execution`, `politics.brawl` (faction-politics);
+`night.victim`, `night.witness`, `vampire.victim` (faction-night-crimes, vampire-hunger); `raid.attack`,
+`raid.defend` (faction-raids); `recruit.offer`, `job.offer` (npc-recruitment, player-membership, faction-jobs). Our own
+written lines need no key: any branch's line in a speaker's mouth goes through `voice::Say`/`voice::Line`, and is voiced
+as soon as `tools/voice_lines.py` reads its file (add the file to `written_lines()`).
+
+**The recordings** (all in `work/voices/`, ignored; nothing game-derived in the repo):
+1. `refs --from <folder>`: a clone reference per voice type (about 12 s of its calm vanilla lines from
+   `Skyrim - Voices_en0.bsa`, and their text). The current 38 came from the OoT bridge's set (same recipe).
+2. `gen`: VoiceStudio (github.com/debpalash/VoiceStudio, local, backend on 127.0.0.1:3900; model OmniVoice, which
+   the user accepted: CC-BY-NC + Boson Higgs Audio 2 + Meta Llama 3 terms) clones each line in each voice type:
+   POST `/generate` with the reference and its text, effect preset raw, then 44.1 kHz mono at the reference's loudness
+   (ffmpeg loudnorm to vanilla's LUFS). `wav/<voicetype>/<id>.wav` + `.txt` (the words: a changed line is made again).
+   Two requests in flight (the GPU may be shared); about 2 s a clip.
+3. `build` (after `build_plugin.py`): .lip from the Creation Kit's LipGenerator (kept next to the clip), xWMA from its
+   xwmaencode, packed as vanilla .fuz into `stage/Sound/Voice/Grudgeborn.esp/<VoiceType>/`, and
+   `stage/SKSE/Plugins/Grudgeborn/voice_clips.json` (which voice types have each line). The stage is the voice pack:
+   installed next to Grudgeborn (not part of tools/package.ps1: it's large, and cloned voices are a separate
+   download). Without voice_clips.json nothing of ours is voiced.
+If the coordinating merge renumbers the INFOs' FormIDs, rerun `build`: clips are kept by line id, not FormID.
+
+Checks: sim_test's voice block (also alone: `sim_test.exe data 10 voices`, seconds): the catalogue loads, every line
+finds its own recording, name lines match their written form, finite values, race/sex limits, no clip list = text,
+category picks (voice type, tags, no repeats, cooldown), and that every line the sim gives 300 men (5 taunt moments,
+downed plea and kick) is recorded for the speaker's race-and-sex voice type once all clips exist (2100 of 2100).
+
+Credits: "Built with VoiceStudio (MIT) and OmniVoice (CC-BY-NC; Boson Higgs Audio 2 and Meta Llama 3 licence terms)";
+the voices are clones of Skyrim's voice types, like Mantella and CHIM; Grudgeborn and its voice pack stay free.
+
+**What only the game can tell:** that Say on the topic plays our file with lip sync for each voice type (the voice
+path and the ESPFE's FormID in it), that the global-picked INFO is the one spoken (no other line slips in), that
+leveled bandits' actor bases carry their voice type, that a beaten man in bleedout (yield, downed lines) and a nemesis
+mid-shot (slowed time) can speak, loudness against vanilla barks, and how the clones sound per voice type.
+
+**Not done:** the vanilla catalogue (Skyrim.esm is localized: line text needs the Strings files, which
+tools/resolve_forms.py already reads; then pick lines per category key above, their FormIDs and voice types from the
+voices BSA); last words as a 3D sound at the corpse; voice types outside the 38 (unique and DLC ones) fall back to text.
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor
@@ -4133,7 +4229,8 @@ name (TrueHUD/TDM INIs: races, base NPCs, location ref types; LoreRim's curated 
 offers no way for another plugin to start one, so Grudgeborn drives its own camera. TrueHUD boss bars for nemeses need
 TrueHUD's plugin API header (not vendored yet): a follow-up.
 
-**Not done:** voiced lines (lines are subtitles only; a vanilla bark per voice type is a follow-up), an idle for him
+**Voiced** (see "Voices"): intro, shout, hurt and yield lines in his own voice type; last words stay text (the dead
+can't Say). **Not done:** an idle for him
 during the hold, Phantasm's live portrait in the corner for the in-combat case (when mod-197470-compat is merged).
 
 **Unverified in game:** the free camera's angle order and pitch sign (`bSwapRotation`, `bInvertPitch` if it looks the
