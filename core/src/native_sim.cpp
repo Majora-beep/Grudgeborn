@@ -1367,6 +1367,17 @@ private:
         if (!world_ || !world_->person(person)) return std::nullopt;
         return world_->huntView(person);
     }
+    std::vector<TownPresence> townsfolkOut(const std::string& town) override { return world_ ? world_->townsfolkOut(town) : std::vector<TownPresence>{}; }
+    void townsfolkPlaced(PersonId person, std::uint32_t gameRef) override {
+        if (world_) world_->townsfolkPlaced(person, gameRef);
+    }
+    bool townsfolkGone(PersonId person) override { return !world_ || world_->townsfolkGone(person); }
+    bool townsfolkGoneRef(std::uint32_t gameRef) override {
+        const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
+        return !p || world_->townsfolkGone(p->id);  // his gameRef cleared: the game will give that FF id to someone else
+    }
+    float townsfolkRadius() const override { return data_.townsfolk.radius; }
+
     std::optional<std::string> briarAbility(std::uint32_t gameRef) const override {
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
         const HuntMark* m = p ? world_->huntMark(p->id) : nullptr;

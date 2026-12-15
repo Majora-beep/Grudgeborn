@@ -106,7 +106,7 @@ void TickFeeders() {
         CastOn(a.get(), Form<RE::SpellItem>(D().drain), victim.get());
         // The game's own named people only wake weak; an unnamed sleeper may carry the sickness away.
         auto* base = victim->GetActorBase();
-        if (base && !base->IsUnique() && std::rand() % 100 < 18)
+        if (base && !people::IsNamed(victim.get()) && std::rand() % 100 < 18)
             if (auto* disease = Form<RE::SpellItem>(D().disease)) victim->AddSpell(disease);
         f.fed = true;
         f.fedAt = std::chrono::steady_clock::now();

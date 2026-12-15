@@ -219,6 +219,7 @@ struct WorldSettings {
     VampireRules vampires;              // INI [Vampires]
     PoliticsRules politics;             // INI [Politics]
     HuntRules hunts;                    // INI [Hunts]
+    TownsfolkRules townsfolk;           // INI [Townsfolk]
     // Checkpoints (INI [Checkpoints]): outfits at war post men on their roads; a multiplier on how strict they are.
     bool checkpointsEnabled = true;
     float checkpointStrictness = 1.0f;
@@ -276,6 +277,16 @@ public:
     const std::unordered_map<PersonId, Person>& people() const { return people_; }
     // A stranger the player just met: give him a name, temper and life, optionally in an outfit.
     Person& meetStranger(Race race, bool female, OutfitId outfit, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase);
+
+    // ---- townsfolk (world_townsfolk.cpp, gb/townsfolk.h) ----
+    // Who is out in the town's streets this hour and at which spot (capped by INI [Townsfolk] Density), everyone who
+    // lives there (or is passing through), and the game placing one of them or sending him back indoors.
+    std::vector<TownPresence> townsfolkOut(const std::string& town) const;
+    std::vector<PersonId> townsfolkOf(const std::string& town) const;
+    void townsfolkPlaced(PersonId id, std::uint32_t gameRef);
+    bool townsfolkGone(PersonId id);  // false: he is no longer only one of the townsfolk (an outfit's, dead): leave him be
+    struct TownStop { int spot = 0; int from = 0, to = 0; };  // hours of the day, [from, to)
+    std::vector<TownStop> stopsFor(const Person& p, const TownDef& t, std::int64_t day) const;
 
     // ---- the player ----
     void recordOffense(PersonId victim, Offense what, const OffenseContext& ctx);
@@ -1427,6 +1438,11 @@ private:
     void fadeAlliances(PersonId by);
     void takeHiveCaptive(const Outfit& brood, const std::string& hold, const std::string& town);
     void hiveDaily();
+    // world_townsfolk.cpp
+    bool townsfolkOn() const;
+    void townsfolkDaily();
+    const TradeDef* pickTrade(const TownDef& t, bool female, std::uint64_t h) const;
+    Person& addTownsperson(const TownDef& t, std::uint64_t h, bool arriving);
     // world_hunts.cpp
     void registerHunts();
     void huntsDaily();
@@ -1680,6 +1696,7 @@ private:
     std::vector<Trophy> trophies_;
     std::int64_t lastRite_ = -100000;
     bool beastBloodSeeded_ = false;
+    bool townsSeeded_ = false;          // world_townsfolk.cpp: the towns were filled once (saved in "townsfolk")
     std::optional<bool> forceContract_;                   // a contract's outcome decided by a live event (world_jobs.cpp reads it)
     // interrogation and leads (world_intel.cpp)
     std::vector<Lead> leads_;

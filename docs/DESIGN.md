@@ -1786,6 +1786,80 @@ Dragons, Falmer and Rieklings are the exception: their names are built from syll
   a different (still deterministic) world for the same seed. The rumours check in sim_test was reworded for this. It
   now weighs tellable events by the teller's own freshness before comparing how many are near, so a world whose near
   news happens to be old no longer fails it.
+- **Only for people without a name of their own** (branch townsfolk, 2026-12-14): the game's own NPCs keep theirs.
+  `people::IsNamed(actor)` (plugin/src/people.cpp) is true for a unique base, and also for a non-unique base whose name
+  is a person's name ("Hulda" on a generic copy). `gb::roleName` decides. A role, not a name, is an empty name, a name
+  with a role word from `Common.generic.words` in it ("Bandit Marauder", "Whiterun Guard", "Townsperson"), or a name
+  that at least `Common.generic.sharedBy` (3) NPC bases share. Gear, mercy, vampire disease, camps and the name pools
+  ask `IsNamed` instead of the unique flag alone.
+
+## Townsfolk (branch townsfolk, 2026-12-14)
+
+Skyrim's towns are thin. Townsfolk add people to their streets, each a sim person with a name, a temper, a trade (or
+none) and a day of their own. They live, die, are recruited and are remembered like anyone else. Optional:
+INI `[Townsfolk] Enabled` and `Density` = light / normal (default) / busy.
+
+### The sim (`core/src/world_townsfolk.cpp`, `gb/townsfolk.h`, `data/townsfolk.json`)
+
+- **Towns** list their spots: exterior load doors of inns, shops, temples, keeps and docks, with tags (market, inn,
+  temple, keep, smithy, gate, docks, mine...), read from Skyrim.esm with tools/find_doors.py. Races are weights;
+  Khajiit keep out of the walled cities. `menOnly`: Khajiit and Argonians are men only, since the game has no generic
+  women of those races to lend a face.
+- **How many**: `density` gives how many are out at once (city / town): light 5 / 2, normal 12 / 4, busy 25 / 8. A town
+  keeps `residents` (1.6) times that many, since not everyone is out at once.
+- **Who**: `townsfolkDaily` fills every town on the first day. After that, a town short of people gets one newcomer on
+  about a third of days ("Moved to Whiterun to find work."), replacing the dead, the jailed and those who joined an
+  outfit. Trades (`trades`) are weighted and must fit: `needs` a tag the town has (no dockhands in Morthal), `female`,
+  `cities` only (scholars, gentry). Some have no home (`home: false`: pilgrims, wanderers) and move on to another town
+  every 2-6 days; some are out of work or beg. The trade picks the outfit (`Townlife::look`).
+- **The day** (`stopsFor`): two to four stops between 7:00 and 20:00, each an hour to three long. Two in three stops go
+  to a spot with one of the trade's tags (its first tag most often), the rest anywhere in town, never the same spot
+  twice running. One day in seven, a person with a home and steady work stays in. Night trades (beggars, wanderers)
+  sometimes keep one more stop after 21:00. Nobody is out in the small hours.
+- **Who is out** (`townsfolkOut(town)`): everyone whose stop covers this hour, capped at the density. Those already in
+  the street go first, the rest by a lot drawn fresh each hour.
+- **No world Rng in the choices**: arrivals, trades, schedules and lots are hashes of the world seed, person and day.
+  `createPerson` (name, temper) still draws on the world's Rng, so filling the towns changes later rolls; worlds stay
+  deterministic.
+- **Saved**: `Person.town` = [town, wanders, movesAt, look], for townsfolk only, and `townsfolk.seeded` at the root. In
+  a save from before, the towns fill on the next day.
+- **Seam**: `townsfolkOut(town)`, `townsfolkPlaced(person, gameRef)`, `townsfolkGone(person)` (false: he is no longer
+  only a townsperson, being dead or an outfit's man, so the actor is left alone), `townsfolkGoneRef(gameRef)` (the same
+  for a citizen a save kept; his gameRef is cleared, since the game reuses FF ids) and `townsfolkRadius()`.
+
+### The records (`data/plugin/townsfolk.json`, written by `tools/resolve_townsfolk.py`)
+
+- `GB_TownsfolkFaction` (hidden). Its rank picks the package: 1 is `GB_TownWalk` (walk to the linked ref,
+  GB_LinkTarget), 2 is `GB_TownSandbox` (sandbox within 900 units of it, no sleeping), anything else `GB_TownStay`.
+  These packages sit on the citizens' own base, so townsfolk take none of GB_ActionsQuest's 16 action slots.
+- Per race and sex, `GB_TownFaces<Race><M/F>` (LVLN) lists up to 24 of the game's generic people of that race and sex.
+  They come from Skyrim.esm, Dawnguard.esm and Dragonborn.esm: encounter, world-encounter and point-of-interest bases,
+  never the painted, robed, undead, named or unique ones. Thalmor soldiers give the High Elves their faces.
+- `GB_Townsfolk<Race><M/F>` (NPC_) takes only its traits from that list (UseTraits: face, race, sex, voice, build).
+  Everything else is ours: the name "Townsperson", the Citizen class, cowardly and unaggressive AI, the faction, the
+  packages and farm clothes.
+- build_plugin.py gained NPC_ and LVLN writers, with layouts copied from WEFarmerMale and LCharBanditMeleeOrcM. The
+  plugin now masters Dawnguard.esm and Dragonborn.esm.
+
+### In game (`plugin/src/townsfolk.cpp`)
+
+Every 3 s while the player is outdoors in a town of townsfolk.json (`people::PlaceOf`):
+
+- A person newly out comes out of his spot's door, once the door is loaded. He gets the citizen of his race and sex,
+  his sim name (`SetDisplayName`) and his trade's outfit (`SetDefaultOutfit`). The hold's crime faction comes from
+  checkpoints' `crime` map, so guards answer for him and killing him is murder. He starts at rank 2 at the door.
+- When his stop changes, he walks to the next door (rank 1), then mills about there (rank 2, within 400 units).
+- When his day ends, he walks back to his door and is taken away there. He is also taken away after 90 s, when far
+  from the player, or when unloaded. Nobody in combat is moved.
+- Going indoors or leaving town takes them all away. After a load, citizens the save kept are taken up again by
+  gameRef; any left over are swept away and their people told (`townsfolkGoneRef`).
+- Dead townsfolk stay where they fell; the death sink tells the sim by gameRef. Followers are left alone.
+
+### Only the game can verify
+
+Faces from the leveled templates (UseTraits on an LVLN), voices, the packages and the linked-ref sandbox, placing
+actors at exterior load doors, `SetDefaultOutfit` by editor ID, the crime faction set through ExtraFactionChanges,
+PlaceOf names matching townsfolk.json, and the performance of a busy city.
 
 ## Witnesses and investigations (`core/src/world_witness.cpp`, `plugin/src/witness.cpp`, 2026-12-09)
 

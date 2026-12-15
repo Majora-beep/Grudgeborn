@@ -33,6 +33,9 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's 
 
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
+// One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
+// "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
+bool IsNamed(RE::Actor* a);
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
 bool IsFollower(RE::Actor* a);
 gb::FollowerInfo DescribeFollower(RE::Actor* a);
@@ -281,6 +284,12 @@ std::optional<gb::PlannedReport> Watch();                   // every pass while 
 void Extend(gb::PlanContext& ctx);                          // the hunting grounds, roads, farms and lairs the player is in
 void LayOutEvidence(const std::vector<gb::Evidence>& found);  // torn livestock (bodies and words are the sim's)
 int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out (evidence, an altar), 1: a hunt's actor, 0: neither
+}
+
+// townsfolk.cpp: more people in the towns' streets (docs/DESIGN.md "Townsfolk")
+namespace townsfolk {
+void Tick();
+void Reset();
 }
 
 // ticker.cpp: game time and the player, a few times a second on the main thread.

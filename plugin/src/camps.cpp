@@ -420,7 +420,7 @@ void TickWary(const gb::CampView& v, RE::BGSLocation* loc, float dtReal) {
     RE::ProcessLists::GetSingleton()->ForEachHighActor([&](RE::Actor* a) {
         if (!a || a == player || a->IsDead() || a->IsPlayerTeammate() || !InCampLoc(a, loc)) return RE::BSContainer::ForEachResult::kContinue;
         auto* base = a->GetActorBase();
-        if ((base && base->IsUnique()) || !InOutfit(a, v.holderKey)) return RE::BSContainer::ForEachResult::kContinue;
+        if ((base && people::IsNamed(a)) || !InOutfit(a, v.holderKey)) return RE::BSContainer::ForEachResult::kContinue;
         men.push_back(a);
         return RE::BSContainer::ForEachResult::kContinue;
     });

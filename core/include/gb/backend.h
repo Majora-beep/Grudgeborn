@@ -26,6 +26,7 @@
 #include "gb/notices.h"
 #include "gb/raids.h"
 #include "gb/hunts.h"
+#include "gb/townsfolk.h"
 #include "gb/membership.h"
 #include "gb/story.h"
 #include "gb/types.h"
@@ -636,6 +637,13 @@ public:
     virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
     virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
     virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
+    // townsfolk (gb/townsfolk.h): who is out in the town's streets this hour (the town as people::PlaceOf names it), the
+    // game placing one of them, sending one back indoors (or losing him with the cell), and the sandbox radius.
+    virtual std::vector<TownPresence> townsfolkOut(const std::string& town) { (void)town; return {}; }
+    virtual void townsfolkPlaced(PersonId person, std::uint32_t gameRef) { (void)person, (void)gameRef; }
+    virtual bool townsfolkGone(PersonId person) { (void)person; return true; }  // false: he is someone's now, leave him be
+    virtual bool townsfolkGoneRef(std::uint32_t gameRef) { (void)gameRef; return true; }  // the same, for a citizen a save kept
+    virtual float townsfolkRadius() const { return 900; }
     // light and dark (gb/alignment.h): a deed the game saw; how someone answers what he believes of the player; the
     // nature of one of our people (a game NPC's comes from his AI data instead); a hidden killing found out (the victim).
     virtual std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) { (void)key; (void)ctx; return 0; }

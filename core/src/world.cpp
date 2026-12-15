@@ -357,6 +357,7 @@ void World::genesis(std::int64_t nowHour) {
     }
     historyMode_ = false;
     now_ = nowHour;
+    townsfolkDaily();  // world_townsfolk.cpp: the towns' people, as the player finds them
     ensureKits();
     checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)

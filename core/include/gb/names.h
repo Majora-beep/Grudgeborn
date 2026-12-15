@@ -27,6 +27,11 @@ GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool fema
 // otherwise a variant from names.json Common.injuries ("Patch-Eye").
 std::string injuryEpithet(Rng& rng, const WorldData& data, int injury);
 
+// Whether a game NPC's own name is a role the pools may replace ("Bandit Marauder", "Whiterun Guard") rather than a name
+// the game or a mod gave him ("Lydia", a mod's "Hrolfdir"): names.json "Common" "generic". `basesWithName` is how many NPC
+// bases in the load order carry exactly this name (the plugin counts them). An empty name is a role.
+bool roleName(const CommonNames& rules, std::string_view name, int basesWithName);
+
 // names.json Common.injuries keys, in Injury bit order.
 inline constexpr const char* kInjuryKeys[kInjuryKinds]{ "scar", "eye", "limp", "hand", "jaw", "burn" };
 
