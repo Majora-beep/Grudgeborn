@@ -8,7 +8,7 @@
 #   SKSE\Plugins\Grudgeborn.dll
 #   SKSE\Plugins\Grudgeborn\*.json, Grudgeborn.ini     data the DLL reads at startup
 #   Grudgeborn.esp                                      if built (build\plugin\, from data\plugin\*.json)
-#   PrismaUI\views\Grudgeborn\*                         if the menu's ui\views\Grudgeborn exists
+#   Magelight\Grudgeborn\*                             the pages (ui\Magelight\Grudgeborn), for Magelight UI
 #   Docs\Grudgeborn\README.md, LICENSE
 param([switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
@@ -39,10 +39,9 @@ Get-ChildItem data -File | Where-Object { $_.Extension -in '.json', '.ini' -and 
     Copy-Item -Destination $plugins
 
 if (Test-Path 'build\plugin\Grudgeborn.esp') { Copy-Item 'build\plugin\Grudgeborn.esp' $stage }
-if (Test-Path 'ui\views\Grudgeborn') {
-    $views = New-Item -ItemType Directory -Force (Join-Path $stage 'PrismaUI\views')
-    Copy-Item 'ui\views\Grudgeborn' $views -Recurse
-}
+if (-not (Test-Path 'ui\Magelight\Grudgeborn\menu.html')) { throw 'ui\Magelight\Grudgeborn\menu.html not found' }
+$pages = New-Item -ItemType Directory -Force (Join-Path $stage 'Magelight')
+Copy-Item 'ui\Magelight\Grudgeborn' $pages -Recurse
 $docs = New-Item -ItemType Directory -Force (Join-Path $stage 'Docs\Grudgeborn')
 Copy-Item README.md, LICENSE $docs
 

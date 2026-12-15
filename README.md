@@ -27,8 +27,17 @@ slot in if he agrees.
 | `core/src/rules.h` | Every tuning number in one place. |
 | `plugin/` | The SKSE plugin: events, co-save, ticker, spawning. Talks only to `Simulation`. |
 | `data/` | Outfits, camps, names, holds (JSON, comments allowed). Deployed to `Data/SKSE/Plugins/Grudgeborn/`. |
+| `ui/Magelight/Grudgeborn/` | The HUD and menu pages (HTML/CSS). Deployed to `Data/Magelight/Grudgeborn/`. |
 | `tests/sim_test.cpp` | A headless run: genesis, a scripted player, the save round trip, invariants. |
 | `docs/DESIGN.md` | The design, and what is done and still to do. |
+
+## Requirements
+
+- SKSE and Address Library for Skyrim AE 1.6.1170.
+- **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
+  `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
+  opens in the game's Book Menu.
+- Phantasm (optional) for faces and the live 3D figures in the menu; they need Magelight's GPU renderer.
 
 ## Build
 
