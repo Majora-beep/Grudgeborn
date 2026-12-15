@@ -1,9 +1,9 @@
 <!doctype html>
 <!-- Grudgeborn menu (PrismaUI view, Data/PrismaUI/views/Grudgeborn/menu.html). Filled by gbOpen(json) from
      plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id), gbSetting(json),
-     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbNotices(json), gbPortrait, gbPad(button), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
+     gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings, gbNotices(json), gbPortrait, gbPad(button), gbStick(dir), gbFigures, gbFigureState(json). Figures: gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
-     a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad, A, B, LB/RB, View). CSS only, no assets. -->
+     a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad or stick, A, B, LB/RB tabs, LT/RT strip, View). CSS only, no assets. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -345,15 +345,15 @@ const stars = (n) => `<span class="stars">${"<b>&#9670;</b>".repeat(n)}${"&#9670
 // ---- the frame ---------------------------------------------------------------------------------------------------
 function frame(title, subtitle) {
   const navItem = (s) => `<span class="sec ${s === sec && !person ? "on" : ""}" data-sec="${s}">${s}</span>`;
-  $("navL").innerHTML = `<span class="chip">${pad ? "View" : "V"}</span>` + LEFT.map(navItem).join("");
-  $("navR").innerHTML = RIGHT.map(navItem).join("");
+  $("navL").innerHTML = `<span class="chip">${pad ? "LB" : "V"}</span>` + LEFT.map(navItem).join("");
+  $("navR").innerHTML = RIGHT.map(navItem).join("") + (pad ? `<span class="chip">RB</span>` : "");
   document.querySelectorAll("[data-sec]").forEach((e) => e.onclick = () => go(e.dataset.sec));
   $("title").textContent = title;
   $("subtitle").textContent = subtitle || "";
 }
 function strip(items, on, pick) {
-  $("strip").innerHTML = `<span class="chip">${pad ? "LB" : "Q"}</span><div class="items">${items.map((t, i) =>
-    `<span class="it ${i === on ? "on" : ""}" data-i="${i}">${esc(t)}</span>`).join("")}</div><span class="chip">${pad ? "RB" : "E"}</span>`;
+  $("strip").innerHTML = `<span class="chip">${pad ? "LT" : "Q"}</span><div class="items">${items.map((t, i) =>
+    `<span class="it ${i === on ? "on" : ""}" data-i="${i}">${esc(t)}</span>`).join("")}</div><span class="chip">${pad ? "RT" : "E"}</span>`;
   $("strip").querySelectorAll("[data-i]").forEach((e) => e.onclick = () => pick(+e.dataset.i));
   const el = $("strip").querySelector(".it.on");
   if (el) el.scrollIntoView({ block: "nearest", inline: "center" });
@@ -361,10 +361,10 @@ function strip(items, on, pick) {
 }
 function footer(hints) {
   const g = { nav: pad ? `<span class="glyph">&#10010;</span>` : `<span class="chip">Arrows</span>`, a: pad ? `<span class="glyph">A</span>` : `<span class="chip">Enter</span>`,
-              b: pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`, lr: pad ? `<span class="chip">LB</span><span class="chip">RB</span>` : `<span class="chip">Q</span><span class="chip">E</span>`,
-              view: pad ? `<span class="chip">View</span>` : `<span class="chip">V</span>`,
+              b: pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`, lr: pad ? `<span class="chip">LT</span><span class="chip">RT</span>` : `<span class="chip">Q</span><span class="chip">E</span>`,
+              view: pad ? `<span class="chip">LB</span><span class="chip">RB</span>` : `<span class="chip">V</span>`,
               y: pad ? `<span class="glyph">Y</span>` : `<span class="chip">T</span>`,
-              lt: pad ? `<span class="chip">LT</span><span class="chip">RT</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
+              lt: pad ? `<span class="chip">View</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
   $("foot").innerHTML = hints.map(([k, t]) => `<span>${g[k]} ${esc(t)}</span>`).join("");
 }
 function go(s) { sec = s; person = null; from = null; capturing = false; render(); }
@@ -1043,8 +1043,9 @@ document.addEventListener("keydown", (e) => {
     render();
     return;
   }
-  setPad(false);
   const k = e.code;
+  if (twice(KEYACT[k], "key")) { e.preventDefault(); return; }
+  setPad(false);
   if (k === "Escape") { e.preventDefault(); cancel(); }
   else if (k === "Tab" || (D && DIK[k] === D.settings.menuKey)) { e.preventDefault(); call("gbClose"); }
   else if (k === "ArrowLeft") { e.preventDefault(); move(-1, 0); }
@@ -1059,23 +1060,51 @@ document.addEventListener("keydown", (e) => {
   else if (k === "KeyZ") flip(-1);
   else if (k === "KeyC") flip(1);
 });
+// Prisma UI on Magelight also turns the pad into keys for the page (d-pad = arrows, A = Enter, B = Escape) while the
+// plugin sends the same press: the second of a pair (same action, other source, within 150 ms) is dropped.
+const KEYACT = { ArrowUp: "0,-1", ArrowDown: "0,1", ArrowLeft: "-1,0", ArrowRight: "1,0", Enter: "a", NumpadEnter: "a", Escape: "b" };
+let lastAct = { act: null, src: null, at: 0 };
+function twice(act, src) {
+  if (!act) return false;
+  const now = performance.now();
+  if (lastAct.act === act && lastAct.src !== src && now - lastAct.at < 150) { lastAct = { act: null, src: null, at: 0 }; return true; }
+  lastAct = { act, src, at: now };
+  return false;
+}
 // A gamepad: the plugin forwards its buttons while the menu is open, as W3C button numbers (Start closes there).
 window.gbPad = (n) => {
   const b = +n;
+  if (twice(b === 0 ? "a" : b === 1 ? "b" : null, "pad")) return;
   if (capturing) { if (b === 1) { capturing = false; render(); } return; }
   setPad(true);
   if (b === 0) { if (cur) cur.click(); }
   else if (b === 1) cancel();
-  else if (b === 4) cycleStrip(-1);
-  else if (b === 5) cycleStrip(1);
-  else if (b === 8) cycleSection(1);
+  else if (b === 4) cycleSection(-1);   // LB / RB: the tabs
+  else if (b === 5) cycleSection(1);
+  else if (b === 6) cycleStrip(-1);     // LT / RT: the strip under the title (outfit, part...)
+  else if (b === 7) cycleStrip(1);
+  else if (b === 8) flip(1);            // View: the lineup's next page
   else if (b === 3) toggleView();
-  else if (b === 6) flip(-1);
-  else if (b === 7) flip(1);
   else if (b === 12) move(0, -1);
   else if (b === 13) move(0, 1);
   else if (b === 14) move(-1, 0);
   else if (b === 15) move(1, 0);
+};
+
+// A thumbstick pushed past its dead zone: "dx,dy" (each -1, 0 or 1; "0,0" when let go). One step at once, then
+// repeats while it stays pushed, like a held d-pad.
+let stickDir = "0,0", stickTimer = 0;
+window.gbStick = (s) => {
+  if (s === stickDir) return;
+  stickDir = s;
+  clearTimeout(stickTimer);
+  const [dx, dy] = s.split(",").map(Number);
+  if (!dx && !dy) return;
+  if (capturing) return;
+  setPad(true);
+  const first = !twice(s, "pad");  // the d-pad's arrow key may already have made this step
+  const step = (delay, go) => { if (go) move(dx, dy); stickTimer = setTimeout(() => step(140, true), delay); };
+  step(380, first);
 };
 
 // ---- faces: one per call (gbPortrait), asked for once per opening and kept until the next ----------------------

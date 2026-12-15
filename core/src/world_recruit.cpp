@@ -176,8 +176,18 @@ float World::talent(const Person& p, const std::string& test) const {
     return std::clamp(s, -1.0f, 1.0f);
 }
 
+// The game's questline guilds (recruitment.json "keepsOriginals": the Companions, the College, the Thieves Guild, the
+// Dark Brotherhood, the Bards College) keep the members they started with until the player has finished their
+// questline, so no one a quest needs has walked out (user, 2026-12-14). Men who joined since are free as ever.
+bool World::keptByQuestline(const Person& p) const {
+    if (!p.alive || p.calling.joinedAt != 0 || p.calling.formerOutfit != kNoOutfit) return false;
+    const RecruitDef& d = recruitDef(p.outfit);
+    if (d.keepsOriginals.empty()) return false;
+    return std::ranges::none_of(d.keepsOriginals, [&](const QuestGate& g) { return questReached(g); });
+}
+
 bool World::movable(const Person& p) const {
-    if (!p.active() || untouchable(p) || !p.civilized()) return false;
+    if (!p.active() || untouchable(p) || !p.civilized() || keptByQuestline(p)) return false;
     if (isVampire(p) && covenOutfit(p.outfit)) return false;  // a vampire keeps to his coven (world_vampires.cpp seats the turned)
     if (const Outfit* o = outfit(p.outfit)) {
         if (o->leader == p.id || o->power()) return false;  // an outfit's head never walks out; Psijic monks keep to Artaeum
@@ -365,7 +375,7 @@ float World::recruitDrive(OutfitId id) const {
 bool World::join(PersonId pid, OutfitId oid, const std::string& how, PersonId sponsor, bool force) {
     Person* p = person(pid);
     Outfit* to = outfit(oid);
-    if (!p || !to || p->outfit == oid || !p->alive || untouchable(*p)) return false;
+    if (!p || !to || p->outfit == oid || !p->alive || untouchable(*p) || keptByQuestline(*p)) return false;
     if (!force && !movable(*p) && !(how == "pardon" && p->jailed)) return false;
     const bool approached = how == "drive" || how == "kin" || how == "sponsor" || how == "pardon";
     std::string why;

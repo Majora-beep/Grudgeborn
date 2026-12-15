@@ -120,6 +120,8 @@ struct RecruitDef {
     float violence = 0, wits = 0, piety = 0, warmth = 0;  // soft preference along each trait axis
     std::map<std::string, float> pushes;        // which pushes draw men here: want, grief, revenge, crime, faith, lost, grudge
     QuestGate boost;                            // after this quest stage its drive is multiplied by boostMult (the Guild's luck)
+    std::vector<QuestGate> keepsOriginals;      // its original members never leave until one of these stages (its questline done)
+    std::string keepWhy;
     float boostMult = 1;
     std::uint32_t seeksDeed = 0;                // its drive approaches only men with one of these deeds (the Brotherhood)
     std::string verb = "joined";                // "enlisted in", "was admitted to", "took up with"

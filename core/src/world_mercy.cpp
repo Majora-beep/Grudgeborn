@@ -276,7 +276,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     // ---- a coward who has had enough
     const float breakChance = (p->temper == Temper::Coward ? kBreakCowardBase + kBreakCowardPer * static_cast<float>(n) + (injured ? kInjuryCowardBreak : 0.0f) : 0.0f) +
                               (p->stress >= kBreakStress ? kBreakStressed : 0.0f);
-    if (rng_.chance(std::min(1.0f, breakChance))) {
+    if (!keptByQuestline(*p) && rng_.chance(std::min(1.0f, breakChance))) {
         p->quit = true;
         p->nemesis = false;
         p->hate = Hate::None;

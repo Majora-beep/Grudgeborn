@@ -170,7 +170,7 @@ void World::lifeEvents() {
 
     const float roll = rng_.unit();
     if (p->stress > 0.85f && rng_.chance(0.4f)) {
-        if ((p->temper == Temper::Coward || p->temper == Temper::Drifter || p->goal.kind == GoalKind::GetOut) && !shieldedFromSim(*p)) {
+        if ((p->temper == Temper::Coward || p->temper == Temper::Drifter || p->goal.kind == GoalKind::GetOut) && !shieldedFromSim(*p) && !keptByQuestline(*p)) {
             p->quit = true;
             p->stress = 0.2f;
             log(EventKind::QuitLife, std::format("{} has had enough and left the life for good.", p->displayName()), { p->id }, p->outfit, kNoOutfit, where);

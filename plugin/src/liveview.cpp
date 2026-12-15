@@ -16,6 +16,8 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <algorithm>
+#include <atomic>
 #include <map>
 #pragma comment(lib, "d3dcompiler.lib")
 
@@ -32,6 +34,7 @@ struct Slot {
     float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
     bool hasStage = false;
     bool silhouette = false;
+    bool logged = false;                           // its first Shown has been logged
     bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
     ComPtr<ID3D11ShaderResourceView> srv;  // AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
@@ -39,6 +42,7 @@ struct Slot {
 
 std::mutex g_mutex;
 bool g_shown = false;
+std::atomic<bool> g_drawLogged{ false };  // diagnostic: the first draw after a Show(true) is logged
 float g_pageW = 0, g_pageH = 0;
 std::map<std::string, Slot, std::less<>> g_slots;
 StatusFn g_status;
@@ -269,6 +273,9 @@ void Draw() {
         for (const auto& [name, s] : g_slots)
             if (s.hasStage && s.w > 0 && s.h > 0) jobs.push_back({ s });
     }
+    if (!jobs.empty() && !g_drawLogged.exchange(true))
+        spdlog::info("liveview: drawing {} stage(s) into the frame ({} with a picture)", jobs.size(),
+                     std::ranges::count_if(jobs, [](const Job& j) { return j.slot.srv != nullptr; }));
     if (jobs.empty()) return;
     auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
     if (!renderer) return;
@@ -391,6 +398,7 @@ void Show(bool on) {
     {
         std::lock_guard lock(g_mutex);
         g_shown = on;
+        if (on) g_drawLogged = false;
         if (!on) {
             for (const auto& [name, s] : g_slots) open.push_back(name);
             g_slots.clear();
@@ -472,6 +480,14 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
                 break;
             }
             if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
+            if (v.kind != phantasm::ViewState::Kind::Shown || !it->second.logged) {
+                // Diagnostic (2026-12-12, Reputation page empty under Prisma UI on Magelight): what Phantasm hands over
+                // and whether the slot has a stage to draw into.
+                spdlog::info("liveview: {} {} - srv {}, {}x{}, image url '{}', stage {} ({:.0f}x{:.0f}), menu shown {}, page {:.0f}x{:.0f}", name,
+                             state, v.srv ? "yes" : "none", v.width, v.height, v.imageUrl, it->second.hasStage, it->second.w, it->second.h,
+                             g_shown, g_pageW, g_pageH);
+                if (v.kind == phantasm::ViewState::Kind::Shown) it->second.logged = true;
+            }
         }
         Report(name, state);
     });

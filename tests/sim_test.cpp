@@ -4248,7 +4248,10 @@ int main(int argc, char** argv) {
             for (const auto& [o, d] : deltas) standingOk = standingOk && (d == 0 || foundBy.contains(o));
             std::cout << std::format("agents: unseen kills found out {}/{}, witnessed {}/{}, {} found out days later, {} unsolved blamed on a rival\n",
                                      unseenFound, unseen, seenFound, seen, late, blamed);
-            check(unseen > 0 && unseenFound * 10 <= unseen * 4, "a masked, unseen kill is rarely found out");
+            // At most 45%, and at most half the witnessed rate: the odds grow with each comrade still active, so worlds
+            // that keep more men (the questline guilds' originals stay, 2026-12-14) sit near the old 40% line.
+            check(unseen > 0 && unseenFound * 20 <= unseen * 9 && unseenFound * seen * 2 <= seenFound * unseen,
+                  std::format("a masked, unseen kill is rarely found out ({} of {})", unseenFound, unseen));
             check(seen > 0 && seenFound * 10 >= seen * 7, "a witnessed kill usually is");
             check(late > 0, "the truth can come out days later");
             check(standingOk, "the employer loses standing only when it finds out");
@@ -8254,7 +8257,7 @@ int main(int argc, char** argv) {
         check(ui::memoryClause(her, "KickedWhileDown") == "you kicked her while she was down", "pronouns fill in");
         check(ui::memoryClause(her, "saw the player's Murder") == "seeing you kill", "a witness remembers what she saw");
 
-        // The name card: grudge-holders and debtors only; strangers keep the game's name. (The first bandit's actor was
+        // The name card: everyone the world knows gets his name and place; only grudges and debts add a line. (The first bandit's actor was
         // replaced when he came back in an encounter, so wrong a fresh one.)
         const ActorInfo foe = actor({ "ForswornFaction" }, "Reach");
         for (Offense o : { Offense::Robbery, Offense::Brawl, Offense::Assault, Offense::Robbery, Offense::Assault, Offense::Robbery }) {
@@ -8267,7 +8270,10 @@ int main(int argc, char** argv) {
         check(card && card->name == sim->nameFor(victimNow.gameRef) && card->line.starts_with("remembers you"),
               std::format("the wronged bandit's card says what he remembers ({})", card ? card->line : "none"));
         if (card) std::cout << std::format("name card: {} ({}) - {} [{}]\n", card->name, card->outfit, card->line, card->hate);
-        check(!sim->nameCard(masked.gameRef), "a stranger with no grudge gets no card");
+        {
+            const auto plain = sim->nameCard(masked.gameRef);
+            check(plain && !plain->name.empty() && plain->line.empty(), "a stranger with no grudge gets his name and place, and no line");
+        }
         check(!sim->nameCard(0xFEEDF00D), "someone the world never met gets no card");
 
         // The title card: nemeses only.
@@ -9296,14 +9302,47 @@ int main(int argc, char** argv) {
         check(o.alignmentTruth() == 0, "light and dark: switched off, nothing moves");
     }
 
+    // ---- the questline guilds keep their own until the player finishes the questline (recruitment.json keepsOriginals)
+    {
+        World qw(2031, data);
+        qw.genesis(start);
+        const Outfit* comp = qw.outfitByKey("companions");
+        check(comp != nullptr, "questline guilds: the Companions are in the world");
+        if (comp) {
+            std::set<PersonId> originals;
+            for (const auto& [id, p] : qw.people())
+                if (p.outfit == comp->id && p.alive && p.calling.joinedAt == 0 && p.calling.formerOutfit == kNoOutfit) originals.insert(id);
+            check(!originals.empty(), "questline guilds: the Companions start with members of their own");
+            PersonId one = kNoPerson;  // not the head: an outfit's head never walks out anyway
+            for (PersonId id : originals)
+                if (id != comp->leader) { one = id; break; }
+            OutfitId elsewhere = kNoOutfit;
+            for (const auto& o : qw.outfits())
+                if (o.alive && o.id != comp->id && !o.power()) { elsewhere = o.id; break; }
+            if (one != kNoPerson) {
+                check(!qw.join(one, elsewhere, "drive", kNoPerson, true), "questline guilds: before Glory of the Dead not even a forced join takes an original Companion away");
+            }
+            qw.advanceTo(start + std::int64_t{ 60 } * 24);
+            int left = 0;
+            for (PersonId id : originals)
+                if (const Person* p = qw.person(id); p && p->alive && (p->outfit != comp->id || p->quit)) ++left;
+            check(left == 0, std::format("questline guilds: no original Companion left in 60 days ({} did)", left));
+            qw.questStage("C06", 200);  // Glory of the Dead done
+            if (one != kNoPerson && qw.person(one)->alive && !qw.person(one)->jailed)
+                check(qw.join(one, elsewhere, "drive", kNoPerson, true), "questline guilds: after Glory of the Dead he is free to go");
+        }
+    }
+
     // ---- recruitment: who joins whom, and the rules that never bend ---------------
     {
         World rw(2024, data);
         std::vector<JoinRecord> seen;
         std::map<PersonId, std::string> joinHold;  // where he was when he joined (travel moves people on afterwards)
         std::vector<std::string> badTier;
+        std::map<std::pair<PersonId, std::int64_t>, std::pair<float, float>> talentAtJoin;  // magic, honour when he joined (wounds and age change them later)
         rw.recruitHooks().onJoin = [&](const JoinRecord& r) {
             seen.push_back(r);
+            if (const Person* jp = rw.person(r.who)) talentAtJoin[{ r.who, r.hour }] = { rw.talent(*jp, "magic"), rw.talent(*jp, "honour") };
             if (const Person* jp = rw.person(r.who)) joinHold[r.who] = jp->lastSeenHold.empty() ? jp->homeHold : jp->lastSeenHold;
             const Person* p = rw.person(r.who);
             if (p && !r.outlaw && r.to != kNoOutfit && p->tier != Tier::Soldier) badTier.push_back(p->displayName());
@@ -9549,8 +9588,9 @@ int main(int argc, char** argv) {
             if (d.admit.bloodOnly)
                 check(r.how == "marriage" || r.how == "kin" || r.how == "born", std::format("{} came into {} by blood or marriage ({})", p->displayName(), o->key, r.how));
             if (d.admit.turnedOnly != BloodKind::None) check(r.how == "turned", std::format("{} joined {} only by being turned", p->displayName(), o->key));
-            if (o->key == "college") check(rw.talent(*p, "magic") >= 0.45f, std::format("{} passed the College's test", p->displayName()));
-            if (o->key == "companions") check(rw.talent(*p, "honour") >= 0.3f, std::format("{} passed the Companions' trial", p->displayName()));
+            const auto [magicThen, honourThen] = talentAtJoin.contains({ r.who, r.hour }) ? talentAtJoin[{ r.who, r.hour }] : std::pair{ rw.talent(*p, "magic"), rw.talent(*p, "honour") };
+            if (o->key == "college") check(magicThen >= 0.45f, std::format("{} passed the College's test ({:.2f} then)", p->displayName(), magicThen));
+            if (o->key == "companions") check(honourThen >= 0.3f, std::format("{} passed the Companions' trial ({:.2f} then)", p->displayName(), honourThen));
             if (o->key == "darkbrotherhood")
                 check((p->calling.deeds & (DKilled | DSacrament | DSought)) != 0, std::format("{} has the deed the Brotherhood asks", p->displayName()));
         }
@@ -10575,10 +10615,17 @@ int main(int argc, char** argv) {
         shame.strikes = 1;
         shame.witnessed = true;
         for (PersonId id : capts) {
-            ++officers;
             sw.resolveMercy(id, shame);
             sw.advanceTo(sw.now() + kHoursPerDay + 1);
-            if (sw.person(id)->tier != Tier::Captain) ++unseated;
+            const Person* c = sw.person(id);
+            if (!c->active() && c->tier == Tier::Captain) {  // dead, jailed, taken or gone before the day was out: no seat left to lose
+                std::cout << std::format("shame: {} was out of it before the day ended (alive {}, jailed {}, quit {}, captive {})\n", c->displayName(), c->alive,
+                                         c->jailed, c->quit, c->captive);
+                continue;
+            }
+            ++officers;
+            if (c->tier != Tier::Captain) ++unseated;
+            else std::cout << std::format("shame: {} kept his seat (shame {:.0f}, outfit {})\n", c->displayName(), c->shame, sw.outfit(c->outfit) ? sw.outfit(c->outfit)->key : "none");
         }
         for (int round = 0; round < 4; ++round)
             for (PersonId id : capts) {
