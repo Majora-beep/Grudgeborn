@@ -210,7 +210,7 @@ std::string pageJson(const PersonPage& p) {
 }
 
 std::string cardJson(const NameCard& c) {
-    const json j{ { "name", c.name }, { "outfit", c.outfit }, { "line", c.line }, { "hate", c.hate }, { "nemesis", c.nemesis } };
+    const json j{ { "name", c.name }, { "outfit", c.outfit }, { "rank", c.rank }, { "line", c.line }, { "hate", c.hate }, { "nemesis", c.nemesis } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

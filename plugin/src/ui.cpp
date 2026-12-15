@@ -1,7 +1,7 @@
 // Grudgeborn's own UI in game (docs/DESIGN.md "The UI"). The content comes from the core (gb/ui.h); this file only
 // decides when and where it is painted.
 //
-//   * Nothing stays on the HUD. Aiming at someone close who knows the player: a small name card under the crosshair.
+//   * Nothing stays on the HUD. Aiming at someone the world knows: a small name card under the crosshair (name, rank, and any grudge or debt).
 //   * A styled notice when something touches the player, one every few seconds (ui::Notice; the rules are in the core,
 //     gb/notices.h, and what each category looks like in data/notices.json).
 //   * A nemesis leading an encounter: his title card once, when he comes into view (like the location-discovered card).
@@ -23,8 +23,17 @@
 
 #include <nlohmann/json.hpp>
 
+#include <Windows.h>
+#include <Xinput.h>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include <cmath>
 #include <fstream>
 #include <set>
+#include <utility>
 
 namespace grudge::ui {
 namespace {
@@ -46,8 +55,8 @@ std::atomic_bool g_hudReady{ false }, g_menuReady{ false };
 bool g_dead = false;       // Magelight turned its overlay off for the session (RenderDead): the fallbacks from then on
 bool g_menuOpen = false;
 bool g_hudShown = true;    // the HUD view is made visible
-bool g_padLayer = false;   // the menu view takes the gamepad as keys (Magelight's gamepad layer, 1.6.0)
 int g_ownReleases = 0;     // our ReleaseUIMode calls whose UIModeExited is still to come
+std::atomic<bool> g_padOpen{ false };  // the menu is open: PadPoll reads the controller
 
 std::mutex g_lineLock;          // Notice() comes from any thread
 gb::NoticeCatalogue g_cat;
@@ -192,9 +201,24 @@ void SendNotices() {
 
 // ---- the name card -------------------------------------------------------------------------------------
 
+// Who the player aims at: SKSE's crosshair event, or else the game's crosshair pick, which selection mods (Better
+// Third Person Selection) may fill without the event naming an actor.
+RE::FormID AimedActor() {
+    if (const RE::FormID ref = g_aimRef) return ref;
+    auto* pick = RE::CrosshairPickData::GetSingleton();
+    if (!pick) return 0;
+    for (const auto& h : { pick->targetActor, pick->target })
+        if (const auto r = h.get(); r && r->Is(RE::FormType::ActorCharacter)) {
+            static bool told = false;
+            if (!std::exchange(told, true)) spdlog::info("ui: the name card follows the game's crosshair pick (no crosshair event named an actor)");
+            return r->GetFormID();
+        }
+    return 0;
+}
+
 void RefreshCard() {
     std::string json;
-    const RE::FormID ref = g_aimRef;
+    const RE::FormID ref = AimedActor();
     if (Pages() && g_hudReady && g_set.showsNameCard() && WorldOnScreen() && ref && S().worldReady && S().sim) {
         auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
         if (a && !a->IsDead() && !a->IsPlayerRef())
@@ -293,11 +317,12 @@ void OpenMenu(bool pad) {
         return;
     }
     g_menuOpen = true;
+    g_padOpen = true;
     SyncHudVisibility();
     if (g_fig.show) g_fig.show(true);
-    Call(g_menu, "gbInput", nlohmann::json{ { "pad", pad }, { "padKeys", g_padLayer } }.dump());
+    Call(g_menu, "gbInput", nlohmann::json{ { "pad", pad } }.dump());
     SendMenuState();
-    // UI mode: the view is shown and gets the cursor, the keyboard (and the pad, g_padLayer); the game pauses.
+    // UI mode: the view is shown and gets the cursor and the keyboard (the pad: PadPoll); the game pauses.
     g_ml->ShowView(g_menu, true);
     if (const auto r = g_ml->RequestUIMode(g_menu, ML::kUIModeFlagPause); r != ML::Result::Ok) {
         spdlog::warn("ui: the menu can't take UI mode (result {}{}); not opened", static_cast<int>(r), MlError());
@@ -310,6 +335,7 @@ void OpenMenu(bool pad) {
 void CloseMenu() {
     if (!g_menuOpen) return;
     g_menuOpen = false;
+    g_padOpen = false;
     CloseFigures();  // every way out comes here (B, Esc, Tab, the menu key, Start, UI mode ended): open views must stop drawing
     if (g_fig.show) g_fig.show(false);
     if (Pages() && g_menu) {
@@ -497,7 +523,7 @@ void OnMagelightEvent(const ML::EventData* ev, void*) {
             g_cardShown.clear();
             RefreshCard();
         } else if (ev->view == g_menu && g_menuOpen) {
-            Call(g_menu, "gbInput", nlohmann::json{ { "pad", false }, { "padKeys", g_padLayer } }.dump());
+            Call(g_menu, "gbInput", nlohmann::json{ { "pad", false } }.dump());
             SendMenuState();
         }
         break;
@@ -532,53 +558,96 @@ void OnMagelightEvent(const ML::EventData* ev, void*) {
     }
 }
 
-// Magelight's gamepad layer holds the pad for the menu right now (it types d-pad / A / B to the page as keys).
-bool PadLayerHolds() {
-    if (!g_padLayer || !Pages() || !g_menu) return false;
-    ML::GamepadState st{};
-    st.size = sizeof(st);
-    return g_ml->GetViewGamepadState(g_menu, &st) == ML::Result::Ok && st.capturing;
-}
+// ---- the controller while the menu is open -------------------------------------------------------------------------
+// Read straight from XInput on a thread of its own, 120 times a second, only while the menu is open: while the page
+// holds Magelight's UI mode the game's own input events don't reach us (2026-12-13 log: none while the menu was open).
+// Magelight's own gamepad layer stays off for the menu, so this is the pad's only way to the page (no double presses). Buttons go to the page on press as W3C button numbers (gbPad); the d-pad
+// and either stick are one direction (gbStick), which the page steps and repeats while held. Start closes the menu.
+// Buttons already down when the menu opens (the Start that opened it) count only once let go and pressed again.
+struct PadPoll {
+    static void Run(std::stop_token stop) {
+        using GetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+        HMODULE lib = ::LoadLibraryW(L"xinput1_4.dll");
+        if (!lib) lib = ::LoadLibraryW(L"xinput9_1_0.dll");
+        const auto get = lib ? reinterpret_cast<GetStateFn>(::GetProcAddress(lib, "XInputGetState")) : nullptr;
+        if (!get) {
+            spdlog::warn("ui: no XInput: the controller can't move around the menu");
+            return;
+        }
+        bool was = false, logged = false;
+        WORD held = 0;
+        std::string dir = "0,0";
+        while (!stop.stop_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            const bool now = g_padOpen.load();
+            if (!now) {
+                was = false;
+                continue;
+            }
+            XINPUT_STATE st{};
+            bool any = false;
+            for (DWORD i = 0; i < 4 && !any; ++i) any = get(i, &st) == ERROR_SUCCESS;
+            if (!any) continue;
+            const auto& g = st.Gamepad;
+            WORD buttons = g.wButtons;
+            const bool lt = g.bLeftTrigger > 128, rt = g.bRightTrigger > 128;
+            constexpr WORD kLT = 0x0400, kRT = 0x0800;  // unused XInput bits stand in for the triggers
+            buttons = static_cast<WORD>((buttons & ~(kLT | kRT)) | (lt ? kLT : 0) | (rt ? kRT : 0));
+            if (!was) {  // just opened: what is down now is old
+                was = true;
+                held = buttons;
+                dir = "0,0";
+                logged = false;
+                continue;
+            }
+            const WORD pressed = buttons & ~held;
+            held = buttons;
+            static constexpr std::pair<WORD, int> kMap[] = { { XINPUT_GAMEPAD_A, 0 }, { XINPUT_GAMEPAD_B, 1 }, { XINPUT_GAMEPAD_X, 2 },
+                { XINPUT_GAMEPAD_Y, 3 }, { XINPUT_GAMEPAD_LEFT_SHOULDER, 4 }, { XINPUT_GAMEPAD_RIGHT_SHOULDER, 5 }, { kLT, 6 }, { kRT, 7 },
+                { XINPUT_GAMEPAD_BACK, 8 } };
+            for (const auto& [bit, w3c] : kMap) {
+                if (!(pressed & bit)) continue;
+                if (!std::exchange(logged, true)) spdlog::info("ui: the controller reaches the menu (button {})", w3c);
+                Task([w3c] { if (g_menuOpen) Call(g_menu, "gbPad", std::to_string(w3c)); });
+            }
+            if (pressed & XINPUT_GAMEPAD_START) {
+                Task(CloseMenu);
+                g_padOpen = false;
+                continue;
+            }
+            // One direction: the d-pad first, then whichever stick is pushed (past 60%, let go under 35%).
+            std::string d = "0,0";
+            if (buttons & XINPUT_GAMEPAD_DPAD_UP) d = "0,-1";
+            else if (buttons & XINPUT_GAMEPAD_DPAD_DOWN) d = "0,1";
+            else if (buttons & XINPUT_GAMEPAD_DPAD_LEFT) d = "-1,0";
+            else if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) d = "1,0";
+            else {
+                const float need = dir == "0,0" ? 0.6f : 0.35f;
+                for (const auto [sx, sy] : { std::pair{ g.sThumbLX, g.sThumbLY }, std::pair{ g.sThumbRX, g.sThumbRY } }) {
+                    const float x = sx / 32767.0f, y = sy / 32767.0f, ax = std::abs(x), ay = std::abs(y);
+                    if (std::max(ax, ay) < need) continue;
+                    d = ax >= ay ? (x > 0 ? "1,0" : "-1,0") : (y > 0 ? "0,-1" : "0,1");  // stick up = up the page
+                    break;
+                }
+            }
+            if (d == dir) continue;
+            dir = d;
+            if (d != "0,0" && !std::exchange(logged, true)) spdlog::info("ui: the controller reaches the menu (direction {})", d);
+            Task([d] { if (g_menuOpen) Call(g_menu, "gbStick", d); });
+        }
+    }
+    static inline std::jthread thread;
+    static void Start() { thread = std::jthread(Run); }
+};
 
 class InputSink final : public RE::BSTEventSink<RE::InputEvent*> {
 public:
     RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
         for (auto* e = events ? *events : nullptr; e; e = e->next) {
+            // The controller in the menu is read from XInput (PadPoll): while the page holds Magelight's UI mode no
+            // gamepad event comes here (2026-12-13 log: none while the menu was open).
             if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) continue;
             auto* b = static_cast<RE::ButtonEvent*>(e);
-            if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
-                // While the menu is open: Start closes it; the other buttons go to the page as W3C button numbers
-                // (gbPad), which moves the selection, opens a card (A), goes back or closes (B), switches outfit (LB/RB).
-                // While Magelight's gamepad layer holds the pad for the menu, it types the d-pad, A and B to the page
-                // as arrow keys, Enter and Escape itself: only the buttons it leaves (X, Y, LB/RB, LT/RT, View) go here.
-                if (!g_menuOpen || !b->IsDown()) continue;
-                using K = RE::BSWin32GamepadDevice::Key;
-                const auto id = b->GetIDCode();
-                if (id == K::kStart) {
-                    Task(CloseMenu);
-                    continue;
-                }
-                int w3c = -1;
-                switch (id) {
-                case K::kA: w3c = 0; break;
-                case K::kB: w3c = 1; break;
-                case K::kX: w3c = 2; break;
-                case K::kY: w3c = 3; break;
-                case K::kLeftShoulder: w3c = 4; break;
-                case K::kRightShoulder: w3c = 5; break;
-                case K::kLeftTrigger: w3c = 6; break;
-                case K::kRightTrigger: w3c = 7; break;
-                case K::kBack: w3c = 8; break;
-                case K::kUp: w3c = 12; break;
-                case K::kDown: w3c = 13; break;
-                case K::kLeft: w3c = 14; break;
-                case K::kRight: w3c = 15; break;
-                default: break;
-                }
-                if (w3c >= 0 && (w3c <= 1 || w3c >= 12) && PadLayerHolds()) w3c = -1;
-                if (w3c >= 0) Task([w3c] { Call(g_menu, "gbPad", std::to_string(w3c)); });
-                continue;
-            }
             if (e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
             if (b->GetIDCode() != g_set.menuKey || !b->IsDown()) continue;
             if (g_menuOpen) {
@@ -591,6 +660,7 @@ public:
         }
         return RE::BSEventNotifyControl::kContinue;
     }
+
 };
 
 // A game menu opening or closing: hide the HUD view at once instead of at the next tick.
@@ -639,6 +709,7 @@ struct StartHold {
         if (b->IsHeld()) {
             if (!fired && b->HeldDuration() >= g_set.holdSeconds) {
                 fired = true;
+                spdlog::info("ui: Start held {:.1f}s: the Grudgeborn menu", b->HeldDuration());
                 Task([] { OpenMenu(true); });
             }
             return true;
@@ -650,7 +721,14 @@ struct StartHold {
             Task([] { OpenMenu(true); });
             return true;
         }
-        if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(RE::JournalMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
+        // A tap: the press the game was kept from, handed to it now. The Journal shown by a bare kShow message comes up
+        // empty and takes no input; the handler sets its state up first.
+        if (auto* press = RE::ButtonEvent::Create(b->GetDevice(), b->QUserEvent(), b->GetIDCode(), 1.0f, 0.0f)) {
+            const bool took = processButton(self, press);
+            press->~ButtonEvent();
+            RE::free(press);
+            spdlog::info("ui: Start tapped: the game's own Start ({})", took ? "taken" : "not taken");
+        }
         return true;
     }
 
@@ -723,21 +801,11 @@ bool MakeViews() {
             for (const auto& call : kPageCalls)
                 if (const auto r = g_ml->RegisterJSListenerEx(g_menu, call.name, OnPageCall, const_cast<PageCall*>(&call)); r != ML::Result::Ok)
                     spdlog::warn("ui: listener {} refused (result {}{})", call.name, static_cast<int>(r), MlError());
-            g_ml->SetEscapeCapture(g_menu, true);  // Escape (and the pad's B) reach the page: back a page, or close
+            g_ml->SetEscapeCapture(g_menu, true);  // Escape reaches the page: back a page, or close
             if (g_ml->QueryCapability("prepaint") == 1) g_ml->SetViewPrepaint(g_menu, true);  // opened often: no blank first frame
-            if (g_ml->QueryCapability("gamepad") == 1) {
-                ML::GamepadConfig pad{};
-                pad.size = sizeof(pad);
-                pad.enabled = true;
-                pad.style = ML::kGamepadStyleKeys;  // d-pad / left stick = arrows, A = Enter, B = Escape, right stick = wheel
-                pad.allowCursor = true;             // right-stick click: a pointer for the figures' drag and zoom
-                const auto r = g_ml->SetViewGamepad(g_menu, &pad);
-                g_padLayer = r == ML::Result::Ok;
-                if (!g_padLayer) spdlog::warn("ui: Magelight's gamepad layer refused (result {}{}); the pad goes through gbPad", static_cast<int>(r), MlError());
-            }
         }
     }
-    if (g_hud && g_menu) spdlog::info("ui: Magelight views made (hud {}, menu {}), gamepad layer {}", g_hud, g_menu, g_padLayer ? "on" : "off");
+    if (g_hud && g_menu) spdlog::info("ui: Magelight views made (hud {}, menu {})", g_hud, g_menu);
     return g_hud && g_menu;
 }
 
@@ -814,6 +882,7 @@ void Install() {
     }
     intro::Install();
     traits::Install();
+    PadPoll::Start();
     StartHold::Install();  // always hooked; bGamepadHold=0 (or the menu's switch) passes every Start straight through
     static InputSink input;
     static CrosshairSink crosshair;

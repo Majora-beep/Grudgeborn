@@ -38,7 +38,8 @@ namespace ui {
 struct NameCard {
     std::string name;                 // "Grimvar Mead-Belly"
     std::string outfit;               // "the Forsworn" ("" = none)
-    std::string line;                 // "remembers you robbed him"
+    std::string rank;                 // "Captain" (his place in his outfit; "" = none)
+    std::string line;                 // "remembers you robbed him" ("" = nothing between him and the player)
     std::string hate;                 // "Vengeful" ("" = no hatred: a debtor, a friend)
     bool nemesis = false;
 };

@@ -8,7 +8,7 @@
 #include <string>
 
 namespace grudge::magelight {
-// CreateViewEx, RequestUIMode, PostGameTask, SetViewPrepaint, CancelUIModeRequest (1.1.0) and the gamepad layer (1.6.0).
+// CreateViewEx, RequestUIMode, PostGameTask, SetViewPrepaint, CancelUIModeRequest (1.1.0); 1.6.0 is the oldest host tested with.
 inline constexpr std::uint32_t kMinHost = MAGELIGHT_API::PackVersion(1, 6, 0);
 
 const MAGELIGHT_API::MagelightApi4* Api();  // null: no Magelight (the game's notifications and Book Menu instead)

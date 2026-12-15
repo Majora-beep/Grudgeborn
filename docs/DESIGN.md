@@ -4048,10 +4048,11 @@ in Futura Condensed when installed (else Bahnschrift Condensed, which every Wind
 **Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
 the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: d-pad moves, A opens, B goes back or
 closes, LB/RB switch outfit, LT/RT turn the lineup's page, Y switches to and from the lineups, View the section, Start
-closes. With Magelight's gamepad layer (1.6.0+, `SetViewGamepad`, keys style) the d-pad / left stick, A and B reach the
-page as the arrow keys, Enter and Escape, and the right stick scrolls; the plugin forwards the other buttons (`gbPad`,
-W3C numbers). With the layer off it forwards every button. The page shows pad or keyboard names (`gbInput` says
-whether the menu was opened from the pad).
+closes. While the menu holds Magelight's UI mode the game's input events don't reach the plugin, so it reads the pad
+from XInput itself (PadPoll, 120 Hz, only while the menu is open) and sends buttons as `gbPad` (W3C numbers) and the
+d-pad / either stick as one direction (`gbStick`, repeated by the page while held); Magelight's own gamepad layer
+stays off for the menu. The page shows pad or keyboard names (`gbInput` says whether the menu was opened from the
+pad).
 
 **How it is built.** Everything the UI shows is a read-only view on the `Simulation` seam (`gb/ui.h`,
 `core/src/ui_views.cpp`): `nameCard`, `titleCard`, `nemesisList`, `personPage`, `factionList`, `chronicleRows`,
@@ -4089,7 +4090,7 @@ portraits::Seen)` in main.cpp's kDataLoaded, after `ui::Install()`. This replace
 tap still opens the Journal (the hook relies on `MenuOpenHandler` receiving Start's held and up events, and on the
 `UIMessageQueue` route behaving like the vanilla one: same sound, same page), that holding opens only Grudgeborn's
 menu, that `CanProcess` is false for Start while another menu is open (so the hook stays out), Start/B/the menu key
-closing the menu and the forwarded gamepad buttons (`gbPad`: whether LB/RB/LT/RT/Y/View still reach the game's input sink while Magelight's gamepad layer holds the pad) while the menu holds UI mode, the live views' texture images (drawn from an engine menu's PostDisplay while Magelight's pause is up), any figure at all until mod-197470-compat is wired, Magelight making and showing the views at all, the name card on hostile
+closing the menu and the pad read from XInput (`gbPad` / `gbStick`) while the menu holds UI mode, the live views' texture images (drawn from an engine menu's PostDisplay while Magelight's pause is up), any figure at all until mod-197470-compat is wired, Magelight making and showing the views at all, the name card on hostile
 actors, the title card's line-of-sight test, and whether the game's fonts reach Ultralight (otherwise the fallbacks).
 
 ## The meeting: a nemesis comes for the player (branch nemesis-intro, 2026-12-09)

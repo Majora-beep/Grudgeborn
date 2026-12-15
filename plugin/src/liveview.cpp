@@ -20,6 +20,8 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 
+#include <algorithm>
+#include <atomic>
 #include <map>
 #pragma comment(lib, "d3dcompiler.lib")
 
@@ -39,6 +41,7 @@ struct Slot {
     float radius = 0;                              // corner radius, device pixels
     float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
     bool silhouette = false;
+    bool logged = false;                           // its first Shown has been logged
     bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
     ComPtr<ID3D11ShaderResourceView> srv;  // Phantasm's offscreen: AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
@@ -58,6 +61,7 @@ struct Image {
 
 std::mutex g_mutex;
 bool g_shown = false;
+std::atomic<bool> g_drawLogged{ false };  // diagnostic: the first draw after a Show(true) is logged
 std::map<std::string, Slot, std::less<>> g_slots;
 std::map<std::string, Image, std::less<>> g_images;
 StatusFn g_status;
@@ -348,6 +352,9 @@ void Draw() {
             jobs.push_back({ s, it->second.rtv, it->second.id, static_cast<float>(it->second.w), static_cast<float>(it->second.h) });
         }
     }
+    if (!jobs.empty() && !g_drawLogged.exchange(true))
+        spdlog::info("liveview: drawing {} figure image(s) ({} with a picture)", jobs.size(),
+                     std::ranges::count_if(jobs, [](const Job& j) { return j.slot.srv != nullptr; }));
     auto* ml = magelight::Api();
     if (jobs.empty() || !ml) return;
     auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
@@ -465,6 +472,7 @@ void Show(bool on) {
     {
         std::lock_guard lock(g_mutex);
         g_shown = on;
+        if (on) g_drawLogged = false;
         if (!on) {
             for (const auto& [name, s] : g_slots) open.push_back(name);
             g_slots.clear();
@@ -550,6 +558,12 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
             if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
             if (state.starts_with("shown"))
                 if (const auto img = g_images.find(name); img != g_images.end()) url = img->second.url;
+            if (v.kind != phantasm::ViewState::Kind::Shown || !it->second.logged) {
+                // Diagnostic (2026-12-12, Reputation page empty): what Phantasm hands over and the slot's image.
+                spdlog::info("liveview: {} {} - srv {}, {}x{}, slot {}x{}, image '{}', menu shown {}", name, state,
+                             v.srv ? "yes" : "none", v.width, v.height, it->second.w, it->second.h, url, g_shown);
+                if (v.kind == phantasm::ViewState::Kind::Shown) it->second.logged = true;
+            }
         }
         Report(name, state, url);
     });

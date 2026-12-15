@@ -197,6 +197,15 @@ void defFrom(const json& j, const std::string& who, RecruitDef& d) {
         d.boost = gateFrom(*b);
         d.boostMult = b->value("mult", 1.0f);
     }
+    if (auto k = j.find("keepsOriginals"); k != j.end()) {
+        d.keepsOriginals.clear();
+        for (const auto& g : *k) {
+            QuestGate q = gateFrom(g);
+            if (q.empty()) throw std::runtime_error(std::format("recruitment.json: {}: keepsOriginals needs a quest and stages", who));
+            d.keepsOriginals.push_back(std::move(q));
+        }
+        d.keepWhy = j.value("keepWhy", d.keepWhy);
+    }
     if (j.contains("seeksDeed")) d.seeksDeed = deedsFrom(json::array({ j["seeksDeed"] }), who);
     d.verb = j.value("verb", d.verb);
     if (j.contains("lines")) d.lines = j["lines"].get<std::vector<std::string>>();
@@ -213,6 +222,7 @@ std::vector<QuestGate> RecruitData::gates() const {
     auto fromDef = [&](const RecruitDef& d) {
         add(d.admit.gate);
         add(d.boost);
+        for (const auto& g : d.keepsOriginals) add(g);
         for (const auto& r : d.ranks) add(r.needs.gate);
     };
     for (const auto& [k, d] : kinds) fromDef(d);

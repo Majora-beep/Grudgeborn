@@ -402,6 +402,7 @@ std::optional<NameCard> nameCard(const World& w, std::uint32_t gameRef) {
     NameCard c;
     c.name = p->displayName();
     c.outfit = outfitName(w, p->outfit);
+    c.rank = rankOf(*p);
     c.nemesis = p->nemesis;
     const bool grudge = p->nemesis || p->hate != Hate::None || p->grudge >= 10;
     if (grudge) {
@@ -421,8 +422,7 @@ std::optional<NameCard> nameCard(const World& w, std::uint32_t gameRef) {
                     break;
                 }
     if (c.line.empty() && p->regard >= 30) c.line = "thinks well of you";
-    if (c.line.empty()) return std::nullopt;  // a stranger, or someone who doesn't care: the game's own name is enough
-    return c;
+    return c;  // anyone the world knows: his name and place, and what is between him and the player if anything (user, 2026-12-13)
 }
 
 std::optional<TitleCard> titleCard(const World& w, std::uint32_t gameRef) {

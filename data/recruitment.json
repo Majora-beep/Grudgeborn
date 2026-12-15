@@ -21,10 +21,14 @@
   //   gate         { quest, stages, exact }: closed until that quest stage (read from the masters)
   //   lawful       no outlaws, deserters or men with a price on their head; pardons: a jailed man may serve instead
   // "ranks": [ { tier, needs (as admit), grants (a blood), grantText ({year}) } ]: a rank's own rule and its power.
+  // "keepsOriginals": [ { quest, stages } ]: the game's questline guilds. The members it started with never leave it
+  // (no joining elsewhere, no quitting the life) until the player reaches any one of these stages: its questline's end,
+  // so every member a quest needs is still in it. "keepWhy" says so. Men who joined later are free as ever.
   // The soft side: drive (men sought out a day), warDrives, pays, huntsDeserters, takesOutlaws, holds (drive ground),
   // races/faiths/trades/tempers { name: weight }, violence/wits/piety/warmth (lean along a trait), pushes { want, grief,
   // revenge, crime, faith, prejudice, grudge, lost }, verb, lines ({name} {outfit} {town} {from} {lair}).
-  // Outfits without an entry use their kind's. Quest stages read with tools/list_quest_stages.py 2026-12-09.
+  // Outfits without an entry use their kind's. Quest stages read with tools/list_quest_stages.py 2026-12-09; the questlines' last
+  // stages (each "[completes the quest]") 2026-12-14: C06 200, MG08 200, TG09 200, DB11 200, DBDestroy 200, MS05 300.
 
   "kinds": {
     "army":   { "why": "Armies take able men who will keep the law and the oath; deserters hang.",
@@ -173,6 +177,7 @@
       "ranks": [ { "tier": "captain", "grants": "werewolf", "why": "the Circle takes the blood of the beast",
                    "grantText": "Was raised to the Circle of the Companions and took the beast blood in 4E {year}." } ],
       "drive": 0.08, "holds": [ "Whiterun" ], "takesOutlaws": false,
+      "keepsOriginals": [ { "quest": "C06", "stages": [ 200 ] } ], "keepWhy": "Jorrvaskr keeps its own until Glory of the Dead",
       "violence": 0.8, "tempers": { "Proud": 1.6, "Loyal": 1.5, "Hothead": 1.3, "Coward": 0.1 }, "trades": { "sellsword": 2.0, "smith": 1.4 },
       "pushes": { "want": 0.3, "grief": 0.4 },
       "verb": "was taken in by",
@@ -182,6 +187,7 @@
       "why": "The College admits by an entrance test: magical talent. Altmer, Bretons and Dunmer come often; Nords mistrust it.",
       "admit": { "test": "magic", "bar": 0.45, "testWhy": "the entrance test", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
       "drive": 0.06, "holds": [ "Winterhold" ], "takesOutlaws": false,
+      "keepsOriginals": [ { "quest": "MG08", "stages": [ 200 ] } ], "keepWhy": "the College keeps its own until The Eye of Magnus",
       "races": { "Altmer": 2.0, "Breton": 1.8, "Dunmer": 1.6, "Nord": 0.5 }, "wits": 1.0,
       "pushes": { "lost": 0.3 },
       "verb": "was admitted to",
@@ -191,6 +197,7 @@
       "why": "The Guild takes the poor and light-fingered of Riften on a member's word; its luck rises and falls (Nocturnal's favour back after TG09).",
       "admit": { "sponsor": true, "sponsorWhy": "a member's word, or Brynjolf's own eye on a light-fingered man", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
       "drive": 0.12, "holds": [ "Rift" ], "takesOutlaws": true,
+      "keepsOriginals": [ { "quest": "TG09", "stages": [ 200 ] } ], "keepWhy": "the Guild keeps its own until Darkness Returns",
       "boost": { "quest": "TG09", "stages": [ 200 ], "mult": 1.6 },
       "wits": 0.7, "tempers": { "Greedy": 1.8, "Drifter": 1.3 },
       "pushes": { "want": 1.2, "crime": 1.2 },
@@ -201,6 +208,7 @@
       "why": "The Brotherhood takes only those who have killed, performed the Black Sacrament, or were sought out after a killing.",
       "admit": { "deeds": [ "killed", "sacrament", "sought" ], "deedWhy": "a killing, the Black Sacrament, or being sought out", "racesNot": [ "Dragon", "Falmer", "Riekling" ] },
       "drive": 0.05, "seeksDeed": "killed", "takesOutlaws": true,
+      "keepsOriginals": [ { "quest": "DB11", "stages": [ 200 ] }, { "quest": "DBDestroy", "stages": [ 200 ] } ], "keepWhy": "the Family keeps its own until Hail Sithis! or its destruction",
       "tempers": { "Cold": 2.0, "Greedy": 1.2 }, "warmth": -0.7,
       "pushes": { "crime": 0.8, "grudge": 0.6 },
       "verb": "was welcomed into",
@@ -211,7 +219,8 @@
       "admit": { "gate": { "quest": "MQ203", "stages": [ 280 ] }, "gateWhy": "before Alduin's Wall the Blades are two old fugitives",
                  "sponsor": true, "sponsorWhy": "on the word of a Blade", "test": "honour", "bar": 0.4, "testWhy": "warriors fit to stand against dragons", "faithsNot": [ "princes" ] },
       "drive": 0.02, "holds": [ "Reach" ], "verb": "swore the Blades' oath with" },
-    "bards": { "why": "The Bards College admits by talent: a voice, a hand for the lute, a memory for the old songs.", "admit": { "test": "voice", "bar": 0.4, "testWhy": "talent" }, "drive": 0.04, "holds": [ "Haafingar" ], "warmth": 0.8, "verb": "was admitted to" },
+    "bards": { "why": "The Bards College admits by talent: a voice, a hand for the lute, a memory for the old songs.", "admit": { "test": "voice", "bar": 0.4, "testWhy": "talent" },
+               "keepsOriginals": [ { "quest": "MS05", "stages": [ 300 ] } ], "keepWhy": "the Bards College keeps its own until Tending the Flames", "drive": 0.04, "holds": [ "Haafingar" ], "warmth": 0.8, "verb": "was admitted to" },
     "dawnguard": { "why": "Isran takes any who will hunt vampires: the bereaved, the devout, old Vigilants.", "admit": { "bloodNot": [ "vampire" ], "bloodNotWhy": "no vampire among vampire hunters", "racesNot": [ "Dragon", "Falmer", "Riekling" ], "faithsNot": [ "Molag Bal" ], "faithNotWhy": "the father of vampires" }, "drive": 0.1, "pays": true, "violence": 0.5, "pushes": { "grief": 1.6, "faith": 0.8, "want": 0.3 }, "verb": "joined" },
     "redoran": { "why": "House Redoran's guard in Raven Rock are Dunmer.", "admit": { "races": [ "Dunmer" ], "racesWhy": "a Great House of the Dunmer", "lawful": true }, "drive": 0.05, "pays": true, "huntsDeserters": true, "takesOutlaws": false, "holds": [ "Solstheim" ], "verb": "took service with" },
     "reavers": { "admit": { "racesNot": [ "Dragon", "Falmer", "Riekling" ] }, "holds": [ "Solstheim" ] },

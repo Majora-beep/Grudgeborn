@@ -546,7 +546,7 @@ void World::talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out
             p.might = std::max(-3, p.might - 1);
             p.story.push_back({ year, "Has never been the same since he talked." });
         }
-        if (p.temper == Temper::Coward && out == TalkOutcome::Talked && rng_.chance(R::kBrokenQuit)) {
+        if (p.temper == Temper::Coward && out == TalkOutcome::Talked && !keptByQuestline(p) && rng_.chance(R::kBrokenQuit)) {
             p.quit = true;  // can't face his own again (his outfit may still learn of it)
             p.nemesis = false;
             p.story.push_back({ year, "Couldn't face his own after he talked, and left the life." });

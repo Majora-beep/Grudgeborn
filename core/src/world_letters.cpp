@@ -239,7 +239,7 @@ void World::lettersHourly() {
         }
         if (e.outfitHeat != 0)
             if (Outfit* o = outfit(p->outfit)) o->playerHeat = std::clamp(o->playerHeat + e.outfitHeat, 0.0f, 100.0f);
-        if (e.quitLife && !p->quit) {
+        if (e.quitLife && !p->quit && !keptByQuestline(*p)) {
             p->quit = true;
             p->goal = {};
             p->grudge = std::min(p->grudge, rules::breakingPoint(p->temper) * 0.3f);

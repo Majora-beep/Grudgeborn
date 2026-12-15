@@ -1270,6 +1270,7 @@ private:
     void bloodDaily();
     void kinFollow(const Person& joiner, OutfitId o);
     bool movable(const Person& p) const;        // may change outfits at all (never a lore leader or an outfit's head)
+    bool keptByQuestline(const Person& p) const; // an original member of a questline guild before its questline is done
     void noteBattle(OutfitId winner, OutfitId loser);
     void recruitQuestStage(const std::string& quest, int stage);
     void recruitRaided(const std::string& hold); // a raid burned farms there
