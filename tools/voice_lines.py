@@ -31,6 +31,7 @@ spoken in game through Skyrim's own dialogue (voice, lip sync, subtitles) by one
                                   Kit's LipGenerator, kept next to the clip; xWMA from its xwmaencode)
         SKSE/Plugins/Grudgeborn/voice_clips.json   line id -> the voice types that have a clip (read by the DLL;
                                   without it nothing is voiced)
+        Seq/Grudgeborn.seq        copied from build_plugin.py's output (--esp): without it GB_Voices' topic is silent
       --loose writes .wav + .lip instead of .fuz.
 
 Nothing game-derived is written into the repo: references, clips and the stage stay in work/ (ignored).
@@ -436,8 +437,14 @@ def cmd_build(a) -> None:
     cat = load_catalogue()
     formids = {k: int(v, 16) for k, v in json.loads(FORMIDS.read_text(encoding="utf-8"))["ids"].items()}
     folders = {k.lower(): k for k in cat["voiceTypes"]}
+    esp = Path(a.esp)
+    seq = esp.parent / "Seq" / (esp.stem + ".seq")  # the Creation Kit's Seq file: GB_Voices is Start Game Enabled
+    if not seq.exists():
+        sys.exit(f"voice_lines: {seq} is missing: run tools/build_plugin.py --out {esp}")
     if STAGE.exists():
         shutil.rmtree(STAGE)
+    (STAGE / "Seq").mkdir(parents=True)
+    shutil.copy2(seq, STAGE / "Seq" / seq.name)
     jobs, have = [], {}
     for l in cat["lines"]:
         edid = f"GB_VL{l['id']:04d}"
@@ -493,6 +500,7 @@ def main() -> None:
     g.add_argument("--workers", type=int, default=2, help="requests in flight (the GPU may be shared)")
     b = sp.add_parser("build")
     b.add_argument("--loose", action="store_true")
+    b.add_argument("--esp", default=str(ROOT / "build" / "plugin" / PLUGIN), help="build_plugin.py's output")
     a = ap.parse_args()
     DATA, TOOLS, FFMPEG = Path(a.data), Path(a.tools), Path(a.ffmpeg)
     {"lines": cmd_lines, "refs": cmd_refs, "gen": cmd_gen, "build": cmd_build}[a.cmd](a)

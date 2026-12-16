@@ -105,7 +105,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if (Python3_Interpreter_FOUND)
     file(GLOB GB_PLUGIN_SPECS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/data/plugin/*.json)
     set(GB_ESP ${CMAKE_BINARY_DIR}/plugin/Grudgeborn.esp)
-    add_custom_command(OUTPUT ${GB_ESP}
+    add_custom_command(OUTPUT ${GB_ESP} BYPRODUCTS ${CMAKE_BINARY_DIR}/plugin/Seq/Grudgeborn.seq
         COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tools/build_plugin.py --out ${GB_ESP} --check
         DEPENDS ${GB_PLUGIN_SPECS} ${CMAKE_SOURCE_DIR}/tools/build_plugin.py
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}

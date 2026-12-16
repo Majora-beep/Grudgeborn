@@ -1547,7 +1547,7 @@ build of this branch (a deliberately broken FLST was reported, so the check is r
 subrecords of any record in any plugin, for copying vanilla layouts.
 
 **Installing it** (not done by this branch: no deploy, no LoreRim profile change): copy `build/plugin/Grudgeborn.esp` into
-the mod's folder next to the DLL and enable it; anywhere after Skyrim.esm (it overrides nothing, so its position is
+the mod's folder next to the DLL (with `build/plugin/Seq/Grudgeborn.seq` in its `Seq` folder) and enable it; anywhere after Skyrim.esm (it overrides nothing, so its position is
 free; put it low so nothing it names is changed under it). As an ESPFE it uses one of the 4096 FE slots, not a full
 slot. Adding it to an existing save is fine: GB_ActionsQuest is Start Game Enabled and the DLL also starts it if it is
 not running. Removing it from a save leaves actors who were mid-action in their own AI again (the alias is gone).
@@ -3832,7 +3832,15 @@ enough that the engine never truncates them). Topic and global cost 3 records pl
 A borrowed vanilla line is the same INFO with `"shared": "Skyrim.esm:XXXXXX"` (DNAM -> the vanilla INFO, no response of
 its own, as Skyrim.esm's own shared-response INFOs): it plays the vanilla recording of whichever voice type says it.
 `GetIsVoiceType` (426, read off 5208 Skyrim.esm conditions) is in the generator's table for such INFOs. xEdit's
-check (tools/check_plugin.py) passes and decodes the INFOs as written.
+check (tools/check_plugin.py) passes and decodes the INFOs as written. INFOs carry no TPIC (Creation Kit INFOs don't).
+**The Seq file**: a Start Game Enabled quest with dialogue needs `Seq\Grudgeborn.seq`, which the Creation Kit writes and
+a generator has to write itself (in the OoT bridge, 2026-12-16, NPCs told to Say a generated topic said nothing without
+it). One little-endian u32 per such quest, its file-relative FormID (index = number of masters): ours is `01000822`
+(GB_Voices; GB_ActionsQuest owns no topic). `build_plugin.py` writes it to `build/plugin/Seq/` and `--check` compares
+it; `tools/package.ps1` ships it with the .esp and the voice pack carries a copy. The DLL never reads a topic's INFO
+count: the game loads a topic's INFOs only when it is used, so `numTopicInfos` reads 0 after load.
+Before each Say the DLL
+starts GB_Voices if it isn't running (a save from before the plugin), as the action layer does GB_ActionsQuest.
 
 **Speaking** (`plugin/src/voice.cpp`): `voice::Say(actor, text)` looks the written text up (`VoiceBook::forText`: exact
 lines by hash, placeholder lines by a literal-runs match, the most literal first) for his voice type (the actor base's
@@ -3871,7 +3879,8 @@ as soon as `tools/voice_lines.py` reads its file (add the file to `written_lines
    Two requests in flight (the GPU may be shared); about 2 s a clip.
 3. `build` (after `build_plugin.py`): .lip from the Creation Kit's LipGenerator (kept next to the clip), xWMA from its
    xwmaencode, packed as vanilla .fuz into `stage/Sound/Voice/Grudgeborn.esp/<VoiceType>/`, and
-   `stage/SKSE/Plugins/Grudgeborn/voice_clips.json` (which voice types have each line). The stage is the voice pack:
+   `stage/SKSE/Plugins/Grudgeborn/voice_clips.json` (which voice types have each line), plus a copy of
+   `stage/Seq/Grudgeborn.seq` from build_plugin.py's output (`--esp`). The stage is the voice pack:
    installed next to Grudgeborn (not part of tools/package.ps1: it's large, and cloned voices are a separate
    download). Without voice_clips.json nothing of ours is voiced.
 If the coordinating merge renumbers the INFOs' FormIDs, rerun `build`: clips are kept by line id, not FormID.

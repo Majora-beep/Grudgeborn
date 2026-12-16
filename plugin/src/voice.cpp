@@ -32,6 +32,7 @@ gb::VoiceMemory g_mem;
 std::unordered_map<RE::FormID, std::string> g_types;  // BGSVoiceType FormID -> catalogue name ("MaleNord")
 RE::TESTopic* g_topic = nullptr;
 RE::TESGlobal* g_pick = nullptr;
+RE::TESQuest* g_quest = nullptr;  // GB_Voices: owns the topic; its INFOs play only while it runs
 
 struct Pending {
     RE::ActorHandle actor;
@@ -66,6 +67,12 @@ void Pump() {
         if (!a || a->IsDead() || a->IsDisabled() || !a->Is3DLoaded()) continue;
         const RE::VMHandle h = policy->GetHandleForObject(static_cast<RE::VMTypeID>(a->GetFormType()), a.get());
         if (h == policy->EmptyHandle()) continue;
+        // Start Game Enabled (with Seq\Grudgeborn.seq), but a save made before the plugin was added may not have it
+        // running: start it as actions.cpp does GB_ActionsQuest.
+        if (g_quest && !g_quest->IsRunning() && !g_quest->IsStarting()) {
+            g_quest->Start();
+            spdlog::info("voice: started GB_Voices");
+        }
         g_pick->value = static_cast<float>(p.line);
         std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(
             static_cast<RE::TESTopic*>(g_topic), static_cast<RE::Actor*>(nullptr), false) };
@@ -146,6 +153,7 @@ void Install() {
     if (!dh) return;
     g_topic = dh->LookupForm<RE::TESTopic>(forms::GB_VoiceLine, forms::kPlugin);
     g_pick = dh->LookupForm<RE::TESGlobal>(forms::GB_VoicePick, forms::kPlugin);
+    g_quest = dh->LookupForm<RE::TESQuest>(forms::GB_Voices, forms::kPlugin);
     g_types.clear();
     for (const auto& [name, ref] : g_book.voiceTypes) {
         const auto colon = ref.find(':');
@@ -156,8 +164,9 @@ void Install() {
         } catch (...) {
         }
     }
-    spdlog::info("voice: topic {}, global {}, {} of {} voice types found", g_topic ? "ok" : "MISSING (Grudgeborn.esp not loaded?)",
-                 g_pick ? "ok" : "MISSING", g_types.size(), g_book.voiceTypes.size());
+    spdlog::info("voice: topic {}, global {}, quest {}, {} of {} voice types found",
+                 g_topic ? "ok" : "MISSING (Grudgeborn.esp not loaded?)", g_pick ? "ok" : "MISSING", g_quest ? "ok" : "MISSING",
+                 g_types.size(), g_book.voiceTypes.size());
 }
 
 void Tick() {

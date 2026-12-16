@@ -7,6 +7,9 @@ Reproducible and diffable: the plugin is never edited by hand. Any branch adds r
 for good: data/plugin/formids.json maps editor IDs to light-range local IDs (0x800-0xFFF) and is updated (never
 rewritten) when a new record appears; a removed record's ID is retired, not reused.
 
+Next to the plugin it writes Seq/Grudgeborn.seq (as the Creation Kit does): the Start Game Enabled quests that own
+dialogue, which the game needs before their topics are spoken. It ships with the .esp (Data/Seq/Grudgeborn.seq).
+
 The generator also writes plugin/src/plugin_forms.h: the local IDs as C++ constants for the DLL
 (TESDataHandler::LookupForm<T>(id, "Grudgeborn.esp")).
 
@@ -494,6 +497,21 @@ class Builder:
         return header + body
 
 
+    def seq(self):
+        """Seq\\<plugin>.seq, which the Creation Kit writes and the game needs before a Start Game Enabled quest's
+        dialogue plays (without it NPCs told to Say a topic of ours said nothing, in the OoT bridge 2026-12-16): one
+        little-endian u32 per such quest that owns a topic, its file-relative FormID (index = number of masters)."""
+        talking = {self.ref(r["quest"], "quest") for _, r in self.specs if r["type"] == "DIAL"}
+        ids = sorted(self.own(r["edid"]) for _, r in self.specs
+                     if r["type"] == "QUST" and self.own(r["edid"]) in talking
+                     and flags_of(r.get("flags"), QUST_FLAGS, "quest") & QUST_FLAGS["StartGameEnabled"])
+        return b"".join(struct.pack("<I", i) for i in ids)
+
+
+def seq_path(esp):
+    return esp.parent / "Seq" / (esp.stem + ".seq")
+
+
 def write_if_changed(path, text):
     """Leave unchanged files alone (no rebuilds of the DLL when nothing moved)."""
     if path.exists() and path.read_text(encoding="utf-8") == text:
@@ -558,7 +576,12 @@ def check(path, builder):
         seen += 1
     want = len(builder.specs) + sum(len(r.get("infos", [])) for _, r in builder.specs if r["type"] == "DIAL")
     assert seen == want, f"{seen} records written, {want} specified"
-    print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}")
+    seq_file = seq_path(path)
+    seq = seq_file.read_bytes() if seq_file.exists() else b""
+    assert seq == builder.seq(), f"{seq_file} doesn't list the dialogue quests"
+    quests = [f"{i:08X}" for i in struct.unpack(f"<{len(seq) // 4}I", seq)]
+    print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}, "
+          f"Seq {quests}")
 
 
 def main():
@@ -581,6 +604,12 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
+    seq, seq_file = b.seq(), seq_path(out)
+    if seq:
+        seq_file.parent.mkdir(parents=True, exist_ok=True)
+        seq_file.write_bytes(seq)
+    elif seq_file.exists():
+        seq_file.unlink()
     saved = {"_comment": "Grudgeborn.esp FormIDs (light range 0x800-0xFFF), kept by tools/build_plugin.py: a record "
                          "never changes its ID; removed records are retired, not reused.",
              "next": f"0x{id_map['next']:03X}",
