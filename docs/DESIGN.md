@@ -3823,12 +3823,13 @@ differs) and the voice types meant to record it. Ids never change or get reused 
 - Now: 225 lines (taunts 153, downed 72), 8322 recordings planned; nothing written is left text-only.
 
 **The plugin records** (`data/plugin/voices.json`, written by the same tool for `tools/build_plugin.py`, which learned
-DIAL and INFO for it): quest `GB_Voices` (start-game enabled, nothing else), global `GB_VoicePick`, and one custom topic
+DIAL and INFO for it): quest `GB_Voices` (start-game enabled, nothing else), global `GB_VoicePick`, branch
+`GB_VoiceBranch` (below), and one custom topic
 `GB_VoiceLine` (as vanilla custom topics: PNAM QNAM DATA SNAM=CUST TIFC) holding one INFO per line, `GB_VL<id>`, with one
 response (emotion by category: taunts Anger, pleas Fear, last words Sad) and the single condition
 `GetGlobalValue(GB_VoicePick) == id`. The INFO's FormID names the files:
 `Sound\Voice\Grudgeborn.esp\<VoiceType>\GB_Voices_GB_VoiceLine_<INFO, 8 hex>_1.fuz` (quest and topic IDs are short
-enough that the engine never truncates them). Topic and global cost 3 records plus one per line (light range: fine).
+enough that the engine never truncates them). Quest, global, branch and topic cost 4 records plus one per line (light range: fine).
 A borrowed vanilla line is the same INFO with `"shared": "Skyrim.esm:XXXXXX"` (DNAM -> the vanilla INFO, no response of
 its own, as Skyrim.esm's own shared-response INFOs): it plays the vanilla recording of whichever voice type says it.
 `GetIsVoiceType` (426, read off 5208 Skyrim.esm conditions) is in the generator's table for such INFOs. xEdit's
@@ -3841,6 +3842,12 @@ it; `tools/package.ps1` ships it with the .esp and the voice pack carries a copy
 count: the game loads a topic's INFOs only when it is used, so `numTopicInfos` reads 0 after load.
 Before each Say the DLL
 starts GB_Voices if it isn't running (a save from before the plugin), as the action layer does GB_ActionsQuest.
+**The dialogue branch**: `ObjectReference.Say` on a Topic-category topic starts nothing (no kTopicBegin, no error) unless
+the topic sits in a dialogue branch (found in the OoT bridge, 2026-12-16; LoreRim's working Say mods have one). So
+`GB_VoiceBranch` (DLBR, as Skyrim.esm's WIAddItem03SayBranch 0010FE02: QNAM GB_Voices, TNAM 0, DNAM 0 = not top-level,
+never a player option, SNAM GB_VoiceLine) and the topic's `BNAM` -> it, between PNAM and QNAM as in vanilla
+WIAddItem03SayTopic. `build_plugin.py --check` fails any topic without a branch of its own quest that starts with it.
+(A Miscellaneous/Hello topic would also avoid the branch, but the engine picks greetings by itself: not that.)
 
 **Speaking** (`plugin/src/voice.cpp`): `voice::Say(actor, text)` looks the written text up (`VoiceBook::forText`: exact
 lines by hash, placeholder lines by a literal-runs match, the most literal first) for his voice type (the actor base's

@@ -22,9 +22,17 @@
    "_comment": "the line to say next (data/voices.json id), set by the DLL right before Say"
   },
   {
+   "type": "DLBR",
+   "edid": "GB_VoiceBranch",
+   "quest": "GB_Voices",
+   "topic": "GB_VoiceLine",
+   "_comment": "Say plays a topic only from a dialogue branch; not top-level (never a player option)"
+  },
+  {
    "type": "DIAL",
    "edid": "GB_VoiceLine",
    "quest": "GB_Voices",
+   "branch": "GB_VoiceBranch",
    "priority": 50,
    "infos": [
     {

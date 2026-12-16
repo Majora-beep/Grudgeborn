@@ -429,9 +429,23 @@ class Builder:
         if r.get("name"):
             out += sub("FULL", zstr(r["name"]))
         out += sub("PNAM", struct.pack("<f", float(r.get("priority", 50))))
+        if r.get("branch"):  # between PNAM and QNAM, as Skyrim.esm's WIAddItem03SayTopic (0010FDFD)
+            out += sub("BNAM", struct.pack("<I", self.ref(r["branch"], "branch")))
         out += sub("QNAM", struct.pack("<I", self.ref(r["quest"], "quest")))
         out += sub("DATA", struct.pack("<BBH", 0, 0, 0)) + sub("SNAM", b"CUST")
         out += sub("TIFC", struct.pack("<I", len(r.get("infos", []))))
+        return out
+
+    DLBR_FLAGS = {"TopLevel": 0x1, "Blocking": 0x2, "Exclusive": 0x4}
+
+    # A dialogue branch, as Skyrim.esm's WIAddItem03SayBranch (0010FE02): EDID QNAM TNAM(0) DNAM(flags) SNAM(start
+    # topic). ObjectReference.Say on a Topic-category topic does nothing unless the topic sits in a branch (found in the
+    # OoT bridge, 2026-12-16: no kTopicBegin, no error). Not TopLevel: it never shows as a player dialogue option.
+    def rec_DLBR(self, r):
+        out = sub("EDID", zstr(r["edid"])) + sub("QNAM", struct.pack("<I", self.ref(r["quest"], "quest")))
+        out += sub("TNAM", struct.pack("<I", 0))
+        out += sub("DNAM", struct.pack("<I", flags_of(r.get("flags"), self.DLBR_FLAGS, "branch")))
+        out += sub("SNAM", struct.pack("<I", self.ref(r["topic"], "topic")))
         return out
 
     EMOTIONS = {"Neutral": 0, "Anger": 1, "Disgust": 2, "Fear": 3, "Sad": 4, "Happy": 5, "Surprise": 6, "Puzzled": 7}
@@ -576,12 +590,32 @@ def check(path, builder):
         seen += 1
     want = len(builder.specs) + sum(len(r.get("infos", [])) for _, r in builder.specs if r["type"] == "DIAL")
     assert seen == want, f"{seen} records written, {want} specified"
+    # Every topic sits in a branch of its own quest that starts with it (Say needs it), and every branch's start topic
+    # is one of ours pointing back at it.
+    fields = {}
+    for rtype, _, formid, payload in iter_records(data, 24 + hsize, len(data)):
+        if rtype in (b"DIAL", b"DLBR"):  # iter_records and subrecords give types as bytes
+            fields[formid] = (rtype.decode(), {t.decode(): d for t, d in subrecords(payload)})
+    for formid, (rtype, f) in fields.items():
+        u32 = lambda tag: struct.unpack("<I", f[tag])[0] if tag in f else None
+        if rtype == "DIAL":
+            branch = fields.get(u32("BNAM"), (None, {}))
+            assert branch[0] == "DLBR", f"DIAL {formid:08X}: no dialogue branch (BNAM), so Say would never play it"
+            assert struct.unpack("<I", branch[1]["SNAM"])[0] == formid, f"DIAL {formid:08X}: its branch starts elsewhere"
+            assert branch[1]["QNAM"] == f["QNAM"], f"DIAL {formid:08X}: its branch belongs to another quest"
+        else:
+            topic = fields.get(u32("SNAM"), (None, {}))
+            assert topic[0] == "DIAL" and topic[1].get("BNAM") == struct.pack("<I", formid), \
+                f"DLBR {formid:08X}: its start topic doesn't name it"
+    topics = sum(t == "DIAL" for t, _ in fields.values())
+    want_topics = sum(r["type"] == "DIAL" for _, r in builder.specs)
+    assert topics == want_topics, f"{topics} topics checked for a branch, {want_topics} specified"
     seq_file = seq_path(path)
     seq = seq_file.read_bytes() if seq_file.exists() else b""
     assert seq == builder.seq(), f"{seq_file} doesn't list the dialogue quests"
     quests = [f"{i:08X}" for i in struct.unpack(f"<{len(seq) // 4}I", seq)]
     print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}, "
-          f"Seq {quests}")
+          f"{topics} topic(s) in branches, Seq {quests}")
 
 
 def main():

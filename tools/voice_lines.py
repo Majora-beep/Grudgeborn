@@ -68,7 +68,7 @@ STAGE = WORK / "stage"
 API = "http://127.0.0.1:3900"
 PLUGIN = "Grudgeborn.esp"
 # Short enough that the voice file name never truncates them (the engine cuts quest IDs at 10, topic IDs at 15).
-QUEST, TOPIC, PICK = "GB_Voices", "GB_VoiceLine", "GB_VoicePick"
+QUEST, TOPIC, PICK, BRANCH = "GB_Voices", "GB_VoiceLine", "GB_VoicePick", "GB_VoiceBranch"
 DATA = Path("X:/Modlists/LoreRim/Stock Game/Data")
 TOOLS = Path("X:/SteamLibrary/steamapps/common/Skyrim Special Edition/Tools")  # LipGen, Audio (Creation Kit)
 FFMPEG = Path("C:/Program Files/MediaHuman/Audio Converter/ffmpeg.exe")
@@ -258,7 +258,9 @@ def cmd_lines(a) -> None:
              "_comment": "owns the voiced topic; no stages, no aliases"},
             {"type": "GLOB", "edid": PICK, "valueType": "short", "value": 0,
              "_comment": "the line to say next (data/voices.json id), set by the DLL right before Say"},
-            {"type": "DIAL", "edid": TOPIC, "quest": QUEST, "priority": 50, "infos": infos},
+            {"type": "DLBR", "edid": BRANCH, "quest": QUEST, "topic": TOPIC,
+             "_comment": "Say plays a topic only from a dialogue branch; not top-level (never a player option)"},
+            {"type": "DIAL", "edid": TOPIC, "quest": QUEST, "branch": BRANCH, "priority": 50, "infos": infos},
         ],
     }
     write(SPEC, json.dumps(spec, indent=1, ensure_ascii=False) + "\n")
