@@ -17,10 +17,22 @@ bool World::storyHas(const std::string& key) const {
 }
 
 void World::storyReport(const StoryReport& r) {
-    if (!settings_.playerStory) return;
-    if (storySince_ < 0) storySince_ = r.hour;
     const std::set<std::string> now(r.done.begin(), r.done.end());
     auto seen = [&](const std::string& k) { return now.contains(k) || storySeen_.contains(k); };
+    // Skyrim's history: canon events the game's own quests say have happened, written once, story on or off.
+    for (const StoryRule& rule : data_.story.rules) {
+        if (!rule.history() || !now.contains(rule.key)) continue;
+        if (std::ranges::any_of(history_, [&](const HistoryEntry& h) { return h.key == rule.key; })) continue;
+        if (!std::ranges::all_of(rule.needs, seen)) continue;
+        if (!rule.needsAny.empty() && std::ranges::none_of(rule.needsAny, seen)) continue;
+        if (std::ranges::any_of(rule.unless, seen)) continue;
+        history_.push_back({ r.hour, !r.catchUp, rule.key });
+    }
+    if (!settings_.playerStory) {
+        storySeen_.insert(now.begin(), now.end());
+        return;
+    }
+    if (storySince_ < 0) storySince_ = r.hour;
     for (const StoryRule& rule : data_.story.rules) {
         if (!now.contains(rule.key) || storyHas(rule.key)) continue;
         if (!std::ranges::all_of(rule.needs, seen)) continue;
@@ -113,6 +125,12 @@ std::vector<StoryLine> World::storyLines() const {
 }
 
 void World::storyToJson(json& root) const {
+    root["arrived"] = arrived_;
+    if (!history_.empty()) {
+        json h = json::array();
+        for (const HistoryEntry& e : history_) h.push_back({ e.hour, e.dated, e.key });
+        root["canonHistory"] = h;
+    }
     if (story_.empty() && storySeen_.empty() && storySince_ < 0) return;
     json lines = json::array();
     for (const StoryEntry& e : story_) lines.push_back({ e.hour, e.dated, e.key, e.line, e.text, static_cast<int>(e.kind) });
@@ -120,6 +138,19 @@ void World::storyToJson(json& root) const {
 }
 
 void World::storyFromJson(const json& root) {
+    for (const auto& h : root.value("canonHistory", json::array()))
+        history_.push_back({ h.at(0).get<std::int64_t>(), h.at(1).get<bool>(), h.at(2).get<std::string>() });
+    if (const auto a = root.find("arrived"); a != root.end()) arrived_ = a->get<std::int64_t>();
+    else {
+        // A save from before: the old genesis wrote "a stranger crosses into Skyrim" (a History line about the player) the
+        // hour he arrived, before anything else about him. Trimmed away, all that is left came after it.
+        arrived_ = chronicle_.empty() ? now_ : chronicle_.front().hour;
+        for (const ChronicleEntry& e : chronicle_)
+            if (e.player) {
+                if (e.kind == EventKind::History) arrived_ = e.hour;
+                break;
+            }
+    }
     const auto it = root.find("story");
     if (it == root.end()) {
         // A save from before the story: what its chronicle still holds about the player comes in with its real dates.

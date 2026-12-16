@@ -707,6 +707,7 @@ public:
     std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const override {
         return world_ ? ui::chronicleRows(*world_, max) : std::vector<ui::ChronicleRow>{};
     }
+    std::vector<ui::HistoryRow> historyRows() const override { return world_ ? ui::historyRows(*world_) : std::vector<ui::HistoryRow>{}; }
     std::vector<ui::LedgerRow> ledgerRows() const override { return world_ ? ui::ledgerRows(*world_) : std::vector<ui::LedgerRow>{}; }
     std::vector<ui::FollowerRow> followerRows() const override { return world_ ? ui::followerRows(*world_) : std::vector<ui::FollowerRow>{}; }
     ui::PlayerPage playerPage() const override { return world_ ? ui::playerPage(*world_) : ui::PlayerPage{}; }

@@ -1,0 +1,72 @@
+{
+  // Tamriel's history up to the day the game begins, the older games' turning points included: the World > History tab.
+  //
+  // Canon only. Every event, person and date here comes from the games' own books and dialogue (checked against UESP's
+  // lore pages: Lore:Fourth Era, Lore:Thalmor, Lore:Great War, Lore:Markarth Incident, Lore:Torygg, Lore:Oblivion Crisis,
+  // Lore:Red Year, Lore:Alduin, Lore:Tiber Septim, Lore:Madanach, Lore:Ulfric Stormcloak; the older games: Lore:Merethic Era,
+  // Lore:Ysgramor, Lore:Alessian Slave Rebellion, Lore:Battle of Red Mountain, Lore:Reman, Lore:Reman III, Lore:Planemeld,
+  // Lore:Jagar Tharn, Lore:Warp in the West, Lore:Nerevarine). Merethic dates are rough: the Night of Tears and
+  // Ysgramor's return come before the Dragon War's end.. Where the sources
+  // disagree on a year, the event is left out rather than guessed. Grudgeborn's simulation never writes here: what it
+  // makes up is news, never history.
+  //
+  // What happens in Skyrim after the game begins (Helgen, the battles of the civil war, Alduin's end...) is not listed
+  // here: it comes from the game's own quests, through the "history" lines in player_story.json.
+  //
+  //   "date"   as the books give it ("4E 171"; "4E 171-175" for a span)
+  //   "title"  a few words, the banner's heading
+  //   "text"   one or two short sentences
+
+  "lore": [
+    { "date": "Merethic Era", "title": "Ysgramor's return",
+      "text": "After the elves slaughter the Nords of Saarthal on the Night of Tears, Ysgramor sails back from Atmora with his Five Hundred Companions and drives the elves out of Skyrim." },
+    { "date": "Merethic Era", "title": "Alduin cast out of time",
+      "text": "On the Throat of the World the Tongues of the ancient Nords read an Elder Scroll and cast Alduin the World-Eater adrift in time." },
+    { "date": "1E 243", "title": "Alessia's revolt",
+      "text": "Alessia's slave rebellion overthrows the Ayleids and takes the White-Gold Tower. Akatosh's covenant gives her the Amulet of Kings and lights the Dragonfires that guard Mundus from Oblivion." },
+    { "date": "1E 700", "title": "The Battle of Red Mountain",
+      "text": "The Chimer and the Dwemer go to war over the Heart of Lorkhan. Lord Nerevar is mortally wounded and the Dwemer vanish from the world. Soon after, the Tribunal use the Heart to make themselves gods." },
+    { "date": "1E 2703", "title": "The Akaviri at Pale Pass",
+      "text": "Reman Cyrodiil throws back the Akaviri invasion at Pale Pass, high in the Jerall Mountains. The Akaviri kneel to him as Dragonborn and become his Dragonguard, forerunners of the Blades." },
+    { "date": "1E 2920", "title": "The end of the Reman line",
+      "text": "Emperor Reman III is assassinated by the Morag Tong. The Reman Dynasty dies with him, and his Akaviri Potentate Versidue-Shaie proclaims the end of the First Era." },
+    { "date": "2E 582", "title": "The Planemeld",
+      "text": "In the Interregnum, with no Dragonborn Emperor to light the Dragonfires, Molag Bal's Dark Anchors fall across Tamriel as he tries to drag Nirn into Coldharbour." },
+    { "date": "2E 896", "title": "The Third Empire",
+      "text": "Tiber Septim unites Tamriel. In death he rises to godhood as Talos, the Ninth Divine." },
+    { "date": "3E 389-399", "title": "The Imperial Simulacrum",
+      "text": "The battlemage Jagar Tharn imprisons Emperor Uriel Septim VII in Oblivion and rules in his likeness for ten years, until the Eternal Champion sets him free." },
+    { "date": "3E 417", "title": "The Warp in the West",
+      "text": "The brass god Numidium wakes in the Iliac Bay, and in one strange moment its forty-four warring city-states become four: Daggerfall, Sentinel, Wayrest and Orsinium." },
+    { "date": "3E 427", "title": "The Nerevarine",
+      "text": "The Nerevarine of the Dunmer prophecies slays Dagoth Ur beneath Red Mountain and severs the Heart of Lorkhan, ending the Blight. The Tribunal's stolen divinity fails with it." },
+    { "date": "3E 433", "title": "The Oblivion Crisis",
+      "text": "The Mythic Dawn murder Emperor Uriel Septim VII and his heirs, and the gates of Oblivion open across Tamriel. Martin Septim gives his life to end the invasion, and the line of Tiber Septim ends with him." },
+    { "date": "4E 5", "title": "The Red Year",
+      "text": "Red Mountain erupts and Vvardenfell is laid waste. Dunmer refugees flee to Skyrim and Solstheim." },
+    { "date": "4E 22", "title": "The Thalmor take Summerset",
+      "text": "The Thalmor seize total control of the Summerset Isles, break from the Empire and rename them Alinor." },
+    { "date": "4E 29", "title": "The Aldmeri Dominion",
+      "text": "A Thalmor-backed coup takes Valenwood. Alinor and Valenwood join as the Aldmeri Dominion." },
+    { "date": "4E 98-100", "title": "The Void Nights",
+      "text": "The moons vanish from the sky for two years. When they return the Thalmor claim the credit, and the Khajiit of Elsweyr hail them as saviours." },
+    { "date": "4E 122", "title": "The Great Collapse",
+      "text": "Most of Winterhold falls into the sea. The College alone is left standing, and the people blame it." },
+    { "date": "4E 171", "title": "The Great War",
+      "text": "Emperor Titus Mede II rejects the Thalmor's ultimatum, and the Dominion invades Hammerfell and Cyrodiil." },
+    { "date": "4E 174", "title": "The Imperial City falls",
+      "text": "The Dominion takes and sacks the Imperial City. Titus Mede II breaks out to the north to join the legions coming from Skyrim." },
+    { "date": "4E 174", "title": "The Reach breaks away",
+      "text": "With the Legion away at war, the Reachmen under Madanach take Markarth and declare the Reach a kingdom of their own." },
+    { "date": "4E 175", "title": "The White-Gold Concordat",
+      "text": "The Legion retakes the Imperial City at the Battle of the Red Ring, but the Empire is spent. Titus Mede II signs the Concordat: the worship of Talos is outlawed and the Thalmor may hunt it." },
+    { "date": "4E 176", "title": "The Markarth Incident",
+      "text": "Ulfric Stormcloak's militia retake Markarth, promised that Talos may be worshipped freely. The Thalmor demand his arrest, and the Legion and Jarl Hrolfdir arrest him." },
+    { "date": "4E 180", "title": "Hammerfell stands alone",
+      "text": "Hammerfell, which left the Empire rather than cede its south, fights the Dominion to a standstill. With the Second Treaty of Stros M'Kai, the Dominion withdraws." },
+    { "date": "4E 183", "title": "Ulfric takes Windhelm",
+      "text": "Jarl Hoag Stormcloak dies while his son Ulfric is in prison. Ulfric is freed and takes his father's throne in Windhelm." },
+    { "date": "4E 201", "title": "The High King falls",
+      "text": "Ulfric Stormcloak challenges High King Torygg to a duel in the Blue Palace and kills him. The Empire names Ulfric a traitor, and Skyrim goes to war with itself." }
+  ]
+}

@@ -740,18 +740,233 @@ std::vector<FactionRow> factionList(const World& w) {
     return out;
 }
 
+namespace {
+
+std::string dayOf(std::int64_t hour) {
+    const std::string d = formatDay(hour);  // "17th of Last Seed, 4E 201"
+    return d.substr(0, d.find(' '));
+}
+std::string monthOf(std::int64_t hour) {
+    const Date d = dateOf(hour);
+    return std::format("{}, 4E {}", monthName(d.month), d.year);
+}
+int monthKey(std::int64_t hour) {
+    const Date d = dateOf(hour);
+    return d.year * 12 + d.month;
+}
+
+// The hold a chronicle place belongs to: a hold's own key, or the hold a town is in ("" = all Skyrim).
+std::string holdKeyOf(const World& w, const std::string& place) {
+    if (place.empty() || w.data().holdTowns.contains(place)) return place;
+    for (const auto& [hold, towns] : w.data().holdTowns)
+        if (std::ranges::find(towns, place) != towns.end()) return hold;
+    return place;
+}
+
+// The small line drawing a row carries (icons.js), by what kind of news it is.
+const char* chronicleIcon(EventKind k) {
+    switch (k) {
+    case EventKind::Death: case EventKind::Execution: case EventKind::Funeral: return "skull";
+    case EventKind::Killed: return "dagger";
+    case EventKind::Fed: case EventKind::Drained: case EventKind::Turned: case EventKind::Cured: case EventKind::Dread:
+    case EventKind::Beast: case EventKind::Hunt: return "fang";
+    case EventKind::Flashpoint: case EventKind::Battle: case EventKind::Ambush: case EventKind::Brawl: case EventKind::Feud:
+    case EventKind::Duel: case EventKind::Challenge: case EventKind::Raid: case EventKind::Sabotage: return "sword";
+    case EventKind::Joined: case EventKind::Deserted: case EventKind::Betrayal: case EventKind::QuitLife: return "defect";
+    case EventKind::WarDeclared: case EventKind::LastStand: case EventKind::WipedOut: return "flag";
+    case EventKind::Truce: case EventKind::Peace: case EventKind::Alliance: case EventKind::AllianceBroken: return "scales";
+    case EventKind::CampTaken: case EventKind::CampCleared: case EventKind::Checkpoint: return "tower";
+    case EventKind::NewLeader: case EventKind::Promotion: case EventKind::Shakeup: case EventKind::Title: case EventKind::Raised: return "crown";
+    case EventKind::Grudge: case EventKind::Nemesis: case EventKind::PlayerDefeated: return "brand";
+    case EventKind::Forgiven: case EventKind::Favour: return "hands";
+    case EventKind::PlayerDeed: case EventKind::Rescue: case EventKind::JobDone: return "star";
+    case EventKind::Hired: case EventKind::JobFailed: return "scroll";
+    case EventKind::Robbery: case EventKind::Gear: return "coin";
+    case EventKind::Jailed: return "cross";
+    case EventKind::Song: return "quill";
+    case EventKind::Omen: return "eye";
+    case EventKind::Drunk: return "glass";
+    case EventKind::Unrest: return "ear";
+    default: return "mark";
+    }
+}
+
+// Only the rows that matter are coloured: the player's own (tan), news that changes who holds what (gold), and the
+// deaths of people who mattered (red). Everything else is plain.
+std::string chronicleMark(const World& w, const ChronicleEntry& e) {
+    if (e.player) return "tan";
+    switch (e.kind) {
+    case EventKind::WarDeclared: case EventKind::Peace: case EventKind::Truce: case EventKind::WipedOut: case EventKind::LastStand:
+    case EventKind::NewLeader: case EventKind::CampTaken:
+        return "gold";
+    case EventKind::Death: case EventKind::Drained: case EventKind::Turned: case EventKind::Execution: case EventKind::Nemesis: {
+        const Person* p = e.people.empty() ? nullptr : w.person(e.people.front());
+        return p && (p->nemesis || p->tier <= Tier::Captain || p->metPlayer) ? "red" : "";
+    }
+    default:
+        return "";
+    }
+}
+
+std::string sentence(std::string s) {
+    if (s.empty()) return s;
+    s = capFirst(s);
+    if (s.back() != '.' && s.back() != '!' && s.back() != '?') s += '.';
+    return s;
+}
+
+// Small news that comes in numbers (an outfit re-arming, a brawl, a stronghold's quarrel): three or more of one kind in
+// one hold in one month are one row, under this heading, with the incidents under it.
+const char* pileOf(EventKind k) {
+    switch (k) {
+    case EventKind::Gear: return "Arms and armour change hands";
+    case EventKind::Brawl: return "Brawls and scuffles";
+    case EventKind::Challenge: return "News from the strongholds";
+    case EventKind::Unrest: return "Unrest";
+    case EventKind::Hired: return "Work hired out";
+    case EventKind::JobDone: return "Work done";
+    case EventKind::JobFailed: return "Work gone wrong";
+    case EventKind::Hunt: return "Hunters at work";
+    case EventKind::Robbery: return "Robberies";
+    case EventKind::Ambush: return "Ambushes on the roads";
+    case EventKind::Raid: return "Raids";
+    case EventKind::Sabotage: return "Sabotage";
+    case EventKind::Jailed: return "In and out of the cells";
+    case EventKind::Marriage: return "Weddings";
+    case EventKind::Sick: return "Sickness";
+    case EventKind::Drunk: return "Drink";
+    case EventKind::Feud: return "Feuds";
+    case EventKind::Joined: return "New blood";
+    case EventKind::Deserted: return "Deserters";
+    case EventKind::Promotion: case EventKind::Shakeup: return "New ranks";
+    case EventKind::Fed: return "Pale and weak with marks on the neck";
+    default: return nullptr;
+    }
+}
+
+}  // namespace
+
+// The Chronicle tab: what has happened since the player came to Skyrim, in the holds he has been to (and anything the
+// outfits that know him do anywhere). The simulation's back-story before his arrival is left out: it is the world's
+// memory, not history. A death is one row with the line that told how it happened; two outfits clashing again and again
+// in one hold in one month are one row; so is small news that comes in numbers (pileOf).
 std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max) {
-    std::vector<ChronicleRow> out;
     std::set<OutfitId> known;  // outfits that know the player: their news reaches him wherever it happened
     for (const auto& o : w.outfits())
         if (o.playerHeat >= 10) known.insert(o.id);
+    struct Line {
+        const ChronicleEntry* e;
+        ChronicleRow r;
+        bool gone = false;
+    };
+    std::vector<Line> lines;
     const auto& ch = w.chronicle();
-    for (auto it = ch.rbegin(); it != ch.rend() && out.size() < max; ++it) {
+    for (auto it = ch.rbegin(); it != ch.rend() && lines.size() < max * 4; ++it) {
         const ChronicleEntry& e = *it;
+        if (e.hour < w.arrived()) break;  // the years before the player: the world's back-story
         const bool global = e.hold.empty() && (e.kind == EventKind::WarDeclared || e.kind == EventKind::Peace || e.kind == EventKind::Truce ||
                                                known.contains(e.a) || known.contains(e.b));
         if (!e.player && !global && !isHoldVisited(w, e.hold)) continue;
-        out.push_back({ e.hour, formatDate(e.hour), std::string(toString(e.kind)), e.text, holdName(e.hold), e.player });
+        const std::string hk = holdKeyOf(w, e.hold);
+        ChronicleRow r;
+        r.hour = e.hour;
+        r.date = formatDate(e.hour);
+        r.day = dayOf(e.hour);
+        r.month = monthOf(e.hour);
+        r.kind = std::string(toString(e.kind));
+        r.icon = chronicleIcon(e.kind);
+        r.mark = chronicleMark(w, e);
+        r.text = sentence(e.text);
+        r.hold = hk.empty() ? std::string("Skyrim") : holdName(hk);
+        r.holdKey = hk;
+        r.player = e.player;
+        if (e.kind == EventKind::Flashpoint && e.a != kNoOutfit && e.b != kNoOutfit) {
+            // "Blood between A and B in Falkreath: a killing in a tavern." -> "A and B clash." + "A killing in a tavern."
+            const auto colon = e.text.rfind(": ");
+            r.detail = colon == std::string::npos ? std::string{} : sentence(e.text.substr(colon + 2));
+            r.text = sentence(std::format("{} and {} clash", outfitName(w, e.a), outfitName(w, e.b)));
+        }
+        lines.push_back({ &e, std::move(r) });
+    }
+    // A death and the line that told how it happened, logged the same hour: one row, the telling's words, the death's mark.
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const ChronicleEntry& d = *lines[i].e;
+        if (d.kind != EventKind::Death || d.people.empty()) continue;
+        const Person* p = w.person(d.people.front());
+        if (!p || d.text != std::format("{} is dead.", p->displayName())) continue;  // only the bare "X is dead." gives way
+        for (std::size_t j = 0; j < lines.size() && lines[j].e->hour >= d.hour; ++j) {  // newest first: stop past this hour
+            if (j == i || lines[j].gone || lines[j].e->hour != d.hour) continue;
+            const ChronicleEntry& t = *lines[j].e;
+            const bool names = std::ranges::find(t.people, d.people.front()) != t.people.end() ||
+                               t.text.find(p->displayName()) != std::string::npos || t.text.find(p->fullName()) != std::string::npos;
+            if (!names) continue;
+            ChronicleRow& r = lines[j].r;
+            if (lines[i].r.mark == "red" && r.mark.empty()) r.mark = "red";
+            if (r.icon != "sword" && r.icon != "dagger") r.icon = "skull";
+            lines[i].gone = true;
+            break;
+        }
+    }
+    // Collapse: clashes between the same two outfits (2 or more), small news of one kind (3 or more); per hold and month.
+    std::map<std::tuple<int, std::string, std::string>, std::vector<std::size_t>> piles;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const Line& l = lines[i];
+        if (l.gone || l.e->player) continue;
+        const ChronicleEntry& e = *l.e;
+        const bool clash = (e.kind == EventKind::Flashpoint || e.kind == EventKind::Battle) && e.a != kNoOutfit && e.b != kNoOutfit;
+        std::string what;
+        if (clash) what = std::format("clash:{}:{}", std::min(e.a, e.b), std::max(e.a, e.b));
+        else if (pileOf(e.kind)) what = std::string("pile:") + std::string(toString(e.kind));
+        else continue;
+        piles[{ monthKey(e.hour), l.r.holdKey, what }].push_back(i);
+    }
+    for (auto& [key, at] : piles) {
+        const bool clash = std::get<2>(key).starts_with("clash:");
+        if (at.size() < (clash ? 2u : 3u)) continue;
+        Line& head = lines[at.front()];  // the newest
+        for (std::size_t i : at) {
+            const ChronicleRow& r = lines[i].r;
+            head.r.items.push_back({ r.day, r.detail.empty() || lines[i].e->kind != EventKind::Flashpoint ? r.text : r.detail });
+            if (lines[i].r.mark == "red") head.r.mark = "red";
+            if (i != at.front()) lines[i].gone = true;
+        }
+        const ChronicleEntry& e = *head.e;
+        head.r.text = clash ? sentence(std::format("{} and {} clash", outfitName(w, e.a), outfitName(w, e.b))) : sentence(pileOf(e.kind));
+        if (clash) head.r.icon = "sword";
+        head.r.detail.clear();
+    }
+    std::vector<ChronicleRow> out;
+    for (auto& l : lines) {
+        if (l.gone) continue;
+        if (out.size() >= max) break;
+        out.push_back(std::move(l.r));
+    }
+    return out;
+}
+
+std::vector<HistoryRow> historyRows(const World& w) {
+    std::vector<HistoryRow> out;
+    for (const LoreEvent& l : w.data().story.lore) {
+        HistoryRow r;
+        r.date = l.date;
+        r.title = l.title;
+        r.text = l.text;
+        r.lore = true;
+        out.push_back(std::move(r));
+    }
+    for (const HistoryEntry& h : w.canonHistory()) {
+        const auto rule = std::ranges::find(w.data().story.rules, h.key, &StoryRule::key);
+        if (rule == w.data().story.rules.end() || !rule->history()) continue;  // gone from the data since
+        HistoryRow r;
+        r.hour = h.hour;
+        r.date = h.dated ? formatDay(h.hour) : "by " + formatDay(h.hour);
+        r.day = h.dated ? dayOf(h.hour) : "by " + dayOf(h.hour);
+        r.month = monthOf(h.hour);
+        r.title = rule->historyTitle;
+        r.text = rule->historyText;
+        r.holdKey = rule->historyHold;
+        r.hold = rule->historyHold.empty() ? std::string("Skyrim") : holdName(rule->historyHold);
+        out.push_back(std::move(r));
     }
     return out;
 }

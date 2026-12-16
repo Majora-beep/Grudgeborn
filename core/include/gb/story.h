@@ -28,6 +28,15 @@ struct StoryRule {
     std::string cell;                   // an interior cell (editor ID, for the reader) the player owns ...
     std::uint32_t cellForm = 0;         // ... found by its local FormID in plugin (cells may not keep editor IDs in game)
     std::vector<std::string> needs, needsAny, unless;  // the json keys "requires", "requiresAny", "unless"
+    // "history": the rule is also a canon event in Skyrim's history (the World tab's banners), told in the world's voice.
+    std::string historyTitle, historyText, historyHold;
+    bool history() const { return !historyText.empty(); }
+};
+
+// One event of Skyrim's history before the game begins (data/history.json): canon, curated, never simulated.
+struct LoreEvent {
+    std::string date;                   // "4E 171", "3E 433", "Merethic Era"
+    std::string title, text;
 };
 
 // A line when a misc stat (Game.QueryStat) first reaches a count.
@@ -39,6 +48,14 @@ struct StoryStat {
 struct StoryData {
     std::vector<StoryRule> rules;
     std::vector<StoryStat> stats;
+    std::vector<LoreEvent> lore;        // data/history.json, oldest first
+};
+
+// A canon event that happened in Skyrim during play: a rule with "history" first seen true (saved).
+struct HistoryEntry {
+    std::int64_t hour = 0;
+    bool dated = true;                  // false: found already done after a load; `hour` is that day
+    std::string key;                    // the rule
 };
 
 // One line of the player's story.
@@ -72,6 +89,8 @@ struct StoryLine {
 
 // data/player_story.json; a missing file gives an empty table (the story then holds only the chronicle's deeds).
 StoryData loadStoryData(const std::string& file);
+// data/history.json; a missing file gives none.
+std::vector<LoreEvent> loadLoreHistory(const std::string& file);
 
 // "You killed Gorm. He is now your nemesis." -> "Killed Gorm. He is now Ysolda's nemesis.": the chronicle speaks to the
 // player; the story speaks of them. `name` replaces the other "you"s.

@@ -122,15 +122,21 @@ void Reset() {
 
 void Poll() {
     auto& s = S();
-    if (!s.settings.playerStory || !s.sim) return;
+    if (!s.sim) return;
+    // With the story off the rules are still looked at when some are Skyrim's history (the World tab's banners): all of
+    // them, since a history line may require another ("cw_whiterun_legion" needs "cw_legion"). The stats are the story's.
+    const bool story = s.settings.playerStory;
+    if (!story && std::ranges::none_of(s.data.story.rules, [](const gb::StoryRule& x) { return x.history(); })) return;
     gb::StoryReport r;
     for (const auto& rule : s.data.story.rules)
         if (Holds(rule)) r.done.push_back(rule.key);
-    {
-        std::lock_guard lock(g_statsMx);
-        r.stats = g_stats;
+    if (story) {
+        {
+            std::lock_guard lock(g_statsMx);
+            r.stats = g_stats;
+        }
+        if (!s.data.story.stats.empty()) AskStats();  // answers arrive for the next poll
     }
-    if (!s.data.story.stats.empty()) AskStats();  // answers arrive for the next poll
     g_asked = true;
     r.hour = GameHourNow();
     r.catchUp = g_catchUp;

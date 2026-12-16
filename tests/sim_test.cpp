@@ -327,6 +327,53 @@ void checkNames(const WorldData& data, const std::filesystem::path& vanillaFile)
 }  // namespace
 
 
+// The World tab: the Chronicle shows nothing from before the player came, History is canon only (the lore, then the
+// game's own quests), and both survive a save. `dump` writes the menu's rows for a look at the page.
+void chronicleChecks(const WorldData& data, std::int64_t start, int days, const std::string& dump) {
+    WorldSettings st;
+    st.playerStory = false;  // history is written with the story off too
+    World w(77, data, st);
+    w.genesis(start);
+    check(w.arrived() == start, "the player arrives at genesis' now");
+    check(std::ranges::none_of(w.chronicle(), [&](const ChronicleEntry& e) { return e.player; }), "genesis writes nothing about the player");
+    for (const char* h : { "Whiterun", "Falkreath", "Reach", "Haafingar", "Eastmarch" }) w.visit(h);
+    w.advanceTo(start + std::int64_t{ days / 2 } * kHoursPerDay);
+    w.storyReport({ { "helgen", "cw_legion" }, {}, start + 20, false });
+    w.advanceTo(start + std::int64_t{ days } * kHoursPerDay);
+    w.storyReport({ { "helgen", "cw_legion", "cw_whiterun_legion", "cw_whiterun_stormcloak", "firstsoul" }, {}, w.now(), false });
+    std::set<std::string> keys;
+    for (const auto& h : w.canonHistory()) keys.insert(h.key);
+    check(keys.contains("helgen") && keys.contains("cw_whiterun_legion") && keys.contains("firstsoul"), "canon events go into history, story off");
+    check(!keys.contains("cw_whiterun_stormcloak"), "a history line keeps its rule's requirements");
+    check(std::ranges::count(w.canonHistory(), std::string("helgen"), &HistoryEntry::key) == 1, "a history line is written once");
+    const auto rows = ui::chronicleRows(w, 400);
+    check(!rows.empty(), "the chronicle has news since the player came");
+    check(std::ranges::none_of(rows, [&](const ui::ChronicleRow& r) { return r.hour < w.arrived(); }), "nothing from before the player came");
+    const auto hist = ui::historyRows(w);
+    check(std::ranges::count_if(hist, &ui::HistoryRow::lore) == static_cast<std::ptrdiff_t>(data.story.lore.size()) && !data.story.lore.empty(), "the lore heads the history");
+    check(std::ranges::count_if(hist, [](const ui::HistoryRow& h) { return !h.lore; }) == 3, "then the canon events of play");
+    {
+        auto back = World::fromJson(w.toJson(), data, st);
+        check(back->arrived() == w.arrived() && back->canonHistory().size() == w.canonHistory().size(), "arrival and history survive a save");
+    }
+    int clashes = 0, merged = 0;
+    for (const auto& r : rows) clashes += r.items.size() > 1, merged += r.kind == "Drained";
+    std::cout << std::format("chronicle: {} rows since arrival ({} collapsed clashes, {} vampire deaths told once), {} history rows\n", rows.size(), clashes,
+                             merged, hist.size());
+    if (dump.empty()) return;
+    nlohmann::json out{ { "chronicle", nlohmann::json::array() }, { "history", nlohmann::json::array() } };
+    for (const auto& r : rows) {
+        nlohmann::json items = nlohmann::json::array();
+        for (const auto& i : r.items) items.push_back({ { "day", i.day }, { "text", i.text } });
+        out["chronicle"].push_back({ { "hour", r.hour }, { "day", r.day }, { "month", r.month }, { "kind", r.kind }, { "icon", r.icon }, { "mark", r.mark },
+                                     { "text", r.text }, { "detail", r.detail }, { "hold", r.hold }, { "holdKey", r.holdKey }, { "player", r.player }, { "items", items } });
+    }
+    for (const auto& h : hist)
+        out["history"].push_back({ { "hour", h.hour }, { "date", h.date }, { "day", h.day }, { "month", h.month }, { "title", h.title }, { "text", h.text },
+                                   { "hold", h.hold }, { "holdKey", h.holdKey }, { "lore", h.lore } });
+    std::ofstream(dump, std::ios::binary) << out.dump(1);
+}
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
@@ -377,6 +424,12 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
+    // `sim_test data N chronicle out.json`: the World tab's rows after N days, for a look at the page.
+    if (argc > 4 && std::string_view(argv[3]) == "chronicle") {
+        chronicleChecks(data, start, days, argv[4]);
+        return failures ? 1 : 0;
+    }
+    chronicleChecks(data, start, 60, "");
     std::cout << "start: " << formatDate(start) << "\n";
     World a(1234, data), b(1234, data);
     a.genesis(start);
@@ -8354,12 +8407,9 @@ int main(int argc, char** argv) {
         std::set<std::string> visitedTitles(pp.visited.begin(), pp.visited.end());
         for (std::size_t i = 0; i < ch.size(); ++i) {
             if (i && ch[i].hour > ch[i - 1].hour) newestFirst = false;
-            if (!ch[i].player && !ch[i].hold.empty() && !visitedTitles.contains(ch[i].hold)) {
-                bool town = false;  // a town in a visited hold
-                for (const auto& [hold, towns] : data.holdTowns)
-                    if (std::ranges::find(towns, ch[i].hold) != towns.end() && visitedTitles.contains(holdTitle(hold))) town = true;
-                filtered &= town;
-            }
+            // Rows are grouped by hold (a town's news under its hold); "" is news of no one place (wars, truces, the
+            // outfits that know the player), shown as "Skyrim".
+            if (!ch[i].player && !ch[i].holdKey.empty() && !visitedTitles.contains(ch[i].hold)) filtered = false;
         }
         check(newestFirst && filtered && ch.size() <= 120, std::format("the Chronicle is newest first and from holds visited ({} rows)", ch.size()));
         {

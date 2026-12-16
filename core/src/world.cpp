@@ -346,8 +346,6 @@ void World::genesis(std::int64_t nowHour) {
     seedAlliances();  // the pacts that stand when the world begins (world_alliances.cpp)
     if (settings_.recruitEnabled) seedCommoners();  // the ordinary folk of each hold (world_recruit.cpp)
 
-    log(EventKind::History, std::format("The chronicle begins, {}.", formatDate(now_)));
-
     // Years of history before the player arrives: one coarse step per day.
     historyMode_ = true;
     while (now_ + kHoursPerDay <= nowHour) {
@@ -360,7 +358,7 @@ void World::genesis(std::int64_t nowHour) {
     ensureKits();
     checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
-    log(EventKind::History, std::format("{}: a stranger crosses into Skyrim.", formatDate(now_)), {}, kNoOutfit, kNoOutfit, {}, true);
+    arrived_ = nowHour;  // the Chronicle tab starts here: the years before are the world's back-story, not history
 }
 
 // ---- time ------------------------------------------------------------------------------

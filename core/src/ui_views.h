@@ -11,6 +11,7 @@ std::vector<NemesisRow> nemesisList(const World& w);
 std::optional<PersonPage> personPage(const World& w, PersonId id);
 std::vector<FactionRow> factionList(const World& w);
 std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max);
+std::vector<HistoryRow> historyRows(const World& w);
 std::vector<LedgerRow> ledgerRows(const World& w);
 std::vector<FollowerRow> followerRows(const World& w);
 PlayerPage playerPage(const World& w);

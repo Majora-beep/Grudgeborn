@@ -856,6 +856,12 @@ public:
     // The story as the menu shows it: oldest first, dated, the chronicle's deeds told in the third person.
     std::vector<StoryLine> storyLines() const;
     std::string storyName() const;      // what the story calls the player: the name, else "the Dragonborn" or "the stranger"
+    // Canon events in Skyrim during play (rules with "history" in data/player_story.json), oldest first. Recorded whether
+    // or not the player's story is on; the simulation never writes here.
+    const std::vector<HistoryEntry>& canonHistory() const { return history_; }
+    // When the player came into Skyrim (genesis' "now"). The chronicle before it is the simulation's own back-story: the
+    // world remembers it, the Chronicle tab does not show it.
+    std::int64_t arrived() const { return arrived_; }
 
     // ---- news: rumours and broadsheets (news.cpp) ----
     NewsDesk& news() { return news_; }
@@ -1727,6 +1733,8 @@ private:
     std::set<std::string> storySeen_;                     // rule keys the game has reported true at least once
     std::map<std::string, int> storyStatSeen_;            // misc stat -> the count at the last report
     std::int64_t storySince_ = -1;                        // the first report: the story has watched the game since then
+    std::vector<HistoryEntry> history_;                   // canon events seen during play (saved)
+    std::int64_t arrived_ = 0;                            // the player came into Skyrim (saved; older saves: see serialize.cpp)
 };
 
 }  // namespace gb

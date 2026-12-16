@@ -27,5 +27,6 @@ const GB_ICONS = {
   ear: "M8 9a4 4 0 1 1 8 0c0 3-3 4-3 7a3 3 0 0 1-5 2M10.5 9a1.5 1.5 0 1 1 3 0c0 1-1 1.5-1.5 2.5",
   bone: "M7 5a2 2 0 1 0-2 2l12 12a2 2 0 1 0 2-2 2 2 0 1 0-2-2L5 5",
   mark: "M12 4l8 8-8 8-8-8 8-8z",
+  defect: "M4 8h14l-3.5-3.5M20 16H6l3.5 3.5",
 };
 function gbIcon(k) { return `<svg viewBox="0 0 24 24"><path d="${GB_ICONS[k] || GB_ICONS.mark}"/></svg>`; }

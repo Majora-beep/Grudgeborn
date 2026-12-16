@@ -91,7 +91,15 @@ json alignJson(const AlignPage& a) {
 }
 
 json rowJson(const ChronicleRow& r) {
-    return { { "hour", r.hour }, { "date", r.date }, { "kind", r.kind }, { "text", r.text }, { "hold", r.hold }, { "player", r.player } };
+    json items = json::array();
+    for (const auto& i : r.items) items.push_back({ { "day", i.day }, { "text", i.text } });
+    return { { "hour", r.hour }, { "day", r.day },       { "month", r.month },   { "kind", r.kind },     { "icon", r.icon },     { "mark", r.mark },
+             { "text", r.text }, { "detail", r.detail }, { "hold", r.hold },     { "holdKey", r.holdKey }, { "player", r.player }, { "items", items } };
+}
+
+json rowJson(const HistoryRow& r) {
+    return { { "hour", r.hour }, { "date", r.date }, { "day", r.day },   { "month", r.month },     { "title", r.title },
+             { "text", r.text }, { "hold", r.hold }, { "holdKey", r.holdKey }, { "lore", r.lore } };
 }
 
 json rowJson(const LedgerRow& r) {
@@ -162,6 +170,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "factions", list(sim.factionList()) },
         { "camps", list(sim.camps()) },
         { "chronicle", list(sim.chronicleRows(chronicleMax)) },
+        { "history", list(sim.historyRows()) },
         { "letters", list(sim.letters()) },
         { "correspondents", list(sim.correspondents()) },
         { "mailWaiting", sim.mailWaiting() },
@@ -287,10 +296,15 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
         b.para(std::format("<b>{}</b>{}: {} kills{}.", e(f.display), f.withPlayer ? " (with you)" : "", f.kills,
                            f.nemesis.empty() ? "" : ", wants " + e(f.nemesis) + " dead"));
 
+    b.pageBreak().heading("History");
+    for (const auto& h : sim.historyRows()) b.fine(e(h.date)).para("<b>" + e(h.title) + ".</b> " + e(h.text));
     b.pageBreak().heading("Chronicle");
     const auto ch = sim.chronicleRows(chronicleMax);
     if (ch.empty()) b.para("Nothing has reached your ears.");
-    for (const auto& c : ch) b.fine(e(c.date)).para(e(c.text));
+    for (const auto& c : ch) {
+        const std::string count = c.items.size() > 1 ? std::format(" ({} times)", c.items.size()) : std::string{};
+        b.fine(e(c.date + ", " + c.hold)).para(e(c.text + count + (c.detail.empty() ? "" : " " + c.detail)));
+    }
     return b;
 }
 

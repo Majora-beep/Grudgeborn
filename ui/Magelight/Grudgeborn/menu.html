@@ -214,6 +214,40 @@
   .nrow .go { font-family:var(--head); font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
   .nrow.missed .x { color:#cfc7b2; }
 
+  /* World > Chronicle: hold filter, history banners, month dividers, one quiet line per piece of news */
+  .chron { padding-right:1.4vw; }
+  .holds { display:flex; flex-wrap:wrap; gap:.5vw .6vw; margin:0 0 1.8vh; }
+  .holds span { font-family:var(--head); font-weight:600; font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim);
+                border:1px solid var(--faint); padding:.45vh .8vw; cursor:pointer; white-space:nowrap; }
+  .holds span i { font-style:normal; color:var(--faint); margin-left:.5vw; }
+  .holds span.on { color:var(--ink); border-color:var(--gold); background:rgba(201,164,92,.12); } .holds span.on i { color:var(--gold); }
+  .hb { display:grid; grid-template-columns:2.4vh 1fr 9vw; gap:1vw; align-items:center; margin:0 0 1.1vh; padding:1.1vh 1vw 1.1vh .9vw; cursor:default;
+        border:1px solid var(--goldd); border-left:3px solid var(--gold); background:linear-gradient(90deg, rgba(201,164,92,.16), rgba(201,164,92,.03) 70%, transparent); }
+  .hb .hd { width:1.1vh; height:1.1vh; transform:rotate(45deg); background:var(--gold); box-shadow:0 0 .8vh rgba(201,164,92,.6); margin-left:.6vh; }
+  .hb .htt { font-family:var(--serif); font-size:1.55vh; letter-spacing:.12em; text-transform:uppercase; color:#f3e7c6; }
+  .hb .htx { font-size:1.45vh; line-height:1.45; color:#d9cfb6; margin-top:.35vh; }
+  .hb .cd { color:var(--gold); }
+  .hb.lore { grid-template-columns:8.5vw 1fr; border-left-width:1px; background:linear-gradient(90deg, rgba(201,164,92,.08), transparent 75%); }
+  .hb.lore .cd { text-align:left; font-family:var(--head); font-weight:700; font-size:1.45vh; letter-spacing:.06em; white-space:nowrap; }
+  .since { font-family:var(--head); font-size:1.2vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin:2.4vh 0 1.2vh; text-align:center; }
+  .mdiv { display:flex; align-items:center; gap:.8vw; margin:1.5vh 0 .5vh; font-family:var(--head); font-size:1.15vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); }
+  .mdiv::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgba(201,164,92,.2), transparent); }
+  .cr, .cs { display:grid; grid-template-columns:2.4vh 1fr 5vw; gap:1vw; align-items:center; padding:.55vh .4vw; }
+  .cr { font-size:1.5vh; color:#c9c1ac; }
+  .cr.more { cursor:pointer; }
+  .cr .ci svg { width:1.7vh; height:1.7vh; display:block; margin:auto; stroke:#6b6658; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .cr.red { color:var(--ink); } .cr.red .ci svg { stroke:var(--red); }
+  .cr.gold { color:var(--ink); } .cr.gold .ci svg { stroke:var(--gold); }
+  .cr.tan { color:#e3cf9f; } .cr.tan .ci svg { stroke:var(--tan); }
+  .cr .cnt { font-family:var(--head); font-weight:700; font-size:1.15vh; color:var(--dim); border:1px solid var(--faint); padding:0 .4vw; margin-left:.7vw; }
+  .cr .chev { display:inline-block; width:.55vh; height:.55vh; border-right:1px solid var(--dim); border-bottom:1px solid var(--dim); transform:rotate(-45deg);
+              margin-left:.8vw; vertical-align:.2vh; }
+  .cr .chev.open { transform:rotate(45deg); vertical-align:.35vh; }
+  .cd { color:var(--dim); font-size:1.25vh; white-space:nowrap; text-align:right; }
+  .cr.sel { outline-offset:0; } .cr.sel + .cs { margin-top:.3vh; }
+  .cs { font-size:1.3vh; color:var(--dim); padding-top:.15vh; padding-bottom:.15vh; }
+  .cs span:nth-child(2) { border-left:1px solid var(--faint); padding-left:.8vw; }
+
   /* the lineup: four people on a dark stage, a rank track under it */
   #stage { position:relative; display:flex; height:48vh; margin:0 1vw; }
   .slot { position:relative; flex:1; overflow:hidden; cursor:pointer;
@@ -659,19 +693,66 @@ function nemeses() {
   footer([["nav", "Navigate"], ["a", "Details"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
 }
 
+// World: the Chronicle (news since the player came to Skyrim, by hold and month), History (canon only: the lore before
+// the game, and the game's own quests since) and the camps.
+let chronHold = "", chronOpen = new Set();
+const chronKey = (r) => r.hour + "|" + r.text;
 function world() {
-  const parts = ["Chronicle", "Camps"];
-  frame("World", worldPart === "Chronicle" ? "News from the holds you have been to" : "Camps and who holds them");
+  const parts = ["Chronicle", "History", "Camps"];
+  const sub = { Chronicle: "News from the holds you have been to", History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
+  if (!parts.includes(worldPart)) worldPart = "Chronicle";
+  frame("World", sub[worldPart]);
   strip(parts, parts.indexOf(worldPart), (i) => { worldPart = parts[i]; render(); });
-  if (worldPart === "Chronicle") {
-    $("body").innerHTML = D.chronicle.length ? D.chronicle.map((c) => `<div class="story" data-nav><span class="tag ${c.player ? "tan" : ""}">${esc(c.kind)}</span>
-      <span>${esc(c.text)}</span><span class="d">${esc(c.date.replace(/^\w+, /, ""))}${c.hold ? " - " + esc(c.hold) : ""}</span></div>`).join("") : `<p class="empty">Nothing heard yet.</p>`;
-  } else {
+  if (worldPart === "Chronicle") chronicle();
+  else if (worldPart === "History") historyPage();
+  else {
     const cs = D.camps || [];
     $("body").innerHTML = cs.length ? cs.map((c) => `<div class="story" data-nav><span class="tag">${esc(c.hold || "")}</span><span>${esc(c.name)}</span>
       <span class="d">${esc(c.holderName || "empty")}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
+    footer([["nav", "Navigate"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
   }
-  footer([["nav", "Navigate"], ["lr", "Chronicle / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+const histBanner = (h, lore) => `<div class="hb ${lore ? "lore" : ""}" data-nav>${lore ? `<span class="cd">${esc(h.date)}</span>` : `<span class="hd"></span>`}
+  <div><div class="htt">${esc(h.title)}</div><div class="htx">${esc(h.text)}</div></div>${lore ? "" : `<span class="cd">${esc(h.date.replace(/, 4E \d+$/, ""))}</span>`}</div>`;
+function chronicle() {
+  const rows = D.chronicle || [], hist = (D.history || []).filter((h) => !h.lore).reverse();
+  const holds = [];
+  for (const r of rows) {
+    let h = holds.find((x) => x.key === r.holdKey);
+    if (!h) holds.push(h = { key: r.holdKey, name: r.hold, n: 0 });
+    h.n++;
+  }
+  if (chronHold && !holds.some((h) => h.key === chronHold)) chronHold = "";
+  const chips = holds.length > 1 ? `<div class="holds">${[{ key: "", name: "All holds", n: rows.length }, ...holds].map((h) =>
+    `<span class="${h.key === chronHold ? "on" : ""}" data-nav data-hold="${esc(h.key)}">${esc(h.name)}<i>${h.n}</i></span>`).join("")}</div>` : "";
+  const banners = hist.filter((h) => !chronHold || !h.holdKey || h.holdKey === chronHold).slice(0, 2).map((h) => histBanner(h, false)).join("");
+  const row = (r) => {
+    const i = rows.indexOf(r), many = r.items.length > 1, more = many || !!r.detail, open = more && chronOpen.has(chronKey(r));
+    let s = `<div class="cr ${r.mark} ${more ? "more" : ""}" data-nav data-cr="${i}"><span class="ci">${gbIcon(r.icon)}</span>
+      <span>${esc(r.text)}${many ? `<b class="cnt">${r.items.length}&times;</b>` : ""}${more ? `<span class="chev ${open ? "open" : ""}"></span>` : ""}</span>
+      <span class="cd">${esc(r.day)}</span></div>`;
+    if (open) s += (many ? r.items : [{ day: "", text: r.detail }]).map((it) => `<div class="cs"><span></span><span>${esc(it.text)}</span><span class="cd">${esc(it.day)}</span></div>`).join("");
+    return s;
+  };
+  const months = (list) => { let last = null, s = ""; for (const r of list) { if (r.month !== last) s += `<div class="mdiv">${esc(last = r.month)}</div>`; s += row(r); } return s; };
+  const groups = chronHold ? [{ name: "", rows: rows.filter((r) => r.holdKey === chronHold) }] : holds.map((h) => ({ name: holds.length > 1 ? h.name : "", rows: rows.filter((r) => r.holdKey === h.key) }));
+  $("body").innerHTML = `<div class="chron">${chips}${banners}${rows.length ? groups.map((g) => (g.name ? `<h3>${esc(g.name)}</h3>` : "") + months(g.rows)).join("")
+    : `<p class="empty">Nothing heard yet. News reaches you from the holds you have been to.</p>`}</div>`;
+  const again = (sel) => { const st = $("body").scrollTop; render(); $("body").scrollTop = st; const e = document.querySelector(sel); if (e) focusEl(e, true); };
+  $("body").querySelectorAll("[data-hold]").forEach((e) => e.onclick = () => { chronHold = e.dataset.hold; again(`[data-hold="${CSS.escape(chronHold)}"]`); });
+  $("body").querySelectorAll(".cr.more").forEach((e) => e.onclick = () => {
+    const k = chronKey(rows[+e.dataset.cr]);
+    if (chronOpen.has(k)) chronOpen.delete(k); else chronOpen.add(k);
+    again(`[data-cr="${e.dataset.cr}"]`);
+  });
+  footer([["nav", "Navigate"], ["a", "Hold / open"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+function historyPage() {
+  const hs = D.history || [], lore = hs.filter((h) => h.lore), since = hs.filter((h) => !h.lore);
+  $("body").innerHTML = `<div class="chron">${lore.map((h) => histBanner(h, true)).join("")}
+    <div class="since">Since you came to Skyrim</div>
+    ${since.length ? since.map((h) => histBanner(h, false)).join("") : `<p class="empty" style="text-align:center">History is still being written.</p>`}</div>`;
+  footer([["nav", "Navigate"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head.

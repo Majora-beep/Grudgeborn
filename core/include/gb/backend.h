@@ -524,6 +524,7 @@ public:
     virtual std::optional<ui::PersonPage> personPage(std::uint32_t person) const { (void)person; return std::nullopt; }
     virtual std::vector<ui::FactionRow> factionList() const { return {}; }         // outfits that know the player, hottest first
     virtual std::vector<ui::ChronicleRow> chronicleRows(std::size_t max) const { (void)max; return {}; }  // newest first, holds visited
+    virtual std::vector<ui::HistoryRow> historyRows() const { return {}; }  // Skyrim's canon history, oldest first
     virtual std::vector<ui::LedgerRow> ledgerRows() const { return {}; }           // debts the player is party to
     virtual std::vector<ui::FollowerRow> followerRows() const { return {}; }
     virtual ui::PlayerPage playerPage() const { return {}; }

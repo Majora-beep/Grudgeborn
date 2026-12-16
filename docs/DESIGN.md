@@ -4254,3 +4254,29 @@ Proposal 4 (power struggles you can see coming and meddle in) builds on the plan
 (branches `planned-model` and `action-layer`), neither on main yet. Building it here would mean writing a third,
 throwaway version of planned events. It waits until those land; the chain of command (`Person::under`, bodyguards)
 is the part of it this branch could already give.
+
+## The World tab: Chronicle and History (2026-12-16)
+
+**No invented history.** Genesis still simulates `historyYears` before the player arrives (the world needs its dead,
+its grudges and its wars), and those entries stay in the chronicle for the systems that read it (politics, letters,
+night crimes, alliances, rumours). But the **Chronicle tab starts at `World::arrived()`**, the hour of genesis' "now"
+(saved as `"arrived"`; an older save takes the hour of its old "a stranger crosses into Skyrim" line). Genesis no longer
+writes "The chronicle begins" or that arrival line. Simulated news during play is only news: the simulation's misc
+`EventKind::History` entries show as plain rows, never as history.
+
+**History is canon only**, from two places:
+- `data/history.json`: curated lore up to 4E 201 (the Dragon War's end, the Oblivion Crisis, the Red Year, the Thalmor,
+  the Great War, the Concordat, the Markarth Incident, Torygg's death...), checked against UESP's lore pages. Where the
+  sources disagree on a year, the event is left out.
+- `"history"` on a rule of `data/player_story.json` (Helgen, the dragons' return, the Battle for Whiterun, Solitude or
+  Windhelm, Alduin's end, the Emperor's death...): written once, the first time the game says the quest stage is done,
+  with the game's date (`"by <date>"` when it was found already done after a load). `World::canonHistory()` is saved as
+  `"canonHistory"`. These rules are polled with the player's story switched off too.
+
+**Layout** (`ui::chronicleRows`, menu.html `chronicle()`): a hold filter at the top, the newest canon events as banners,
+then per hold small month dividers and one line per piece of news with a small icon and only the day. Rows are coloured
+only when they matter (the player's own, a death of someone who mattered, news that changes who holds what). A bare
+"X is dead." gives way to the line logged the same hour that tells how; clashes between the same two outfits in one
+hold and month collapse into one row (2+), and so does small news of one kind (3+: re-arming, brawls, stronghold
+quarrels, hired work...), each opening to its incidents. Flashpoints read "A and B clash", the spark under it. World >
+History lists the lore, then "Since you came to Skyrim".

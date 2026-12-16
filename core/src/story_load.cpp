@@ -40,6 +40,11 @@ StoryData loadStoryData(const std::string& file) {
         s.needs = r.value("requires", std::vector<std::string>{});
         s.needsAny = r.value("requiresAny", std::vector<std::string>{});
         s.unless = r.value("unless", std::vector<std::string>{});
+        if (auto h = r.find("history"); h != r.end()) {
+            s.historyTitle = h->value("title", "");
+            s.historyText = h->at("text").get<std::string>();
+            s.historyHold = h->value("hold", "");
+        }
         const bool any = !s.quest.empty() || !s.global.empty() || s.deadRef || !s.cell.empty();
         if (!any) throw std::runtime_error(file + ": rule " + s.key + " has nothing the game can check");
         if (!s.quest.empty() && s.stages.empty() && s.objective < 0) throw std::runtime_error(file + ": rule " + s.key + " names a quest but no stage or objective");
@@ -48,6 +53,21 @@ StoryData loadStoryData(const std::string& file) {
     for (const auto& r : j.value("stats", json::array()))
         d.stats.push_back({ r.at("key").get<std::string>(), r.at("stat").get<std::string>(), r.value("line", "deeds"), r.at("text").get<std::string>(), r.at("at").get<int>() });
     return d;
+}
+
+std::vector<LoreEvent> loadLoreHistory(const std::string& file) {
+    std::vector<LoreEvent> out;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return out;  // optional
+    json j;
+    try {
+        j = json::parse(in, nullptr, true, /*ignore_comments*/ true);
+    } catch (const std::exception& e) {
+        throw std::runtime_error(file + ": " + e.what());
+    }
+    for (const auto& e : j.value("lore", json::array()))
+        out.push_back({ e.at("date").get<std::string>(), e.value("title", ""), e.at("text").get<std::string>() });
+    return out;
 }
 
 namespace {

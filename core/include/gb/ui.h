@@ -161,10 +161,33 @@ struct FactionRow {
     int fallenCount = 0;              // all of them
 };
 
+// One line of the Chronicle tab: news from the holds since the player came to Skyrim. Simulation only; never history.
+struct ChronicleItem {
+    std::string day, text;            // "20th", one incident of a collapsed row
+};
 struct ChronicleRow {
-    std::int64_t hour = 0;
-    std::string date, kind, text, hold;
+    std::int64_t hour = 0;            // the newest incident
+    std::string date;                 // "Tirdas, 20th of Last Seed, 4E 201" (the book fallback)
+    std::string day;                  // "20th"
+    std::string month;                // "Last Seed, 4E 201": the divider it sits under
+    std::string kind;                 // the EventKind
+    std::string icon;                 // icons.js: skull, dagger, fang, sword, defect, flag, tower, crown, brand, star...
+    std::string mark;                 // "" plain, "red" a death that matters, "gold" news that changes the map, "tan" the player's
+    std::string text;                 // short: "The Imperial Legion and the Forsworn clash"
+    std::string detail;               // the rest, shown when opened ("A killing in a tavern.")
+    std::string hold, holdKey;        // "Falkreath Hold" / "Falkreath"; "Skyrim" / "" for news with no one place
     bool player = false;
+    std::vector<ChronicleItem> items; // a collapsed row's incidents, newest first (empty for a single one)
+};
+
+// One event of Skyrim's history: the curated lore before the game (data/history.json) or a canon event of the game's
+// own quests since (rules with "history" in data/player_story.json).
+struct HistoryRow {
+    std::int64_t hour = 0;            // 0 for the lore
+    std::string date;                 // "4E 171"; "17th of Last Seed, 4E 201"; "by 3rd of Hearthfire, 4E 201"
+    std::string day, month;           // during play: "17th", "Last Seed, 4E 201"
+    std::string title, text, hold, holdKey;
+    bool lore = false;                // before the game began
 };
 
 // One debt the player is party to.
