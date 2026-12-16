@@ -529,9 +529,16 @@ function closeSlots() {
   slotsOpen.clear(); figs = {};
 }
 function afterLayout() {
+  const one = figuresOn && ($("pstage") || $("astage"));
+  padFigure(one ? one.querySelector(".slot").dataset.slot : "");
   if (!$("stage") && !$("pstage") && !$("astage")) return;
   openSlots();
 }
+// The figure the right stick turns (left and right) and zooms (up and down): the one live figure on the page, or none
+// (the stick then moves around the page like the left one). The plugin reads the stick itself, every frame.
+let padFig = null;
+function padFigure(slot) { if (slot !== padFig) { padFig = slot; call("gbPadFigure", slot); } }
+const figHint = () => pad ? `<span class="chip">RS</span> turn and zoom` : `drag to turn &nbsp;-&nbsp; wheel to zoom`;
 let restage = 0;
 function sendStages() {
   if (!slotsOpen.size) return;
@@ -819,7 +826,7 @@ function lightDark() {
         <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
         <div class="rk"><s>Across Skyrim</s><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
-        ${figuresOn ? `<div class="hint">drag to turn &nbsp;-&nbsp; wheel to zoom</div>` : ""}</div></div>
+        ${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
       <h3>The factions</h3>${outfits || `<p class="empty">No faction has an opinion of you.</p>`}
@@ -956,7 +963,7 @@ function personScreen(p) {
       ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
       ${story ? `<h3>His story</h3>${story}` : ""}
     </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
-      <div class="hint">Drag to turn - wheel to zoom</div></div></div></div>` : ""}`;
+      <div class="hint">${figHint()}</div></div></div></div>` : ""}`;
   $("back").onclick = back;
   if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
   askFaces([{ id: p.person, known: !!(p.known || p.met) }]);
@@ -1130,7 +1137,7 @@ window.gbPortrait = (s) => {
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
 window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = !!f.pad; };
-window.gbOpen = (s) => { try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbOpen = (s) => { padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };
 render();

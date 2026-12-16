@@ -26,6 +26,7 @@
 #include <Windows.h>
 #include <Xinput.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -57,6 +58,8 @@ bool g_menuOpen = false;
 bool g_hudShown = true;    // the HUD view is made visible
 int g_ownReleases = 0;     // our ReleaseUIMode calls whose UIModeExited is still to come
 std::atomic<bool> g_padOpen{ false };  // the menu is open: PadPoll reads the controller
+std::mutex g_padFigLock;
+std::string g_padFig;  // the figure slot the right stick turns and zooms ("" = none: the stick moves around the page)
 
 std::mutex g_lineLock;          // Notice() comes from any thread
 gb::NoticeCatalogue g_cat;
@@ -471,6 +474,12 @@ void JsOrbit(const std::string& text) {
     } catch (const std::exception&) {}
 }
 
+// The page's one live figure, which the right stick turns and zooms ("" = none).
+void JsPadFigure(const std::string& slot) {
+    const std::scoped_lock lock(g_padFigLock);
+    g_padFig = slot;
+}
+
 void JsMarkRead(const std::string& arg) {
     const std::uint32_t id = static_cast<std::uint32_t>(std::strtoul(arg.c_str(), nullptr, 10));
     if (S().sim && id) S().sim->markLetterRead(id);
@@ -489,6 +498,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbClose", JsClose },       { "gbRefresh", JsRefresh },   { "gbPage", JsPage },   { "gbSetting", JsSetting },
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit },
+    { "gbPadFigure", JsPadFigure },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.
@@ -563,6 +573,8 @@ void OnMagelightEvent(const ML::EventData* ev, void*) {
 // holds Magelight's UI mode the game's own input events don't reach us (2026-12-13 log: none while the menu was open).
 // Magelight's own gamepad layer stays off for the menu, so this is the pad's only way to the page (no double presses). Buttons go to the page on press as W3C button numbers (gbPad); the d-pad
 // and either stick are one direction (gbStick), which the page steps and repeats while held. Start closes the menu.
+// While the page shows one live figure (gbPadFigure) the right stick is its own: left and right turn him, up and down
+// zoom, at a rate set by how far it is pushed, sent straight to Phantasm like the mouse's drag and wheel.
 // Buttons already down when the menu opens (the Start that opened it) count only once let go and pressed again.
 struct PadPoll {
     static void Run(std::stop_token stop) {
@@ -577,6 +589,7 @@ struct PadPoll {
         bool was = false, logged = false;
         WORD held = 0;
         std::string dir = "0,0";
+        auto lastTurn = std::chrono::steady_clock::now();
         while (!stop.stop_requested()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(8));
             const bool now = g_padOpen.load();
@@ -615,7 +628,35 @@ struct PadPoll {
                 g_padOpen = false;
                 continue;
             }
-            // One direction: the d-pad first, then whichever stick is pushed (past 60%, let go under 35%).
+            std::string fig;
+            {
+                const std::scoped_lock lock(g_padFigLock);
+                fig = g_padFig;
+            }
+            const auto tick = std::chrono::steady_clock::now();
+            if (!fig.empty()) {
+                const auto axis = [](SHORT v) {  // past a 20% dead zone, 0..1 beyond it
+                    const float f = std::clamp(v / 32767.0f, -1.0f, 1.0f), a = std::abs(f);
+                    return a < 0.2f ? 0.0f : std::copysign((a - 0.2f) / 0.8f, f);
+                };
+                const float rx = axis(g.sThumbRX), ry = axis(g.sThumbRY);
+                const float dt = std::chrono::duration<float>(tick - lastTurn).count();
+                if ((rx != 0.0f || ry != 0.0f) && dt >= 0.016f) {
+                    lastTurn = tick;
+                    const float t = std::min(dt, 0.05f);
+                    const float yaw = rx * std::abs(rx) * 220.0f * t;  // degrees: up to 220 a second, gentle near the middle
+                    const float wheel = ry * std::abs(ry) * 4.0f * t;  // wheel notches: up to 4 a second, up = closer
+                    Task([fig, yaw, wheel] {
+                        if (!g_menuOpen || !g_slots.contains(fig)) return;
+                        if (yaw != 0.0f && g_fig.orbit) g_fig.orbit(fig, yaw, 0.0f);
+                        if (wheel != 0.0f && g_fig.zoom) g_fig.zoom(fig, wheel, 0.5f, 0.4f);
+                    });
+                } else if (rx == 0.0f && ry == 0.0f) {
+                    lastTurn = tick;
+                }
+            }
+            // One direction: the d-pad first, then whichever stick is pushed (past 60%, let go under 35%); the right
+            // stick only while no figure has it.
             std::string d = "0,0";
             if (buttons & XINPUT_GAMEPAD_DPAD_UP) d = "0,-1";
             else if (buttons & XINPUT_GAMEPAD_DPAD_DOWN) d = "0,1";
@@ -623,7 +664,8 @@ struct PadPoll {
             else if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) d = "1,0";
             else {
                 const float need = dir == "0,0" ? 0.6f : 0.35f;
-                for (const auto [sx, sy] : { std::pair{ g.sThumbLX, g.sThumbLY }, std::pair{ g.sThumbRX, g.sThumbRY } }) {
+                const bool rightFree = fig.empty();
+                for (const auto [sx, sy] : { std::pair{ g.sThumbLX, g.sThumbLY }, std::pair{ rightFree ? g.sThumbRX : SHORT{}, rightFree ? g.sThumbRY : SHORT{} } }) {
                     const float x = sx / 32767.0f, y = sy / 32767.0f, ax = std::abs(x), ay = std::abs(y);
                     if (std::max(ax, ay) < need) continue;
                     d = ax >= ay ? (x > 0 ? "1,0" : "-1,0") : (y > 0 ? "0,-1" : "0,1");  // stick up = up the page

@@ -4,6 +4,7 @@
 #include "gb/calendar.h"
 
 #include <fstream>
+#include <utility>
 
 namespace grudge {
 
@@ -233,7 +234,11 @@ void StartNewWorld(const char* why) {
 // Main menu = the Journal's "Quit to main menu"; no world is built and nothing is written to this save.
 // A save made with Grudgeborn but without a world (data failed then) is not asked about: a world starts as before.
 // [Saves] bAskOnOldSave=0 = never ask, always adapt.
+// A load that failed is not asked about either: Alternate Perspective's new game first tries to load its bundled
+// "Cleanest Save" (APStartCell), which fails on LoreRim (PostLoadGame success=false), and the real NewGame follows
+// seconds later (2026-12-15 log: the box came up for a new game). A new game also closes a box still on screen.
 std::uint32_t g_loads = 0;  // a newer load makes an old prompt's answer moot
+bool g_asking = false;      // the old-save box is on screen
 
 class OldSaveAnswer final : public RE::IMessageBoxCallback {
 public:
@@ -247,6 +252,7 @@ public:
 private:
     static void Answer(std::uint32_t load, std::uint8_t button) {
         auto& s = S();
+        g_asking = false;
         if (load != g_loads || s.worldReady) return;
         if (button == 1) {
             spdlog::info("old save: back to the main menu (no world built)");
@@ -272,6 +278,7 @@ void AskAboutOldSave() {
     buttons.push_back(RE::BSString("Main menu"));
     RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new OldSaveAnswer(load));
     RE::MessageBoxMenu::Create(body, cb, 0, 25, 4, buttons);
+    g_asking = true;
 }
 
 void OnMessage(SKSE::MessagingInterface::Message* msg) {
@@ -315,7 +322,11 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         liveview::Register();
         break;
     case SKSE::MessagingInterface::kNewGame:
-        ++g_loads;
+        ++g_loads;  // an old-save box still up has nothing left to ask: close it (its answer is moot now)
+        if (std::exchange(g_asking, false)) {
+            spdlog::info("old save: a new game started - the box is closed");
+            if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(RE::MessageBoxMenu::MENU_NAME, RE::UI_MESSAGE_TYPE::kHide, nullptr);
+        }
         phantasm::OnGameLoad();
         liveview::Reset();
         alignment::Reset();
@@ -328,6 +339,10 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         liveview::Reset();
         alignment::Reset();
         ++g_loads;
+        if (msg->data == nullptr) {  // the load failed: nothing was loaded (data is the success flag)
+            spdlog::info("world: a load failed - no world, no question (a new game may follow)");
+            break;
+        }
         if (!s.loadedFromSave && s.dataOk && g_askOnOldSave && !s.savedWithUs) AskAboutOldSave();
         else if (!s.loadedFromSave) StartNewWorld("save without a Grudgeborn world");
         else {
