@@ -45,6 +45,8 @@ Notice noticeLevel(const ChronicleEntry& e) {
 namespace ui {
 namespace {
 
+constexpr std::size_t logMax = 1000;  // the World log: the newest lines, everywhere
+
 json rowJson(const NemesisRow& r) {
     return { { "person", r.person },   { "name", r.name },     { "outfit", r.outfit },     { "rank", r.rank },     { "hate", r.hate },
              { "grudge", r.grudge },   { "why", r.why },       { "lastSeen", r.lastSeen }, { "status", r.status }, { "nemesis", r.nemesis },
@@ -170,6 +172,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "factions", list(sim.factionList()) },
         { "camps", list(sim.camps()) },
         { "chronicle", list(sim.chronicleRows(chronicleMax)) },
+        { "log", list(sim.logRows(logMax)) },
         { "history", list(sim.historyRows()) },
         { "letters", list(sim.letters()) },
         { "correspondents", list(sim.correspondents()) },
@@ -305,6 +308,10 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
         const std::string count = c.items.size() > 1 ? std::format(" ({} times)", c.items.size()) : std::string{};
         b.fine(e(c.date + ", " + c.hold)).para(e(c.text + count + (c.detail.empty() ? "" : " " + c.detail)));
     }
+    b.pageBreak().heading("World log");
+    const auto lg = sim.logRows(chronicleMax);
+    if (lg.empty()) b.para("Nothing has happened yet.");
+    for (const auto& c : lg) b.fine(e(c.day + ", " + c.month + " - " + c.hold)).para(e(c.text));
     return b;
 }
 

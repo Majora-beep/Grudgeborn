@@ -4280,3 +4280,9 @@ only when they matter (the player's own, a death of someone who mattered, news t
 hold and month collapse into one row (2+), and so does small news of one kind (3+: re-arming, brawls, stronghold
 quarrels, hired work...), each opening to its incidents. Flashpoints read "A and B clash", the spark under it. World >
 History lists the lore, then "Since you came to Skyrim".
+
+**World log** (user, 2026-12-16: "i still wanted the regular log as well to track the events happening in game"; then:
+merge the Chronicle into it). World is now World log / History / Camps. The log has two views. *All events*
+(`ui::logRows`, the default): every line the simulation has written since the player came, in every hold, newest first,
+as written, with hold, kind, day and hour; the newest 1000 go to the menu. *Only what you've heard*: the Chronicle
+described above. Each view keeps its own hold filter.

@@ -944,6 +944,33 @@ std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max) {
     return out;
 }
 
+// The World log: every line the simulation has written since the player came to Skyrim, everywhere, newest first, as
+// written: nothing merged, nothing collapsed, no hold he has not seen left out. For following what the world is doing.
+std::vector<ChronicleRow> logRows(const World& w, std::size_t max) {
+    std::vector<ChronicleRow> out;
+    const auto& ch = w.chronicle();
+    for (auto it = ch.rbegin(); it != ch.rend() && out.size() < max; ++it) {
+        const ChronicleEntry& e = *it;
+        if (e.hour < w.arrived()) break;
+        const std::string hk = holdKeyOf(w, e.hold);
+        const int h = dateOf(e.hour).hour;
+        ChronicleRow r;
+        r.hour = e.hour;
+        r.date = formatDate(e.hour);
+        r.day = std::format("{}, {} {}", dayOf(e.hour), h % 12 == 0 ? 12 : h % 12, h < 12 ? "am" : "pm");
+        r.month = monthOf(e.hour);
+        r.kind = std::string(toString(e.kind));
+        r.icon = chronicleIcon(e.kind);
+        r.mark = e.player ? "tan" : "";
+        r.text = sentence(e.text);
+        r.hold = hk.empty() ? std::string("Skyrim") : holdName(hk);
+        r.holdKey = hk;
+        r.player = e.player;
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
 std::vector<HistoryRow> historyRows(const World& w) {
     std::vector<HistoryRow> out;
     for (const LoreEvent& l : w.data().story.lore) {

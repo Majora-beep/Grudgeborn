@@ -349,6 +349,11 @@ void chronicleChecks(const WorldData& data, std::int64_t start, int days, const 
     const auto rows = ui::chronicleRows(w, 400);
     check(!rows.empty(), "the chronicle has news since the player came");
     check(std::ranges::none_of(rows, [&](const ui::ChronicleRow& r) { return r.hour < w.arrived(); }), "nothing from before the player came");
+    const auto log = ui::logRows(w, 100000);
+    check(log.size() >= rows.size() && std::ranges::none_of(log, [&](const ui::ChronicleRow& r) { return r.hour < w.arrived(); }), "the World log has everything since the player came");
+    check(std::ranges::is_sorted(log, std::greater<>{}, &ui::ChronicleRow::hour), "the World log is newest first");
+    check(static_cast<std::ptrdiff_t>(log.size()) == std::ranges::count_if(w.chronicle(), [&](const ChronicleEntry& e) { return e.hour >= w.arrived(); }), "the World log leaves nothing out");
+    check(ui::logRows(w, 50).size() == std::min<std::size_t>(50, log.size()), "the World log keeps to its cap");
     const auto hist = ui::historyRows(w);
     check(std::ranges::count_if(hist, &ui::HistoryRow::lore) == static_cast<std::ptrdiff_t>(data.story.lore.size()) && !data.story.lore.empty(), "the lore heads the history");
     check(std::ranges::count_if(hist, [](const ui::HistoryRow& h) { return !h.lore; }) == 3, "then the canon events of play");
@@ -358,10 +363,13 @@ void chronicleChecks(const WorldData& data, std::int64_t start, int days, const 
     }
     int clashes = 0, merged = 0;
     for (const auto& r : rows) clashes += r.items.size() > 1, merged += r.kind == "Drained";
-    std::cout << std::format("chronicle: {} rows since arrival ({} collapsed clashes, {} vampire deaths told once), {} history rows\n", rows.size(), clashes,
-                             merged, hist.size());
+    std::cout << std::format("chronicle: {} rows since arrival ({} collapsed clashes, {} vampire deaths told once), {} history rows, {} log lines\n", rows.size(), clashes,
+                             merged, hist.size(), log.size());
     if (dump.empty()) return;
-    nlohmann::json out{ { "chronicle", nlohmann::json::array() }, { "history", nlohmann::json::array() } };
+    nlohmann::json out{ { "chronicle", nlohmann::json::array() }, { "history", nlohmann::json::array() }, { "log", nlohmann::json::array() } };
+    for (const auto& r : ui::logRows(w, 500))
+        out["log"].push_back({ { "hour", r.hour }, { "day", r.day }, { "month", r.month }, { "kind", r.kind }, { "icon", r.icon }, { "mark", r.mark },
+                               { "text", r.text }, { "hold", r.hold }, { "holdKey", r.holdKey }, { "player", r.player }, { "items", nlohmann::json::array() } });
     for (const auto& r : rows) {
         nlohmann::json items = nlohmann::json::array();
         for (const auto& i : r.items) items.push_back({ { "day", i.day }, { "text", i.text } });

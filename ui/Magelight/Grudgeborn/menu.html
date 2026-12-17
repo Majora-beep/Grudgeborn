@@ -245,6 +245,10 @@
   .cr .chev.open { transform:rotate(45deg); vertical-align:.35vh; }
   .cd { color:var(--dim); font-size:1.25vh; white-space:nowrap; text-align:right; }
   .cr.sel { outline-offset:0; } .cr.sel + .cs { margin-top:.3vh; }
+  /* the World log: everything as written, with where and what kind */
+  .holds.modes { margin-bottom:1.1vh; } .holds.modes span { font-size:1.4vh; padding:.5vh .9vw; }
+  .cr.lg { grid-template-columns:2.4vh 1fr 10vw 6.5vw; }
+  .cr.lg .wh { font-size:1.2vh; color:var(--dim); line-height:1.25; } .cr.lg .wh::first-letter { text-transform:uppercase; } .cr.lg .wh i { display:block; font-style:normal; color:var(--faint); font-size:1.05vh; letter-spacing:.06em; text-transform:uppercase; }
   .cs { font-size:1.3vh; color:var(--dim); padding-top:.15vh; padding-bottom:.15vh; }
   .cs span:nth-child(2) { border-left:1px solid var(--faint); padding-left:.8vw; }
 
@@ -368,7 +372,7 @@
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
-let D = null, sec = "Hierarchy", fi = 0, worldPart = "Chronicle", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
+let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -693,23 +697,26 @@ function nemeses() {
   footer([["nav", "Navigate"], ["a", "Details"], ["y", "Lineup"], ["view", "Section"], ["b", "Close"]]);
 }
 
-// World: the Chronicle (news since the player came to Skyrim, by hold and month), History (canon only: the lore before
-// the game, and the game's own quests since) and the camps.
-let chronHold = "", chronOpen = new Set();
+// World: the World log, History (canon only: the lore before the game, and the game's own quests since) and the camps.
+// The log has two views (user, 2026-12-16: merge the Chronicle into it): All events, every line the world has written since
+// the player came, everywhere, as written; and Only what you've heard, the Chronicle (the holds he has been to, by hold and
+// month, a death told once, clashes and small news folded into one row with a count).
+let chronHold = "*", chronOpen = new Set(), logHold = "*", logHeard = false;  // "*" every hold ("" is news with no one place)
 const chronKey = (r) => r.hour + "|" + r.text;
 function world() {
-  const parts = ["Chronicle", "History", "Camps"];
-  const sub = { Chronicle: "News from the holds you have been to", History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
-  if (!parts.includes(worldPart)) worldPart = "Chronicle";
+  const parts = ["World log", "History", "Camps"];
+  const sub = { "World log": logHeard ? "The news that has reached you, from the holds you have been to" : "Everything that has happened since you came, everywhere",
+                History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
+  if (!parts.includes(worldPart)) worldPart = "World log";
   frame("World", sub[worldPart]);
   strip(parts, parts.indexOf(worldPart), (i) => { worldPart = parts[i]; render(); });
-  if (worldPart === "Chronicle") chronicle();
+  if (worldPart === "World log") { if (logHeard) chronicle(); else worldLog(); logMode(); }
   else if (worldPart === "History") historyPage();
   else {
     const cs = D.camps || [];
     $("body").innerHTML = cs.length ? cs.map((c) => `<div class="story" data-nav><span class="tag">${esc(c.hold || "")}</span><span>${esc(c.name)}</span>
       <span class="d">${esc(c.holderName || "empty")}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
-    footer([["nav", "Navigate"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+    footer([["nav", "Navigate"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
   }
 }
 const histBanner = (h, lore) => `<div class="hb ${lore ? "lore" : ""}" data-nav>${lore ? `<span class="cd">${esc(h.date)}</span>` : `<span class="hd"></span>`}
@@ -722,10 +729,10 @@ function chronicle() {
     if (!h) holds.push(h = { key: r.holdKey, name: r.hold, n: 0 });
     h.n++;
   }
-  if (chronHold && !holds.some((h) => h.key === chronHold)) chronHold = "";
-  const chips = holds.length > 1 ? `<div class="holds">${[{ key: "", name: "All holds", n: rows.length }, ...holds].map((h) =>
+  if (chronHold !== "*" && !holds.some((h) => h.key === chronHold)) chronHold = "*";
+  const chips = holds.length > 1 ? `<div class="holds">${[{ key: "*", name: "All holds", n: rows.length }, ...holds].map((h) =>
     `<span class="${h.key === chronHold ? "on" : ""}" data-nav data-hold="${esc(h.key)}">${esc(h.name)}<i>${h.n}</i></span>`).join("")}</div>` : "";
-  const banners = hist.filter((h) => !chronHold || !h.holdKey || h.holdKey === chronHold).slice(0, 2).map((h) => histBanner(h, false)).join("");
+  const banners = hist.filter((h) => chronHold === "*" || !h.holdKey || h.holdKey === chronHold).slice(0, 2).map((h) => histBanner(h, false)).join("");
   const row = (r) => {
     const i = rows.indexOf(r), many = r.items.length > 1, more = many || !!r.detail, open = more && chronOpen.has(chronKey(r));
     let s = `<div class="cr ${r.mark} ${more ? "more" : ""}" data-nav data-cr="${i}"><span class="ci">${gbIcon(r.icon)}</span>
@@ -735,8 +742,8 @@ function chronicle() {
     return s;
   };
   const months = (list) => { let last = null, s = ""; for (const r of list) { if (r.month !== last) s += `<div class="mdiv">${esc(last = r.month)}</div>`; s += row(r); } return s; };
-  const groups = chronHold ? [{ name: "", rows: rows.filter((r) => r.holdKey === chronHold) }] : holds.map((h) => ({ name: holds.length > 1 ? h.name : "", rows: rows.filter((r) => r.holdKey === h.key) }));
-  $("body").innerHTML = `<div class="chron">${chips}${banners}${rows.length ? groups.map((g) => (g.name ? `<h3>${esc(g.name)}</h3>` : "") + months(g.rows)).join("")
+  const groups = chronHold !== "*" ? [{ name: "", rows: rows.filter((r) => r.holdKey === chronHold) }] : holds.map((h) => ({ name: holds.length > 1 ? h.name : "", rows: rows.filter((r) => r.holdKey === h.key) }));
+  $("body").innerHTML = `<div class="chron">${logModes()}${chips}${banners}${rows.length ? groups.map((g) => (g.name ? `<h3>${esc(g.name)}</h3>` : "") + months(g.rows)).join("")
     : `<p class="empty">Nothing heard yet. News reaches you from the holds you have been to.</p>`}</div>`;
   const again = (sel) => { const st = $("body").scrollTop; render(); $("body").scrollTop = st; const e = document.querySelector(sel); if (e) focusEl(e, true); };
   $("body").querySelectorAll("[data-hold]").forEach((e) => e.onclick = () => { chronHold = e.dataset.hold; again(`[data-hold="${CSS.escape(chronHold)}"]`); });
@@ -745,14 +752,47 @@ function chronicle() {
     if (chronOpen.has(k)) chronOpen.delete(k); else chronOpen.add(k);
     again(`[data-cr="${e.dataset.cr}"]`);
   });
-  footer([["nav", "Navigate"], ["a", "Hold / open"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Hold / open"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+function worldLog() {
+  const rows = D.log || [], holds = [];
+  for (const r of rows) {
+    let h = holds.find((x) => x.key === r.holdKey);
+    if (!h) holds.push(h = { key: r.holdKey, name: r.hold, n: 0 });
+    h.n++;
+  }
+  holds.sort((a, b) => a.name.localeCompare(b.name));
+  if (logHold !== "*" && !holds.some((h) => h.key === logHold)) logHold = "*";
+  const chips = holds.length > 1 ? `<div class="holds">${[{ key: "*", name: "Everywhere", n: rows.length }, ...holds].map((h) =>
+    `<span class="${h.key === logHold ? "on" : ""}" data-nav data-hold="${esc(h.key)}">${esc(h.name)}<i>${h.n}</i></span>`).join("")}</div>` : "";
+  let last = null, list = "";
+  for (const r of rows.filter((r) => logHold === "*" || r.holdKey === logHold)) {
+    if (r.month !== last) list += `<div class="mdiv">${esc(last = r.month)}</div>`;
+    list += `<div class="cr lg ${r.mark}" data-nav><span class="ci">${gbIcon(r.icon)}</span><span>${esc(r.text)}</span>
+      <span class="wh">${esc(r.hold)}<i>${esc(r.kind)}</i></span><span class="cd">${esc(r.day)}</span></div>`;
+  }
+  $("body").innerHTML = `<div class="chron">${logModes()}${chips}${list || `<p class="empty">Nothing has happened since you came. Give it a day.</p>`}</div>`;
+  $("body").querySelectorAll("[data-hold]").forEach((e) => e.onclick = () => {
+    logHold = e.dataset.hold; render();
+    const c = document.querySelector(`[data-hold="${CSS.escape(logHold)}"]`); if (c) focusEl(c, true);
+  });
+  footer([["nav", "Navigate"], ["a", "Hold"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+// The two views of the log, above the hold chips.
+const logModes = () => `<div class="holds modes">${[[false, "All events", (D.log || []).length], [true, "Only what you've heard", (D.chronicle || []).length]].map(([h, t, n]) =>
+  `<span class="${h === logHeard ? "on" : ""}" data-nav data-heard="${h ? 1 : 0}">${t}<i>${n}</i></span>`).join("")}</div>`;
+function logMode() {
+  $("body").querySelectorAll("[data-heard]").forEach((e) => e.onclick = () => {
+    logHeard = e.dataset.heard === "1"; render();
+    const c = document.querySelector(`[data-heard="${e.dataset.heard}"]`); if (c) focusEl(c, true);
+  });
 }
 function historyPage() {
   const hs = D.history || [], lore = hs.filter((h) => h.lore), since = hs.filter((h) => !h.lore);
   $("body").innerHTML = `<div class="chron">${lore.map((h) => histBanner(h, true)).join("")}
     <div class="since">Since you came to Skyrim</div>
     ${since.length ? since.map((h) => histBanner(h, false)).join("") : `<p class="empty" style="text-align:center">History is still being written.</p>`}</div>`;
-  footer([["nav", "Navigate"], ["lr", "Chronicle / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head.
