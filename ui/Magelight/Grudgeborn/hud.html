@@ -88,7 +88,8 @@
     const c = parse(s), el = $("#card");
     if (!c) { el.classList.remove("on"); return; }
     el.querySelector(".name").textContent = c.name;
-    el.querySelector(".outfit").textContent = c.rank && c.outfit ? `${c.rank} of ${c.outfit}` : (c.outfit || c.rank || "");
+    const where = c.rank && c.outfit ? `${c.rank} of ${c.outfit}` : (c.outfit || c.rank || "");
+    el.querySelector(".outfit").textContent = c.level ? (where ? `Level ${c.level}  -  ${where}` : `Level ${c.level}`) : where;
     el.querySelector(".line").textContent = c.line || "";
     const rule = el.querySelector(".rule"); if (rule) rule.style.display = c.line ? "" : "none";
     el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");

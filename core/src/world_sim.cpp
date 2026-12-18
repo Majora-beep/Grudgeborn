@@ -2,6 +2,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_levels.h"
 
 #include <algorithm>
 #include <format>
@@ -61,6 +62,7 @@ void World::daily() {
         if (!o.lastStand() && o.men <= 0 && roster(o.id).empty()) o.men = std::max(o.wipe.floorMen, 3);
     }
     gearDaily();  // armouries bought up or worn down, people re-armed (world_gear.cpp)
+    levelsDaily();  // drill: practice for the skills of what each man carries (world_levels.cpp)
     wipeDaily();
     vacancyDaily();
 
@@ -200,12 +202,15 @@ void World::lifeEvents() {
             p->bonds.push_back({ BondKind::Rival, q.id });
             q.bonds.push_back({ BondKind::Rival, p->id });
             if (rng_.chance(p->temper == Temper::Hothead ? 0.35f : 0.12f) && !shieldedFromSim(*p) && !shieldedFromSim(q)) {
-                Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f + rules::kDuelMightEdge * static_cast<float>(p->might - q.might)) ? q : *p;
+                Person& loser = rng_.chance(0.5f + p->traits.violence * 0.2f + rules::kDuelMightEdge * static_cast<float>(p->might - q.might) +
+                                                  rules::lv::kDuelSkillEdge * static_cast<float>(fightingSkill(*p) - fightingSkill(q))) ? q : *p;
                 Person& winner = &loser == p ? q : *p;
                 if (rng_.chance(rules::kDuelSpared)) {  // lost, and lived to carry it
                     const std::string before = loser.displayName();
                     const int i = injure(loser, rng_.chance(0.7f) ? BeatenBy::Blade : BeatenBy::Unarmed);
                     if (rng_.chance(rules::kDuelWinnerGrows)) winner.might = std::min(rules::kMightMax, winner.might + 1);
+                    train(winner, rules::lv::kDuelLost, " after a duel");  // both learned something (world_levels.cpp)
+                    train(loser, rules::lv::kDuelLost, " after losing a duel");
                     if (i >= 0) loser.story.push_back({ dateOf(now_).year, std::format("Lost a duel to {} and carries {} for it.", winner.displayName(), rules::kInjuryWhat[i]), now_ });
                     log(EventKind::Duel, std::format("{} and {} fell out over cards; {} lost the duel that followed{}.", winner.displayName(), before, before,
                                                      i >= 0 ? std::format(" and carries {} for it", rules::kInjuryWhat[i]) : std::string{}),
@@ -215,6 +220,7 @@ void World::lifeEvents() {
                                                      loser.displayName()),
                         { winner.id, loser.id }, winner.outfit, loser.outfit, where);
                     gearSpoils(winner, loser, where);
+                    levelKill(winner, loser, " after a duel to the death");
                     recordDeath(loser.id, false, where);
                 }
             } else {
@@ -235,6 +241,8 @@ void World::lifeEvents() {
         const int take = rng_.range(30, 250);
         o.money += take;
         gearGain(*p, static_cast<float>(take) * (1.0f / 500.0f), ", bought with a carriage's purses");
+        train(*p, rules::lv::kRobbery, "");
+        trainSkills(*p, { Skill::Sneak }, rules::lv::kRobbery / 3.0f, "");
         log(EventKind::Robbery, std::format("{} of {} robbed a carriage on the road{} and got away with {} septims.", p->displayName(), o.name,
                                             town.empty() ? "" : " outside " + town, take),
             { p->id }, o.id, kNoOutfit, where);

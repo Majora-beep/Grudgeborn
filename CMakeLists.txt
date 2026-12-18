@@ -55,6 +55,7 @@ add_library(gb_core STATIC
     core/src/renown_data.cpp
     core/src/gear_data.cpp
     core/src/world_gear.cpp
+    core/src/world_levels.cpp
     core/src/jobs_load.cpp
     core/src/checkpoint_load.cpp
     core/src/world_checkpoints.cpp

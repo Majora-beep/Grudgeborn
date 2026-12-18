@@ -9,6 +9,8 @@
   // slot instead, so armour mods that tag their items join in. A tier without "materials" keeps its uniform look.
   // "rank" puts the tier on one scale with "materialRanks", so the plugin can tell whether what an actor already wears
   // is better or worse (it never strips a better piece unless the man fell on hard times; see [Gear] bDowngrade).
+  // "armor" (a line, or a tier that differs from its line): "light" | "heavy" | "clothes", the armour skill its people
+  // train (world_levels.cpp) until the game reports what they really wear; without it the tier's "materials" decide.
   // "requires": a master the tier needs; the plugin cuts the line there when it isn't loaded.
   // "weaponsOnly" lines never touch armour (hold guards keep their hold's uniform, families their clothes).
 
@@ -33,7 +35,7 @@
   },
 
   "lines": {
-    "bandit": { "name": "outlaw's kit", "tiers": [
+    "bandit": { "name": "outlaw's kit", "armor": "light", "tiers": [
       { "name": "rags and hide", "rank": 1, "items": ["ArmorHideCuirass|ArmorBanditCuirass1", "ArmorHideBoots", "IronDagger|IronSword|IronWarAxe|HuntingBow"],
         "materials": ["ArmorMaterialHide", "WeapMaterialIron"] },
       { "name": "hide", "rank": 1, "items": ["ArmorHideCuirass|ArmorBanditCuirass2|ArmorBanditCuirass3", "ArmorHideBoots", "ArmorHideGauntlets", "ArmorHideHelmet|ArmorBanditHelmet",
@@ -54,15 +56,15 @@
         "byRace": { "Orsimer": ["ArmorOrcishCuirass", "ArmorOrcishBoots", "ArmorOrcishGauntlets", "ArmorOrcishHelmet", "OrcishWarAxe|OrcishBattleaxe|OrcishWarhammer", "ArmorOrcishShield"] } }
     ], "spoils": [{ "item": "ArmorHideHelmet", "look": "a hide helmet" }, { "item": "ArmorHideHelmet", "look": "a hide helmet" }, { "item": "ArmorIronHelmet", "look": "an iron helmet" }, { "item": "ArmorScaledHelmet", "look": "a scaled helmet" }, { "item": "ArmorSteelHelmetA", "look": "a steel helmet" }, { "item": "ArmorSteelPlateHelmet", "look": "a steel plate helmet" }]},
 
-    "forsworn": { "name": "Forsworn war-gear", "tiers": [
+    "forsworn": { "name": "Forsworn war-gear", "armor": "light", "tiers": [
       { "name": "ragged furs", "rank": 1, "items": ["ForswornCuirass", "ForswornBoots", "ForswornAxe|ForswornSword|ForswornBow"] },
       { "name": "Forsworn hide", "rank": 2, "items": ["ForswornCuirass", "ForswornBoots", "ForswornGauntlets", "ForswornHelmet", "ForswornAxe|ForswornSword|ForswornBow"] },
       { "name": "the King's war-gear", "rank": 3, "items": ["MS02ForswornArmor", "MS02ForswornBoots", "MS02ForswornGauntlets", "MS02ForswornHelmet",
         "ForswornSword|ForswornAxe|ForswornBow|ForswornStaffFlames"] }
     ], "spoils": [{ "item": "ForswornBoots", "look": "Forsworn boots" }, { "item": "ForswornHelmet", "look": "a Forsworn headdress" }]},
 
-    "legion": { "name": "Legion kit", "uniform": true, "tiers": [
-      { "name": "auxiliary leathers", "rank": 2, "items": ["ArmorImperialLightCuirass", "ArmorImperialLightBoots", "ArmorImperialLightGauntlets", "ArmorImperialLightHelmet",
+    "legion": { "name": "Legion kit", "armor": "heavy", "uniform": true, "tiers": [
+      { "name": "auxiliary leathers", "armor": "light", "rank": 2, "items": ["ArmorImperialLightCuirass", "ArmorImperialLightBoots", "ArmorImperialLightGauntlets", "ArmorImperialLightHelmet",
         "Imperialsword|ImperialBow", "ArmorImperialLightShield"] },
       { "name": "legionary plate", "rank": 4, "items": ["ArmorImperialCuirass", "ArmorImperialBoots", "ArmorImperialGauntlets", "ArmorImperialHelmet",
         "Imperialsword|ImperialBow", "ArmorImperialShield"] },
@@ -72,7 +74,7 @@
         "SteelSword|ElvenSword", "ArmorImperialShield"] }
     ], "spoils": [{ "item": "ArmorImperialLightHelmet", "look": "a Legion auxiliary's helmet" }, { "item": "ArmorImperialHelmet", "look": "an Imperial helmet" }, { "item": "ArmorImperialHelmetFull", "look": "a full Imperial helmet" }, { "item": "ArmorImperialHelmetOfficer", "look": "an Imperial officer's helmet" }]},
 
-    "stormcloak": { "name": "Stormcloak kit", "uniform": true, "tiers": [
+    "stormcloak": { "name": "Stormcloak kit", "armor": "light", "uniform": true, "tiers": [
       { "name": "Stormcloak cuirass", "rank": 3, "items": ["ArmorStormcloakCuirass", "ArmorStormcloakBoots", "ArmorStormcloakGauntlets", "IronWarAxe|SteelSword|HuntingBow", "ArmorHideShield"] },
       { "name": "full Stormcloak kit", "rank": 3, "items": ["ArmorStormcloakCuirass", "ArmorStormcloakBoots", "ArmorStormcloakGauntlets", "ArmorStormcloakHelmetFull",
         "SteelWarAxe|SteelSword|SteelBattleaxe|LongBow", "ArmorIronBandedShield"] },
@@ -82,10 +84,10 @@
         "SteelGreatsword|SteelWarAxe|OrcishWarAxe", "ArmorSteelShield"] }
     ], "spoils": [{ "item": "ArmorStormcloakGauntlets", "look": "Stormcloak gauntlets" }, { "item": "ArmorStormcloakHelmetFull", "look": "a Stormcloak helmet" }, { "item": "ArmorStormcloakHelmetFull", "look": "a Stormcloak helmet" }, { "item": "ArmorStormcloakBearHelmet", "look": "a Stormcloak officer's bear helm" }]},
 
-    "thalmor": { "name": "Thalmor kit", "uniform": true, "tiers": [
+    "thalmor": { "name": "Thalmor kit", "armor": "light", "uniform": true, "tiers": [
       { "name": "elven soldier's kit", "rank": 5, "items": ["ArmorElvenCuirass", "ArmorElvenBoots", "ArmorElvenGauntlets", "ArmorElvenHelmet", "ElvenSword|ElvenBow|ElvenDagger"] },
       { "name": "elven kit and shield", "rank": 5, "items": ["ArmorElvenCuirass", "ArmorElvenBoots", "ArmorElvenGauntlets", "ArmorElvenHelmet", "ElvenSword|ElvenWarAxe|ElvenBow", "ArmorElvenShield"] },
-      { "name": "justiciar's robes", "rank": 5, "items": ["ClothesThalmorRobesHooded|ClothesThalmorrobes", "ClothesThalmorBoots", "ClothesThalmorGloves", "ElvenDagger|ElvenSword"] },
+      { "name": "justiciar's robes", "armor": "clothes", "rank": 5, "items": ["ClothesThalmorRobesHooded|ClothesThalmorrobes", "ClothesThalmorBoots", "ClothesThalmorGloves", "ElvenDagger|ElvenSword"] },
       { "name": "gilded elven armour", "rank": 6, "items": ["ArmorElvenGildedCuirass", "ArmorElvenBoots", "ArmorElvenGauntlets", "ArmorElvenHelmet", "ElvenGreatsword|GlassSword|ElvenSword", "ArmorElvenShield"] }
     ], "spoils": [{ "item": "ArmorElvenHelmet", "look": "a Thalmor soldier's elven helmet" }, { "item": "ArmorElvenHelmet", "look": "a Thalmor soldier's elven helmet" }, { "item": "ClothesThalmorGloves", "look": "a justiciar's gloves" }, { "item": "ArmorElvenGildedCuirass", "look": "a Thalmor officer's gilded cuirass" }]},
 
@@ -96,7 +98,7 @@
       { "name": "captain's blade", "rank": 5, "items": ["OrcishSword|DwarvenSword|ElvenSword|DwarvenBow"] }
     ]},
 
-    "orcish": { "name": "stronghold steel", "tiers": [
+    "orcish": { "name": "stronghold steel", "armor": "heavy", "tiers": [
       { "name": "iron", "rank": 2, "items": ["ArmorIronCuirass", "ArmorIronBoots", "ArmorIronGauntlets", "ArmorIronHelmet", "IronWarAxe|IronBattleaxe|IronWarhammer|HuntingBow", "ArmorIronShield"],
         "materials": ["ArmorMaterialIron", "WeapMaterialIron"] },
       { "name": "steel", "rank": 4, "items": ["ArmorSteelCuirassA", "ArmorSteelBootsA", "ArmorSteelGauntletsA", "ArmorOrcishHelmet", "SteelWarAxe|SteelBattleaxe|SteelWarhammer|LongBow", "ArmorSteelShield"],
@@ -106,53 +108,53 @@
       { "name": "a chief's orcish and ebony", "rank": 6, "items": ["ArmorOrcishCuirass", "ArmorOrcishBoots", "ArmorOrcishGauntlets", "ArmorOrcishHelmet", "EbonyWarAxe|EbonyBattleaxe|OrcishGreatsword", "ArmorOrcishShield"] }
     ], "spoils": [{ "item": "ArmorIronHelmet", "look": "an Orc's iron helmet" }, { "item": "ArmorOrcishHelmet", "look": "an orcish helmet" }]},
 
-    "nord": { "name": "Nord war-gear", "tiers": [
+    "nord": { "name": "Nord war-gear", "armor": "heavy", "tiers": [
       { "name": "hide", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "ArmorHideGauntlets", "IronWarAxe|IronSword|HuntingBow", "ArmorHideShield"], "materials": ["ArmorMaterialHide", "WeapMaterialIron"] },
       { "name": "iron", "rank": 2, "items": ["ArmorIronCuirass", "ArmorIronBoots", "ArmorIronGauntlets", "ArmorIronHelmet", "IronWarAxe|IronBattleaxe|IronGreatsword|HuntingBow", "ArmorIronShield"],
         "materials": ["ArmorMaterialIron", "WeapMaterialIron"] },
       { "name": "steel", "rank": 4, "items": ["ArmorSteelCuirassA|ArmorSteelCuirassB", "ArmorSteelBootsA", "ArmorSteelGauntletsA", "ArmorSteelHelmetA", "SteelWarAxe|SteelBattleaxe|SteelGreatsword|LongBow", "ArmorSteelShield"],
         "materials": ["ArmorMaterialSteel", "WeapMaterialSteel"] },
-      { "name": "Nordic carved", "rank": 6, "requires": "Dragonborn.esm", "items": ["DLC2ArmorNordicHeavyCuirass", "DLC2ArmorNordicHeavyBoots", "DLC2ArmorNordicHeavyGauntlets", "DLC2ArmorNordicHeavyHelmet",
+      { "name": "Nordic carved", "armor": "heavy", "rank": 6, "requires": "Dragonborn.esm", "items": ["DLC2ArmorNordicHeavyCuirass", "DLC2ArmorNordicHeavyBoots", "DLC2ArmorNordicHeavyGauntlets", "DLC2ArmorNordicHeavyHelmet",
         "DLC2NordicWarAxe|DLC2NordicBattleaxe|DLC2NordicGreatsword|DLC2NordicBow", "DLC2ArmorNordicShield"] }
     ], "spoils": [{ "item": "ArmorHideHelmet", "look": "a hide helmet" }, { "item": "ArmorIronHelmet", "look": "an iron helmet" }, { "item": "ArmorSteelHelmetA", "look": "a steel helmet" }]},
 
-    "falmer": { "name": "Falmer chitin", "tiers": [
+    "falmer": { "name": "Falmer chitin", "armor": "light", "tiers": [
       { "name": "chaurus chitin", "rank": 3, "items": ["ArmorFalmerCuirass", "ArmorFalmerBoots", "ArmorFalmerGauntlets", "FalmerSword|FalmerWarAxe|FalmerBow"] },
       { "name": "chitin and honed blades", "rank": 4, "items": ["ArmorFalmerCuirass", "ArmorFalmerBoots", "ArmorFalmerGauntlets", "ArmorFAlmerHelmet", "FalmerSwordHoned|FalmerWarAxeHoned|FalmerBowSupple", "ArmorFalmerShield"] },
-      { "name": "hardened chitin", "rank": 5, "requires": "Dawnguard.esm", "items": ["DLC1ArmorFalmerHardenedCuirass", "DLC1ArmorFalmerHardenedBoots", "DLC1ArmorFalmerHardenedGauntlets", "DLC1ArmorFAlmerHardenedHelmet",
+      { "name": "hardened chitin", "armor": "heavy", "rank": 5, "requires": "Dawnguard.esm", "items": ["DLC1ArmorFalmerHardenedCuirass", "DLC1ArmorFalmerHardenedBoots", "DLC1ArmorFalmerHardenedGauntlets", "DLC1ArmorFAlmerHardenedHelmet",
         "FalmerSwordHoned|FalmerWarAxeHoned|FalmerBowSupple", "ArmorFalmerShield"] },
-      { "name": "heavy chitin", "rank": 6, "requires": "Dawnguard.esm", "items": ["DLC1ArmorFalmerHeavyCuirass", "DLC1ArmorFalmerHeavyBoots", "DLC1ArmorFalmerHeavyGauntlets", "DLC1ArmorFAlmerHeavyHelmet",
+      { "name": "heavy chitin", "armor": "heavy", "rank": 6, "requires": "Dawnguard.esm", "items": ["DLC1ArmorFalmerHeavyCuirass", "DLC1ArmorFalmerHeavyBoots", "DLC1ArmorFalmerHeavyGauntlets", "DLC1ArmorFAlmerHeavyHelmet",
         "FalmerSwordHoned|FalmerWarAxeHoned|FalmerBowSupple", "ArmorFalmerShield"] }
     ], "spoils": [{ "item": "ArmorFalmerBoots", "look": "Falmer chitin boots" }, { "item": "ArmorFAlmerHelmet", "look": "a Falmer helmet" }]},
 
-    "vampire": { "name": "coven garb", "tiers": [
-      { "name": "black robes", "rank": 1, "items": ["ClothesRobesBlack|ClothesNecromancerRobes", "ClothesNecromancerBoots", "IronDagger|SteelDagger"] },
+    "vampire": { "name": "coven garb", "armor": "light", "tiers": [
+      { "name": "black robes", "armor": "clothes", "rank": 1, "items": ["ClothesRobesBlack|ClothesNecromancerRobes", "ClothesNecromancerBoots", "IronDagger|SteelDagger"] },
       { "name": "vampire armour", "rank": 4, "requires": "Dawnguard.esm", "items": ["DLC1ArmorVampireArmorGray|DLC1ArmorVampireArmorGrayLight", "DLC1ArmorVampireBoots", "DLC1ArmorVampireGauntlets", "ElvenDagger|SteelSword|ElvenSword"],
         "materials": ["DLC1ArmorMaterialVampire"] },
       { "name": "a court vampire's red", "rank": 5, "requires": "Dawnguard.esm", "items": ["DLC1ArmorVampireArmorRed", "DLC1ArmorVampireBoots", "DLC1ArmorVampireGauntlets", "ElvenSword|GlassDagger|GlassSword"] }
     ], "spoils": [{ "item": "ClothesNecromancerBoots", "look": "a vampire's boots" }, { "item": "DLC1ArmorVampireGauntlets", "look": "vampire gauntlets" }]},
 
-    "necromancer": { "name": "necromancer's robes", "tiers": [
+    "necromancer": { "name": "necromancer's robes", "armor": "clothes", "tiers": [
       { "name": "necromancer's robes", "rank": 1, "items": ["ClothesNecromancerRobes", "ClothesNecromancerBoots", "IronDagger"] },
       { "name": "hooded robes", "rank": 2, "items": ["ClothesNecromancerRobesHooded", "ClothesNecromancerBoots", "SteelDagger|StaffRaiseZombie"] },
       { "name": "an adept's staff", "rank": 3, "items": ["ClothesNecromancerRobesHooded", "ClothesNecromancerBoots", "ElvenDagger|StaffReanimateCorpse|StaffDreadZombie"] },
       { "name": "a master's staff", "rank": 4, "items": ["ClothesNecromancerRobesHooded", "ClothesNecromancerBoots", "GlassDagger|StaffRevenant|StaffDreadZombie"] }
     ]},
 
-    "warlock": { "name": "warlock's robes", "tiers": [
+    "warlock": { "name": "warlock's robes", "armor": "clothes", "tiers": [
       { "name": "warlock's robes", "rank": 1, "items": ["ClothesWarlockRobes", "ClothesWarlockBoots", "IronDagger"] },
       { "name": "hooded robes", "rank": 2, "items": ["ClothesWarlockRobesHooded", "ClothesWarlockBoots", "SteelDagger|StaffFlames|StaffFrostbite|StaffSparks"] },
       { "name": "an adept's staff", "rank": 3, "items": ["ClothesWarlockRobesHooded", "ClothesWarlockBoots", "ElvenDagger|StaffFirebolt|StaffIceSpike|StaffLightningBolt|StaffConjureFlameAtronach"] },
       { "name": "a master's staff", "rank": 4, "items": ["ClothesWarlockRobesHooded", "ClothesWarlockBoots", "GlassDagger|StaffFireball|StaffIceStorm|StaffChainLightning|StaffConjureFrostAtronach"] }
     ]},
 
-    "ragged": { "name": "rags", "tiers": [
+    "ragged": { "name": "rags", "armor": "light", "tiers": [
       { "name": "rags", "rank": 0, "items": ["ClothesBeggarRobes|ClothesRobesBlack", "IronDagger"] },
       { "name": "hide scraps", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "IronDagger|IronWarAxe"], "materials": ["ArmorMaterialHide"] },
       { "name": "hide", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "ArmorHideGauntlets", "ArmorHideHelmet", "SteelDagger|SteelWarAxe|HuntingBow"], "materials": ["ArmorMaterialHide", "WeapMaterialSteel"] }
     ]},
 
-    "hunter": { "name": "hunter's leathers", "tiers": [
+    "hunter": { "name": "hunter's leathers", "armor": "light", "tiers": [
       { "name": "hide", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "HuntingBow|IronDagger"], "materials": ["ArmorMaterialHide"] },
       { "name": "full hide", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "ArmorHideGauntlets", "ArmorHideHelmet", "HuntingBow|SteelDagger|SteelWarAxe"], "materials": ["ArmorMaterialHide", "WeapMaterialSteel"] },
       { "name": "leather", "rank": 2, "items": ["ArmorLeatherCuirass", "ArmorLeatherBoots", "ArmorLeatherGauntlets", "ArmorLeatherHelmet", "LongBow|SteelWarAxe|SteelSword"],
@@ -161,7 +163,7 @@
         "materials": ["ArmorMaterialScaled", "WeapMaterialOrcish", "WeapMaterialElven"] }
     ]},
 
-    "cultist": { "name": "Miraak's cult", "uniform": true, "tiers": [
+    "cultist": { "name": "Miraak's cult", "armor": "clothes", "uniform": true, "tiers": [
       { "name": "cultist's robes", "rank": 1, "requires": "Dragonborn.esm", "items": ["DLC2ClothesCultistRobes", "DLC2ClothesCultistBoots", "IronDagger|IronSword"] },
       { "name": "masked robes", "rank": 2, "requires": "Dragonborn.esm", "items": ["DLC2ClothesCultistRobes", "DLC2ClothesCultistBoots", "DLC2ClothesCultistGauntlets", "DLC2CultistMask", "SteelSword|SteelDagger"] },
       { "name": "Nordic blades", "rank": 3, "requires": "Dragonborn.esm", "items": ["DLC2ClothesCultistRobes", "DLC2ClothesCultistBoots", "DLC2ClothesCultistGauntlets", "DLC2CultistMask", "DLC2NordicSword|DLC2NordicWarAxe|DLC2NordicDagger"] },
@@ -169,14 +171,14 @@
         "DLC2ArmorAcolyteMaskFire|DLC2ArmorAcolyteMaskFrost|DLC2ArmorAcolyteMaskShock", "DLC2NordicSword|DLC2NordicWarAxe"] }
     ]},
 
-    "mythicdawn": { "name": "Mythic Dawn robes", "uniform": true, "tiers": [
+    "mythicdawn": { "name": "Mythic Dawn robes", "armor": "clothes", "uniform": true, "tiers": [
       { "name": "Mythic Dawn robes", "rank": 1, "items": ["ClothesMythicDawnRobesNoHood", "ClothesMythicDawnBoots", "IronDagger"] },
       { "name": "hooded robes", "rank": 2, "items": ["ClothesMythicDawnRobes", "ClothesMythicDawnBoots", "ClothesMythicDawnGloves", "SteelDagger|SteelSword"] },
       { "name": "an assassin's blade", "rank": 3, "items": ["ClothesMythicDawnRobes", "ClothesMythicDawnBoots", "ClothesMythicDawnGloves", "ElvenDagger|ElvenSword"] }
     ]},
 
-    "dawnguard": { "name": "Dawnguard kit", "uniform": true, "tiers": [
-      { "name": "light Dawnguard armour", "rank": 4, "requires": "Dawnguard.esm", "items": ["DLC1ArmorDawnguardCuirassLight1|DLC1ArmorDawnguardCuirassLight2|DLC1ArmorDawnguardCuirassLight3",
+    "dawnguard": { "name": "Dawnguard kit", "armor": "heavy", "uniform": true, "tiers": [
+      { "name": "light Dawnguard armour", "armor": "light", "rank": 4, "requires": "Dawnguard.esm", "items": ["DLC1ArmorDawnguardCuirassLight1|DLC1ArmorDawnguardCuirassLight2|DLC1ArmorDawnguardCuirassLight3",
         "DLC1ArmorDawnguardBootsLight", "DLC1ArmorDawnguardGauntletsLight", "DLC1ArmorDawnguardHelmetLight", "DLC1DawnguardAxe|SteelWarAxe"] },
       { "name": "heavy Dawnguard armour", "rank": 5, "requires": "Dawnguard.esm", "items": ["DLC1ArmorDawnguardCuirassHeavy1|DLC1ArmorDawnguardCuirassHeavy2", "DLC1ArmorDawnguardBootsHeavy",
         "DLC1ArmorDawnguardGauntletsHeavy", "DLC1ArmorDawnguardHelmetHeavy", "DLC1DawnguardAxe|DLC1DawnguardHammer", "DLC1ArmorDawnguardShield"] },
@@ -184,19 +186,19 @@
         "DLC1ArmorDawnguardGauntletsHeavy", "DLC1ArmorDawnguardHelmetHeavy", "DLC1DawnguardRuneAxe|DLC1DawnguardRuneHammer", "DLC1DawnguardRuneShield"] }
     ], "spoils": [{ "item": "DLC1ArmorDawnguardHelmetLight", "look": "a Dawnguard helmet" }, { "item": "DLC1ArmorDawnguardHelmetHeavy", "look": "a heavy Dawnguard helmet" }]},
 
-    "companions": { "name": "Companions' steel", "tiers": [
+    "companions": { "name": "Companions' steel", "armor": "heavy", "tiers": [
       { "name": "steel", "rank": 4, "items": ["ArmorSteelCuirassA", "ArmorSteelBootsA", "ArmorSteelGauntletsA", "ArmorSteelHelmetA", "SteelSword|SteelGreatsword|SteelWarAxe", "ArmorSteelShield"] },
       { "name": "wolf armour and Skyforge steel", "rank": 5, "items": ["ArmorCompanionsCuirass", "ArmorCompanionsBoots", "ArmorCompanionsGauntlets", "ArmorCompanionsHelmet",
         "SkyforgeSteelSword|SkyforgeSteelGreatsword|SkyforgeSteelWarAxe|SkyforgeSteelBattleaxe"] }
     ], "spoils": [{ "item": "ArmorSteelHelmetA", "look": "a Companion's steel helmet" }, { "item": "ArmorCompanionsHelmet", "look": "a wolf helm off one of the Companions" }]},
 
-    "mage": { "name": "College robes", "tiers": [
+    "mage": { "name": "College robes", "armor": "clothes", "tiers": [
       { "name": "apprentice robes", "rank": 1, "items": ["ClothesCollegeRobesApprentice|ClothesCollegeRobesApprenticeVariant1", "IronDagger"] },
       { "name": "College robes", "rank": 2, "items": ["ClothesCollegeRobesCommon|ClothesCollegeRobesCommonVariant1", "SteelDagger|StaffFlames|StaffFrostbite"] },
       { "name": "a master's staff", "rank": 3, "items": ["ClothesCollegeRobesCommon|ClothesCollegeRobesCommonVariant1", "ElvenDagger|StaffFirebolt|StaffIceSpike|StaffLightningBolt"] }
     ]},
 
-    "thief": { "name": "a thief's leathers", "tiers": [
+    "thief": { "name": "a thief's leathers", "armor": "light", "tiers": [
       { "name": "leather", "rank": 2, "items": ["ArmorLeatherCuirass", "ArmorLeatherBoots", "ArmorLeatherGauntlets", "ArmorLeatherHelmet", "IronDagger|SteelDagger|HuntingBow"],
         "materials": ["ArmorMaterialLeather"] },
       { "name": "Thieves Guild armour", "rank": 3, "items": ["ArmorThievesGuildCuirass", "ArmorThievesGuildBoots", "ArmorThievesGuildGauntlets", "ArmorThievesGuildHelmet", "SteelDagger|SteelSword|LongBow"] },
@@ -206,27 +208,27 @@
         "GlassDagger|GlassSword|GlassBow"] }
     ], "spoils": [{ "item": "ArmorLeatherHelmet", "look": "a leather hood" }, { "item": "ArmorThievesGuildHelmet", "look": "a Thieves Guild hood" }]},
 
-    "assassin": { "name": "shrouded leathers", "tiers": [
+    "assassin": { "name": "shrouded leathers", "armor": "light", "tiers": [
       { "name": "worn shrouded armour", "rank": 3, "items": ["DBArmorWornPlayable", "DBArmorBootsWornPlayable", "DBArmorGlovesWornPlayable", "DBArmorHelmetWornPlayable", "SteelDagger|IronDagger"] },
       { "name": "shrouded armour", "rank": 4, "items": ["DBArmor", "DBArmorBoots", "DBArmorGloves", "DBArmorHelmet", "SteelDagger|ElvenDagger|HuntingBow"] },
       { "name": "shrouded armour and glass", "rank": 4, "items": ["DBArmor", "DBArmorBoots", "DBArmorGloves", "DBArmorHelmet", "GlassDagger|ElvenDagger|ElvenBow"] },
       { "name": "an ebony blade in the dark", "rank": 5, "items": ["DBArmor", "DBArmorBoots", "DBArmorGloves", "DBArmorHelmet", "EbonyDagger|GlassDagger|GlassBow"] }
     ], "spoils": [{ "item": "DBArmorHelmetWornPlayable", "look": "a shrouded cowl" }, { "item": "DBArmorHelmet", "look": "a shrouded cowl" }]},
 
-    "moragtong": { "name": "Morag Tong armour", "uniform": true, "tiers": [
+    "moragtong": { "name": "Morag Tong armour", "armor": "light", "uniform": true, "tiers": [
       { "name": "Morag Tong armour", "rank": 4, "requires": "Dragonborn.esm", "items": ["DLC2MoragTongCuirass", "DLC2MoragTongBoots", "DLC2MoragTongGauntlets", "DLC2MoragTongHood", "SteelDagger|SteelSword"] },
       { "name": "Morag Tong armour and elven steel", "rank": 4, "requires": "Dragonborn.esm", "items": ["DLC2MoragTongCuirass", "DLC2MoragTongBoots", "DLC2MoragTongGauntlets", "DLC2MoragTongHood", "ElvenDagger|ElvenSword"] },
       { "name": "Morag Tong armour and glass", "rank": 5, "requires": "Dragonborn.esm", "items": ["DLC2MoragTongCuirass", "DLC2MoragTongBoots", "DLC2MoragTongGauntlets", "DLC2MoragTongHood", "GlassDagger|GlassSword"] },
       { "name": "an ebony writ-blade", "rank": 5, "requires": "Dragonborn.esm", "items": ["DLC2MoragTongCuirass", "DLC2MoragTongBoots", "DLC2MoragTongGauntlets", "DLC2MoragTongHood", "EbonyDagger|EbonySword"] }
     ]},
 
-    "penitus": { "name": "Penitus Oculatus kit", "uniform": true, "tiers": [
+    "penitus": { "name": "Penitus Oculatus kit", "armor": "light", "uniform": true, "tiers": [
       { "name": "Oculatus armour", "rank": 4, "items": ["ArmorPenitusCuirass", "ArmorPenitusBoots", "ArmorPenitusGauntlets", "ArmorPenitusHelmet", "Imperialsword|ImperialBow"] },
       { "name": "Oculatus armour and steel", "rank": 4, "items": ["ArmorPenitusCuirass", "ArmorPenitusBoots", "ArmorPenitusGauntlets", "ArmorPenitusHelmet", "SteelSword|LongBow"] },
       { "name": "Oculatus armour and elven steel", "rank": 5, "items": ["ArmorPenitusCuirass", "ArmorPenitusBoots", "ArmorPenitusGauntlets", "ArmorPenitusHelmet", "ElvenSword|ElvenBow"] }
     ], "spoils": [{ "item": "ArmorPenitusHelmet", "look": "a Penitus Oculatus helmet" }]},
 
-    "blades": { "name": "Blades armour", "uniform": true, "tiers": [
+    "blades": { "name": "Blades armour", "armor": "heavy", "uniform": true, "tiers": [
       { "name": "Blades armour", "rank": 5, "items": ["ArmorBladesCuirass", "ArmorBladesBoots", "ArmorBladesGauntlets", "ArmorBladesHelmet", "SteelSword|ElvenSword", "ArmorBladesShield"] },
       { "name": "Blades armour and glass", "rank": 6, "items": ["ArmorBladesCuirass", "ArmorBladesBoots", "ArmorBladesGauntlets", "ArmorBladesHelmet", "GlassSword|ElvenSword", "ArmorBladesShield"] }
     ], "spoils": [{ "item": "ArmorBladesHelmet", "look": "a Blades helmet" }]},
@@ -244,20 +246,20 @@
       { "name": "a glass blade", "rank": 7, "items": ["GlassSword|GlassDagger"] }
     ]},
 
-    "alikr": { "name": "Alik'r desert garb", "tiers": [
+    "alikr": { "name": "Alik'r desert garb", "armor": "clothes", "tiers": [
       { "name": "desert garb", "rank": 2, "items": ["ClothesRedguardClothes", "ClothesRedguardBoots", "ClothesRedguardHood", "SteelSword|SteelDagger"] },
       { "name": "desert garb and elven steel", "rank": 4, "items": ["ClothesRedguardClothes", "ClothesRedguardBoots", "ClothesRedguardHood", "ElvenSword|ElvenDagger"] },
       { "name": "desert garb and glass", "rank": 6, "items": ["ClothesRedguardClothes", "ClothesRedguardBoots", "ClothesRedguardHood", "GlassSword|GlassDagger"] }
     ]},
 
-    "caravan": { "name": "caravan guard's leathers", "tiers": [
+    "caravan": { "name": "caravan guard's leathers", "armor": "light", "tiers": [
       { "name": "hide", "rank": 1, "items": ["ArmorHideCuirass", "ArmorHideBoots", "IronDagger|SteelDagger"], "materials": ["ArmorMaterialHide"] },
       { "name": "leather", "rank": 2, "items": ["ArmorLeatherCuirass", "ArmorLeatherBoots", "ArmorLeatherGauntlets", "SteelDagger|SteelSword|HuntingBow"], "materials": ["ArmorMaterialLeather"] },
       { "name": "elven light armour", "rank": 5, "items": ["ArmorElvenLightCuirass", "ArmorElvenLightBoots", "ArmorElvenLightGauntlets", "ArmorElvenLightHelmet", "ElvenDagger|ElvenSword|ElvenBow"] }
     ]},
 
-    "redoran": { "name": "Redoran chitin and bonemold", "uniform": true, "tiers": [
-      { "name": "chitin", "rank": 3, "requires": "Dragonborn.esm", "items": ["DLC2ArmorChitinLightCuirass", "DLC2ArmorChitinLightBoots", "DLC2ArmorChitinLightGauntlets", "DLC2ArmorChitinLightHelmet",
+    "redoran": { "name": "Redoran chitin and bonemold", "armor": "heavy", "uniform": true, "tiers": [
+      { "name": "chitin", "armor": "light", "rank": 3, "requires": "Dragonborn.esm", "items": ["DLC2ArmorChitinLightCuirass", "DLC2ArmorChitinLightBoots", "DLC2ArmorChitinLightGauntlets", "DLC2ArmorChitinLightHelmet",
         "SteelSword|SteelWarAxe", "DLC2ArmorChitinShield"] },
       { "name": "bonemold", "rank": 5, "requires": "Dragonborn.esm", "items": ["DLC2ArmorBonemoldCuirassVariant01|DLC2ArmorBonemoldCuirassVariant02", "DLC2ArmorBonemoldBoots",
         "DLC2ArmorBonemoldGauntlets", "DLC2ArmorBonemoldHelmet", "SteelSword|ElvenSword", "DLC2ArmorBonemoldShield"] },
@@ -265,10 +267,10 @@
         "DLC2ArmorBonemoldImprovedHelmet", "ElvenSword|DLC2NordicSword", "DLC2ArmorBonemoldImprovedShield"] }
     ], "spoils": [{ "item": "DLC2ArmorChitinLightHelmet", "look": "a chitin helmet" }, { "item": "DLC2ArmorBonemoldHelmet", "look": "a Redoran bonemold helmet" }]},
 
-    "skaal": { "name": "Skaal furs", "tiers": [
+    "skaal": { "name": "Skaal furs", "armor": "clothes", "tiers": [
       { "name": "a Skaal coat", "rank": 1, "requires": "Dragonborn.esm", "items": ["DLC2ClothesSkaalCoat", "DLC2ClothesSkaalBoots", "DLC2ClothesSkaalGloves", "DLC2ClothesSkaalHat", "HuntingBow|IronWarAxe"] },
-      { "name": "a Skaal coat and steel", "rank": 2, "requires": "Dragonborn.esm", "items": ["DLC2ClothesSkaalCoat", "DLC2ClothesSkaalBoots", "DLC2ClothesSkaalGloves", "DLC2ClothesSkaalHat", "LongBow|SteelWarAxe"] },
-      { "name": "Nordic carved", "rank": 6, "requires": "Dragonborn.esm", "items": ["DLC2ArmorNordicHeavyCuirass", "DLC2ArmorNordicHeavyBoots", "DLC2ArmorNordicHeavyGauntlets", "DLC2ArmorNordicHeavyHelmet",
+      { "name": "a Skaal coat and steel", "armor": "clothes", "rank": 2, "requires": "Dragonborn.esm", "items": ["DLC2ClothesSkaalCoat", "DLC2ClothesSkaalBoots", "DLC2ClothesSkaalGloves", "DLC2ClothesSkaalHat", "LongBow|SteelWarAxe"] },
+      { "name": "Nordic carved", "armor": "heavy", "rank": 6, "requires": "Dragonborn.esm", "items": ["DLC2ArmorNordicHeavyCuirass", "DLC2ArmorNordicHeavyBoots", "DLC2ArmorNordicHeavyGauntlets", "DLC2ArmorNordicHeavyHelmet",
         "DLC2NordicWarAxe|DLC2NordicBow", "DLC2ArmorNordicShield"] }
     ]}
   },

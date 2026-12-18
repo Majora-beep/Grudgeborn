@@ -46,6 +46,9 @@ void TickRescues();
 // already where the player may see him, so it was left there (the caller must not move him).
 RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inView = nullptr);
 void Engage(RE::Actor* actor, const gb::SpawnRequest& req);            // he got there: ally, combat, his patron's help
+void ApplyGrowth(RE::Actor* actor, const gb::Growth& g);               // his skills and level gained in the world (world_levels.cpp)
+void ReportEquipment(RE::Actor* actor);                                 // what he wears and carries -> Simulation::equipmentSeen
+void ReportStats(RE::Actor* actor, gb::PersonId person = gb::kNoPerson); // his real level and skills -> Simulation::actorStatsSeen
 }
 
 // bodies.cpp: one body for life for every named person of the sim (kept, hidden while away, never a second copy).
@@ -63,6 +66,7 @@ Taken Take(gb::PersonId person, std::uint32_t knownRef, const std::string& name,
 bool Release(RE::Actor* a);  // a kept body: hidden once out of sight (true); false: not kept here
 void Dismiss(RE::Actor* a);  // where a spawner used to delete a body: a kept one is released, any other deleted
 bool Kept(RE::Actor* a);
+bool Made(RE::Actor* a, RE::ActorValue av, float& value);  // a kept body's stat as it was made (before anything of ours)
 void Tick();  // hides bodies left behind, removes those of the dead
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);

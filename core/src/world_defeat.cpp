@@ -9,6 +9,7 @@
 #include "gb/world.h"
 
 #include "rules_defeat.h"
+#include "rules_levels.h"
 
 #include <algorithm>
 #include <format>
@@ -434,6 +435,7 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     if (victor && out == DefeatOutcome::Robbed)
         for (const auto& it : plan.taken) addHeld(victor->held, it);
     if (victor) gearTookFromPlayer(*victor, out == DefeatOutcome::Robbed ? plan.taken : std::vector<HeldItem>{});  // trophies, and the means to re-arm
+    if (victor) train(*victor, rules::lv::kBeatPlayer, " from beating you");  // world_levels.cpp
     if (victor) victorWins(*victor, plan, ctx);  // after: his boast is the newest line of his story
 
     const std::string title = ctx.dragonborn ? "the Dragonborn" : "the stranger";

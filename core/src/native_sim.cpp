@@ -436,6 +436,14 @@ public:
         return a;
     }
 
+    void actorStatsSeen(std::uint32_t person, std::uint32_t gameRef, const ActorStats& s) override {
+        if (!world_) return;
+        Person* p = person ? world_->person(static_cast<PersonId>(person)) : world_->personByGameRef(gameRef);
+        if (p) world_->actorStatsSeen(*p, s);
+    }
+    void equipmentSeen(std::uint32_t gameRef, const EquipSeen& seen) override {
+        if (Person* p = world_ ? world_->personByGameRef(gameRef) : nullptr) world_->equipmentSeen(*p, seen);
+    }
     void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) override {
         if (world_) world_->heirloomResolved(static_cast<PersonId>(person), form, effect);
     }
@@ -449,6 +457,7 @@ public:
             s.traits = world_->combatTraitKeys(*p);
             s.style = p->style;
             s.arm = p->arm;
+            s.growth = world_->growth(*p);  // his skills and level since the world began (world_levels.cpp)
             if (!p->heirloom.name.empty() && !p->heirloom.lost) {
                 s.heirloomName = p->heirloom.name;
                 s.heirloomForm = p->heirloom.form;

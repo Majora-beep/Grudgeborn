@@ -6,6 +6,7 @@
 #include "gb/calendar.h"
 #include "gb/names.h"
 #include "rules.h"
+#include "rules_levels.h"
 
 #include <algorithm>
 #include <array>
@@ -172,6 +173,7 @@ void World::recordDefeat(PersonId victim) {
     p->grudge = std::clamp(p->grudge + rules::kDefeatDelta[rules::ti(p->temper)] * settings_.grudgeScale, 0.0f, 200.0f);
     p->memories.push_back({ now_, "beaten by the player", 1.0f });
     leadsOnDown(p->id);  // world_intel.cpp: one of the men at a lead's place
+    train(*p, rules::lv::kDefeatedByPlayer, " from the beating you gave him");  // world_levels.cpp
     log(EventKind::PlayerDeed, std::format("You beat {}. {} lies at your feet.", p->displayName(), He(*p)), { p->id }, p->outfit, kNoOutfit,
         p->lastSeenHold, true);
     updateHate(*p);

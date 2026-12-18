@@ -16,6 +16,7 @@ struct GearTier {
     std::string requiresPlugin;                       // a master the tier needs ("Dawnguard.esm"); the plugin cuts the line here
     std::vector<std::string> items;                // per piece: "A|B|C" alternatives (editor IDs or "Plugin.esp:01ABCD")
     std::vector<std::string> materials;            // material keywords a modded piece may stand in with (empty: uniform)
+    std::string armor;                             // "light" | "heavy" | "clothes": what it trains (world_levels.cpp); "" = by materials, then the line's
     std::map<Race, std::vector<std::string>> byRace;  // a people's own pieces at this tier (Orcs in orcish)
 };
 
@@ -28,6 +29,7 @@ struct GearSpoilDef {
 struct GearLine {
     std::string key, name;
     bool weaponsOnly = false;                      // never touches armour (guards keep their hold's uniform)
+    std::string armor;                             // "light" | "heavy" | "clothes": the line's armour, for tiers that don't say
     // A strict uniform (the Legion, the Thalmor...): its people wear no armour but their own faction's, at any tier: no
     // spoils off other factions, no modded stand-ins, a trophy of the player's only if it is their own faction's armour.
     bool uniform = false;

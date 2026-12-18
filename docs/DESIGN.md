@@ -1388,6 +1388,81 @@ before gear seeds it as genesis would.
 - Trophies equipped on the robber and visible; uniformed robbers keeping their uniform.
 - Requiem's armour weight and NPC perks with higher tiers (balance comes from the items' own records).
 
+## Levels: skills that grow with use (branch npc-levels, 2026-12-17)
+
+Everyone the world knows carries the player's eighteen skills and a level (`gb::PersonSkills`, `core/src/world_levels.cpp`,
+tuning in `core/src/rules_levels.h`). They level the way the player does, from what they use.
+
+### The model
+
+- **Seeded** at the player's arrival (and for anyone who comes into the world later, on his first day or first
+  practice): a level by rank (soldier 3-11, lieutenant 10-18, captain 14-24, leader 22-34, outfitless 1-9) plus a quarter
+  level a year past 22 (at most 8), and skills from it: every skill at 15 + a little, the weapon he carries at
+  15 + 2.2 x level, his shield, armour and second skills at 15 + 1.4 x level, one skill a few points his own. A hash of
+  the world seed and his id: no rolls, so the rest of the world's draws stay as they were. The years before the player
+  play out without skills (`fightingSkill` is 0 until he is seeded): the level he starts with is what they made of him.
+- **Rebased on his actor** (`World::actorStatsSeen`, user, 2026-12-17: "use the actors real level as their starting
+  level"): whenever the game makes him (a fresh actor, before might, injuries, traits or growth are added) or one of the
+  game's own NPCs he is loads in, the actor's real level and 18 skills become his start, and what he gained in the
+  world stays on top: his card says the console's level plus the levels the world gave him. A leveled actor made again
+  after the player levelled moves his start with it; the gains never change. The rank-and-years seed only stands in
+  for people the game has never made.
+- **Practice** goes to the skills of what he carries (`World::kitSkills`): his weapon (what the game saw in his hand,
+  else his kit's `Arm`, else his style), Block with a shield, Heavy or Light Armor by what he wears (what the game saw,
+  else his gear tier: the tier's `"armor"`, its material keywords, the line's `"armor"`), Alteration for a mage in
+  robes, the schools of the spells he knows, a sidearm and Sneak for archers, Restoration and a second school for mages.
+- **A skill rises** when its practice reaches 1 + (skill / 20)^1.95 (the player's curve: a high skill climbs slowly).
+  One gain is at most three ranks' worth. Every rise adds its new value to his level experience; a level needs
+  75 + 25 x (level - 1), as the player's. A level-up adds 10 health, magicka or stamina by how he fights (warriors
+  mostly health, mages magicka, archers stamina). Level 81 at most.
+
+### Where practice comes from (uses before `[Levels] fPace`)
+
+| What | Practice |
+|---|---|
+| killing a named man (a duel, the mark of a job, a challenge, a planned event's target) | 5 + 0.12 x his level |
+| a duel lost and lived (and the winner of it) | 3 |
+| a battle: those of the outfits in that hold (else their officers) | won 2.5, lost and lived 1.5 |
+| **a job carried out for another outfit or a person** (`levelsJob`): each agent on it | bloody: 2 + 5 x difficulty; quiet: 3 + 1 per 250 septims of his cut into the job's skills (theft: Sneak, Lockpicking, Pickpocket; tribute and profit: Speech; intel: Sneak, Speech; recovery: Sneak, Lockpicking); a botched job 40% for those who came back |
+| a planned event (hunts, raids, night crimes, politics) where blood was shed / goods were taken | 2.5 / 1.5 Sneak and Lockpicking |
+| a carriage robbed | 1.5, Sneak 0.5 |
+| the player: survived going down 6, beaten to his knees 4, beat the player 10, took the player's threat 1 | |
+| drill, each day: armies and orders 0.35, other outfits 0.2, households, guilds and the outfitless 0.08; x1.3 officers, x1.5 at war; none past 62 | |
+
+Jobs NPCs give each other (`peopleCommissions`, outfit contracts) are the main way a man levels quickly: the men on a
+job practise when it resolves (off-screen or live), the one who kills the mark gets the kill.
+
+### What it does
+
+- **In the world**: a duel weighs the two men's fighting skill (0.4% per point: best weapon or school + half the level),
+  a chief's challenge too (0.8% per point, against the roll); a level of 30 or more is one more star of threat.
+- **In game** (`plugin/src/people.cpp`): every spawn carries `SpawnRequest::growth`: per skill, skill - start (the
+  game's own skill + that, at most 100, never lower), and the health, magicka and stamina of his level-ups. The game
+  reports what it dressed him in (`Simulation::equipmentSeen`: body armour type, a shield in the left hand, the weapon or
+  spell in the right, the schools of his spells) when he reaches the player and a frame after his body loads in.
+- **The menu**: "Level" on his page ("+N since you came"), his four best skills and what his kit trains; the name card
+  says "Level N". The chronicle (`EventKind::Level`) tells of a notable man (met, a nemesis, an officer) at every
+  fifth level, every level for a nemesis or someone the player met; notice `level.up` when the player knows him. His
+  story gets a line at levels 10, 20, 30...
+- **INI** `[Levels]`: `bEnabled`, `fPace`.
+
+### Saved
+
+A `"levels"` block: per seeded person level, start level, experience, the 18 skills and their start, practice, the
+health/magicka/stamina added, last level-up, the level last shown, and what the game saw (armour, shield, weapon,
+schools). An older save has none: everyone is seeded as at the player's arrival.
+
+### Unverified in game
+
+- `GetWornArmor(kBody)` and the equipped hands right after `gear::Apply` (reported a frame later from the load path).
+- An autocalc NPC's skills straight after `PlaceObjectAtMe` (if they read 0, only the level is rebased).
+- Skill values above what Requiem's own NPC skills are (Requiem's perks read the same actor values).
+- One body for life (`bodies.cpp`, merged 2026-12-18): its `kStats` hold all 18 skills, magicka and stamina (co-save
+  record 'BODY' version 2; version 1 still loads, the new stats read from the actor), so a kept body is put back as made
+  before growth goes on again, and `people::ReportStats` reads a kept body's skills as made (`bodies::Made`), not with
+  our growth on them. The game's own NPCs taken as bodies get growth too.
+
+
 ## Jobs (branch faction-jobs, 2026-12-08)
 
 Factions hire each other, ordinary people commission them, and they offer work to the player: only work that faction

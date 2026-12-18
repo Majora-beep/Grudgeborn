@@ -6,6 +6,7 @@
 #include "gb/names.h"
 #include "rules.h"
 #include "rules_travel.h"
+#include "rules_levels.h"
 
 #include <algorithm>
 #include <format>
@@ -61,8 +62,8 @@ std::string_view toString(EventKind k) {
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
                                            "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
                                            "Hunt", "Raid", "Raised", "Checkpoint",
-                                           "Joined", "Deserted", "Beast", "Discovered" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Discovered) + 1, "a name for every event kind");
+                                           "Joined", "Deserted", "Beast", "Discovered", "Level" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Level) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -364,6 +365,7 @@ void World::genesis(std::int64_t nowHour) {
     ensureKits();
     checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
+    levelsGenesis();  // everyone's skills and level by rank, years and kit (world_levels.cpp)
     arrived_ = nowHour;  // the Chronicle tab starts here: the years before are the world's back-story, not history
 }
 
@@ -471,6 +473,7 @@ void World::recordDowned(PersonId victim, bool spine) {
         log(EventKind::PlayerDeed, std::format("{} survived you, scarred and angrier.", p->displayName()), { p->id }, p->outfit, kNoOutfit, {}, true);
     }
     scarWounds(*p, true);
+    train(*p, rules::lv::kSurvivedPlayer, " from surviving you");  // world_levels.cpp
     updateHate(*p);
 }
 

@@ -62,6 +62,7 @@
     { "key": "known.recruited",   "group": "People",  "label": "Recruited",         "icon": "hands",  "accent": "#8fae74", "level": "normal", "section": "Nemeses", "when": "npc-recruitment: someone the player knows joins an outfit" },
     { "key": "known.turned",      "group": "People",  "label": "Turned",            "icon": "fang",   "accent": "#9a5a6e", "level": "normal", "important": true, "section": "Nemeses", "when": "vampire-hunger / npc-recruitment: someone the player knows turned" },
     { "key": "known.killed",      "group": "People",  "label": "Dead",              "icon": "skull",  "accent": "#a59e8c", "level": "normal", "section": "Nemeses", "more": "{n} more dead", "when": "chronicle Killed/Death of someone the player knows" },
+    { "key": "level.up",          "group": "People",  "label": "Grown stronger",    "icon": "sword",  "accent": "#c9a25a", "level": "minor",  "section": "Nemeses", "more": "{n} more grew stronger", "when": "chronicle Level: someone the player knows reached a new level (world_levels.cpp)" },
     { "key": "funeral",           "group": "People",  "label": "Funeral",           "icon": "candle", "accent": "#a59e8c", "level": "normal", "section": "World", "when": "native_sim.cpp: mourners have gathered" },
 
     { "key": "letter",            "group": "Word",    "label": "Letter",            "icon": "scroll", "accent": "#cdbf9e", "level": "normal", "section": "Letters", "more": "{n} more letters", "when": "a letter for the player" },

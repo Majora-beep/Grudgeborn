@@ -42,6 +42,7 @@ struct NameCard {
     std::string line;                 // "remembers you robbed him" ("" = nothing between him and the player)
     std::string hate;                 // "Vengeful" ("" = no hatred: a debtor, a friend)
     bool nemesis = false;
+    int level = 0;                    // his level (world_levels.cpp); 0 = levels off
 };
 
 // A nemesis turns up: shown once per encounter, like the game's location-discovered card.
@@ -105,6 +106,11 @@ struct PersonPage {
     int fame = 0;
     int factsKnown = 0;
     std::string why;                  // "you robbed him" ("" = nothing)
+    // his skills and level (world_levels.cpp): 0 = levels off
+    int level = 0, levelGained = 0;   // gained: since the world began
+    float levelProgress = 0;          // 0..1 toward the next
+    std::vector<std::pair<std::string, int>> skills;  // his best skills, best first
+    std::string trains;               // what his kit trains: "One-Handed, Block, Heavy Armor"
 };
 
 // One outfit that knows the player.

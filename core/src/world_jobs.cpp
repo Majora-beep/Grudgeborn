@@ -765,10 +765,13 @@ void World::resolveContract(Contract& c, std::optional<bool> forced) {
         const int cut = c.agents.empty() ? 0 : c.fee / static_cast<int>(c.agents.size());
         for (PersonId a : c.agents)
             if (const Person* p = person(a); p && p->active()) gearJobPaid(a, cut, loot);
+        // Skills (world_levels.cpp): the men on it practised what the job asked of them; the mark's killer most.
+        levelsJob(c, t, effect, violent(t) || effect == JobEffect::Kill || effect == JobEffect::Clear, true, cut, boss);
         c.state = JobState::Done;
         log(EventKind::JobDone, std::format("{} finished the {} for {} ({}).", w.name, t.name, boss, what), { c.targetPerson }, c.worker, c.employer, hold);
     } else {
         if (violent(t)) killMembers(w.id, rng_.range(1, 3), nullptr, nullptr);
+        levelsJob(c, t, t.effect, violent(t), false, 0, boss);  // those who came back learned a little
         if (e) relation(e->id, w.id).value -= 5;
         c.state = JobState::Failed;
         log(EventKind::JobFailed, std::format("{} botched the {} for {} ({}).", w.name, t.name, boss, what), { c.targetPerson }, c.worker, c.employer, hold);

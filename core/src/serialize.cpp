@@ -332,6 +332,7 @@ std::string World::toJson() const {
     nightToJson(root);     // world_nightcrimes.cpp
     defeatToJson(root);
     gearToJson(root);  // world_gear.cpp
+    levelsToJson(root);  // world_levels.cpp
     checkpointsToJson(root);  // world_checkpoints.cpp
     jobsToJson(root);  // world_jobs.cpp
     plansToJson(root);  // world_plans.cpp
@@ -546,6 +547,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->defeatFromJson(root, remap);  // after the outfits: ids remapped by key; absent in old saves
     w->intelFromJson(root, remap);   // world_intel.cpp; absent in older saves
     w->gearFromJson(root);           // after people, outfits and what they hold; absent in old saves
+    w->levelsFromJson(root);         // after gear (a seed reads his kit); absent in old saves
     w->witnessFromJson(root, remap);
     w->journeysFromJson(root);  // outfits by key; older saves have none
     w->vampiresFromJson(root, remap);  // world_vampires.cpp; absent in old saves

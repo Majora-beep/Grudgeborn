@@ -18,15 +18,22 @@
 namespace grudge::bodies {
 namespace {
 
-constexpr std::uint32_t kRecordVersion = 1;
+constexpr std::uint32_t kRecordVersion = 2;  // 2: kStats grew (skills, magicka, stamina); 1 still loads
 constexpr float kSeenUnits = 8000.0f;   // a loaded body this near the player may be in view: never moved
 constexpr float kLeaveUnits = 5000.0f;  // released: hidden once this far (or unloaded)
 constexpr float kIdleHours = 24.0f;     // never released (a fight he walked away from): hidden after a game day unloaded
 
-// The stats the spawners add to (people.cpp might and injuries, traits.cpp).
+// The stats the spawners add to (people.cpp might, injuries and growth, traits.cpp). The first kStatsV1 are the ones
+// record version 1 saved; the rest (the other skills, magicka, stamina: what a person's levels add, world_levels.cpp)
+// came with version 2 and are read from the actor when an older record is loaded.
 constexpr std::array kStats = { RE::ActorValue::kHealth, RE::ActorValue::kOneHanded, RE::ActorValue::kTwoHanded, RE::ActorValue::kArchery,
     RE::ActorValue::kBlock, RE::ActorValue::kSpeedMult, RE::ActorValue::kResistFire, RE::ActorValue::kResistMagic, RE::ActorValue::kPoisonResist,
-    RE::ActorValue::kAttackDamageMult, RE::ActorValue::kConfidence, RE::ActorValue::kAggression };
+    RE::ActorValue::kAttackDamageMult, RE::ActorValue::kConfidence, RE::ActorValue::kAggression,
+    RE::ActorValue::kSmithing, RE::ActorValue::kHeavyArmor, RE::ActorValue::kLightArmor, RE::ActorValue::kPickpocket,
+    RE::ActorValue::kLockpicking, RE::ActorValue::kSneak, RE::ActorValue::kAlchemy, RE::ActorValue::kSpeech,
+    RE::ActorValue::kAlteration, RE::ActorValue::kConjuration, RE::ActorValue::kDestruction, RE::ActorValue::kIllusion,
+    RE::ActorValue::kRestoration, RE::ActorValue::kEnchanting, RE::ActorValue::kMagicka, RE::ActorValue::kStamina };
+constexpr std::size_t kStatsV1 = 12;
 
 struct Body {
     gb::PersonId person = gb::kNoPerson;
@@ -141,6 +148,17 @@ void Dismiss(RE::Actor* a) {
     Delete(a);
 }
 
+bool Made(RE::Actor* a, RE::ActorValue av, float& value) {
+    const auto it = a ? g_bodies.find(a->GetFormID()) : g_bodies.end();
+    if (it == g_bodies.end()) return false;
+    for (std::size_t i = 0; i < kStats.size(); ++i)
+        if (kStats[i] == av) {
+            value = it->second.made[i];
+            return true;
+        }
+    return false;
+}
+
 bool Kept(RE::Actor* a) {
     const auto it = a ? g_bodies.find(a->GetFormID()) : g_bodies.end();
     return it != g_bodies.end() && it->second.own;
@@ -210,7 +228,8 @@ void Save(SKSE::SerializationInterface* s) {
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
     if (type != kRecord) return false;
     g_bodies.clear();
-    if (version != kRecordVersion) return true;
+    if (version != kRecordVersion && version != 1) return true;
+    const std::size_t stored = version == 1 ? kStatsV1 : kStats.size();
     std::uint32_t n = 0;
     if (!s->ReadRecordData(&n, sizeof(n))) return true;
     for (std::uint32_t i = 0; i < n; ++i) {
@@ -218,12 +237,16 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
         Body b;
         std::uint8_t leaving = 0;
         if (!s->ReadRecordData(&id, sizeof(id)) || !s->ReadRecordData(&b.person, sizeof(b.person)) ||
-            !s->ReadRecordData(b.made.data(), static_cast<std::uint32_t>(sizeof(float) * b.made.size())) || !s->ReadRecordData(&leaving, sizeof(leaving)) ||
+            !s->ReadRecordData(b.made.data(), static_cast<std::uint32_t>(sizeof(float) * stored)) || !s->ReadRecordData(&leaving, sizeof(leaving)) ||
             !s->ReadRecordData(&b.takenAt, sizeof(b.takenAt)))
             break;
         b.leaving = (leaving & 1) != 0;
         b.own = (leaving & 2) != 0;
-        if (s->ResolveFormID(id, now)) g_bodies[now] = b;
+        if (!s->ResolveFormID(id, now)) continue;
+        if (stored < kStats.size())  // an older record: the stats it did not keep, as the body is now (nothing of ours on them yet)
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(now); a && a->AsActorValueOwner())
+                for (std::size_t k = stored; k < kStats.size(); ++k) b.made[k] = a->AsActorValueOwner()->GetBaseActorValue(kStats[k]);
+        g_bodies[now] = b;
     }
     spdlog::info("bodies: {} kept bodies", g_bodies.size());
     return true;
