@@ -682,7 +682,9 @@
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard" ],
       "loreLeader": "Kodlak Whitemane", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "companions", "agenda": "hold",
-      "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 5
+      // Athis, Njada, Ria and Torvar (loreRanks) are their rank and file: one invented whelp beside them, or the wages of
+      // fourteen named men leave the guild too poor to offer the player work.
+      "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 1
     },
     {
       "key": "college", "name": "the College of Winterhold", "kind": "guild", "storyLine": "college",

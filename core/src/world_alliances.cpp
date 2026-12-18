@@ -534,14 +534,15 @@ void World::allianceUpkeep() {
         if (!a.alive || !b.alive) { breakAlliance(i, AllianceEnd::Fell); continue; }
         if (a.awayUntil < 0 || b.awayUntil < 0) { breakAlliance(i, AllianceEnd::Faded); continue; }
         if (a.away() || b.away()) continue;  // abroad for a while: the pact sleeps
-        // Blood between them since: a war, or a relation fallen well below where any pact could be made.
-        if (warBetween(a.id, b.id) || relation(a.id, b.id).value < al.feudBelow) {
+        // The lore's pacts are what 4E 201 finds standing: in the years before the player, only a war or a fall ends them.
+        const bool canon = historyMode_ && al.origin == AllianceOrigin::Lore;
+        // Blood between them since: a war, or a relation fallen well below where any pact could be made (not a canon
+        // pact's: the Thalmor, their named the game's own and few men beside them, refuse every call for help).
+        if (warBetween(a.id, b.id) || (!canon && relation(a.id, b.id).value < al.feudBelow)) {
             breakAlliance(i, AllianceEnd::Feud);
             continue;
         }
 
-        // The lore's pacts are what 4E 201 finds standing: in the years before the player, only a war or a fall ends them.
-        const bool canon = historyMode_ && al.origin == AllianceOrigin::Lore;
         // A new chief weighs his predecessor's word.
         bool renounced = false;
         for (int side = 0; side < 2 && !renounced; ++side) {

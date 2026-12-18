@@ -47,6 +47,11 @@ slot in if he agrees.
 .\build.ps1          # plugin DLL + sim_test (CommonLibSSE-NG, Visual Studio 18)
 .\build.ps1 -Core    # only the headless core and sim_test
 .\build\Release\sim_test.exe data 40
+.\build\Release\sim_test.exe data 40 quick              # only sections 1 to 3f
+.\build\Release\sim_test.exe data 40 only wipeout,hunts # of the named sections only these (the rest always run)
 ```
+
+Section names are the `want("...")` tags in `tests/sim_test.cpp`. Several `only` runs side by side cover the whole test
+in a fraction of the time one full run takes.
 
 `lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG (same commit as the OoT bridge uses).

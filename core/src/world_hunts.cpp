@@ -137,7 +137,8 @@ void World::seedBeastBlood() {
             // Decided once per person by his id, so it costs the world's dice nothing and never changes.
             if (static_cast<float>((static_cast<std::uint64_t>(id) * 2654435761u) % 1000u) < s->second * 1000.0f)
                 giveBeastBlood(id, "Hircine's gift, taken in the Hunters' rites");
-        } else if (data_.hunts.circleBlood && o->key == data_.hunts.companions && (p.tier == Tier::Captain || p.tier == Tier::Lieutenant))
+        } else if (data_.hunts.circleBlood && o->key == data_.hunts.companions &&
+                   (p.tier == Tier::Captain || (p.tier == Tier::Lieutenant && !p.lore)))  // Athis, Njada, Ria, Torvar: not of the Circle
             giveBeastBlood(id, "the Circle's blood, taken in the Underforge");
     }
     beastBloodSeeded_ = true;
@@ -792,8 +793,10 @@ std::optional<PlannedId> World::planCircleHunt() {
     auto g = data_.hunts.grounds.find(hold);
     if (g == data_.hunts.grounds.end() || g->second.empty()) return std::nullopt;
     std::vector<PersonId> beasts;
+    // Not the game's own Circle (Skjor, Aela, Farkas, Vilkas; world_lore.cpp): the sim never sends their bodies, so the
+    // hunts wait for men it raised to the Circle itself (fillSeat gives the blood). Not Kodlak, who wants the cure.
     for (PersonId id : roster(co->id))
-        if (isBeast(id) && huntable(people_.at(id))) beasts.push_back(id);  // Kodlak, the lore leader, wants the cure
+        if (isBeast(id) && huntable(people_.at(id))) beasts.push_back(id);
     if (beasts.empty()) return std::nullopt;
     std::vector<PersonId> pack;
     const int n = std::min(static_cast<int>(beasts.size()), rng_.range(1, 3));
@@ -1006,6 +1009,9 @@ void World::resolveForswornRaid(PlannedEvent& e, const HuntEnd& end) {
                     leaveBody(e, *h, std::format("the body of a Forsworn raider at {}", e.spot.name));
                 }
             }
+        // No raider of the sim's own fell (the band was the game's own, Madanach's named): what's left is the watch.
+        if (dead == 0 && !end.live)
+            leaveEvidence(e, EvidenceKind::Guards, std::format("the watch doubled at {}, Forsworn arrows still in the doors and blood on the path where they fell back", e.spot.name));
         e.tag = "repelled";
         e.outcome = std::format("The Forsworn came down on {} and were driven back{}.", e.spot.name, guards ? " by the watchmen on the doors" : "");
         frightenHold(hold, H::kFearRaid * 0.5f, std::format("a Forsworn raid on {}", e.spot.name));

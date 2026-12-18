@@ -62,7 +62,10 @@ void World::playerLoss(Outfit& o, int count) {
     if (o.fate.stage == WipeStage::Standing) {
         // Under the line, and the player did real damage (not one lucky kill on an outfit the wars had already bled).
         const int start = o.id < data_.outfits.size() ? startStrength(data_.outfits[o.id]) : 20;
-        if (strength(o) < lastStandAt(o) && o.fate.playerLosses >= std::max(3, start / 5)) enterLastStand(o, {});
+        // Or only the game's own are left (Maven and her children, world_lore.cpp): the sim can take no more from them,
+        // so they are as broken as they get until the player kills them himself.
+        const bool onlyLore = o.men <= 0 && std::ranges::all_of(roster(o.id), [&](PersonId id) { return untouchable(people_.at(id)); });
+        if ((strength(o) < lastStandAt(o) || onlyLore) && o.fate.playerLosses >= std::max(3, start / 5)) enterLastStand(o, {});
     } else if (o.lastStand() && roster(o.id).empty()) {
         // The last of the named are dead. With a base, clearing it is the last thing to do; without one, that was it.
         const int base = baseOf(o);

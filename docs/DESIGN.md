@@ -190,6 +190,22 @@ come from the masters (a unique NPC_ and its ACHR), ranks and roles from UESP. C
   the player knows or hates first). New lore leaders (Vignar for the Gray-Manes, Fanari for the Skaal, Torsten for the
   Cruel-Seas) take the seat and the invented leader steps down; "Idgrod Ravencrest" is renamed to the game's Ravencrone.
 - `sim_test data 0 lore [trees.json]` checks a new world and an adopted old save.
+- What follows from the lock (2026-12-18, the full sim_test after the merge):
+  - An outfit whose named men left are all the game's own (Maven and her children) is in its **last stand** once its
+    unnamed men are gone: the sim can take no more from them (`World::playerLoss`). The player finishes it by killing
+    them himself.
+  - The **Circle's full-moon hunts and the Silver Hand's hunts** never use the game's Circle (Skjor, Aela, Farkas,
+    Vilkas): their bodies are never sent, and they never die off-screen. Both wait for Companions the sim raised to the
+    Circle itself (a captain's seat filled after the game's questline kills one gives the blood). Athis, Njada, Ria
+    and Torvar carry no beast blood (`seedBeastBlood`).
+  - The **Companions** keep one invented soldier beside their four lore members (outfits.json): with five, the wages of
+    fourteen named men left the guild too poor to offer the player work.
+  - The **Thalmor** are almost only their lore members, with few men, so they refuse every call for help, and each
+    refusal costs relation. In history a canon pact (alliances.json `pacts`) ends only by a war or a fall, never by
+    relation alone (`World::allianceUpkeep`), so the Legion still has its pact with them when the player arrives.
+  - A **Forsworn raid** that is driven off leaves the doubled watch as its evidence when none of the raiders was one of
+    the sim's own (a body is only left for those).
+  - Fewer invented officers means fewer agents for jobs and fewer officers to interrogate; the tests expect that.
 
 ## Wiped out by the player (`core/src/world_wipeout.cpp`, 2026-12-08)
 

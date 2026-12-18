@@ -162,7 +162,8 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
             const PlannedEvent* e = pw->plannedEvent(*id);
             check(e && !pending(*e), std::format("{} resolves when its window passes unseen", toString(k)));
             if (!e || pending(*e)) continue;
-            check(e->skipped, std::format("{} is marked as settled off-screen", toString(k)));
+            check(e->skipped, std::format("{} is marked as settled off-screen{}", toString(k),
+                                          e->skipped ? std::string{} : std::format(" (state {}, tag {}, outcome {})", toString(e->state), e->tag, e->outcome)));
             if (e->state != PlannedState::Void && k != Politic::Insult && k != Politic::Song)
                 check(e->evidence != 0, std::format("missed {} leaves evidence", toString(k)));
             // Standing there afterwards, the player finds the signs, once.
@@ -303,7 +304,10 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
             if (sc && !sc->hint) {
                 check(std::ranges::all_of(game.spawned, [&](const SpawnRequest& s) { return s.role == "planned" && s.planned == sc->id && !s.scene.empty(); }),
                       "a politics scene's spawns carry their event, side and direction");
-                check(!sim->pollPlanned(ctx), "a live event is not started twice");
+                {
+                    const auto again = sim->pollPlanned(ctx);
+                    check(!again, std::format("a live event is not started twice{}", again ? std::format(" (then {} {}, hint {}; ours {})", again->id, again->kind, again->hint, sc->id) : std::string{}));
+                }
                 std::uint32_t ref = 0xFF000800;
                 for (const auto& s : game.spawned) sim->onSpawned(s.requestId, ref++);
                 PlannedReport r;
