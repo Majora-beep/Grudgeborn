@@ -31,6 +31,21 @@ class NativeSimulation final : public Simulation {
         if (l.fromPlayer)
             v.status = !l.arrived ? std::string("on the road") : l.outcome == LetterOutcome::None ? std::string("delivered") : std::format("answered: {}", toString(l.outcome));
         v.read = l.read;
+        if (p && !l.fromPlayer) {
+            v.handRace = std::string(toString(p->race));
+            v.handSeed = p->id;
+            v.handWits = p->traits.wits;
+            v.handDrunk = (p->quirks & QDrunk) != 0;
+        }
+        if (!l.fromPlayer) {
+            OutfitId oid = kNoOutfit;
+            if (l.kind == LetterKind::Summons) oid = l.outfit;
+            else if (p && p->alive && (p->tier == Tier::Leader || p->tier == Tier::Captain || p->tier == Tier::Lieutenant)) oid = p->outfit;
+            if (const Outfit* o = oid != kNoOutfit ? world_->outfit(oid) : nullptr) {
+                v.sealOutfit = o->key;
+                v.sealName = o->name;
+            }
+        }
         return v;
     }
     std::string playerName_;
@@ -103,6 +118,13 @@ public:
             recordShot(ev);
             return;
         }
+        if (ev.kind == GameEvent::Kind::Talked) {  // any conversation: his outfit is known (world_discovery.cpp)
+            Person* p = world_->personByGameRef(ev.actor.gameRef);
+            if (!p && ev.actor.unique) p = world_->loreLeaderNamed(ev.actor.gameName);
+            const OutfitId o = p && p->outfit != kNoOutfit ? p->outfit : outfitFor(ev.actor);
+            world_->talkedTo(o, p ? p->id : kNoPerson);
+            return;
+        }
         if (ev.kind == GameEvent::Kind::LocationCleared) {
             world_->locationCleared(ev.location);
             return;
@@ -119,7 +141,12 @@ public:
             }
             return;
         }
-        if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) return;  // named game NPCs keep their own lives
+        if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) {  // named game NPCs keep their own lives
+            // ...but the game's own leaders and officers (Galmar, Brynjolf) are known once the player has met them.
+            // No gameRef: his body stays the game's, never one the sim sends (bodies.cpp).
+            if (Person* lp = world_->loreLeaderNamed(ev.actor.gameName)) lp->metPlayer = true;
+            return;
+        }
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && ev.kind == GameEvent::Kind::Killed && ev.byPlayer) {
             // Someone the sim never met, killed by the player or a follower. The game's own leader of an outfit (Madanach,
@@ -438,6 +465,12 @@ public:
         api_.approach(s, how);
     }
 
+    std::vector<LoreRef> loreRefs() const override {
+        std::vector<LoreRef> out;
+        for (const auto& w : world_->loreWatch()) out.push_back({ w.person, w.plugin, w.ref });
+        return out;
+    }
+    void loreDead(std::uint32_t person) override { world_->loreDied(person); }
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
         auto it = pending_.find(requestId);
         if (it == pending_.end() || !world_) return;
@@ -610,6 +643,11 @@ public:
         const auto& people = world_->people();
         const auto it = people.find(person);
         return it != people.end() && it->second.alive ? it->second.gameRef : 0;
+    }
+    bool personAlive(std::uint32_t person) const override {
+        if (!world_) return true;
+        const auto it = world_->people().find(person);
+        return it != world_->people().end() && it->second.alive;
     }
 
     bool isNemesis(std::uint32_t gameRef) const override {
@@ -1647,6 +1685,7 @@ private:
         world_->onTravelNote = [this](const std::string& line) {
             if (!quiet_) api_.log("travel: " + line);
         };
+        world_->onNotice = [this](const NoticeMsg& m) { api_.notice(m); };
         world_->onAreaEntered = [this](const std::string& text) { api_.notice(text, Notice::Major); };  // asked for on entering: not dropped with the small news
         world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {

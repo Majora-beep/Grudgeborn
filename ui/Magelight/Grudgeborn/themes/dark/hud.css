@@ -1,0 +1,146 @@
+/* Grudgeborn's dark fantasy look (the mod page's): blackletter names with a red glow, small-caps labels, Garamond text,
+   iron and blood. Fonts bundled in fonts/ (SIL OFL 1.1). No animation runs while nothing is shown: the HUD is always up. */
+@font-face { font-family:"Pirata One"; src:url("../../fonts/PirataOne-Regular.ttf") format("truetype"); font-weight:400; }
+@font-face { font-family:"Pirata One"; src:url("../../fonts/PirataOne-Regular.ttf") format("truetype"); font-weight:700; }
+@font-face { font-family:"IM Fell English SC"; src:url("../../fonts/IMFellEnglishSC-Regular.ttf") format("truetype"); font-weight:400; }
+@font-face { font-family:"IM Fell English SC"; src:url("../../fonts/IMFellEnglishSC-Regular.ttf") format("truetype"); font-weight:700; }
+@font-face { font-family:"EB Garamond"; src:url("../../fonts/EBGaramond-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; }
+@font-face { font-family:"EB Garamond"; src:url("../../fonts/EBGaramond-SemiBold.ttf") format("truetype"); font-weight:600; font-style:normal; }
+@font-face { font-family:"EB Garamond"; src:url("../../fonts/EBGaramond-Italic.ttf") format("truetype"); font-weight:400; font-style:italic; }
+@font-face { font-family:"Noto Sans Runic"; src:url("../../fonts/NotoSansRunic-Regular.ttf") format("truetype"); }
+:root {
+  --ink: #e3d8c4;
+  --dim: #a8988a;
+  --bone: #f0e6d0;
+  --blood: #9e2318;
+  --bright: #d8402e;
+  --iron: #2e2421;
+  --black: "Pirata One", Georgia, serif;
+  --sc: "IM Fell English SC", Georgia, serif;
+  --serif: "EB Garamond", Garamond, Georgia, serif;
+  --rune: "Noto Sans Runic", "Segoe UI Historic", serif;
+  --head: var(--sc);
+  --plate: rgba(16,10,9,.9);
+}
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; }
+body { font-family: var(--serif); color: var(--ink); text-shadow: 0 0 4px #000, 0 1px 2px #000; }
+
+/* notices: a stack in the corner the player picked (data-pos on #notices), newest on top */
+#notices { position:absolute; display:flex; flex-direction:column; gap:.9vh; width:27vw; }
+#notices[data-pos="topleft"]     { left:3.2vw; top:7.5vh; }
+#notices[data-pos="topright"]    { right:3.2vw; top:7.5vh; align-items:flex-end; }
+#notices[data-pos="top"]         { left:50%; top:7.5vh; transform:translateX(-50%); align-items:center; }
+#notices[data-pos="bottomleft"]  { left:3.2vw; bottom:16vh; flex-direction:column-reverse; }
+#notices[data-pos="bottomright"] { right:3.2vw; bottom:16vh; flex-direction:column-reverse; align-items:flex-end; }
+.nt { --acc:#c9b8a0; position:relative; display:flex; gap:.9vw; align-items:center; width:100%; box-sizing:border-box;
+      padding:.85vh 1.1vw .9vh .9vw;
+      background:linear-gradient(90deg, var(--plate), rgba(16,10,9,.7) 65%, rgba(16,10,9,0));
+      box-shadow:inset 2px 0 0 0 var(--acc); opacity:0; transform:translateX(-3vw); transition:opacity .45s ease, transform .45s cubic-bezier(.2,.8,.25,1); }
+.nt::after { content:""; position:absolute; left:0; right:30%; top:0; height:1px; background:linear-gradient(90deg, rgba(150,38,26,.55), transparent); }
+#notices[data-pos$="right"] .nt { transform:translateX(3vw); flex-direction:row-reverse; text-align:right; box-shadow:inset -2px 0 0 0 var(--acc);
+      background:linear-gradient(270deg, var(--plate), rgba(16,10,9,.7) 65%, rgba(16,10,9,0)); }
+#notices[data-pos$="right"] .nt::after { left:30%; right:0; background:linear-gradient(270deg, rgba(150,38,26,.55), transparent); }
+#notices[data-pos="top"] .nt { transform:translateY(-1.5vh); background:radial-gradient(ellipse 60% 100% at 50% 50%, var(--plate), rgba(16,10,9,0)); box-shadow:none; justify-content:center; }
+#notices[data-pos="top"] .nt::after { left:20%; right:20%; background:linear-gradient(90deg, transparent, rgba(150,38,26,.6), transparent); }
+.nt.on { opacity:1; transform:none !important; }
+.nt.off { opacity:0; transition-duration:.7s; }
+.nt .ic { flex:none; width:3vh; height:3vh; transform:rotate(45deg); border:1px solid var(--acc); background:rgba(12,7,6,.85);
+          display:flex; align-items:center; justify-content:center; box-shadow:0 0 1vh var(--glow), inset 0 0 0 2px rgba(0,0,0,.6); }
+.nt .ic svg { width:1.9vh; height:1.9vh; transform:rotate(-45deg); stroke:var(--acc); fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.nt .tx { min-width:0; }
+.nt .tl { font-family:var(--sc); font-size:1.5vh; letter-spacing:.03em; color:var(--acc); line-height:1.15; }
+.nt .ln { font-size:1.75vh; line-height:1.28; color:var(--bone); }
+.nt .mo { font-size:1.4vh; font-style:italic; color:var(--dim); margin-top:.1vh; }
+.nt.prompt { box-shadow:inset 3px 0 0 0 var(--acc); animation:pulse 1.6s ease-in-out infinite; }
+#notices[data-pos$="right"] .nt.prompt { box-shadow:inset -3px 0 0 0 var(--acc); }
+.nt.prompt .ln { font-size:1.9vh; }
+@keyframes pulse { 50% { background-color:rgba(158,35,24,.22); } }
+@media (prefers-reduced-motion:reduce) { .nt.prompt { animation:none; } }
+
+/* a major notice: a banner up top, like a quest update; the title in blackletter, a rune on its rule */
+#banner { --acc:#d8402e; position:absolute; left:50%; top:9vh; transform:translate(-50%, -1.5vh); width:46vw; text-align:center; opacity:0;
+          transition:opacity .6s ease, transform .6s cubic-bezier(.2,.8,.25,1); padding:1.2vh 0 1.4vh;
+          background:radial-gradient(ellipse 55% 100% at 50% 50%, rgba(16,8,7,.86), rgba(16,8,7,0) 100%); }
+#banner.on { opacity:1; transform:translate(-50%, 0); }
+#banner .ic { width:3.6vh; height:3.6vh; margin:0 auto .8vh; transform:rotate(45deg); border:1px solid var(--acc); background:rgba(12,7,6,.85);
+              display:flex; align-items:center; justify-content:center; box-shadow:0 0 1.6vh var(--glow), inset 0 0 0 2px rgba(0,0,0,.6); }
+#banner .ic svg { width:2.2vh; height:2.2vh; transform:rotate(-45deg); stroke:var(--acc); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+#banner .tl { font-family:var(--black); font-size:3.6vh; line-height:1.1; color:var(--bone); text-shadow:0 0 2.2vh var(--glow), 0 0 1.2vh rgba(216,64,46,.45), 0 2px 4px #000; }
+#banner .rule { position:relative; height:1px; margin:.7vh auto .6vh; width:60%; background:linear-gradient(90deg, transparent, var(--acc), transparent); }
+#banner .rule::after { content:"\16DF"; position:absolute; left:50%; top:0; transform:translate(-50%, -54%); font:1.5vh/1 var(--rune); color:var(--bright);
+                       padding:0 .7vw; background:radial-gradient(ellipse at center, rgba(16,8,7,.95) 40%, transparent 72%); text-shadow:0 0 .8vh rgba(216,64,46,.7); }
+#banner .ln { font-size:2vh; color:var(--bone); }
+#banner .mo { font-size:1.5vh; font-style:italic; color:var(--dim); margin-top:.2vh; }
+
+/* the name card: under the crosshair, small */
+#card {
+  position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
+  text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw; padding: .6vh 1.4vw .8vh;
+  background: radial-gradient(ellipse 60% 90% at 50% 50%, rgba(12,7,6,.55), rgba(12,7,6,0) 100%);
+}
+#card.on { opacity: 1; }
+#card .name { font-family: var(--black); font-size: 2.6vh; line-height: 1.1; color: var(--bone); text-shadow: 0 0 1.4vh rgba(0,0,0,.9), 0 1px 2px #000; }
+#card .outfit { font-family: var(--sc); font-size: 1.5vh; color: var(--dim); margin-top: 0.1vh; }
+#card .rule { height: 1px; margin: 0.6vh auto; width: 70%; background: linear-gradient(90deg, transparent, rgba(216,64,46,.75), transparent); }
+#card .line { font-size: 1.65vh; font-style: italic; color: var(--ink); }
+#card.nemesis .name { color: #ffd9cc; text-shadow: 0 0 1.6vh rgba(216,64,46,.75), 0 1px 2px #000; }
+#card .hate { font-family: var(--sc); font-size: 1.45vh; color: var(--bright); margin-top: 0.3vh; text-shadow: 0 0 1vh rgba(216,64,46,.5), 0 1px 2px #000; }
+#card .hate:not(:empty)::before, #card .hate:not(:empty)::after { content: "\2020"; margin: 0 .5vw; color: var(--dim); }
+
+/* the title card (a nemesis comes for you): upper middle, big, fades in and out like the location card. The subtitle
+   between red lines, the name in blackletter with a red glow, a rune on the rule under it */
+#title {
+  position: absolute; left: 50%; top: 20vh; transform: translateX(-50%);
+  text-align: center; opacity: 0; transition: opacity 1.2s ease; width: 60vw; padding: 2vh 0 2.4vh;
+  background: radial-gradient(ellipse 46% 56% at 50% 55%, rgba(24,6,4,.5), rgba(24,6,4,.22) 48%, rgba(24,6,4,0) 74%);
+}
+#title.on { opacity: 1; }
+#title .sub { display: flex; align-items: center; justify-content: center; gap: 1.2vw; font-family: var(--sc); font-size: 2vh; color: var(--bright);
+              text-shadow: 0 0 1vh rgba(216,64,46,.5), 0 1px 3px #000; }
+#title .sub::before, #title .sub::after { content: ""; height: 1px; width: 8vw; background: linear-gradient(90deg, transparent, var(--bright)); box-shadow: 0 0 .6vh rgba(216,64,46,.6); }
+#title .sub::after { transform: scaleX(-1); }
+#title .sub + .rule { display: none; }  /* one rule, under the name */
+#title .name { font-family: var(--black); font-size: 6.6vh; line-height: 1.05; margin: 0.4vh 0 .2vh; color: var(--bone);
+               text-shadow: 0 0 3vh rgba(216,64,46,.6), 0 0 1.2vh rgba(216,64,46,.4), 0 .3vh 0 #000, 0 .4vh 1.4vh #000; }
+#title .rule { position: relative; height: 1px; margin: 0.6vh auto; width: 40%; background: linear-gradient(90deg, transparent, rgba(216,64,46,.85), transparent); }
+#title .rule::after { content: "\16DF"; position: absolute; left: 50%; top: 0; transform: translate(-50%, -54%); font: 1.7vh/1 var(--rune); color: var(--bright);
+                      padding: 0 .8vw; background: radial-gradient(ellipse at center, rgba(18,7,5,.95) 40%, transparent 72%); text-shadow: 0 0 .9vh rgba(216,64,46,.8); }
+#title .line { font-size: 2.1vh; font-style: italic; color: var(--bone); margin-top: 1vh; text-shadow: 0 1px 6px #000, 0 0 3px #000; }
+
+/* what someone says about you: a speech balloon over the conversation (upper middle, above the dialogue menu's own
+   subtitle and topics) */
+#remark {
+  position: absolute; left: 50%; top: 13vh; transform: translateX(-50%); max-width: 46vw; padding: 1vh 1.8vw 1.2vh;
+  background: linear-gradient(180deg, rgba(29,21,19,.92), rgba(14,9,8,.92)); box-shadow: inset 0 0 0 1px rgba(158,35,24,.75), 0 .5vh 2vh rgba(0,0,0,.6);
+  text-align: center; opacity: 0; transition: opacity 0.5s ease;
+}
+#remark::after { content: ""; position: absolute; left: 50%; bottom: -1.1vh; margin-left: -0.9vh; border: 0.9vh solid transparent;
+  border-top-color: rgba(158,35,24,.85); border-bottom: 0; }
+#remark.on { opacity: 1; }
+#remark .who { font-family: var(--sc); font-size: 1.5vh; color: var(--bright); }
+#remark .say { font-size: 2vh; font-style: italic; color: var(--bone); margin-top: 0.3vh; }
+
+/* during a camera shot: lower, between the bars, over his shoulder */
+#title.cinematic { top: auto; bottom: 22vh; transition: opacity 0.5s ease; }
+#title.cinematic .name { font-size: 7.6vh; }
+/* he joins a fight under way: small, top centre, out of the way */
+#title.compact { top: 6vh; width: 40vw; transition: opacity 0.4s ease; padding: .8vh 0 1vh; }
+#title.compact .sub { font-size: 1.5vh; }
+#title.compact .sub::before, #title.compact .sub::after { width: 5vw; }
+#title.compact .name { font-size: 3.6vh; margin: 0.2vh 0; }
+#title.compact .line { display: none; }
+
+/* the bars of a camera shot */
+.bar { position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height 0.45s cubic-bezier(.3,.7,.3,1); }
+#barTop { top: 0; }  #barBottom { bottom: 0; }
+#barTop { box-shadow: 0 1px 0 rgba(150,38,26,.0); } body.bars #barTop { box-shadow: 0 1px 0 rgba(150,38,26,.35); } body.bars #barBottom { box-shadow: 0 -1px 0 rgba(150,38,26,.35); }
+body.bars .bar { height: 11.5vh; }
+body.bars #notices, body.bars #banner, body.bars #card { opacity: 0; }
+
+/* a spoken line */
+#say { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); width: 56vw; text-align: center;
+       opacity: 0; transition: opacity 0.35s ease; font-size: 2.3vh; line-height: 1.35; }
+#say.on { opacity: 1; }
+#say .who { font-family: var(--sc); font-size: 1.6vh; color: var(--bright); margin-bottom: 0.2vh; text-shadow: 0 0 1vh rgba(216,64,46,.45), 0 1px 2px #000; }
+#say .tx { font-family: var(--serif); font-style: italic; color: var(--bone); }
+body.bars #say { bottom: 3.2vh; font-size: 2.5vh; }  /* inside the lower bar, like film subtitles */

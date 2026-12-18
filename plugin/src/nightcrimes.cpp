@@ -96,6 +96,20 @@ RE::Actor* Place(RE::TESBoundObject* base, RE::PlayerCharacter* player, float me
     return a;
 }
 
+// One of the taken, kept in the keep: his own body if he has one (bodies.cpp), else his body for life.
+RE::Actor* PlaceTaken(const gb::TakenView& t, RE::TESBoundObject* base, RE::PlayerCharacter* player, float metres) {
+    if (!player) return nullptr;
+    const auto body = bodies::Take(t.who, 0, t.name, base, player);
+    auto* a = body.actor;
+    if (!a || body.inView) return a;
+    const float angle = player->GetAngleZ() + RE::NI_PI + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.6f;
+    auto pos = player->GetPosition();
+    pos.x += std::sin(angle) * metres * 70.0f;
+    pos.y += std::cos(angle) * metres * 70.0f;
+    a->SetPosition(pos, true);
+    return a;
+}
+
 RE::TESBoundObject* UnnamedBase(const gb::PlannedScene& sc) {
     const gb::NightData* d = S().sim->nightData();
     if (d) {
@@ -136,7 +150,7 @@ void PlaceTaken(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
         g_keepsVisited.insert(loc);
         for (const auto& t : taken) {
             RE::TESBoundObject* base = t.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(t.gameBase) : CommonerBase(t.female);
-            if (auto* a = Place(base, player, 15.0f)) {
+            if (auto* a = PlaceTaken(t, base, player, 15.0f)) {
                 a->SetDisplayName(t.name.c_str(), true);
                 if (t.changed) a->StartCombat(player);
                 spdlog::info("nightcrimes: {} placed at {}{}", t.name, loc, t.changed ? " (changed)" : "");
@@ -215,10 +229,7 @@ void SceneEnded(std::uint32_t id, gb::PlannedReport& r) {
     if (t && !t->IsDead() && r.completed && (g_scene->kind == "assassination" || g_scene->kind == "atronach")) t->KillImmediate();
     if (t && t->IsDead()) r.targetDead = true;
     for (auto& h : g_scene->placed)
-        if (auto a = h.get(); a && !a->IsDead()) {
-            a->Disable();
-            a->SetDelete(true);
-        }
+        if (auto a = h.get(); a && !a->IsDead()) bodies::Dismiss(a.get());  // a named man's body is kept
     g_scene.reset();
 }
 

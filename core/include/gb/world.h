@@ -35,6 +35,8 @@
 
 namespace gb {
 
+struct NoticeMsg;  // gb/notices.h
+
 // What the game layer tells the sim about the player each poll.
 struct PlayerContext {
     std::string hold;                   // hold the player is in ("" = unknown / interior)
@@ -222,7 +224,7 @@ struct WorldSettings {
     // Checkpoints (INI [Checkpoints]): outfits at war post men on their roads; a multiplier on how strict they are.
     bool checkpointsEnabled = true;
     float checkpointStrictness = 1.0f;
-    // Light and dark (INI [Alignment]): the whole system, and the world's answers one by one.
+    // Reputation (INI [Alignment]): the whole system, and the world's answers one by one.
     bool alignment = true, alignPrices = true, alignSpeech = true, alignRemarks = true;
     bool alignAreaNotice = true;  // a notice of the hold's reputation of him when he enters it
     bool alignStance = true;  // his figure on the Reputation page stands as his rank does (alignment.json ranks' stance)
@@ -414,8 +416,8 @@ public:
     void addKillHook(KillHook h) { killHooks_.push_back(std::move(h)); }
     int weaponFame(const std::string& form) const;  // kills known to be done with this weapon
 
-    // ---- light and dark (world_alignment.cpp, gb/alignment.h) ----
-    // The player's true alignment (-1000 dark .. 1000 light) and what a hold believes of him.
+    // ---- reputation (world_alignment.cpp, gb/alignment.h) ----
+    // The player's true alignment (-1000 reviled .. 1000 revered) and what a hold believes of him.
     bool alignmentOn() const { return data_.align.loaded && settings_.alignment; }
     float alignmentTruth() const { return align_.truth; }
     // His overall reputation: the truth less what no one knows (deeds still hidden, or buried for good).
@@ -424,9 +426,10 @@ public:
     // hold, its standing, the people there who think well of him).
     float believedIn(const std::string& hold) const;
     float areaShift(const std::string& hold) const;
-    float alignLimit(float base, float v) const;               // keep v in the tier of `base` (dark / good); a Neutral base: free
+    float alignLimit(float base, float v) const;               // keep v in the tier of `base` (bad / good); a Neutral base: free
     // The line shown when he walks into a hold ("Whiterun Hold: here you are Ruthless (across Skyrim, Wicked)").
     std::string areaNotice(const std::string& hold) const;
+    std::function<void(const NoticeMsg& m)> onNotice;     // a notice the world sends itself (a deed moved his reputation)
     std::function<void(const std::string& text)> onAreaEntered;  // he entered another hold (INI bAreaNotice)
     bool heardOfIn(const std::string& hold) const;             // anyone there knows anything of what he did
     float outfitBelief(OutfitId id) const;                     // a faction: the overall reputation moved by its own regard and its holds; the Brotherhood also knows the hidden
@@ -473,8 +476,17 @@ public:
     // empties the camp.
     void playerClearedCamp(std::size_t camp);
     int baseOf(const Outfit& o) const;  // the camp a last stand holds out in (index), -1 = none
-    // The game's own leader killed in game (a unique actor the sim knows only by name): his Person, if he leads an outfit.
+    // The game's own leader or officer (a unique actor the sim knows only by name): his living Person, if any.
+    // "Chief Yamarz" in the game finds the leader "Yamarz" of the data.
     Person* loreLeaderNamed(std::string_view gameName);
+
+    // ---- the game's own officers (world_lore.cpp) ----
+    // Galmar under Ulfric, Brynjolf under Mercer: outfits.json "loreRanks", seated before any invented officer.
+    bool isLore(const Person& p) const;  // the lore leader of his outfit, or one of its lore officers
+    // A lore person's reference is dead in the game (the Companions' questline killed Skjor): dead here too, no blame.
+    void loreDied(PersonId id);
+    struct LoreWatch { PersonId person; std::string plugin; std::uint32_t ref; };
+    std::vector<LoreWatch> loreWatch() const;  // the living lore officers with a reference the game layer can check
     // A met stranger who belonged to a wiped outfit: unaffiliated, with a memory of who broke them.
     void markRemnant(Person& p, OutfitId wiped);
     // Encounters that come from wipe-outs: an outfit's desperate strike, hit squads from abroad. Call when
@@ -507,6 +519,13 @@ public:
     // ---- the player's renown and the title of the one who beat him (world_title.cpp) ----
     // What the game reports of the player: the gate (MQ104, MQ105), quest counters, specific quests done.
     void playerRenown(const PlayerRenown& r);
+    // ---- what the player knows of the outfits (world_discovery.cpp): the Hierarchy lists the known ----
+    // Each discovery is a chronicle line and a "Faction discovered" notice; quiet: none (the famous, an older save).
+    void discoverOutfit(OutfitId o, std::string_view how, bool quiet = false);
+    void talkedTo(OutfitId o, PersonId who);                          // a conversation with one of them (who: if the world knows him)
+    void discoverByLine(const std::string& line, bool quiet);         // a step of their quest line (Outfit::storyLine)
+    void discoverByFactions(const std::vector<std::string>& playerFactions);  // he is one of them in the game
+    void discoverySweep(bool quiet);                                  // the famous; anyone who knows him already (heat, a debt, met)
     const PlayerRenown& renown() const { return playerRenown_; }
     bool titleGate() const { return playerRenown_.dragonborn && playerRenown_.greybeards; }
     float renownFactor() const;         // 1 + weighted counters (capped) + specific quests, capped
@@ -1068,7 +1087,7 @@ public:
     // ---- the player's memberships (world_membership.cpp): outfits the game never let him join, ranks, the leader's jobs ----
     void setPlayerProfile(const PlayerProfile& p) { profile_ = p; }      // what the game reports of the player
     const PlayerProfile& playerProfile() const { return profile_; }
-    int playerAlignment() const;                                         // his true record, -1000 dark .. 1000 light
+    int playerAlignment() const;                                         // his true record, -1000 reviled .. 1000 revered
     int knownAlignment(const std::vector<std::string>& holds) const;     // what that ground believes (empty: anywhere)
     const std::string& reputationBand(int score) const;                  // "Paragon" .. "Dreaded"
     const MembershipDef* membershipDef(const std::string& key) const;
@@ -1113,6 +1132,8 @@ private:
     void storyToJson(nlohmann::json& root) const;
     void storyFromJson(const nlohmann::json& root);
     void populateOutfit(OutfitId id);   // leader, officers, soldiers, kin and friends (world.cpp)
+    bool seatLoreRanks(OutfitId id);    // world_lore.cpp: the game's own officers, made where missing (genesis and old saves); true: any new
+    void adoptLoreRanks();              // world_lore.cpp: an older save gets the game's officers, its invented ones step down
     void seedRelations(OutfitId id);    // starting relations of one outfit with every other
     // world_sim.cpp
     void hourly();
@@ -1703,6 +1724,7 @@ private:
     // world_alignment.cpp
     void alignmentDaily();
     void alignLog(const AlignDeed& d, bool known);
+    void alignNotice(const AlignDeed& d, bool rumour);  // tell him a deed moved his name (onNotice)
     float alignFame() const;
     float alignWeigh(float weight, bool atonement);
     void alignTitles();

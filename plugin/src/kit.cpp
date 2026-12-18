@@ -168,7 +168,7 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
             fresh = h != nullptr;
         }
         if (h) {
-            Give(a, h, 1, req.heirloomName.c_str());
+            if (!NamedCopy(a, h)) Give(a, h, 1, req.heirloomName.c_str());  // his own body may carry it already
             weapon = h;
             if (fresh && S().sim) S().sim->heirloomResolved(req.person, h->GetFormID(), EffectWord(h->As<RE::TESObjectWEAP>()));
             spdlog::info("kit: {} carries {} ({:08X})", req.displayName, req.heirloomName, h->GetFormID());
@@ -180,7 +180,9 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
         weapon = Resolve(Skyrim<RE::TESLevItem>(l.plain));
         if (weapon) Give(a, weapon, dual ? 2 : 1);
     } else if (dual && req.heirloomName.empty()) {
-        Give(a, weapon, 1);  // a second of the same for the off hand
+        int have = 0;
+        for (auto& [obj, data] : a->GetInventory([weapon](RE::TESBoundObject& o) { return &o == weapon; })) have += data.first;
+        if (have < 2) Give(a, weapon, 1);  // a second of the same for the off hand (once: his body is kept)
     }
     if (!weapon) {
         spdlog::warn("kit: no weapon for {} (style {})", req.displayName, static_cast<int>(req.style));

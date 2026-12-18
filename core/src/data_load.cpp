@@ -168,8 +168,34 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.loreLeader = oj.value("loreLeader", "");
         o.loreLeaderFamous = oj.value("loreLeaderFamous", false);
         o.loreLeaderFemale = oj.value("loreLeaderFemale", false);
+        // The game's own officers: { name, rank (captain|lieutenant|soldier), role, race, female, ref "Plugin.esm:XXXXXX" }.
+        for (const auto& lj : oj.value("loreRanks", json::array())) {
+            LoreRank r;
+            r.name = lj.at("name");
+            const std::string rank = lj.value("rank", "captain");
+            r.tier = rank == "captain" ? Tier::Captain : rank == "lieutenant" ? Tier::Lieutenant : rank == "soldier" ? Tier::Soldier : Tier::None;
+            if (r.tier == Tier::None) throw std::runtime_error(std::format("outfits.json: {}: lore rank '{}' of {} is not captain, lieutenant or soldier", o.key, rank, r.name));
+            r.role = lj.value("role", "");
+            const auto race = raceFromString(lj.value("race", "Nord"));
+            if (!race) throw std::runtime_error(std::format("outfits.json: {}: unknown race of {}", o.key, r.name));
+            r.race = *race;
+            r.female = lj.value("female", false);
+            std::vector<std::string> refs;
+            if (const auto rj = lj.find("ref"); rj != lj.end()) {
+                if (rj->is_array()) refs = rj->get<std::vector<std::string>>();
+                else refs.push_back(rj->get<std::string>());
+            }
+            for (const std::string& ref : refs) {
+                const auto colon = ref.find(':');
+                if (colon == std::string::npos) throw std::runtime_error(std::format("outfits.json: {}: ref of {} is not \"Plugin.esm:XXXXXX\"", o.key, r.name));
+                r.refs.emplace_back(ref.substr(0, colon), static_cast<std::uint32_t>(std::stoul(ref.substr(colon + 1), nullptr, 16)));
+            }
+            if (r.name == o.loreLeader) throw std::runtime_error(std::format("outfits.json: {}: {} is the lore leader and a lore rank", o.key, r.name));
+            o.loreRanks.push_back(std::move(r));
+        }
         o.provokedOnly = oj.value("provokedOnly", false);
         o.storyWar = oj.value("storyWar", "");
+        o.storyLine = oj.value("storyLine", o.storyWar);
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});
         o.island = oj.value("island", std::string{});
         o.abroad = oj.value("abroad", std::vector<std::string>{});
@@ -332,6 +358,12 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.seatCaptains = std::max(1, def.officers / 3);
         o.seatLieutenants = std::max(0, def.officers - o.seatCaptains);
         o.namedSoldiers = def.soldiers;
+        // A rank the game fills is the game's alone (user, 2026-12-17: no invented man beside Rikke or Galmar): its
+        // seats are exactly the game's officers. Invented officers fill only the ranks the game leaves empty, below them.
+        const auto lore = [&](Tier t) { return static_cast<int>(std::ranges::count(o.loreRanks, t, &LoreRank::tier)); };
+        if (lore(Tier::Captain) > 0) o.seatCaptains = lore(Tier::Captain);
+        if (lore(Tier::Lieutenant) > 0) o.seatLieutenants = lore(Tier::Lieutenant);
+        o.namedSoldiers = std::max(o.namedSoldiers, lore(Tier::Soldier));
         for (const auto& other : d.outfits)  // saves find outfits by key: two with one key would swap people
             if (other.outfit.key == def.outfit.key) throw std::runtime_error(std::format("outfits.json: key '{}' is used twice", def.outfit.key));
         d.outfits.push_back(std::move(def));

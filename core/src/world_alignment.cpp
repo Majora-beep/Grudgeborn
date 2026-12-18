@@ -1,5 +1,5 @@
-// Light and dark: the player's true alignment, what each hold believes of him, and how the world answers it
-// (docs/DESIGN.md "Light and dark: what the player is known for"; tables in data/alignment.json).
+// Reputation: the player's true standing, what each hold believes of him, and how the world answers it
+// (docs/DESIGN.md "Reputation: what the player is known for"; tables in data/alignment.json).
 //
 // A deed changes the truth at once. Belief is per hold and per deed: a deed seen in a hold is believed there (more
 // witnesses, more firmly); a deed nobody saw is hidden until it comes out (a daily chance per kind: a body found, a
@@ -10,6 +10,7 @@
 
 #include "gb/calendar.h"
 #include "gb/news.h"
+#include "gb/notices.h"
 
 #include <algorithm>
 #include <cctype>
@@ -68,7 +69,7 @@ float World::areaShift(const std::string& hold) const {
     return std::clamp(s, -a.areaMaxShift, a.areaMaxShift);
 }
 
-// A hold or faction never sees him in another tier than his overall name: a dark man (below Neutral) is dark
+// A hold or faction never sees him in another tier than his overall name: a man with a bad name (below Neutral) has a bad name
 // everywhere, at best Ruthless; a good one good everywhere, at worst Decent. Only a Neutral name lets one hold think
 // him good and another bad (within areaMaxShift). The Neutral band is neutralBand either side of 0.
 float World::alignLimit(float base, float v) const {
@@ -110,13 +111,13 @@ float World::outfitBelief(OutfitId id) const {
     float local = 0;
     for (const auto& h : holds) local += areaShift(h);
     if (!holds.empty()) local /= static_cast<float>(holds.size());
-    // Some hear of everything dark, seen or not: the Night Mother's children know every murder.
+    // Some hear of every bad deed, seen or not: the Night Mother's children know every murder.
     float base = alignmentOverall();
     if (has(a.seesHidden, o->key))
         for (const auto& d : align_.deeds)
             if (d.hidden && d.delta < 0) base += d.delta;
-    // A faction that likes him sees him as it would have him: the decent lighter, the wicked (bandits, vampires,
-    // cults: leaning < 0) darker, one of their own.
+    // A faction that likes him sees him as it would have him: the decent better, the wicked (bandits, vampires,
+    // cults: leaning < 0) worse, one of their own.
     const float regard = a.factionRegardWeight * o->regard * (leaningOf(id) < 0 ? -1.0f : 1.0f);
     return alignLimit(base, base + std::clamp(regard + 0.5f * local, -a.areaMaxShift, a.areaMaxShift));
 }
@@ -154,17 +155,17 @@ float World::alignFame() const {
     return std::clamp(lo + f * (1.0f - lo), lo, 1.0f);
 }
 
-// Sticky: dark deeds count in full; light ones less, and against a dark score only a little a day.
+// Sticky: bad deeds count in full; good ones less, and against a bad name only a little a day.
 float World::alignWeigh(float weight, bool atonement) {
     const AlignData& a = data_.align;
-    if (weight <= 0) return weight * a.darkScale;
-    if (align_.truth >= 0) return weight * a.lightScale;
+    if (weight <= 0) return weight * a.badScale;
+    if (align_.truth >= 0) return weight * a.goodScale;
     const std::int64_t day = now_ / kHoursPerDay;
     if (day != align_.atoneDay) {
         align_.atoneDay = day;
         align_.atonedToday = 0;
     }
-    const float want = weight * (atonement ? a.lightScale : a.atoneScale);
+    const float want = weight * (atonement ? a.goodScale : a.atoneScale);
     const float got = std::clamp(a.atoneCapPerDay - align_.atonedToday, 0.0f, want);
     align_.atonedToday += got;
     return got;
@@ -176,6 +177,25 @@ void World::alignLog(const AlignDeed& d, bool known) {
     if (std::abs(d.delta) < 0.5f) return;  // a kindness the day's atonement cap no longer counts moved nothing: not "what moved it"
     align_.recent.push_back({ d.hour, d.what, d.hold, d.delta, known, d.id });
     while (align_.recent.size() > data_.align.keepRecent) align_.recent.erase(align_.recent.begin());
+}
+
+// A notice for a deed that moved his name: "Reputation +10", what and where, then what the world now calls him or
+// that no one knows. Small ones (under noticeMin) only reach the notice history; old deeds known by rumour (an old
+// save's catch-up) send nothing.
+void World::alignNotice(const AlignDeed& d, bool rumour) {
+    if (!onNotice || rumour || std::abs(d.delta) < 0.5f) return;
+    const int pts = static_cast<int>(std::lround(d.delta));
+    if (pts == 0) return;
+    NoticeMsg m;
+    m.key = pts > 0 ? "rep.up" : "rep.down";
+    m.title = std::format("Reputation {:+}", pts);
+    m.text = d.what;
+    if (!m.text.empty()) m.text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(m.text[0])));
+    if (!d.hold.empty()) m.text += ", " + holdTitle(d.hold);
+    m.sub = d.masked ? "Seen, but no one knew it was you." : d.hidden ? "No one knows. Only you."
+                                                                   : "Your name across Skyrim: " + rankOf(alignmentOverall()).name;
+    if (std::abs(d.delta) < data_.align.noticeMin) m.level = Notice::Minor;
+    onNotice(m);
 }
 
 std::uint32_t World::alignmentDeed(const std::string& key, const AlignContext& ctx) {
@@ -217,6 +237,7 @@ std::uint32_t World::alignmentDeed(const std::string& key, const AlignContext& c
     }
     if (!d.hidden && (key == "murder") && !ctx.place.empty()) ++align_.placeKills[ctx.place];
     alignLog(d, !d.hidden);
+    alignNotice(d, ctx.rumour);
     align_.deeds.push_back(std::move(d));
     return align_.deeds.back().id;
 }
@@ -256,7 +277,7 @@ void World::alignmentFromRenown(const PlayerRenown& r) {
         std::string deed = q->deed;
         float scale = 1;
         if (deed.empty()) {
-            deed = q->weight >= 0 ? "quest_light" : "quest_dark";
+            deed = q->weight >= 0 ? "quest_good" : "quest_bad";
             scale = std::abs(q->weight);
         } else if (q->weight != 0) {
             const float base = a.deeds.at(deed).weight;
@@ -347,11 +368,11 @@ Reaction World::reaction(const Nature& n, RemarkKind kind) {
     const float mag = std::abs(b);
     if (mag < a.neutralBand) return r;
     const float s = std::clamp((mag - a.neutralBand) / (kAlignMax - a.neutralBand), 0.0f, 1.0f);
-    const bool dark = b < 0;
+    const bool bad = b < 0;
     const bool good = n.moral > 0.2f, wicked = n.moral < -0.2f;
     Attitude att = Attitude::Neutral;
     float st = 0;
-    if (dark) {
+    if (bad) {
         if (good) {
             att = n.courage < 0.4f ? Attitude::Fear : (n.proud || n.courage > 0.75f) ? Attitude::Scorn : Attitude::Dislike;
             st = s * (0.5f + 0.5f * n.moral);
@@ -374,7 +395,7 @@ Reaction World::reaction(const Nature& n, RemarkKind kind) {
             st = s * 0.5f;
         }
     }
-    if (n.child && dark && s > 0.5f) att = Attitude::Fear;  // children run from a monster, whatever their parents say
+    if (n.child && bad && s > 0.5f) att = Attitude::Fear;  // children run from a monster, whatever their parents say
     r.attitude = att;
     r.strength = std::clamp(st, 0.0f, 1.0f);
     const float k = r.strength;
@@ -388,14 +409,14 @@ Reaction World::reaction(const Nature& n, RemarkKind kind) {
         case Attitude::Trust: p -= a.priceSwing * k * 0.35f; break;    // the grateful
         default: break;
         }
-        if (n.fence && !dark) p += a.priceSwing * s * 0.4f;           // a fence charges a saint for the risk
+        if (n.fence && !bad) p += a.priceSwing * s * 0.4f;           // a fence charges a saint for the risk
         r.price = std::clamp(p, 0.6f, 1.5f);
     }
     if (settings_.alignSpeech) {
         const float w = a.speechSwing * k;
         switch (att) {
         case Attitude::Trust:
-        case Attitude::Admire: r.persuade = w; r.intimidate = dark ? w * 0.5f : 0; break;
+        case Attitude::Admire: r.persuade = w; r.intimidate = bad ? w * 0.5f : 0; break;
         case Attitude::Fear: r.intimidate = w; break;
         case Attitude::Dislike: r.persuade = -w * 0.6f; r.intimidate = -w * 0.3f; break;
         case Attitude::Scorn: r.persuade = -w; r.intimidate = -w; break;  // the brave despise him
@@ -405,7 +426,7 @@ Reaction World::reaction(const Nature& n, RemarkKind kind) {
     if (settings_.alignRemarks && att != Attitude::Neutral) {
         const std::string base = std::format("{}.{}", toString(att), toString(kind));
         const std::vector<std::string>* lines = nullptr;
-        if (auto it = a.remarks.find(base + (dark ? ".dark" : ".light")); it != a.remarks.end() && !it->second.empty()) lines = &it->second;
+        if (auto it = a.remarks.find(base + (bad ? ".bad" : ".good")); it != a.remarks.end() && !it->second.empty()) lines = &it->second;
         else if (auto jt = a.remarks.find(base); jt != a.remarks.end() && !jt->second.empty()) lines = &jt->second;
         if (lines) {
             std::string line = (*lines)[static_cast<std::size_t>(alignRng_.range(0, static_cast<int>(lines->size()) - 1))];
@@ -586,7 +607,7 @@ void World::alignToJson(void* rootPtr) const {
 void World::alignFromJson(const void* rootPtr) {
     const auto& root = *static_cast<const nlohmann::json*>(rootPtr);
     const auto it = root.find("alignment");
-    if (it == root.end()) return;  // a save from before light and dark: the catch-up comes from the game's stats
+    if (it == root.end()) return;  // a save from before reputation: the catch-up comes from the game's stats
     const auto& j = *it;
     align_ = {};
     alignHold_ = j.value("here", alignHold_);  // where he stood: the page's "what this hold believes" until he moves
@@ -596,6 +617,10 @@ void World::alignFromJson(const void* rootPtr) {
         AlignDeed x;
         x.id = d.value("id", 0u);
         x.key = d.value("key", "");
+        // Saves from before the light/dark names became good/bad (2026-12-16).
+        static const std::map<std::string, std::string> kOld = { { "quest_light", "quest_good" }, { "quest_dark", "quest_bad" },
+            { "job_light", "job_good" }, { "job_dark", "job_bad" }, { "secret_dark", "secret_bad" } };
+        if (const auto old = kOld.find(x.key); old != kOld.end()) x.key = old->second;
         x.what = d.value("what", "");
         x.hold = d.value("hold", "");
         x.delta = d.value("d", 0.0f);

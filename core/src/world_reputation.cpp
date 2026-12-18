@@ -146,7 +146,7 @@ void World::reportsHourly() {
                     heard.push_back(q->id);
                 }
         }
-        // Light and dark: the crime is out now, firmly, in that hold. Repeat offenders with a dark name pay more.
+        // Reputation: the crime is out now, firmly, in that hold. Repeat offenders with a bad name pay more.
         for (auto it = align_.deeds.rbegin(); it != align_.deeds.rend(); ++it)
             if (it->hidden && it->key == alignCrimeKey(r.crime) && now_ - it->hour <= 48) {
                 alignmentFoundOut(it->id, r.hold.empty() ? r.place : r.hold, 1.0f);
@@ -187,7 +187,7 @@ void World::deed(Deed d, const std::string& place, PersonId helped, const std::s
     default: break;
     }
     {
-        // Light and dark: the one helped saw it (and the town will hear).
+        // Reputation: the one helped saw it (and the town will hear).
         static constexpr std::array<const char*, 5> keys{ "rescue", "charity", "healed", "camp_cleared", "spared" };
         AlignContext ctx;
         ctx.place = place;
@@ -256,7 +256,7 @@ namespace gb {
 
 void World::visit(const std::string& hold) {
     if (!hold.empty() && hold != alignHold_) {
-        // Light and dark: deeds without a hold of their own happen here; and he hears what this hold makes of him (not
+        // Reputation: deeds without a hold of their own happen here; and he hears what this hold makes of him (not
         // the first poll of a session with nowhere remembered, nor a border crossed back and forth).
         const bool moved = !alignHold_.empty();
         alignHold_ = hold;

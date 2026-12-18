@@ -162,6 +162,21 @@ struct WipeState {
     std::vector<std::string> formerHolds;  // ground it held when it fell (the vacuum, and a resurgence's ground)
 };
 
+// One of the game's own named NPCs in an outfit's chain of command under its lore leader (outfits.json "loreRanks"):
+// Galmar Stone-Fist under Ulfric, Brynjolf under Mercer. He takes his seat before any invented officer, keeps his real
+// name and, like the lore leader, lives and dies by the game (World::loreDied); the sim never promotes, kills or moves
+// him. Every name, base and reference was checked against the masters (docs/DESIGN.md "The game's own officers").
+struct LoreRank {
+    std::string name;                   // the game's display name ("Galmar Stone-Fist")
+    Tier tier = Tier::Captain;          // Captain (second in command), Lieutenant or Soldier
+    std::string role;                   // what he is in the game ("Ulfric's housecarl and general")
+    Race race = Race::Nord;
+    bool female = false;
+    // His placed references ("Plugin.esm", local FormID): any one dead there = dead here. Usually one; a civil war
+    // field commander has one per camp. Empty: none to watch (the player's own hand still counts, by name).
+    std::vector<std::pair<std::string, std::uint32_t>> refs;
+};
+
 // A faction that runs its own affairs: leader, officers, men, coin, supplies, ground.
 struct Outfit {
     OutfitId id = kNoOutfit;
@@ -178,8 +193,10 @@ struct Outfit {
     bool loreLeaderFemale = false;      // the game's leader is a woman (the Caller, Eola...)
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool loreLeaderFamous = false;      // known by sight across Skyrim (Ulfric, the jarls): never "Undiscovered" in the menu
+    std::vector<LoreRank> loreRanks;    // the game's own officers under the lore leader, seated first (from the data)
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
     std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests
+    std::string storyLine;              // player_story.json "line" of their quests ("companions"); default storyWar. A step of it makes them known
     // Kept to an island (Solstheim's outfits): never acts, seizes ground or recruits off it. abroad: the rare exceptions
     // ("contracts": the Morag Tong takes writs and contracts on marks in Skyrim; "hunt": its men and war parties come
     // for the player in Skyrim). abroadQuest/abroadStage: the exceptions hold only once the game's quest reached that
@@ -200,6 +217,7 @@ struct Outfit {
     int money = 0;
     int supplies = 0;                   // 0..100; below 25 they can't start a war
     float playerHeat = 0;               // notoriety score 0..100
+    bool known = false;                 // the player has heard of them: in the Hierarchy (world_discovery.cpp; saved)
     std::int64_t lastShakeup = 0;
     bool alive = true;
 

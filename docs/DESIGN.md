@@ -168,6 +168,29 @@ Unverified in game: the box after the loading screen, and Main menu through `Mai
 - Outfits whose master isn't loaded are dropped at load; saves remap outfits by key, so adding or removing one is safe.
 - Plain bandits have no outfit: they still get names and grudges.
 
+## The game's own officers (`core/src/world_lore.cpp`, outfits.json "loreRanks", 2026-12-17)
+
+User, 2026-12-17: the trees must show each faction's real hierarchy, the game's named NPCs first; invented men only
+after. Every outfit whose game faction has named NPCs lists them in "loreRanks" (37 outfits, 195 people): name, rank
+(captain = second in command, lieutenant, soldier), role, race, sex and placed reference(s). Names, races and refs
+come from the masters (a unique NPC_ and its ACHR), ranks and roles from UESP. Children are left out.
+
+- A rank the game fills is the game's alone: its seats are exactly the game's officers, so no invented man sits beside
+  Rikke or Galmar. Invented officers fill only ranks the game leaves empty, below the real ones.
+- A lore officer keeps his real name, has no invented past, and is locked like the lore leader (`World::untouchable`
+  while lockLoreLeaders): never killed, promoted, recruited away, turned or given jobs by the sim. Only the leader's
+  seat can pass to one (strongly preferred: Galmar after Ulfric).
+- He dies by the game: the plugin checks his reference(s) every 2 s (`story::Poll`, `Simulation::loreRefs`) and any
+  one dead is his death (`World::loreDied`, no blame); the player's own kill finds him by name
+  (`World::loreLeaderNamed`, which also takes the game's added titles: "Chief Yamarz", or drops ours: "Skald").
+  Limit: a death the game shows by swapping in a corpse actor (Tova's "TovaDead") isn't seen.
+- Meeting him in the game marks him met; his body stays the game's (no gameRef: the sim never sends him).
+- Older saves adopt them on load (`World::adoptLoreRanks`): a missing officer is made, an unmarked one of the same
+  name is marked and seated (Fralia, now under Vignar), invented officers over the seats step down a rank (never one
+  the player knows or hates first). New lore leaders (Vignar for the Gray-Manes, Fanari for the Skaal, Torsten for the
+  Cruel-Seas) take the seat and the invented leader steps down; "Idgrod Ravencrest" is renamed to the game's Ravencrone.
+- `sim_test data 0 lore [trees.json]` checks a new world and an adopted old save.
+
 ## Wiped out by the player (`core/src/world_wipeout.cpp`, 2026-12-08)
 
 Some outfits can be destroyed outright, but **only by the player** (and his followers: the death sink counts teammates
@@ -3256,14 +3279,14 @@ punished (51/60) or have their plans moved; the save round-trips.
 **Follow-ups:** the vampire hunts and the night crimes become leads as soon as they plan `gb/planned.h` events; the
 menu's facts can take `IntelHooks::learned`. Known quirk, not from this branch: robbing the treasury of an outfit with a single camp
 leaves it "on the road", and on load `ensureCampDuties` reassigns it, so such a save doesn't round-trip byte for byte.
-## Light and dark: what the player is known for (branch player-reputation, 2026-12-09)
+## Reputation: what the player is known for (branch player-reputation, 2026-12-09)
 
 Fame (renown, titles) says how many people know of the player; this says what they think of him. Inspired by RDR2
-enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code or files). Data `data/alignment.json`
+enRAGE's honour and KOTOR's light and dark side, built from scratch (no enRAGE code or files). Data `data/alignment.json`
 (our own design; every Skyrim name in it checked against the masters), types `core/include/gb/alignment.h`, rules
 `core/src/world_alignment.cpp`, the game side `plugin/src/alignment.cpp`, the page in `ui/Magelight/Grudgeborn/menu.html`.
 
-- **True, overall and area.** `AlignmentState::truth` (-1000 dark .. 1000 light) is what he really did. His
+- **True, overall and area.** `AlignmentState::truth` (-1000 reviled .. 1000 revered) is what he really did. His
   **overall reputation** (`World::alignmentOverall`, the slider) is the truth less what no one knows: deeds still hidden
   and those buried for good (`buried`). A deed nobody saw moves the truth only, until it comes out: a discovery roll
   each day (murder 8% over 20 days, a body found), a crime reported within 48 hours (`reportsHourly`), or
@@ -3273,7 +3296,7 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   (`World::areaShift`): `areaDeedWeight` × the known deeds done in that hold (as firmly as it believes them, plus the
   folded ones it remembers, `local`), `areaStandingWeight` × its standing (renown less infamy), and `areaLikedWeight`
   for each of its people who think well of him (regard ≥ `areaLikedRegard`); at most `areaMaxShift` (300, about a
-  rank) either way. **It never leaves the overall reputation's tier** (`World::alignLimit`): with a dark name (below
+  rank) either way. **It never leaves the overall reputation's tier** (`World::alignLimit`): with a bad name (below
   Neutral) a hold thinks him at best Ruthless, never Neutral or good; with a good name at worst Decent, never Neutral or
   bad. Only a Neutral name lets one hold think him good (Decent) and another bad (Ruthless), within `areaMaxShift`. So a
   Wicked man loved in Whiterun is Ruthless there and Dreaded where he did the killing.
@@ -3284,28 +3307,28 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   (`factionRegardWeight` per point, -100..100) and half what he did in its holds, at most `areaMaxShift`, kept in the
   same tier. A faction that likes him sees him as it would have him: the decent lighter, those that favour the wicked
   (leaning < 0: vampire covens, Volkihar, the Reavers, the Blackblood Marauders, the Brotherhood, cults) darker, one of
-  their own; those already give a dark name more work and better pay (`alignJobWeight`). The page tags them "favour the
+  their own; those already give a bad name more work and better pay (`alignJobWeight`). The page tags them "favour the
   wicked". Mainland bandits are Skyrim's own BanditFaction, not an outfit here: each bandit answers by his own AI
-  morality (`natureOfRef`), and the wicked admire a dark name. The Brotherhood and the Thalmor (`seesHidden`) also
-  count his hidden dark deeds.
+  morality (`natureOfRef`), and the wicked admire a bad name. The Brotherhood and the Thalmor (`seesHidden`) also
+  count his hidden bad deeds.
 - **Entering a hold** (`World::visit`): a notice of that hold's reputation of him, "Whiterun Hold: here you are
   Ruthless (across Skyrim, Wicked).", sent as a Major notice so the player's filter does not drop it; not again for the
   same hold within `areaNoticeHours` (6), never on the first poll of a session. INI `bAreaNotice`.
-- **Ranks** (light to dark): Paragon 700, Honourable 400, Decent 150, Neutral -150, Ruthless -400, Wicked -700, Dreaded.
+- **Ranks** (revered to reviled): Paragon 700, Honourable 400, Decent 150, Neutral -150, Ruthless -400, Wicked -700, Dreaded.
   `bandOf` maps them to 3 .. -3.
 - **What moves it** (`deeds`, weights before the scales): murder -60, feeding seen -30, killing the beaten -15, broken
   word -8, assault -8, horse theft -6, cruelty to the spared -6, bribe -5, pickpocket -4, theft -3, intimidation -3,
-  trespass -1; contracts, cannibalism and other secret dark deeds carry their own weight and stay secret (only the
-  outfits in `seesHidden`, the Brotherhood and the Thalmor, learn them). Light: rescue 25, freed captives 15, sparing
-  12, a camp cleared 10, healed 8, charity 6, kept word 3, kindness 2; atonement: a temple gift 10, a cure 30. Dark
-  weighs `darkScale` 1, light `lightScale` .8; atonement `atoneScale` .35 and at most `atoneCapPerDay` 45 points a day:
-  dark deeds stick, coming back is slow.
+  trespass -1; contracts, cannibalism and other secret bad deeds carry their own weight and stay secret (only the
+  outfits in `seesHidden`, the Brotherhood and the Thalmor, learn them). Good: rescue 25, freed captives 15, sparing
+  12, a camp cleared 10, healed 8, charity 6, kept word 3, kindness 2; atonement: a temple gift 10, a cure 30. Bad
+  weighs `badScale` 1, good `goodScale` .8; atonement `atoneScale` .35 and at most `atoneCapPerDay` 45 points a day:
+  bad deeds stick, coming back is slow.
 - **Where deeds come from.**
   - Crimes: the witness scan (`reputation_events.cpp`) sends `alignCrimeKey(crime)` with the witness count; "Necks
     Bitten" counts the bystanders who saw; Intimidations and Bribes increments; gold given to a `JobPriestFaction`
     speaker (25 or more) is a temple gift.
   - Grudgeborn's own events: sparing or killing the beaten (`world_mercy.cpp`), freeing captives, rescues, charity,
-    healing, cleared camps, kindness, and jobs: a job for a dark or light purpose (`jobs` weights per job key), kept
+    healing, cleared camps, kindness, and jobs: a job for a bad or good purpose (`jobs` weights per job key), kept
     or broken word.
   - Quests: 56 verified outcomes (`quests`), checked once each in `defeat.cpp`'s renown poll. Choice outcomes are
     **exact**: the stage was done (`GetStageDone` through a condition item), because the old `current stage >= n`
@@ -3315,14 +3338,14 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
     Bitten, Bribes, Intimidations, Vampirism Cures (exact SkyrimSE.exe names). The first sight is a capped rumour
     catch-up; later increments of the `live` ones become deeds; the crime stats are not live because the witness scan
     counts those already.
-- **Factions.** Each outfit leans light or dark (`leaning`, by key or kind; `kindLeaning`, `faithLeaning`). A
+- **Factions.** Each outfit leans good or bad (`leaning`, by key or kind; `kindLeaning`, `faithLeaning`). A
   good-leaning outfit whose hold believes him -400 or worse offers him no work and no aid (`alignJobWeight` 0,
-  `alignAidRefused`); the wicked weigh a dark name up to 3× and pay more (`alignRewardScale`), and give a saint 0.35
+  `alignAidRefused`); the wicked weigh a bad name up to 3× and pay more (`alignRewardScale`), and give a saint 0.35
   of the work. Good outfits that hear of a monster take an interest (heat 2.5 a day, a hunt at 30: the Vigilants,
   the Dawnguard); the wicked target a saint. Repeat offenders pay more bounty (`alignBountyScale`).
 - **People** react by nature (`natureOf`: outfit leaning, faith, traits, temper; the plugin falls back on AI Morality
-  and Confidence): the decent `Trust` a good name and `Dislike` or `Fear` a dark one (cowards fear, the proud scorn);
-  the wicked `Admire` a dark name and `Scorn` a saint; a stranger who never heard of him is `Neutral`. `reaction()`
+  and Confidence): the decent `Trust` a good name and `Dislike` or `Fear` a bad one (cowards fear, the proud scorn);
+  the wicked `Admire` a bad name and `Scorn` a saint; a stranger who never heard of him is `Neutral`. `reaction()`
   gives the attitude, a price factor, persuade and intimidate shifts and a remark.
 - **Prices** (verified mechanism): barter prices come from the GMSTs fBarterMin, fBarterMax, fBarterBuyMin and
   fBarterSellMax (LoreRim's Economy Overhaul sets 3.0 / 4.0 / 2.0 / 0.5, so they are read at runtime, never assumed).
@@ -3334,7 +3357,7 @@ enRAGE's honour and KOTOR's light and dark, built from scratch (no enRAGE code o
   temporary Speech modifier for intimidation (±`speechSwing`), undone on close.
 - **Remarks**: a speech balloon on the HUD (`gbRemark`, kept up over dialogue) on greeting (if the reaction is strong
   enough, once per person per 5 minutes), on threats and at the barter screen. Lines are keyed
-  `attitude.kind.dark|light` then `attitude.kind`, with `{rank}` and `{title}`: "I know who you are. I'd never cross
+  `attitude.kind.bad|good` then `attitude.kind`, with `{rank}` and `{title}`: "I know who you are. I'd never cross
   you.", "I'd never listen to scum like you." Skyrim's voiced lines that would fit (guard greetings 0002BDDD, the
   relationship topic 00020B97, the fear topic 0003916B gated by WIAssaultedFaction) are **not** used: `Say()` on those
   is untested and Guard Dialogue Overhaul rewrites their conditions. They are candidates.
@@ -4011,6 +4034,21 @@ swallows the press and keeps tracking it; at the hold time it opens Grudgeborn's
 it opens the Journal itself through `UIMessageQueue` (`JournalMenu`, kShow), which is what the vanilla handler does.
 So a hold never opens both, and a tap is never lost. When the game wouldn't act on Start (another menu open, the
 world not loaded) the hook stays out of the way.
+
+**Discovering an outfit** (the user, 2026-12-17: not all factions are hostile, so fighting can't be the only way;
+world_discovery.cpp). The Hierarchy lists an outfit once the player knows of it (`Outfit::known`, saved), and then its
+whole tree: those he hasn't met stand black under "Undiscovered". He learns of an outfit by:
+- *its fame*: `loreLeaderFamous` outfits (the armies, the Thalmor, the holds...) are known from the start, quietly;
+- *talking* with one of its people: any conversation (GameEvent `Talked`, from the dialogue hook in jobs.cpp); a man
+  the world knows is met as well;
+- *joining it in the game*: the player is in one of its `factions` (and all its `alsoFactions`), sent with his renown
+  (`PlayerRenown::factions`);
+- *its quest line*: a step of player_story.json's `line` equal to outfits.json `storyLine` (default its `storyWar`;
+  the College, the Thieves Guild and the Dark Brotherhood name theirs; the Silver Hand has none);
+- *hearing of it*: an innkeeper's rumour or a broadsheet that speaks of its people, a letter from one of them;
+- *crossing it*, as before: heat, a debt between them, one of its people met (the hourly sweep).
+Each discovery writes "You learned of <outfit>: <how>." in the chronicle and shows the "Faction discovered" notice
+(notices.json `faction.found`, group Factions, opens the Hierarchy). An older save knows what it knew, without notices.
 
 **The lineups** (the user, 2026-12-09; after Assassin's Creed Odyssey's mercenary screen, arrangement only). People
 standing side by side on a dark stage, a diamond badge (his threat) and his name above each. Y on a gamepad or T on the

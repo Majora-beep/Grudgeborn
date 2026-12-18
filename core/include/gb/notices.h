@@ -51,6 +51,7 @@ struct NoticeMsg {
     std::string key = "general";
     std::string text;
     std::string title;             // "" = the category's label
+    std::string sub;               // a second, smaller line under the text ("" = none)
     std::optional<Notice> level;   // unset = the category's
     std::uint32_t person = 0;      // the page it opens in the menu (0 = none)
     std::string section;           // "" = the category's

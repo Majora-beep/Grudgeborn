@@ -685,6 +685,14 @@ void learnFromRumour(World& w, const Rumour& r, const std::string& hold) {
     std::vector<PersonId> people;
     if (r.sighting) people.push_back(r.person);
     else if (r.entry < w.chronicle().size()) people = w.chronicle()[r.entry].people;
+    // The outfits it speaks of are known now (world_discovery.cpp).
+    const std::string heard = std::format("you heard a rumour in {}", holdTitle(hold));
+    if (r.entry < w.chronicle().size()) {
+        w.discoverOutfit(w.chronicle()[r.entry].a, heard);
+        w.discoverOutfit(w.chronicle()[r.entry].b, heard);
+    }
+    for (PersonId id : people)
+        if (const Person* p = w.person(id)) w.discoverOutfit(p->outfit, heard);
     static constexpr Fact kTold[]{ Fact::Temper, Fact::Look, Fact::Heirloom, Fact::Style, Fact::Faith };
     w.heardOf(people, kTold, 1, std::format("a rumour in {}", holdTitle(hold)), std::format("From a rumour in {}", holdTitle(hold)));
 }
@@ -1133,6 +1141,8 @@ void learnFromIssue(World& w, const Issue& issue) {
     static constexpr Fact kStory[]{ Fact::Temper, Fact::Style, Fact::Heirloom };
     w.heardOf(wanted, kPosted, 2, "a Wanted notice in " + name, "From a Wanted notice in " + name);
     w.heardOf(people, kStory, 1, "the pages of " + name, "From " + name);
+    for (PersonId id : people)  // the outfits in its pages are known now (world_discovery.cpp)
+        if (const Person* p = w.person(id)) w.discoverOutfit(p->outfit, "you read of them in " + name);
 }
 
 const Issue& currentIssue(World& w, const std::string& hold) {

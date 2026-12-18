@@ -478,8 +478,9 @@ void Apply() {
         // Others the captors keep here (a Falmer hive): the ones met in the game stand chained beside him.
         for (const auto& f : plan.fellows) {
             auto* base = f.gameBase && where ? RE::TESForm::LookupByID<RE::TESBoundObject>(f.gameBase) : nullptr;
-            auto placed = base ? where->PlaceObjectAtMe(base, false) : nullptr;
-            if (auto* a = placed ? placed->As<RE::Actor>() : nullptr) {
+            if (!base) continue;  // never met in the game: only heard of
+            const auto body = bodies::Take(f.who, 0, f.name, base, where);  // his own body if he has one
+            if (auto* a = body.actor) {
                 a->SetDisplayName(f.name.c_str(), true);
                 for (auto* fac : g_captorFactions) a->AddToFaction(fac, 0);  // left alone by the captors, like him
                 spdlog::info("defeat: fellow captive {} placed as {:08X}", f.name, a->GetFormID());
@@ -572,7 +573,7 @@ void AskStats() {
     if (!vm) return;
     std::vector<std::string> names;
     for (const auto& [name, weight] : S().data.renown.statWeights) names.push_back(name);
-    for (const auto& st : S().data.align.stats)  // light and dark: catch-up and live counts
+    for (const auto& st : S().data.align.stats)  // reputation: catch-up and live counts
         if (std::ranges::find(names, st.stat) == names.end()) names.push_back(st.stat);
     for (const auto& name : names) {
         std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(RE::BSFixedString(name)) };
@@ -620,11 +621,15 @@ void PollRenown() {
         std::lock_guard lock(g_statsMx);
         r.stats = g_stats;
     }
-    for (const auto& q : s.data.align.quests)  // light and dark: quest outcomes (exact stages via GetStageDone)
+    for (const auto& q : s.data.align.quests)  // reputation: quest outcomes (exact stages via GetStageDone)
         if (alignment::QuestOutcome(q)) r.alignQuests.push_back(q.key);
+    if (auto* player = RE::PlayerCharacter::GetSingleton()) {  // the outfits he has joined in the game (world_discovery.cpp)
+        r.factions = factions::KeysOf(player);
+        std::ranges::sort(r.factions);
+    }
     const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
                       g_renownSent->questsDone == r.questsDone && g_renownSent->openGates == r.openGates &&
-                      g_renownSent->stats == r.stats && g_renownSent->alignQuests == r.alignQuests;
+                      g_renownSent->stats == r.stats && g_renownSent->alignQuests == r.alignQuests && g_renownSent->factions == r.factions;
     if (!same) {
         s.sim->playerRenown(r);
         spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());

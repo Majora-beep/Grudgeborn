@@ -413,14 +413,13 @@ void Tick() {
         auto a = h.get();
         if (!a) return true;
         if (a->IsDead() || a->GetPosition().GetDistance(player->GetPosition()) < 5000.0f) return false;
-        a->Disable();
-        a->SetDelete(true);
+        bodies::Dismiss(a.get());  // a named man's body is kept, only hidden
         return true;
     });
     for (auto it = g_couriers.begin(); it != g_couriers.end();) {
         auto a = it->actor.get();
         if (!a || (!a->IsDead() && a->GetPosition().GetDistance(player->GetPosition()) > 8000.0f)) {
-            if (a) a->Disable(), a->SetDelete(true);
+            if (a) bodies::Dismiss(a.get());
             it = g_couriers.erase(it);
         } else {
             ++it;

@@ -19,6 +19,9 @@ bool World::storyHas(const std::string& key) const {
 void World::storyReport(const StoryReport& r) {
     const std::set<std::string> now(r.done.begin(), r.done.end());
     auto seen = [&](const std::string& k) { return now.contains(k) || storySeen_.contains(k); };
+    // A step of an outfit's quest line makes it known (world_discovery.cpp), story on or off; quietly when found done.
+    for (const StoryRule& rule : data_.story.rules)
+        if (now.contains(rule.key) && !storySeen_.contains(rule.key)) discoverByLine(rule.line, r.catchUp);
     // Skyrim's history: canon events the game's own quests say have happened, written once, story on or off.
     for (const StoryRule& rule : data_.story.rules) {
         if (!rule.history() || !now.contains(rule.key)) continue;

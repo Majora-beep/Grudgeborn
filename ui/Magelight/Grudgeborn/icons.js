@@ -28,5 +28,7 @@ const GB_ICONS = {
   bone: "M7 5a2 2 0 1 0-2 2l12 12a2 2 0 1 0 2-2 2 2 0 1 0-2-2L5 5",
   mark: "M12 4l8 8-8 8-8-8 8-8z",
   defect: "M4 8h14l-3.5-3.5M20 16H6l3.5 3.5",
+  repup: "M12 3L19 5.5V11C19 16 15.5 19.5 12 21C8.5 19.5 5 16 5 11V5.5ZM8.6 11L12 7.6L15.4 11M8.6 15L12 11.6L15.4 15",  // reputation gained: a shield with rank chevrons
+  repdown: "M12 3L5 5.5V11C5 16 8.5 19.5 12 21L10.8 15L12.9 11.2L10.9 7.6L12 3M13.4 4L20.4 6.5V12C20.4 17 16.9 20.5 13.4 22L12.2 16L14.3 12.2L12.3 8.6L13.4 4",  // reputation lost: the shield split
 };
 function gbIcon(k) { return `<svg viewBox="0 0 24 24"><path d="${GB_ICONS[k] || GB_ICONS.mark}"/></svg>`; }

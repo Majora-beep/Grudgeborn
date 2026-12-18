@@ -141,9 +141,14 @@ void Call(ML::ViewId view, const char* fn, const std::string& arg) {
 }
 
 Clock::time_point g_remarkUntil{};  // a remark is up: the HUD view stays shown over the conversation until then
+std::string g_hudTheme;  // the theme the HUD page was last told (the menu reads its own from the settings)
 
 void SyncHudVisibility() {
     if (!Pages() || !g_hud) return;
+    if (g_hudReady && g_hudTheme != g_set.theme) {  // once the page is up, and again whenever the player picks another
+        g_hudTheme = g_set.theme;
+        Call(g_hud, "gbTheme", nlohmann::json(g_set.theme).dump());
+    }
     auto* menus = RE::UI::GetSingleton();
     const bool talking = menus && (menus->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || menus->IsMenuOpen(RE::BarterMenu::MENU_NAME));
     const bool want = WorldOnScreen() || (talking && !g_menuOpen && Clock::now() < g_remarkUntil);
@@ -884,6 +889,7 @@ void LoadSettings() {
                 else if (key == "bGamepadHold") g_set.gamepadHold = std::stoi(value) != 0;
                 else if (key == "fStartHoldSeconds") g_set.holdSeconds = std::clamp(std::stof(value), 0.2f, 3.0f);
                 else if (key == "bUseMagelightUI") g_useMagelight = std::stoi(value) != 0;
+                else if (key == "sTheme") gb::ui::applySettings(g_set, nlohmann::json{ { "theme", value } }.dump());
             } catch (const std::exception&) {
                 spdlog::warn("ui: bad value for {}: {}", key, value);
             }
@@ -905,8 +911,8 @@ void LoadSettings() {
                  g_set.noticeSeconds, g_set.noticeOff.size());
     intro::LoadSettings();
     traits::LoadSettings();
-    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s)", g_set.nameCard, gb::toString(g_set.noticeShow),
-                 g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds);
+    spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s), theme {}", g_set.nameCard, gb::toString(g_set.noticeShow),
+                 g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds, g_set.theme);
 }
 
 void Install() {

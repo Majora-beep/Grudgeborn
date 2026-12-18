@@ -6,6 +6,7 @@
 #include "gb/calendar.h"
 #include "gb/names.h"
 #include "gb/world.h"
+#include "letter_address.h"
 #include "rules.h"
 #include "rules_vampires.h"
 #include "rules_raids.h"
@@ -382,6 +383,98 @@ void chronicleChecks(const WorldData& data, std::int64_t start, int days, const 
     std::ofstream(dump, std::ios::binary) << out.dump(1);
 }
 
+
+// `sim_test data 0 lore [trees.json]`: the game's own officers (outfits.json "loreRanks") take their seats in a new
+// world and keep them through its history; an older save without them adopts them, its invented officers stepping
+// down, renamed and new lore leaders included. Optionally writes every outfit's chain for a look at the trees.
+int loreChecks(const WorldData& data, std::int64_t start, const char* dump) {
+    int fails = 0;
+    const auto check = [&](bool ok, const std::string& what) {
+        if (!ok) {
+            ++fails;
+            std::cout << "FAIL lore: " << what << "\n";
+        }
+    };
+    const auto verify = [&](const World& w, const char* when) {
+        for (const Outfit& o : w.outfits()) {
+            // Only outfits with the game's officers: elsewhere a captain over the count is the sim's own doing
+            // (a war chief taken in by the Silver Hand, world_hunts.cpp).
+            if (!o.alive || o.power() || o.loreRanks.empty()) continue;
+            int captains = 0, lieutenants = 0;
+            for (const auto& [id, p] : w.people())
+                if (p.outfit == o.id && p.active()) {
+                    captains += p.tier == Tier::Captain;
+                    lieutenants += p.tier == Tier::Lieutenant;
+                }
+            check(captains <= o.seatCaptains, std::format("{} {}: {} captains in {} seats", when, o.key, captains, o.seatCaptains));
+            check(lieutenants <= o.seatLieutenants, std::format("{} {}: {} lieutenants in {} seats", when, o.key, lieutenants, o.seatLieutenants));
+            const Person* l = w.person(o.leader);
+            check(o.loreLeader.empty() || (l && l->first == o.loreLeader), std::format("{} {}: leader is {}, not {}", when, o.key, l ? l->displayName() : "nobody", o.loreLeader));
+            for (const LoreRank& r : o.loreRanks) {
+                int n = 0;
+                const Person* lp = nullptr;
+                for (const auto& [id, p] : w.people())
+                    if (p.first == r.name && p.last.empty()) ++n, lp = &p;
+                check(n == 1, std::format("{} {}: {} people named {}", when, o.key, n, r.name));
+                if (!lp) continue;
+                check(lp->lore && lp->outfit == o.id && lp->alive && lp->tier == r.tier && lp->race == r.race && lp->female == r.female && w.untouchable(*lp),
+                      std::format("{} {}: {} is tier {} lore {} alive {} in {}", when, o.key, r.name, static_cast<int>(lp->tier), lp->lore, lp->alive, lp->outfit));
+            }
+        }
+    };
+    World w(7, data);
+    w.genesis(start);
+    verify(w, "genesis");
+
+    // An older save: no lore officers, Fralia leading the Gray-Manes, Storn the Skaal, an invented head of the Cruel-Seas,
+    // Idgrod misnamed.
+    auto root = nlohmann::json::parse(w.toJson());
+    auto& people = root["people"];
+    nlohmann::json kept = nlohmann::json::array();
+    for (auto& pj : people) {
+        const std::string first = pj.value("first", "");
+        if (pj.value("lore", false)) continue;
+        if (first == "Vignar Gray-Mane") pj["first"] = "Fralia Gray-Mane";
+        if (first == "Fanari Strong-Voice") pj["first"] = "Storn Crag-Strider";
+        if (first == "Torsten Cruel-Sea") pj["last"] = "Ice-Veil", pj["first"] = "Hrolf";
+        if (first == "Idgrod Ravencrone") pj["first"] = "Idgrod Ravencrest";
+        kept.push_back(pj);
+    }
+    people = kept;
+    auto old = World::fromJson(root.dump(), data);
+    verify(*old, "old save");
+    {
+        const Outfit* gm = nullptr;
+        for (const Outfit& o : old->outfits()) if (o.key == "graymane") gm = &o;
+        const Person* fralia = nullptr;
+        for (const auto& [id, p] : old->people()) if (p.first == "Fralia Gray-Mane") fralia = &p;
+        check(gm && fralia && fralia->tier == Tier::Captain && fralia->female, "old save: Fralia steps down to captain under Vignar");
+    }
+    if (dump) {
+        nlohmann::json out = nlohmann::json::array();
+        for (const Outfit& o : w.outfits()) {
+            if (!o.alive || o.power() || o.loreRanks.empty()) continue;
+            nlohmann::json ranks = nlohmann::json::array();
+            for (Tier t : { Tier::Leader, Tier::Captain, Tier::Lieutenant }) {
+                std::vector<PersonId> ids;
+                for (const auto& [id, p] : w.people()) if (p.outfit == o.id && p.active() && p.tier == t) ids.push_back(id);
+                std::ranges::sort(ids, [&](PersonId a, PersonId b) { return w.person(a)->lore > w.person(b)->lore || (w.person(a)->lore == w.person(b)->lore && a < b); });
+                for (PersonId id : ids) {
+                    const Person& p = *w.person(id);
+                    ranks.push_back({ { "tier", t == Tier::Leader ? "Leader" : t == Tier::Captain ? "Captain" : "Lieutenant" }, { "name", p.displayName() },
+                                      { "game", p.lore || (t == Tier::Leader && p.first == o.loreLeader) }, { "role", p.loreRole } });
+                }
+            }
+            int soldiers = 0;
+            for (const auto& r : o.loreRanks) soldiers += r.tier == Tier::Soldier;
+            out.push_back({ { "key", o.key }, { "name", o.name }, { "chain", ranks }, { "loreSoldiers", soldiers } });
+        }
+        std::ofstream(dump) << out.dump(1);
+    }
+    std::cout << (fails ? std::format("{} LORE CHECKS FAILED\n", fails) : std::string("ALL CHECKS PASSED\n"));
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
@@ -401,6 +494,7 @@ int main(int argc, char** argv) {
     const std::int64_t start = fromSkyrimHours(0);
 
     // `sim_test data N wars`: a quick look at war pacing (wars a year, how many neighbours are bitter enough), then exit.
+    if (argc > 3 && std::string_view(argv[3]) == "lore") return loreChecks(data, start, argc > 4 ? argv[4] : nullptr);
     if (argc > 3 && std::string_view(argv[3]) == "wars") {
         for (std::uint64_t seed : { 7ull, 11ull, 12ull }) {
             World w(seed, data);
@@ -838,6 +932,52 @@ int main(int argc, char** argv) {
             if (e.kind == EventKind::Omen && shown.insert(e.text).second) std::cout << "  omen: " << e.text << "\n";
     }
 
+    // ---- 3b2. discovering outfits (world_discovery.cpp) ---------------------------------
+    // Not only a fight: the famous are known from the start; talking, joining, a quest line, crossing them make an
+    // outfit known, once, with a "Faction discovered" notice; the flag survives a save; an older save learns quietly.
+    {
+        World w(31, data);
+        w.genesis(start);
+        auto listed = [&](std::string_view key) { return std::ranges::any_of(ui::factionList(w), [&](const ui::FactionRow& r) { return r.key == key; }); };
+        auto found = [&](std::string_view name) {
+            int n = 0;
+            for (const auto& e : w.chronicle())
+                n += e.kind == EventKind::Discovered && e.player && e.text.find(name) != std::string::npos && noticeFor(w, e) && noticeFor(w, e)->key == "faction.found";
+            return n;
+        };
+        check(listed("legion") && listed("stormcloaks") && listed("hold_whiterun"), "discovery: the famous are in the Hierarchy from the start");
+        check(!listed("college") && !listed("thievesguild") && !listed("darkbrotherhood"), "discovery: a quiet guild is not, until the player learns of it");
+        const OutfitId college = w.outfitByKey("college")->id;
+        w.talkedTo(college, kNoPerson);
+        w.talkedTo(college, kNoPerson);
+        check(listed("college") && found("the College of Winterhold") == 1, "discovery: talking with one of them makes them known, with one notice");
+        PlayerRenown pr;
+        pr.factions = { w.outfitByKey("thievesguild")->gameFactions.front() };
+        w.playerRenown(pr);
+        check(listed("thievesguild") && found("the Thieves Guild") == 1, "discovery: joining them in the game makes them known");
+        StoryReport sr;
+        for (const auto& rule : data.story.rules)
+            if (rule.line == "brotherhood") { sr.done.push_back(rule.key); break; }
+        sr.hour = w.now();
+        w.storyReport(sr);
+        check(!sr.done.empty() && listed("darkbrotherhood") && found("the Dark Brotherhood") == 1, "discovery: a step of their quest line makes them known");
+        Outfit& necro = *w.outfitByKey("necromancers");
+        const bool necroBefore = listed("necromancers");
+        necro.playerHeat = 5;
+        w.discoverySweep(false);
+        check(!necroBefore && listed("necromancers") && found("the necromancers") == 1, "discovery: crossing them makes them known, with a notice");
+        const std::string saved = w.toJson();
+        auto back = World::fromJson(saved, data);
+        check(back && back->outfitByKey("college")->known && back->toJson() == saved, "discovery: what he knows survives a save");
+        auto old = nlohmann::json::parse(saved);
+        for (auto& oj : old["outfits"]) oj.erase("known");
+        auto older = World::fromJson(old.dump(), data);
+        auto discoveries = [](const World& x) { return std::ranges::count_if(x.chronicle(), [](const auto& e) { return e.kind == EventKind::Discovered; }); };
+        check(older && back && older->outfitByKey("necromancers")->known && older->outfitByKey("legion")->known && !older->outfitByKey("college")->known
+                  && discoveries(*older) == discoveries(*back),
+              "discovery: an older save knows what it knew, quietly");
+    }
+
     // ---- 3c. letters and the courier -----------------------------------------------
     {
         WorldSettings ls;
@@ -910,7 +1050,8 @@ int main(int argc, char** argv) {
         refunded = mail.gold;
         check(accepted >= 6, std::format("cowards accept a peace offer with gold ({} of 8)", accepted));
         check(proudAlive >= 6 && proudInsults == proudAlive, std::format("the proud are insulted by money ({} of {} living)", proudInsults, proudAlive));
-        check(refunded >= 8 * 200, std::format("refused gold comes back by courier ({} septims)", refunded));
+        // A dead man's letter is still on its way back (gold and all): only the living's refusals are counted here.
+        check(refunded >= proudAlive * 200, std::format("refused gold comes back by courier ({} septims from {} living)", refunded, proudAlive));
 
         // A Murderous nemesis never just accepts; any gold comes back.
         Person& killer = subject(Temper::Cold, 80);
@@ -942,8 +1083,11 @@ int main(int argc, char** argv) {
         check(backed >= 12, std::format("a threat makes most cowards back off ({} of 24)", backed));
         check(angered >= 15, std::format("a threat makes most hotheads angrier ({} of 24)", angered));
 
-        // Pen pals write their news, taken from the chronicle.
-        Person& pal = w.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", 0xFF00AA01, 0);
+        // Pen pals write their news, taken from the chronicle. The pal is an ordinary townsman: the world may kill him
+        // before he writes (a vampire, a night crime); then a new pal is found, three at most.
+        bool gotNews = false, newsFromChronicle = false;
+        for (int attempt = 0; attempt < 3 && !gotNews; ++attempt) {
+        Person& pal = w.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", 0xFF00AA01 + attempt, 0);
         pal.bonds.clear();
         pal.temper = Temper::Loyal;
         pal.traits.warmth = 1.0f;
@@ -957,8 +1101,7 @@ int main(int argc, char** argv) {
         w.collectMail();
         check(w.penPal(pal.id), "two warm letters make a pen pal");
         w.log(EventKind::Marriage, std::format("{} was married at the Temple of Mara in Whiterun.", pal.displayName()), { pal.id }, kNoOutfit, kNoOutfit, "Whiterun");
-        bool gotNews = false, newsFromChronicle = false;
-        for (int d = 0; d < 400 && !gotNews; ++d) {
+        for (int d = 0; d < 400 && !gotNews && pal.alive; ++d) {
             settle(1);
             if (d % 60 == 59) w.sendLetter(LetterKind::Note, pal.id, 0, "Whiterun");  // keep writing, as a friend would
             for (LetterId id : w.collectMail().letters) {
@@ -975,9 +1118,29 @@ int main(int argc, char** argv) {
             int news = 0, fromPal = 0;
             for (const auto& l : w.letters()) { news += l.kind == LetterKind::News; fromPal += l.person == pal.id; }
             std::cout << std::format("  debug: penPal {} alive {} quit {} news letters {} letters from/to pal {}\n", w.penPal(pal.id), pal.alive, pal.quit, news, fromPal);
+            for (const auto& e : w.chronicle())
+                if (std::ranges::find(e.people, pal.id) != e.people.end()) std::cout << "  debug: pal in the chronicle: " << e.text << "\n";
+        }
         }
         check(gotNews, "a pen pal writes with news");
         check(newsFromChronicle, "the news is his own, from the chronicle");
+
+        // Letters name the player, never "the Dragonborn" (letter_address.h): a quoted line, a greeting, a possessive; lore
+        // about other Dragonborn stays. And none of this world's letters calls him the Dragonborn.
+        {
+            using letters::byName;
+            check(byName("You'll have heard, maybe: Ulfr killed the Dragonborn near Whiterun.", "Asha") == "You'll have heard, maybe: Ulfr killed Asha near Whiterun."
+                  && byName("The Dragonborn's blade took my brother.", "Asha") == "Asha's blade took my brother."
+                  && byName("Dragonborn,\n\nYou owe me.", "Asha") == "Asha,\n\nYou owe me."
+                  && byName("They call me the one who beat the Dragonborn.", "Asha") == "They call me the one who beat Asha.",
+                  "letters: the Dragonborn becomes the player's name");
+            check(byName("Miraak, the first Dragonborn, fell. No Dragonborn Emperor lit the fires; the Dragonborn-Breaker drinks alone.", "Asha")
+                      == "Miraak, the first Dragonborn, fell. No Dragonborn Emperor lit the fires; the Dragonborn-Breaker drinks alone.",
+                  "letters: lore about other Dragonborn stays");
+            bool none = true;
+            for (const auto& l : w.letters()) none &= l.fromPlayer || (l.body.find("the Dragonborn") == std::string::npos && l.subject.find("the Dragonborn") == std::string::npos);
+            check(none, "letters: no letter to the player calls him the Dragonborn");
+        }
 
         // Saves: letters round-trip, and a save from before letters still loads.
         const std::string withLetters = w.toJson();
@@ -2000,6 +2163,13 @@ int main(int argc, char** argv) {
                 check(port && j->toHold == "Rift" && j->arrives > w.now() + 3, "know: a hit squad lands at a port and travels to the player");
             }
         }
+    }
+
+    // `sim_test data 40 quick`: only sections 1 to 3f (genesis, the scripted player, saves, Powers, letters, camps,
+    // followers, travel, what they know), for a fast check of those.
+    if (argc > 3 && std::string_view(argv[3]) == "quick") {
+        std::cout << (failures ? std::format("\n{} FAILURE(S) (quick: sections 1 to 3f)\n", failures) : "\nALL CHECKS PASSED (quick: sections 1 to 3f)\n");
+        return failures ? 1 : 0;
     }
 
     // ---- 3d. the player's reputation: witnesses, deeds, kindness, his own page ---------
@@ -8191,7 +8361,7 @@ int main(int argc, char** argv) {
             check(cat.load(ntext, &err), "data/notices.json loads: " + err);
             check(cat.all().size() >= 40, std::format("the catalogue has the categories ({})", cat.all().size()));
             for (const char* k : { "nemesis.near", "grudge.made", "title.earned", "lead.added", "lead.deadline", "lead.foiled", "lead.failed", "raid.planned",
-                                   "checkpoint.ahead", "rep.shift", "rep.band", "rank.gained", "rank.lost", "leader.job", "job.offered", "job.done",
+                                   "checkpoint.ahead", "rep.up", "rep.down", "rep.band", "rank.gained", "rank.lost", "leader.job", "job.offered", "job.done",
                                    "job.failed", "known.recruited", "known.turned", "known.killed", "story.added", "letter", "rumour", "debt.called",
                                    "alliance", "war" })
                 check(cat.has(k), std::string("the catalogue has ") + k);
@@ -8253,6 +8423,13 @@ int main(int argc, char** argv) {
             check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
             ui::applySettings(b2, R"({"notices": false})");
             check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
+            check(b2.theme == "dark", "the dark fantasy theme by default");
+            a.theme = "classic";
+            ui::applySettings(b2, ui::settingsText(a));
+            check(b2.theme == "classic", "the theme round-trips");
+            ui::applySettings(b2, R"({"theme": "../dark"})");
+            ui::applySettings(b2, R"({"theme": ""})");
+            check(b2.theme == "classic", "a theme name that isn't a plain folder name is ignored");
             const auto hj = nlohmann::json::parse(ui::noticesJson(q, cat, a));
             check(hj["history"].size() == NoticeQueue::kHistory && hj["categories"].size() >= 30, "the menu gets the history and the switches");
             const auto nj = nlohmann::json::parse(ui::noticeJson(*first, a));
@@ -8369,15 +8546,15 @@ int main(int argc, char** argv) {
         }
         check(!sim->personPage(0xFFFFFFF0u), "no page for someone who doesn't exist");
 
-        // Factions tab: only outfits that know the player, Powers last.
+        // Factions tab: only outfits the player knows of (world_discovery.cpp) or that know him, Powers last.
         const auto fac = sim->factionList();
         bool facOk = !fac.empty(), powersLast = true;
         for (std::size_t i = 0; i < fac.size(); ++i) {
             const auto& f = fac[i];
-            if (!f.power) facOk &= f.heat >= 1 || f.owesYou > 0 || f.youOwe > 0 || f.members > 0;
+            if (!f.power) facOk &= f.known || f.heat >= 1 || f.owesYou > 0 || f.youOwe > 0 || f.members > 0;
             if (i && fac[i - 1].power && !f.power) powersLast = false;
         }
-        check(facOk && powersLast, std::format("the Factions tab lists the outfits that know the player ({})", fac.size()));
+        check(facOk && powersLast, std::format("the Factions tab lists the outfits the player knows of ({})", fac.size()));
         if (!fac.empty())
             std::cout << std::format("  {}: {}, led by {}, {} named + {} men, {} wars, {} camps\n", fac[0].name, fac[0].standing, fac[0].leader, fac[0].named,
                                      fac[0].men, fac[0].wars.size(), fac[0].camps.size());
@@ -9077,56 +9254,56 @@ int main(int argc, char** argv) {
         check(spawnedForEvents > 0, "the seam spawns a live event's actors with its id");
     }
 
-    // ---- 12. light and dark: the true score, what each hold believes, and the world's answer -----------------------
+    // ---- 12. reputation: the true score, what each hold believes, and the world's answer -----------------------
     if (data.align.loaded) {
         World w(777, data);
         w.genesis(start);
         w.visit("Whiterun");
         auto seen = [](int n) { AlignContext c; c.hold = "Whiterun"; c.place = "Riverwood"; c.witnesses = n; return c; };
-        check(w.alignmentTruth() == 0 && w.believedIn("Whiterun") == 0, "light and dark: a new player is neutral and unknown");
+        check(w.alignmentTruth() == 0 && w.believedIn("Whiterun") == 0, "reputation: a new player is neutral and unknown");
 
         // A murder nobody saw changes the truth, not the reputation.
         AlignContext unseen = seen(0);
         const std::uint32_t hiddenId = w.alignmentDeed("murder", unseen);
-        check(w.alignmentTruth() < -50, "light and dark: an unseen murder moves the true score");
-        check(w.believedIn("Whiterun") == 0 && !w.heardOfIn("Whiterun"), "light and dark: ...but nobody believes anything yet");
+        check(w.alignmentTruth() < -50, "reputation: an unseen murder moves the true score");
+        check(w.believedIn("Whiterun") == 0 && !w.heardOfIn("Whiterun"), "reputation: ...but nobody believes anything yet");
         // It comes out (a body found, a witness talks).
-        check(w.alignmentFoundOut(hiddenId, "Whiterun"), "light and dark: a hidden deed can come out");
-        check(w.believedIn("Whiterun") < -30, "light and dark: ...and then Whiterun believes it");
+        check(w.alignmentFoundOut(hiddenId, "Whiterun"), "reputation: a hidden deed can come out");
+        check(w.believedIn("Whiterun") < -30, "reputation: ...and then Whiterun believes it");
         // A masked killing stays hidden even with witnesses.
         AlignContext masked = seen(3);
         masked.faceHidden = true;
         const float beforeMask = w.believedIn("Whiterun");
         w.alignmentDeed("murder", masked);
-        check(w.believedIn("Whiterun") == beforeMask, "light and dark: a face hidden under a helmet keeps a seen murder off his name");
+        check(w.believedIn("Whiterun") == beforeMask, "reputation: a face hidden under a helmet keeps a seen murder off his name");
 
         // Seen murders: his overall name everywhere, worse where they happened (the hold remembers).
         for (int i = 0; i < 4; ++i) w.alignmentDeed("murder", seen(2));
         const float here = w.believedIn("Whiterun");
-        check(here < -150, std::format("light and dark: four seen murders make Whiterun think the worst ({:.0f})", here));
+        check(here < -150, std::format("reputation: four seen murders make Whiterun think the worst ({:.0f})", here));
         check(w.believedIn("Winterhold") == w.alignmentOverall() && w.believedIn("Winterhold") < 0 && here < w.believedIn("Winterhold"),
-              "light and dark: Winterhold knows his overall name; Whiterun, where it happened, thinks worse");
-        check(!w.heardOfIn("Winterhold"), "light and dark: ...though no word of the deeds themselves has reached it yet");
+              "reputation: Winterhold knows his overall name; Whiterun, where it happened, thinks worse");
+        check(!w.heardOfIn("Winterhold"), "reputation: ...though no word of the deeds themselves has reached it yet");
         w.advanceTo(w.now() + 10 * kHoursPerDay);
-        std::cout << std::format("  light and dark: after 10 days Whiterun {:.0f}, the Pale {:.0f}, overall {:.0f}, truth {:.0f}\n", w.believedIn("Whiterun"),
+        std::cout << std::format("  reputation: after 10 days Whiterun {:.0f}, the Pale {:.0f}, overall {:.0f}, truth {:.0f}\n", w.believedIn("Whiterun"),
                                  w.believedIn("Pale"), w.alignmentOverall(), w.alignmentTruth());
-        check(w.heardOfIn("Pale"), "light and dark: word of the deeds reaches a neighbouring hold");
-        check(w.alignmentTruth() < w.alignmentOverall(), "light and dark: the truth is darker than his reputation (the masked kill)");
-        check(w.rankOf(w.alignmentOverall()).name != "Neutral" && w.bandOf(w.alignmentOverall()) < 0, "light and dark: the slider shows a dark rank");
+        check(w.heardOfIn("Pale"), "reputation: word of the deeds reaches a neighbouring hold");
+        check(w.alignmentTruth() < w.alignmentOverall(), "reputation: the truth is darker than his reputation (the masked kill)");
+        check(w.rankOf(w.alignmentOverall()).name != "Neutral" && w.bandOf(w.alignmentOverall()) < 0, "reputation: the slider shows a bad rank");
 
         // People answer by their nature.
         Nature coward{ .moral = 0.7f, .courage = 0.1f, .hold = "Whiterun" };
         Nature proud{ .moral = 0.7f, .courage = 0.9f, .proud = true, .hold = "Whiterun" };
         Nature wicked{ .moral = -0.8f, .courage = 0.5f, .hold = "Whiterun" };
         const Reaction rc = w.reaction(coward, RemarkKind::Threat), rp = w.reaction(proud, RemarkKind::Threat), rw = w.reaction(wicked, RemarkKind::Greet);
-        check(rc.attitude == Attitude::Fear && rc.price < 1 && rc.intimidate > 0, "light and dark: a decent coward fears a killer: cheaper, easier to threaten");
-        check(rp.attitude == Attitude::Scorn && rp.price > 1 && rp.intimidate < 0, "light and dark: a proud decent man scorns him: dearer, threats fail");
-        check(rw.attitude == Attitude::Admire && rw.price < 1, "light and dark: the wicked admire him");
-        check(!rc.remark.empty() && !rp.remark.empty(), "light and dark: they have something to say about the threat");
-        std::cout << std::format("  light and dark: coward \"{}\" / proud \"{}\" / wicked \"{}\"\n", rc.remark, rp.remark, rw.remark);
+        check(rc.attitude == Attitude::Fear && rc.price < 1 && rc.intimidate > 0, "reputation: a decent coward fears a killer: cheaper, easier to threaten");
+        check(rp.attitude == Attitude::Scorn && rp.price > 1 && rp.intimidate < 0, "reputation: a proud decent man scorns him: dearer, threats fail");
+        check(rw.attitude == Attitude::Admire && rw.price < 1, "reputation: the wicked admire him");
+        check(!rc.remark.empty() && !rp.remark.empty(), "reputation: they have something to say about the threat");
+        std::cout << std::format("  reputation: coward \"{}\" / proud \"{}\" / wicked \"{}\"\n", rc.remark, rp.remark, rw.remark);
         Nature stranger = coward;
         stranger.hold = "Winterhold";
-        check(w.reaction(stranger, RemarkKind::Threat).strength <= rc.strength, "light and dark: far from his crimes they fear him less than where he did them");
+        check(w.reaction(stranger, RemarkKind::Threat).strength <= rc.strength, "reputation: far from his crimes they fear him less than where he did them");
 
         // Outfits: the decent won't hire a monster or fight beside him; the Brotherhood likes what it hears.
         for (int i = 0; i < 8; ++i) w.alignmentDeed("murder", seen(2));
@@ -9134,37 +9311,37 @@ int main(int argc, char** argv) {
         Outfit* vig = w.outfitByKey("vigilants");
         Outfit* db = w.outfitByKey("darkbrotherhood");
         const OutfitId hw = w.outfitByKey("hold_whiterun") ? w.outfitByKey("hold_whiterun")->id : kNoOutfit;
-        std::cout << std::format("  light and dark: Whiterun hold believes {:.0f}; vigilants {:.0f}, Brotherhood {:.0f}\n", w.outfitBelief(hw), vig ? w.outfitBelief(vig->id) : 0.0f,
+        std::cout << std::format("  reputation: Whiterun hold believes {:.0f}; vigilants {:.0f}, Brotherhood {:.0f}\n", w.outfitBelief(hw), vig ? w.outfitBelief(vig->id) : 0.0f,
                                  db ? w.outfitBelief(db->id) : 0.0f);
-        check(w.alignJobWeight(hw) == 0 && w.alignAidRefused(hw), "light and dark: Whiterun's men won't hire or help a known killer");
-        if (db) check(w.alignJobWeight(db->id) > 1 && w.alignRewardScale(db->id) > 1, "light and dark: the Brotherhood offers a killer more work, and pays better");
-        check(w.alignBountyScale() > 1, "light and dark: a repeat offender with a dark name gets a bigger bounty");
-        if (vig && !vig->holds.empty()) check(vig->playerHeat > 0, "light and dark: the Vigilants take an interest in a monster");
+        check(w.alignJobWeight(hw) == 0 && w.alignAidRefused(hw), "reputation: Whiterun's men won't hire or help a known killer");
+        if (db) check(w.alignJobWeight(db->id) > 1 && w.alignRewardScale(db->id) > 1, "reputation: the Brotherhood offers a killer more work, and pays better");
+        check(w.alignBountyScale() > 1, "reputation: a repeat offender with a bad name gets a bigger bounty");
+        if (vig && !vig->holds.empty()) check(vig->playerHeat > 0, "reputation: the Vigilants take an interest in a monster");
         bool butcher = false;
         for (const auto& t : w.playerTitles()) butcher |= t == "the Butcher of Riverwood";
-        check(butcher, "light and dark: enough known murders in one place earn a name");
+        check(butcher, "reputation: enough known murders in one place earn a name");
         bool terrorHere = false, terrorFar = false;
         for (const auto& t : w.playerTitles()) terrorHere |= t == "the Terror of Whiterun Hold", terrorFar |= t == "the Terror of Winterhold";
-        check(terrorHere && !terrorFar, "light and dark: the Terror of the hold where he did it, not of every hold his name reached");
+        check(terrorHere && !terrorFar, "reputation: the Terror of the hold where he did it, not of every hold his name reached");
 
-        // Atonement is slow: a day of good deeds barely lifts a dark score.
+        // Atonement is slow: a day of good deeds barely lifts a bad name.
         const float darkBefore = w.alignmentTruth();
         AlignContext good = seen(1);
         for (int i = 0; i < 10; ++i) w.alignmentDeed("rescue", good);
         const float climbed = w.alignmentTruth() - darkBefore;
-        check(climbed > 0 && climbed <= data.align.atoneCapPerDay + 0.01f, std::format("light and dark: ten rescues in a day lift a dark score only {:.0f}", climbed));
+        check(climbed > 0 && climbed <= data.align.atoneCapPerDay + 0.01f, std::format("reputation: ten rescues in a day lift a bad name only {:.0f}", climbed));
         World fresh(778, data);
         fresh.genesis(start);
         fresh.visit("Whiterun");
         for (int i = 0; i < 10; ++i) fresh.alignmentDeed("rescue", good);
-        check(fresh.alignmentTruth() > climbed * 3, "light and dark: the same deeds from a clean slate count far more");
+        check(fresh.alignmentTruth() > climbed * 3, "reputation: the same deeds from a clean slate count far more");
         // A hero: trusted by the decent, cheaper; scorned by the wicked.
         for (int i = 0; i < 20; ++i) fresh.alignmentDeed("rescue", good);
         const Reaction hc = fresh.reaction(coward, RemarkKind::Persuade), hw2 = fresh.reaction(proud, RemarkKind::Barter);
         const Reaction hk = fresh.reaction(Nature{ .moral = -0.8f, .courage = 0.8f, .proud = true, .hold = "Whiterun" }, RemarkKind::Greet);
-        check((hc.attitude == Attitude::Trust || hc.attitude == Attitude::Admire) && hc.persuade > 0 && hc.price < 1, "light and dark: the decent trust a hero");
-        check(hw2.price < 1, "light and dark: a grateful merchant gives a hero a discount");
-        check(hk.attitude == Attitude::Scorn && hk.price > 1, "light and dark: the proud wicked scorn a saint");
+        check((hc.attitude == Attitude::Trust || hc.attitude == Attitude::Admire) && hc.persuade > 0 && hc.price < 1, "reputation: the decent trust a hero");
+        check(hw2.price < 1, "reputation: a grateful merchant gives a hero a discount");
+        check(hk.attitude == Attitude::Scorn && hk.price > 1, "reputation: the proud wicked scorn a saint");
 
         // Catch-up from the game's stats, quest outcomes heard everywhere.
         World c(779, data);
@@ -9175,47 +9352,47 @@ int main(int argc, char** argv) {
         r.stats["Bribes"] = 2;
         c.playerRenown(r);
         const float caught = c.alignmentTruth();
-        check(caught < -150 && c.heardOfIn("Haafingar"), std::format("light and dark: an old save's murders count, by rumour everywhere ({:.0f})", caught));
+        check(caught < -150 && c.heardOfIn("Haafingar"), std::format("reputation: an old save's murders count, by rumour everywhere ({:.0f})", caught));
         r.stats["Murders"] = 6;  // the crime witnesses record new murders, not the stat
         c.playerRenown(r);
-        check(c.alignmentTruth() == caught, "light and dark: a new murder in the stats isn't counted twice");
+        check(c.alignmentTruth() == caught, "reputation: a new murder in the stats isn't counted twice");
         r.stats["Bribes"] = 3;
         c.playerRenown(r);
-        check(c.alignmentTruth() < caught, "light and dark: a new bribe in the stats is a deed");
+        check(c.alignmentTruth() < caught, "reputation: a new bribe in the stats is a deed");
         const float bribed = c.alignmentTruth();
         r.alignQuests = { "db_hailsithis" };
         c.playerRenown(r);
         c.playerRenown(r);
-        check(c.alignmentTruth() < bribed - 100 && c.believedIn("Solstheim") < -30, "light and dark: the Emperor's murder is heard of everywhere, counted once");
+        check(c.alignmentTruth() < bribed - 100 && c.believedIn("Solstheim") < -30, "reputation: the Emperor's murder is heard of everywhere, counted once");
         r.alignQuests.push_back("db_contract01");
         const float beforeContract = c.believedIn("Rift");
         c.playerRenown(r);
-        check(c.believedIn("Rift") == beforeContract, "light and dark: a Brotherhood contract stays secret");
+        check(c.believedIn("Rift") == beforeContract, "reputation: a Brotherhood contract stays secret");
         if (Outfit* cdb = c.outfitByKey("darkbrotherhood"); cdb && !cdb->holds.empty())
-            check(c.outfitBelief(cdb->id) < c.believedIn(cdb->holds.front()), "light and dark: ...but the Brotherhood itself knows");
+            check(c.outfitBelief(cdb->id) < c.believedIn(cdb->holds.front()), "reputation: ...but the Brotherhood itself knows");
 
         // A Person's nature comes from his outfit, faith and temper.
         if (db && db->leader != kNoPerson)
-            if (const Person* lp = w.person(db->leader)) check(w.natureOf(*lp).moral < 0, "light and dark: a Brotherhood leader is wicked by nature");
+            if (const Person* lp = w.person(db->leader)) check(w.natureOf(*lp).moral < 0, "reputation: a Brotherhood leader is wicked by nature");
 
         // Saves round-trip.
         auto w2 = World::fromJson(w.toJson(), data);
         check(w2 && w2->alignmentTruth() == w.alignmentTruth() && w2->believedIn("Pale") == w.believedIn("Pale") && w2->alignment().recent.size() == w.alignment().recent.size(),
-              "light and dark: the score, the beliefs and the deeds survive a save");
-        check(w2 && w2->toJson() == w.toJson(), "light and dark: a world with a reputation round-trips exactly");
+              "reputation: the score, the beliefs and the deeds survive a save");
+        check(w2 && w2->toJson() == w.toJson(), "reputation: a world with a reputation round-trips exactly");
         // The menu's Reputation page, through the seam. GB_MENU_JSON=<file> writes the whole menu JSON (to check the page in a browser).
         {
             FakeGame ag;
             auto as = makeNativeSimulation(ag, data, settings);
             std::string err;
-            check(as->load(w.toJson(), &err), "light and dark: the world loads behind the seam " + err);
+            check(as->load(w.toJson(), &err), "reputation: the world loads behind the seam " + err);
             const std::string amj = ui::menuJson(*as, ui::Settings{});
             const auto aj = nlohmann::json::parse(amj).at("player").at("align");
             check(aj.at("on") == true && aj.at("truth") == static_cast<int>(std::lround(w.alignmentTruth())) && !aj.at("holds").empty() &&
                       !aj.at("deeds").empty() && aj.at("ranks").size() == data.align.ranks.size(),
-                  "light and dark: the menu's JSON carries the slider, the holds and the deeds");
+                  "reputation: the menu's JSON carries the slider, the holds and the deeds");
             const std::string abook = ui::menuBook(*as).str(BookText::Format::Plain);
-            check(abook.find("Reputation") != std::string::npos, "light and dark: the menu book has the Reputation page");
+            check(abook.find("Reputation") != std::string::npos, "reputation: the menu book has the Reputation page");
             // The figure's stance: each rank's files are .hkx under meshes, both sexes or neither, and the page hands
             // over the stance of his true rank.
             bool stancesOk = true;
@@ -9230,12 +9407,12 @@ int main(int argc, char** argv) {
                 }
             }
             check(stancesOk && stanced >= 2 && !data.align.ranks.front().stanceMale.empty() && !data.align.ranks.back().stanceMale.empty(),
-                  "light and dark: the top and bottom ranks have a stance, every stance a man's and a woman's .hkx");
+                  "reputation: the top and bottom ranks have a stance, every stance a man's and a woman's .hkx");
             const auto ap = as->playerPage().align;
             const auto& tr = w.rankOf(w.alignmentOverall());
             check(ap.rank == tr.name && ap.stanceMale == tr.stanceMale && ap.stanceFemale == tr.stanceFemale &&
                       ap.overall == static_cast<int>(std::lround(w.alignmentOverall())) && ap.trueRank == w.rankOf(w.alignmentTruth()).name,
-                  "light and dark: the page shows his overall rank and its stance, and his true rank beside it");
+                  "reputation: the page shows his overall rank and its stance, and his true rank beside it");
             if (const char* out = std::getenv("GB_MENU_JSON")) {
                 std::ofstream(out, std::ios::binary) << amj;
                 std::cout << "  menu json written to " << out << "\n";
@@ -9301,9 +9478,9 @@ int main(int argc, char** argv) {
                 const float bv = aw.outfitBelief(avig->id), bp = aw.outfitBelief(avamp->id);
                 std::cout << std::format("  area: liked by both, the Vigilants think him {:.0f} {}, the vampires {:.0f} {}\n", bv, aw.rankOf(bv).name, bp, aw.rankOf(bp).name);
                 check(bv > all && bp < all, "area: a faction that likes him moves his name its way: the decent lighter, the wicked darker");
-                check(aw.leaningOf(avamp->id) < 0 && aw.alignJobWeight(avamp->id) > 1, "area: the vampires favour a dark name and offer it more work");
+                check(aw.leaningOf(avamp->id) < 0 && aw.alignJobWeight(avamp->id) > 1, "area: the vampires favour a bad name and offer it more work");
             }
-            // The limit: an area never leaves his overall tier. However liked, a dark name is at best Ruthless anywhere;
+            // The limit: an area never leaves his overall tier. However liked, a bad name is at best Ruthless anywhere;
             // however hated, a good name at worst Decent (even with the shift raised far past a rank). Only a Neutral
             // name lets one hold think him good and another bad.
             {
@@ -9357,7 +9534,7 @@ int main(int argc, char** argv) {
         World o(780, data, off);
         o.genesis(start);
         o.alignmentDeed("murder", seen(3));
-        check(o.alignmentTruth() == 0, "light and dark: switched off, nothing moves");
+        check(o.alignmentTruth() == 0, "reputation: switched off, nothing moves");
     }
 
     // ---- the questline guilds keep their own until the player finishes the questline (recruitment.json keepsOriginals)

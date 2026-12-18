@@ -507,8 +507,7 @@ void SendAway() {
         RE::Actor* a = ptr.get();
         if (!a) return true;
         if (a->GetPosition().GetDistance(player->GetPosition()) / kUnitsPerMetre < kSentAwayMetres) return false;
-        a->Disable();
-        a->SetDelete(true);
+        bodies::Dismiss(a);  // a named man's body is kept, only hidden
         return true;
     });
 }

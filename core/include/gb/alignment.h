@@ -1,7 +1,7 @@
 #pragma once
-// The player's alignment, light to dark (docs/DESIGN.md "Light and dark: what the player is known for").
+// The player's reputation, revered to reviled (docs/DESIGN.md "Reputation: what the player is known for").
 //
-// Two numbers, like KOTOR's gauge and more: his true alignment (what he really did, -1000 dark .. +1000 light; the
+// Two numbers, like KOTOR's gauge and more: his true alignment (what he really did, -1000 reviled .. +1000 revered; the
 // menu's slider shows it) and his reputation, what each hold believes. A deed nobody saw moves the truth only, until
 // it comes out (a body found, a witness talks); word of a known deed travels hold to hold by road, further and faster
 // the more famous he is. Fame (gb/renown.h) is how widely he is known; this is what he is known for.
@@ -18,7 +18,7 @@ namespace gb {
 
 constexpr float kAlignMax = 1000.0f;
 
-// A step on the slider, light (+) to dark (-). Ranks are kept highest `min` first.
+// A step on the slider, good (+) to bad (-). Ranks are kept highest `min` first.
 struct AlignRank {
     float min = 0;
     std::string name;   // "Paragon", "Dreaded"
@@ -31,9 +31,9 @@ struct AlignRank {
 // A kind of deed and what it weighs.
 struct AlignDeedType {
     std::string key;
-    float weight = 0;          // + light, - dark, before stickiness
+    float weight = 0;          // + good, - bad, before stickiness
     std::string what;          // "murdered someone": the menu's list and the chronicle
-    bool atonement = false;    // weighs fully against a dark score (Stendarr's temple, the Vigilants, a cure)
+    bool atonement = false;    // weighs fully against a bad name (Stendarr's temple, the Vigilants, a cure)
     bool loud = false;         // the whole province hears of it at once (quest outcomes, a Prince's bargain)
     bool secret = false;       // starts hidden even when someone was there (contracts, cult rites)
     float discover = 0;        // a day: the chance an unseen deed comes out (a body found, a witness talks); 0 = never
@@ -75,14 +75,15 @@ struct AlignData {
     std::map<std::string, float> leaning;              // outfit key -> -1 wicked .. +1 good
     std::map<std::string, float> kindLeaning;          // OutfitKind name ("Cult") -> default for outfits not named
     std::map<std::string, float> faithLeaning;         // deity ("Molag Bal", "Stendarr") -> -1..1
-    std::vector<std::string> seesHidden;               // outfits that hear of every unseen dark deed (the Brotherhood)
+    std::vector<std::string> seesHidden;               // outfits that hear of every unseen bad deed (the Brotherhood)
     std::map<std::string, float> jobs;                 // job type -> weight when the player does it
     std::map<std::string, std::vector<std::string>> remarks;  // "<attitude>.<kind>" -> lines ("fear.threat")
     // stickiness and atonement
-    float darkScale = 1.0f;          // dark deeds count in full
-    float lightScale = 0.8f;         // light deeds a little less
-    float atoneScale = 0.35f;        // ...and a light deed against a dark score only this much (atonement deeds: lightScale)
-    float atoneCapPerDay = 45;       // most a dark score can climb back in one day
+    float noticeMin = 5;             // a deed moving him this much or more is a notice; less: the notice history only
+    float badScale = 1.0f;           // bad deeds count in full
+    float goodScale = 0.8f;          // good deeds a little less
+    float atoneScale = 0.35f;        // ...and a good deed against a bad name only this much (atonement deeds: goodScale)
+    float atoneCapPerDay = 45;       // most a bad name can climb back in one day
     // word travelling
     float witnessReach = 0.75f;      // how firmly a hold believes a deed seen there (more witnesses: up to 1)
     float rumourReach = 0.35f;       // a deed known only by rumour (catch-up, a witness's tale)
@@ -96,7 +97,7 @@ struct AlignData {
     float priceSwing = 0.3f;         // largest markup or discount at full strength
     float speechSwing = 25;          // largest speech change (skill points) at full strength
     float hunterHeatPerDay = 2.5f;   // good outfits' heat toward a believed monster, a day at full strength
-    float repeatBounty = 1.0f;       // extra bounty share at Dreaded (scaled by darkness)
+    float repeatBounty = 1.0f;       // extra bounty share at Dreaded (scaled by how bad his name is)
     // a hold's and a faction's own reputation: his overall reputation, moved at most areaMaxShift by what he has done
     // there (docs/DESIGN.md "Overall and area reputation")
     float areaMaxShift = 300;        // about one rank either way

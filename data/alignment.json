@@ -1,8 +1,8 @@
-// Light and dark: what the player is known for (docs/DESIGN.md "Light and dark"). Our own design.
+// Reputation: what the player is known for (docs/DESIGN.md "Reputation"). Our own design.
 // Every quest editor ID, stage and stat name below was checked against Skyrim.esm, Update.esm, Dawnguard.esm,
 // HearthFires.esm, Dragonborn.esm and SkyrimSE.exe (LoreRim's Stock Game) on 2026-12-09.
 {
-  // The slider, light (+1000) to dark (-1000). A score at or above `min` has that rank.
+  // The slider, revered (+1000) to reviled (-1000). A score at or above `min` has that rank.
   // stance: how his figure stands on the menu's Reputation page at that rank, an animation file under Data\meshes for
   // a man and for a woman (played by Phantasm's idle hint; no stance, or a file not installed: his own idles). These
   // are LoreRim's loose files, checked on disk on 2026-12-09 (Skyrim SE 64-bit packfiles, hk_2010.2.0-r1): Arm Movement
@@ -28,9 +28,9 @@
                   "female": "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\Heavy Armor\\female\\mt_idle.hkx" } }
   ],
 
-  // Deed kinds. weight: + light, - dark. discover: a day, the chance an unseen deed comes out (a body found, a witness
+  // Deed kinds. weight: + good, - bad. discover: a day, the chance an unseen deed comes out (a body found, a witness
   // talks) for discoverDays. secret: starts hidden even when someone was there (contracts, cult rites). loud: the whole
-  // province hears of it at once. atonement: counts in full against a dark score.
+  // province hears of it at once. atonement: counts in full against a bad name.
   "deeds": {
     "murder":         { "weight": -60, "what": "murdered someone",              "discover": 0.08, "discoverDays": 20 },
     "assault":        { "weight": -8,  "what": "attacked someone",              "discover": 0.05, "discoverDays": 3 },
@@ -41,14 +41,14 @@
     "feed":           { "weight": -30, "what": "fed on someone like a vampire", "discover": 0.04, "discoverDays": 10 },
     "cannibalism":    { "weight": -1,  "what": "ate the dead",                  "secret": true, "discover": 0.02, "discoverDays": 60 },
     "contract":       { "weight": -1,  "what": "killed for the Dark Brotherhood", "secret": true, "discover": 0.03, "discoverDays": 30 },
-    "secret_dark":    { "weight": -1,  "what": "did something unspeakable",     "secret": true, "discover": 0.02, "discoverDays": 60 },
+    "secret_bad":    { "weight": -1,  "what": "did something unspeakable",     "secret": true, "discover": 0.02, "discoverDays": 60 },
     "bribe":          { "weight": -5,  "what": "bribed someone" },
     "intimidate":     { "weight": -3,  "what": "threatened someone" },
     "killed_beaten":  { "weight": -15, "what": "finished a beaten man where he lay", "discover": 0.04, "discoverDays": 10 },
     "cruelty":        { "weight": -6,  "what": "kicked a man while he was down" },
     "broke_word":     { "weight": -8,  "what": "broke your word on a job" },
-    "job_dark":       { "weight": -1,  "what": "did dirty work" },
-    "quest_dark":     { "weight": -1,  "what": "did something dark", "loud": true },
+    "job_bad":       { "weight": -1,  "what": "did dirty work" },
+    "quest_bad":     { "weight": -1,  "what": "did something terrible", "loud": true },
     "spared":         { "weight": 12,  "what": "spared a beaten enemy" },
     "rescue":         { "weight": 25,  "what": "saved someone's life" },
     "charity":        { "weight": 6,   "what": "gave to a beggar" },
@@ -57,8 +57,8 @@
     "kindness":       { "weight": 2,   "what": "stood someone a kindness" },
     "freed_captives": { "weight": 15,  "what": "freed captives" },
     "kept_word":      { "weight": 3,   "what": "kept your word on a job" },
-    "job_light":      { "weight": 1,   "what": "did honest work" },
-    "quest_light":    { "weight": 1,   "what": "did a great good", "loud": true },
+    "job_good":      { "weight": 1,   "what": "did honest work" },
+    "quest_good":    { "weight": 1,   "what": "did a great good", "loud": true },
     "temple_gift":    { "weight": 10,  "what": "gave to the temple", "atonement": true },
     "cured":          { "weight": 30,  "what": "cured yourself of vampirism", "atonement": true }
   },
@@ -66,9 +66,9 @@
   // Quest outcomes. exact: the stage itself must have run (choice outcomes are sibling stages; a later stage often
   // follows the choice, so "current stage >= stage" would match both). stage 0: the quest's completion.
   "quests": [
-    { "key": "boethiah_sacrifice",  "quest": "DA02", "stage": 15,  "deed": "secret_dark", "weight": -150, "what": "sacrificed a friend to Boethiah" },
-    { "key": "molagbal_horrors",    "quest": "DA10", "stage": 200, "deed": "secret_dark", "weight": -120, "what": "served Molag Bal in the House of Horrors" },
-    { "key": "mephala_blade",       "quest": "DA08", "stage": 80,  "deed": "secret_dark", "weight": -100, "what": "fed Mephala's blade with the blood of friends" },
+    { "key": "boethiah_sacrifice",  "quest": "DA02", "stage": 15,  "deed": "secret_bad", "weight": -150, "what": "sacrificed a friend to Boethiah" },
+    { "key": "molagbal_horrors",    "quest": "DA10", "stage": 200, "deed": "secret_bad", "weight": -120, "what": "served Molag Bal in the House of Horrors" },
+    { "key": "mephala_blade",       "quest": "DA08", "stage": 80,  "deed": "secret_bad", "weight": -100, "what": "fed Mephala's blade with the blood of friends" },
     { "key": "namira_feast",        "quest": "DA11", "stage": 100, "exact": true, "deed": "cannibalism", "weight": -120, "what": "feasted on Brother Verulus for Namira" },
     { "key": "namira_killeola",     "quest": "DA11", "stage": 250, "exact": true, "weight": 40,   "what": "put an end to Eola's cannibals" },
     { "key": "clavicus_killbarbas", "quest": "DA03", "stage": 155, "exact": true, "weight": -60,  "what": "killed Barbas to keep the Rueful Axe" },
@@ -78,11 +78,11 @@
     { "key": "dagon_killsilus",     "quest": "DA07", "stage": 80,  "exact": true, "weight": -80,  "what": "murdered Silus Vesuius for Mehrunes Dagon" },
     { "key": "dagon_refuse",        "quest": "DA07", "stage": 150, "exact": true, "weight": 60,   "what": "refused Mehrunes Dagon" },
     { "key": "azura_star",          "quest": "DA01", "stage": 100, "exact": true, "weight": 30,   "what": "cleansed Azura's Star" },
-    { "key": "azura_blackstar",     "quest": "DA01", "stage": 110, "deed": "secret_dark", "weight": -40, "what": "made the Black Star" },
+    { "key": "azura_blackstar",     "quest": "DA01", "stage": 110, "deed": "secret_bad", "weight": -40, "what": "made the Black Star" },
     { "key": "meridia_dawn",        "quest": "DA09", "stage": 500, "weight": 60,  "what": "burned Malkoran's dead out of Kilkreath" },
     { "key": "vaermina_erandur",    "quest": "DA16", "stage": 200, "global": "DA16ErandurDead", "globalValue": 1, "weight": -100, "what": "killed Erandur for Vaermina" },
     { "key": "vaermina_spare",      "quest": "DA16", "stage": 200, "global": "DA16ErandurDead", "globalValue": 0, "weight": 60,   "what": "helped Erandur end Vaermina's curse on Dawnstar" },
-    { "key": "hermaeus_killseptimus","quest": "DA04", "stage": 105, "exact": true, "deed": "secret_dark", "weight": -40, "what": "killed the hermit Septimus Signus" },
+    { "key": "hermaeus_killseptimus","quest": "DA04", "stage": 105, "exact": true, "deed": "secret_bad", "weight": -40, "what": "killed the hermit Septimus Signus" },
     { "key": "db_join",             "quest": "DB02", "stage": 40,  "deed": "contract", "weight": -100, "what": "killed a bound captive for the Dark Brotherhood" },
     { "key": "db_killastrid",       "quest": "DB02", "stage": 220, "exact": true, "weight": 80,  "what": "killed Astrid rather than join her" },
     { "key": "db_grelod",           "quest": "DB01", "stage": 200, "deed": "contract", "weight": -40,  "what": "murdered Grelod the Kind" },
@@ -106,8 +106,8 @@
     { "key": "harkon_refuse", "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 190, "weight": 40,  "what": "refused Harkon's gift" },
     { "key": "vampire_prophet","quest": "DLC1VQ03Vampire", "plugin": "Dawnguard.esm", "stage": 200, "weight": -30, "what": "enthralled the Moth Priest" },
     { "key": "hunter_prophet", "quest": "DLC1VQ03Hunter",  "plugin": "Dawnguard.esm", "stage": 200, "weight": 30,  "what": "rescued the Moth Priest" },
-    { "key": "rv_deceive",    "quest": "DLC1RV03", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_dark", "weight": -60, "what": "murdered a citizen in a Dawnguard's guise" },
-    { "key": "rv_gift",       "quest": "DLC1RV06", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_dark", "weight": -60, "what": "turned your own spouse" },
+    { "key": "rv_deceive",    "quest": "DLC1RV03", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_bad", "weight": -60, "what": "murdered a citizen in a Dawnguard's guise" },
+    { "key": "rv_gift",       "quest": "DLC1RV06", "plugin": "Dawnguard.esm", "stage": 255, "deed": "secret_bad", "weight": -60, "what": "turned your own spouse" },
     { "key": "rv_hunt",       "quest": "DLC1RV01", "plugin": "Dawnguard.esm", "stage": 255, "weight": -15, "what": "hunted the Dawnguard for Harkon" },
     { "key": "madanach_freed",  "quest": "MS02", "stage": 100, "exact": true, "weight": -80, "what": "set Madanach and his Forsworn loose on the Reach" },
     { "key": "madanach_killed", "quest": "MS02", "stage": 250, "weight": 20,  "what": "killed Madanach" },
@@ -160,7 +160,7 @@
   // The Night Mother's children hear of every murder, seen or not; the Thalmor's agents of much else.
   "seesHidden": [ "darkbrotherhood", "thalmor" ],
 
-  // Work the player does for others (data/jobs.json types): + light, - dark.
+  // Work the player does for others (data/jobs.json types): + good, - bad.
   "jobs": {
     "contract": -40, "contract_player": -40, "dirty_work": -20, "shakedown": -12, "burglary": -10, "intimidation": -8, "raid_caravan": -25,
     "raid_settlers": -40, "sacrifices": -80, "talos_purge": -30, "prisoner_talos": -20, "plant_evidence": -15, "plant_talos": -20,
@@ -170,46 +170,46 @@
     "heirloom": 10, "supply_run": 4, "mead_delivery": 2, "prisoner_outlaw": 6
   },
 
-  // What people say. "<attitude>.<kind>[.dark|.light]": attitude admire, trust, fear, dislike, scorn; kind greet,
+  // What people say. "<attitude>.<kind>[.bad|.good]": attitude admire, trust, fear, dislike, scorn; kind greet,
   // threat (after an intimidation), persuade, barter. {rank} and {title} are filled in.
   "remarks": {
-    "fear.threat.dark":     [ "I know who you are. I'd never cross you.", "All right, all right! Just... don't hurt me.", "Gods, it's you. Whatever you want, it's yours.", "I've heard what you did. I'm not going to be next." ],
-    "scorn.threat.dark":    [ "I'd never listen to scum like you.", "Threaten me all you like, murderer. I'm not afraid of you.", "You think your name scares me? Get out of my sight.", "I know what you are. Do your worst." ],
-    "dislike.threat.dark":  [ "Everyone knows what you are. Go threaten someone else.", "Just leave me be, will you?" ],
-    "admire.threat.dark":   [ "Ha! Heard you were hard. Fine, you win this one.", "Easy, friend. We're on the same side, you and I." ],
-    "scorn.threat.light":   [ "The hero of the hour, making threats? Spare me.", "Save the tough talk for the folk who think you're a saint." ],
-    "dislike.threat.light": [ "Big words from a do-gooder.", "Didn't think you had it in you. Fine." ],
-    "fear.threat.light":    [ "I didn't mean anything by it! Please!" ],
-    "trust.threat.light":   [ "You? Threatening people? I'd never have believed it." ],
-    "admire.threat.light":  [ "If you say it's that serious, I believe you." ],
+    "fear.threat.bad":     [ "I know who you are. I'd never cross you.", "All right, all right! Just... don't hurt me.", "Gods, it's you. Whatever you want, it's yours.", "I've heard what you did. I'm not going to be next." ],
+    "scorn.threat.bad":    [ "I'd never listen to scum like you.", "Threaten me all you like, murderer. I'm not afraid of you.", "You think your name scares me? Get out of my sight.", "I know what you are. Do your worst." ],
+    "dislike.threat.bad":  [ "Everyone knows what you are. Go threaten someone else.", "Just leave me be, will you?" ],
+    "admire.threat.bad":   [ "Ha! Heard you were hard. Fine, you win this one.", "Easy, friend. We're on the same side, you and I." ],
+    "scorn.threat.good":   [ "The hero of the hour, making threats? Spare me.", "Save the tough talk for the folk who think you're a saint." ],
+    "dislike.threat.good": [ "Big words from a do-gooder.", "Didn't think you had it in you. Fine." ],
+    "fear.threat.good":    [ "I didn't mean anything by it! Please!" ],
+    "trust.threat.good":   [ "You? Threatening people? I'd never have believed it." ],
+    "admire.threat.good":  [ "If you say it's that serious, I believe you." ],
 
-    "fear.greet.dark":      [ "W-what do you want?", "Please, I don't want any trouble.", "Keep your voice down... and your hands where I can see them.", "I've a family. Just so you know." ],
-    "scorn.greet.dark":     [ "You've a nerve showing your face here.", "Murderer. Walk on.", "We know what you are around here." ],
-    "dislike.greet.dark":   [ "Make it quick.", "Don't you have somewhere else to be?", "Folk say things about you. Bad things." ],
-    "admire.greet.dark":    [ "Heard about you. Respect.", "Well, if it isn't {title}. Good to see you.", "Folk like us have to stick together, eh?" ],
-    "trust.greet.light":    [ "Good to see you, friend.", "Safe travels. Skyrim needs more like you.", "You're welcome here." ],
-    "admire.greet.light":   [ "It's an honour. Truly.", "Talos guide you, {title}.", "My children will hear I spoke with you." ],
-    "scorn.greet.light":    [ "Here comes the saint. Mind you don't trip over your halo.", "Do-gooders. They always get somebody killed." ],
-    "dislike.greet.light":  [ "Hero, is it? Not around here.", "Keep your sermons to yourself." ],
-    "fear.greet.light":     [ "I haven't done anything! Honest!" ],
+    "fear.greet.bad":      [ "W-what do you want?", "Please, I don't want any trouble.", "Keep your voice down... and your hands where I can see them.", "I've a family. Just so you know." ],
+    "scorn.greet.bad":     [ "You've a nerve showing your face here.", "Murderer. Walk on.", "We know what you are around here." ],
+    "dislike.greet.bad":   [ "Make it quick.", "Don't you have somewhere else to be?", "Folk say things about you. Bad things." ],
+    "admire.greet.bad":    [ "Heard about you. Respect.", "Well, if it isn't {title}. Good to see you.", "Folk like us have to stick together, eh?" ],
+    "trust.greet.good":    [ "Good to see you, friend.", "Safe travels. Skyrim needs more like you.", "You're welcome here." ],
+    "admire.greet.good":   [ "It's an honour. Truly.", "Talos guide you, {title}.", "My children will hear I spoke with you." ],
+    "scorn.greet.good":    [ "Here comes the saint. Mind you don't trip over your halo.", "Do-gooders. They always get somebody killed." ],
+    "dislike.greet.good":  [ "Hero, is it? Not around here.", "Keep your sermons to yourself." ],
+    "fear.greet.good":     [ "I haven't done anything! Honest!" ],
 
     "trust.persuade":       [ "For you? All right. I believe you.", "I've heard you're a decent sort. Fine." ],
     "admire.persuade":      [ "If anyone else asked, no. But you? Yes." ],
     "dislike.persuade":     [ "Why would I take your word for anything?", "Nice try." ],
     "scorn.persuade":       [ "Not a chance. Not from you." ],
 
-    "fear.barter.dark":     [ "For you, a special price. Very special.", "Take whatever you like. Just pay what you think is fair." ],
-    "scorn.barter.dark":    [ "Your coin's as dirty as you are. Costs extra.", "I'll take your gold. Doesn't mean I like it." ],
-    "dislike.barter.dark":  [ "Prices are what they are. For you, they're a bit more." ],
-    "admire.barter.dark":   [ "A discount for a fellow professional." ],
-    "trust.barter.light":   [ "For you, friend, a little off.", "After what you did? I'll not take full price." ],
-    "admire.barter.light":  [ "Your coin's no good here. Well, almost." ],
-    "scorn.barter.light":   [ "Saints pay full price. Plus a bit." ],
-    "dislike.barter.light": [ "Don't expect charity from me." ]
+    "fear.barter.bad":     [ "For you, a special price. Very special.", "Take whatever you like. Just pay what you think is fair." ],
+    "scorn.barter.bad":    [ "Your coin's as dirty as you are. Costs extra.", "I'll take your gold. Doesn't mean I like it." ],
+    "dislike.barter.bad":  [ "Prices are what they are. For you, they're a bit more." ],
+    "admire.barter.bad":   [ "A discount for a fellow professional." ],
+    "trust.barter.good":   [ "For you, friend, a little off.", "After what you did? I'll not take full price." ],
+    "admire.barter.good":  [ "Your coin's no good here. Well, almost." ],
+    "scorn.barter.good":   [ "Saints pay full price. Plus a bit." ],
+    "dislike.barter.good": [ "Don't expect charity from me." ]
   },
 
   "rules": {
-    "darkScale": 1.0, "lightScale": 0.8, "atoneScale": 0.35, "atoneCapPerDay": 45,
+    "noticeMin": 5, "badScale": 1.0, "goodScale": 0.8, "atoneScale": 0.35, "atoneCapPerDay": 45,
     "witnessReach": 0.75, "rumourReach": 0.35, "hopFalloff": 0.6, "spreadPerDay": 0.18, "minFame": 0.25,
     "foldDays": 40, "keepRecent": 14, "neutralBand": 150,
     "priceSwing": 0.3, "speechSwing": 25, "hunterHeatPerDay": 2.5, "repeatBounty": 1.0,

@@ -46,6 +46,7 @@ add_library(gb_core STATIC
     core/src/world_camps.cpp
     core/src/world_travel.cpp
     core/src/world_wipeout.cpp
+    core/src/world_lore.cpp
     core/src/ui.cpp
     core/src/ui_views.cpp
     core/src/world_defeat.cpp
@@ -80,6 +81,7 @@ add_library(gb_core STATIC
     core/src/world_membership.cpp
     core/src/story_load.cpp
     core/src/world_story.cpp
+    core/src/world_discovery.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -133,6 +135,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/main.cpp
             plugin/src/factions.cpp
             plugin/src/people.cpp
+            plugin/src/bodies.cpp
+            plugin/src/scars.cpp
             plugin/src/kit.cpp
             plugin/src/events.cpp
             plugin/src/persistence.cpp

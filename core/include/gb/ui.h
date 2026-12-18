@@ -136,6 +136,7 @@ struct FallenLink {
 
 struct FactionRow {
     std::string key, name, kind;
+    bool known = false;               // the player learned of them, or all Skyrim knows them (world_discovery.cpp)
     std::string standing;             // notoriety: "Unknown" .. "Blood Feud"
     float heat = 0;                   // 0..100
     std::string favour;               // "they owe you (40)", "you owe them (25)", ""
@@ -234,7 +235,7 @@ struct TitleRow {
     std::vector<std::string> knownIn;
 };
 
-// Light and dark (gb/alignment.h): the KOTOR-style page beside the player's figure.
+// Reputation (gb/alignment.h): the KOTOR-style page beside the player's figure.
 struct AlignRow {
     std::string name, rank;
     std::string word;                 // outfits: "won't hire you", "hunts you", "admires you"...
@@ -242,7 +243,7 @@ struct AlignRow {
     bool heard = false;               // anyone there knows anything
     bool here = false;                // the hold the player is in
     int shift = 0;                    // what he did there (or the faction's own feeling), on top of the overall reputation
-    bool dark = false;                // a faction that favours a dark name (bandits, vampires, cults: leaning < 0)
+    bool favoursBad = false;          // a faction that favours a bad name (bandits, vampires, cults: leaning < 0)
 };
 struct AlignDeedRow {
     std::string date, what, hold;
@@ -251,7 +252,7 @@ struct AlignDeedRow {
 };
 struct AlignPage {
     bool on = false;                  // the system is loaded and switched on
-    int truth = 0;                    // what he really is, hidden deeds and all: -1000 dark .. 1000 light
+    int truth = 0;                    // what he really is, hidden deeds and all: -1000 reviled .. 1000 revered
     int overall = 0;                  // his overall reputation (the slider): the truth less what no one knows
     std::string rank, line;           // his overall rank and its sentence
     std::string trueRank;             // the truth's rank (shown when it differs: only he knows)
@@ -260,7 +261,7 @@ struct AlignPage {
     std::string hereHold, hereRank;   // what the hold he stands in believes
     int here = 0;
     bool hereHeard = false;
-    std::vector<std::string> ranks;   // gauge marks, light to dark
+    std::vector<std::string> ranks;   // gauge marks, revered to reviled
     std::vector<int> rankMins;
     std::vector<AlignRow> holds, outfits;
     std::vector<AlignDeedRow> deeds;  // newest first
@@ -282,7 +283,7 @@ struct PlayerPage {
     std::string mainQuest;
     int crimesSeen = 0, reported = 0, silenced = 0, rescues = 0, charity = 0, heals = 0, campsCleared = 0, kindnesses = 0;
     std::vector<std::string> visited; // holds the player has been to (the Chronicle's filter)
-    AlignPage align;                  // light and dark
+    AlignPage align;                  // the player's reputation
 };
 
 // The menu's settings (Grudgeborn.ini [UI], overridden by what the player changes in the menu).
@@ -298,6 +299,7 @@ struct Settings {
     std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
     bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
     float holdSeconds = 0.5f;
+    std::string theme = "dark";      // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (dark, classic)
     bool shows(Notice n) const { return n == Notice::Prompt || (noticeShow != NoticeShow::Off && !quiet && n != Notice::Minor); }
     bool shows(const NoticeCategory& c, Notice n) const;  // notices.cpp: the category on, and loud enough for sShow
     bool showsNameCard() const { return nameCard && !quiet; }

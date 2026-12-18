@@ -95,6 +95,7 @@ struct GameEvent {
         CorpseMoved,    // dragged away from where it fell
         CorpseGone,     // ash, eaten, disintegrated, deleted
         BeastSeen,        // actor turned into his beast (werewolf, werebear) where the player could see (hold in ctx)
+        Talked,           // the player opened a conversation with actor (his outfit is known now: world_discovery.cpp)
     };
     Kind kind;
     ActorInfo actor;
@@ -282,6 +283,15 @@ struct LetterView {
     std::string sentOn;               // date
     std::string status;               // player letters: "on the road", "delivered", "answered: accepted"...
     bool read = false;
+    // The writer's hand, for the menu: empty for the player's own letters and the courier's. The page picks a
+    // handwriting from the race and varies it per writer (seed); dim wits and drink make it messier.
+    std::string handRace;
+    std::uint32_t handSeed = 0;
+    float handWits = 0;               // -1..1
+    bool handDrunk = false;
+    // The outfit whose stamp the letter may carry: a summons, or anything its officers write (Lieutenant and up).
+    // The page decides which outfits have a stamp; a soldier's own letters carry none.
+    std::string sealOutfit, sealName;
 };
 
 // Someone the player could write to.
@@ -439,6 +449,11 @@ public:
     virtual void handle(const GameEvent& ev) = 0;
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
+    // The game's own officers (outfits.json "loreRanks"): the living ones whose reference the game layer checks, and
+    // the one it found dead there (killed in a quest, or before the mod was installed).
+    struct LoreRef { std::uint32_t person = 0; std::string plugin; std::uint32_t ref = 0; };
+    virtual std::vector<LoreRef> loreRefs() const { return {}; }
+    virtual void loreDead(std::uint32_t person) { (void)person; }
     // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
     virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
 
@@ -622,6 +637,7 @@ public:
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
+    virtual bool personAlive(std::uint32_t person) const { (void)person; return true; }      // unknown: taken as alive
     // alliances between outfits (a backend without them returns nothing)
     virtual std::vector<AllianceView> alliances() const { return {}; }
     virtual FactionTies factionTies(const std::string& outfitKey) const { (void)outfitKey; return {}; }
@@ -638,7 +654,7 @@ public:
     virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
     virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
     virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
-    // light and dark (gb/alignment.h): a deed the game saw; how someone answers what he believes of the player; the
+    // reputation (gb/alignment.h): a deed the game saw; how someone answers what he believes of the player; the
     // nature of one of our people (a game NPC's comes from his AI data instead); a hidden killing found out (the victim).
     virtual std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) { (void)key; (void)ctx; return 0; }
     virtual Reaction reactionTo(const Nature& n, RemarkKind kind) { (void)n; (void)kind; return {}; }

@@ -618,7 +618,8 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             c.under = static_cast<std::uint32_t>(p.under);
             c.guardOf = static_cast<std::uint32_t>(p.guardOf);
             c.sworn = static_cast<std::uint32_t>(w.swornOf(id));
-            if (const Person* m = w.person(p.guardOf); m && m->active()) c.role = "Bodyguard of " + m->displayName();
+            if (p.lore && !p.loreRole.empty()) c.role = p.loreRole;  // the game's own officer: his place in the game
+            else if (const Person* m = w.person(p.guardOf); m && m->active()) c.role = "Bodyguard of " + m->displayName();
             else if (const Person* b = w.person(p.under); b && b->active() && p.tier != Tier::Captain) c.role = "Answers to " + b->displayName();
             if (const Person* s = w.person(w.swornOf(id))) c.role += (c.role.empty() ? "" : ". ") + std::string(p.female ? "Shield-sister of " : "Shield-brother of ") + s->displayName();
             out.push_back(std::move(c));
@@ -680,7 +681,9 @@ std::vector<FactionRow> factionList(const World& w) {
         r.owesYou = w.standing(o.id, Party::player());
         r.youOwe = w.owed(Party::player(), Party::outfit(o.id));
         r.members = met.contains(o.id) ? met[o.id] : 0;
-        if (o.playerHeat < 1 && r.owesYou <= 0 && r.youOwe <= 0 && r.members == 0) continue;  // they don't know you
+        // Known to the player (world_discovery.cpp), or as before: they know him, a debt, one of them met.
+        if (!o.known && !o.loreLeaderFamous && o.playerHeat < 1 && r.owesYou <= 0 && r.youOwe <= 0 && r.members == 0) continue;
+        r.known = o.known || o.loreLeaderFamous;
         r.standing = std::string(toString(o.notoriety()));
         r.heat = o.playerHeat;
         if (r.owesYou > r.youOwe) r.favour = std::format("they owe you ({:.0f})", r.owesYou - r.youOwe);
@@ -1161,7 +1164,7 @@ PlayerPage playerPage(const World& w) {
     return pg;
 }
 
-// Light and dark: the slider, what each hold and outfit believes, and the deeds that moved it.
+// Reputation: the slider, what each hold and outfit believes, and the deeds that moved it.
 AlignPage alignPage(const World& w) {
     AlignPage a;
     a.on = w.alignmentOn();
@@ -1192,12 +1195,12 @@ AlignPage alignPage(const World& w) {
         for (const auto& o : w.outfits()) {
             if (o.name != v.name) continue;
             const float l = w.leaningOf(o.id);
-            r.dark = l < 0;
-            const bool dark = v.believed < 0, strong = std::abs(v.believed) >= 400;
+            r.favoursBad = l < 0;
+            const bool bad = v.believed < 0, strong = std::abs(v.believed) >= 400;
             if (w.alignJobWeight(o.id) <= 0) r.word = o.playerHeat >= 30 ? "hunt you" : "won't hire or help you";
-            else if (l < 0 && dark) r.word = strong ? "count you one of their own" : "like what they hear";
-            else if (l > 0 && !dark) r.word = strong ? "honour you" : "trust you";
-            else if (l < 0 && !dark) r.word = o.playerHeat >= 30 ? "want you gone" : "distrust you";
+            else if (l < 0 && bad) r.word = strong ? "count you one of their own" : "like what they hear";
+            else if (l > 0 && !bad) r.word = strong ? "honour you" : "trust you";
+            else if (l < 0 && !bad) r.word = o.playerHeat >= 30 ? "want you gone" : "distrust you";
             else r.word = "don't like what they hear";
             break;
         }

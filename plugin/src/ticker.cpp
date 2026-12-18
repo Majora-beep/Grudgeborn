@@ -131,6 +131,7 @@ void Tick() {
     for (auto& ev : events::Drain()) s.sim->handle(ev);
     people::TickRescues();
     travel::Tick();
+    bodies::Tick();
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();

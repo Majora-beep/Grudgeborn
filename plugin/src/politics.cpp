@@ -160,8 +160,7 @@ void Cleanup(RE::PlayerCharacter* player) {
         if (!a) return true;
         if (a->GetPosition().GetDistance(player->GetPosition()) < kCleanupUnits && a->GetParentCell() == player->GetParentCell()) return false;
         if (a->IsPlayerTeammate()) return true;  // someone took him on: his to keep
-        a->Disable();
-        a->SetDelete(true);
+        bodies::Dismiss(a);  // a named man's body is kept, only hidden
         return true;
     });
 }

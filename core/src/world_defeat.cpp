@@ -143,7 +143,7 @@ void World::victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx) {
     v.metPlayer = true;
     if (!ctx.hold.empty()) v.lastSeenHold = ctx.hold;
     Outfit* o = outfit(v.outfit);
-    const bool lore = untouchable(v) || (o && !o->loreLeader.empty() && v.first == o->loreLeader);
+    const bool lore = untouchable(v) || isLore(v);
 
     // A seat higher in his outfit.
     if (o && !lore) {

@@ -323,13 +323,16 @@ bool Place(const Queued& q) {
     Anchor at = outside ? FarAnchor(how) : Anchor{};
     if (!at.valid) at = DoorAnchor();  // a walled city or an interior: through a door, out of view
     if (!at.valid) return false;
-    RE::Actor* a = people::Create(req, at.ref ? at.ref : static_cast<RE::TESObjectREFR*>(pc));
+    bool inView = false;
+    RE::Actor* a = people::Create(req, at.ref ? at.ref : static_cast<RE::TESObjectREFR*>(pc), &inView);
     if (!a) return true;  // no actor base: nothing to retry
-    if (at.ref && !at.door) a->MoveTo(at.ref);
-    else a->SetPosition(at.pos, true);  // same frame as the placement: never drawn beside the player
-    if (at.door) a->MoveToNearestNavmesh();
+    if (!inView) {  // his own body already in view walks from where it is
+        if (at.ref && !at.door) a->MoveTo(at.ref);
+        else a->SetPosition(at.pos, true);  // same frame as the placement: never drawn beside the player
+        if (at.door) a->MoveToNearestNavmesh();
+    }
     t.actor = a->GetHandle();
-    if (!req.horse.empty() && !at.door) {  // no horses through a city gate
+    if (!req.horse.empty() && !at.door && !inView) {  // no horses through a city gate
         if (auto* horse = Saddle(a, req.horse, at.ref, a->GetPosition())) t.horse = horse->GetHandle();
     }
     SendOnTheRoad(a);
@@ -390,10 +393,11 @@ void Remove(Traveller& t, const char* why) {
     auto a = t.actor.get();
     auto h = t.horse.get();
     if (t.ours) {
-        if (a && !a->IsDead()) { a->Disable(); a->SetDelete(true); }
+        if (a && !a->IsDead()) bodies::Dismiss(a.get());  // a named man's body is kept: hidden once out of sight
         if (h && !h->IsDead()) { h->Disable(); h->SetDelete(true); }
     } else if (a) {
         LetGo(a.get());
+        bodies::Release(a.get());  // a kept body: hidden once out of sight (no-op for the game's own people)
     }
     spdlog::info("travel: {} {}", t.req.displayName, why);
 }

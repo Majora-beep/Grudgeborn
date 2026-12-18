@@ -1,0 +1,11 @@
+Fonts for Grudgeborn's HUD and menu pages (bundled: Magelight UI's pages can't load web fonts).
+All four are licensed under the SIL Open Font License 1.1; each licence is the OFL-*.txt beside it.
+Taken from the Google Fonts repository (github.com/google/fonts, ofl/).
+
+  PirataOne-Regular.ttf        Pirata One, Rodrigo Fuenzalida and Nicolas Massi. Unmodified
+                               (Reserved Font Name "Pirata"). Titles and names.
+  IMFellEnglishSC-Regular.ttf  IM FELL English SC, Igino Marini. Unmodified. Labels, tabs, small caps.
+  EBGaramond-Regular.ttf       EB Garamond, The EB Garamond Project Authors. Static instances of the
+  EBGaramond-SemiBold.ttf      variable font (weights 400 and 600, and the italic at 400), cut to Latin
+  EBGaramond-Italic.ttf        and punctuation with fontTools. Body text.
+  NotoSansRunic-Regular.ttf    Noto Sans Runic, The Noto Project Authors. Unmodified. Elder Futhark ornaments.

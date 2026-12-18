@@ -221,9 +221,11 @@ std::vector<Rescue> g_rescues;  // main thread only (spawns and the ticker both 
 
 }  // namespace
 
-// A new actor for a spawn request, placed at `at` (an anchor far away, or the player when the caller moves him at
-// once), named and marked by his fights with the player. Not yet set on anyone.
-RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
+// The actor for a spawn request at `at` (an anchor far away, or the player when the caller moves him at once): a named
+// man's own body if he has one (bodies.cpp), else a new one; named and marked by his fights with the player. Not yet
+// set on anyone.
+RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inView) {
+    if (inView) *inView = false;
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
     if (!req.baseEditorId.empty()) {  // a planned event's own base: a beast form, a hagraven, livestock (editor IDs: po3's Tweaks)
         auto* f = RE::TESForm::LookupByEditorID(req.baseEditorId);
@@ -240,16 +242,14 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     }
     if (!base && req.corpse) base = vampires::CorpseBase(req.race, req.female);  // a stranger bled white: a commoner's body
     if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
-    if (!at || !base) {
-        spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
-        return nullptr;
-    }
-    auto placed = at->PlaceObjectAtMe(base, false);
-    auto* actor = placed ? placed->As<RE::Actor>() : nullptr;
+    const auto body = bodies::Take(req, base, at);
+    auto* actor = body.actor;
     if (!actor) {
-        spdlog::warn("spawn: PlaceObjectAtMe failed for {:08X}", req.gameBase);
+        if (!at || !base) spdlog::info("spawn: skipped {} ({}): no actor base yet", req.displayName, req.outfitKey);
+        else spdlog::warn("spawn: PlaceObjectAtMe failed for {:08X}", req.gameBase);
         return nullptr;
     }
+    if (inView) *inView = body.inView;
     if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
     if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
         hunts::Register(req.planned, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
@@ -344,8 +344,13 @@ public:
     void spawnNear(const gb::SpawnRequest& req, float minDist, float maxDist) override {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player) return;
-        auto* actor = Create(req, player);
+        bool inView = false;
+        auto* actor = Create(req, player, &inView);
         if (!actor) return;
+        if (inView) {  // his own body, already near: he walks over from there
+            Engage(actor, req);
+            return;
+        }
         // Out of sight, behind the player; a planned scene (a speech, a brawl) plays ahead of him, where he will see it.
         const float angle = player->GetAngleZ() + (req.scene.empty() ? RE::NI_PI : 0.0f) + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.6f;
         const float dist = (minDist + (maxDist - minDist) * static_cast<float>(std::rand() % 1000) / 1000.0f) * 70.0f;  // metres -> units

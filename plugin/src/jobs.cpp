@@ -182,6 +182,7 @@ void HandleQueued() {
     for (RE::FormID ref : spoke) {
         auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
         if (!a || !player) continue;
+        events::Push({ gb::GameEvent::Kind::Talked, people::Describe(a) });  // his outfit is known now (world_discovery.cpp)
         auto w = g_watches.find(ref);
         if (w == g_watches.end()) {
             // Someone the world knows: he may have a favour to ask.

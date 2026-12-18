@@ -6,359 +6,18 @@
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad or stick, A, B, LB/RB tabs, LT/RT strip,
-     View). CSS only, no assets.
+     View). Its look is a theme (themes/themes.js): dark fantasy by default, or classic.
      Input: keys and the mouse from Magelight (the page captures Escape: back a page, or close). The pad: the plugin
      reads it from XInput and sends gbPad / gbStick (Magelight's own gamepad layer stays off for this page). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<style>
-  /* Skyrim's palette: bone-white text on smoke, aged gold for frames and rules, dragon-blood red for hatred,
-     frost blue for what is owed. Futura Condensed and a spaced serif, as the game's own menus use. */
-  :root { --ink:#ece4d0; --dim:#9b937f; --faint:#4d4a42; --line:rgba(201,164,92,.38); --gold:#c9a45c; --goldd:#7d6740;
-          --red:#c0402c; --redb:#93301f; --blue:#a9cad8; --blued:#5f8396; --orange:#d9a24e; --tan:#a88a55;
-          --head:"Futura Condensed","Futura CondensedLight","Futura PT Cond","Bahnschrift Condensed","Bahnschrift","Arial Narrow",sans-serif;
-          --serif:"Sovngarde","Trajan Pro","Cinzel","Garamond","Georgia",serif;
-          --body:"Futura Book","Bahnschrift Light","Bahnschrift","Segoe UI","Arial",sans-serif; }
-  html, body { margin:0; height:100%; overflow:hidden; color:var(--ink); font-family:var(--body); font-size:1.5vh; background:#0c0e10; }
-  /* the backdrop: dark, uneven, smudged at the edges */
-  body::before { content:""; position:fixed; inset:0; z-index:-1;
-    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px;
-    background:
-      radial-gradient(ellipse 65% 55% at 50% 40%, rgba(52,60,66,.45), transparent 72%),
-      radial-gradient(ellipse 20% 60% at 2% 55%, rgba(90,104,112,.22), transparent 70%),
-      radial-gradient(ellipse 16% 55% at 98% 45%, rgba(90,104,112,.2), transparent 70%),
-      radial-gradient(ellipse 40% 14% at 50% 100%, rgba(110,120,124,.18), transparent 70%),
-      radial-gradient(ellipse 120% 90% at 50% 50%, transparent 55%, rgba(0,0,0,.65) 100%),
-      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"),
-      #0c0e10;
-    background-size:100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px; }
-  #frame { position:absolute; inset:5.5vh 8.2vw 4vh; display:flex; flex-direction:column; }
-  .hr { height:1px; background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent); flex:none; position:relative; }
-  .hr.orn::after { content:""; position:absolute; left:calc(50% - 4px); top:-4px; width:7px; height:7px; transform:rotate(45deg);
-                   border:1px solid var(--gold); background:#0c0e10; }
-  .chip { display:inline-block; border:1px solid var(--gold); color:var(--ink); background:rgba(201,164,92,.08); font-family:var(--head); font-size:1.15vh;
-          font-weight:600; padding:.2vh .55vw; letter-spacing:.06em; line-height:1.3; vertical-align:middle; text-transform:uppercase; }
-  .glyph { display:inline-flex; align-items:center; justify-content:center; width:2.2vh; height:2.2vh; border-radius:50%; border:1px solid var(--gold);
-           color:var(--ink); font-family:var(--head); font-weight:700; font-size:1.25vh; vertical-align:middle; }
-
-  /* top bar: sections left and right, the title in the middle */
-  /* The tabs take the room they need and the title the rest, so no tab is ever pushed off the screen (at 1920x1080
-     the six left tabs are wider than a third of the frame); fitBar() shrinks them when even that is too little. */
-  header { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; column-gap:1.2vw; align-items:center; padding-bottom:1.4vh;
-           flex:none; --fit:1; }
-  .nav { display:flex; align-items:center; gap:calc(1.7vw * var(--fit)); }
-  .nav.right { justify-content:flex-end; }
-  .sec { font-family:var(--head); font-weight:700; font-size:calc(2.25vh * var(--fit)); letter-spacing:.06em; color:var(--dim); text-transform:uppercase; cursor:pointer; white-space:nowrap; }
-  .sec:hover { color:var(--ink); }
-  .sec.on { color:var(--ink); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.55vh; text-decoration-thickness:2px;
-            text-shadow:0 0 1vh rgba(236,228,208,.35); }
-  .title { text-align:center; min-width:0; overflow:hidden; }
-  .title h1 { margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--serif); font-weight:normal; font-size:3.7vh; letter-spacing:.16em; text-transform:uppercase; line-height:1.15;
-              text-shadow:0 0 1.4vh rgba(236,228,208,.18); }
-  .title div { color:var(--dim); font-size:1.3vh; margin-top:.6vh; letter-spacing:.08em; }
-
-  /* the strip under it: outfits (Hierarchy) or the parts of a section */
-  #strip { display:flex; align-items:center; gap:1vw; padding:1.05vh 0; flex:none; border-bottom:1px solid rgba(201,164,92,.22); }
-  #strip .items { flex:1; display:flex; justify-content:center; gap:2.3vw; overflow:hidden; white-space:nowrap; }
-  #strip .it { font-family:var(--head); font-weight:600; font-size:1.65vh; letter-spacing:.04em; text-transform:uppercase; color:var(--dim); cursor:pointer; }
-  #strip .it:hover { color:var(--ink); }
-  #strip .it.on { color:var(--ink); text-decoration:underline; text-decoration-color:var(--gold); text-underline-offset:.45vh; text-shadow:0 0 1vh rgba(236,228,208,.3); }
-  #strip:empty { display:none; }
-
-  /* notoriety and strength */
-  .barrow { display:flex; align-items:center; justify-content:center; gap:1.1vw; padding:.85vh 0; font-size:1.25vh; color:var(--dim); }
-  .barrow .lbl { color:var(--ink); }
-  .lbl { font-family:var(--head); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:1.2vh; }
-  .word { font-family:var(--head); font-weight:700; color:var(--red); text-transform:uppercase; font-size:1.6vh; letter-spacing:.04em; }
-  .meter { position:relative; height:.6vh; background:rgba(255,255,255,.07); border:1px solid rgba(201,164,92,.25); }
-  .meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); }
-  .meter b { position:absolute; top:-.5vh; width:5px; height:5px; transform:translateX(-2px) rotate(45deg); top:-.55vh; background:var(--gold); }
-  .meter.small { height:.4vh; } .meter.small i { background:linear-gradient(90deg, var(--goldd), var(--gold)); }
-  .stat { display:flex; align-items:center; gap:.8vw; }
-  .aside { margin-left:2vw; }
-
-  /* the page body */
-  main { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:1.6vh 0 1vh; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; }
-  h3 { display:flex; align-items:center; gap:1vw; margin:2.2vh 0 1.1vh; font-family:var(--head); font-weight:700; font-size:1.75vh; letter-spacing:.04em; text-transform:uppercase; }
-  h3::before { content:""; width:6px; height:6px; transform:rotate(45deg); background:var(--gold); flex:none; }
-  h3::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, var(--line), transparent); }
-  h3:first-child { margin-top:0; }
-  .empty { color:var(--dim); font-style:italic; }
-
-  /* the chain of command: rank labels on the left, each rank a row of cards, joined by elbow lines */
-  .tierrow { display:grid; grid-template-columns:9vw 1fr; align-items:start; }
-  .tlabel { font-family:var(--head); font-weight:700; font-size:1.65vh; letter-spacing:.14em; text-transform:uppercase; padding-top:.2vh; color:var(--gold); }
-  .tierrow:not(:first-child) .tlabel { padding-top:3.4vh; }
-  .tierrow .tlabel:empty { padding:0; }
-  .twrap { position:relative; }
-  .tcards { position:relative; display:flex; justify-content:center; gap:1.25vw; padding-top:3.2vh; }
-  .tierrow:first-child .tcards { padding-top:0; }
-  .tierrow:not(:first-child) .tcards::before { content:""; position:absolute; left:50%; top:0; height:1.6vh; border-left:1px solid var(--line); }
-  .tcards > .card::before, .tcards > .card::after { content:""; position:absolute; top:calc(-1.6vh - 2px); width:calc(50% + .63vw); height:1.6vh; border-top:1px solid var(--line); }
-  .tcards > .card::before { right:50%; }
-  .tcards > .card::after { left:50%; border-left:1px solid var(--line); }
-  .tcards > .card:first-child::before, .tcards > .card:last-child::after { border-top:none; }
-  .tcards > .card:last-child::before { border-right:1px solid var(--line); }
-  .tcards > .card:only-child::before { display:none; }
-  .tierrow:first-child .card::before, .tierrow:first-child .card::after { display:none; }
-  .tcards.more { padding-top:1.2vh; } .tcards.more::before, .tcards.more > .card::before, .tcards.more > .card::after { display:none; }
-  .blurb { position:absolute; width:19vw; font-size:1.3vh; line-height:1.45; transform:translateY(-50%); pointer-events:none; }
-
-  .card { position:relative; box-sizing:border-box; width:11vw; height:6.6vh; padding:.9vh .75vw .7vh;
-          background:linear-gradient(180deg, rgba(30,34,37,.95), rgba(14,16,18,.95)); border:1px solid var(--goldd); cursor:pointer; flex:none; }
-  .card .cn { font-family:var(--head); font-weight:700; font-size:1.55vh; font-variant:small-caps; letter-spacing:.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .card .ce { color:var(--dim); font-size:1.1vh; margin-top:.15vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .card .cs { position:absolute; left:.75vw; bottom:.65vh; font-family:var(--head); font-weight:700; font-size:1.05vh; letter-spacing:.05em; text-transform:uppercase; color:var(--dim); }
-  .stars { position:absolute; right:.6vw; bottom:.55vh; font-size:1.15vh; letter-spacing:.18em; color:#4a463d; }
-  .stars b { color:var(--gold); font-weight:normal; text-shadow:0 0 .6vh rgba(201,164,92,.5); }
-  .card.hate { border-color:var(--redb); border-width:2px; background:linear-gradient(180deg, rgba(48,24,20,.92), rgba(18,13,12,.95)); } .card.hate .cs { color:var(--red); }
-  .card.owes { border-color:var(--blued); border-width:2px; } .card.owes .cs { color:var(--blue); }
-  .card.stranger .cn { color:#c4bba6; }
-  .card.nemesis { border-color:var(--red); box-shadow:0 0 1.4vh rgba(192,64,44,.4); }
-  .card.lead { width:13.2vw; height:9vh; border:4px double var(--gold); }
-  .card.lead.hate { border-color:var(--red); }
-  /* the chain of command: a bodyguard's or shield-brother's mark, and the selected card's officer and men lit */
-  .card .mark { position:absolute; right:.55vw; top:.55vh; font-family:var(--head); font-weight:700; font-size:.95vh; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); opacity:.8; }
-  .card.boss { outline:1px solid var(--gold); outline-offset:3px; }
-  .card.man { outline:1px dashed var(--goldd); outline-offset:3px; }
-  .card.brother { outline:1px solid var(--blue); outline-offset:3px; }
-  .card.vacant { border:1px dashed #4a463d; background:rgba(14,16,18,.55); cursor:default; display:flex; align-items:center; justify-content:center; }
-  .card.vacant .cn { color:#5e594d; font-variant:normal; font-weight:normal; font-family:var(--body); font-size:1.25vh; letter-spacing:.12em; text-transform:uppercase; }
-  .card.dead { border:1px solid #2c2a25; background:rgba(28,28,26,.6); }
-  .card.dead .cn { color:#8a8371; } .card.dead .cs { color:var(--red); text-transform:none; font-family:var(--body); font-weight:normal; letter-spacing:0; }
-  .sel { outline:2px solid var(--ink); outline-offset:3px; box-shadow:0 0 1.6vh rgba(236,228,208,.28); }
-  .card.sel { box-shadow:0 0 1.6vh rgba(236,228,208,.3), inset 0 0 1.2vh rgba(236,228,208,.08); }
-  .fallenrow { display:grid; grid-template-columns:9vw 1fr 2.4vw; align-items:center; margin-top:3.4vh; }
-  .fallen { display:flex; gap:1.25vw; overflow-x:auto; scrollbar-width:none; padding:.5vh .4vw; }
-  .arrow { font-family:var(--head); font-size:3.4vh; color:var(--ink); cursor:pointer; text-align:center; user-select:none; }
-
-  /* two-column pages (a person, you) */
-  .cols { display:grid; grid-template-columns:1fr 1fr; gap:3.4vw; }
-  .kv { display:grid; grid-template-columns:10vw 1fr; row-gap:1.5vh; padding-left:.3vw; }
-  .kv .k { font-family:var(--head); font-weight:600; font-size:1.2vh; letter-spacing:.06em; text-transform:uppercase; padding-top:.15vh; }
-  .tag { display:inline-block; min-width:9vw; box-sizing:border-box; text-align:center; font-family:var(--head); font-weight:600; font-size:1.15vh;
-         letter-spacing:.08em; text-transform:uppercase; border:1px solid var(--goldd); color:#d3c9b0; padding:.4vh .5vw; background:rgba(30,34,37,.7); }
-  .tag.red { border-color:var(--redb); color:#e7a493; background:rgba(90,28,20,.55); }
-  .tag.tan { background:linear-gradient(180deg, #c9a45c, #9c7d44); border-color:var(--gold); color:#1a140a; min-width:0; }
-  .tie { display:flex; align-items:center; gap:1.4vw; margin:1.1vh 0; }
-  .tie.foe span:last-child { color:var(--orange); }
-  .story { display:grid; grid-template-columns:9vw 1fr auto; gap:1.2vw; align-items:center; margin:.8vh 0; padding:.1vh .2vw; }
-  .story .d { color:var(--dim); font-size:1.2vh; white-space:nowrap; }
-  .box { border:1px solid var(--redb); border-left:4px solid var(--red); background:rgba(80,24,18,.28); padding:1.4vh 1.6vw; display:grid;
-         grid-template-columns:1fr auto 1fr; align-items:center; gap:1vw; }
-  .box.blue { border-color:var(--blued); border-left-color:var(--blue); background:rgba(40,62,76,.3); }
-  .box.grey { border-color:var(--goldd); border-left-color:var(--gold); background:rgba(30,34,37,.5); }
-  .box .big { font-family:var(--head); font-weight:700; font-size:2.6vh; color:var(--red); text-align:center; }
-  .box.blue .big { color:var(--blue); } .box.grey .big { color:var(--ink); }
-  .box .lbl2 { font-family:var(--head); font-weight:700; font-size:1.55vh; color:var(--red); text-transform:uppercase; }
-  .box.blue .lbl2 { color:var(--blue); } .box.grey .lbl2 { color:var(--ink); }
-  .box .stars { position:static; display:block; font-size:1.8vh; margin-top:.3vh; }
-  .tiles { display:grid; grid-template-columns:repeat(4, 1fr); gap:.9vw; }
-  .tile { background:linear-gradient(180deg, rgba(30,34,37,.8), rgba(16,18,20,.8)); border:1px solid rgba(201,164,92,.25); padding:1.2vh .4vw; text-align:center; }
-  .tile .n { font-family:var(--head); font-weight:700; font-size:2.7vh; color:var(--orange); }
-  .tile .n.red { color:var(--red); } .tile .n.white { color:var(--ink); }
-  .tile .t { font-family:var(--head); font-weight:600; font-size:1.05vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
-  .chips { display:flex; flex-wrap:wrap; gap:.6vw .7vw; }
-  .chips .tag { min-width:0; }
-  .btn { display:inline-block; font-family:var(--head); font-weight:700; font-size:1.5vh; letter-spacing:.14em; text-transform:uppercase; border:1px solid var(--gold);
-         padding:.9vh 1.2vw; min-width:11vw; cursor:pointer; background:rgba(201,164,92,.07); text-align:center; }
-  .btn:hover { background:rgba(255,255,255,.06); }
-  .face { aspect-ratio:4/5; background:#050505 radial-gradient(ellipse 34% 30% at 50% 38%, #141414 98%, transparent 100%); border:1px solid var(--goldd); overflow:hidden; flex:none; }
-  .face img { width:100%; height:100%; object-fit:cover; display:block; } .face img:not([src]) { visibility:hidden; }
-  .who { display:flex; gap:1.6vw; align-items:flex-start; }
-  .who .face { width:13vh; }
-
-  /* lists (Nemeses, Letters) */
-  .split { display:grid; grid-template-columns:24vw 1fr; gap:2.6vw; height:100%; }
-  .list { overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; padding:.4vh .5vw .4vh .3vw; }
-  .li { position:relative; padding:.95vh .8vw .95vh 1.2vw; margin:.45vh 0; cursor:pointer; font-size:1.7vh; }
-  .li::before { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--goldd); }
-  .li.red::before { background:var(--red); }
-  .li .s { color:var(--dim); font-size:1.15vh; margin-top:.2vh; }
-  .li:hover { background:rgba(255,255,255,.04); }
-  .panel { overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--faint) transparent; padding:.4vh .6vw 0 .3vw; }
-  .bigname { font-family:var(--head); font-weight:700; font-size:3vh; text-transform:uppercase; letter-spacing:.03em; }
-  .center { text-align:center; margin-top:.6vh; }
-  .grid { border:1px solid var(--goldd); background-color:rgba(10,14,17,.85); padding:1.6vh 1.4vw; min-height:58vh; box-sizing:border-box;
-          background-image:linear-gradient(rgba(169,202,216,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(169,202,216,.07) 1px, transparent 1px);
-          background-size:8vw 8vw; }
-  .grid pre { margin:0; white-space:pre-wrap; font-family:"Consolas","Courier New",monospace; font-size:1.35vh; line-height:1.55; color:#cfe0e7; }
-  .letter { background:linear-gradient(180deg, #d9ccab, #c7b78f); color:#2a2117; border:1px solid #8b7550; padding:2.4vh 2.4vw; line-height:1.65; font-size:1.6vh;
-            font-family:var(--serif); box-shadow:inset 0 0 4vh rgba(90,64,30,.35); }
-
-  /* settings */
-  .opt { display:flex; align-items:center; gap:1.2vw; margin:1vh 0; cursor:pointer; font-size:1.6vh; padding:.7vh .6vw; }
-  .opt .bx { width:1.3vh; height:1.3vh; border:1px solid var(--gold); transform:rotate(45deg); margin:0 .3vw; flex:none; }
-  .opt.on .bx { background:var(--gold); box-shadow:0 0 .8vh rgba(201,164,92,.6); }
-  .keycap { display:inline-block; min-width:3vh; text-align:center; border:1px solid var(--gold); padding:.3vh .6vw; font-family:var(--head); font-weight:700; }
-  .keycap.wait { color:var(--orange); border-color:var(--orange); }
-  .opt.sm { margin:.2vh 0; padding:.45vh .5vw; font-size:1.4vh; gap:.9vw; }
-  .seg { display:flex; gap:.5vw; flex-wrap:wrap; margin:.6vh 0 1.2vh; }
-  .seg span { font-family:var(--head); font-weight:600; font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); border:1px solid var(--faint);
-              padding:.45vh .8vw; cursor:pointer; }
-  .seg span.on { color:var(--ink); border-color:var(--gold); background:rgba(201,164,92,.12); }
-  .ncats { display:grid; grid-template-columns:1fr 1fr; column-gap:1.4vw; }
-  .ncats .grp { grid-column:1 / -1; font-family:var(--head); font-size:1.2vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin:1vh 0 .2vh; }
-
-  /* notices: the history page, and the small diamond icon each category has (icons.js) */
-  .ni { flex:none; width:2.3vh; height:2.3vh; transform:rotate(45deg); border:1px solid var(--acc, var(--gold)); background:rgba(12,14,16,.7);
-        display:inline-flex; align-items:center; justify-content:center; }
-  .ni svg { width:1.5vh; height:1.5vh; transform:rotate(-45deg); stroke:var(--acc, var(--gold)); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  .nrow { display:grid; grid-template-columns:8.5vw 3vh 1fr auto; gap:1vw; align-items:center; padding:.8vh .6vw; border-bottom:1px solid rgba(201,164,92,.1); }
-  .nrow.link { cursor:pointer; }
-  .nrow .d { color:var(--dim); font-size:1.2vh; white-space:nowrap; }
-  .nrow .t { font-family:var(--head); font-weight:700; font-size:1.2vh; letter-spacing:.14em; text-transform:uppercase; color:var(--acc, var(--gold)); }
-  .nrow .x { font-size:1.6vh; line-height:1.35; }
-  .nrow .m { color:var(--dim); font-style:italic; font-size:1.25vh; }
-  .nrow .go { font-family:var(--head); font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
-  .nrow.missed .x { color:#cfc7b2; }
-
-  /* World > Chronicle: hold filter, history banners, month dividers, one quiet line per piece of news */
-  .chron { padding-right:1.4vw; }
-  .holds { display:flex; flex-wrap:wrap; gap:.5vw .6vw; margin:0 0 1.8vh; }
-  .holds span { font-family:var(--head); font-weight:600; font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; color:var(--dim);
-                border:1px solid var(--faint); padding:.45vh .8vw; cursor:pointer; white-space:nowrap; }
-  .holds span i { font-style:normal; color:var(--faint); margin-left:.5vw; }
-  .holds span.on { color:var(--ink); border-color:var(--gold); background:rgba(201,164,92,.12); } .holds span.on i { color:var(--gold); }
-  .hb { display:grid; grid-template-columns:2.4vh 1fr 9vw; gap:1vw; align-items:center; margin:0 0 1.1vh; padding:1.1vh 1vw 1.1vh .9vw; cursor:default;
-        border:1px solid var(--goldd); border-left:3px solid var(--gold); background:linear-gradient(90deg, rgba(201,164,92,.16), rgba(201,164,92,.03) 70%, transparent); }
-  .hb .hd { width:1.1vh; height:1.1vh; transform:rotate(45deg); background:var(--gold); box-shadow:0 0 .8vh rgba(201,164,92,.6); margin-left:.6vh; }
-  .hb .htt { font-family:var(--serif); font-size:1.55vh; letter-spacing:.12em; text-transform:uppercase; color:#f3e7c6; }
-  .hb .htx { font-size:1.45vh; line-height:1.45; color:#d9cfb6; margin-top:.35vh; }
-  .hb .cd { color:var(--gold); }
-  .hb.lore { grid-template-columns:8.5vw 1fr; border-left-width:1px; background:linear-gradient(90deg, rgba(201,164,92,.08), transparent 75%); }
-  .hb.lore .cd { text-align:left; font-family:var(--head); font-weight:700; font-size:1.45vh; letter-spacing:.06em; white-space:nowrap; }
-  .since { font-family:var(--head); font-size:1.2vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); margin:2.4vh 0 1.2vh; text-align:center; }
-  .mdiv { display:flex; align-items:center; gap:.8vw; margin:1.5vh 0 .5vh; font-family:var(--head); font-size:1.15vh; letter-spacing:.16em; text-transform:uppercase; color:var(--dim); }
-  .mdiv::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgba(201,164,92,.2), transparent); }
-  .cr, .cs { display:grid; grid-template-columns:2.4vh 1fr 5vw; gap:1vw; align-items:center; padding:.55vh .4vw; }
-  .cr { font-size:1.5vh; color:#c9c1ac; }
-  .cr.more { cursor:pointer; }
-  .cr .ci svg { width:1.7vh; height:1.7vh; display:block; margin:auto; stroke:#6b6658; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-  .cr.red { color:var(--ink); } .cr.red .ci svg { stroke:var(--red); }
-  .cr.gold { color:var(--ink); } .cr.gold .ci svg { stroke:var(--gold); }
-  .cr.tan { color:#e3cf9f; } .cr.tan .ci svg { stroke:var(--tan); }
-  .cr .cnt { font-family:var(--head); font-weight:700; font-size:1.15vh; color:var(--dim); border:1px solid var(--faint); padding:0 .4vw; margin-left:.7vw; }
-  .cr .chev { display:inline-block; width:.55vh; height:.55vh; border-right:1px solid var(--dim); border-bottom:1px solid var(--dim); transform:rotate(-45deg);
-              margin-left:.8vw; vertical-align:.2vh; }
-  .cr .chev.open { transform:rotate(45deg); vertical-align:.35vh; }
-  .cd { color:var(--dim); font-size:1.25vh; white-space:nowrap; text-align:right; }
-  .cr.sel { outline-offset:0; } .cr.sel + .cs { margin-top:.3vh; }
-  /* the World log: everything as written, with where and what kind */
-  .holds.modes { margin-bottom:1.1vh; } .holds.modes span { font-size:1.4vh; padding:.5vh .9vw; }
-  .cr.lg { grid-template-columns:2.4vh 1fr 10vw 6.5vw; }
-  .cr.lg .wh { font-size:1.2vh; color:var(--dim); line-height:1.25; } .cr.lg .wh::first-letter { text-transform:uppercase; } .cr.lg .wh i { display:block; font-style:normal; color:var(--faint); font-size:1.05vh; letter-spacing:.06em; text-transform:uppercase; }
-  .cs { font-size:1.3vh; color:var(--dim); padding-top:.15vh; padding-bottom:.15vh; }
-  .cs span:nth-child(2) { border-left:1px solid var(--faint); padding-left:.8vw; }
-
-  /* the lineup: four people on a dark stage, a rank track under it */
-  #stage { position:relative; display:flex; height:48vh; margin:0 1vw; }
-  .slot { position:relative; flex:1; overflow:hidden; cursor:pointer;
-          background:radial-gradient(ellipse 60% 26% at 50% 96%, rgba(150,170,180,.16), transparent 70%),
-                     radial-gradient(ellipse 50% 70% at 50% 45%, rgba(60,72,80,.35), transparent 75%), #0d1114; }
-  .slot > img.live { position:absolute; inset:0; width:100%; height:100%; display:block; pointer-events:none; }  /* his live view */
-  .slot .slab { position:absolute; left:0; right:0; top:1.6vh; text-align:center; z-index:1; pointer-events:none; }
-  .badge { width:3.4vh; height:3.4vh; margin:0 auto .8vh; transform:rotate(45deg); border:1px solid var(--gold); background:rgba(12,14,16,.75);
-           display:flex; align-items:center; justify-content:center; box-shadow:0 0 1vh rgba(201,164,92,.25); }
-  .badge span { transform:rotate(-45deg); font-family:var(--head); font-weight:700; font-size:1.5vh; color:var(--gold); }
-  .slot .sn { font-family:var(--head); font-weight:700; font-size:1.8vh; letter-spacing:.04em; text-shadow:0 0 .8vh #000; }
-  .slot .ss { font-family:var(--serif); font-size:1.35vh; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); margin-top:.3vh; }
-  .slot.undisc .sn { color:var(--ink); }
-  .slot.undisc .ss { color:var(--dim); }
-  .slot.heard .ss { color:var(--tan); }
-  .slot.defeated .sn, .slot.defeated .ss { color:var(--red); }
-  .slot .fig { position:absolute; left:0; right:0; bottom:0; top:9.5vh; display:flex; align-items:flex-end; justify-content:center; pointer-events:none; }
-  .slot .fig img { display:block; max-width:none; }
-  .slot.defeated .fig img { filter:grayscale(.6) brightness(.55); }
-  .slot.sel { outline:none; box-shadow:none; }
-  .slot.sel::after { content:""; position:absolute; left:12%; right:12%; bottom:1.2vh; height:2px; background:var(--gold); box-shadow:0 0 1.2vh var(--gold); }
-  .slot.sel .sn { color:#fff8e6; }
-  .slot.empty { cursor:default; }
-  .track { margin-top:1.4vh; text-align:center; }
-  .track .tier { font-family:var(--serif); font-size:2.2vh; letter-spacing:.2em; text-transform:uppercase; }
-  .track .line { display:flex; align-items:center; justify-content:center; gap:2.2vw; margin-top:1vh; }
-  .track .grp { display:flex; align-items:center; gap:1vw; padding:.6vh 1vw; position:relative; }
-  .track .grp.on { border-left:1px solid var(--gold); border-right:1px solid var(--gold); background:linear-gradient(90deg, transparent, rgba(201,164,92,.08), transparent); }
-  .track .grp i { width:.8vh; height:.8vh; transform:rotate(45deg); border:1px solid var(--goldd); cursor:pointer; }
-  .track .grp i.on { background:var(--gold); border-color:var(--gold); box-shadow:0 0 1vh var(--gold); width:1.1vh; height:1.1vh; }
-  .track .grp b { position:absolute; left:0; right:0; top:2.6vh; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
-  .track .pn { display:flex; justify-content:center; gap:3vw; margin-top:2.6vh; font-family:var(--head); font-weight:600; font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; }
-  .track .pn span { cursor:pointer; display:flex; align-items:center; gap:.6vw; }
-  /* jobs and the title */
-  .box.job, .box.title { margin-bottom:1vh; cursor:pointer; }
-  .box .why { color:var(--dim); font-size:1.2vh; margin-top:.5vh; line-height:1.45; }
-  .box.title { border-color:var(--gold); border-left-color:var(--gold); background:rgba(201,164,92,.08); }
-  .box.title .big { color:var(--gold); } .box.title .lbl2 { color:var(--gold); } .box.job > div:first-child, .box.title > div:first-child { text-align:left; }
-  .story.link { cursor:pointer; }
-  /* what the player knows of a man: one row per fact, ??? until learned */
-  h3 .count { float:right; font-family:var(--head); font-size:1.2vh; letter-spacing:.1em; color:var(--dim); }
-  .facts { display:flex; flex-direction:column; gap:.5vh; }
-  .fact { display:grid; grid-template-columns:1.6vh 9.5vw 1fr; align-items:center; gap:.8vw; padding:.55vh .6vw; border-left:2px solid var(--goldd); background:linear-gradient(90deg, rgba(201,164,92,.06), transparent 70%); }
-  .fact .fi { width:.9vh; height:.9vh; transform:rotate(45deg); border:1px solid var(--gold); justify-self:center; }
-  .fact .fl { font-family:var(--head); font-weight:600; font-size:1.15vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); }
-  .fact .ft { font-size:1.35vh; }
-  .fact.unknown { border-left-color:var(--faint); background:none; } .fact.unknown .ft { color:var(--faint); letter-spacing:.3em; } .fact.unknown .fi { border-color:var(--faint); }
-  .fact.weak { border-left-color:var(--blued); } .fact.weak .fi { background:var(--blue); border-color:var(--blue); } .fact.weak .ft { color:var(--blue); }
-  .fact.strong { border-left-color:var(--redb); } .fact.strong .fi { background:var(--red); border-color:var(--red); }
-  /* the person page with his figure on the right */
-  .pwrap { display:grid; grid-template-columns:1fr 27vw; gap:2.4vw; }
-  #pstage { position:sticky; top:0; height:66vh; }
-  #pstage .slot { height:100%; cursor:grab; }
-  #pstage .fig { top:0; }
-  #pstage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
-  /* Reputation: the player's figure glowing in his alignment's colour, the slider beside him (KOTOR's character sheet) */
-  .awrap { display:grid; grid-template-columns:1fr 32vw 1fr; gap:2.2vw; align-items:start; }
-  .acenter { position:sticky; top:0; display:grid; grid-template-columns:5.4vw 1fr; gap:.8vw; height:62vh; }
-  .gauge { position:relative; height:100%; }
-  .gauge .end { position:absolute; right:0; white-space:nowrap; text-align:right; font-family:var(--head); font-weight:700; font-size:1.25vh; letter-spacing:.1em; text-transform:uppercase; }
-  .gauge .end.l { top:0; color:var(--blue); } .gauge .end.d { bottom:0; color:#e07a63; }
-  .gauge .tube { position:absolute; right:.6vw; top:3vh; bottom:3vh; width:1.3vh; border:1px solid var(--goldd); border-radius:1vh;
-                 background:linear-gradient(180deg, #d6ecf6 0%, #4d9bd6 22%, #3b5f8a 44%, #4a4550 52%, #8a2c22 64%, #c0402c 84%, #ff5a3a 100%);
-                 box-shadow:0 0 1.4vh rgba(0,0,0,.8), inset 0 0 .6vh rgba(0,0,0,.6); }
-  .gauge .tick { position:absolute; left:50%; width:1.6vh; height:1px; background:rgba(236,228,208,.45); transform:translateX(-50%); }
-  .gauge .tick span { position:absolute; right:2vh; top:-.7vh; white-space:nowrap; font-family:var(--head); font-weight:600; font-size:.95vh; letter-spacing:.08em;
-                      text-transform:uppercase; color:var(--dim); }
-  .gauge .tick span.on { color:var(--ink); }
-  .gauge .mark { position:absolute; left:50%; width:0; height:0; transform:translate(.9vh, -50%); border-top:.9vh solid transparent; border-bottom:.9vh solid transparent;
-                 border-right:1.6vh solid var(--gold); filter:drop-shadow(0 0 .6vh var(--gold)); }
-  .gauge .mark.here { border-right-color:var(--dim); filter:none; transform:translate(.9vh, -50%) scale(.7); }
-  #astage { position:relative; height:100%; }
-  #astage .slot { height:100%; cursor:grab; background:radial-gradient(ellipse 46% 40% at 50% 38%, var(--glow), transparent 72%),
-                  radial-gradient(ellipse 70% 70% at 50% 45%, var(--glowd), transparent 80%), #0b0d0f; }
-  #astage .fig { top:0; }
-  #astage .hint { position:absolute; bottom:1vh; left:0; right:0; text-align:center; color:var(--dim); font-size:1.1vh; letter-spacing:.1em; pointer-events:none; }
-  #astage .rk { position:absolute; top:1.4vh; left:0; right:0; text-align:center; pointer-events:none; z-index:1; }
-  #astage .rk b { display:block; font-family:var(--serif); font-size:2.6vh; letter-spacing:.22em; text-transform:uppercase; text-shadow:0 0 1.2vh #000; }
-  #astage .rk i { display:block; font-style:normal; font-size:1.2vh; color:var(--ink); opacity:.8; margin-top:.4vh; text-shadow:0 0 .8vh #000; }
-  #astage .rk s { display:block; text-decoration:none; font-family:var(--head); font-weight:600; font-size:1vh; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin-bottom:.3vh; }
-  #astage .rk i.tr { color:var(--dim); font-style:italic; }
-  .aout .fav { margin-left:.6vw; font-size:.95vh; font-weight:600; letter-spacing:.08em; color:#e07a63; opacity:.85; }
-  .sh { margin-left:.4vw; font-size:1vh; font-family:var(--head); font-weight:600; letter-spacing:.04em; }
-  .alight { color:var(--blue); } .adark { color:#e8836b; } .agrey { color:var(--ink); }
-  .arow { display:grid; grid-template-columns:8.5vw 1fr 6.6vw; gap:.8vw; align-items:center; margin:.9vh 0; }
-  .arow .n { font-family:var(--head); font-weight:600; font-size:1.2vh; letter-spacing:.06em; text-transform:uppercase; }
-  .arow.here .n { color:var(--gold); }
-  .arow .w { font-size:1.15vh; color:var(--dim); text-align:right; white-space:nowrap; }
-  .arow.unheard { opacity:.45; }
-  .abar { position:relative; height:.7vh; background:rgba(255,255,255,.06); border:1px solid rgba(201,164,92,.22); }
-  .abar::after { content:""; position:absolute; left:50%; top:-.4vh; bottom:-.4vh; width:1px; background:var(--goldd); }
-  .abar i { position:absolute; top:0; bottom:0; }
-  .abar i.l { left:50%; background:linear-gradient(90deg, #3b5f8a, #a9cad8); } .abar i.d { right:50%; background:linear-gradient(270deg, #8a2c22, #ff5a3a); }
-  .aout { margin:1vh 0; padding:.6vh .7vw; border-left:2px solid var(--goldd); background:linear-gradient(90deg, rgba(201,164,92,.06), transparent 70%); }
-  .aout.l { border-left-color:var(--blued); } .aout.d { border-left-color:var(--redb); }
-  .aout .n { font-family:var(--head); font-weight:600; font-size:1.25vh; letter-spacing:.06em; text-transform:uppercase; }
-  .aout .w { font-size:1.2vh; color:var(--dim); margin-top:.2vh; }
-  .adeed { display:grid; grid-template-columns:6.4vw 1fr 3.2vw; gap:.8vw; align-items:baseline; margin:.75vh 0; font-size:1.25vh; }
-  .adeed .d { color:var(--dim); font-size:1.1vh; white-space:nowrap; }
-  .adeed .v { text-align:right; font-family:var(--head); font-weight:700; }
-  .adeed.hidden { color:var(--dim); } .adeed.hidden .h { font-size:1.05vh; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin-left:.5vw; }
-  footer { display:flex; justify-content:center; align-items:center; gap:3.6vw; padding-top:1.5vh; flex:none; font-family:var(--head); font-weight:600;
-           font-size:1.55vh; font-variant:small-caps; letter-spacing:.04em; }
-  footer span { display:flex; align-items:center; gap:.6vw; }
-</style>
+<link id="gbThemeCss" rel="stylesheet" data-page="menu" data-on="dark" href="themes/dark/menu.css">
+<script src="icons.js"></script>
+<script src="themes/themes.js"></script>
 </head>
 <body>
+<div id="fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div id="frame">
   <header><div class="nav" id="navL"></div><div class="title"><h1 id="title">Grudgeborn</h1><div id="subtitle"></div></div><div class="nav right" id="navR"></div></header>
   <div class="hr orn"></div>
@@ -368,7 +27,6 @@
   <div class="hr"></div>
   <footer id="foot"></footer>
 </div>
-<script src="icons.js"></script>
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
@@ -421,6 +79,7 @@ function go(s) { sec = s; person = null; from = null; capturing = false; render(
 
 // ---- render ----------------------------------------------------------------------------------------------------
 function render() {
+  if (D && D.settings) gbApplyTheme(D.settings.theme);  // the player's pick (Settings, [UI] sTheme)
   cur = null;
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
   closeSlots();
@@ -551,7 +210,7 @@ function toggleView() {
 // The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its colour.
 function stageRect(el) {
   const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || "#0d1114" };
+  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || GB_THEME.stage };
 }
 function openSlots() {
   if (!figuresOn) return;
@@ -836,9 +495,135 @@ function letters() {
   $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => {
     const l = D.letters[e.dataset.i];
     if (!l.fromPlayer && !l.read) { l.read = true; e.classList.remove("red"); call("gbMarkRead", String(l.id)); }
-    $("lp").innerHTML = `<h3>${esc(l.kind)}</h3><div class="letter"><b>${esc(l.subject)}</b><br><br>${esc(l.body).replace(/\n/g, "<br>")}</div>`;
+    const seal = letterSeal(l);
+    $("lp").innerHTML = `<h3>${esc(l.kind)}</h3>` + (l.hand ? handLetter(l)
+      : `<div class="letter${seal ? " sealed" : ""}"><b>${esc(l.subject)}</b><div class="lb">${esc(l.body).replace(/\n/g, "<br>")}</div>${seal}</div>`);
   });
   footer([["nav", "Navigate"], ["a", "Read"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// Handwriting by race (Windows' own hand fonts, so nothing is bundled): size in vh, slant in degrees (+ leans right),
+// mess 0 (copperplate) .. 1 (scrawl), blots = ink blots on the page. All write in the same black ink (HAND_INK). Each writer varies a little from his race's hand.
+const HAND_INK = "#16120e";
+const HANDS = {
+  Orsimer:  { font: "'Ink Free'",     size: 2.0,  weight: 700, slant: -3, mess: .85, space: .01, line: 1.55, blots: 3 },
+  Nord:     { font: "'Segoe Print'",  size: 1.55, weight: 700, slant: 0,  mess: .45, space: 0,   line: 1.7,  blots: 1 },
+  Redguard: { font: "'Segoe Print'",  size: 1.5,  weight: 400, slant: 2,  mess: .3,  space: .01, line: 1.7,  blots: 0 },
+  Imperial: { font: "'Palatino Linotype'", italic: 1, size: 1.75, weight: 400, slant: 0, mess: .08, space: .01, line: 1.6, blots: 0 },  // a clerk's chancery hand
+  Breton:   { font: "'Segoe Script'", size: 1.5,  weight: 400, slant: 4,  mess: .18, space: .01, line: 1.75, blots: 0 },  // flowing loops
+  Altmer:   { font: "'Gabriola'",     size: 2.35, weight: 400, slant: 0,  mess: 0,   space: .03, line: 1.45, blots: 0 },
+  Bosmer:   { font: "'MV Boli'",      size: 1.5,  weight: 400, slant: 3,  mess: .35, space: .02, line: 1.75, blots: 0 },  // round and loose
+  Dunmer:   { font: "'Ink Free'",     size: 1.75, weight: 400, slant: -14, mess: .12, space: -.02, line: 1.6, blots: 0 },  // a tight backhand
+  Khajiit:  { font: "'Ink Free'",     size: 1.75, weight: 400, slant: 7,  mess: .5,  space: .06, line: 1.65, blots: 1 },
+  Argonian: { font: "'Ink Free'",     size: 1.7,  weight: 400, slant: -1, mess: .6,  space: .03, line: 1.7,  blots: 1 },
+};
+
+function handRng(seed) {  // mulberry32: the same writer always writes the same way
+  let a = (seed >>> 0) || 1;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function handLetter(l) {
+  const h = l.hand, base = HANDS[h.race] || HANDS.Nord, r = handRng(h.seed * 2654435761);
+  const between = (a, b) => a + (b - a) * r();
+  // Drink shows in every hand, however neat when sober: at least this messy, lines that wander, more slips and blots.
+  let mess = Math.max(0, Math.min(1, base.mess + between(-.1, .1) - (h.wits || 0) * .2));
+  if (h.drunk) mess = Math.min(1, Math.max(mess + .3, .65));
+  const size = base.size * between(.94, 1.06), slant = base.slant + between(-2, 2);
+  const slips = h.drunk ? .45 : .55, phase = between(0, 6.3);
+  let n = 0;  // words so far: a drunk's line drifts up and down along the page
+  const word = (w) => {
+    const m2 = mess * mess, drift = h.drunk ? Math.sin(n++ * .55 + phase) * .22 : 0;
+    const rot = (r() - .5) * (mess * 3 + m2 * 7) + drift * 6, y = (r() - .5) * (mess * .2 + m2 * .35) + drift;
+    const k = 1 + (r() - .5) * (mess * .1 + m2 * .18), ink = 1 - r() * mess * .12;
+    let pre = "";
+    if (mess > slips && w.length >= 4 && /^[A-Za-z]+$/.test(w) && r() < (mess - slips) * .14) {  // a slip, crossed out
+      const cut = 1 + Math.floor(r() * (w.length - 2));
+      pre = `<span class="w" style="text-decoration:line-through;opacity:.8">${esc(w.slice(0, cut) + w.slice(cut + 1))}</span> `;
+    }
+    return pre + `<span class="w" style="transform:skewX(${(-slant).toFixed(1)}deg) rotate(${rot.toFixed(2)}deg) translateY(${y.toFixed(2)}em);font-size:${k.toFixed(3)}em;opacity:${ink.toFixed(2)}">${esc(w)}</span>`;
+  };
+  const text = (s) => s.split("\n").map((ln) => ln.split(/(\s+)/).map((w) => /^\s*$/.test(w) ? w : word(w)).join("")).join("<br>");
+  let blots = "";
+  for (let i = 0, count = base.blots + (h.drunk ? 2 : 0); i < count; i++) {
+    if (r() > .35 + mess * .6) continue;
+    const d = between(.9, 2.2);
+    blots += `<span class="blot" style="left:${between(4, 92).toFixed(1)}%;top:${between(6, 90).toFixed(1)}%;width:${d.toFixed(2)}vh;height:${(d * between(.7, 1)).toFixed(2)}vh;`
+      + `background:radial-gradient(ellipse at ${between(35, 65).toFixed(0)}% ${between(35, 65).toFixed(0)}%, ${HAND_INK} 0 38%, ${HAND_INK}cc 50%, transparent 72%);opacity:${between(.55, .85).toFixed(2)}"></span>`;
+  }
+  return `<div class="letter hand" style="font-family:${base.font},var(--serif);font-size:${size.toFixed(2)}vh;font-weight:${base.weight};color:${HAND_INK};`
+    + `letter-spacing:${base.space}em;line-height:${base.line};font-style:${base.italic ? "italic" : "normal"}">${blots}<b>${text(l.subject)}</b><br><br>${text(l.body)}${letterSeal(l)}</div>`;
+}
+
+// Wax seals on letters from bodies that would seal one (l.seal: a summons, or a letter from an outfit's officer).
+// wax = the wax colour; glyph = the emblem pressed into it (an icons.js line drawing, or one below); ring = the words
+// round its rim; hand = the Dark Brotherhood's bare handprint, no wax. Unlisted outfits send no seal.
+const SEAL_GLYPHS = {
+  paw: "M12 13c-3 0-5 2.5-5 4.5S9 21 12 21s5-1.5 5-3.5S15 13 12 13zM4.7 11a1.8 2.3 0 1 0 3.6 0a1.8 2.3 0 1 0-3.6 0zM7.7 7a1.8 2.3 0 1 0 3.6 0a1.8 2.3 0 1 0-3.6 0zM12.7 7a1.8 2.3 0 1 0 3.6 0a1.8 2.3 0 1 0-3.6 0zM15.7 11a1.8 2.3 0 1 0 3.6 0a1.8 2.3 0 1 0-3.6 0z",
+  swords: "M5 19L17.5 4.5M14.5 4.5h3v3M19 19L6.5 4.5M9.5 4.5h-3v3M4 15.5l4.5 4.5M15.5 20l4.5-4.5",
+  eagle: "M12 3.5l2 3h-4zM12 6.5V20M12 9c-3-1.2-6.3-.4-9 2.6 3 0 5 1 6.2 3M12 9c3-1.2 6.3-.4 9 2.6-3 0-5 1-6.2 3M9 20h6M10 16.5h4",
+  axe: "M11.2 2.5h1.6v19h-1.6zM12.8 5.5C15 5 17.4 4 19.4 2.8c1.7 3.7 1.7 8.6 0 12.4-2-1.2-4.4-2.2-6.6-2.7zM11.2 5.5C9 5 6.6 4 4.6 2.8c-1.7 3.7-1.7 8.6 0 12.4 2-1.2 4.4-2.2 6.6-2.7z",
+  horse: "M15.2 2.5l-1.4 2.6C10 5.6 7.2 8 5.6 11l-2 3.4c-.6 1.1.3 2.3 1.5 2l3-.8c1-.3 1.9-1 2.6-2 .5 2.2-.3 4.6-1.8 7.4h10c.6-5 .1-9.8-1.5-13.4l-.4-2.8-1 1.2z",
+  briar: "M12 21V10M12 13.5l-3-2M12 16.5l3-2M12 19l-2.5-1M12 10c-3 0-4.5-2.5-4.5-5 2 0 3.5 1 4.5 2.5 1-1.5 2.5-2.5 4.5-2.5 0 2.5-1.5 5-4.5 5z",
+  cracked: "M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6zM12 3l-1 5 2.5 3-2.5 4 1 6",
+  anchor: "M10.2 4.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0zM12 6.3V21M8 9.5h8M5 14c0 4 3 7 7 7s7-3 7-7M5 14l-1.5 1.8M19 14l1.5 1.8",
+};
+const SEAL_SOLID = new Set(["axe", "horse"]);  // drawn filled, not as lines
+const SEALS = {
+  legion:        { wax: "#8e1b17", ring: "IMPERIAL LEGION", glyph: "swords" },
+  stormcloaks:   { wax: "#24426f", ring: "STORMCLOAKS", glyph: "paw" },
+  thalmor:       { wax: "#a07a22", ring: "ALDMERI DOMINION", glyph: "eagle" },
+  penitus:       { wax: "#2a2a30", ring: "PENITUS OCULATUS", glyph: "eye" },
+  college:       { wax: "#3a3478", ring: "COLLEGE OF WINTERHOLD", glyph: "star" },
+  companions:    { wax: "#6a3418", ring: "THE COMPANIONS", glyph: "fang" },
+  bards:         { wax: "#5a2560", ring: "BARDS COLLEGE", glyph: "quill" },
+  dawnguard:     { wax: "#4a5058", ring: "DAWNGUARD", glyph: "tower" },
+  vigilants:     { wax: "#a08030", ring: "VIGILANTS OF STENDARR", glyph: "candle" },
+  redoran:       { wax: "#8a3a12", ring: "HOUSE REDORAN", glyph: "scales" },
+  caravans:      { wax: "#9a6a20", ring: "KHAJIIT CARAVANS", glyph: "cart" },
+  battleborn:    { wax: "#7d1a16", ring: "CLAN BATTLE-BORN", glyph: "axe" },
+  graymane:      { wax: "#4f5862", ring: "CLAN GRAY-MANE", glyph: "horse" },
+  blackbriar:    { wax: "#4a1420", ring: "BLACK-BRIAR", glyph: "briar" },
+  shattershield: { wax: "#1f4a3a", ring: "CLAN SHATTER-SHIELD", glyph: "cracked" },
+  cruelsea:      { wax: "#173a52", ring: "CLAN CRUEL-SEA", glyph: "anchor" },
+  darkbrotherhood: { hand: true },
+};
+
+function letterSeal(l) {
+  const s = l.seal, def = s && (SEALS[s.outfit] || (s.outfit.startsWith("hold_")
+    && { wax: "#6e1414", glyph: "crown", ring: "JARL OF " + s.name.replace(/^the /i, "").toUpperCase() }));
+  if (!def) return "";
+  const r = handRng((l.id + 1) * 40503), between = (a, b) => a + (b - a) * r(), id = "sl" + l.id;
+  const rot = between(-25, 25).toFixed(1), wax = def.wax;
+  if (def.hand)  // the Brotherhood seals nothing: its black hand pressed onto the paper (db_hand.png, beside this page)
+    return `<span class="seal"><img src="db_hand.png" alt="" style="height:8.5vh;transform:rotate(${(+rot * .6).toFixed(1)}deg);opacity:.9"></span>`;
+  // the blob of wax: round, with a few places where it ran further
+  const runs = [Math.floor(between(0, 30)), Math.floor(between(0, 30)), Math.floor(between(0, 30))];
+  let blob = "";
+  for (let i = 0; i < 30; i++) {
+    const a = i / 30 * Math.PI * 2, rr = between(47, 51) + (runs.some((k) => Math.abs(k - i) <= 1) ? between(3, 7) : 0);
+    blob += `${(60 + Math.cos(a) * rr).toFixed(1)},${(60 + Math.sin(a) * rr).toFixed(1)} `;
+  }
+  // a raised design: a dark edge below-right, a light edge above-left, the wax itself on top
+  const relief = (draw) => `<g transform="translate(.9 1.1)" opacity=".55">${draw("#000")}</g><g transform="translate(-.6 -.7)" opacity=".3">${draw("#fff")}</g>${draw(wax)}`;
+  let design;
+  {
+    const solid = SEAL_SOLID.has(def.glyph), glyph = SEAL_GLYPHS[def.glyph] || (typeof GB_ICONS !== "undefined" && GB_ICONS[def.glyph]) || "";
+    let ring = def.ring + " ★ ";  // short names go round twice rather than stretch
+    while (ring.length < 26) ring += def.ring + " ★ ";
+    design = `<defs><path id="${id}p" d="M60 60m-30.5 0a30.5 30.5 0 1 1 61 0a30.5 30.5 0 1 1-61 0"/></defs>`
+      + relief((c) => `<text fill="${c}" font-size="7.4" font-weight="700" style="font-family:var(--head)"><textPath href="#${id}p" textLength="189" lengthAdjust="spacing">${esc(ring)}</textPath></text>`)
+      + relief((c) => `<g transform="translate(60 60) scale(1.5) translate(-12 -12)" ${solid ? `fill="${c}"` : `fill="none" stroke="${c}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"`}><path d="${glyph}"/></g>`)
+      + relief((c) => `<circle cx="60" cy="60" r="24.5" fill="none" stroke="${c}" stroke-width="1"/>`);
+  }
+  const art = `<defs><radialGradient id="${id}g" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".28"/>`
+    + `<stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient></defs>`
+    + `<polygon points="${blob}" fill="#000" opacity=".28" transform="translate(2 3)" stroke="#000" stroke-width="6" stroke-linejoin="round"/>`
+    + `<polygon points="${blob}" fill="${wax}" stroke="${wax}" stroke-width="6" stroke-linejoin="round"/><polygon points="${blob}" fill="url(#${id}g)"/>`
+    + `<circle cx="60" cy="60" r="39" fill="#000" fill-opacity=".1"/>`  // where the seal pressed the wax flat
+    + `<circle cx="60.8" cy="61" r="39" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/><circle cx="59.4" cy="59.2" r="39" fill="none" stroke="#000" stroke-opacity=".45" stroke-width="2.4"/>`
+    + design;
+  return `<span class="seal"><svg viewBox="0 0 120 120" style="transform:rotate(${rot}deg)">${art}</svg></span>`;
 }
 
 function xray() {
@@ -853,7 +638,7 @@ function youPage() {
   const parts = (D.player.align || {}).on ? ["Your deeds", "Reputation"] : ["Your deeds"];
   if (!parts.includes(youPart)) youPart = parts[0];
   strip(parts, parts.indexOf(youPart), (i) => { youPart = parts[i]; render(); });
-  (youPart === "Reputation" ? lightDark : you)();
+  (youPart === "Reputation" ? reputationPage : you)();
 }
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
@@ -889,13 +674,13 @@ function you() {
 // hold and outfit believes of him (they only know what got out), and the deeds that moved it.
 const kPlayerFigure = 4294967295;
 function alignColour(t) {
-  const grey = [92, 98, 106], to = t > 0 ? [64, 140, 226] : [214, 52, 26];
+  const grey = GB_THEME.align.grey, to = t > 0 ? GB_THEME.align.good : GB_THEME.align.bad;  // themes/themes.js
   const a = Math.abs(t), k = a < 150 ? 0 : 0.3 + 0.7 * Math.min(1, (a - 150) / 850);
   return grey.map((g, i) => Math.round(g + (to[i] - g) * k));
 }
-const alignCls = (v) => (v >= 150 ? "alight" : v <= -150 ? "adark" : "agrey");
+const repCls = (v) => (v >= 150 ? "rgood" : v <= -150 ? "rbad" : "rgrey");
 const signed = (v) => (v > 0 ? "+" : "") + v;
-function lightDark() {
+function reputationPage() {
   const a = D.player.align || {};
   if (!a.on) {
     frame("Reputation", "[no one weighs your deeds]");
@@ -906,25 +691,25 @@ function lightDark() {
   // The slider and the glow: his overall reputation (the truth less what no one knows); each hold and faction moves it
   // by what he did there.
   const t = Math.max(-1000, Math.min(1000, (a.overall ?? a.truth) | 0)), c = alignColour(t);
-  const shiftTxt = (v) => (Math.abs(v) >= 5 ? `<span class="sh ${v > 0 ? "alight" : "adark"}">${signed(v)}</span>` : "");
+  const shiftTxt = (v) => (Math.abs(v) >= 5 ? `<span class="sh ${v > 0 ? "rgood" : "rbad"}">${signed(v)}</span>` : "");
   const hereRow = (a.holds || []).find((h) => h.here) || {};
-  // An area never leaves his overall tier: with a dark name the best it thinks is the lightest dark rank, with a good
-  // name the worst is the darkest good one (only a Neutral name swings either way).
+  // An area never leaves his overall tier: with a bad name the best it thinks is the mildest bad rank, with a good
+  // name the worst is the lowest good one (only a Neutral name swings either way).
   const ni = (a.rankMins || []).findIndex((m) => m <= 0), rk = a.ranks || [];
-  const topDark = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
+  const topBad = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
   const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
-  const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // light on top
+  const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // revered on top
   const tl = a.titles || [];  // the latest three: the header has room for no more
   frame("Reputation", tl.length ? "[" + tl.slice(-3).join(", ") + (tl.length > 3 ? ", ..." : "") + "]" : `[${a.rank}]`);
   const ticks = (a.ranks || []).map((r, i) => {
     const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
     return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
   }).join("");
-  const bar = (v) => `<div class="abar"><i class="${v >= 0 ? "l" : "d"}" style="width:${Math.min(50, Math.abs(v) / 20)}%"></i></div>`;
+  const bar = (v) => `<div class="abar"><i class="${v >= 0 ? "good" : "bad"}" style="width:${Math.min(50, Math.abs(v) / 20)}%"></i></div>`;
   const holds = (a.holds || []).map((h) => `<div class="arow ${h.here ? "here" : ""} ${h.heard ? "" : "unheard"}"><span class="n">${esc(h.name)}</span>${bar(h.heard ? h.believed : 0)}
-      <span class="w ${h.heard ? alignCls(h.believed) : ""}">${h.heard ? esc(h.rank) + shiftTxt(h.shift | 0) : "never heard"}</span></div>`).join("");
-  const outfits = (a.outfits || []).map((o) => `<div class="aout ${o.believed >= 150 ? "l" : o.believed <= -150 ? "d" : ""}"><div class="n">${esc(o.name)}${o.dark ? `<span class="fav">favour the wicked</span>` : ""}</div>
-      <div class="w">${esc(cap(o.word))} &nbsp;-&nbsp; <span class="${alignCls(o.believed)}">${esc(o.rank)}</span>${shiftTxt(o.shift | 0)}</div></div>`).join("");
+      <span class="w ${h.heard ? repCls(h.believed) : ""}">${h.heard ? esc(h.rank) + shiftTxt(h.shift | 0) : "never heard"}</span></div>`).join("");
+  const outfits = (a.outfits || []).map((o) => `<div class="aout ${o.believed >= 150 ? "good" : o.believed <= -150 ? "bad" : ""}"><div class="n">${esc(o.name)}${o.favoursBad ? `<span class="fav">favour the wicked</span>` : ""}</div>
+      <div class="w">${esc(cap(o.word))} &nbsp;-&nbsp; <span class="${repCls(o.believed)}">${esc(o.rank)}</span>${shiftTxt(o.shift | 0)}</div></div>`).join("");
   const day = (d) => String(d || "").replace(/^\w+, /, "").replace(/, 4E \d+$/, "");
   const rows = [];  // the same deed again the same day, in the same place: one row, counted
   for (const d of a.deeds || []) {
@@ -933,20 +718,20 @@ function lightDark() {
   }
   const deeds = rows.map((d) => `<div class="adeed ${d.known ? "" : "hidden"}"><span class="d">${esc(day(d.date))}</span>
       <span>${esc(cap(d.what))}${d.n > 1 ? " &times;" + d.n : ""}${d.hold ? `, <span style="color:var(--dim)">${esc(d.hold)}</span>` : ""}${d.known ? "" : `<span class="h">no one knows</span>`}</span>
-      <span class="v ${d.delta > 0 ? "alight" : "adark"}">${signed(d.delta)}</span></div>`).join("");
+      <span class="v ${d.delta > 0 ? "rgood" : "rbad"}">${signed(d.delta)}</span></div>`).join("");
   $("body").innerHTML = `<div class="awrap"><div>
       ${a.hereHold ? `<h3>Here in ${esc(a.hereHold)}</h3>
-      <p><span class="${alignCls(a.here)}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${esc(a.hereRank)}</span>
+      <p><span class="${repCls(a.here)}" style="font-family:var(--head);font-weight:700;font-size:1.9vh;letter-spacing:.06em;text-transform:uppercase">${esc(a.hereRank)}</span>
         <span style="color:var(--dim)">&nbsp; ${signed(a.here)}</span></p>
       <p style="color:var(--dim);font-size:1.15vh;margin-top:-.4vh">${(hereRow.shift | 0) === 0 ? "As across Skyrim: you have done nothing here they remember."
-        : `Your name across Skyrim, ${signed(hereRow.shift | 0)} for what you have done here.`}${t < -150 && a.hereRank === topDark && (hereRow.shift | 0) > 0
-        ? ` With a name like yours, ${esc(topDark)} is the best they will think of you.` : t >= 150 && a.hereRank === lowGood && (hereRow.shift | 0) < 0
+        : `Your name across Skyrim, ${signed(hereRow.shift | 0)} for what you have done here.`}${t < -150 && a.hereRank === topBad && (hereRow.shift | 0) > 0
+        ? ` With a name like yours, ${esc(topBad)} is the best they will think of you.` : t >= 150 && a.hereRank === lowGood && (hereRow.shift | 0) < 0
         ? ` With a name like yours, ${esc(lowGood)} is the worst they will think of you.` : ""}</p>` : ""}
       <h3>The holds</h3>${holds || `<p class="empty">No one has heard of you.</p>`}
     </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
         <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
-        <div class="rk"><s>Across Skyrim</s><b class="${alignCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
+        <div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
         ${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
@@ -969,13 +754,13 @@ function titleBlock(t) {
 }
 
 // The last notices, newest first. A row opens the man it is about, or the section it belongs to.
-const nicon = (k) => `<span class="ni">${typeof gbIcon === "function" ? gbIcon(k) : ""}</span>`;
+const nicon = (k) => `<span class="ni">${gbIcon(k)}</span>`;
 function notices() {
   const h = N.history || [];
   frame("Notices", h.length ? `The last ${h.length} things worth telling you` : "Nothing to tell you yet");
   const row = (n, i) => {
     const link = n.person || n.section;
-    return `<div class="nrow ${link ? "link" : ""} ${n.shown ? "" : "missed"}" style="--acc:${esc(n.accent)}" ${link ? `data-nav data-n="${i}"` : ""}>
+    return `<div class="nrow ${link ? "link" : ""} ${n.shown ? "" : "missed"}" style="--acc:${esc(gbAccent(n.accent))}" ${link ? `data-nav data-n="${i}"` : ""}>
       <span class="d">${esc(n.when)}</span>${nicon(n.icon)}
       <div>${n.title ? `<div class="t">${esc(n.title)}</div>` : ""}<div class="x">${esc(n.text)}</div>${n.more ? `<div class="m">${esc(cap(n.more))}</div>` : ""}</div>
       <span class="go">${n.person ? "His page" : n.section ? esc(n.section) : ""}${n.shown ? "" : "<br>not shown"}</span></div>`;
@@ -991,19 +776,21 @@ function notices() {
 
 function settings() {
   const s = D.settings;
+  if (!GB_THEMES.some((x) => x.id === s.theme)) s.theme = GB_THEME.id;  // none saved yet, or a theme since removed
   frame("Settings", "What Grudgeborn shows you, and how you open it");
   const opt = (k, t) => `<div class="opt ${s[k] ? "on" : ""}" data-nav data-k="${k}"><span class="bx"></span>${t}</div>`;
   const seg = (k, opts) => `<div class="seg">${opts.map(([v, t]) => `<span class="${s[k] === v ? "on" : ""}" data-nav data-seg="${k}" data-v="${v}">${t}</span>`).join("")}</div>`;
   let grp = "";
   const cats = (N.categories || []).map((c) => {
     const head = c.group !== grp ? `<div class="grp">${esc(grp = c.group)}</div>` : "";
-    return head + `<div class="opt sm ${c.on ? "on" : ""}" data-nav data-cat="${esc(c.key)}" style="--acc:${esc(c.accent)}"><span class="bx"></span>${nicon(c.icon)}${esc(c.label)}</div>`;
+    return head + `<div class="opt sm ${c.on ? "on" : ""}" data-nav data-cat="${esc(c.key)}" style="--acc:${esc(gbAccent(c.accent))}"><span class="bx"></span>${nicon(c.icon)}${esc(c.label)}</div>`;
   }).join("");
   $("body").innerHTML = `<div class="cols"><div><h3>On screen</h3>${opt("nameCard", "Name card when you aim at someone who knows you")}
       ${opt("titleCard", "Title card when a nemesis turns up")}${opt("quiet", "Quiet: only the nemesis title card and what you must answer")}
       <h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
       &nbsp;<span style="color:var(--dim)">${capturing ? "Esc cancels" : "select to change"}</span></div>
       ${opt("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
+      <h3>Look</h3>${seg("theme", GB_THEMES.map((t) => [t.id, esc(t.label)]))}
       <p style="color:var(--dim);margin-top:2vh">Hold time and spacing between notices: Grudgeborn.ini [UI]; everything here also in [Notices].</p></div>
     <div><h3>Notices</h3>
       <div class="lbl" style="color:var(--dim)">Show</div>${seg("noticeShow", [["all", "Everything"], ["important", "Important only"], ["off", "Nothing"]])}

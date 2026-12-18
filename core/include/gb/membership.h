@@ -36,7 +36,7 @@ struct PlayerProfile {
     std::vector<std::string> heldFactions;  // of the factions the table can put him in, those he is in now (editor IDs)
 };
 
-// A light-to-dark band of the player's reputation (data "bands"): its floor; the last runs to -1000.
+// A good-to-bad band of the player's reputation (data "bands"): its floor; the last runs to -1000.
 struct ReputationBand {
     std::string name;
     int min = -1000;

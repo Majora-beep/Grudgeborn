@@ -252,6 +252,7 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
                 std::ranges::any_of(j.req.crew, [&](PersonId id) { return tracks(*person(id)); });
     // Where does he think the player is? Only a meeting kept and a debtor told where to come know for sure.
     std::string toHold;
+    std::string ashore;  // a hit squad's port: where it sets out from, whoever of it is left to lead
     if (j.req.here) {
         toHold = !ctx.hold.empty() ? ctx.hold : who->lastSeenHold;
         j.mode = JourneyMode::Known;
@@ -276,8 +277,9 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
             if (Person* p = person(j.req.lead)) p->lastSeenHold = port;
             for (PersonId id : j.req.crew)
                 if (Person* p = person(id)) p->lastSeenHold = port;
+            ashore = port;
         }
-        const std::string at = lead ? startHold(*lead, {}) : outfitStart(j.req.outfit, {});
+        const std::string at = !ashore.empty() ? ashore : lead ? startHold(*lead, {}) : outfitStart(j.req.outfit, {});
         if (at.empty()) return nullptr;
         j.clue = wordOf(of, at);
         // With no word of the player yet he waits where he is until some reaches him (patience still runs).
@@ -297,7 +299,10 @@ const Journey* World::depart(const EncounterRequest& req, const PlayerContext& c
     std::erase_if(journeys_, [](const Journey& o) { return o.req.lead == kNoPerson && o.req.crew.empty(); });
 
     std::string location;
-    std::string from = j.req.here ? toHold : lead ? startHold(*lead, toHold, &location) : outfitStart(j.req.outfit, toHold, &location);
+    std::string from = j.req.here         ? toHold
+                       : !ashore.empty() ? ashore
+                       : lead            ? startHold(*lead, toHold, &location)
+                                         : outfitStart(j.req.outfit, toHold, &location);
     if (from.empty()) from = toHold;
     j.fromHold = from;
     j.fromLocation = from == toHold ? location : std::string{};  // only a camp in the hold he is going to is any use to the game

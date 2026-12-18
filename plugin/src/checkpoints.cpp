@@ -161,10 +161,7 @@ void Tidy(Placed& p) {
         }
     for (auto* list : { &p.men, &p.raiders })
         for (auto& h : *list)
-            if (auto a = h.get(); a && !a->IsDead()) {
-                a->Disable();
-                a->SetDelete(true);
-            }
+            if (auto a = h.get(); a && !a->IsDead()) bodies::Dismiss(a.get());  // a named man's body is kept
     if (auto r = p.anchor.get()) {
         r->Disable();
         r->SetDelete(true);
@@ -179,6 +176,19 @@ RE::Actor* Spawn(RE::TESObjectREFR* anchor, RE::TESBoundObject* base, const RE::
     if (!a) return nullptr;
     a->SetPosition(at, true);
     a->MoveToNearestNavmesh();
+    return a;
+}
+
+// A named man of the sim: his own body if he has one (bodies.cpp), else his body for life.
+RE::Actor* SpawnNamed(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, RE::TESBoundObject* base, const RE::NiPoint3& at) {
+    if (!anchor) return nullptr;
+    const auto body = bodies::Take(req, base, anchor);
+    auto* a = body.actor;
+    if (!a) return nullptr;
+    if (!body.inView) {
+        a->SetPosition(at, true);
+        a->MoveToNearestNavmesh();
+    }
     return a;
 }
 
@@ -225,7 +235,7 @@ void Place(const gb::CheckpointView& v, RE::PlayerCharacter* player) {
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
         if (!base) base = Bound(v.soldier);
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);
-        if (auto* a = Spawn(anchor.get(), base, ring(static_cast<int>(p.men.size())))) {
+        if (auto* a = SpawnNamed(req, anchor.get(), base, ring(static_cast<int>(p.men.size())))) {
             a->SetDisplayName(req.displayName.c_str(), true);
             if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
             gear::Apply(a, req.gear);
@@ -383,7 +393,7 @@ void StartRaid(Placed& p, const gb::CheckpointView& v) {
     auto at = [&] { return Offset(v.site, Rand(1400, 1900), side * Rand(0, 600)); };
     for (const auto& req : sim.checkpointRaiders(v.id)) {
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : camps::SpawnBaseFor(req.outfitKey);
-        if (auto* a = Spawn(anchor.get(), base, at())) {
+        if (auto* a = SpawnNamed(req, anchor.get(), base, at())) {
             a->SetDisplayName(req.displayName.c_str(), true);
             if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
             gear::Apply(a, req.gear);

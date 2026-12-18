@@ -86,8 +86,9 @@ AlignData loadAlignData(const std::filesystem::path& file) {
     d.seesHidden = j.value("seesHidden", std::vector<std::string>{});
     for (const auto& [k, v] : j.value("remarks", json::object()).items()) d.remarks[k] = v.get<std::vector<std::string>>();
     if (auto r = j.find("rules"); r != j.end()) {
-        num(*r, "darkScale", d.darkScale);
-        num(*r, "lightScale", d.lightScale);
+        num(*r, "noticeMin", d.noticeMin);
+        num(*r, "badScale", d.badScale);
+        num(*r, "goodScale", d.goodScale);
         num(*r, "atoneScale", d.atoneScale);
         num(*r, "atoneCapPerDay", d.atoneCapPerDay);
         num(*r, "witnessReach", d.witnessReach);

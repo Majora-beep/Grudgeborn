@@ -123,6 +123,14 @@ void Reset() {
 void Poll() {
     auto& s = S();
     if (!s.sim) return;
+    // The game's own officers (Skjor, Kodlak, Astrid...): dead in the game is dead in the sim, whoever killed them and
+    // whenever (a quest's scripted death, or before the mod was installed).
+    for (const auto& lr : s.sim->loreRefs()) {
+        if (!Loaded(lr.plugin)) continue;
+        auto* dh = RE::TESDataHandler::GetSingleton();
+        auto* a = dh ? dh->LookupForm<RE::Actor>(lr.ref, lr.plugin) : nullptr;
+        if (a && a->IsDead()) s.sim->loreDead(lr.person);
+    }
     // With the story off the rules are still looked at when some are Skyrim's history (the World tab's banners): all of
     // them, since a history line may require another ("cw_whiterun_legion" needs "cw_legion"). The stats are the story's.
     const bool story = s.settings.playerStory;

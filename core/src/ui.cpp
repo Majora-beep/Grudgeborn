@@ -84,7 +84,7 @@ json alignJson(const AlignPage& a) {
     for (const auto& r : a.holds)
         holds.push_back({ { "name", r.name }, { "rank", r.rank }, { "believed", r.believed }, { "heard", r.heard }, { "here", r.here }, { "shift", r.shift } });
     for (const auto& r : a.outfits)
-        outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed }, { "shift", r.shift }, { "dark", r.dark } });
+        outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed }, { "shift", r.shift }, { "favoursBad", r.favoursBad } });
     for (const auto& d : a.deeds) deeds.push_back({ { "date", d.date }, { "what", d.what }, { "hold", d.hold }, { "delta", d.delta }, { "known", d.known } });
     return { { "on", a.on },       { "truth", a.truth },     { "overall", a.overall }, { "trueRank", a.trueRank },
              { "rank", a.rank },   { "line", a.line },         { "band", a.band },
@@ -116,9 +116,12 @@ json rowJson(const FollowerRow& r) {
 }
 
 json rowJson(const LetterView& v) {
-    return { { "id", v.id },         { "kind", v.kind },   { "fromPlayer", v.fromPlayer }, { "correspondent", v.correspondent },
-             { "subject", v.subject }, { "body", v.body }, { "gold", v.gold },             { "sentOn", v.sentOn },
-             { "status", v.status },   { "read", v.read } };
+    json j = { { "id", v.id },         { "kind", v.kind },   { "fromPlayer", v.fromPlayer }, { "correspondent", v.correspondent },
+               { "subject", v.subject }, { "body", v.body }, { "gold", v.gold },             { "sentOn", v.sentOn },
+               { "status", v.status },   { "read", v.read } };
+    if (!v.handRace.empty()) j["hand"] = { { "race", v.handRace }, { "seed", v.handSeed }, { "wits", v.handWits }, { "drunk", v.handDrunk } };
+    if (!v.sealOutfit.empty()) j["seal"] = { { "outfit", v.sealOutfit }, { "name", v.sealName } };
+    return j;
 }
 
 json rowJson(const Correspondent& c) {

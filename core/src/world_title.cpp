@@ -71,7 +71,8 @@ void World::playerRenown(const PlayerRenown& r) {
     if (!was && titleGate())
         log(EventKind::Title, "The Greybeards have trained the Dragonborn. Whoever beats you now will be famous for it.", {}, kNoOutfit, kNoOutfit, {}, true);
     updateEpithet();  // tiers that need a deed
-    alignmentFromRenown(r);  // light and dark: quest outcomes and the misc stats (world_alignment.cpp)
+    alignmentFromRenown(r);  // reputation: quest outcomes and the misc stats (world_alignment.cpp)
+    discoverByFactions(r.factions);  // world_discovery.cpp: an outfit he has joined in the game
 }
 
 float World::renownFactor() const {
@@ -552,7 +553,7 @@ std::vector<PersonId> World::freeCaptivesAt(const std::string& location, bool wi
         it = hiveCaptives_.erase(it);
     }
     if (!freed.empty()) {
-        AlignContext ac;  // light and dark: they tell everyone who got them out
+        AlignContext ac;  // reputation: they tell everyone who got them out
         ac.witnesses = static_cast<int>(freed.size());
         ac.scale = static_cast<float>(std::min<std::size_t>(freed.size(), 4));
         alignmentDeed("freed_captives", ac);

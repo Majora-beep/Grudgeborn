@@ -469,8 +469,7 @@ void World::hireDaily() {
 void World::peopleCommissions() {
     std::vector<PersonId> ids;
     for (const auto& [id, p] : people_) {
-        const Outfit* o = outfit(p.outfit);
-        if (p.active() && p.civilized() && !untouchable(p) && !(o && !o->loreLeader.empty() && p.first == o->loreLeader)) ids.push_back(id);
+        if (p.active() && p.civilized() && !untouchable(p) && !isLore(p)) ids.push_back(id);
     }
     std::ranges::sort(ids);  // a stable order, whatever the hash map does
     auto workersFor = [&](const std::string& type) {
@@ -917,7 +916,7 @@ std::optional<JobId> World::offerPlayerJob(OutfitId employer, const std::string&
 bool World::askable(const Person& p) const {
     if (!p.active() || !p.civilized() || untouchable(p) || p.nemesis || p.grudge >= J::kAskableGrudge) return false;
     if (const Outfit* o = outfit(p.outfit)) {
-        if (!o->loreLeader.empty() && o->leader == p.id) return false;
+        if ((!o->loreLeader.empty() && o->leader == p.id) || p.lore) return false;
         if (o->playerHeat >= 30 || jobsOf(o->id).isolated) return false;
     }
     if (auto it = personalCooldown_.find(p.id); it != personalCooldown_.end() && it->second > now_) return false;
@@ -1033,7 +1032,7 @@ void World::playerJobsDaily() {
         if (j.state == JobState::Active && j.deadline && now_ > j.deadline) {
             j.state = JobState::Failed;
             {
-                AlignContext ac;  // light and dark: he gave his word and broke it
+                AlignContext ac;  // reputation: he gave his word and broke it
                 ac.hold = j.hold;
                 ac.witnesses = 1;
                 alignmentDeed("broke_word", ac);
@@ -1081,7 +1080,7 @@ void World::playerJobsDaily() {
         const bool friendly = standing >= J::kFriendlyStanding;
         const bool neutral = o.playerHeat < J::kNeutralHeat && o.money >= J::kNeutralMinMoney && standing > -J::kFriendlyStanding;
         if (!friendly && !neutral) continue;
-        // Light and dark: the decent won't hire a monster; the wicked offer one of their own more work.
+        // Reputation: the decent won't hire a monster; the wicked offer one of their own more work.
         const float aw = alignJobWeight(o.id);
         if (aw <= 0) continue;
         pool.push_back(o.id);
@@ -1244,14 +1243,14 @@ void World::completePlayerJob(PlayerJob& j) {
     j.state = JobState::Done;
     const JobType& t = *data_.jobs.type(j.type);
     {
-        // Light and dark: the work itself (data/alignment.json "jobs"), and keeping his word.
+        // Reputation: the work itself (data/alignment.json "jobs"), and keeping his word.
         AlignContext ac;
         ac.hold = j.hold;
         ac.witnesses = 1;
         if (auto it = data_.align.jobs.find(j.type); it != data_.align.jobs.end() && it->second != 0) {
             ac.scale = std::abs(it->second);
             ac.what = std::format("did {} for {}", t.name, jobBoss(j));
-            alignmentDeed(it->second > 0 ? "job_light" : "job_dark", ac);
+            alignmentDeed(it->second > 0 ? "job_good" : "job_bad", ac);
         }
         ac.scale = 1;
         ac.what.clear();

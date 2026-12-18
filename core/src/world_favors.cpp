@@ -576,7 +576,7 @@ AidVerdict World::aid(OutfitId patrol, OutfitId attacker, const AidFacts& f) con
     v.outfitName = o->name;
     v.level = aidLevel(patrol, f.hold);
     if (v.level == AidLevel::None) return v;
-    if (alignAidRefused(patrol)) return v;  // light and dark: a good outfit won't fight beside a monster (nor the wicked beside a saint)
+    if (alignAidRefused(patrol)) return v;  // reputation: a good outfit won't fight beside a monster (nor the wicked beside a saint)
     const float scale = settings_.aidRangeMetres > 0 ? settings_.aidRangeMetres / kAidRange[2] : 1.0f;
     v.rangeMetres = kAidRange[static_cast<std::size_t>(v.level)] * scale;
     v.callsOthers = v.level == AidLevel::Sworn;

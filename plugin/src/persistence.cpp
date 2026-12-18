@@ -34,6 +34,8 @@ void OnSave(SKSE::SerializationInterface* s) {
     DumpCopy(blob);
     camps::Save(s);
     portraits::Save(s);
+    bodies::Save(s);
+    scars::Save(s);
 }
 
 void OnLoad(SKSE::SerializationInterface* s) {
@@ -43,6 +45,8 @@ void OnLoad(SKSE::SerializationInterface* s) {
         st.savedWithUs = true;
         if (camps::Load(s, type, version, length)) continue;
         if (portraits::Load(s, type, version, length)) continue;
+        if (bodies::Load(s, type, version, length)) continue;
+        if (scars::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
         if (!s->ReadRecordData(&size, sizeof(size)) || size == 0 || size > length) continue;
@@ -58,8 +62,8 @@ void OnLoad(SKSE::SerializationInterface* s) {
         } else {
             spdlog::error("load: world unreadable ({}) - a new one starts", err);
         }
-        // Game references in the world are resolved lazily: temporary refs from an old session
-        // simply won't be found, and those people get placed again when they next appear.
+        // Game references in the world are resolved lazily: a temporary ref from an old save simply won't be found,
+        // and that person gets his body for life when he next appears (bodies.cpp).
     }
 }
 
@@ -71,6 +75,8 @@ void OnRevert(SKSE::SerializationInterface*) {
     camps::Revert();
     travel::Reset();
     portraits::Revert();
+    bodies::Revert();
+    scars::Revert();
 }
 
 }  // namespace

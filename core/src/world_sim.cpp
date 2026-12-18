@@ -16,6 +16,7 @@ void World::hourly() {
     reportsHourly();
     casesHourly();  // kills: witnesses that came to nothing, men missed, search parties (world_witness.cpp)
     lettersHourly();
+    discoverySweep(false);  // world_discovery.cpp: the famous, and outfits that came to know him
     caravansHourly();
     captivityHourly();
     plansHourly();    // world_plans.cpp: the steps of planned events move along (before their events settle)
@@ -74,7 +75,7 @@ void World::daily() {
     vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     politicsDaily();  // world_politics.cpp: plan what the factions do next, songs spread, shrines torn down
     raidsDaily();  // world_raids.cpp: after the jobs (raid jobs become raids)
-    alignmentDaily();  // light and dark: word travels, hidden deeds come out (world_alignment.cpp)
+    alignmentDaily();  // reputation: word travels, hidden deeds come out (world_alignment.cpp)
     membershipDaily();  // world_membership.cpp: the player's ranks, the leader's jobs, pay
     recruitDaily();  // world_recruit.cpp: people joining, leaving, being turned
     relationsDrift();
@@ -305,6 +306,8 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     std::vector<float> w;
     for (auto& [id, p] : people_) {
         if (p.outfit != o.id || !p.active() || p.tier != from || p.crippled) continue;
+        // The game's own officers keep the game's ranks; only the leader's seat can pass to one (Galmar after Ulfric).
+        if (p.lore && tier != Tier::Leader) continue;
         if (!rankAllows(p, o.id, tier)) continue;  // a rank's own rule (world_recruit.cpp)
         if (p.shame >= rules::kShameBarsRise) continue;  // no one follows a man they saw shamed (world_shame.cpp)
         pool.push_back(id);
@@ -313,6 +316,7 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
         if (p.temper == Temper::Coward || p.temper == Temper::Drifter) ambition *= 0.4f;
         if (p.goal.kind == GoalKind::Rise) ambition += 2.0f;
         ambition += p.traits.wits;
+        if (p.lore) ambition += 6.0f;  // the game's own second in command is the one they look to
         w.push_back(std::max(0.1f, ambition));
     }
     Person* chosen = nullptr;

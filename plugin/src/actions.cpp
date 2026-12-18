@@ -375,10 +375,10 @@ RE::Actor* Bring(Run& r, int index) {
     default: behind = true; break;                                         // on his way: he walks in from out of sight
     }
     if (anchor && !anchor->Is3DLoaded()) anchor = nullptr, behind = true;
-    auto placed = (anchor ? anchor : player)->PlaceObjectAtMe(base, false);
-    auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+    const auto body = bodies::Take(who.person, who.gameRef, who.name, base, anchor ? anchor : player);  // his own body if he has one
+    auto* a = body.actor;
     if (!a) return nullptr;
-    if (behind || !anchor) {
+    if ((behind || !anchor) && !body.inView) {
         const float angle = player->GetAngleZ() + RE::NI_PI + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * 1.2f;
         const float dist = (45.0f + static_cast<float>(std::rand() % 20)) * 70.0f;
         auto pos = player->GetPosition();
@@ -690,8 +690,7 @@ void Tick(const gb::PlayerState& st, float dtHours) {
         auto a = h.get();
         if (!a) return true;
         if (a->Is3DLoaded() && Distance(player, a.get()) < 5000.0f) return false;
-        a->Disable();
-        a->SetDelete(true);
+        bodies::Dismiss(a.get());  // a named man's body is kept, only hidden
         return true;
     });
     // Time skipped (wait, sleep, fast travel): the sim takes every live event from here.

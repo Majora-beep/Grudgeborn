@@ -52,6 +52,10 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.lore) {
+        out["lore"] = true;
+        out["loreRole"] = p.loreRole;
+    }
     if (p.intel) out["intel"] = p.intel;
     if (p.style != Style::Unset) out["style"] = static_cast<int>(p.style);
     if (p.fear != Fear::Unset) out["fear"] = static_cast<int>(p.fear);
@@ -180,6 +184,8 @@ Person personFromJson(const json& j) {
     p.grudge = j.value("grudge", 0.0f);
     p.hate = static_cast<Hate>(j.value("hate", 0));
     p.nemesis = j.value("nemesis", false);
+    p.lore = j.value("lore", false);
+    p.loreRole = j.value("loreRole", std::string{});
     p.encounters = j.value("encounters", 0);
     p.defeats = j.value("defeats", 0);
     p.mercies = j.value("mercies", 0);
@@ -247,7 +253,7 @@ std::string World::toJson() const {
     json outfits = json::array();
     for (const auto& o : outfits_) {
         outfits.push_back({ { "key", o.key }, { "leader", o.leader }, { "agenda", static_cast<int>(o.agenda) }, { "agendaTarget", o.agendaTarget },
-                            { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat },
+                            { "men", o.men }, { "menCap", o.menCap }, { "money", o.money }, { "supplies", o.supplies }, { "heat", o.playerHeat }, { "known", o.known },
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
                             { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
                             { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts }, { "lastIntervention", o.lastIntervention }, { "fate", fateToJson(o) }, { "regard", o.regard } });
@@ -335,7 +341,7 @@ std::string World::toJson() const {
     raidsToJson(root);    // world_raids.cpp
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     intelToJson(root);  // world_intel.cpp
-    alignToJson(&root);  // light and dark (world_alignment.cpp)
+    alignToJson(&root);  // the player's reputation (world_alignment.cpp)
     recruitToJson(root);  // world_recruit.cpp
     membershipToJson(root);  // world_membership.cpp
     storyToJson(root);  // world_story.cpp
@@ -399,6 +405,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     // removed), so map every saved id to the outfit with the same key now.
     std::vector<OutfitId> remap;
     std::vector<bool> restored(w->outfits_.size(), false);
+    bool olderThanDiscovery = false;  // a save from before world_discovery.cpp: what it knew is known, quietly
     for (const auto& oj : root.at("outfits")) {
         Outfit* o = w->outfitByKey(oj.at("key").get<std::string>());
         remap.push_back(o ? o->id : kNoOutfit);
@@ -412,6 +419,8 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         o->money = oj.value("money", 0);
         o->supplies = oj.value("supplies", 50);
         o->playerHeat = oj.value("heat", 0.0f);
+        o->known = oj.value("known", false);
+        if (!oj.contains("known")) olderThanDiscovery = true;
         o->lastShakeup = oj.value("shakeup", std::int64_t{ 0 });
         o->alive = oj.value("alive", true);
         o->loreLeaderLocked = oj.value("loreLocked", true);
@@ -528,7 +537,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         w->log(EventKind::History, std::format("{} arrive in the chronicle.", w->outfits_[id].name), {}, id);
     }
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
-    w->alignFromJson(&root);  // light and dark; absent in older saves (the catch-up comes from the game's stats)
+    w->alignFromJson(&root);  // the player's reputation; absent in older saves (the catch-up comes from the game's stats)
     w->hideoutsFromJson(root, remap);
     w->plannedFromJson(root, remap);  // world_planned.cpp; absent in older saves
     w->alliancesFromJson(root);  // by outfit key; a save from before alliances gets the lore's pacts
@@ -544,7 +553,9 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->checkpointsFromJson(root, remap);  // absent in old saves
     w->recruitFromJson(root, remap);  // world_recruit.cpp; old saves get their ordinary folk and their outfits' blood
     w->membershipFromJson(root);      // world_membership.cpp; by outfit key; absent in old saves
+    w->adoptLoreRanks();  // world_lore.cpp: the game's own officers, in older saves too (invented ones step down)
     w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
+    if (olderThanDiscovery) w->discoverySweep(true);
     return w;
 }
 

@@ -61,8 +61,8 @@ std::string_view toString(EventKind k) {
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
                                            "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
                                            "Hunt", "Raid", "Raised", "Checkpoint",
-                                           "Joined", "Deserted", "Beast" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Beast) + 1, "a name for every event kind");
+                                           "Joined", "Deserted", "Beast", "Discovered" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Discovered) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {
@@ -151,6 +151,7 @@ War* World::warBetween(OutfitId a, OutfitId b) {
 
 bool World::untouchable(const Person& p) const {
     const Outfit* o = outfit(p.outfit);
+    if (o && p.lore) return o->loreLeaderLocked;  // one of the game's own officers (world_lore.cpp)
     return o && o->leader == p.id && !o->loreLeader.empty() && o->loreLeaderLocked && p.first == o->loreLeader;
 }
 
@@ -278,9 +279,14 @@ void World::populateOutfit(OutfitId oid) {
         leader.story.insert(leader.story.begin(), { dateOf(now_).year, "Leads " + o.name + ".", now_ });
     }
     outfits_[oid].leader = leader.id;
-    const int captains = std::max(1, def.officers / 3);
-    for (int c = 0; c < def.officers; ++c) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, c < captains ? Tier::Captain : Tier::Lieutenant, {});
-    for (int s = 0; s < def.soldiers; ++s) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
+    // The game's own officers take their seats first (Galmar under Ulfric); invented men fill the seats left over.
+    seatLoreRanks(oid);
+    const auto loreIn = [&](Tier t) { return static_cast<int>(std::ranges::count(o.loreRanks, t, &LoreRank::tier)); };
+    // An outfit with no officers in the data (the Psijics: a leader and his monks) gets none invented.
+    const int captains = def.officers > 0 ? o.seatCaptains : 0, lieutenants = def.officers > 0 ? o.seatLieutenants : 0;
+    for (int c = loreIn(Tier::Captain); c < captains; ++c) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Captain, {});
+    for (int l = loreIn(Tier::Lieutenant); l < lieutenants; ++l) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Lieutenant, {});
+    for (int s = loreIn(Tier::Soldier); s < def.soldiers; ++s) createPerson(rosterRace(outfits_[oid]), rng_.chance(0.2f), oid, Tier::Soldier, {});
 
     // Kin and friends inside the outfit.
     auto members = roster(oid);

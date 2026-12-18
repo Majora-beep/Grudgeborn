@@ -99,7 +99,7 @@ struct WorldData {
     PoliticsData politics;              // politics.json (optional)
     RaidData raids;                     // raids.json (optional; world_raids.cpp)
     HuntsData hunts;                    // hunts.json (optional)
-    AlignData align;                    // alignment.json (optional: no file, no light and dark)
+    AlignData align;                    // alignment.json (optional: no file, no reputation system)
     RecruitData recruit;                // recruitment.json (optional)
     MembershipData membership;          // membership.json (optional): outfits the player can join
     StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)

@@ -209,6 +209,7 @@ std::optional<NoticeMsg> noticeFor(const World& w, const ChronicleEntry& e) {
     case EventKind::Peace: return tied(e.a) || tied(e.b) ? as("war") : std::nullopt;
     case EventKind::Alliance: return e.player || tied(e.a) || tied(e.b) ? as("alliance") : std::nullopt;
     case EventKind::NewLeader: return tied(e.a) ? as("faction.leader") : std::nullopt;
+    case EventKind::Discovered: return as("faction.found");  // world_discovery.cpp
     case EventKind::Killed:
     case EventKind::Death:
         if (e.player) return std::nullopt;  // he was there
@@ -250,7 +251,7 @@ std::string settingsText(const Settings& s) {
     const nlohmann::json j{ { "nameCard", s.nameCard },       { "titleCard", s.titleCard },          { "quiet", s.quiet },
                             { "noticeShow", toString(s.noticeShow) }, { "noticePos", s.noticePos }, { "noticeSeconds", s.noticeSeconds },
                             { "noticeOff", off },             { "noticeGap", s.noticeGap },          { "menuKey", s.menuKey },
-                            { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds } };
+                            { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds }, { "theme", s.theme } };
     return j.dump();
 }
 
@@ -278,6 +279,11 @@ void applySettings(Settings& s, std::string_view text) {
         const auto v = j["noticePos"].get<std::string>();
         if (std::ranges::find(kPositions, v) != std::end(kPositions)) s.noticePos = v;
     }
+    if (j.contains("theme") && j["theme"].is_string()) {  // a theme's folder name: a-z, 0-9, '-' and '_' only (it becomes a path)
+        const auto v = j["theme"].get<std::string>();
+        if (!v.empty() && v.size() <= 32 && std::ranges::all_of(v, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; }))
+            s.theme = v;
+    }
     if (j.contains("noticeOff") && j["noticeOff"].is_array()) {
         s.noticeOff.clear();
         for (const auto& k : j["noticeOff"])
@@ -298,7 +304,7 @@ void applySettings(Settings& s, std::string_view text) {
 
 namespace {
 nlohmann::json shownJson(const NoticeShown& n) {
-    return { { "key", n.cat.key },      { "title", n.title() },    { "text", n.msg.text },    { "more", n.moreText() },
+    return { { "key", n.cat.key },      { "title", n.title() },    { "text", n.msg.text },    { "sub", n.msg.sub },      { "more", n.moreText() },
              { "icon", n.cat.icon },    { "accent", n.cat.accent }, { "level", toString(n.level) }, { "person", n.msg.person },
              { "section", n.section() }, { "when", n.when },        { "shown", n.shown } };
 }

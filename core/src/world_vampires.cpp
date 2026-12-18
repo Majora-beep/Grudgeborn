@@ -65,6 +65,7 @@ bool World::preyable(const Person& p) const {
     if (!p.active() || isVampire(p) || !p.civilized() || p.blood.infectedAt) return false;
     if (p.age(dateOf(now_).year) < vr::kMinPreyAge) return false;  // children never
     if (untouchable(p) || shieldedFromSim(p)) return false;
+    if (p.lore) return false;  // the game's own officers too (world_lore.cpp)
     for (const auto& o : outfits_)  // the game's own named leaders, locked or not, belong to the game's stories
         if (!o.loreLeader.empty() && p.first == o.loreLeader && p.last.empty()) return false;
     const Outfit* o = outfit(p.outfit);

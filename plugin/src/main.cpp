@@ -318,6 +318,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             membership::Install();
             ticker::Start();
         }
+        scars::Connect();     // optional: Procedural Combat Scars' API; logs and does nothing without it
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
         liveview::Register();
         break;

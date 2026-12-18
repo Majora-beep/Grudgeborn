@@ -261,12 +261,13 @@ void PathTo(RE::Actor* a, RE::TESObjectREFR* target) {
 RE::Actor* PlaceMan(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos) {
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
     if (!base) base = camps::SpawnBaseFor(req.outfitKey);
-    if (!base) return nullptr;
-    auto placed = anchor->PlaceObjectAtMe(base, false);
-    auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+    const auto body = bodies::Take(req, base, anchor);  // a named man's own body if he has one
+    auto* a = body.actor;
     if (!a) return nullptr;
-    a->SetPosition(pos, true);
-    a->MoveToNearestNavmesh();
+    if (!body.inView) {
+        a->SetPosition(pos, true);
+        a->MoveToNearestNavmesh();
+    }
     if (!req.displayName.empty()) a->SetDisplayName(req.displayName.c_str(), true);
     if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
     if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
@@ -274,10 +275,7 @@ RE::Actor* PlaceMan(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, cons
 }
 
 void Remove(RE::FormID id) {
-    if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) {
-        a->Disable();
-        a->SetDelete(true);
-    }
+    if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) bodies::Dismiss(a);  // a kept body is only hidden
 }
 
 // A party the sim has on its way to a body near the player: put them out of sight beyond it and let them walk in.

@@ -167,20 +167,17 @@ void Judge(Live& e, RE::PlayerCharacter* player) {
     Report(e, r);
 }
 
-// Men of a finished hunt who were never anyone to the sim go away once the player is far; named men stay (the sim
-// follows them by gameRef), and the dead stay where they fell.
+// Men of a finished hunt go away once the player is far: those who were never anyone to the sim for good, named men
+// hidden in their kept bodies until the sim sends them again (bodies.cpp); the dead stay where they fell.
 bool CleanUp(Live& e, RE::PlayerCharacter* player) {
     bool any = false;
     for (auto& s : e.actors) {
-        if (s.named || s.corpse || !Alive(s)) continue;
+        if (s.corpse || !Alive(s)) continue;
         if (DistanceToPlayer(s, player) < kCleanupUnits) {
             any = true;
             continue;
         }
-        if (auto a = s.actor.get()) {
-            a->Disable();
-            a->SetDelete(true);
-        }
+        if (auto a = s.actor.get()) bodies::Dismiss(a.get());  // a named man's body is kept, only hidden
     }
     return any;
 }

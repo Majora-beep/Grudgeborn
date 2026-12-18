@@ -42,8 +42,41 @@ std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
 std::unique_ptr<gb::GameApi> MakeGameApi();
 void TickRescues();
-RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at);  // placed at `at`, named, marked; onSpawned answered
+// His body (bodies.cpp: his own if he has one) at `at`, named, marked; onSpawned answered. inView: his own body was
+// already where the player may see him, so it was left there (the caller must not move him).
+RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inView = nullptr);
 void Engage(RE::Actor* actor, const gb::SpawnRequest& req);            // he got there: ally, combat, his patron's help
+}
+
+// bodies.cpp: one body for life for every named person of the sim (kept, hidden while away, never a second copy).
+namespace bodies {
+constexpr std::uint32_t kRecord = 'BODY';  // co-save record: the kept bodies, whose they are, their stats as made
+struct Taken {
+    RE::Actor* actor = nullptr;
+    bool fresh = true;    // a new body (false: his own, shown again)
+    bool inView = false;  // his own body, already where the player may see him: the caller must not move him
+};
+// A named person's own body (shown again, moved to `at` unless in view, his stats put back as made), else a new one
+// placed at `at`: kept for life when he is named, temporary as before when not (req.person 0, or a corpse).
+Taken Take(const gb::SpawnRequest& req, RE::TESBoundObject* base, RE::TESObjectREFR* at);
+Taken Take(gb::PersonId person, std::uint32_t knownRef, const std::string& name, RE::TESBoundObject* base, RE::TESObjectREFR* at);
+bool Release(RE::Actor* a);  // a kept body: hidden once out of sight (true); false: not kept here
+void Dismiss(RE::Actor* a);  // where a spawner used to delete a body: a kept one is released, any other deleted
+bool Kept(RE::Actor* a);
+void Tick();  // hides bodies left behind, removes those of the dead
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+}
+
+// scars.cpp: Procedural Combat Scars' API (optional). Bodies for life are kept by it; the sim's injuries go on as wounds.
+namespace scars {
+constexpr std::uint32_t kRecord = 'SCAR';  // co-save record: which injuries each body already wears
+void Connect();                                       // kDataLoaded; nothing happens later without the mod
+void Dress(RE::Actor* a, std::uint32_t injuries);     // a named body as he comes (main thread)
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
 }
 
 // travel.cpp: everyone the sim sends starts out of sight and walks or rides to the player (GameApi::approach).
@@ -92,7 +125,7 @@ void Install();
 void CheckRescue(RE::Actor* dying, RE::Actor* killer);
 }
 
-// alignment.cpp: light and dark in the game (gb/alignment.h): deeds, a hidden face, and the world's answer in dialogue
+// alignment.cpp: reputation in the game (gb/alignment.h): deeds, a hidden face, and the world's answer in dialogue
 // (barter prices, persuasion and intimidation, remarks). Main thread.
 namespace alignment {
 void Install();                                   // kDataLoaded: the dialogue and barter sink
@@ -226,7 +259,7 @@ struct FigureSource {
 };
 void SetFigureSource(const FigureSource& src);
 void FigureStatus(const std::string& slot, const std::string& state, const std::string& imageUrl);  // the live views' status sink
-// What someone says about the player's reputation (light and dark): a speech balloon on the HUD view (shown over
+// What someone says about the player's reputation (reputation): a speech balloon on the HUD view (shown over
 // dialogue too), else the game's notification.
 void Remark(const std::string& speaker, const std::string& text);
 }

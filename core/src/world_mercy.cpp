@@ -195,7 +195,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
                                                 : std::format("You {}, then finished {}.", what, him(*p)),
             { p->id }, p->outfit, kNoOutfit, p->lastSeenHold, true);
         {
-            // Light and dark: a beaten man, finished where he lay. Known if his own people saw it.
+            // Reputation: a beaten man, finished where he lay. Known if his own people saw it.
             AlignContext ac;
             ac.hold = p->lastSeenHold;
             ac.witnesses = r.witnessed ? 2 : 0;
@@ -212,7 +212,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     // ---- how the mercy lands, and the cruelty that came with it (rules::mercyDelta)
     const MercyDelta md = mercyDelta(p->temper, h0, r, n);
     {
-        // Light and dark: he lives to tell it (spared, and how cruelly).
+        // Reputation: he lives to tell it (spared, and how cruelly).
         AlignContext ac;
         ac.hold = p->lastSeenHold;
         ac.witnesses = 1;

@@ -15,6 +15,9 @@ struct Person {
 
     // identity
     std::string first, last, epithet;   // epithet: "the Bold", "Ash-Born"
+    // One of the game's own officers (Outfit::loreRanks): real name, locked like the lore leader, dies only in the game.
+    bool lore = false;
+    std::string loreRole;               // what he is in the game ("Ulfric's housecarl and general")
     Race race = Race::Nord;
     bool female = false;
     int birthYear = 170;                // 4E

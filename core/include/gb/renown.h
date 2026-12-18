@@ -24,6 +24,7 @@ struct PlayerRenown {
     std::vector<std::string> questsDone;  // keys of RenownData::quests that are done
     std::vector<std::string> openGates;   // camps of DefeatData::campGates whose quest is done (closed until reported)
     std::vector<std::string> alignQuests; // keys of AlignData::quests whose outcome happened (gb/alignment.h)
+    std::vector<std::string> factions;    // the player's Skyrim factions that are some outfit's (editor IDs): he joined them
 };
 
 // A specific deed with a fame weight. Done when the quest is completed or its current stage is at least `stage`, or

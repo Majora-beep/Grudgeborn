@@ -1,4 +1,4 @@
-// Light and dark in the game (docs/DESIGN.md "Light and dark"): deeds the game sees (crimes and who saw them, a
+// Reputation in the game (docs/DESIGN.md "Reputation"): deeds the game sees (crimes and who saw them, a
 // vampire feeding, gold to a priest, quest outcomes through the renown poll), whether the player's face was hidden,
 // and the world's answer when he speaks to someone: prices, speech checks, and what they say.
 //

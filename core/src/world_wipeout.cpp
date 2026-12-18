@@ -130,10 +130,20 @@ int World::wipeableCampLoss(Outfit& o, const std::string& hold) {
 
 Person* World::loreLeaderNamed(std::string_view gameName) {
     if (gameName.empty()) return nullptr;
+    // The game may add a title the data leaves off: "Chief Yamarz", "Jarl Elisif"...
+    // ...or the data one the game leaves off: "Skald the Elder" is plain "Skald" in the game.
+    const auto same = [&](std::string_view name) {
+        if (name.empty()) return false;
+        if (gameName == name) return true;
+        if (gameName.size() > name.size() && gameName.ends_with(name) && gameName[gameName.size() - name.size() - 1] == ' ') return true;
+        return name.size() > gameName.size() && name.starts_with(gameName) && name[gameName.size()] == ' ';
+    };
     for (auto& o : outfits_) {
         Person* l = person(o.leader);
-        if (l && l->alive && !o.loreLeader.empty() && o.loreLeader == gameName && l->first == o.loreLeader) return l;
+        if (l && l->alive && !o.loreLeader.empty() && same(o.loreLeader) && l->first == o.loreLeader) return l;
     }
+    for (PersonId id : sortedIds(people_))  // id order: a loaded world finds the same one (world.h)
+        if (Person& p = people_.at(id); p.lore && p.alive && same(p.first)) return &p;
     return nullptr;
 }
 

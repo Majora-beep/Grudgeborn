@@ -215,15 +215,17 @@ void ApplyOutlaw(RE::Actor* a, const std::string& outfitKey) {
 RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos) {
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
     if (!base) base = SpawnBaseFor(req.outfitKey);
-    if (!base || !anchor) {
+    if ((!base && req.person == gb::kNoPerson) || !anchor) {
         spdlog::info("camps: no actor base for {} ({})", req.displayName, req.outfitKey);
         return nullptr;
     }
-    auto placed = anchor->PlaceObjectAtMe(base, false);
-    auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+    const auto body = bodies::Take(req, base, anchor);  // a named man's own body if he has one
+    auto* a = body.actor;
     if (!a) return nullptr;
-    a->SetPosition(pos, true);
-    a->MoveToNearestNavmesh();
+    if (!body.inView) {
+        a->SetPosition(pos, true);
+        a->MoveToNearestNavmesh();
+    }
     a->SetDisplayName(req.displayName.c_str(), true);
     if (req.outlaw) ApplyOutlaw(a, req.outfitKey);
     recruit::Dress(a, req);
@@ -565,7 +567,7 @@ void TickCaravan(float dtReal) {
         for (RE::FormID id : g_caravan.props)
             if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) { r->Disable(); r->SetDelete(true); }
         for (RE::FormID id : g_caravan.riders)
-            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) { a->Disable(); a->SetDelete(true); }
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) bodies::Dismiss(a);  // a named rider's body is kept
         g_caravan = {};
     }
 }

@@ -19,6 +19,20 @@
   "outfits": [
     {
       "key": "legion", "name": "the Imperial Legion", "kind": "army",
+      "loreRanks": [
+        {"name": "Legate Rikke", "rank": "captain", "role": "Tullius's chief lieutenant", "race": "Nord", "female": true, "ref": "Skyrim.esm:0198BB"},
+        {"name": "Legate Adventus Caesennius", "rank": "lieutenant", "role": "Legate of Haafingar", "race": "Imperial", "female": false, "ref": "Skyrim.esm:077DDF"},
+        {"name": "Legate Fasendil", "rank": "lieutenant", "role": "Legate of the Rift", "race": "Altmer", "female": false, "ref": ["Skyrim.esm:038045", "Skyrim.esm:077DD9"]},
+        {"name": "Legate Taurinus Duilis", "rank": "lieutenant", "role": "Legate of Hjaalmarch", "race": "Imperial", "female": false, "ref": ["Skyrim.esm:037F94", "Skyrim.esm:077DD7"]},
+        {"name": "Legate Quentin Cipius", "rank": "lieutenant", "role": "Legate of Whiterun", "race": "Imperial", "female": false, "ref": ["Skyrim.esm:0BF560", "Skyrim.esm:0BF561"]},
+        {"name": "Legate Emmanuel Admand", "rank": "lieutenant", "role": "Legate of the Reach", "race": "Breton", "female": false, "ref": ["Skyrim.esm:037F98", "Skyrim.esm:077DC5"]},
+        {"name": "Legate Constantius Tituleius", "rank": "lieutenant", "role": "Legate of the Pale", "race": "Imperial", "female": false, "ref": ["Skyrim.esm:037F96", "Skyrim.esm:077D5F"]},
+        {"name": "Legate Skulnar", "rank": "lieutenant", "role": "Legate of Falkreath", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037F91", "Skyrim.esm:077D67"]},
+        {"name": "Legate Hrollod", "rank": "lieutenant", "role": "Legate of Eastmarch", "race": "Nord", "female": false, "ref": ["Skyrim.esm:077DEB", "Skyrim.esm:0FE532"]},
+        {"name": "Legate Sevan Telendas", "rank": "lieutenant", "role": "Legate of Winterhold", "race": "Dunmer", "female": false, "ref": ["Skyrim.esm:038048", "Skyrim.esm:077E17"]},
+        {"name": "Captain Aldis", "rank": "soldier", "role": "Captain of the Solitude guard", "race": "Nord", "female": false, "ref": "Skyrim.esm:041FB9"},
+        {"name": "Hadvar", "rank": "soldier", "role": "Legion soldier, survivor of Helgen", "race": "Nord", "female": false, "ref": "Skyrim.esm:02BFA2"}
+      ],
       "factions": [ "CWImperialFaction" ],
       "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
       "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
@@ -27,6 +41,19 @@
     },
     {
       "key": "stormcloaks", "name": "the Stormcloaks", "kind": "army",
+      "loreRanks": [
+        {"name": "Galmar Stone-Fist", "rank": "captain", "role": "Ulfric's housecarl and general", "race": "Nord", "female": false, "ref": "Skyrim.esm:01B133"},
+        {"name": "Yrsarald Thrice-Pierced", "rank": "lieutenant", "role": "Commander in Eastmarch", "race": "Nord", "female": false, "ref": "Skyrim.esm:077E08"},
+        {"name": "Frorkmar Banner-Torn", "rank": "lieutenant", "role": "Commander in the Pale", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037F97", "Skyrim.esm:077D61"]},
+        {"name": "Gonnar Oath-Giver", "rank": "lieutenant", "role": "Commander in the Rift", "race": "Nord", "female": false, "ref": ["Skyrim.esm:038047", "Skyrim.esm:077DDB"]},
+        {"name": "Kai Wet-Pommel", "rank": "lieutenant", "role": "Commander in Winterhold", "race": "Nord", "female": false, "ref": ["Skyrim.esm:038049", "Skyrim.esm:077E16"]},
+        {"name": "Arrald Frozen-Heart", "rank": "lieutenant", "role": "Commander in Hjaalmarch", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037F95", "Skyrim.esm:077DD8"]},
+        {"name": "Hjornskar Head-Smasher", "rank": "lieutenant", "role": "Commander in Whiterun", "race": "Nord", "female": false, "ref": ["Skyrim.esm:0BECEC", "Skyrim.esm:0BF562"]},
+        {"name": "Istar Cairn-Breaker", "rank": "lieutenant", "role": "Commander in Haafingar", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037F93", "Skyrim.esm:077DE3"]},
+        {"name": "Kottir Red-Shoal", "rank": "lieutenant", "role": "Commander in the Reach", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037FA6", "Skyrim.esm:077DD6"]},
+        {"name": "Thorygg Sun-Killer", "rank": "lieutenant", "role": "Commander in Falkreath", "race": "Nord", "female": false, "ref": ["Skyrim.esm:037F92", "Skyrim.esm:077D68"]},
+        {"name": "Ralof", "rank": "soldier", "role": "Stormcloak soldier, survivor of Helgen", "race": "Nord", "female": false, "ref": "Skyrim.esm:02BF9E"}
+      ],
       "factions": [ "CWSonsFaction" ],
       "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
       "races": [ "Nord" ],
@@ -35,6 +62,16 @@
     },
     {
       "key": "thalmor", "name": "the Thalmor", "kind": "covert",
+      "loreRanks": [
+        {"name": "Rulindil", "rank": "captain", "role": "Third Emissary, under Elenwen", "race": "Altmer", "female": false, "ref": "Skyrim.esm:039F25"},
+        {"name": "Ondolemar", "rank": "lieutenant", "role": "Commands the Justiciars in Markarth", "race": "Altmer", "female": false, "ref": "Skyrim.esm:01990D"},
+        {"name": "Ancano", "rank": "lieutenant", "role": "Thalmor advisor to the College of Winterhold", "race": "Altmer", "female": false, "ref": "Skyrim.esm:01E7D8"},
+        {"name": "Ancarion", "rank": "lieutenant", "role": "Leads the Thalmor mission on Solstheim", "race": "Altmer", "female": false, "ref": "Dragonborn.esm:01E8C7"},
+        {"name": "Estormo", "rank": "soldier", "role": "Thalmor agent, second to Ancano", "race": "Altmer", "female": false, "ref": "Skyrim.esm:034D98"},
+        {"name": "Gissur", "rank": "soldier", "role": "Informant in the Thalmor's pay", "race": "Nord", "female": false, "ref": "Skyrim.esm:039F24"},
+        {"name": "J'datharr", "rank": "soldier", "role": "Assassin in the Thalmor's pay", "race": "Khajiit", "female": false},
+        {"name": "Shavari", "rank": "soldier", "role": "Assassin in the Thalmor's pay", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:0A3E22"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Talos's Sword",
@@ -61,6 +98,15 @@
     },
     {
       "key": "forsworn", "name": "the Forsworn", "kind": "clan",
+      "loreRanks": [
+        {"name": "Nepos the Nose", "rank": "captain", "role": "Gives the Forsworn in Markarth their orders", "race": "Breton", "female": false, "ref": "Skyrim.esm:0198F5"},
+        {"name": "Uaile", "rank": "lieutenant", "role": "Forsworn agent in Nepos's house", "race": "Breton", "female": true, "ref": "Skyrim.esm:01F31B"},
+        {"name": "Uraccen", "rank": "soldier", "role": "Forsworn, held in Cidhna Mine", "race": "Breton", "female": false, "ref": "Skyrim.esm:019914"},
+        {"name": "Braig", "rank": "soldier", "role": "Held in Cidhna Mine with Madanach", "race": "Breton", "female": false, "ref": "Skyrim.esm:019911"},
+        {"name": "Odvan", "rank": "soldier", "role": "Held in Cidhna Mine with Madanach", "race": "Breton", "female": false, "ref": "Skyrim.esm:019913"},
+        {"name": "Duach", "rank": "soldier", "role": "Held in Cidhna Mine with Madanach", "race": "Breton", "female": false, "ref": "Skyrim.esm:019912"},
+        {"name": "Borkul the Beast", "rank": "soldier", "role": "Guards Madanach's door in Cidhna Mine", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:019915"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Shield of the Reach",
@@ -87,7 +133,7 @@
       "men": 40, "money": 300, "supplies": 50, "officers": 6, "soldiers": 10
     },
     {
-      "key": "silverhand", "name": "the Silver Hand", "kind": "gang",
+      "key": "silverhand", "name": "the Silver Hand", "kind": "gang", "storyLine": "",
       "wipeable": true,
       "wipe": {
         "title": "Hunter of Hunters",
@@ -106,6 +152,10 @@
     },
     {
       "key": "vigilants", "name": "the Vigilants of Stendarr", "kind": "order",
+      "loreRanks": [
+        {"name": "Vigilant Tyranus", "rank": "captain", "role": "Vigilant of Stendarr", "race": "Imperial", "female": false, "ref": "Skyrim.esm:0A733C"},
+        {"name": "Vigilant Adalvald", "rank": "captain", "role": "Vigilant of Stendarr", "race": "Nord", "female": false, "ref": "Dawnguard.esm:00FBB8"}
+      ],
       "factions": [ "VigilantOfStendarrFaction" ],
       "holds": [ "Hjaalmarch", "Pale", "Whiterun", "Rift", "Falkreath" ],
       "races": [ "Breton", "Imperial", "Nord", "Redguard" ],
@@ -134,6 +184,17 @@
 
     {
       "key": "dragons", "name": "Alduin's dragons", "kind": "brood",
+      // The game's named dragons (Skyrim.esm, the names on their NPC records). Odahviing has two bodies: the one of The
+      // Fallen and the one waiting at Skuldafn (MQ303). Paarthurnax and Durnehviir serve no one and are left out.
+      "loreRanks": [
+        {"name": "Odahviing", "rank": "captain", "role": "Alduin's ally, lured to Dragonsreach in The Fallen", "race": "Dragon", "female": false, "ref": ["Skyrim.esm:045921", "Skyrim.esm:0F6851"]},
+        {"name": "Sahloknir", "rank": "lieutenant", "role": "Raised by Alduin at Kynesgrove", "race": "Dragon", "female": false, "ref": "Skyrim.esm:032D9F"},
+        {"name": "Vuljotnaak", "rank": "lieutenant", "role": "Raised by Alduin from a dragon mound", "race": "Dragon", "female": false, "ref": "Skyrim.esm:0FDBAF"},
+        {"name": "Nahagliiv", "rank": "lieutenant", "role": "Raised by Alduin from a dragon mound", "race": "Dragon", "female": false, "ref": "Skyrim.esm:0FDBB0"},
+        {"name": "Viinturuth", "rank": "lieutenant", "role": "Raised by Alduin from a dragon mound", "race": "Dragon", "female": false, "ref": "Skyrim.esm:0FDBB1"},
+        {"name": "Mirmulnir", "rank": "soldier", "role": "The dragon that attacks the Western Watchtower", "race": "Dragon", "female": false, "ref": "Skyrim.esm:05A6CA"},
+        {"name": "Vulthuryol", "rank": "soldier", "role": "Sleeps in Blackreach", "race": "Dragon", "female": false, "ref": "Skyrim.esm:07EAC5"}
+      ],
       "factions": [ "DragonFaction" ],
       "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Winterhold", "Eastmarch", "Rift", "Falkreath", "Whiterun", "Reach" ],
       "races": [ "Dragon" ],
@@ -146,6 +207,11 @@
     // wars between them and the two armies). A lore leader who leads two outfits (Ulfric) is one person.
     {
       "key": "hold_haafingar", "name": "Haafingar", "kind": "army",
+      "loreRanks": [
+        {"name": "Falk Firebeard", "rank": "captain", "role": "Steward of Solitude", "race": "Nord", "female": false, "ref": "Skyrim.esm:0198C2"},
+        {"name": "Bolgeir Bearclaw", "rank": "lieutenant", "role": "Housecarl to Jarl Elisif", "race": "Nord", "female": false, "ref": "Skyrim.esm:0198C3"},
+        {"name": "Sybille Stentor", "rank": "lieutenant", "role": "Court wizard of the Blue Palace", "race": "Breton", "female": true, "ref": "Skyrim.esm:0198C5"}
+      ],
       "factions": [ "CrimeFactionHaafingar" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Haafingar" ],
       "races": [ "Imperial", "Nord", "Nord", "Breton" ],
@@ -154,14 +220,22 @@
     },
     {
       "key": "hold_hjaalmarch", "name": "Hjaalmarch", "kind": "army",
+      "loreRanks": [
+        {"name": "Aslfur", "rank": "captain", "role": "Steward of Morthal", "race": "Nord", "female": false, "ref": "Skyrim.esm:01AA68"},
+        {"name": "Gorm", "rank": "lieutenant", "role": "Housecarl to Jarl Idgrod", "race": "Nord", "female": false, "ref": "Skyrim.esm:01AA69"}
+      ],
       "factions": [ "CrimeFactionHjaalmarch" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Hjaalmarch" ],
       "races": [ "Nord" ],
-      "loreLeader": "Idgrod Ravencrest", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Idgrod Ravencrone", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
       "key": "hold_pale", "name": "the Pale", "kind": "army",
+      "loreRanks": [
+        {"name": "Jod", "rank": "captain", "role": "Housecarl to Jarl Skald", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A6C1"},
+        {"name": "Madena", "rank": "captain", "role": "Court wizard of the White Hall", "race": "Breton", "female": true, "ref": "Skyrim.esm:01A6C3"}
+      ],
       "factions": [ "CrimeFactionPale" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Pale" ],
       "races": [ "Nord" ],
@@ -170,6 +244,10 @@
     },
     {
       "key": "hold_winterhold", "name": "Winterhold", "kind": "army",
+      "loreRanks": [
+        {"name": "Malur Seloth", "rank": "captain", "role": "Steward of Winterhold", "race": "Dunmer", "female": false, "ref": "Skyrim.esm:01C192"},
+        {"name": "Thaena", "rank": "lieutenant", "role": "Housecarl to Jarl Korir", "race": "Nord", "female": true, "ref": "Skyrim.esm:01C1B6"}
+      ],
       "factions": [ "CrimeFactionWinterhold" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Winterhold" ],
       "races": [ "Nord" ],
@@ -178,6 +256,10 @@
     },
     {
       "key": "hold_eastmarch", "name": "Eastmarch", "kind": "army",
+      "loreRanks": [
+        {"name": "Jorleif", "rank": "captain", "role": "Steward of Windhelm", "race": "Nord", "female": false, "ref": "Skyrim.esm:01B134"},
+        {"name": "Wuunferth the Unliving", "rank": "lieutenant", "role": "Court wizard of the Palace of the Kings", "race": "Nord", "female": false, "ref": "Skyrim.esm:01B132"}
+      ],
       "factions": [ "CrimeFactionEastmarch" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Eastmarch" ],
       "races": [ "Nord" ],
@@ -186,6 +268,11 @@
     },
     {
       "key": "hold_rift", "name": "the Rift", "kind": "army",
+      "loreRanks": [
+        {"name": "Anuriel", "rank": "captain", "role": "Steward of Riften", "race": "Bosmer", "female": true, "ref": "Skyrim.esm:019DEE"},
+        {"name": "Unmid Snow-Shod", "rank": "lieutenant", "role": "Housecarl to Jarl Laila", "race": "Nord", "female": false, "ref": "Skyrim.esm:037E3C"},
+        {"name": "Wylandriah", "rank": "lieutenant", "role": "Court wizard of Mistveil Keep", "race": "Bosmer", "female": true, "ref": "Skyrim.esm:019DF0"}
+      ],
       "factions": [ "CrimeFactionRift" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Imperial" ],
@@ -194,6 +281,10 @@
     },
     {
       "key": "hold_falkreath", "name": "Falkreath Hold", "kind": "army",
+      "loreRanks": [
+        {"name": "Nenya", "rank": "captain", "role": "Steward of Falkreath", "race": "Altmer", "female": true, "ref": "Skyrim.esm:019823"},
+        {"name": "Helvard", "rank": "lieutenant", "role": "Housecarl to Jarl Siddgeir", "race": "Nord", "female": false, "ref": "Skyrim.esm:019824"}
+      ],
       "factions": [ "CrimeFactionFalkreath" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Falkreath" ],
       "races": [ "Nord", "Imperial" ],
@@ -202,6 +293,11 @@
     },
     {
       "key": "hold_whiterun", "name": "Whiterun Hold", "kind": "army",
+      "loreRanks": [
+        {"name": "Proventus Avenicci", "rank": "captain", "role": "Steward of Whiterun", "race": "Imperial", "female": false, "ref": "Skyrim.esm:01A67D"},
+        {"name": "Irileth", "rank": "lieutenant", "role": "Housecarl to Jarl Balgruuf", "race": "Dunmer", "female": true, "ref": "Skyrim.esm:01A67F"},
+        {"name": "Farengar Secret-Fire", "rank": "lieutenant", "role": "Court wizard of Dragonsreach", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A67E"}
+      ],
       "factions": [ "CrimeFactionWhiterun" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Imperial", "Redguard" ],
@@ -210,6 +306,11 @@
     },
     {
       "key": "hold_reach", "name": "the Reach", "kind": "army",
+      "loreRanks": [
+        {"name": "Raerek", "rank": "captain", "role": "Steward of Markarth", "race": "Nord", "female": false, "ref": "Skyrim.esm:019904"},
+        {"name": "Faleen", "rank": "lieutenant", "role": "Housecarl to Jarl Igmund", "race": "Redguard", "female": true, "ref": "Skyrim.esm:019905"},
+        {"name": "Calcelmo", "rank": "lieutenant", "role": "Court wizard of Understone Keep", "race": "Altmer", "female": false, "ref": "Skyrim.esm:019908"}
+      ],
       "factions": [ "CrimeFactionReach" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Nord", "Breton", "Imperial" ],
@@ -229,6 +330,14 @@
     // ---- Orc strongholds: each a clan under its chief ----
     {
       "key": "largashbur", "name": "Largashbur", "kind": "clan",
+      "loreRanks": [
+        {"name": "Atub", "rank": "captain", "role": "Wise-woman of Largashbur", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:019E19"},
+        {"name": "Gularzob", "rank": "lieutenant", "role": "Guards the stronghold", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:019E21"},
+        {"name": "Garakh", "rank": "lieutenant", "role": "The stronghold's blacksmith", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:019E1D"},
+        {"name": "Lob", "rank": "soldier", "role": "Warrior of Largashbur", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:019E1F"},
+        {"name": "Ogol", "rank": "soldier", "role": "Warrior of Largashbur", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:019E23"},
+        {"name": "Ugor", "rank": "soldier", "role": "Warrior of Largashbur", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:019E1B"}
+      ],
       "wipeable": true,
       "wipe": {
         "foeTitle": "Orc-Butcher",
@@ -245,6 +354,15 @@
     },
     {
       "key": "dushnikhyal", "name": "Dushnikh Yal", "kind": "clan",
+      "loreRanks": [
+        {"name": "Murbul", "rank": "captain", "role": "Wise-woman, Burguk's mother", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:019929"},
+        {"name": "Shel", "rank": "lieutenant", "role": "Burguk's favoured wife", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01992C"},
+        {"name": "Gharol", "rank": "lieutenant", "role": "Burguk's forge-wife", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01992B"},
+        {"name": "Arob", "rank": "lieutenant", "role": "Burguk's hunts-wife", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01992A"},
+        {"name": "Ghorbash the Iron Hand", "rank": "lieutenant", "role": "Burguk's brother", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:019930"},
+        {"name": "Umurn", "rank": "soldier", "role": "Burguk's son", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:01992D"},
+        {"name": "Nagrub", "rank": "soldier", "role": "Burguk's son", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:01992E"}
+      ],
       "wipeable": true,
       "wipe": {
         "foeTitle": "Orc-Butcher",
@@ -261,6 +379,13 @@
     },
     {
       "key": "morkhazgur", "name": "Mor Khazgur", "kind": "clan",
+      "loreRanks": [
+        {"name": "Sharamph", "rank": "captain", "role": "Wise-woman, Larak's mother", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:05B685"},
+        {"name": "Shuftharz", "rank": "lieutenant", "role": "Larak's forge-wife", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:05B687"},
+        {"name": "Bagrak", "rank": "lieutenant", "role": "Larak's sister", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:05B689"},
+        {"name": "Borgakh the Steel Heart", "rank": "soldier", "role": "Larak's daughter", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:05B688"},
+        {"name": "Olur", "rank": "soldier", "role": "Larak's son", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:05B686"}
+      ],
       "wipeable": true,
       "wipe": {
         "foeTitle": "Orc-Butcher",
@@ -277,6 +402,12 @@
     },
     {
       "key": "narzulbur", "name": "Narzulbur", "kind": "clan",
+      "loreRanks": [
+        {"name": "Bolar", "rank": "captain", "role": "Wise-woman, Mauhulakh's aunt", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01B097"},
+        {"name": "Yatul", "rank": "lieutenant", "role": "Mauhulakh's aunt", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01B095"},
+        {"name": "Dushnamub", "rank": "lieutenant", "role": "Mauhulakh's son, the blacksmith", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:01B099"},
+        {"name": "Urog", "rank": "soldier", "role": "Mauhulakh's daughter", "race": "Orsimer", "female": true, "ref": "Skyrim.esm:01B096"}
+      ],
       "wipeable": true,
       "wipe": {
         "foeTitle": "Orc-Butcher",
@@ -295,6 +426,12 @@
     // ---- The great families ----
     {
       "key": "battleborn", "name": "Clan Battle-Born", "kind": "family",
+      "loreRanks": [
+        {"name": "Bergritte Battle-Born", "rank": "captain", "role": "Olfrid's wife", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A688"},
+        {"name": "Idolaf Battle-Born", "rank": "lieutenant", "role": "Olfrid's son-in-law", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A689"},
+        {"name": "Jon Battle-Born", "rank": "lieutenant", "role": "Olfrid's son", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A68A"},
+        {"name": "Alfhild Battle-Born", "rank": "lieutenant", "role": "Olfrid's daughter", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A68B"}
+      ],
       "factions": [ "WhiterunHouseBattleBornFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord" ],
@@ -303,14 +440,27 @@
     },
     {
       "key": "graymane", "name": "Clan Gray-Mane", "kind": "family",
+      "loreRanks": [
+        {"name": "Eorlund Gray-Mane", "rank": "captain", "role": "Vignar's brother, smith of the Skyforge", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A683"},
+        {"name": "Fralia Gray-Mane", "rank": "captain", "role": "Eorlund's wife", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A684"},
+        {"name": "Avulstein Gray-Mane", "rank": "lieutenant", "role": "Eorlund's son", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A686"},
+        {"name": "Olfina Gray-Mane", "rank": "lieutenant", "role": "Eorlund's daughter", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A685"},
+        {"name": "Thorald Gray-Mane", "rank": "lieutenant", "role": "Eorlund's son, held by the Thalmor", "race": "Nord", "female": false, "ref": "Skyrim.esm:039C8D"}
+      ],
       "factions": [ "WhiterunHouseGrayManeFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord" ],
-      "loreLeader": "Fralia Gray-Mane", "provokedOnly": true, "agenda": "hold",
+      "loreLeader": "Vignar Gray-Mane", "provokedOnly": true, "agenda": "hold",
       "men": 5, "money": 1500, "supplies": 60, "officers": 2, "soldiers": 3
     },
     {
       "key": "blackbriar", "name": "the Black-Briars", "kind": "family",
+      "loreRanks": [
+        {"name": "Maul", "rank": "captain", "role": "Maven's right-hand man", "race": "Nord", "female": false, "ref": "Skyrim.esm:03BE26"},
+        {"name": "Hemming Black-Briar", "rank": "lieutenant", "role": "Maven's son", "race": "Nord", "female": false, "ref": "Skyrim.esm:019DD2"},
+        {"name": "Ingun Black-Briar", "rank": "lieutenant", "role": "Maven's daughter", "race": "Nord", "female": true, "ref": "Skyrim.esm:019DD4"},
+        {"name": "Sibbi Black-Briar", "rank": "lieutenant", "role": "Maven's son", "race": "Nord", "female": false, "ref": "Skyrim.esm:019DD3"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Riften's Liberator",
@@ -332,6 +482,10 @@
     },
     {
       "key": "shattershield", "name": "Clan Shatter-Shield", "kind": "family",
+      "loreRanks": [
+        {"name": "Tova Shatter-Shield", "rank": "captain", "role": "Torbjorn's wife", "race": "Nord", "female": true, "ref": "Skyrim.esm:01B12C"},
+        {"name": "Nilsine Shatter-Shield", "rank": "lieutenant", "role": "Torbjorn's daughter", "race": "Nord", "female": true, "ref": "Skyrim.esm:01B12A"}
+      ],
       "factions": [ "WindhelmShatterShieldFaction" ],
       "holds": [ "Eastmarch" ],
       "races": [ "Nord" ],
@@ -340,10 +494,15 @@
     },
     {
       "key": "cruelsea", "name": "Clan Cruel-Sea", "kind": "family",
+      "loreRanks": [
+        {"name": "Hillevi Cruel-Sea", "rank": "captain", "role": "Torsten's wife", "race": "Nord", "female": true, "ref": "Skyrim.esm:01B12E"},
+        {"name": "Idesa Sadri", "rank": "soldier", "role": "Helps raise Torsten's son", "race": "Dunmer", "female": true, "ref": "Skyrim.esm:01B12F"},
+        {"name": "Tulvur", "rank": "soldier", "role": "Works Torsten's Hollyfrost Farm", "race": "Nord", "female": false, "ref": "Skyrim.esm:029971"}
+      ],
       "factions": [ "WindhelmCruelSeaFaction" ],
       "holds": [ "Eastmarch" ],
       "races": [ "Nord" ],
-      "provokedOnly": true, "agenda": "hold",
+      "loreLeader": "Torsten Cruel-Sea", "provokedOnly": true, "agenda": "hold",
       "men": 5, "money": 2000, "supplies": 60, "officers": 2, "soldiers": 3
     },
 
@@ -383,6 +542,13 @@
     },
     {
       "key": "namira", "name": "the cannibals of Namira", "kind": "cult",
+      "loreRanks": [
+        {"name": "Hogni Red-Arm", "rank": "captain", "role": "Of Eola's coven", "race": "Nord", "female": false, "ref": "Skyrim.esm:0284AD"},
+        {"name": "Lisbet", "rank": "captain", "role": "Of Eola's coven", "race": "Nord", "female": true, "ref": "Skyrim.esm:0198EA"},
+        {"name": "Banning", "rank": "captain", "role": "Of Eola's coven", "race": "Breton", "female": false, "ref": "Skyrim.esm:09A7A9"},
+        {"name": "Sanyon", "rank": "captain", "role": "Of Eola's coven", "race": "Altmer", "female": false, "ref": "Skyrim.esm:09BB48"},
+        {"name": "Nimphaneth", "rank": "captain", "role": "Of Eola's coven", "race": "Bosmer", "female": true, "ref": "Skyrim.esm:09BB46"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Bane of the Cannibals",
@@ -447,6 +613,18 @@
     // ---- The Khajiit caravans ----
     {
       "key": "caravans", "name": "the Khajiit caravans", "kind": "guild",
+      "loreRanks": [
+        {"name": "Ma'dran", "rank": "captain", "role": "Leads the Windhelm-Solitude caravan", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:074345"},
+        {"name": "Ahkari", "rank": "captain", "role": "Leads the Riften-Dawnstar caravan", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:07434A"},
+        {"name": "Atahbah", "rank": "soldier", "role": "Travels with Ri'saad", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:074341"},
+        {"name": "Khayla", "rank": "soldier", "role": "Travels with Ri'saad", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:07433F"},
+        {"name": "Ma'randru-jo", "rank": "soldier", "role": "Travels with Ri'saad", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:0C8225"},
+        {"name": "Ma'jhad", "rank": "soldier", "role": "Travels with Ma'dran", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:074344"},
+        {"name": "Ra'zhinda", "rank": "soldier", "role": "Travels with Ma'dran", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:074342"},
+        {"name": "Zaynabi", "rank": "soldier", "role": "Travels with Ahkari", "race": "Khajiit", "female": true, "ref": "Skyrim.esm:074348"},
+        {"name": "Dro'marash", "rank": "soldier", "role": "Travels with Ahkari", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:074347"},
+        {"name": "Kharjo", "rank": "soldier", "role": "Travels with Ahkari", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:0CD92D"}
+      ],
       "factions": [ "KhajiitCaravanFaction" ],
       "holds": [ "Whiterun", "Pale", "Rift", "Eastmarch", "Reach", "Haafingar" ],
       "races": [ "Khajiit" ],
@@ -475,6 +653,11 @@
       // Majni's werewolves at Frostmoon Crag (Dragonborn.esm: DLC2dunFrostmoonWerewolvesFaction; Majni, Akar, Hjordis
       // and Rakel are the game's own named Nords and never renamed). Hircine's own, as the Hunters are.
       "key": "frostmoon", "name": "the Frostmoon pack", "kind": "clan", "requires": "Dragonborn.esm",
+      "loreRanks": [
+        {"name": "Akar", "rank": "captain", "role": "Majni's brother", "race": "Nord", "female": false, "ref": "Dragonborn.esm:01F9CA"},
+        {"name": "Hjordis", "rank": "lieutenant", "role": "Of the Frostmoon pack", "race": "Nord", "female": true, "ref": "Dragonborn.esm:01F9CB"},
+        {"name": "Rakel", "rank": "lieutenant", "role": "Of the Frostmoon pack", "race": "Nord", "female": true, "ref": "Dragonborn.esm:01F9C9"}
+      ],
       "factions": [ "DLC2dunFrostmoonWerewolvesFaction" ],
       "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord" ],
@@ -485,6 +668,16 @@
     // ---- Guilds ----
     {
       "key": "companions", "name": "the Companions", "kind": "guild",
+      "loreRanks": [
+        {"name": "Skjor", "rank": "captain", "role": "Of the Circle", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A691"},
+        {"name": "Aela the Huntress", "rank": "captain", "role": "Of the Circle", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A697"},
+        {"name": "Vilkas", "rank": "captain", "role": "Of the Circle", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A695"},
+        {"name": "Farkas", "rank": "captain", "role": "Of the Circle", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A693"},
+        {"name": "Athis", "rank": "lieutenant", "role": "Companion", "race": "Dunmer", "female": false, "ref": "Skyrim.esm:01A6D6"},
+        {"name": "Njada Stonearm", "rank": "lieutenant", "role": "Companion", "race": "Nord", "female": true, "ref": "Skyrim.esm:01A6DA"},
+        {"name": "Ria", "rank": "lieutenant", "role": "Companion", "race": "Imperial", "female": true, "ref": "Skyrim.esm:01A6D8"},
+        {"name": "Torvar", "rank": "lieutenant", "role": "Companion", "race": "Nord", "female": false, "ref": "Skyrim.esm:01A6DC"}
+      ],
       "factions": [ "CompanionsFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard" ],
@@ -492,7 +685,23 @@
       "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 5
     },
     {
-      "key": "college", "name": "the College of Winterhold", "kind": "guild",
+      "key": "college", "name": "the College of Winterhold", "kind": "guild", "storyLine": "college",
+      "loreRanks": [
+        {"name": "Mirabelle Ervine", "rank": "captain", "role": "Master Wizard, runs the College's days", "race": "Breton", "female": true, "ref": "Skyrim.esm:01C1B9"},
+        {"name": "Tolfdir", "rank": "lieutenant", "role": "Wizard and teacher of Alteration", "race": "Nord", "female": false, "ref": "Skyrim.esm:01C1A1"},
+        {"name": "Faralda", "rank": "lieutenant", "role": "Wizard and teacher of Destruction", "race": "Altmer", "female": true, "ref": "Skyrim.esm:01C1A5"},
+        {"name": "Phinis Gestor", "rank": "lieutenant", "role": "Wizard and teacher of Conjuration", "race": "Breton", "female": false, "ref": "Skyrim.esm:01C1A7"},
+        {"name": "Drevis Neloren", "rank": "lieutenant", "role": "Wizard and teacher of Illusion", "race": "Dunmer", "female": false, "ref": "Skyrim.esm:01C1A6"},
+        {"name": "Colette Marence", "rank": "lieutenant", "role": "Wizard and teacher of Restoration", "race": "Breton", "female": true, "ref": "Skyrim.esm:01C1A8"},
+        {"name": "Sergius Turrianus", "rank": "lieutenant", "role": "Wizard and teacher of Enchanting", "race": "Imperial", "female": false, "ref": "Skyrim.esm:01C23F"},
+        {"name": "Urag gro-Shub", "rank": "lieutenant", "role": "Wizard and keeper of the Arcanaeum", "race": "Orsimer", "female": false, "ref": "Skyrim.esm:01C1B4"},
+        {"name": "Arniel Gane", "rank": "soldier", "role": "Scholar of the College", "race": "Breton", "female": false, "ref": "Skyrim.esm:01C1AB"},
+        {"name": "Enthir", "rank": "soldier", "role": "Scholar of the College", "race": "Bosmer", "female": false, "ref": "Skyrim.esm:01C1AA"},
+        {"name": "Nirya", "rank": "soldier", "role": "Scholar of the College", "race": "Altmer", "female": true, "ref": "Skyrim.esm:01C1A9"},
+        {"name": "Brelyna Maryon", "rank": "soldier", "role": "Student of the College", "race": "Dunmer", "female": true, "ref": "Skyrim.esm:01C1A4"},
+        {"name": "J'zargo", "rank": "soldier", "role": "Student of the College", "race": "Khajiit", "female": false, "ref": "Skyrim.esm:01C1A3"},
+        {"name": "Onmund", "rank": "soldier", "role": "Student of the College", "race": "Nord", "female": false, "ref": "Skyrim.esm:01C1A2"}
+      ],
       "factions": [ "CollegeofWinterholdFaction" ],
       "holds": [ "Winterhold" ],
       "races": [ "Altmer", "Breton", "Dunmer", "Imperial", "Khajiit", "Argonian", "Nord", "Redguard" ],
@@ -500,7 +709,22 @@
       "men": 8, "money": 3000, "supplies": 70, "officers": 3, "soldiers": 5
     },
     {
-      "key": "thievesguild", "name": "the Thieves Guild", "kind": "covert",
+      "key": "thievesguild", "name": "the Thieves Guild", "kind": "covert", "storyLine": "thieves",
+      "loreRanks": [
+        {"name": "Brynjolf", "rank": "captain", "role": "Of the Guild's inner circle", "race": "Nord", "female": false, "ref": "Skyrim.esm:020545"},
+        {"name": "Delvin Mallory", "rank": "captain", "role": "Of the Guild's inner circle", "race": "Breton", "female": false, "ref": "Skyrim.esm:01DA41"},
+        {"name": "Vex", "rank": "captain", "role": "Of the Guild's inner circle", "race": "Imperial", "female": true, "ref": "Skyrim.esm:028938"},
+        {"name": "Tonilia", "rank": "lieutenant", "role": "The Guild's fence", "race": "Redguard", "female": true, "ref": "Skyrim.esm:0B882A"},
+        {"name": "Vekel the Man", "rank": "lieutenant", "role": "Keeps the Ragged Flagon", "race": "Nord", "female": false, "ref": "Skyrim.esm:019DF9"},
+        {"name": "Dirge", "rank": "soldier", "role": "The Ragged Flagon's bouncer", "race": "Imperial", "female": false, "ref": "Skyrim.esm:019DFA"},
+        {"name": "Niruin", "rank": "soldier", "role": "Thief of the Guild", "race": "Bosmer", "female": false, "ref": "Skyrim.esm:049523"},
+        {"name": "Rune", "rank": "soldier", "role": "Thief of the Guild", "race": "Imperial", "female": false, "ref": "Skyrim.esm:0D4FE0"},
+        {"name": "Thrynn", "rank": "soldier", "role": "Thief of the Guild", "race": "Nord", "female": false, "ref": "Skyrim.esm:0D4FDD"},
+        {"name": "Vipir the Fleet", "rank": "soldier", "role": "Thief of the Guild", "race": "Nord", "female": false, "ref": "Skyrim.esm:049535"},
+        {"name": "Cynric Endell", "rank": "soldier", "role": "Thief of the Guild", "race": "Breton", "female": false, "ref": "Skyrim.esm:0D4FDA"},
+        {"name": "Sapphire", "rank": "soldier", "role": "Thief of the Guild", "race": "Nord", "female": true, "ref": "Skyrim.esm:0C19A5"},
+        {"name": "Garthar", "rank": "soldier", "role": "Recruit of the Guild", "race": "Nord", "female": false, "ref": "Skyrim.esm:0B4084"}
+      ],
       "factions": [ "ThievesGuildFaction" ],
       "holds": [ "Rift", "Whiterun", "Haafingar", "Eastmarch", "Reach" ],
       "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Bosmer", "Khajiit", "Argonian", "Redguard" ],
@@ -508,7 +732,15 @@
       "men": 12, "money": 2000, "supplies": 60, "officers": 4, "soldiers": 6
     },
     {
-      "key": "darkbrotherhood", "name": "the Dark Brotherhood", "kind": "covert",
+      "key": "darkbrotherhood", "name": "the Dark Brotherhood", "kind": "covert", "storyLine": "brotherhood",
+      "loreRanks": [
+        {"name": "Arnbjorn", "rank": "captain", "role": "Astrid's husband", "race": "Nord", "female": false, "ref": "Skyrim.esm:01BDE7"},
+        {"name": "Nazir", "rank": "captain", "role": "Hands out the Sanctuary's contracts", "race": "Redguard", "female": false, "ref": "Skyrim.esm:01C3AD"},
+        {"name": "Cicero", "rank": "lieutenant", "role": "Keeper of the Night Mother", "race": "Imperial", "female": false, "ref": "Skyrim.esm:01E64A"},
+        {"name": "Festus Krex", "rank": "lieutenant", "role": "Assassin of the Sanctuary", "race": "Imperial", "female": false, "ref": "Skyrim.esm:01D4BB"},
+        {"name": "Gabriella", "rank": "lieutenant", "role": "Assassin of the Sanctuary", "race": "Dunmer", "female": true, "ref": "Skyrim.esm:01BDEB"},
+        {"name": "Veezara", "rank": "lieutenant", "role": "Assassin of the Sanctuary", "race": "Argonian", "female": false, "ref": "Skyrim.esm:01C3AE"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Bane of the Brotherhood",
@@ -529,6 +761,10 @@
     },
     {
       "key": "penitus", "name": "the Penitus Oculatus", "kind": "army",
+      "loreRanks": [
+        {"name": "Gaius Maro", "rank": "captain", "role": "Officer, Commander Maro's son", "race": "Imperial", "female": false, "ref": "Skyrim.esm:044051"},
+        {"name": "Captain Avidius", "rank": "lieutenant", "role": "Captain of the Katariah", "race": "Redguard", "female": false, "ref": "Skyrim.esm:0C603C"}
+      ],
       "factions": [ "PenitusOculatusFaction", "DBPenitusOculatusFaction" ],
       "holds": [ "Haafingar", "Falkreath", "Pale" ],
       "races": [ "Imperial", "Imperial", "Breton", "Nord", "Redguard" ],
@@ -537,6 +773,9 @@
     },
     {
       "key": "blades", "name": "the Blades", "kind": "covert",
+      "loreRanks": [
+        {"name": "Esbern", "rank": "captain", "role": "Blades chronicler and agent", "race": "Nord", "female": false, "ref": "Skyrim.esm:019DFD"}
+      ],
       "factions": [ "BladesFaction" ],
       "holds": [ "Reach", "Whiterun" ],
       "races": [ "Breton", "Redguard", "Nord", "Imperial" ],
@@ -545,6 +784,15 @@
     },
     {
       "key": "bards", "name": "the Bards College", "kind": "guild",
+      "loreRanks": [
+        {"name": "Giraud Gemane", "rank": "captain", "role": "Dean of History", "race": "Breton", "female": false, "ref": "Skyrim.esm:0198CE"},
+        {"name": "Inge Six Fingers", "rank": "captain", "role": "Dean of Lute", "race": "Nord", "female": true, "ref": "Skyrim.esm:0198CD"},
+        {"name": "Pantea Ateia", "rank": "captain", "role": "Teaches the flute", "race": "Imperial", "female": true, "ref": "Skyrim.esm:0198CC"},
+        {"name": "Aia Arria", "rank": "soldier", "role": "Student of the College", "race": "Imperial", "female": true, "ref": "Skyrim.esm:0198D0"},
+        {"name": "Ataf", "rank": "soldier", "role": "Student of the College", "race": "Redguard", "female": false, "ref": "Skyrim.esm:01F14D"},
+        {"name": "Illdi", "rank": "soldier", "role": "Student of the College", "race": "Nord", "female": true, "ref": "Skyrim.esm:0198D1"},
+        {"name": "Jorn", "rank": "soldier", "role": "Lives at the College", "race": "Nord", "female": false, "ref": "Skyrim.esm:0198CF"}
+      ],
       "factions": [ "SolitudeBardsCollegeFaction" ],
       "holds": [ "Haafingar" ],
       "races": [ "Imperial", "Breton", "Nord", "Bosmer", "Redguard" ],
@@ -555,6 +803,16 @@
     // ---- Dawnguard ----
     {
       "key": "dawnguard", "name": "the Dawnguard", "kind": "order", "requires": "Dawnguard.esm",
+      "loreRanks": [
+        {"name": "Sorine Jurard", "rank": "captain", "role": "Weaponsmith, one of the Dawnguard's leaders", "race": "Breton", "female": true, "ref": "Dawnguard.esm:003475"},
+        {"name": "Gunmar", "rank": "captain", "role": "Beast tamer, one of the Dawnguard's leaders", "race": "Nord", "female": false, "ref": "Dawnguard.esm:003477"},
+        {"name": "Florentius Baenius", "rank": "captain", "role": "Priest of Arkay, one of the Dawnguard's leaders", "race": "Imperial", "female": false, "ref": "Dawnguard.esm:003476"},
+        {"name": "Durak", "rank": "lieutenant", "role": "Recruiter of the Dawnguard", "race": "Orsimer", "female": false, "ref": "Dawnguard.esm:015C16"},
+        {"name": "Celann", "rank": "lieutenant", "role": "Once a Vigilant of Stendarr", "race": "Breton", "female": false, "ref": "Dawnguard.esm:015C15"},
+        {"name": "Agmaer", "rank": "soldier", "role": "Dawnguard recruit", "race": "Nord", "female": false, "ref": "Dawnguard.esm:003474"},
+        {"name": "Beleval", "rank": "soldier", "role": "Dawnguard recruit", "race": "Bosmer", "female": true, "ref": "Dawnguard.esm:015C14"},
+        {"name": "Ingjard", "rank": "soldier", "role": "Dawnguard recruit", "race": "Nord", "female": true, "ref": "Dawnguard.esm:015C17"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Bane of the Dawnguard",
@@ -573,6 +831,19 @@
     },
     {
       "key": "volkihar", "name": "the Volkihar Clan", "kind": "cult", "requires": "Dawnguard.esm",
+      "loreRanks": [
+        {"name": "Vingalmo", "rank": "captain", "role": "Senior of Harkon's court, rival of Orthjolf", "race": "Altmer", "female": false, "ref": "Dawnguard.esm:0033B3"},
+        {"name": "Orthjolf", "rank": "captain", "role": "Senior of Harkon's court, rival of Vingalmo", "race": "Nord", "female": false, "ref": "Dawnguard.esm:0033AD"},
+        {"name": "Garan Marethi", "rank": "captain", "role": "High-ranking member of Harkon's court", "race": "Dunmer", "female": false, "ref": "Dawnguard.esm:0033AB"},
+        {"name": "Feran Sadri", "rank": "lieutenant", "role": "Of Harkon's court", "race": "Dunmer", "female": false, "ref": "Dawnguard.esm:0033AA"},
+        {"name": "Fura Bloodmouth", "rank": "lieutenant", "role": "Of Harkon's court", "race": "Nord", "female": true, "ref": "Dawnguard.esm:0033B2"},
+        {"name": "Hestla", "rank": "lieutenant", "role": "Of Harkon's court", "race": "Nord", "female": true, "ref": "Dawnguard.esm:0033AC"},
+        {"name": "Rargal Thrallmaster", "rank": "lieutenant", "role": "Oversees the thralls", "race": "Nord", "female": false, "ref": "Dawnguard.esm:0033AE"},
+        {"name": "Salonia Caelia", "rank": "soldier", "role": "Vingalmo's underling", "race": "Imperial", "female": true, "ref": "Dawnguard.esm:0033B0"},
+        {"name": "Stalf", "rank": "soldier", "role": "Orthjolf's underling", "race": "Nord", "female": false, "ref": "Dawnguard.esm:0033B1"},
+        {"name": "Namasur", "rank": "soldier", "role": "Low-ranking vampire of the court", "race": "Redguard", "female": false, "ref": "Dawnguard.esm:011E54"},
+        {"name": "Modhna", "rank": "soldier", "role": "Low-ranking vampire of the court", "race": "Breton", "female": true, "ref": "Dawnguard.esm:011E53"}
+      ],
       "wipeable": true,
       "wipe": {
         "title": "Bane of Volkihar",
@@ -597,6 +868,10 @@
     // ---- Dragonborn (Solstheim) ----
     {
       "key": "redoran", "name": "House Redoran", "kind": "army", "requires": "Dragonborn.esm",
+      "loreRanks": [
+        {"name": "Adril Arano", "rank": "captain", "role": "Second Councilor of Raven Rock", "race": "Dunmer", "female": false, "ref": "Dragonborn.esm:018281"},
+        {"name": "Captain Modyn Veleth", "rank": "lieutenant", "role": "Captain of the Redoran Guard", "race": "Dunmer", "female": false, "ref": "Dragonborn.esm:0182AD"}
+      ],
       "factions": [ "DLC2RavenRockGuardFaction" ],
       "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Dunmer" ],
@@ -605,10 +880,15 @@
     },
     {
       "key": "skaal", "name": "the Skaal", "kind": "clan", "requires": "Dragonborn.esm",
+      "loreRanks": [
+        {"name": "Storn Crag-Strider", "rank": "captain", "role": "Shaman of the Skaal", "race": "Nord", "female": false, "ref": "Dragonborn.esm:017A0E"},
+        {"name": "Frea", "rank": "lieutenant", "role": "Storn's daughter, his heir as shaman", "race": "Nord", "female": true, "ref": "Dragonborn.esm:017A0D"},
+        {"name": "Baldor Iron-Shaper", "rank": "lieutenant", "role": "Blacksmith of the Skaal", "race": "Nord", "female": false, "ref": "Dragonborn.esm:018FB8"}
+      ],
       "factions": [ "DLC2SkaalVillageCitizenFaction" ],
       "holds": [ "Solstheim" ], "island": "Solstheim",
       "races": [ "Nord" ],
-      "loreLeader": "Storn Crag-Strider", "provokedOnly": true, "agenda": "hold",
+      "loreLeader": "Fanari Strong-Voice", "loreLeaderFemale": true, "provokedOnly": true, "agenda": "hold",
       "men": 12, "money": 200, "supplies": 60, "officers": 3, "soldiers": 5
     },
     {

@@ -8,6 +8,7 @@
 
 #include "gb/calendar.h"
 #include "rules.h"
+#include "letter_address.h"
 #include "rules_letters.h"
 
 #include <algorithm>
@@ -198,8 +199,9 @@ Letter& World::post(LetterKind kind, PersonId writer, const std::string& subject
     l.toHold = to;
     l.sent = now_;
     l.arrives = now_ + courierHours(l.fromHold, l.toHold);
-    l.subject = subject;
-    l.body = std::move(body);
+    // Always to him by name, never "the Dragonborn", whatever line of the world the letter quotes (letter_address.h).
+    l.subject = letters::byName(subject, playerName_);
+    l.body = letters::byName(std::move(body), playerName_);
     letters_.push_back(std::move(l));
     return letters_.back();
 }
@@ -216,6 +218,8 @@ void World::lettersHourly() {
         }
         // A world letter reached the player's mailbox: what the answer meant takes hold now.
         Letter& l = letters_[i];
+        if (const Person* w = person(l.person)) discoverOutfit(w->outfit, "a letter came from one of them");  // world_discovery.cpp
+        discoverOutfit(l.outfit, "a letter came from them");
         if (l.kind != LetterKind::Reply || !l.effect.pending) continue;
         l.effect.pending = false;
         if (Letter* asked = letter(l.replyTo)) asked->outcome = l.effect.outcome;
