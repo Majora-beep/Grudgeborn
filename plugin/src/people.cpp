@@ -251,6 +251,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
         return nullptr;
     }
     if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+    if (req.person != gb::kNoPerson && !req.corpse) ReportStats(actor, req.person);  // his real level and skills, before ours are added
     if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
         hunts::Register(req.planned, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
         if (!req.ability.empty()) {
@@ -274,6 +275,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
         if (req.injuries & gb::IMaimedHand) { mod(RE::ActorValue::kOneHanded, -10); mod(RE::ActorValue::kTwoHanded, -10); }
         if (req.injuries & gb::IOneEye) mod(RE::ActorValue::kArchery, -15);
     }
+    ApplyGrowth(actor, req.growth);  // what he learned in the world since it began (world_levels.cpp)
     // A joint crew of allied outfits: in each other's factions too, so they don't fall on each other.
     // (Unverified in game: whether AddToFaction on a freshly placed actor settles their aggression at once.)
     for (const auto& edid : req.bandFactions) {
@@ -294,10 +296,89 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at) {
     return actor;
 }
 
+// ---- skills and levels (core world_levels.cpp) ------------------------------------------------------------------------
+
+// The sim's Skill i is ActorValue 6 + i (One-Handed .. Enchanting, the game's own order).
+static_assert(static_cast<int>(RE::ActorValue::kOneHanded) == 6 && static_cast<int>(RE::ActorValue::kEnchanting) == 23);
+
+void ApplyGrowth(RE::Actor* actor, const gb::Growth& g) {
+    auto* av = actor ? actor->AsActorValueOwner() : nullptr;
+    if (!av || !g.any()) return;
+    for (std::size_t i = 0; i < gb::kSkillCount; ++i) {
+        if (g.skills[i] <= 0) continue;
+        const auto v = static_cast<RE::ActorValue>(6 + static_cast<int>(i));
+        const float base = av->GetBaseActorValue(v);
+        av->SetActorValue(v, std::max(base, std::min(100.0f, base + static_cast<float>(g.skills[i]))));  // never past 100, never weaker
+    }
+    auto add = [&](RE::ActorValue v, int by) { if (by > 0) av->SetActorValue(v, av->GetBaseActorValue(v) + static_cast<float>(by)); };
+    add(RE::ActorValue::kHealth, g.health);
+    add(RE::ActorValue::kMagicka, g.magicka);
+    add(RE::ActorValue::kStamina, g.stamina);
+    spdlog::info("levels: {:08X} at level {} (+{} health, +{} magicka, +{} stamina)", actor->GetFormID(), g.level, g.health, g.magicka, g.stamina);
+}
+
+// His actor's own level and skills as the game made it: where the sim says he started (world_levels.cpp). Called on a
+// fresh actor before might, injuries, traits and growth are added, or on the game's own NPC, which we never change.
+// (Unverified in game: an autocalc NPC's skills straight after PlaceObjectAtMe; all 0 means only the level is used.)
+void ReportStats(RE::Actor* actor, gb::PersonId person) {
+    auto* av = actor ? actor->AsActorValueOwner() : nullptr;
+    if (!av || !S().sim) return;
+    gb::ActorStats st;
+    st.level = actor->GetLevel();
+    for (std::size_t i = 0; i < gb::kSkillCount; ++i) st.skills[i] = static_cast<int>(av->GetBaseActorValue(static_cast<RE::ActorValue>(6 + static_cast<int>(i))));
+    S().sim->actorStatsSeen(person, person ? 0 : actor->GetFormID(), st);
+}
+
+namespace {
+int SchoolOf(const RE::MagicItem* m) {
+    if (!m) return -1;
+    const int av = static_cast<int>(m->GetAssociatedSkill());
+    return av >= static_cast<int>(RE::ActorValue::kAlteration) && av <= static_cast<int>(RE::ActorValue::kRestoration) ? av - 6 : -1;
+}
+}  // namespace
+
+// What he wears and carries, for the sim to train the right skills: his body armour's weight, a shield, the weapon or
+// spell in his right hand, the schools of the spells he knows. (Unverified in game: worn state right after an equip.)
+void ReportEquipment(RE::Actor* actor) {
+    if (!actor || !S().sim || actor->IsDead()) return;
+    gb::EquipSeen e;
+    const auto* body = actor->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody);
+    if (!body) e.armor = gb::ArmorWeight::Clothes;
+    else switch (body->GetArmorType()) {
+        case RE::BIPED_MODEL::ArmorType::kHeavyArmor: e.armor = gb::ArmorWeight::Heavy; break;
+        case RE::BIPED_MODEL::ArmorType::kLightArmor: e.armor = gb::ArmorWeight::Light; break;
+        default: e.armor = gb::ArmorWeight::Clothes; break;
+        }
+    const auto* left = actor->GetEquippedObject(true);
+    e.shield = left && left->Is(RE::FormType::Armor) ? 1 : 0;
+    using W = RE::WEAPON_TYPE;
+    if (const auto* right = actor->GetEquippedObject(false)) {
+        if (const auto* w = right->As<RE::TESObjectWEAP>()) {
+            switch (w->GetWeaponType()) {
+            case W::kOneHandSword: case W::kOneHandDagger: case W::kOneHandAxe: case W::kOneHandMace: e.weapon = static_cast<int>(gb::Skill::OneHanded); break;
+            case W::kTwoHandSword: case W::kTwoHandAxe: e.weapon = static_cast<int>(gb::Skill::TwoHanded); break;
+            case W::kBow: case W::kCrossbow: e.weapon = static_cast<int>(gb::Skill::Archery); break;
+            default: break;
+            }
+        } else if (const auto* sp = right->As<RE::SpellItem>()) {
+            e.weapon = SchoolOf(sp);
+        }
+    }
+    auto school = [&](const RE::SpellItem* sp) {
+        if (sp && sp->GetSpellType() == RE::MagicSystem::SpellType::kSpell)
+            if (const int s = SchoolOf(sp); s >= 0 && std::ranges::find(e.schools, s) == e.schools.end()) e.schools.push_back(s);
+    };
+    if (const auto* base = actor->GetActorBase(); base && base->actorEffects)
+        for (std::uint32_t i = 0; i < base->actorEffects->numSpells; ++i) school(base->actorEffects->spells[i]);
+    for (const auto* sp : actor->GetActorRuntimeData().addedSpells) school(sp);
+    S().sim->equipmentSeen(actor->GetFormID(), e);
+}
+
 // He got to the player: on his side, at his throat, or at his follower's; his patron's help comes now.
 void Engage(RE::Actor* actor, const gb::SpawnRequest& req) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!actor || actor->IsDead() || !player) return;
+    ReportEquipment(actor);  // dressed by now: what he carries is what trains (world_levels.cpp)
     if (req.ally) favors::MakeAlly(actor);
     else if (req.aid) favors::JoinAid(actor, true);
     // He came for a follower: go for him. A follower who wants him dead goes for him too.

@@ -213,8 +213,11 @@ std::string pageJson(const PersonPage& p) {
                   { "marks", p.marks },     { "remembers", p.remembers }, { "story", p.story }, { "kin", p.kin },
                   { "encounters", p.encounters }, { "defeats", p.defeats }, { "mercies", p.mercies }, { "scars", p.scars }, { "threat", p.threat },
                   { "grudge", p.grudge },   { "nemesis", p.nemesis }, { "alive", p.alive }, { "met", p.met }, { "known", p.known }, { "named", p.named }, { "leads", p.leads }, { "factsKnown", p.factsKnown }, { "why", p.why },
-                  { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame } };
+                  { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame },
+                  { "level", p.level }, { "levelGained", p.levelGained }, { "levelProgress", p.levelProgress }, { "trains", p.trains } };
     json jj = j;
+    jj["skills"] = json::array();
+    for (const auto& [name, value] : p.skills) jj["skills"].push_back({ { "name", name }, { "value", value } });
     jj["facts"] = json::array();
     for (const auto& f : p.facts)
         jj["facts"].push_back({ { "key", f.key }, { "label", f.label }, { "text", f.text }, { "known", f.known }, { "tone", f.tone } });
@@ -222,7 +225,7 @@ std::string pageJson(const PersonPage& p) {
 }
 
 std::string cardJson(const NameCard& c) {
-    const json j{ { "name", c.name }, { "outfit", c.outfit }, { "rank", c.rank }, { "line", c.line }, { "hate", c.hate }, { "nemesis", c.nemesis } };
+    const json j{ { "name", c.name }, { "outfit", c.outfit }, { "rank", c.rank }, { "line", c.line }, { "hate", c.hate }, { "nemesis", c.nemesis }, { "level", c.level } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 

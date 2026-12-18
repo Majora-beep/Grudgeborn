@@ -63,6 +63,7 @@ GearData loadGearData(const std::filesystem::path& file) {
         line.key = key;
         line.name = lj.value("name", key);
         line.weaponsOnly = lj.value("weaponsOnly", false);
+        line.armor = lj.value("armor", std::string{});
         line.uniform = lj.value("uniform", false);
         for (const auto& tj : lj.at("tiers")) {
             GearTier t;
@@ -71,6 +72,7 @@ GearData loadGearData(const std::filesystem::path& file) {
             t.requiresPlugin = tj.value("requires", "");
             t.items = tj.value("items", std::vector<std::string>{});
             t.materials = tj.value("materials", std::vector<std::string>{});
+            t.armor = tj.value("armor", std::string{});
             for (auto& [race, items] : tj.value("byRace", json::object()).items()) {
                 auto rc = raceFromString(race);
                 if (!rc) throw std::runtime_error("gear.json: line " + key + ": unknown race '" + race + "'");

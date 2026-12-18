@@ -209,6 +209,7 @@ std::optional<NoticeMsg> noticeFor(const World& w, const ChronicleEntry& e) {
     case EventKind::Peace: return tied(e.a) || tied(e.b) ? as("war") : std::nullopt;
     case EventKind::Alliance: return e.player || tied(e.a) || tied(e.b) ? as("alliance") : std::nullopt;
     case EventKind::NewLeader: return tied(e.a) ? as("faction.leader") : std::nullopt;
+    case EventKind::Level: return m.person && knows(m.person) ? as("level.up") : std::nullopt;  // someone you know grew more dangerous
     case EventKind::Killed:
     case EventKind::Death:
         if (e.player) return std::nullopt;  // he was there

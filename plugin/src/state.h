@@ -44,6 +44,9 @@ std::unique_ptr<gb::GameApi> MakeGameApi();
 void TickRescues();
 RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at);  // placed at `at`, named, marked; onSpawned answered
 void Engage(RE::Actor* actor, const gb::SpawnRequest& req);            // he got there: ally, combat, his patron's help
+void ApplyGrowth(RE::Actor* actor, const gb::Growth& g);               // his skills and level gained in the world (world_levels.cpp)
+void ReportEquipment(RE::Actor* actor);                                 // what he wears and carries -> Simulation::equipmentSeen
+void ReportStats(RE::Actor* actor, gb::PersonId person = gb::kNoPerson); // his real level and skills -> Simulation::actorStatsSeen
 }
 
 // travel.cpp: everyone the sim sends starts out of sight and walks or rides to the player (GameApi::approach).

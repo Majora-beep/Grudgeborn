@@ -216,6 +216,9 @@ struct WorldSettings {
     // Gear (INI [Gear]): on/off, and a multiplier on every gain (losses are not scaled).
     bool gearEnabled = true;
     float gearPace = 1.0f;
+    // Skills and levels (INI [Levels]): on/off, and a multiplier on every gain of practice.
+    bool levelsEnabled = true;
+    float levelPace = 1.0f;
     VampireRules vampires;              // INI [Vampires]
     PoliticsRules politics;             // INI [Politics]
     HuntRules hunts;                    // INI [Hunts]
@@ -551,6 +554,24 @@ public:
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
     const std::vector<HiveCaptive>& hiveCaptives() const { return hiveCaptives_; }
     std::vector<PersonId> freeCaptivesAt(const std::string& location, bool withPlayer);
+
+    // ---- skills and levels (world_levels.cpp): practice for the skills of what he carries; a level from the rises ----
+    bool levelsOn(const Person& p) const;              // false: no skills (dragons, or [Levels] off)
+    int levelOf(const Person& p) const;                // 0 when levels are off
+    PersonSkills skillsOf(const Person& p) const;      // his, or what he would start with if not seeded yet
+    std::vector<std::pair<Skill, float>> kitSkills(const Person& p) const;  // what his weapon, shield, armour and spells train
+    ArmorWeight armorOf(const Person& p) const;        // what the game saw, else his outfit's gear tier
+    int fightingSkill(const Person& p) const;          // his best weapon or school + half his level
+    Growth growth(const Person& p) const;              // what the game adds to his actor (SpawnRequest::growth)
+    LevelView levelView(const Person& p) const;
+    void equipmentSeen(Person& p, const EquipSeen& e); // the game dressed him: what he really carries trains from now on
+    void actorStatsSeen(Person& p, const ActorStats& s);  // his actor's real level and skills become his start; gains kept
+    void train(Person& p, float uses, const std::string& why);  // practice split over his kit (rules_levels.h)
+    void trainSkills(Person& p, std::initializer_list<Skill> skills, float uses, const std::string& why);  // a quiet job's skills
+    void levelKill(Person& killer, const Person& dead, const std::string& why);  // more for a better man
+    void levelsJob(const Contract& c, const JobType& t, JobEffect effect, bool bloody, bool success, int cut, const std::string& boss);
+    void levelsBattle(OutfitId winner, OutfitId loser, const std::string& hold);
+    void levelsPlanned(const PlannedEvent& e);
 
     // ---- gear (world_gear.cpp): outfits and people re-arm through work, loot and coin, and lose it again ----
     const GearRule* gearRule(const Person& p) const;  // nullptr: his gear never changes (dragons, the Powers...)
@@ -1405,6 +1426,15 @@ private:
     void defeatFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     // world_gear.cpp
     void gearGenesis();
+    // world_levels.cpp
+    PersonSkills levelSeed(const Person& p) const;  // where he starts: rank, years, kit (a hash: no rolls)
+    void levelEnsure(Person& p);
+    void practise(Person& p, Skill s, float uses);
+    void levelShow(Person& p, int before, const std::string& why);  // tell of a notable man's new level
+    void levelsGenesis();
+    void levelsDaily();
+    void levelsToJson(nlohmann::json& root) const;
+    void levelsFromJson(const nlohmann::json& root);
     // world_checkpoints.cpp
     void checkpointsGenesis();
     void checkpointsDaily();

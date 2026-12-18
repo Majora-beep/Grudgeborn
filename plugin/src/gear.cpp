@@ -246,9 +246,14 @@ void ReadIni() {
             continue;
         }
         const auto eq = line.find('=');
-        if (eq == std::string::npos || section != "Gear") continue;
+        if (eq == std::string::npos || (section != "Gear" && section != "Levels")) continue;
         const std::string key = trim(line.substr(0, eq)), val = trim(line.substr(eq + 1));
         const bool on = val == "1" || val == "true";
+        if (section == "Levels") {  // skills and levels (core world_levels.cpp): read here with the gear, which they grow beside
+            if (key == "bEnabled") S().settings.levelsEnabled = on;
+            else if (key == "fPace") S().settings.levelPace = std::clamp(static_cast<float>(std::atof(val.c_str())), 0.0f, 10.0f);
+            continue;
+        }
         if (key == "bEnabled") g_set.enabled = on;
         else if (key == "fPace") S().settings.gearPace = std::clamp(static_cast<float>(std::atof(val.c_str())), 0.0f, 10.0f);
         else if (key == "iModdedGear") g_set.modded = std::clamp(std::atoi(val.c_str()), 0, 2);
@@ -357,7 +362,14 @@ void Tick() {
         auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
         if (!a || LeaveAlone(a)) continue;
         g_applied.erase(id);  // his outfit may have been put back on when his 3D loaded: dress him again
-        if (auto l = S().sim->loadoutFor(id)) Apply(a, *l);
+        // The game's own NPC (not one we placed, so nothing of ours was ever added): his real level and skills.
+        if (id < 0xFF000000) people::ReportStats(a);
+        if (auto l = S().sim->loadoutFor(id)) {
+            Apply(a, *l);
+            // A frame later, once he is dressed: what he carries trains his skills (world_levels.cpp).
+            if (auto* tasks = SKSE::GetTaskInterface())
+                tasks->AddTask([h = a->GetHandle()] { if (auto p = h.get()) people::ReportEquipment(p.get()); });
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include "gb/defeat.h"
 #include "gb/gear.h"
+#include "gb/levels.h"
 #include "gb/recruit.h"
 #include "gb/types.h"
 #include "gb/vampire.h"
@@ -102,6 +103,7 @@ struct Person {
 
     // gear progression (world_gear.cpp): his own steps above or below his outfit's standard, spoils of rivals
     PersonGear gear;
+    PersonSkills skills;                // the player's eighteen skills and a level (world_levels.cpp; saved in "levels")
     Blood blood;                        // thirst, feedings, Sanguinare Vampiris (world_vampires.cpp; saved in "vampires")
     // recruitment (world_recruit.cpp): the blood he carries, his poverty, where he came from
     Calling calling;

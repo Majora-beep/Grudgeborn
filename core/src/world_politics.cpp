@@ -8,6 +8,7 @@
 #include "gb/world.h"
 #include "rules.h"
 #include "rules_politics.h"
+#include "rules_levels.h"
 
 #include <algorithm>
 #include <format>
@@ -1001,7 +1002,9 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* l
                 e.won = 2;  // a locked lore chief never falls off-screen: the challenger dies
             } else {
                 auto might = [&](const Person& p) {
-                    return (p.tier == Tier::Leader ? 0.3f : 0.0f) + static_cast<float>(p.might) * 0.1f + p.traits.violence * 0.3f -
+                    return (p.tier == Tier::Leader ? 0.3f : 0.0f) + static_cast<float>(p.might) * 0.1f + p.traits.violence * 0.3f +
+                           rules::lv::kChallengeSkillEdge * static_cast<float>(fightingSkill(p)) -
+
                            (p.age(dateOf(now_).year) > 55 ? 0.3f : 0.0f) + polRng_.unit();
                 };
                 e.won = might(*chal) > might(*chief) ? 1 : 2;
@@ -1011,6 +1014,7 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* l
         Person* loser = e.won == 1 ? chief : chal;
         e.who = winner->displayName();
         e.subject = loser->displayName();
+        if (canHarm(*loser)) levelKill(*winner, *loser, " in a challenge for the chief's seat");  // before the dead man is gone
         const bool died = kill(loser->id) || !loser->alive;
         if (e.won == 1 && died) {
             o->leader = chal->id;

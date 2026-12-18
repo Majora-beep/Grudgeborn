@@ -8,6 +8,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_levels.h"
 
 #include <format>
 
@@ -42,6 +43,7 @@ void World::takeThreat(Person& p) {
         return;
     }
     gearGain(p, kThreatTakenGear, "readied for the player's threat");
+    train(p, rules::lv::kThreatened, ", readying for you");  // world_levels.cpp
     p.story.push_back({ year, "Took the player's death threat as a challenge." });
     log(EventKind::Nemesis, std::format("{} has read your threat. {} is coming, and not alone.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit,
         p.lastSeenHold, true);

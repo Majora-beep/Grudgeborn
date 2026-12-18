@@ -16,6 +16,7 @@
 #include "gb/alignment.h"
 #include "gb/defeat.h"
 #include "gb/gear.h"
+#include "gb/levels.h"
 #include "gb/renown.h"
 #include "gb/taunts.h"
 #include "gb/jobs.h"
@@ -214,6 +215,9 @@ struct SpawnRequest {
     bool invisible = false;
     bool corpse = false;
     Loadout gear;                     // what he wears (gb/gear.h); tier -1 = as the game made him
+    // His skills and level (gb/levels.h): what he gained since the world began, added to the actor the game makes.
+    // The game reports what it dressed him in (Simulation::equipmentSeen) so the right skills train.
+    Growth growth;
     std::string horse;                // his own horse: editor ID of a vanilla saddled horse ("" = on foot)
     // A joint crew (allied outfits riding together): the game factions of the other outfits in it. The game puts him in
     // them too, so the crew doesn't turn on itself. Empty for a crew of one outfit.
@@ -439,6 +443,11 @@ public:
     virtual void handle(const GameEvent& ev) = 0;
     virtual void tickPlayer(const PlayerState& st, float dtHours) = 0;    // tension, encounters
     virtual void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) = 0;
+    // The game dressed one of ours (spawned, or his body loaded in): his armour, shield, weapon and spells (gb/levels.h).
+    virtual void equipmentSeen(std::uint32_t gameRef, const EquipSeen& seen) { (void)gameRef; (void)seen; }
+    // His actor's real level and skills, before anything of ours (growth, might, injuries, traits) is added: they become
+    // where he started, with what he gained in the world kept on top (gb/levels.h). person 0: look him up by gameRef.
+    virtual void actorStatsSeen(std::uint32_t person, std::uint32_t gameRef, const ActorStats& s) { (void)person, (void)gameRef, (void)s; }
     // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
     virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
 

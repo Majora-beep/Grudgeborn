@@ -278,10 +278,10 @@ std::string rankOf(const Person& p) {
 }
 
 // The stars on his card, 1..5: how dangerous he is to the player. Rank sets the floor; what his fights with
-// the player made of him (might), the scars he carries from them and being a nemesis raise it.
+// the player made of him (might), the scars he carries from them, being a nemesis and a high level raise it.
 int threatOf(const Person& p) {
     int t = p.tier == Tier::Leader ? 3 : p.tier == Tier::Captain ? 2 : p.tier == Tier::Lieutenant ? 2 : 1;
-    t += std::max(0, p.might) / 2 + (p.scars >= 2 ? 1 : 0) + (p.nemesis ? 1 : 0);
+    t += std::max(0, p.might) / 2 + (p.scars >= 2 ? 1 : 0) + (p.nemesis ? 1 : 0) + (p.skills.level >= 30 ? 1 : 0);  // a seasoned fighter (world_levels.cpp)
     if (p.might <= -2 || p.crippled) --t;
     return std::clamp(t, 1, 5);
 }
@@ -404,6 +404,7 @@ std::optional<NameCard> nameCard(const World& w, std::uint32_t gameRef) {
     c.outfit = outfitName(w, p->outfit);
     c.rank = rankOf(*p);
     c.nemesis = p->nemesis;
+    c.level = w.levelOf(*p);
     const bool grudge = p->nemesis || p->hate != Hate::None || p->grudge >= 10;
     if (grudge) {
         c.hate = hateWord(*p);
@@ -562,6 +563,14 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     pg.mercies = p->mercies;
     pg.scars = static_cast<int>(p->scars);
     pg.threat = threatOf(*p);
+    {
+        const LevelView lv = w.levelView(*p);
+        pg.level = lv.level;
+        pg.levelGained = lv.gained;
+        pg.levelProgress = lv.progress;
+        pg.skills = lv.skills;
+        pg.trains = lv.trains;
+    }
     pg.grudge = grudgeShare(*p);
     pg.nemesis = p->nemesis;
     pg.alive = p->alive;
@@ -782,6 +791,7 @@ const char* chronicleIcon(EventKind k) {
     case EventKind::PlayerDeed: case EventKind::Rescue: case EventKind::JobDone: return "star";
     case EventKind::Hired: case EventKind::JobFailed: return "scroll";
     case EventKind::Robbery: case EventKind::Gear: return "coin";
+    case EventKind::Level: return "sword";
     case EventKind::Jailed: return "cross";
     case EventKind::Song: return "quill";
     case EventKind::Omen: return "eye";

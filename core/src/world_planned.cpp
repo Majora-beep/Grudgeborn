@@ -121,6 +121,7 @@ void World::settlePlanned(PlannedEvent& e, const PlannedReport* report) {
     if (it != plannedHandlers_.end() && it->second.resolve) it->second.resolve(e, report);
     if (!ended(e.state)) e.state = PlannedState::Done;  // a handler that forgot to say: it happened
     e.ended = now_;
+    levelsPlanned(e);  // the men on it practised: blood, or quiet work (world_levels.cpp)
 }
 
 void World::plannedHourly() {

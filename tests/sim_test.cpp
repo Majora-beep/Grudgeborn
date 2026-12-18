@@ -49,6 +49,7 @@ struct WorldAccess {
     static void noteDefeat(World& w, OutfitId loser, OutfitId winner) { w.noteDefeat(loser, winner); }
     static void day(World& w) { w.allianceUpkeep(); w.allianceStrains(); }
     static std::vector<Alliance>& alliances(World& w) { return w.alliances_; }
+    static void levelsDay(World& w) { w.levelsDaily(); }
 };
 }  // namespace gb
 
@@ -3650,6 +3651,148 @@ int main(int argc, char** argv) {
             }
             delete w1;
             delete w2;
+        }
+    }
+
+    // ---- 3e2. levels: skills grow with what each man carries; his level rises from them, as the player's ----------
+    std::cout << "\n---- levels ----\n";
+    {
+        World lw(91, data);
+        lw.genesis(start);
+        int seeded = 0, unseeded = 0, sumLead = 0, nLead = 0, sumSold = 0, nSold = 0;
+        for (const auto& [id, p] : lw.people()) {
+            if (!p.active() || !lw.levelsOn(p)) continue;
+            (p.skills.seeded() ? seeded : unseeded)++;
+            if (p.tier == Tier::Leader) sumLead += p.skills.level, ++nLead;
+            if (p.tier == Tier::Soldier) sumSold += p.skills.level, ++nSold;
+        }
+        check(seeded > 100 && unseeded == 0, std::format("everyone has skills and a level when the player arrives ({} seeded)", seeded));
+        check(nLead && nSold && sumLead / nLead > sumSold / nSold + 8,
+              std::format("leaders are more seasoned than their men (level {} against {})", nLead ? sumLead / nLead : 0, nSold ? sumSold / nSold : 0));
+
+        // A soldier in heavy armour with a sword and shield: his practice goes to One-Handed, Block and Heavy Armor.
+        Person* s = nullptr;
+        for (PersonId id : sortedIds(lw.people()))
+            if (Person* p = lw.person(id); p && p->active() && p->tier == Tier::Soldier && lw.levelsOn(*p) && p->age(201) < 50) { s = p; break; }
+        check(s != nullptr, "a soldier to train");
+        if (s) {
+            EquipSeen seen;
+            seen.armor = ArmorWeight::Heavy;
+            seen.shield = 1;
+            seen.weapon = static_cast<int>(Skill::OneHanded);
+            lw.equipmentSeen(*s, seen);
+            const auto kit = lw.kitSkills(*s);
+            auto trains = [&](Skill k) { return std::ranges::any_of(kit, [&](const auto& e) { return e.first == k; }); };
+            check(trains(Skill::OneHanded) && trains(Skill::Block) && trains(Skill::HeavyArmor) && !trains(Skill::LightArmor),
+                  "a sword, a shield and plate train One-Handed, Block and Heavy Armor, not Light Armor");
+            const PersonSkills before = s->skills;
+            for (int i = 0; i < 40; ++i) lw.train(*s, 3.0f, "");
+            const auto& now = s->skills;
+            const int oneH = now.skill[static_cast<int>(Skill::OneHanded)] - before.skill[static_cast<int>(Skill::OneHanded)];
+            const int block = now.skill[static_cast<int>(Skill::Block)] - before.skill[static_cast<int>(Skill::Block)];
+            const int heavy = now.skill[static_cast<int>(Skill::HeavyArmor)] - before.skill[static_cast<int>(Skill::HeavyArmor)];
+            const int light = now.skill[static_cast<int>(Skill::LightArmor)] - before.skill[static_cast<int>(Skill::LightArmor)];
+            check(oneH > 0 && block > 0 && heavy > 0 && light == 0, std::format("fighting raised One-Handed +{}, Block +{}, Heavy Armor +{}, Light Armor +{}", oneH, block, heavy, light));
+            check(oneH >= block, "his weapon climbs fastest");
+            check(now.level > before.level, std::format("skill rises raised his level ({} -> {})", before.level, now.level));
+            check(now.health + now.magicka + now.stamina == 10 * (now.level - before.level), "each level-up adds 10 health, magicka or stamina");
+            const Growth g = lw.growth(*s);
+            check(g.skills[static_cast<int>(Skill::OneHanded)] == now.skill[static_cast<int>(Skill::OneHanded)] - now.start[static_cast<int>(Skill::OneHanded)] && g.any(),
+                  "the game is sent what he gained since the world began");
+            // The skill curve: the higher, the slower.
+            Person copy = *s;
+            copy.skills.skill[static_cast<int>(Skill::OneHanded)] = 90;
+            copy.skills.practice = {};
+            const int at90 = copy.skills.skill[static_cast<int>(Skill::OneHanded)];
+            lw.train(copy, 3.0f, "");
+            check(copy.skills.skill[static_cast<int>(Skill::OneHanded)] - at90 <= 1, "a master climbs slowly");
+
+            // A burglary for someone else: the quiet skills.
+            if (const JobType* burglary = data.jobs.type("burglary")) {
+                Contract c;
+                c.type = "burglary";
+                c.agents = { s->id };
+                const int sneak0 = s->skills.skill[static_cast<int>(Skill::Sneak)], lock0 = s->skills.skill[static_cast<int>(Skill::Lockpicking)];
+                for (int i = 0; i < 6; ++i) lw.levelsJob(c, *burglary, JobEffect::Steal, false, true, 200, "a rival");
+                check(s->skills.skill[static_cast<int>(Skill::Sneak)] > sneak0 && s->skills.skill[static_cast<int>(Skill::Lockpicking)] > lock0,
+                      "burglaries for others train Sneak and Lockpicking");
+            }
+            // Killing a better man teaches more than killing a worse one.
+            Person a = *s, b = *s, strong = *s, weak = *s;
+            strong.skills.level = 40;
+            weak.skills.level = 2;
+            a.skills.practice = b.skills.practice = {};
+            lw.levelKill(a, strong, "");
+            lw.levelKill(b, weak, "");
+            float pa = 0, pb = 0;
+            for (std::size_t i = 0; i < kSkillCount; ++i) pa += a.skills.levelXp + a.skills.skill[i] + a.skills.practice[i], pb += b.skills.levelXp + b.skills.skill[i] + b.skills.practice[i];
+            check(pa > pb, "a kill of a seasoned man is worth more");
+
+            // Drill: a month with his outfit.
+            const PersonSkills d0 = s->skills;
+            for (int i = 0; i < 30; ++i) WorldAccess::levelsDay(lw);
+            int drilled = 0;
+            for (std::size_t i = 0; i < kSkillCount; ++i) drilled += s->skills.skill[i] - d0.skill[i];
+            check(drilled > 0, std::format("a month of drill: +{} skill", drilled));
+
+            // His actor's real level and skills become his start; what he gained in the world stays on top.
+            {
+                const int gainedLv = s->skills.level - s->skills.startLevel;
+                const int gain1H = s->skills.skill[static_cast<int>(Skill::OneHanded)] - s->skills.start[static_cast<int>(Skill::OneHanded)];
+                const Growth g0 = lw.growth(*s);
+                ActorStats a;
+                a.level = 27;
+                a.skills.fill(20);
+                a.skills[static_cast<int>(Skill::OneHanded)] = 48;
+                lw.actorStatsSeen(*s, a);
+                check(s->skills.based && s->skills.startLevel == 27 && s->skills.level == 27 + gainedLv,
+                      std::format("the game's level 27 is his start: level {} with {} gained in the world", s->skills.level, gainedLv));
+                check(s->skills.start[static_cast<int>(Skill::OneHanded)] == 48 && s->skills.skill[static_cast<int>(Skill::OneHanded)] == std::min(100, 48 + gain1H),
+                      "the game's One-Handed is his start, his practice on top");
+                const Growth g1 = lw.growth(*s);
+                check(g1.skills == g0.skills && g1.health == g0.health, "what the game adds to his actor is unchanged: only the gains");
+                a.level = 31;  // a leveled actor made again after the player levelled
+                lw.actorStatsSeen(*s, a);
+                check(s->skills.level == 31 + gainedLv, "a new start follows the game; the gains stay");
+                ActorStats none;
+                lw.actorStatsSeen(*s, none);
+                check(s->skills.startLevel == 31, "a report without a level changes nothing");
+            }
+
+            // The save keeps it.
+            const auto blob = lw.toJson();
+            auto back = World::fromJson(blob, data);
+            const Person* r = back ? back->person(s->id) : nullptr;
+            check(r && r->skills.level == s->skills.level && r->skills.skill == s->skills.skill && r->skills.start == s->skills.start &&
+                      r->skills.armor == ArmorWeight::Heavy && r->skills.shield == 1 && r->skills.health == s->skills.health && r->skills.based,
+                  "skills, level and what the game saw survive the save");
+            const LevelView v = lw.levelView(*s);
+            check(v.level == s->skills.level && !v.skills.empty() && v.trains.find("Block") != std::string::npos, std::format("his page: level {}, trains {}", v.level, v.trains));
+        }
+        // An older save (no "levels" block) seeds everyone.
+        {
+            auto j = nlohmann::json::parse(lw.toJson());
+            j.erase("levels");
+            auto old = World::fromJson(j.dump(), data);
+            int unseededOld = 0;
+            if (old)
+                for (const auto& [id, p] : old->people())
+                    if (p.active() && old->levelsOn(p) && !p.skills.seeded()) ++unseededOld;
+            check(old && unseededOld == 0, "an older save gives everyone a level");
+        }
+        // [Levels] off: nothing changes.
+        {
+            WorldSettings off;
+            off.levelsEnabled = false;
+            World ow(91, data, off);
+            ow.genesis(start);
+            Person* p = nullptr;
+            for (PersonId id : sortedIds(ow.people()))
+                if (Person* q = ow.person(id); q && q->active()) { p = q; break; }
+            if (p) {
+                ow.train(*p, 50.0f, "");
+                check(!p->skills.seeded() && !ow.growth(*p).any(), "with [Levels] off nobody's skills change");
+            }
         }
     }
 

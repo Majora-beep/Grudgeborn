@@ -212,6 +212,7 @@ void World::battle(War& w) {
         }
     }
 
+    levelsBattle(attackerWins ? a.id : d.id, attackerWins ? d.id : a.id, w.hold);  // those who fought practised (world_levels.cpp)
     checkpointsAfterBattle(w, attackerWins);  // the loser's roadblocks there may be overrun (world_checkpoints.cpp)
 
     // Take a camp in the contested hold.

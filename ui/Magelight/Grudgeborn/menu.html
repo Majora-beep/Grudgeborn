@@ -1043,7 +1043,8 @@ window.gbShowPage = (s) => {
 };
 function personScreen(p) {
   frame(p.name, [p.rank && p.outfit ? p.rank + " of " + p.outfit : p.outfit, !p.alive && "dead", !p.met && p.alive && "never met you"].filter(Boolean).join("  -  "));
-  const kv = [["Role", p.rank || (p.outfit ? "sworn" : "")], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade], ["Faith", p.faith],
+  const lvl = p.level ? `${p.level}${p.levelGained > 0 ? `  (+${p.levelGained} since you came)` : ""}` : "";
+  const kv = [["Role", p.rank || (p.outfit ? "sworn" : "")], ["Level", lvl], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade], ["Faith", p.faith],
               ["Patron", p.patron], ["From", p.home]].filter(([, v]) => v);
   const ties = (p.kin || []).map((k) => {
     const m = k.match(/^(\S+)\s+(.*)$/) || [k, "", k];
@@ -1062,6 +1063,9 @@ function personScreen(p) {
         ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen his face.</p>` : ""}</div></div>
       ${ties ? `<h3>Ties</h3>${ties}` : ""}
       ${p.marks && p.marks.length ? `<h3>Marks</h3><div class="chips">${p.marks.map((m) => `<span class="tag red">${esc(m)}</span>`).join("")}</div>` : ""}
+      ${(p.skills || []).length ? `<h3>Skills <span class="count">level ${p.level}, ${Math.round((p.levelProgress || 0) * 100)}% to the next</span></h3>
+        <div class="chips">${p.skills.map((s) => `<span class="tag tan">${esc(s.name)} ${s.value}</span>`).join("")}</div>
+        ${p.trains ? `<p style="color:var(--dim)">What he carries trains ${esc(p.trains)}.</p>` : ""}` : ""}
       <p style="margin-top:3vh"><span class="btn" data-nav id="back">Back</span></p>
     </div><div>
       <h3>${p.hate ? "What he holds against you" : p.debt ? "What he owes you" : "Toward you"}</h3>
