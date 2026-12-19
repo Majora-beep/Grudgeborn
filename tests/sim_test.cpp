@@ -1488,6 +1488,7 @@ int main(int argc, char** argv) {
         WorldSettings ls;
         ls.night.enabled = false;  // the letters' townsfolk stay where the courier can find them: nobody carried off,
         ls.vampires.enabled = false;  // nobody fed on
+        ls.alife.namedDeaths = false;  // nobody killed in an off-screen fight on the roads
         World w(23, data, ls);
         w.genesis(start);
         w.setPlayerName("Hadvar's friend");
@@ -1565,6 +1566,11 @@ int main(int argc, char** argv) {
         mail = w.collectMail();
         check(outcomeOf(mo.id) == LetterOutcome::Refused || outcomeOf(mo.id) == LetterOutcome::Meeting, "a Murderous nemesis refuses peace (or names a place)");
         check(mail.gold == 300, "his gold comes back too");
+        if (mail.gold != 300 || !(outcomeOf(mo.id) == LetterOutcome::Refused || outcomeOf(mo.id) == LetterOutcome::Meeting)) {
+            std::cout << std::format("  debug: Murderous letter outcome {} gold back {} killer alive {}\n", static_cast<int>(outcomeOf(mo.id)), mail.gold, killer.alive);
+            for (const auto& e : w.chronicle())
+                if (std::ranges::find(e.people, killer.id) != e.people.end()) std::cout << "  debug: killer in the chronicle: " << e.text << "\n";
+        }
 
         // Threats: cowards back off, hotheads get angrier.
         int backed = 0, angered = 0;
@@ -1586,6 +1592,13 @@ int main(int argc, char** argv) {
             if (a) check(w.person(id)->grudge > before[id], "an angered hothead's grudge grows");
         }
         check(backed >= 12, std::format("a threat makes most cowards back off ({} of 24)", backed));
+        if (backed < 12 || angered < 15) {
+            std::map<int, int> oc, oh;
+            int deadC = 0, deadH = 0;
+            for (auto [l, id] : tc) { ++oc[static_cast<int>(outcomeOf(l))]; deadC += !w.person(id)->alive; }
+            for (auto [l, id] : th) { ++oh[static_cast<int>(outcomeOf(l))]; deadH += !w.person(id)->alive; }
+            std::cout << std::format("  debug: threat outcomes cowards {} (dead {}), hotheads {} (dead {})\n", oc, deadC, oh, deadH);
+        }
         check(angered >= 15, std::format("a threat makes most hotheads angrier ({} of 24)", angered));
 
         // Pen pals write their news, taken from the chronicle. The pal is an ordinary townsman: the world may kill him
@@ -1613,7 +1626,10 @@ int main(int argc, char** argv) {
                 const Letter* l = w.letter(id);
                 if (l && l->kind == LetterKind::News && l->person == pal.id) {
                     gotNews = true;
+                    // His own news: the marriage, or anything newer the chronicle says of him (a level gained).
                     newsFromChronicle = l->body.find("married") != std::string::npos;
+                    for (const auto& e : w.chronicle())
+                        newsFromChronicle |= std::ranges::find(e.people, pal.id) != e.people.end() && l->body.find(e.text) != std::string::npos;
                     const auto a0 = l->body.find("\n\n") + 2;
                     std::cout << "pen pal news: " << l->body.substr(a0, l->body.find("\n\n", a0) - a0) << "\n";
                 }
@@ -1817,6 +1833,10 @@ int main(int argc, char** argv) {
             warStarted |= (w.attacker == fa || w.attacker == leg) && (w.defender == fa || w.defender == leg);
         }
         check(!warStarted, "an outfit with burned supplies starts no war");
+        if (warStarted)
+            for (const auto& e : c.chronicle())
+                if (e.hour > c.now() - 5 * 24 && (e.kind == EventKind::WarDeclared || e.a == fa || e.a == leg || e.b == fa || e.b == leg))
+                    std::cout << "  debug: " << e.text << "\n";
         check(c.outfit(fa)->supplies <= 20 && c.outfit(leg)->supplies <= 20, "burned supplies can't be restocked for days");
 
         // Caravans: supplies go by road to the supply camp.
@@ -9416,7 +9436,7 @@ int main(int argc, char** argv) {
             check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
             ui::applySettings(b2, R"({"notices": false})");
             check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
-            check(b2.theme == "dark", "the dark fantasy theme by default");
+            check(b2.theme == "norden", "the Norden theme by default");
             a.theme = "classic";
             ui::applySettings(b2, ui::settingsText(a));
             check(b2.theme == "classic", "the theme round-trips");
