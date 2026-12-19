@@ -3950,7 +3950,7 @@ its own, as Skyrim.esm's own shared-response INFOs): it plays the vanilla record
 check (tools/check_plugin.py) passes and decodes the INFOs as written. INFOs carry no TPIC (Creation Kit INFOs don't).
 **The Seq file**: a Start Game Enabled quest with dialogue needs `Seq\Grudgeborn.seq`, which the Creation Kit writes and
 a generator has to write itself (in the OoT bridge, 2026-12-16, NPCs told to Say a generated topic said nothing without
-it). One little-endian u32 per such quest, its file-relative FormID (index = number of masters): ours is `01000822`
+it). One little-endian u32 per such quest, its file-relative FormID (index = number of masters): ours is `01000A00`
 (GB_Voices; GB_ActionsQuest owns no topic). `build_plugin.py` writes it to `build/plugin/Seq/` and `--check` compares
 it; `tools/package.ps1` ships it with the .esp and the voice pack carries a copy. The DLL never reads a topic's INFO
 count: the game loads a topic's INFOs only when it is used, so `numTopicInfos` reads 0 after load.
@@ -4005,6 +4005,8 @@ as soon as `tools/voice_lines.py` reads its file (add the file to `written_lines
    installed next to Grudgeborn (not part of tools/package.ps1: it's large, and cloned voices are a separate
    download). Without voice_clips.json nothing of ours is voiced.
 If the coordinating merge renumbers the INFOs' FormIDs, rerun `build`: clips are kept by line id, not FormID.
+Merged into main 2026-12-19 with the voice records moved to their own block, 0xA00-0xB08 (they had been 0x822..., which
+the A-Life and kidnapping branches also took); the pack was staged again with the new FormIDs.
 
 Checks: sim_test's voice block (also alone: `sim_test.exe data 10 voices`, seconds): the catalogue loads, every line
 finds its own recording, name lines match their written form, finite values, race/sex limits, no clip list = text,
