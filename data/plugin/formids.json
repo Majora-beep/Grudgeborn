@@ -35,7 +35,8 @@
   "GB_Lead06Until": "0x81E",
   "GB_Lead06": "0x81F",
   "GB_Lead07Until": "0x820",
-  "GB_Lead07": "0x821"
+  "GB_Lead07": "0x821",
+  "GB_PeopleQuest": "0xF00"
  },
  "retired": {}
 }
