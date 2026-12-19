@@ -502,6 +502,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.story = loadStoryData((folder / "player_story.json").string());
     d.story.lore = loadLoreHistory((folder / "history.json").string());
     d.taunts = loadTauntData(folder / "taunts.json");
+    d.alife = loadAlifeData(folder);  // alife_load.cpp: the road graph and the squad kinds
     d.kidnap = loadKidnapData((folder / "kidnap.json").string());
     return d;
 }

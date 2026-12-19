@@ -12,6 +12,7 @@
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
 #include "gb/reputation.h"
+#include "gb/alife.h"
 #include "gb/checkpoint.h"
 #include "gb/alignment.h"
 #include "gb/defeat.h"
@@ -688,6 +689,16 @@ public:
     virtual void storyReport(const StoryReport& r) { (void)r; }
     virtual std::vector<StoryLine> playerStory() const { return {}; }    // oldest first
 
+    // A-Life (gb/alife.h, world_alife.cpp): squads on the road graph, real actors near the player
+    virtual bool alifeOn() const { return false; }
+    virtual std::vector<SquadOrder> alifePoll(const AlifeContext& ctx) { (void)ctx; return {}; }  // where the player is -> what to place, steer, take away
+    virtual void alifeReport(const SquadReport& r) { (void)r; }
+    virtual std::vector<RemainsView> alifeRemains(const AlifeContext& ctx) const { (void)ctx; return {}; }  // bodies to lay out here
+    virtual void alifeRemainsLaid(std::uint32_t id) { (void)id; }
+    // Bandit camps the guards cleared off-screen near the player: their own occupants are to be laid dead (once).
+    virtual std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const { (void)ctx; return {}; }
+    virtual void alifeCampSettled(const std::string& location) { (void)location; }
+    virtual std::vector<SquadView> alifeSquads() const { return {}; }
     // kidnappings (gb/kidnap.h, world_kidnap.cpp). Defaults: a backend without them takes nobody.
     virtual std::vector<std::uint32_t> kidnapWatch() const { return {}; }  // followers left behind: the game vets them
     // The game's poll (every few seconds): an order to take one now (answer with kidnapPlaced), or nothing.

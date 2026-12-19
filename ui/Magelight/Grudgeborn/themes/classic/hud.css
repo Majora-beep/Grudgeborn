@@ -51,18 +51,24 @@ body { font-family: var(--font); color: var(--ink); text-shadow: 0 0 4px #000, 0
 #banner .ln { font-size:1.75vh; color:var(--ink); }
 #banner .mo { font-size:1.3vh; font-style:italic; color:var(--dim); margin-top:.3vh; }
 
-/* the name card: under the crosshair, small */
+/* the name card: a nameplate a little over the head of the one aimed at, like an MMO's (plugin/src/ui.cpp puts its
+   foot there every frame through gbCardAt): his rank small on top, the name with the level beside it, any grudge under */
 #card {
-  position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
-  text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw;
+  position: absolute; left: 50vw; top: 50vh; transform: translate(-50%, -100%);
+  text-align: center; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease;
 }
 #card.on { opacity: 1; }
-#card .name { font-size: 1.9vh; letter-spacing: 0.06em; text-transform: uppercase; }
-#card .outfit { font-size: 1.3vh; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase; margin-top: 0.2vh; }
-#card .rule { height: 1px; margin: 0.6vh auto; width: 70%; background: linear-gradient(90deg, transparent, rgba(232,227,214,0.55), transparent); }
-#card .line { font-size: 1.45vh; font-style: italic; color: var(--ink); }
-#card.nemesis .name { color: #f0c9bd; }
-#card .hate { font-size: 1.15vh; letter-spacing: 0.18em; color: var(--blood); text-transform: uppercase; margin-top: 0.3vh; }
+#card .where:not(:empty) + .hate:not(:empty)::before { content: "\00B7"; margin: 0 .35vw; }
+#card .line:empty { display: none; }
+#card .line { white-space: normal; max-width: 22vw; margin: .1vh auto 0; }
+#card { text-shadow: 0 0 .3vh #000, 0 0 .3vh #000, 0 1px 1px #000; }
+#card .outfit { font-size: 1.1vh; letter-spacing: 0.08em; color: var(--dim); }
+#card .hate { letter-spacing: 0.14em; color: var(--blood); text-transform: uppercase; }
+#card .where:not(:empty) + .hate:not(:empty)::before { color: var(--dim); }
+#card .name { font-size: 1.6vh; letter-spacing: 0.04em; line-height: 1.25; }
+#card .lv { font-size: 1.05vh; color: var(--dim); margin-left: .4vw; }
+#card .line { font-size: 1.15vh; font-style: italic; color: var(--ink); }
+#card.nemesis .nm { color: #f0c9bd; }
 
 /* the title card: upper middle, big, fades in and out like the location card */
 #title {

@@ -152,6 +152,18 @@ void Open();               // the letters menu, as the L key opens it (the Grudg
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
+// alife.cpp: A-Life squads in the game (core/src/world_alife.cpp): placed out of sight near the player, driven along
+// their road, taken back to records once he leaves. Only refs it placed itself are touched.
+namespace alife {
+constexpr std::uint32_t kRecord = 'ALIF';  // co-save record: our refs still in the game (deleted after a load)
+void Tick();   // ticker, twice a second
+void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+bool SettledByAlife(RE::BGSLocation* loc);  // the guards cleared this camp off-screen and we laid its dead: not the player's work
+}
+
 namespace persistence {
 void Register();
 }
@@ -394,6 +406,8 @@ void CloseView(std::string_view slot);
 void CloseAll();
 void Orbit(std::string_view slot, float yawDegrees, float pitchPixels);
 void Zoom(std::string_view slot, float wheel, float u, float v);
+// One of the slot's view hints set again while it is open ("" removes it: Phantasm's default).
+void Hint(std::string_view slot, const char* key, const char* value);
 void RefreshActor(RE::FormID actor);  // their look changed: our open views take it on the next frame
 // One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
 // loaded (near the player); a far one answers "not-loaded".

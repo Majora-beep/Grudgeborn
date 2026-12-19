@@ -1482,6 +1482,22 @@ private:
     }
     std::vector<StoryLine> playerStory() const override { return world_ ? world_->storyLines() : std::vector<StoryLine>{}; }
 
+    bool alifeOn() const override { return world_ && world_->alifeOn(); }
+    std::vector<SquadOrder> alifePoll(const AlifeContext& ctx) override { return world_ ? world_->alifePoll(ctx) : std::vector<SquadOrder>{}; }
+    void alifeReport(const SquadReport& r) override {
+        if (world_) world_->alifeReport(r);
+    }
+    std::vector<RemainsView> alifeRemains(const AlifeContext& ctx) const override { return world_ ? world_->alifeRemains(ctx) : std::vector<RemainsView>{}; }
+    void alifeRemainsLaid(std::uint32_t id) override {
+        if (world_) world_->alifeRemainsLaid(id);
+    }
+    std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const override {
+        return world_ ? world_->alifeClearedCamps(ctx) : std::vector<ClearedCampView>{};
+    }
+    void alifeCampSettled(const std::string& location) override {
+        if (world_) world_->alifeCampSettled(location);
+    }
+    std::vector<SquadView> alifeSquads() const override { return world_ ? world_->alifeSquads() : std::vector<SquadView>{}; }
     // ---- kidnappings (world_kidnap.cpp) ----
     std::vector<std::uint32_t> kidnapWatch() const override { return world_ ? world_->kidnapWatch() : std::vector<std::uint32_t>{}; }
     std::optional<KidnapOrder> pollKidnap(const KidnapContext& ctx) override {

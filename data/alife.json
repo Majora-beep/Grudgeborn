@@ -1,0 +1,70 @@
+{
+  // A-Life squad kinds (docs/DESIGN.md "A-Life: squads on a road graph"). Our own design over checked game forms.
+  // "bases" are leveled actor lists, each checked against the masters with tools/list_records.py LVLN:
+  //   LCharBanditBoss 03DF16, LCharBanditMelee1H 039CFC, LCharBanditMissile 01E770, LCharBanditWizard 01E771,
+  //   LCharGuardImperial 0E7B2C, LCharGuardSons 0E7B2D, LCharHunter 073FC2, LCharWolf 0B83C2,
+  //   LCharBearPlainsForestHills 01E796, LCharSabrecat 0FE2D5, LCharDragonAny 05EACF (all Skyrim.esm);
+  //   DLC2LCharDragonAny 036135 (Dragonborn.esm).
+  // Solstheim (Dragonborn.esm): DLC2LCharBanditBoss 01E8B4, DLC2LCharBanditMelee1H 01E8A9, DLC2LCharBanditMissile 01E8AA,
+  //   DLC2LCharBanditMagic 01E8A8, DLC2LCharHunter 01F97D, DLC2LCharAshSpawnAll 0322BD. Its animal lists mix kinds
+  //   (DLC2LCharAnimalForestPredator: wolves, bristlebacks, bears, trolls), so its beasts name their creature records
+  //   (NPC_, read out of those lists): EncWolf 023ABE, EncWolfIce 023ABF, EncBearSnow 023A8C (Skyrim.esm),
+  //   DLC2EncBoarWild 03284D (Dragonborn.esm). "homes": [] = lairs out in the wilds, away from towns (Solstheim's "dens"
+  //   are Frostmoon Crag, the werewolves' camp, and two barrows).
+  // Empty "bases": the outfit's own spawn bases (data/forms.json "spawnBases").
+  // "homes": graph site kinds it lives at (tools/bake_graph.py SITE_TYPES), or "camps" (its outfit's camps).
+  // "perHold": most squads of the kind per hold; "daily": new squads a day per hold under that cap (INI fSpawnScale).
+  // "size": [min, max] members; "power": one healthy member's worth in a fight; "speed": times a man walking.
+  // "toughness": damage taken is divided by it (one dragon is not one man).
+  // "worldMax": most of the kind in one worldspace; "hibernates": keeps to its den from Evening Star to Sun's Dawn;
+  // "ownAi": online it flies on its own AI (no packages); "remains": false = no bodies laid out after offline fights;
+  // "scavenges": comes to feed on the fresh dead of men after offline fights (aftermath, bAftermath);
+  // "gate": "dragonborn" = only once Dragon Rising (MQ104) is done. Predators of different kinds are rivals.
+  "holdSide": {
+    "Haafingar": "imperial", "Reach": "imperial", "Falkreath": "imperial", "Hjaalmarch": "imperial", "Whiterun": "imperial",
+    "Pale": "sons", "Winterhold": "sons", "Eastmarch": "sons", "Rift": "sons"
+  },
+  // Outfits that send war bands out of their camps (their men, their forms.json bases).
+  "warbandOutfits": [ "forsworn", "silverhand", "vigilants", "vampires", "necromancers", "warlocks", "thalmor", "dawnguard",
+                      "volkihar", "afflicted", "hircine", "reavers", "rieklings", "blackblood", "miraakcult" ],
+  "kinds": [
+    { "key": "bandits", "role": "bandits", "name": "bandits", "worlds": [ "tamriel" ], "homes": [ "bandit_camp" ],
+      "leaderBase": "Skyrim.esm:03DF16", "bases": [ "Skyrim.esm:039CFC", "Skyrim.esm:01E770", "Skyrim.esm:039CFC", "Skyrim.esm:01E771" ],
+      "size": [ 3, 5 ], "power": 1.0, "perHold": 4, "daily": 0.6 },
+    { "key": "guards", "role": "patrol", "name": "guards", "outfit": "hold_{hold}", "worlds": [ "tamriel" ],
+      "homes": [ "city", "town", "fort", "camp_military" ],
+      "basesBySide": { "imperial": [ "Skyrim.esm:0E7B2C" ], "sons": [ "Skyrim.esm:0E7B2D" ] },
+      "size": [ 2, 4 ], "power": 1.3, "perHold": 2, "daily": 0.5 },
+    { "key": "warband", "role": "warband", "name": "", "homes": [ "camps" ], "size": [ 3, 6 ], "power": 1.1, "perHold": 1, "daily": 0.25 },
+    { "key": "travellers", "role": "travellers", "name": "travellers", "worlds": [ "tamriel" ], "homes": [ "city", "town", "settlement" ],
+      "bases": [ "Skyrim.esm:073FC2" ], "size": [ 1, 3 ], "power": 0.6, "perHold": 3, "daily": 1.5 },
+    { "key": "wolves", "role": "predators", "name": "a wolf pack", "scavenges": true, "worlds": [ "tamriel" ], "homes": [ "den" ], "beast": true,
+      "bases": [ "Skyrim.esm:0B83C2" ], "size": [ 2, 4 ], "power": 0.7, "speed": 1.3, "perHold": 3, "daily": 0.6 },
+    { "key": "bears", "role": "predators", "name": "a bear", "worlds": [ "tamriel" ], "homes": [ "den" ], "beast": true,
+      "bases": [ "Skyrim.esm:01E796" ], "size": [ 1, 1 ], "power": 2.2, "toughness": 2.5, "speed": 1.0, "perHold": 1, "daily": 0.3, "hibernates": true },
+    { "key": "sabrecats", "role": "predators", "name": "a sabre cat", "worlds": [ "tamriel" ], "homes": [ "den" ], "beast": true,
+      "bases": [ "Skyrim.esm:0FE2D5" ], "size": [ 1, 1 ], "power": 2.0, "toughness": 2.0, "speed": 1.3, "perHold": 1, "daily": 0.3 },
+    { "key": "bandits_solstheim", "role": "bandits", "name": "bandits", "worlds": [ "solstheim" ], "homes": [ "bandit_camp" ],
+      "leaderBase": "Dragonborn.esm:01E8B4", "bases": [ "Dragonborn.esm:01E8A9", "Dragonborn.esm:01E8AA", "Dragonborn.esm:01E8A9", "Dragonborn.esm:01E8A8" ],
+      "size": [ 3, 5 ], "power": 1.0, "perHold": 4, "daily": 0.6 },
+    { "key": "travellers_solstheim", "role": "travellers", "name": "travellers", "worlds": [ "solstheim" ], "homes": [ "city", "town", "settlement" ],
+      "bases": [ "Dragonborn.esm:01F97D" ], "size": [ 1, 2 ], "power": 0.6, "perHold": 3, "daily": 1.0 },
+    { "key": "wolves_solstheim", "role": "predators", "name": "a wolf pack", "scavenges": true, "worlds": [ "solstheim" ], "homes": [], "beast": true,
+      "bases": [ "Skyrim.esm:023ABE" ], "size": [ 2, 4 ], "power": 0.7, "speed": 1.3, "perHold": 2, "daily": 0.4 },
+    { "key": "icewolves", "role": "predators", "name": "a pack of ice wolves", "worlds": [ "solstheim" ], "homes": [], "beast": true,
+      "bases": [ "Skyrim.esm:023ABF" ], "size": [ 2, 3 ], "power": 0.9, "speed": 1.3, "perHold": 2, "daily": 0.4 },
+    { "key": "bears_solstheim", "role": "predators", "name": "a snow bear", "worlds": [ "solstheim" ], "homes": [], "beast": true,
+      "bases": [ "Skyrim.esm:023A8C" ], "size": [ 1, 1 ], "power": 2.4, "toughness": 2.5, "speed": 1.0, "perHold": 2, "daily": 0.3, "hibernates": true },
+    { "key": "bristlebacks", "role": "predators", "name": "bristlebacks", "worlds": [ "solstheim" ], "homes": [], "beast": true,
+      "bases": [ "Dragonborn.esm:03284D" ], "size": [ 1, 3 ], "power": 0.9, "speed": 1.2, "perHold": 3, "daily": 0.5 },
+    { "key": "ashspawn", "role": "predators", "name": "ash spawn", "worlds": [ "solstheim" ], "homes": [ "dungeon" ], "beast": true,
+      "bases": [ "Dragonborn.esm:0322BD" ], "size": [ 2, 4 ], "power": 1.0, "speed": 1.0, "perHold": 2, "daily": 0.4 },
+    { "key": "dragons", "role": "dragons", "name": "a dragon", "outfit": "dragons", "worlds": [ "tamriel" ], "homes": [ "dragon_lair" ],
+      "beast": true, "ownAi": true, "remains": false, "gate": "dragonborn",
+      "bases": [ "Skyrim.esm:05EACF" ], "size": [ 1, 1 ], "power": 9.0, "toughness": 8.0, "speed": 4.0, "perHold": 1, "worldMax": 3, "daily": 0.03 },
+    { "key": "dragons_solstheim", "role": "dragons", "name": "a dragon", "outfit": "dragons", "worlds": [ "solstheim" ], "homes": [ "dragon_lair" ],
+      "beast": true, "ownAi": true, "remains": false, "gate": "dragonborn",
+      "bases": [ "Dragonborn.esm:036135" ], "size": [ 1, 1 ], "power": 9.0, "toughness": 8.0, "speed": 4.0, "perHold": 1, "worldMax": 1, "daily": 0.03 },
+    { "key": "raidparty", "role": "raidparty", "name": "", "homes": [ "camps" ], "size": [ 2, 10 ], "power": 1.1, "perHold": 0, "daily": 0 }
+  ]
+}

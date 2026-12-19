@@ -396,6 +396,7 @@ enum class EventKind : std::uint8_t {
     Joined, Deserted, Beast,              // recruitment (world_recruit.cpp): changed outfits, walked out, took the beast blood
     Discovered,                           // the player learned of an outfit (world_discovery.cpp)
     Level,                                // world_levels.cpp: someone grew more dangerous (a level, his best skill)
+    Roads,                                // world_alife.cpp: squads fighting on the roads and in the wilds, bandit camps held and cleared
     Kidnapped                             // world_kidnap.cpp: a follower taken, held, freed or lost
 };
 

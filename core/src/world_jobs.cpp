@@ -1393,6 +1393,7 @@ void World::locationCleared(const std::string& location) {
         if (t && t->objective == JobObjective::Clear) playerObjectiveDone(j);
     }
     freeTakenAt(location, true);  // world_nightcrimes.cpp: the taken held there walk out
+    alifeLocationCleared(location);  // world_alife.cpp: a bandit camp's garrison, a den's beasts
 }
 
 void World::jobsOnDeath(PersonId victim, bool byPlayer) {

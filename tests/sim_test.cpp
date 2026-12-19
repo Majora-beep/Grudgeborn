@@ -10,6 +10,7 @@
 #include "rules.h"
 #include "rules_vampires.h"
 #include "rules_raids.h"
+#include "rules_alife.h"
 #include "gb/xray.h"
 #include "gb/ui.h"
 #include "gb/notices.h"
@@ -23,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <nlohmann/json.hpp>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -55,6 +57,14 @@ struct WorldAccess {
     static std::vector<War>& wars(World& w) { return w.wars_; }
     static void clearFortune(World& w) { w.fortune_.clear(); }
     static bool askable(const World& w, const Person& p) { return w.askable(p); }
+    static bool alifePath(const World& w, std::uint8_t g, std::uint32_t a, std::uint32_t b, std::vector<std::uint32_t>& out, float* cost) {
+        return w.alifePath(g, a, b, out, cost);
+    }
+    static const std::vector<Remains>& remains(const World& w) { return w.remains_; }
+    static const std::map<std::pair<std::uint8_t, int>, SiteHold>& siteHolds(const World& w) { return w.siteHolds_; }
+    static std::vector<Squad>& squads(World& w) { return w.squads_; }
+    static void alifeFight(World& w, Squad& a, Squad& b) { w.alifeFight(a, b); }
+    static void alifeNewsFill(World& w) { w.alifeNews("A quiet day on the roads.", kNoOutfit, kNoOutfit, "Whiterun"); }
     // world_kidnap.cpp: roll again within the same game day, and run its hour without the rest of the world
     static void kidnapReroll(World& w) { w.kidnapRollDay_ = -1; w.kidnapNext_ = 0; }
     static void kidnapHour(World& w) { w.kidnapHourly(); }
@@ -487,6 +497,431 @@ int loreChecks(const WorldData& data, std::int64_t start, const char* dump) {
     return fails ? 1 : 0;
 }
 
+// A-Life (world_alife.cpp): `sim_test data N alife` runs only this.
+void alifeChecks(const WorldData& data, std::int64_t start) {
+        std::cout << "\n-- A-Life --\n";
+        check(data.alife.loaded, "alife.json and alife_graph.json load");
+        if (data.alife.loaded) {
+            const int tw = data.alife.graphIndex("tamriel");
+            check(tw >= 0, "the Tamriel graph is there");
+            const WorldGraph& g = data.alife.graphs[static_cast<std::size_t>(std::max(0, tw))];
+            auto siteNamed = [&](const char* name) {
+                for (const auto& st : g.sites)
+                    if (st.name == name) return static_cast<int>(&st - g.sites.data());
+                return -1;
+            };
+            const int whiterun = siteNamed("Whiterun"), riften = siteNamed("Riften"), solitude = siteNamed("Solitude");
+            check(whiterun >= 0 && riften >= 0 && solitude >= 0, "Whiterun, Riften and Solitude are sites");
+            if (whiterun >= 0 && riften >= 0 && solitude >= 0) {
+                std::vector<std::uint32_t> path;
+                float cost = 0;
+                const bool ok = WorldAccess::alifePath(World(1, data), static_cast<std::uint8_t>(tw), g.sites[static_cast<std::size_t>(whiterun)].node,
+                                                       g.sites[static_cast<std::size_t>(riften)].node, path, &cost);
+                float straight = std::hypot(g.nodes[g.sites[static_cast<std::size_t>(whiterun)].node].p.x - g.nodes[g.sites[static_cast<std::size_t>(riften)].node].p.x,
+                                            g.nodes[g.sites[static_cast<std::size_t>(whiterun)].node].p.y - g.nodes[g.sites[static_cast<std::size_t>(riften)].node].p.y);
+                std::cout << std::format("path Whiterun-Riften: {} nodes, cost {:.0f} (straight line {:.0f})\n", path.size(), cost, straight);
+                check(ok && !path.empty() && cost >= straight && cost < straight * 3, "a road from Whiterun to Riften, not much longer than the crow flies");
+                const bool ok2 = WorldAccess::alifePath(World(1, data), static_cast<std::uint8_t>(tw), g.sites[static_cast<std::size_t>(solitude)].node,
+                                                        g.sites[static_cast<std::size_t>(riften)].node, path, &cost);
+                check(ok2, "a road from Solitude to Riften");
+            }
+
+            // A world left a week: squads seeded, moving, fighting, camps changing hands.
+            World w(4711, data);
+            w.genesis(start);
+            w.advanceTo(start + 1);
+            std::map<std::string, int> byKind;
+            for (const auto& s : w.squads()) ++byKind[s.kind];
+            std::cout << "squads at the start:";
+            for (const auto& [k, n] : byKind) std::cout << std::format(" {}={}", k, n);
+            std::cout << "\n";
+            for (const char* k : { "bandits", "guards", "travellers", "wolves" }) check(byKind[k] > 0, std::format("{} squads are seeded", k));
+            std::map<SquadId, std::pair<float, float>> was;
+            for (const auto& v : w.alifeSquads()) was[v.id] = { v.x, v.y };
+            const auto campsBefore = w.alifeCamps();
+            const std::size_t chronBefore = w.chronicle().size();
+            int membersBefore = 0;
+            for (const auto& s : w.squads()) membersBefore += static_cast<int>(s.members.size());
+            // Every six hours: how far each squad got from where it was first seen.
+            std::map<SquadId, std::pair<float, float>> firstSeen = was;
+            std::map<SquadId, float> farthest;
+            for (int h = 6; h <= 7 * 24; h += 6) {
+                w.advanceTo(start + 1 + h);
+                for (const auto& v : w.alifeSquads()) {
+                    auto [it, fresh] = firstSeen.try_emplace(v.id, v.x, v.y);
+                    farthest[v.id] = std::max(farthest[v.id], std::hypot(v.x - it->second.first, v.y - it->second.second));
+                }
+            }
+            int moved = 0, kept = 0, far = 0;
+            for (const auto& v : w.alifeSquads()) kept += was.contains(v.id);
+            for (const auto& [id, d] : farthest) {
+                moved += d > 2000;
+                far += d > 30000;
+            }
+            int roads = 0, namedDead = 0, namedShown = 0;
+            bool namedRight = true;
+            (void)chronBefore;
+            for (std::size_t i = 0; i < w.chronicle().size(); ++i) {
+                const auto& e = w.chronicle()[i];
+                if (e.kind != EventKind::Roads || e.hour <= start + 1) continue;
+                if (!e.people.empty()) {  // named men among the dead: always told, over the day's cap
+                    for (PersonId id : e.people) {
+                        const Person* p = w.person(id);
+                        namedRight &= p && !p->alive && !p->nemesis && p->lastSeenHold == e.hold && p->outfit != kNoOutfit &&
+                                       (p->outfit == e.a || p->outfit == e.b);
+                        ++namedDead;
+                    }
+                    if (++namedShown <= 4) std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+                    continue;
+                }
+                if (++roads <= 12) std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
+            }
+            const auto campsAfter = w.alifeCamps();
+            int changed = 0, heldBefore = 0, heldAfter = 0;
+            for (std::size_t i = 0; i < campsBefore.size() && i < campsAfter.size(); ++i) {
+                heldBefore += campsBefore[i].second != 0;
+                heldAfter += campsAfter[i].second != 0;
+                changed += campsBefore[i].second != campsAfter[i].second;
+            }
+            byKind.clear();
+            for (const auto& s : w.squads()) ++byKind[s.kind];
+            std::cout << std::format("after 7 days: {} squads ({} of the first still about; of all seen, {} went over 2000 units, {} over 30000); {} road reports; "
+                                     "bandit camps held {} -> {}, {} changed hands\n",
+                                     w.squads().size(), kept, moved, far, roads, heldBefore, heldAfter, changed);
+            std::cout << "squads after a week:";
+            for (const auto& [k, n] : byKind) std::cout << std::format(" {}={}", k, n);
+            std::cout << "\n";
+            check(kept > 0 && moved * 3 >= static_cast<int>(farthest.size()), "a third or more of the squads moved in a week");
+            check(far > 0, "some went far (travellers between towns, patrols)");
+            check(roads > 0 && roads <= 8 * rules::alife::kChroniclePerDay, "fights on the roads make the news, a few a day at most");
+            std::cout << std::format("named men killed in off-screen fights in a week: {}\n", namedDead);
+            check(namedDead > 0 && namedDead <= 30, "off-screen fights kill a few named men in a week, not whole outfits");
+            check(namedRight, "...each one dead, of a side in the fight, fallen in his own hold, never the player's nemesis");
+            check(changed > 0, "bandit camps change hands in a week");
+            check(heldAfter > 0, "bandits still hold camps after a week");
+            check(w.squads().size() <= static_cast<std::size_t>(rules::alife::kMaxSquads), "the squad cap holds");
+            // Aftermath: what off-screen events leave for the player to find (dragons' burnt dead and bones: the dragon
+            // world below).
+            auto ctxAt = [&](std::uint8_t world, const GraphPoint& p) {
+                AlifeContext c;
+                c.world = data.alife.graphs[world].key;
+                c.outdoors = true;
+                c.x = p.x;
+                c.y = p.y;
+                c.z = p.z;
+                return c;
+            };
+            {
+                int scav = 0, manRemains = 0;
+                bool viewRight = true, scavRight = true;
+                for (const auto& r : WorldAccess::remains(w)) {
+                    const SquadKind* k = data.alife.kind(r.kind);
+                    manRemains += k && !k->beast && !r.bones;
+                    if (!r.scavenger.empty()) {
+                        ++scav;
+                        const SquadKind* sk = data.alife.kind(r.scavenger);
+                        scavRight &= sk && sk->scavenges && k && !k->beast && r.scavengers >= 1 && r.scavengers <= rules::alife::kScavengersMax;
+                    }
+                    if (r.laid || r.until <= w.now()) continue;
+                    const auto views = w.alifeRemains(ctxAt(r.world, r.p));
+                    const auto v = std::ranges::find_if(views, [&](const RemainsView& x) { return x.id == r.id; });
+                    viewRight &= v != views.end() && v->bases.size() + v->named.size() == r.bases.size() &&
+                                 v->scavengers.size() == (r.scavenger.empty() || w.now() - r.at >= rules::alife::kScavengerHours ? 0u : r.scavengers);
+                }
+                int clearedNews = 0, byGuards = 0;
+                for (const auto& e : w.chronicle())
+                    clearedNews += e.kind == EventKind::Roads && e.hour > start + 1 && e.text.find("cleared the bandits out of") != std::string::npos;
+                for (const auto& [key, sh] : WorldAccess::siteHolds(w)) byGuards += sh.byGuards;
+                std::cout << std::format("aftermath after a week: {} of {} remains of men with scavengers, {} camps cleared by the guards ({} in the news)\n",
+                                         scav, manRemains, byGuards, clearedNews);
+                check(scav > 0 && scav < manRemains && scavRight, "wolves come to some of the fresh dead of men, never to dead beasts");
+                check(viewRight, "...the game is told of them at fresh dead only");
+                check(clearedNews == 0 || byGuards > 0, "a camp the guards cleared is marked for its own occupants to lie dead");
+
+                // A camp the guards cleared, near the player: the game is asked once to lay its occupants dead.
+                auto wc = World::fromJson(w.toJson(), data);
+                if (wc) {
+                    std::string loc;
+                    for (const auto& [key, sh] : WorldAccess::siteHolds(*wc))
+                        if (sh.byGuards && !sh.settled && sh.squad == 0 && sh.emptyUntil > wc->now()) {
+                            const GraphSite& st = data.alife.graphs[key.first].sites[static_cast<std::size_t>(key.second)];
+                            const auto views = wc->alifeClearedCamps(ctxAt(key.first, data.alife.graphs[key.first].nodes[st.node].p));
+                            const bool listed = std::ranges::any_of(views, [&](const ClearedCampView& v) { return v.location == st.location; });
+                            check(listed, std::format("{} (cleared by the guards) is handed to the game near it", st.name));
+                            wc->alifeCampSettled(st.location);
+                            const auto again = wc->alifeClearedCamps(ctxAt(key.first, data.alife.graphs[key.first].nodes[st.node].p));
+                            check(std::ranges::none_of(again, [&](const ClearedCampView& v) { return v.location == st.location; }),
+                                  "...and once only");
+                            loc = st.location;
+                            break;
+                        }
+                    if (loc.empty()) std::cout << "  (no camp cleared by the guards and still empty now: the camp check is skipped)\n";
+                }
+            }
+            // Solstheim: its own graph and its own people and beasts.
+            const int sw = data.alife.graphIndex("solstheim");
+            check(sw >= 0, "the Solstheim graph is there");
+            if (sw >= 0) {
+                const WorldGraph& sg = data.alife.graphs[static_cast<std::size_t>(sw)];
+                auto node = [&](const char* name) {
+                    for (const auto& st : sg.sites)
+                        if (st.name == name) return st.node;
+                    return kNoNode;
+                };
+                for (auto [x, y] : { std::pair{ "Raven Rock", "Skaal Village" }, std::pair{ "Raven Rock", "Tel Mithryn" }, std::pair{ "Skaal Village", "Thirsk Mead Hall" } }) {
+                    std::vector<std::uint32_t> sp;
+                    float sc = 0;
+                    const bool ok = node(x) != kNoNode && node(y) != kNoNode &&
+                                    WorldAccess::alifePath(w, static_cast<std::uint8_t>(sw), node(x), node(y), sp, &sc);
+                    check(ok, std::format("a way on Solstheim from {} to {}", x, y));
+                }
+                std::map<std::string, int> sol;
+                for (const auto& sq : w.squads())
+                    if (sq.world == sw) ++sol[sq.kind];
+                std::cout << "Solstheim after a week:";
+                for (const auto& [k, n] : sol) std::cout << std::format(" {}={}", k, n);
+                std::cout << "\n";
+                // Solstheim's bandit camps are the Reavers' (camps.json): their war bands are its bandits.
+                check(sol["bandits_solstheim"] + sol["warband"] > 0 && sol["travellers_solstheim"] > 0, "outlaws and travellers on Solstheim");
+                check(sol["bristlebacks"] + sol["icewolves"] + sol["wolves_solstheim"] + sol["bears_solstheim"] + sol["ashspawn"] > 0,
+                      "beasts and ash spawn on Solstheim");
+            }
+
+            // Save and load: the same world.
+            const std::string blob = w.toJson();
+            auto w2 = World::fromJson(blob, data);
+            check(w2 && w2->toJson() == blob, "squads, remains and camps survive a save");
+            // ...and a loaded world plays on exactly as the saved one (sim_test_politics checks the whole world so).
+            {
+                World sw(5150, data);
+                sw.genesis(start);
+                sw.advanceTo(start + 30);
+                auto sb = World::fromJson(sw.toJson(), data);
+                check(sb != nullptr, "a world with squads loads");
+                if (sb) {
+                    sw.advanceTo(sw.now() + 72);
+                    sb->advanceTo(sb->now() + 72);
+                    const auto a = nlohmann::json::parse(sw.toJson()), b = nlohmann::json::parse(sb->toJson());
+                    check(a == b, std::format("squads loaded play on exactly as the saved ones (A-Life {}, rest {})",
+                                              a.value("alife", nlohmann::json{}) == b.value("alife", nlohmann::json{}) ? "same" : "differs",
+                                              [&] { auto x = a, y = b; x.erase("alife"); y.erase("alife"); return x == y ? "same" : "differs"; }()));
+                }
+            }
+            // An old save without A-Life: it loads, and squads appear in the next hour.
+            {
+                auto j = nlohmann::json::parse(blob);
+                j.erase("alife");
+                auto old = World::fromJson(j.dump(), data);
+                check(old && old->squads().empty(), "a save from before A-Life loads with no squads");
+                if (old) {
+                    old->advanceTo(w.now() + 1);
+                    check(!old->squads().empty(), "and seeds them in the next hour");
+                }
+            }
+
+            // The player comes near a squad on the road: it comes online; leaves: it goes offline with its losses.
+            const Squad* road = nullptr;
+            for (const auto& s : w2->squads())
+                if (!s.online && !s.raid && !s.members.empty() && s.world == tw && s.edge != kNoNode) {
+                    road = &s;
+                    break;
+                }
+            check(road != nullptr, "a squad out on the road");
+            if (road) {
+                const SquadId id = road->id;
+                const auto view = std::ranges::find_if(w2->alifeSquads(), [&](const SquadView& v) { return v.id == id; });
+                AlifeContext ctx;
+                ctx.world = "tamriel";
+                ctx.outdoors = true;
+                ctx.hours = static_cast<double>(w2->now());
+                ctx.secondsPerHour = 180;
+                const auto views = w2->alifeSquads();
+                for (const auto& v : views)
+                    if (v.id == id) {
+                        ctx.x = v.x + 3000;
+                        ctx.y = v.y;
+                    }
+                (void)view;
+                auto orders = w2->alifePoll(ctx);
+                const auto spawn = std::ranges::find_if(orders, [&](const SquadOrder& o) { return o.squad == id && o.kind == SquadOrder::Kind::Spawn; });
+                check(spawn != orders.end(), "a squad near the player is placed in the game");
+                int spawned = 0, actors = 0;
+                for (const auto& o : orders)
+                    if (o.kind == SquadOrder::Kind::Spawn) {
+                        ++spawned;
+                        actors += static_cast<int>(o.members.size());
+                    }
+                check(spawned <= w2->settings().alife.maxSquads && actors <= w2->settings().alife.maxActors, "no more live squads and actors than the caps");
+                if (spawn != orders.end()) {
+                    check(!spawn->members.empty() && std::ranges::all_of(spawn->members, [&](const SquadMemberOrder& m) { return !m.base.empty() || !spawn->outfitKey.empty(); }),
+                          "with a base for each man (or his outfit's spawn bases)");
+                    SquadReport rep;
+                    rep.squad = id;
+                    rep.kind = SquadReport::Kind::Spawned;
+                    w2->alifeReport(rep);
+                    const int before = static_cast<int>(w2->squad(id)->members.size());
+                    ctx.x += 50000;  // the player rides off
+                    orders = w2->alifePoll(ctx);
+                    check(std::ranges::any_of(orders, [&](const SquadOrder& o) { return o.squad == id && o.kind == SquadOrder::Kind::Despawn; }),
+                          "it goes back to being a record once the player is gone");
+                    rep.kind = SquadReport::Kind::Offline;
+                    rep.health.assign(static_cast<std::size_t>(before), 1.0f);
+                    rep.health[0] = 0;  // one fell while he was there
+                    w2->alifeReport(rep);
+                    const Squad* after = w2->squad(id);
+                    check(before == 1 ? after == nullptr : (after && !after->online && static_cast<int>(after->members.size()) == before - 1),
+                          "it keeps its losses");
+                }
+            }
+
+            // Dragons: none before Dragon Rising; after it a few, from their lairs, at most worldMax.
+            {
+                World dw(808, data);
+                dw.genesis(start);
+                dw.advanceTo(start + 3 * 24);
+                auto dragons = [&](const World& x) {
+                    int n = 0;
+                    for (const auto& s : x.squads()) {
+                        const SquadKind* k = data.alife.kind(s.kind);
+                        n += k && k->role == SquadRole::Dragons;
+                    }
+                    return n;
+                };
+                check(dragons(dw) == 0, "no dragons before Dragon Rising");
+                PlayerRenown r;
+                r.dragonborn = true;
+                dw.playerRenown(r);
+                const std::int64_t risen = dw.now();
+                // Day by day: the burnt dead where dragons struck (each seen while it lies there).
+                std::set<std::uint32_t> burnt, smoking, natBones;
+                bool scorchRight = true, burntView = true;
+                for (std::int64_t t = dw.now() + 24; t <= start + 60 * 24; t += 24) {
+                    dw.advanceTo(t);
+                    for (const auto& r : WorldAccess::remains(dw)) {
+                        if (r.bones) natBones.insert(r.id);
+                        if (!r.scorched || r.laid) continue;
+                        const SquadKind* k = data.alife.kind(r.kind);
+                        scorchRight &= k && k->role != SquadRole::Dragons && !r.bones;
+                        if (!burnt.insert(r.id).second) continue;
+                        const auto views = dw.alifeRemains(ctxAt(r.world, r.p));
+                        const auto v = std::ranges::find_if(views, [&](const RemainsView& x) { return x.id == r.id; });
+                        burntView &= v != views.end() && v->scorched && !v->bones && v->smoke == (dw.now() - r.at < rules::alife::kSmokeHours) &&
+                                     v->bases.size() + v->named.size() == r.bases.size();
+                        if (v != views.end() && v->smoke) smoking.insert(r.id);
+                    }
+                }
+                std::cout << std::format("aftermath of dragons: {} burnt remains ({} seen still smoking), {} dragons' bones\n", burnt.size(), smoking.size(),
+                                         natBones.size());
+                check(!burnt.empty(), "dragons leave burnt dead where they struck");
+                check(scorchRight, "...only their victims are burnt, never a dragon");
+                check(burntView, "...the game is told they are burnt, and smoking only while fresh");
+                int sightings = 0, dragonFights = 0;
+                for (const auto& e : dw.chronicle()) {
+                    if (e.kind != EventKind::Roads || e.hour <= risen) continue;
+                    sightings += e.text.find("dragon was seen") != std::string::npos;
+                    dragonFights += e.text.starts_with("A dragon fell");
+                }
+                std::cout << std::format("dragons: {} flying after 57 days of Dragon Rising; {} sightings over towns, {} attacks\n", dragons(dw), sightings,
+                                         dragonFights);
+                check(dragons(dw) > 0 && dragons(dw) <= 4, "after Dragon Rising a few dragons fly from their lairs (three in Skyrim, one on Solstheim at most)");
+                check(sightings + dragonFights > 0, "and people see them");
+
+                // A dragon brought down by a patrol: its bones lie there for weeks, and it is always news.
+                auto wd = World::fromJson(dw.toJson(), data);
+                Squad* dragon = nullptr;
+                Squad* patrol = nullptr;
+                if (wd) {
+                    for (auto& s : WorldAccess::squads(*wd))
+                        if (const SquadKind* k = data.alife.kind(s.kind); !dragon && k && k->role == SquadRole::Dragons && !s.members.empty()) dragon = &s;
+                    for (auto& s : WorldAccess::squads(*wd))
+                        if (const SquadKind* k = data.alife.kind(s.kind);
+                            dragon && !patrol && k && k->role == SquadRole::Patrol && !s.members.empty() && s.world == dragon->world)
+                            patrol = &s;
+                }
+                check(dragon && patrol, "a dragon and a patrol to test a dragon's fall");
+                if (dragon && patrol) {
+                    for (auto& m : dragon->members) m.health = 0.01f;
+                    while (patrol->members.size() < 6) patrol->members.push_back({ 0, 1.0f });
+                    for (int i = 0; i < 2 * rules::alife::kChroniclePerDay; ++i)  // the day's news is full: it is told all the same
+                        WorldAccess::alifeNewsFill(*wd);
+                    const std::size_t chron = wd->chronicle().size();
+                    const std::string dragonKind = dragon->kind;
+                    WorldAccess::alifeFight(*wd, *patrol, *dragon);
+                    const auto& rs = WorldAccess::remains(*wd);
+                    const auto bonesAt = std::ranges::find_if(rs, [&](const Remains& r) { return r.bones && r.kind == dragonKind && r.at == wd->now(); });
+                    check(bonesAt != rs.end() && bonesAt->until == wd->now() + std::int64_t{ rules::alife::kBonesDays } * kHoursPerDay && bonesAt->bases.empty(),
+                          "a dragon brought down off-screen leaves its bones, for weeks");
+                    bool told = false;
+                    (void)chron;  // the chronicle keeps a bounded tail: look by the hour
+                    for (const auto& e : wd->chronicle())
+                        if (!told && e.hour == wd->now() && e.text.find("Its bones lie where it fell.") != std::string::npos) {
+                            told = true;
+                            std::cout << "  " << e.text << "\n";
+                        }
+                    check(told, "...and the chronicle tells where, past the day's cap");
+                    if (bonesAt != rs.end()) {
+                        const auto views = wd->alifeRemains(ctxAt(bonesAt->world, bonesAt->p));
+                        const auto v = std::ranges::find_if(views, [&](const RemainsView& x) { return x.id == bonesAt->id; });
+                        check(v != views.end() && v->bones && v->bases.empty() && v->named.empty() && !v->scorched,
+                              "...the game is told to lay bones there, no bodies");
+                    }
+                }
+            }
+
+            // Bears sleep through the winter: in Evening Star none is away from its den.
+            {
+                World bw(909, data);
+                bw.genesis(hourOf(201, 10, 25, 12));  // a game begun late in Frostfall
+                bw.advanceTo(hourOf(201, 11, 10, 12));
+                int bears = 0, away = 0;
+                for (const auto& s : bw.squads()) {
+                    if (s.kind != "bears") continue;
+                    ++bears;
+                    const WorldGraph& bg = data.alife.graphs[s.world];
+                    const bool atDen = s.edge == kNoNode && s.lair != kNoNode && s.at == s.lair;
+                    away += !atDen && s.goal != SquadGoal::Return;
+                    (void)bg;
+                }
+                std::cout << std::format("winter: {} bears, {} not in or headed to their dens\n", bears, away);
+                check(bears > 0 && away == 0, "bears keep to their dens in winter");
+            }
+
+            // Every part can be turned off.
+            WorldSettings off;
+            off.alife.enabled = false;
+            World wo(4711, data, off);
+            wo.genesis(start);
+            wo.advanceTo(start + 48);
+            check(wo.squads().empty(), "bEnabled=0: no squads");
+            WorldSettings nobeasts;
+            nobeasts.alife.wildlife = false;
+            nobeasts.alife.bandits = false;
+            World wn(4711, data, nobeasts);
+            wn.genesis(start);
+            wn.advanceTo(start + 48);
+            bool beast = false, bandit = false;
+            for (const auto& s : wn.squads()) {
+                const SquadKind* k = data.alife.kind(s.kind);
+                beast |= k && k->role == SquadRole::Predators;
+                bandit |= k && k->role == SquadRole::Bandits;
+            }
+            check(!wn.squads().empty() && !beast && !bandit, "bWildlife=0 and bBandits=0: no beasts or bandits, the rest still walk");
+            WorldSettings nonamed;
+            nonamed.alife.namedDeaths = false;
+            nonamed.alife.aftermath = false;
+            World wnn(4711, data, nonamed);
+            wnn.genesis(start);
+            wnn.advanceTo(start + 7 * 24);
+            bool anyNamed = false;
+            for (const auto& e : wnn.chronicle()) anyNamed |= e.kind == EventKind::Roads && !e.people.empty();
+            check(!anyNamed, "bNamedDeaths=0: off-screen fights take only nameless men");
+            bool anyAfter = false;
+            for (const auto& r : WorldAccess::remains(wnn)) anyAfter |= r.scorched || r.bones || !r.scavenger.empty();
+            for (const auto& [key, sh] : WorldAccess::siteHolds(wnn)) anyAfter |= sh.byGuards;
+            check(!anyAfter, "bAftermath=0: no burnt dead, bones, scavengers or cleared camps' dead");
+        }
+    }
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
@@ -514,6 +949,31 @@ int main(int argc, char** argv) {
 
     // `sim_test data N wars`: a quick look at war pacing (wars a year, how many neighbours are bitter enough), then exit.
     if (argc > 3 && std::string_view(argv[3]) == "lore") return loreChecks(data, start, argc > 4 ? argv[4] : nullptr);
+    if (argc > 3 && std::string_view(argv[3]) == "politics") {  // the politics checks alone (sim_test_politics.cpp)
+        politicsChecks(data, days, check);
+        std::cout << (failures == 0 ? "\nALL CHECKS PASSED\n" : std::format("\n{} FAILURE(S)\n", failures));
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 3 && std::string_view(argv[3]) == "alifebench") {  // what A-Life costs a world: 4 worlds, 250 h, on and off
+        for (bool on : { false, true }) {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (std::uint64_t seed = 301; seed < 305; ++seed) {
+                WorldSettings ws;
+                ws.alife.enabled = on;
+                World w(seed, data, ws);
+                w.genesis(start);
+                w.advanceTo(start + 250);
+            }
+            std::cout << std::format("A-Life {}: {:.1f} s\n", on ? "on" : "off",
+                                     std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        }
+        return 0;
+    }
+    if (argc > 3 && std::string_view(argv[3]) == "alife") {
+        alifeChecks(data, start);
+        std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+        return failures ? 1 : 0;
+    }
     if (argc > 3 && std::string_view(argv[3]) == "wars") {
         for (std::uint64_t seed : { 7ull, 11ull, 12ull }) {
             World w(seed, data);
@@ -1879,7 +2339,8 @@ int main(int argc, char** argv) {
             for (PersonId id : ids) {
                 const Person* p4 = tw4.person(id);
                 const Person* p = tw.person(id);
-                if (std::ranges::find(men, id) != men.end() || !p4 || p4->tier != p->tier) continue;
+                // Same rank in the same outfit (a horse goes by both; a man may change sides as the world goes on).
+                if (std::ranges::find(men, id) != men.end() || !p4 || p4->tier != p->tier || p4->outfit != p->outfit) continue;
                 ++compared;
                 sameHorses &= tw4.horseOf(id) == p->horse;
             }
@@ -5358,6 +5819,13 @@ int main(int argc, char** argv) {
                               byDay && !byDay->hint ? std::format(" (a {} went live instead)", byDay->kind) : std::string{}));
                     }
                     vw.advanceTo(vw.plannedEvent(pid)->from);
+                    {   // another kind's event planned on the same road tonight (a courier ambush, a caravan) would take the
+                        // scene first (plannedScene plays one): a chance of the world, not what this checks
+                        std::vector<PlannedId> others;
+                        for (const auto& o : vw.plannedEvents())
+                            if (o.id != pid && o.state == PlannedState::Planned && o.spot.hold == vhold) others.push_back(o.id);
+                        for (PlannedId o : others) vw.callOffPlanned(o, "test");
+                    }
                     PlanContext elsewhere = there;
                     elsewhere.hold = vhold == "Haafingar" ? "Reach" : "Haafingar";
                     auto none = vw.plannedScene(elsewhere, &actors);
@@ -5365,7 +5833,11 @@ int main(int argc, char** argv) {
                     actors.clear();
                     auto sc = vw.plannedScene(ctxAt(vw.plannedEvent(pid)->spot, true), &actors);
                     check(sc && sc->id == pid && !sc->hint && !actors.empty() && actors[0] == v->id && vw.plannedEvent(pid)->state == PlannedState::Live,
-                          "the player on that road in the window: it plays out live");
+                          std::format("the player on that road in the window: it plays out live{}",
+                                      sc && sc->id == pid && !sc->hint ? std::string{}
+                                      : sc ? std::format(" (got a {}{}, hunt {})", sc->kind, sc->hint ? " hint" : "",
+                                                         static_cast<int>(vw.plannedEvent(pid) ? vw.plannedEvent(pid)->state : PlannedState::Live))
+                                           : std::format(" (nothing; hunt state {})", vw.plannedEvent(pid) ? static_cast<int>(vw.plannedEvent(pid)->state) : -1)));
                     check(sc && std::ranges::find(sc->steps, std::string("feed:target")) != sc->steps.end(), "...the vampire walks there, waits for dark, hunts, feeds");
                     if (sc) {
                         // The chronicle is capped: count the player's entries of this hour, not its length.
@@ -6645,26 +7117,38 @@ int main(int argc, char** argv) {
                     Person& ck = stranger(Temper::Loyal);
                     together.push_back({ &dk, &ck });
                 }
-                Person& d2 = stranger(Temper::Loyal);
-                Person& c2 = stranger(Temper::Loyal);
-                c2.lastSeenHold = "Winterhold";
+                // ...and three pairs apart, for the same reason (anything else in the world, A-Life's roads among it, shifts who dies).
+                std::vector<std::pair<Person*, Person*>> apartPairs;
+                for (int k = 0; k < 3; ++k) {
+                    Person& dk = stranger(Temper::Loyal);
+                    Person& ck = stranger(Temper::Loyal);
+                    apartPairs.push_back({ &dk, &ck });
+                }
                 for (auto [dk, ck] : together) f.owe(Party::person(dk->id), Party::person(ck->id), FavourKind::Rescue, 150, "test");
-                f.owe(Party::person(d2.id), Party::person(c2.id), FavourKind::Rescue, 150, "test");
+                for (auto [dk, ck] : apartPairs) f.owe(Party::person(dk->id), Party::person(ck->id), FavourKind::Rescue, 150, "test");
                 for (int day = 0; day < 60; ++day) {  // keep each pair where the check says they are (people wander off-screen)
                     for (auto [dk, ck] : together) dk->lastSeenHold = ck->lastSeenHold = "Whiterun";
-                    d2.lastSeenHold = "Whiterun";
-                    c2.lastSeenHold = "Winterhold";
+                    for (auto [dk, ck] : apartPairs) {
+                        dk->lastSeenHold = "Whiterun";
+                        ck->lastSeenHold = "Winterhold";
+                    }
                     f.advanceTo(f.now() + 24);
                 }
-                int near = 0, apart = -1, livingPairs = 0;
+                int near = 0, apart = 0, livingPairs = 0, livingApart = 0, apartFound = 0;
                 for (auto [dk, ck] : together) livingPairs += dk->alive && ck->alive;
+                for (auto [dk, ck] : apartPairs) livingApart += dk->alive && ck->alive;
                 for (const auto& e : f.ledger()) {
                     for (auto [dk, ck] : together)
                         if (e.debtor == Party::person(dk->id) && dk->alive && ck->alive) near += e.repaid;
-                    if (e.debtor == Party::person(d2.id)) apart = e.repaid;
+                    for (auto [dk, ck] : apartPairs)
+                        if (e.debtor == Party::person(dk->id) && dk->alive && ck->alive) {
+                            ++apartFound;
+                            apart += e.repaid;
+                        }
                 }
                 check(livingPairs > 0 && near > 0, std::format("NPCs in the same hold repay each other ({} of 3 pairs alive)", livingPairs));
-                check(apart == 0, std::format("NPCs who never meet don't: the debt only fades (repaid {}, alive {} {})", apart, d2.alive, c2.alive));
+                check(livingApart > 0 && apartFound == livingApart && apart == 0,
+                      std::format("NPCs who never meet don't: the debt only fades (repaid {}, {} of 3 pairs alive, {} debts found)", apart, livingApart, apartFound));
             }
 
             // Timing by temper: the cold never repay in passing; hotheads repay only with violence; cowards never fight for you.
@@ -8441,7 +8925,8 @@ int main(int argc, char** argv) {
             for (const auto& l : cw.leads()) moved += l.state == LeadState::Moved;
             for (const auto& e : cw.chronicle()) punished += e.hour > chronFrom && e.kind == EventKind::Betrayal && contains(e.text, "talked");
             std::cout << std::format("informants: {} talked, {} checks done, {} punished, {} leads moved\n", informants, learned, punished, moved);
-            check(punished > 0 && punished < informants, "his outfit learns he talked (witnessed): some pay for it");
+            // Not every one need be spared: a hard outfit (a cult, a cold chief) never forgives, and most are found out.
+            check(punished > 0 && punished <= informants, "his outfit learns he talked (witnessed): some pay for it");
             check(moved > 0, "...and some plans are moved when word gets back");
             const std::string blob = cw.toJson();
             auto cw2 = World::fromJson(blob, data);
@@ -9462,18 +9947,21 @@ int main(int argc, char** argv) {
         } else check(false, "a Circle hunt can be planned");
 
         // The Forsworn: a nemesis the player killed raised as a Briarheart; a broken rite leaves him dead.
+        // A nemesis may cheat death (world_mercy.cpp cheatsDeath, a roll): the two are the first two who stay down.
         std::vector<PersonId> fallen;
+        auto fell = [&](PersonId id) {
+            if (fallen.size() >= 2) return;
+            w.person(id)->nemesis = true;
+            w.recordDeath(id, true, "Reach");
+            if (!w.person(id)->alive) fallen.push_back(id);
+        };
         for (PersonId id : w.roster(forsworn))
-            if (w.huntable(*w.person(id)) && fallen.size() < 2) fallen.push_back(id);
+            if (w.huntable(*w.person(id))) fell(id);
         // Their named may all be the game's own by now (the Cidhna Mine men): then ones the player meets in the hills.
-        for (std::uint32_t r = 0xFF300000; fallen.size() < 2 && r < 0xFF300004; ++r)
-            if (const Person& m = w.meetStranger(Race::Breton, false, forsworn, "Reach", r, 0x0003DF08); w.huntable(m)) fallen.push_back(m.id);
+        for (std::uint32_t r = 0xFF300000; fallen.size() < 2 && r < 0xFF300010; ++r)
+            if (const Person& m = w.meetStranger(Race::Breton, false, forsworn, "Reach", r, 0x0003DF08); w.huntable(m)) fell(m.id);
         check(fallen.size() == 2, "two Forsworn to fall");
         if (fallen.size() == 2) {
-            for (PersonId id : fallen) {
-                w.person(id)->nemesis = true;
-                w.recordDeath(id, true, "Reach");
-            }
             const PersonId d0 = fallen[0], d1 = fallen[1];
             check(!w.person(d0)->alive, "the player killed him");
             auto r0 = w.planBriarRite(d0);
@@ -11606,6 +12094,9 @@ int main(int argc, char** argv) {
             check(withTraits > 30, "many men have something that makes them a different fight");
         }
     }
+
+    // ---- A-Life: squads on the road graph (world_alife.cpp) ----
+    if (want("alife")) alifeChecks(data, start);
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;
