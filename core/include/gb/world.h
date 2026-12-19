@@ -37,6 +37,9 @@ namespace gb {
 
 struct NoticeMsg;  // gb/notices.h
 
+// The stars on his card, 1..5: how dangerous he is to the player (world_traits.cpp; the menu and his second wind).
+int threatStars(const Person& p);
+
 // What the game layer tells the sim about the player each poll.
 struct PlayerContext {
     std::string hold;                   // hold the player is in ("" = unknown / interior)
@@ -560,6 +563,7 @@ public:
     // ---- combat traits (world_traits.cpp): read from his record, applied by the game ----
     std::vector<CombatTrait> combatTraits(const Person& p) const;
     std::vector<std::string> combatTraitKeys(const Person& p) const;
+    SecondWind secondWind(const Person& p) const;  // his rally when half beaten (world_traits.cpp)
 
     // ---- shame and madness (world_shame.cpp) ----
     void shamed(Person& p, const MercyReport& r);  // the player beat and spared him

@@ -239,6 +239,7 @@ struct SpawnRequest {
     std::string look;                 // BGSOutfit editor ID: his new outfit's look ("" = keep his own)
     std::string blood;                // "werewolf" | "werebear": can turn in a fight; "vampire": his race's vampire form
     std::vector<std::string> traits;  // combat traits (World::combatTraits keys), applied by the game (plugin/src/traits.cpp)
+    SecondWind secondWind;            // his rally when half beaten (World::secondWind; plugin/src/secondwind.cpp)
 };
 
 // How someone the sim sends reaches the player (GameApi::approach). The game never places him in the loaded area:

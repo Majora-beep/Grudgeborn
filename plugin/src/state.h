@@ -209,6 +209,14 @@ void Tick();                                      // main thread: frightened men
 void Reset();
 }  // namespace traits
 
+// secondwind.cpp: a strong foe half beaten may rally once (World::secondWind): heals, rages, glows, draws his best weapon.
+namespace secondwind {
+void LoadSettings();                              // Grudgeborn.ini [SecondWind]
+void Watch(RE::Actor* a, const gb::SpawnRequest& req);  // at spawn: his rally rides on the request
+void Tick();                                      // main thread: his health, the roll, the rage running out
+void Reset();
+}  // namespace secondwind
+
 namespace ui {
 void LoadSettings();                              // Grudgeborn.ini [UI], then GrudgebornUI.json (what the player changed)
 void Install();                                   // kDataLoaded: views, hotkey, crosshair and menu sinks

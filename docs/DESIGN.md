@@ -4377,6 +4377,42 @@ From `docs/NEMESIS_IDEAS.md`, proposal 3, the first part (`core/src/world_traits
 - **Unverified in game:** all of it. In particular whether a Confidence drop makes a man in combat run (it should; the
   game re-evaluates his package), and how Requiem's resistances stack with these.
 
+## Second wind (branch second-wind, 2026-12-19)
+
+A strong foe the player has half beaten may rally once a fight (`World::secondWind` in `core/src/world_traits.cpp`,
+`plugin/src/secondwind.cpp`). It follows **the stars on his card** (`threatStars`, moved out of `ui_views.cpp` so the
+menu and the fight read the same number), so the strength the player was shown is the strength of the rally:
+
+| Stars | Chance | Heal | Damage | Seconds | Won't run |
+|---|---|---|---|---|---|
+| 1 | 10% | 15% | +10% | 15 | |
+| 2 | 25% | 20% | +15% | 20 | |
+| 3 | 40% | 25% | +20% | 25 | |
+| 4 | 60% | 35% | +30% | 30 | yes |
+| 5 | 80% | 45% | +40% | 40 | yes |
+
+- **Traits move it:** `rage` +15% chance and +10% damage, `mad` +10% chance and +10 s, `unbending` +10% chance and
+  never runs, `briarheart` +10% heal, back from the dead once (`returns`) +10% chance; a Coward -15% (and may still
+  run), crippled halves the chance. Capped at 90%. Dragons, allies, aid and bodies get none.
+- **Where:** his own point between 30% and 50% of his health, from his id, so the same man rallies at the same point
+  every fight. Rolled **once** when his health first falls there; no rally, he fights on as he is. Never at 1 health
+  (that is mercy's: on his knees).
+- **What the player sees:** a heal flash (HealFXS 012FD9), the berserker's red glow for the whole rage (BerserkerFXS
+  0FD7D9, the Orc power's), a rally line as a subtitle (`data/taunts.json` "rally", the new `TauntMoment::Rally`:
+  appended, so older moment numbers hold) and a `nemesis.rally` notice (urgent: shown in combat).
+- **What he does:** health back, `AttackDamageMult` up, Confidence 4 if fearless, and he **draws the best weapon he
+  carries** when it beats the one in his hand by 15% (damage, enchanted x1.3): an heirloom, the player's things he
+  took. Melee stays melee (one- or two-handed), an archer takes only a better bow; staffs and crossbows are left alone.
+  When the rage ends, the damage and Confidence go back (Confidence only if nothing else changed it since).
+- **Voice:** the rally lines are written lines like the other taunts, so `vanilla-voices`' `tools/voice_lines.py`
+  picks them up when that branch merges; then `ui::Say` here becomes `voice::Line` (as intro.cpp's lines do there).
+  The `{kin}`, `{brother}` and `{master}` lines need `data/voice_rewrites.json` entries for their recordings.
+- **Tuning:** `Grudgeborn.ini [SecondWind]` scales chance, heal, damage and duration, and turns off the weapon swap
+  and the glow.
+- **Unverified in game:** all of it. In particular EquipObject on an NPC mid-fight (draw animation, the AI keeping the
+  new weapon), the shader's look on LoreRim's bodies, and a save made during the rage (the raised damage is saved
+  with him and not taken back after loading).
+
 ## Power struggles: deferred (2026-12-09)
 
 Proposal 4 (power struggles you can see coming and meddle in) builds on the planned-events model and the action layer

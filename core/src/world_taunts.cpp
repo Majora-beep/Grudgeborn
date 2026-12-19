@@ -23,7 +23,7 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::string_view kMoments[]{ "intro", "join", "hurt", "yield", "lastWords" };
+constexpr std::string_view kMoments[]{ "intro", "join", "hurt", "yield", "lastWords", "rally" };
 
 std::string lower(std::string_view s) {
     std::string out;

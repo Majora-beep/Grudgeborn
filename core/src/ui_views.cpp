@@ -277,14 +277,8 @@ std::string rankOf(const Person& p) {
     }
 }
 
-// The stars on his card, 1..5: how dangerous he is to the player. Rank sets the floor; what his fights with
-// the player made of him (might), the scars he carries from them, being a nemesis and a high level raise it.
-int threatOf(const Person& p) {
-    int t = p.tier == Tier::Leader ? 3 : p.tier == Tier::Captain ? 2 : p.tier == Tier::Lieutenant ? 2 : 1;
-    t += std::max(0, p.might) / 2 + (p.scars >= 2 ? 1 : 0) + (p.nemesis ? 1 : 0) + (p.skills.level >= 30 ? 1 : 0);  // a seasoned fighter (world_levels.cpp)
-    if (p.might <= -2 || p.crippled) --t;
-    return std::clamp(t, 1, 5);
-}
+// The stars on his card, 1..5 (world_traits.cpp: his second wind reads them too).
+int threatOf(const Person& p) { return threatStars(p); }
 
 float grudgeShare(const Person& p) {
     const float worst = rules::breakingPoint(p.temper) + 60.0f;  // Murderous from here (World::updateHate)

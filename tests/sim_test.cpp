@@ -11228,6 +11228,28 @@ int main(int argc, char** argv) {
                 if (p.active() && p.civilized() && ++men <= 300) withTraits += !xw.combatTraits(p).empty();
             std::cout << std::format("traits: {} of 300 men have at least one combat trait at genesis\n", withTraits);
             check(withTraits > 30, "many men have something that makes them a different fight");
+
+            // Second wind: the stars on his card decide it, his traits move it, his point is his own.
+            int rallyMen = 0, byStars[6]{};
+            for (const auto& [id, p] : xw.people()) {
+                if (!p.active() || !p.civilized() || ++rallyMen > 300) continue;
+                const SecondWind w = xw.secondWind(p);
+                ++byStars[w.stars];
+                check(w.stars >= 1 && w.stars <= 5 && w.stars == threatStars(p), "a second wind follows the stars on his card");
+                check(w.at >= 0.30f && w.at <= 0.50f, std::format("he rallies between 30% and 50% of his health ({:.2f})", w.at));
+                check(w.chance >= 0 && w.chance <= 0.9f && w.heal > 0 && w.damage > 0 && w.seconds > 0, "a second wind in range");
+                check(xw.secondWind(p).at == w.at && xw.secondWind(p).chance == w.chance, "the same man, the same second wind");
+            }
+            std::cout << std::format("second wind: stars of 300 men: 1:{} 2:{} 3:{} 4:{} 5:{}\n", byStars[1], byStars[2], byStars[3], byStars[4], byStars[5]);
+            Person strong = *m, weak = *m;
+            strong.mad = false, weak.mad = false;
+            strong.tier = Tier::Leader, strong.nemesis = true, strong.might = 4, strong.crippled = false, strong.temper = Temper::Hothead;
+            weak.tier = Tier::Soldier, weak.nemesis = false, weak.might = -3, weak.scars = 0, weak.returns = 0, weak.returnedAs.clear(), weak.temper = Temper::Coward;
+            weak.memories.clear(), weak.injuries = 0;
+            const SecondWind sw = xw.secondWind(strong), ww = xw.secondWind(weak);
+            check(sw.stars == 5 && sw.fearless && sw.chance >= 0.8f && sw.heal >= 0.45f, "a five-star warlord nearly always rallies, hard, and won't run");
+            check(ww.stars == 1 && !ww.fearless && ww.chance < 0.05f, "a beaten-down coward hardly ever does");
+            check(sw.chance > ww.chance && sw.damage > ww.damage && sw.seconds > ww.seconds, "the stronger the man, the stronger the rally");
         }
     }
 

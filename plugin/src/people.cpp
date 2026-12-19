@@ -286,6 +286,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
     kit::Equip(actor, req);  // his fighting style and heirloom (kit.cpp)
     gear::Apply(actor, req.gear);  // his tier, his spoils, the player's things he wears
     traits::Apply(actor, req.traits);  // what his life made of him (traits.cpp)
+    secondwind::Watch(actor, req);  // his rally when half beaten (secondwind.cpp)
     if (req.outlaw) camps::MakeOutlaw(actor, req.outfitKey);  // no bounty for killing an outlaw
     spdlog::info("spawn: {} ({}, hate {}) as {:08X}", req.displayName, req.outfitKey, gb::toString(req.hate), actor->GetFormID());
     vampires::Dress(actor, req);    // a vampire's look and powers, or a body laid out dead

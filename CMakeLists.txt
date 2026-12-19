@@ -139,6 +139,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/bodies.cpp
             plugin/src/scars.cpp
             plugin/src/kit.cpp
+            plugin/src/secondwind.cpp
             plugin/src/events.cpp
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp

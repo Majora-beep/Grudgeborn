@@ -911,6 +911,7 @@ void LoadSettings() {
                  g_set.noticeSeconds, g_set.noticeOff.size());
     intro::LoadSettings();
     traits::LoadSettings();
+    secondwind::LoadSettings();
     spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s), theme {}", g_set.nameCard, gb::toString(g_set.noticeShow),
                  g_set.titleCard, g_set.quiet, g_set.noticeGap, g_set.menuKey, g_set.gamepadHold, g_set.holdSeconds, g_set.theme);
 }
@@ -943,6 +944,7 @@ void Install() {
 void Reset() {
     intro::Reset();
     traits::Reset();
+    secondwind::Reset();
     {
         std::scoped_lock lock(g_lineLock);
         g_queue.clear();  // a different game: its history too
@@ -969,6 +971,7 @@ void Tick() {
     PumpTitles();
     intro::Tick();
     traits::Tick();
+    secondwind::Tick();
     RefreshCard();  // he died, the settings changed, the menu closed
 }
 

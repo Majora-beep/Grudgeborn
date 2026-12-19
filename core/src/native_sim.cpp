@@ -455,6 +455,7 @@ public:
             if (p->blood.vampire) s.vampire = true;  // turned since the game last placed him
             if (const HuntMark* m = world_->huntMark(p->id); m && m->briarheart) s.ability = data_.hunts.briarAbility;  // raised with a briar heart
             s.traits = world_->combatTraitKeys(*p);
+            if (!s.ally && !s.aid && !s.corpse) s.secondWind = world_->secondWind(*p);  // only a foe rallies against the player
             s.style = p->style;
             s.arm = p->arm;
             s.growth = world_->growth(*p);  // his skills and level since the world began (world_levels.cpp)

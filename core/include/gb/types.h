@@ -413,6 +413,19 @@ struct CombatTrait {
     std::string key, text;
 };
 
+// A second wind (world_traits.cpp, docs/DESIGN.md "Second wind"): when the player has him half beaten, a strong man
+// may rally once: he heals, hits harder for a while, and the game shows it (a berserker's glow, a shout). How likely
+// and how much follow the stars on his card (threatStars) and his traits. chance 0 = he never does.
+struct SecondWind {
+    int stars = 0;          // his threat, 1..5
+    float chance = 0;       // that he rallies, rolled once per fight when his health falls to `at`
+    float at = 0.4f;        // share of his health where it can happen (0.30..0.50, his own)
+    float heal = 0;         // share of his full health he gets back
+    float damage = 0;       // added to his attack damage multiplier while it lasts
+    float seconds = 0;      // how long the rage lasts
+    bool fearless = false;  // he won't flee while it lasts
+};
+
 // How he fights (world_kit.cpp): chosen once, from his race, trade and outfit; the game equips it when he is spawned.
 enum class Style : std::uint8_t { Unset, OneHandShield, TwoHanded, DualWield, Archer, Mage, Count };
 enum class Arm : std::uint8_t { None, Sword, WarAxe, Mace, Dagger, Greatsword, Battleaxe, Warhammer, Bow, Fire, Frost, Shock, Conjure, Count };

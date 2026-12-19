@@ -18,6 +18,7 @@ enum class TauntMoment : std::uint8_t {
     Hurt,       // first time below a third of his health
     Yield,      // beaten down at the player's feet
     LastWords,  // he dies
+    Rally,      // his second wind: he heals and rages (World::secondWind)
     Count
 };
 
