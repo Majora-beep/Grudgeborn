@@ -1062,7 +1062,7 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
         rel.grievance += raidRng_.range(4.0f, 10.0f);
         if (War* w = warBetween(a.id, t.id)) w->heat = std::min(100.0f, w->heat + R::kWarHeat);
         else if (rel.value <= -55 && (a.storyWar.empty() || a.storyWar != t.storyWar) && r.motive != RaidMotive::Purge && r.motive != RaidMotive::Contract &&
-                 raidRng_.chance(R::kWarFromRaid))
+                 t.supplies >= 25 && raidRng_.chance(R::kWarFromRaid))  // as world_wars.cpp: no war without supplies
             startWar(t.id, a.id, hold);
     }
 

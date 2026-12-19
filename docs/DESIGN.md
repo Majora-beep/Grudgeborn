@@ -879,7 +879,7 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
 - **Supplies.** Each outfit keeps supplies at one camp: its barrels, sacks and crates, and its horses (a barrel and a
   sack are put by the strongbox if the camp has none). Setting them alight (a fire spell hitting them), emptying them or
   killing the horses destroys a share. Half or more gone: the supplies drop, the outfit can't stock past 20 (below 25
-  it can't start a war) for 6-10 days and keeps its next cache elsewhere.
+  it can't start a war, not even over a raid it beat off) for 6-10 days and keeps its next cache elsewhere.
 - **Supply caravans.** Outfits short of supplies send a cart from another of their camps (or a market town on their
   ground) to the supply camp: a lieutenant and soldiers ride with it, 8-40 hours on the road. Arrival fills supplies.
   A rival on that road may fall on it (a robbery in the chronicle, bad blood). When the player rides through a hold
