@@ -795,6 +795,7 @@ const char* chronicleIcon(EventKind k) {
     case EventKind::Hired: case EventKind::JobFailed: return "scroll";
     case EventKind::Robbery: case EventKind::Gear: return "coin";
     case EventKind::Level: return "sword";
+    case EventKind::Kidnapped: return "brand";
     case EventKind::Jailed: return "cross";
     case EventKind::Song: return "quill";
     case EventKind::Omen: return "eye";

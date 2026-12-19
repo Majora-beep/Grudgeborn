@@ -164,7 +164,8 @@ float notability(EventKind k) {
     case EventKind::Raised: return 0.85f;  // planned hunts and raids (world_hunts.cpp)
     case EventKind::Raid: return 0.75f;
     case EventKind::Hunt: return 0.65f;
-    case EventKind::Checkpoint: return 0.6f;  // roadblocks go up, come down, catch folk, get burned
+    case EventKind::Checkpoint: return 0.6f;
+    case EventKind::Kidnapped: return 0.8f;  // world_kidnap.cpp: only the taking itself is talked of (clause)  // roadblocks go up, come down, catch folk, get burned
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -295,6 +296,16 @@ struct Teller {
             case 0: return std::format("{}{} is dead, {}", name(p), of(p), wn);
             case 1: return std::format("they're lighting candles for {}{} in {}", name(p), of(p), hallFor(place) ? hallFor(place)->name : "the Hall of the Dead");
             default: return std::format("{}{} breathed {} last {}", name(p), of(p), his(p), wn);
+            }
+        }
+        case EventKind::Kidnapped: {
+            // The taking (logged with player=false) is the talk of the road; how it ends is the player's own business.
+            if (!p || e.player) return std::nullopt;
+            const std::string pl = player();
+            switch (variant(3, "kidnap")) {
+            case 0: return std::format("{}{} carried off one of {}'s companions near {} {}", name(p), of(p), pl, t, wn);
+            case 1: return std::format("somebody who rides with {} was dragged off near {} {}; folk say {}{} has them", pl, t, wn, name(p), of(p));
+            default: return std::format("{}{} is holding a companion of {}'s for ransom, they say", name(p), of(p), pl);
             }
         }
         case EventKind::Duel:

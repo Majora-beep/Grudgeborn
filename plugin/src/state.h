@@ -519,6 +519,18 @@ void Reset();                          // new game / load: take the quests as th
 void Tick(const gb::PlayerState& st);  // every ticker pass (does its work every 2 s)
 }
 
+// kidnap.cpp: followers left behind taken by the player's enemies (gb/kidnap.h): vetting, taking and holding them, the
+// journal (GB_Kidnap), the demand and the rescue at the captor's place, and what the captive was changed by.
+namespace kidnap {
+constexpr std::uint32_t kRecord = 'KDNP';  // co-save record: what was changed on the captive, rattled followers
+void LoadSettings(gb::KidnapRules& r);  // Grudgeborn.ini [Kidnapping], before the simulation is made
+void Tick();                            // every ticker pass (does its work every 2 s)
+void Reset();                           // new game / load
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
+}
+
 // membership.cpp: the player's profile for the sim, asking a leader to take him in (or challenging him), and the game
 // factions he is put in or taken out of.
 namespace membership {

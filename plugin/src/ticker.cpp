@@ -195,6 +195,7 @@ void Tick() {
     hunts::Tick(st);
     checkpoints::Tick(st);
     intel::Tick(st);
+    kidnap::Tick();
     recruit::Tick();
     membership::Tick();
 }
@@ -218,6 +219,7 @@ void ResetClock() {
     hunts::Reset();
     checkpoints::Reset();
     intel::Reset();
+    kidnap::Reset();
     recruit::Reset();
     membership::Reset();
     story::Reset();

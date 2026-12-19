@@ -3911,6 +3911,73 @@ is `[Story]`.
   - the Calendar globals against `fromSkyrimHours` (they differ only if a mod moves the start date);
   - Game.QueryStat's "Dragon Souls Collected" name.
 
+## Kidnappings (branch kidnappings, 2026-12-19)
+
+A follower the player left behind can be taken by his enemies and held against him. The rules are in the core
+(`core/src/world_kidnap.cpp`, `gb/kidnap.h`, data `data/kidnap.json`); the game side is `plugin/src/kidnap.cpp` with the
+records in `data/plugin/kidnap.json`; settings are `Grudgeborn.ini [Kidnapping]`. Tests: `sim_test data 40 only kidnap`.
+
+**Who.** The sim watches followers that are not with the player (`World::kidnapWatch`). The game vets them every 2 s:
+not a teammate (a vanilla follower told to wait stays a teammate, so he is never taken: taking him would mean dismissing
+him through whatever follower framework runs him), his cell not loaded, at least `fMinDistance` from the player (or in
+another worldspace or interior), in no running story quest's alias (a quest type other than None/Misc, or an alias with
+Quest Object: Serana during Dawnguard), in none of `sNeverTakeQuests`' aliases (default `RelationshipMarriageFIN`, the
+spouse), not named in `sNeverTake`. Where he waits is his **shelter**: a location with `LocTypePlayerHouse` anywhere up
+its chain, or one of `sSafehouses` (the Hearthfire exteriors and Severin Manor have no such keyword), is a safehouse
+(`fSafehouseMult` 0.15); a city or town is guarded (`fTownMult` 0.6); anywhere else is the wilds (`fWildsMult` 1.0).
+
+**When.** At most one roll a game day (`World::pollKidnap`, its own `kidnapRng_`: the world's stream is never drawn, so
+nothing else shifts), and only after `iMinDaysPlayed`, with nobody held, out of combat and menus, and after the cooldown
+(`iCooldownMin..iCooldownMax` days from the last one's end). One candidate is picked weighted by shelter, then taken
+with chance `fDailyChance` x his shelter's multiplier.
+
+**By whom, and what they want.** Three kinds, each with its own switch:
+- *Ransom* (bandits): a plain outlaw chief (no outfit) and a bandit lair near the follower's hold (`kidnap.json`
+  "lairs", from the vanilla bandit camps), signing as one of the gang names. Gold = 150 + 20 % of the player's purse +
+  12 per player level, clamped 100..6000, x `fRansomScale` (x1.25 for a greedy chief), rounded to 25. Paying may be
+  a double-cross (`fDoubleCross`, more for greedy chiefs): the price goes up by half and two days are given.
+- *Bait* (a nemesis): the player's (or a follower's) nemesis, active and whole, whose power (his level, or his tier,
+  plus twice his might) is above the follower's level, at a camp of his outfit (a lair for an outlaw). The demand is
+  to come; a fierce temper says "come alone" more often (`bComeAlone`). At the place the sim sends him with a man
+  (more if the player brought company, and the follower is hurt for it). He dead or beaten there = freed; the player
+  walking away = a loss: he gains might, his men train, and a new date comes by letter.
+- *Ultimatum* (an outfit): one present, not a Power, the Brood or a Horde, not one the player belongs to, that is
+  Wanted+ with the player or loathes him by alignment, and holds an open camp. Its leader (or an officer) writes. It
+  wants one of the camps of an outfit the player belongs to (35 %), an item from `kidnap.json` "items" fit for it
+  (20 %), a **deed** (25 %, `bDeeds`), else gold (x1.3). A deed is one of the jobs the outfit offers the player
+  (`data/jobs.json` "playerOffers": a contract on a rival, a camp to clear, someone to lean on or bring in), aimed by
+  the job table's own target rules (its enemies, rivals, the camps it wants gone), created as an Active `PlayerJob`
+  with no pay (`PlayerJob::kidnap`); it takes none of the player's job slots and the kidnapping's deadline is its
+  deadline. Done, it moves the player's standing as that job does (`data/alignment.json` "jobs", kept word) and its
+  target may find out who did it; the follower is let go on the next hour, unless they double-cross
+  (`fDeedDoubleCross`) and want gold as well. The target is drawn with `kidnapRng_` swapped in for the world's stream.
+  Giving up the camp hands it over (`campTaken`), and the outfit that held it thinks less of the player (regard -25).
+
+**The letter** is a `LetterKind::Ransom` in the captor's voice, signed by him (`Letter::signer`), sealed by his outfit;
+the courier finds the player anywhere for it (`Simulation::urgentMail`), not only in town. The deadline
+(`iDeadlineDays`) runs from when the letter is read, so a player far from the courier is not punished for it.
+The journal quest `GB_Kidnap` shows it from then: its name and objective text are set from the view, the marker on the
+captor's place (on the captive once the player is close), the deadline in `GB_KidnapUntil`.
+
+**Held.** The plugin moves the follower to the place (its boss chest, else its map marker), puts him in
+`GB_KidnapHold`'s Captive alias (`GB_KidnappedFaction`, a stay-put package that ignores combat), in the captors' game
+factions (so they don't kill him), Aggression 0, PotentialFollowerFaction rank -1 (no vanilla "follow me"), and plays
+the bound-on-knees idle when his 3D loads. All of it is noted in the co-save (`KDNP`) and undone on release. Follower
+frameworks are not hooked: one that recruits by its own dialogue might still offer it (untested with NFF/EFF).
+
+**At the place.** A message box offers the demand (pay / haggle once with Speech / leave the item / give up the camp /
+not now); standing by the captive offers to cut him loose (sneaking or fighting, the sim words it). The gold or item
+is taken from the player only when the sim accepts.
+
+**Missed deadlines** (`kidnapMiss`), each with `iGraceDays` more and a new letter: first hurt (`bInjure`), then moved
+to another of the captor's places or sold to another gang (`bMove`; the plugin moves the actor when `placeSerial`
+changes), then killed if `bHardcore` (off by default), else held for good with no more deadlines. The captor's camp
+lost to someone else moves him too, or he gets away in the confusion.
+
+**After.** Freed or released: hurt badly if he was injured, rattled (Confidence -1 for `iRattledDays`), a stronger bond
+when the player freed him, a personal grudge against the captor (hatred, which can make a follower's nemesis), and the
+captor's outfit's heat on him. The chronicle and the news carry the taking ("kidnap" notices for the player's side).
+
 ## Next
 
 1. **Resolver tool** (`tools/resolve_forms.py`): camps, Locations, holds, strongboxes, leveled actor

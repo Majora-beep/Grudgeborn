@@ -1032,7 +1032,7 @@ void World::playerJobsDaily() {
         const int lifetime = j.client != kNoPerson ? 1 : J::kOfferLifetimeDays;
         if (j.state == JobState::Offered && !j.presented && !j.byLetter && now_ - j.offered > std::int64_t{ lifetime } * kHoursPerDay)
             j.state = JobState::Expired;
-        if (j.state == JobState::Active && j.deadline && now_ > j.deadline) {
+        if (j.state == JobState::Active && j.deadline && now_ > j.deadline && !j.kidnap) {
             j.state = JobState::Failed;
             {
                 AlignContext ac;  // reputation: he gave his word and broke it
@@ -1054,6 +1054,7 @@ void World::playerJobsDaily() {
     }
     int pending = 0, activeJobs = 0;
     for (const auto& j : playerJobs_) {
+        if (j.kidnap) continue;  // a captor's price (world_kidnap.cpp) takes none of the player's job slots
         pending += j.state == JobState::Offered;
         activeJobs += j.state == JobState::Active;
     }
@@ -1263,7 +1264,9 @@ void World::completePlayerJob(PlayerJob& j) {
     Person* client = person(j.client);
     const std::string text = jobText(j);
     const std::string boss = jobBoss(j);
-    if (e) {
+    if (j.kidnap) {
+        // A captor's price: no pay and no thanks; the kidnapping lets the follower go on its next hour (world_kidnap.cpp).
+    } else if (e) {
         e->money = std::max(0, e->money - j.reward);
         payouts_.push_back({ j.id, j.reward, j.item, std::format("{} pays you {} septims for the {}.", cap(e->name), j.reward, t.name) });
         if (jobHooks_.standingDelta) jobHooks_.standingDelta(e->id, J::kDoneStanding);
@@ -1742,6 +1745,7 @@ void World::jobsToJson(nlohmann::json& root) const {
                            { "reward", j.reward }, { "item", j.item }, { "off", j.offered }, { "dl", j.deadline }, { "letter", j.byLetter },
                            { "pres", j.presented }, { "mark", j.markPlaced }, { "cl", j.client }, { "pers", j.personal }, { "esc", j.escortee },
                            { "dest", j.dest }, { "stage", j.stage }, { "amb", j.ambushes }, { "inp", j.inPerson }, { "state", static_cast<int>(j.state) } });
+        if (j.kidnap) player.back()["kid"] = j.kidnap;
     }
     json payouts = json::array();
     for (const auto& p : payouts_) payouts.push_back({ { "id", p.id }, { "gold", p.gold }, { "item", p.item }, { "text", p.text }, { "count", p.count } });
@@ -1826,6 +1830,7 @@ void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>
         j.stage = pj.value("stage", 0);
         j.ambushes = pj.value("amb", 0);
         j.inPerson = pj.value("inp", false);
+        j.kidnap = pj.value("kid", 0u);
         j.state = static_cast<JobState>(pj.value("state", 0));
         if ((j.employer == kNoOutfit && j.client == kNoPerson) || !data_.jobs.type(j.type)) continue;
         playerJobs_.push_back(std::move(j));

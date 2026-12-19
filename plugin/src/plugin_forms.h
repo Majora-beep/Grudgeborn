@@ -18,7 +18,9 @@ inline constexpr std::uint32_t GB_Lead04Until = 0x81A;  // GLOB
 inline constexpr std::uint32_t GB_Lead05Until = 0x81C;  // GLOB
 inline constexpr std::uint32_t GB_Lead06Until = 0x81E;  // GLOB
 inline constexpr std::uint32_t GB_Lead07Until = 0x820;  // GLOB
+inline constexpr std::uint32_t GB_KidnapUntil = 0x825;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
+inline constexpr std::uint32_t GB_KidnappedFaction = 0x822;  // FACT
 inline constexpr std::uint32_t GB_ActionsQuest = 0x810;  // QUST
 inline constexpr std::uint32_t GB_Lead00 = 0x813;  // QUST
 inline constexpr std::uint32_t GB_Lead01 = 0x815;  // QUST
@@ -28,6 +30,8 @@ inline constexpr std::uint32_t GB_Lead04 = 0x81B;  // QUST
 inline constexpr std::uint32_t GB_Lead05 = 0x81D;  // QUST
 inline constexpr std::uint32_t GB_Lead06 = 0x81F;  // QUST
 inline constexpr std::uint32_t GB_Lead07 = 0x821;  // QUST
+inline constexpr std::uint32_t GB_KidnapHold = 0x824;  // QUST
+inline constexpr std::uint32_t GB_Kidnap = 0x826;  // QUST
 inline constexpr std::uint32_t GB_ActTravelWalk = 0x804;  // PACK
 inline constexpr std::uint32_t GB_ActTravelRun = 0x805;  // PACK
 inline constexpr std::uint32_t GB_ActSneakTo = 0x806;  // PACK
@@ -41,6 +45,7 @@ inline constexpr std::uint32_t GB_ActReturnHome = 0x80D;  // PACK
 inline constexpr std::uint32_t GB_ActHold = 0x80E;  // PACK
 inline constexpr std::uint32_t GB_ActActivate = 0x80F;  // PACK
 inline constexpr std::uint32_t GB_CheckpointPost = 0x811;  // PACK
+inline constexpr std::uint32_t GB_KidnapHeld = 0x823;  // PACK
 
 inline constexpr int kMode_GB_ActTravelWalk = 1;
 inline constexpr int kMode_GB_ActTravelRun = 2;
@@ -95,5 +100,9 @@ inline constexpr std::uint32_t GB_Lead06_Target = 1;  // alias id
 
 inline constexpr std::uint32_t GB_Lead07_Place = 0;  // alias id
 inline constexpr std::uint32_t GB_Lead07_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_KidnapHold_Captive = 0;  // alias id
+
+inline constexpr std::uint32_t GB_Kidnap_Place = 0;  // alias id
 
 }  // namespace grudge::forms

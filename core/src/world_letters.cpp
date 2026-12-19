@@ -22,7 +22,7 @@ using nlohmann::json;
 namespace L = rules::letters;
 
 const char* toString(LetterKind k) {
-    static constexpr const char* n[]{ "Peace offer", "Threat", "Pay-off", "Letter", "Reply", "News", "Taunt", "Summons", "Debt" };
+    static constexpr const char* n[]{ "Peace offer", "Threat", "Pay-off", "Letter", "Reply", "News", "Taunt", "Summons", "Debt", "Ransom note" };
     return n[static_cast<int>(k)];
 }
 
@@ -273,6 +273,7 @@ World::Mail World::collectMail() {
         if (l.fromPlayer || !l.arrived || l.collected) continue;
         l.collected = true;
         m.letters.push_back(l.id);
+        if (l.kind == LetterKind::Ransom) kidnapLetterRead(l.id);  // world_kidnap.cpp: the deadline runs from now
         m.gold += l.gold;
         // A letter tells something of its writer: his temper in how he writes, where he is in where it came from;
         // a pen pal who likes writing lets slip more (his kin, his gods, what he fears).
@@ -707,6 +708,7 @@ void World::lettersToJson(json& root) const {
         json j{ { "id", l.id }, { "k", static_cast<int>(l.kind) }, { "pl", l.fromPlayer }, { "p", l.person }, { "o", l.outfit }, { "g", l.gold },
                 { "fh", l.fromHold }, { "th", l.toHold }, { "s", l.sent }, { "a", l.arrives }, { "ar", l.arrived }, { "c", l.collected },
                 { "r", l.read }, { "re", l.replyTo }, { "out", static_cast<int>(l.outcome) }, { "sub", l.subject }, { "body", l.body } };
+        if (!l.signer.empty()) j["sg"] = l.signer;
         if (l.effect.pending)
             j["fx"] = { { "out", static_cast<int>(l.effect.outcome) }, { "g", l.effect.grudge }, { "r", l.effect.regard }, { "h", l.effect.outfitHeat },
                         { "q", l.effect.quitLife }, { "m", l.effect.meeting }, { "t", l.effect.trap }, { "mh", l.effect.meetHold }, { "mt", l.effect.meetTown } };
@@ -747,6 +749,7 @@ void World::lettersFromJson(const json& root) {
         l.outcome = static_cast<LetterOutcome>(j.value("out", 0));
         l.subject = j.value("sub", "");
         l.body = j.value("body", "");
+        l.signer = j.value("sg", "");
         if (j.contains("fx")) {
             const json& f = j["fx"];
             l.effect.pending = true;

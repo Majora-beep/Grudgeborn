@@ -211,6 +211,7 @@ std::optional<NoticeMsg> noticeFor(const World& w, const ChronicleEntry& e) {
     case EventKind::NewLeader: return tied(e.a) ? as("faction.leader") : std::nullopt;
     case EventKind::Discovered: return as("faction.found");  // world_discovery.cpp
     case EventKind::Level: return m.person && knows(m.person) ? as("level.up") : std::nullopt;  // someone you know grew more dangerous
+    case EventKind::Kidnapped: return e.player ? as("kidnap") : std::nullopt;  // world_kidnap.cpp: one of the player's own
     case EventKind::Killed:
     case EventKind::Death:
         if (e.player) return std::nullopt;  // he was there

@@ -26,6 +26,7 @@ void World::hourly() {
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
+    kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
 }
 
 void World::daily() {

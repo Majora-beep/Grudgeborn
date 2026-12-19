@@ -39,6 +39,10 @@ struct Follower {
 
     std::vector<LifeEvent> deeds;       // short history, like a Person's story
     int daysWithPlayer = 0;             // for the player's page: who travelled with him, and how long
+    // kidnappings (world_kidnap.cpp)
+    int kidnapped = 0;                  // times taken
+    int bond = 0;                       // how close to the player: each rescue brings them closer
+    std::int64_t rattledUntil = 0;      // shaken after being held: lower nerve until this hour
 
     std::string displayName() const { return title.empty() ? name : name + " " + title; }
 };

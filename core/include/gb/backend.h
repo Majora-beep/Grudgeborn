@@ -20,6 +20,7 @@
 #include "gb/renown.h"
 #include "gb/taunts.h"
 #include "gb/jobs.h"
+#include "gb/kidnap.h"
 #include "gb/plan.h"
 #include "gb/nightcrimes.h"
 #include "gb/intel.h"
@@ -686,6 +687,19 @@ public:
     // the player's story (gb/story.h): the plugin's poll of data/player_story.json, and the story as the menu shows it
     virtual void storyReport(const StoryReport& r) { (void)r; }
     virtual std::vector<StoryLine> playerStory() const { return {}; }    // oldest first
+
+    // kidnappings (gb/kidnap.h, world_kidnap.cpp). Defaults: a backend without them takes nobody.
+    virtual std::vector<std::uint32_t> kidnapWatch() const { return {}; }  // followers left behind: the game vets them
+    // The game's poll (every few seconds): an order to take one now (answer with kidnapPlaced), or nothing.
+    virtual std::optional<KidnapOrder> pollKidnap(const KidnapContext& ctx) { (void)ctx; return std::nullopt; }
+    virtual void kidnapPlaced(std::uint32_t id, bool ok) { (void)id, (void)ok; }
+    virtual std::optional<KidnapView> kidnapView() const { return std::nullopt; }  // the one running, else the last to end
+    virtual KidnapResult kidnapAct(std::uint32_t id, KidnapAct act, const KidnapFacts& f) { (void)id, (void)act, (void)f; return {}; }
+    // Bait: the player is (still) at the meeting place. The first time, the captor and his men come (spawnNear, role
+    // "kidnap"); after that the sim watches the fight. companions: anyone at his side (a "come alone" letter).
+    virtual void kidnapAt(std::uint32_t id, bool present, bool companions) { (void)id, (void)present, (void)companions; }
+    virtual void kidnapFollowerDied(std::uint32_t id) { (void)id; }
+    virtual bool urgentMail() const { return false; }  // a captor's letter waits: the courier finds the player anywhere
 };
 
 struct WorldData;

@@ -244,6 +244,7 @@ struct WorldSettings {
     bool playerStory = true;
     bool storyDeeds = true;
     int storyDeedsMax = 400;
+    KidnapRules kidnap;                 // INI [Kidnapping] (world_kidnap.cpp)
 };
 
 // People in id order. The people map's own order depends on how it was filled, so a world loaded from a save walks it
@@ -1136,6 +1137,22 @@ public:
     void membershipTick();                                               // the leader's jobs that ended: credit, failure
     MembershipHooks& membershipHooks() { return membershipHooks_; }
 
+    // ---- kidnappings (world_kidnap.cpp, gb/kidnap.h): a follower left behind is taken, held, ransomed or rescued ----
+    std::vector<std::uint32_t> kidnapWatch() const;      // followers not with the player and not held: the game vets them
+    // The game's poll: at most one roll a game day; an order to take someone, or nothing. Answer with kidnapPlaced.
+    std::optional<KidnapOrder> pollKidnap(const KidnapContext& ctx);
+    void kidnapPlaced(KidnapId id, bool ok);             // the game moved him there (ok) or could not (nothing happened)
+    std::optional<KidnapView> kidnapView() const;        // the one running, else the last to end (the journal's last word)
+    std::vector<KidnapView> kidnapHistory() const;       // every one, newest first
+    const Kidnapping* kidnapping() const;                // the one running (nullptr: none)
+    bool followerHeld(FollowerId id) const;
+    KidnapResult kidnapAct(KidnapId id, KidnapAct act, const KidnapFacts& f);
+    // Bait: the player is (still) at the meeting place. The first time, the captor and his men are sent (the request);
+    // after that it watches the fight: the captor dead or beaten is a win; the player gone while he stands, a loss.
+    std::optional<EncounterRequest> kidnapAt(KidnapId id, bool present, bool companions);
+    void kidnapFollowerDied(KidnapId id);                // the follower's actor died in the game while held
+    std::int64_t kidnapNextAllowed() const { return kidnapNext_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -1146,6 +1163,25 @@ public:
 
 private:
     friend struct WorldAccess;
+    // world_kidnap.cpp
+    void kidnapHourly();                                 // deadlines, a captor dead or gone
+    void kidnapLetterRead(std::uint32_t letter);         // the courier handed the player a ransom note: the clock runs
+    void kidnapCampLost(int camp, bool byPlayer);        // the camp he is held at was cleared or taken
+    void kidnapEnd(Kidnapping& k, KidnapState how, const std::string& outcome);
+    void kidnapMiss(Kidnapping& k);                      // a deadline passed
+    bool kidnapMove(Kidnapping& k, bool sold);           // somewhere else of the captor's (or another's); false: nowhere
+    std::uint32_t kidnapDeed(const Kidnapping& k);       // an unpaid job of the captor outfit's trade, Active (0: none fits)
+    void kidnapWrite(Kidnapping& k, int why);            // the captor's letter (0 first, 1 hurt, 2 moved, 3 lost meeting, 4 double-cross)
+    std::string kidnapDemandText(const Kidnapping& k) const;
+    std::string kidnapCaptorName(const Kidnapping& k) const;
+    KidnapView kidnapViewOf(const Kidnapping& k) const;
+    void kidnapToJson(nlohmann::json& root) const;
+    void kidnapFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    std::vector<Kidnapping> kidnaps_;                     // every one (saved; the last 20 kept)
+    KidnapId nextKidnap_ = 1;
+    std::int64_t kidnapNext_ = 0;                         // none before this hour (the cooldown)
+    std::int64_t kidnapRollDay_ = -1;                     // the game day last rolled
+    Rng kidnapRng_{ 0x6b69646e6170ULL };                  // its own rolls (saved), so the world's draws stay as they were
     // world_story.cpp
     bool storyWorthy(const ChronicleEntry& e) const;  // a chronicle entry the player's story keeps
     void storyFromChronicle(const ChronicleEntry& e);

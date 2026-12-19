@@ -91,7 +91,7 @@ json followerToJson(const Follower& f) {
     for (const auto& d : f.deeds) deeds.push_back(lifeToJson(d));
     json hatred = json::array();
     for (const auto& [pid, h] : f.hatred) hatred.push_back({ pid, h });
-    return {
+    json j = {
         { "id", f.id }, { "ref", f.gameRef }, { "base", f.gameBase }, { "name", f.name }, { "female", f.female }, { "title", f.title },
         { "with", f.withPlayer }, { "home", f.home }, { "seen", f.lastSeen },
         { "kills", { f.kills, f.namedKills, f.lawfulKills, f.outlawKills, f.dragonKills, f.nemesisKills } },
@@ -99,6 +99,8 @@ json followerToJson(const Follower& f) {
         { "renown", f.renown }, { "infamy", f.infamy }, { "places", placesToJson(f.places) }, { "days", f.daysWithPlayer }, { "outfitHeat", f.outfitHeat }, { "fame", f.fameLogged },
         { "hatred", hatred }, { "nemesis", f.nemesis }, { "deeds", deeds },
     };
+    if (f.kidnapped || f.bond || f.rattledUntil) j["kidnap"] = { f.kidnapped, f.bond, f.rattledUntil };  // world_kidnap.cpp
+    return j;
 }
 
 Follower followerFromJson(const json& j) {
@@ -129,6 +131,11 @@ Follower followerFromJson(const json& j) {
     for (const auto& h : j.value("hatred", json::array())) f.hatred[h[0].get<PersonId>()] = h[1].get<float>();
     f.nemesis = j.value("nemesis", kNoPerson);
     for (const auto& d : j.value("deeds", json::array())) f.deeds.push_back(lifeFromJson(d));
+    if (auto k = j.find("kidnap"); k != j.end() && k->size() == 3) {
+        f.kidnapped = (*k)[0];
+        f.bond = (*k)[1];
+        f.rattledUntil = (*k)[2];
+    }
     return f;
 }
 
@@ -346,6 +353,7 @@ std::string World::toJson() const {
     recruitToJson(root);  // world_recruit.cpp
     membershipToJson(root);  // world_membership.cpp
     storyToJson(root);  // world_story.cpp
+    kidnapToJson(root);  // world_kidnap.cpp (only once there was one)
     return root.dump();
 }
 
@@ -556,6 +564,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->recruitFromJson(root, remap);  // world_recruit.cpp; old saves get their ordinary folk and their outfits' blood
     w->membershipFromJson(root);      // world_membership.cpp; by outfit key; absent in old saves
     w->adoptLoreRanks();  // world_lore.cpp: the game's own officers, in older saves too (invented ones step down)
+    w->kidnapFromJson(root, remap);  // world_kidnap.cpp; absent in older saves
     w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
     if (olderThanDiscovery) w->discoverySweep(true);
     return w;

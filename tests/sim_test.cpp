@@ -55,6 +55,13 @@ struct WorldAccess {
     static std::vector<War>& wars(World& w) { return w.wars_; }
     static void clearFortune(World& w) { w.fortune_.clear(); }
     static bool askable(const World& w, const Person& p) { return w.askable(p); }
+    // world_kidnap.cpp: roll again within the same game day, and run its hour without the rest of the world
+    static void kidnapReroll(World& w) { w.kidnapRollDay_ = -1; w.kidnapNext_ = 0; }
+    static void kidnapHour(World& w) { w.kidnapHourly(); }
+    static void finishJob(World& w, JobId id) {
+        for (auto& j : w.playerJobs_)
+            if (j.id == id) w.completePlayerJob(j);
+    }
 };
 }  // namespace gb
 
@@ -11204,6 +11211,375 @@ int main(int argc, char** argv) {
     }
 
     // ---- combat traits (world_traits.cpp) -------------------------------------------------------------------------
+    // ---- kidnappings (world_kidnap.cpp) --------------------------------------------------------------------------
+    if (want("kidnap")) {
+        // A world with one follower left at home, polled the way the game polls it.
+        struct Kid {
+            std::unique_ptr<World> w;
+            FollowerId fid = 0;
+            std::uint32_t ref = 0xFF000801;
+        };
+        auto makeKid = [&](std::uint64_t seed, bool on) {
+            Kid k;
+            WorldSettings s;
+            s.kidnap.enabled = on;
+            s.kidnap.dailyChance = 1.0f;
+            k.w = std::make_unique<World>(seed, data, s);
+            k.w->genesis(start);
+            k.w->setPlayerName("Hadvar's friend");
+            Follower& f = k.w->follower(k.ref, 0xA2C94, "Lydia", true);
+            k.fid = f.id;
+            k.w->setFollowerWithPlayer(f.id, true, "");
+            k.w->setFollowerWithPlayer(f.id, false, "Whiterun");
+            // Plain bandits to be captors (people of no outfit who live outside the law), in her hold.
+            for (int i = 0; i < 3; ++i) {
+                Person& b = k.w->createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                b.calling.outlaw = true;
+                b.lastSeenHold = "Whiterun";
+            }
+            return k;
+        };
+        auto ctxFor = [](const Kid& k, Shelter sh, int level = 10) {
+            KidnapContext c;
+            c.candidates.push_back({ k.ref, level, "Whiterun", sh });
+            for (std::size_t i = 0; i < k.w->camps().size(); ++i)
+                if (k.w->camps()[i].gateQuest.empty()) c.openCamps.push_back(static_cast<int>(i));
+            c.playerGold = 2000;
+            c.playerLevel = 20;
+            c.daysPlayed = 30;
+            c.playerHold = "Haafingar";
+            return c;
+        };
+        auto only = [](World& w, bool ransom, bool bait, bool ult) {
+            w.settings().kidnap.ransom = ransom;
+            w.settings().kidnap.bait = bait;
+            w.settings().kidnap.ultimatum = ult;
+        };
+        // Hand over whatever the courier carries (advancing until it has arrived), as a courier finding the player would.
+        auto readMail = [&](World& w) {
+            for (int h = 0; h < 24 * 6 && w.mailWaiting().empty(); ++h) w.advanceTo(w.now() + 1);
+            return w.collectMail().letters.size();
+        };
+        auto lastRansom = [](const World& w) -> const Letter* {
+            for (auto it = w.letters().rbegin(); it != w.letters().rend(); ++it)
+                if (it->kind == LetterKind::Ransom) return &*it;
+            return nullptr;
+        };
+
+        // 1. Gates: never in the first days, never while she is with the player, never with nobody to take.
+        {
+            Kid k = makeKid(301, true);
+            only(*k.w, true, false, false);
+            KidnapContext c = ctxFor(k, Shelter::Wilds);
+            c.daysPlayed = 3;
+            check(!k.w->pollKidnap(c), "kidnap: never in the player's first days");
+            c.daysPlayed = 30;
+            c.busy = true;
+            check(!k.w->pollKidnap(c), "kidnap: not while the player is busy");
+            c.busy = false;
+            KidnapContext none = c;
+            none.candidates.clear();
+            check(!k.w->pollKidnap(none), "kidnap: nobody the game vetted, nobody taken");
+            k.w->setFollowerWithPlayer(k.fid, true, "");
+            check(!k.w->pollKidnap(c), "kidnap: never a follower at the player's side");
+            check(k.w->kidnapWatch().empty(), "kidnap: a follower with the player is not watched");
+            k.w->setFollowerWithPlayer(k.fid, false, "Whiterun");
+            check(k.w->kidnapWatch().size() == 1, "kidnap: a follower left behind is watched");
+            k.w->settings().kidnap.enabled = false;
+            check(!k.w->pollKidnap(c) && k.w->kidnapWatch().empty(), "kidnap: [Kidnapping] bEnabled=0 takes nobody");
+        }
+
+        // 2. Safehouses: one of the player's homes is much safer than the open road (same world, many days rolled).
+        {
+            Kid k = makeKid(302, true);
+            only(*k.w, true, false, false);
+            k.w->settings().kidnap.dailyChance = 0.5f;
+            int taken[3]{};
+            for (int sh = 0; sh < 3; ++sh)
+                for (int day = 0; day < 300; ++day) {
+                    WorldAccess::kidnapReroll(*k.w);
+                    if (auto o = k.w->pollKidnap(ctxFor(k, static_cast<Shelter>(sh)))) {
+                        ++taken[sh];
+                        k.w->kidnapPlaced(o->id, false);  // the game could not: nothing happened
+                    }
+                }
+            std::cout << std::format("kidnap: taken in 300 rolls - wilds {}, town {}, safehouse {}\n", taken[0], taken[1], taken[2]);
+            check(taken[2] < taken[1] && taken[1] < taken[0], "kidnap: a safehouse is safer than a town, a town safer than the wilds");
+            check(taken[2] < taken[0] / 3, "kidnap: a safehouse cuts the chance hard");
+            check(!k.w->kidnapping(), "kidnap: a take the game could not carry out leaves nothing behind");
+        }
+
+        // 3. Ransom: the letter, the deadline from when it is read, haggling, paying; then the cooldown; and the world's own
+        //    random stream untouched by every kidnap call (what follows from it - a gang richer by the ransom - may of course
+        //    play out differently afterwards).
+        {
+            Kid k = makeKid(303, true), plain = makeKid(303, false);
+            for (Kid* x : { &k, &plain }) only(*x->w, true, false, false);
+            const auto rngBefore = k.w->rng().state();
+            auto order = k.w->pollKidnap(ctxFor(k, Shelter::Wilds));
+            check(order.has_value(), "kidnap: a ransom taking is ordered");
+            check(!plain.w->pollKidnap(ctxFor(plain, Shelter::Wilds)), "kidnap: off, nobody is taken");
+            if (order) {
+                check(order->kind == KidnapKind::Ransom && !order->location.empty() && order->followerRef == k.ref, "kidnap: the order names the lair and the follower");
+                check(std::ranges::find(order->captorFactions, std::string("BanditFaction")) != order->captorFactions.end(), "kidnap: held among bandits, she is put in their faction");
+                check(k.w->kidnapWatch().empty(), "kidnap: not offered again while the game takes her");
+                k.w->kidnapPlaced(order->id, true);
+                check(k.w->rng().state() == rngBefore, "kidnap: choosing and taking draw nothing from the world's stream");
+                check(k.w->kidnapWatch().empty() && k.w->followerHeld(k.fid), "kidnap: held");
+                WorldAccess::kidnapReroll(*k.w);
+                check(!k.w->pollKidnap(ctxFor(k, Shelter::Wilds)), "kidnap: only one at a time");
+                const Letter* l = lastRansom(*k.w);
+                check(l && !l->body.empty() && l->body.find("Lydia") != std::string::npos && l->body.find("septims") != std::string::npos, "kidnap: the ransom note names her and the price");
+                check(k.w->kidnapView() && k.w->kidnapView()->deadline == 0, "kidnap: no deadline until the letter is read");
+                for (Kid* x : { &k, &plain }) readMail(*x->w);
+                auto v = k.w->kidnapView();
+                check(v && v->letterRead && v->deadline >= k.w->now() + 24 * (k.w->settings().kidnap.deadlineDays) - 1, "kidnap: the deadline runs from the letter");
+                check(v && !v->title.empty() && v->objective.find("Lydia") != std::string::npos && !v->deadlineText.empty(), "kidnap: a journal title and objective");
+                const int asked = v ? v->gold : 0;
+                check(asked >= 100, "kidnap: a ransom scaled to the purse");
+                KidnapFacts fx;
+                fx.speech = 100;
+                fx.gold = 99999;
+                const auto rngActs = k.w->rng().state();
+                auto h = k.w->kidnapAct(order->id, KidnapAct::Haggle, fx);
+                auto h2 = k.w->kidnapAct(order->id, KidnapAct::Haggle, fx);
+                check(!h2.ok && k.w->kidnapView()->haggled, "kidnap: one haggle only");
+                std::cout << "kidnap: haggle - " << h.text << "\n";
+                fx.gold = 10;
+                check(!k.w->kidnapAct(order->id, KidnapAct::Pay, fx).ok, "kidnap: can't pay what he hasn't got");
+                fx.gold = 99999;
+                k.w->settings().kidnap.doubleCross = 0;  // no tricks this time
+                auto paid = k.w->kidnapAct(order->id, KidnapAct::Pay, fx);
+                check(paid.ok && paid.freed && paid.goldTaken == k.w->kidnapView()->gold, "kidnap: paid, she is let go");
+                check(k.w->rng().state() == rngActs, "kidnap: haggling and paying draw nothing from the world's stream");
+                check(!k.w->kidnapping() && k.w->kidnapView()->state == KidnapState::Released, "kidnap: over, released");
+                const Follower* f = k.w->followerById(k.fid);
+                check(f && f->rattledUntil > k.w->now() && f->kidnapped == 1, "kidnap: rattled afterwards");
+                check(f && !f->hatred.empty(), "kidnap: she hates whoever held her");
+                const std::int64_t next = k.w->kidnapNextAllowed() - k.w->now();
+                check(next >= 10 * 24 && next <= 20 * 24, "kidnap: a cooldown of 10 to 20 days");
+                check(!k.w->pollKidnap(ctxFor(k, Shelter::Wilds)), "kidnap: nobody during the cooldown");
+                bool news = false;
+                for (const auto& e : k.w->chronicle()) news |= e.kind == EventKind::Kidnapped && e.text.find("Lydia") != std::string::npos;
+                check(news, "kidnap: the chronicle (and so the news) has it");
+            }
+        }
+
+        // 4. Missed deadlines: hurt, then moved or sold on, then held for good; hardcore kills.
+        for (bool hard : { false, true }) {
+            Kid k = makeKid(304, true);
+            only(*k.w, true, false, false);
+            k.w->settings().kidnap.hardcore = hard;
+            auto order = k.w->pollKidnap(ctxFor(k, Shelter::Town));
+            check(order.has_value(), "kidnap: taken for the stages");
+            if (!order) continue;
+            k.w->kidnapPlaced(order->id, true);
+            readMail(*k.w);
+            const std::string firstPlace = k.w->kidnapView()->place;
+            const std::uint32_t serial = k.w->kidnapView()->placeSerial;
+            k.w->advanceTo(k.w->kidnapView()->deadline + 1);
+            check(k.w->kidnapView()->injured && k.w->kidnapView()->stage == 1 && k.w->kidnapView()->deadline == 0, "kidnap: first miss - hurt, and a new letter");
+            readMail(*k.w);
+            check(k.w->kidnapView()->deadline > k.w->now(), "kidnap: the new letter gives more days");
+            k.w->advanceTo(k.w->kidnapView()->deadline + 1);
+            auto v = k.w->kidnapView();
+            check(v->stage == 2 && v->place != firstPlace && v->placeSerial > serial, "kidnap: second miss - sold on, somewhere else");
+            readMail(*k.w);
+            k.w->advanceTo(k.w->kidnapView()->deadline + 1);
+            v = k.w->kidnapView();
+            if (hard) check(v->state == KidnapState::Killed && !k.w->kidnapping(), "kidnap: hardcore - the last miss kills");
+            else check(v->state == KidnapState::Held && v->deadline == 0, "kidnap: not hardcore - held until the player comes");
+            if (!hard) {
+                KidnapFacts fx;
+                fx.sneaking = true;
+                auto r = k.w->kidnapAct(v->id, KidnapAct::Free, fx);
+                check(r.ok && r.freed && k.w->kidnapView()->state == KidnapState::Freed, "kidnap: freed at the camp, sneaking");
+                check(k.w->followerById(k.fid)->bond > 0, "kidnap: a rescue brings them closer");
+            }
+        }
+
+        // 5. Bait: a nemesis stronger than her; the meeting; come alone; a win; a loss first.
+        {
+            Kid k = makeKid(305, true);
+            only(*k.w, false, true, false);
+            Person* nem = nullptr;
+            for (PersonId id : sortedIds(k.w->people())) {
+                Person* p = k.w->person(id);
+                const Outfit* o = k.w->outfit(p->outfit);
+                if (!p->active() || p->lore || !o || !o->present() || o->power() || p->tier != Tier::Lieutenant) continue;
+                bool hasCamp = false;
+                for (const auto& c : k.w->camps()) hasCamp |= c.holder == p->outfit && c.dark.empty() && c.gateQuest.empty();
+                if (!hasCamp) continue;
+                nem = p;
+                break;
+            }
+            check(nem != nullptr, "kidnap: a nemesis with a camp");
+            if (nem) {
+                nem->nemesis = true;
+                nem->hate = Hate::Vengeful;
+                nem->temper = Temper::Proud;
+                const auto weak = k.w->pollKidnap(ctxFor(k, Shelter::Wilds, 200));
+                check(!weak, "kidnap: a nemesis weaker than the follower does not dare");
+                WorldAccess::kidnapReroll(*k.w);
+                k.w->settings().kidnap.comeAlone = true;
+                std::optional<KidnapOrder> order;
+                for (int i = 0; i < 20 && !(order && k.w->kidnapping() && k.w->kidnapping()->alone); ++i) {  // until one says "come alone"
+                    if (order) {
+                        k.w->kidnapPlaced(order->id, false);
+                        WorldAccess::kidnapReroll(*k.w);
+                    }
+                    order = k.w->pollKidnap(ctxFor(k, Shelter::Wilds, 1));
+                }
+                check(order && order->kind == KidnapKind::Bait, "kidnap: bait by a nemesis");
+                if (order) {
+                    k.w->kidnapPlaced(order->id, true);
+                    readMail(*k.w);
+                    const Letter* l = lastRansom(*k.w);
+                    check(l && l->body.find(nem->displayName()) != std::string::npos, "kidnap: he signs his letter");
+                    check(!k.w->kidnapAt(order->id, false, false), "kidnap: nothing until the player is there");
+                    auto req = k.w->kidnapAt(order->id, true, true);
+                    check(req && req->lead == nem->id, "kidnap: at the place, he comes");
+                    if (k.w->kidnapView()->alone) check(k.w->kidnapView()->injured && req && req->crew.size() >= 1, "kidnap: not alone - she pays, and he brings more men");
+                    const int might = nem->might;
+                    check(!k.w->kidnapAt(order->id, false, false) && k.w->kidnapView()->state == KidnapState::Held, "kidnap: the player walked away");
+                    check(nem->might == might + 1 && !k.w->kidnapView()->meeting, "kidnap: a loss - he grows stronger and keeps her");
+                    readMail(*k.w);
+                    check(k.w->kidnapView()->deadline > k.w->now(), "kidnap: a new date after the loss");
+                    k.w->kidnapAt(order->id, true, false);
+                    nem->alive = false;  // the player cut him down at the meeting
+                    k.w->kidnapAt(order->id, true, false);
+                    check(k.w->kidnapView()->state == KidnapState::Freed, "kidnap: he is dead at the meeting - she is free");
+                }
+            }
+        }
+
+        // 6. Ultimatum: an outfit hostile to the player; the camp lost to a war moves her; save and load keep it all.
+        {
+            Kid k = makeKid(306, true);
+            only(*k.w, false, false, true);
+            Outfit* foe = nullptr;
+            for (const auto& o : k.w->outfits()) {
+                if (!o.present() || o.power() || o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde) continue;
+                int camps = 0;
+                for (const auto& c : k.w->camps()) camps += c.holder == o.id && c.dark.empty() && c.gateQuest.empty();
+                if (camps >= 2) {
+                    foe = k.w->outfit(o.id);
+                    break;
+                }
+            }
+            check(foe != nullptr, "kidnap: an outfit with two camps");
+            if (foe) {
+                check(!k.w->pollKidnap(ctxFor(k, Shelter::Wilds)), "kidnap: no outfit hostile to the player, no ultimatum");
+                foe->playerHeat = 60;
+                WorldAccess::kidnapReroll(*k.w);
+                std::optional<KidnapOrder> order;
+                for (int i = 0; i < 10 && !(order && k.w->kidnapping()->outfit == foe->id); ++i) {
+                    if (order) {
+                        k.w->kidnapPlaced(order->id, false);
+                        WorldAccess::kidnapReroll(*k.w);
+                    }
+                    order = k.w->pollKidnap(ctxFor(k, Shelter::Wilds));
+                }
+                check(order && order->kind == KidnapKind::Ultimatum, "kidnap: an ultimatum from a hostile outfit");
+                if (order) {
+                    k.w->kidnapPlaced(order->id, true);
+                    readMail(*k.w);
+                    auto v = k.w->kidnapView();
+                    check(v->demand == DemandKind::Gold || v->demand == DemandKind::Item || v->demand == DemandKind::Camp || v->demand == DemandKind::Deed,
+                          "kidnap: gold, an item, a camp or a deed");
+                    if (v->demand == DemandKind::Item) check(!v->itemForm.empty() && v->itemCount > 0, "kidnap: the item has a form");
+                    // Save and load in the middle of it.
+                    auto back = World::fromJson(k.w->toJson(), data);
+                    auto bv = back->kidnapView();
+                    check(bv && bv->id == v->id && bv->state == v->state && bv->place == v->place && bv->deadline == v->deadline && bv->demandText == v->demandText &&
+                              bv->followerRef == v->followerRef && back->followerHeld(k.fid),
+                          "kidnap: the save keeps it");
+                    check(back->toJson() == k.w->toJson(), "kidnap: a loaded world saves identically");
+                    // A war takes the camp: she is dragged off to their other camp.
+                    const int camp = k.w->kidnapping()->camp;
+                    const std::string from = v->place;
+                    Outfit* rival = nullptr;
+                    for (const auto& o : k.w->outfits())
+                        if (o.id != foe->id && o.present() && !o.power()) rival = k.w->outfit(o.id);
+                    if (camp >= 0 && rival) {
+                        k.w->camps()[static_cast<std::size_t>(camp)].holder = rival->id;
+                        k.w->campCleared(camp, false);
+                        auto mv = k.w->kidnapView();
+                        check(mv->state == KidnapState::Escaped || (mv->state == KidnapState::Held && mv->place != from), "kidnap: the camp lost - moved, or she got away");
+                    }
+                    if (k.w->kidnapping()) {
+                        const float heat = foe->playerHeat;
+                        KidnapFacts fx;
+                        fx.fighting = true;
+                        k.w->kidnapAct(k.w->kidnapping()->id, KidnapAct::Free, fx);
+                        check(k.w->kidnapView()->state == KidnapState::Freed && foe->playerHeat > heat, "kidnap: stormed - free, and they hate him more");
+                    }
+                }
+            }
+        }
+
+        // 6b. A deed: an outfit wants a job of its own trade done (unpaid); done, the follower goes free.
+        {
+            Kid k = makeKid(308, true);
+            only(*k.w, false, false, true);
+            k.w->settings().kidnap.deedDoubleCross = 0;
+            for (const auto& o : k.w->outfits())
+                if (o.present() && !o.power()) k.w->outfit(o.id)->playerHeat = 60;  // everyone hates him: someone has a deed to ask
+            std::optional<KidnapOrder> order;
+            int tries = 0;
+            for (; tries < 60 && !(order && k.w->kidnapping()->demand == DemandKind::Deed); ++tries) {
+                if (order) k.w->kidnapPlaced(order->id, false);
+                WorldAccess::kidnapReroll(*k.w);
+                order = k.w->pollKidnap(ctxFor(k, Shelter::Wilds));
+            }
+            check(order && k.w->kidnapping() && k.w->kidnapping()->demand == DemandKind::Deed, "kidnap: an outfit asks a deed for the follower");
+            if (order && k.w->kidnapping() && k.w->kidnapping()->demand == DemandKind::Deed) {
+                const JobId job = k.w->kidnapping()->deedJob;
+                {
+                    // Picking the deed borrows the job table's target picker: its draws come from the kidnapping's stream.
+                    Kid again = makeKid(308, true);
+                    only(*again.w, false, false, true);
+                    again.w->settings().kidnap.deedDoubleCross = 0;
+                    for (const auto& o : again.w->outfits())
+                        if (o.present() && !o.power()) again.w->outfit(o.id)->playerHeat = 60;
+                    const auto r0 = again.w->rng().state();
+                    for (int i = 0; i < tries; ++i) {
+                        WorldAccess::kidnapReroll(*again.w);
+                        if (auto o2 = again.w->pollKidnap(ctxFor(again, Shelter::Wilds))) again.w->kidnapPlaced(o2->id, false);
+                    }
+                    check(again.w->rng().state() == r0, "kidnap: picking a deed draws nothing from the world's stream");
+                }
+                int open = 0;
+                for (const auto& j : k.w->playerJobs()) open += j.kidnap != 0 && j.state == JobState::Active;
+                check(open == 1, "kidnap: the deed is one Active job, unpaid");
+                k.w->kidnapPlaced(order->id, true);
+                readMail(*k.w);
+                auto v = k.w->kidnapView();
+                std::cout << "kidnap: deed - " << v->demandText << " / " << v->objective << "\n";
+                check(v->demandText.starts_with("you to ") && lastRansom(*k.w) && lastRansom(*k.w)->body.find(v->demandText) != std::string::npos,
+                      "kidnap: the letter names the deed");
+                auto back = World::fromJson(k.w->toJson(), data);
+                check(back->kidnapView() && back->kidnapView()->deedJob == job && back->toJson() == k.w->toJson(), "kidnap: the deed survives a save");
+                WorldAccess::finishJob(*k.w, job);
+                WorldAccess::kidnapHour(*k.w);
+                check(!k.w->kidnapping() && k.w->kidnapView()->state == KidnapState::Released, "kidnap: the deed done, the follower is let go");
+                bool paid = false;
+                for (const auto& e : k.w->chronicle()) paid |= e.kind == EventKind::PlayerDeed && e.text.starts_with("You finished");
+                check(paid, "kidnap: the deed counts as the job it is (alignment, rivals' notice)");
+            }
+            // A failed placement leaves no job behind.
+            int stray = 0;
+            for (const auto& j : k.w->playerJobs()) stray += j.kidnap != 0 && j.state == JobState::Active;
+            check(stray == 0, "kidnap: no deed outlives its kidnapping");
+        }
+
+        // 7. Old saves: a world that never rolled saves no "kidnap" key at all.
+        {
+            Kid k = makeKid(307, false);
+            check(k.w->toJson().find("\"kidnap\"") == std::string::npos, "kidnap: a world that never rolled writes nothing new");
+        }
+    }
+
     if (want("traits")) {
         World xw(99, data);
         xw.genesis(start);
