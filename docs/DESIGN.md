@@ -4517,9 +4517,11 @@ menu and the fight read the same number), so the strength the player was shown i
   carries** when it beats the one in his hand by 15% (damage, enchanted x1.3): an heirloom, the player's things he
   took. Melee stays melee (one- or two-handed), an archer takes only a better bow; staffs and crossbows are left alone.
   When the rage ends, the damage and Confidence go back (Confidence only if nothing else changed it since).
-- **Voice:** the rally lines are written lines like the other taunts, so `vanilla-voices`' `tools/voice_lines.py`
-  picks them up when that branch merges; then `ui::Say` here becomes `voice::Line` (as intro.cpp's lines do there).
-  The `{kin}`, `{brother}` and `{master}` lines need `data/voice_rewrites.json` entries for their recordings.
+- **Voice:** the rally is spoken in his own voice type (`voice::Line`, category `taunt.rally`, ids 226-261 in
+  `data/voices.json`, 1240 clips, emotion Anger), with the text alongside as for the other taunts. It is *urgent*:
+  it skips `fSpeakerCooldown` and goes ahead of the queue, so a hurt line just before never silences it. Spoken
+  versions of the name lines (`data/voice_rewrites.json`): "For my blood! ...", "My brother needs me! ...",
+  "Nobody touches my lord ..."; the HUD keeps the name. No recording for his voice type: text only, as before.
 - **Tuning:** `Grudgeborn.ini [SecondWind]` scales chance, heal, damage and duration, and turns off the weapon swap
   and the glow.
 - **Unverified in game:** all of it. In particular EquipObject on an NPC mid-fight (draw animation, the AI keeping the

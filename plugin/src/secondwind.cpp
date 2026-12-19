@@ -115,7 +115,8 @@ void Rally(RE::Actor* a, Watched& w) {
     a->EvaluatePackage();
     auto& s = S();
     const std::string line = s.sim ? s.sim->taunt(a->GetFormID(), gb::TauntMoment::Rally) : std::string{};
-    if (!line.empty()) ui::Say(w.name, line, false);
+    // Spoken in his own voice (voice pack, data/voices.json "taunt.rally"), the text alongside; no recording: text only.
+    if (!line.empty()) voice::Line(a, w.name, line, false, true);
     ui::Notice("nemesis.rally", std::format("{} finds a second wind!", w.name), w.person);
     spdlog::info("second wind: {} rallies ({} stars): +{:.0f}% health, +{:.2f} damage for {:.0f}s{}", w.name, w.wind.stars,
                  w.wind.heal * g_set.heal * 100, w.damageAdded, w.left, w.wind.fearless ? ", fearless" : "");

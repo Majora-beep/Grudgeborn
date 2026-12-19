@@ -480,6 +480,7 @@ int loreChecks(const WorldData& data, std::int64_t start, const char* dump) {
     }
     std::cout << (fails ? std::format("{} LORE CHECKS FAILED\n", fails) : std::string("ALL CHECKS PASSED\n"));
     return fails ? 1 : 0;
+}
 
 // ---- voices (gb/voice.h, data/voices.json): written lines spoken in the speaker's own voice type ----------------------
 // Also on its own: `sim_test data N voices`.

@@ -208,12 +208,13 @@ void Install();                                   // kDataLoaded: Grudgeborn.esp
 void Tick();                                      // main thread: the next queued line
 void Reset();
 // Speak this written line in his voice if his voice type has a recording of it; true = voiced (queued).
-bool Say(RE::Actor* a, const std::string& text);
+// urgent (a rally): skips the speaker cooldown and goes ahead of the queue.
+bool Say(RE::Actor* a, const std::string& text, bool urgent = false);
 // A line of a category (borrowed vanilla lines, docs/DESIGN.md "Voices"): his voice type, his tags; the words if voiced.
 std::optional<std::string> SayCategory(RE::Actor* a, std::string_view category, const std::vector<std::string>& tags = {});
 bool ShowText(bool voiced);                       // [Voices] bTextWithVoice: show the text too?
 // Say it, and show it as ui::Say does unless it was voiced and the text is off.
-void Line(RE::Actor* a, const std::string& who, const std::string& text, bool cinematic);
+void Line(RE::Actor* a, const std::string& who, const std::string& text, bool cinematic, bool urgent = false);
 }  // namespace voice
 
 namespace traits {

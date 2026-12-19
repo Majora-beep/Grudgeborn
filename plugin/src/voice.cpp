@@ -95,11 +95,13 @@ std::string TypeOf(RE::Actor* a) {
 
 bool Ready() { return g_set.enabled && g_topic && g_pick && !g_book.empty(); }
 
-bool Queue(RE::Actor* a, const gb::VoiceLine& l) {
+// urgent: a moment that must be heard (a rally): no speaker cooldown, and it goes ahead of the queue.
+bool Queue(RE::Actor* a, const gb::VoiceLine& l, bool urgent = false) {
     const double now = Now();
-    if (!g_mem.ready(a->GetFormID(), now)) return false;
+    if (!urgent && !g_mem.ready(a->GetFormID(), now)) return false;
     g_mem.said(a->GetFormID(), l.id, now);
-    g_queue.push_back({ a->GetHandle(), l.id });
+    if (urgent) g_queue.push_front({ a->GetHandle(), l.id });
+    else g_queue.push_back({ a->GetHandle(), l.id });
     Pump();
     spdlog::info("voice: {:08X} ({}) says #{}: {}", a->GetFormID(), TypeOf(a), l.id, l.say);
     return true;
@@ -179,10 +181,10 @@ void Reset() {
     g_mem = { .speakerCooldown = g_set.cooldown, .lineRepeat = g_set.repeat };
 }
 
-bool Say(RE::Actor* a, const std::string& text) {
+bool Say(RE::Actor* a, const std::string& text, bool urgent) {
     if (!Ready() || !a || text.empty()) return false;
     const gb::VoiceLine* l = g_book.forText(text, TypeOf(a));
-    return l && Queue(a, *l);
+    return l && Queue(a, *l, urgent);
 }
 
 std::optional<std::string> SayCategory(RE::Actor* a, std::string_view category, const std::vector<std::string>& tags) {
@@ -196,9 +198,9 @@ std::optional<std::string> SayCategory(RE::Actor* a, std::string_view category, 
 
 bool ShowText(bool voiced) { return !voiced || g_set.textWithVoice; }
 
-void Line(RE::Actor* a, const std::string& who, const std::string& text, bool cinematic) {
+void Line(RE::Actor* a, const std::string& who, const std::string& text, bool cinematic, bool urgent) {
     if (text.empty()) return;
-    if (ShowText(Say(a, text))) ui::Say(who, text, cinematic);
+    if (ShowText(Say(a, text, urgent))) ui::Say(who, text, cinematic);
 }
 
 }  // namespace grudge::voice

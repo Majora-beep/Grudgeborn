@@ -23,7 +23,6 @@
   "{brother} and I swore an oath. Whatever happens to me, {brother} finishes it.": "I have a sworn brother. Whatever happens to me, my brother finishes it.",
   "{leader} wants your head. Who am I to refuse?": "My chief wants your head. Who am I to refuse?",
   "Sithis sees you, {player}. So do I.": "Sithis sees you. So do I.",
-
   "{player}! Save some of that fight for me!": "You there! Save some of that fight for me!",
   "Keep busy, {player}. I'll wait. Not for long.": "Keep busy. I'll wait. Not for long.",
   "Remember me, {player}? You gave me {scar}!": "Remember me? You gave me {scar}!",
@@ -32,10 +31,12 @@
   "{kin}! This is for {kin}!": "This is for the one you killed!",
   "Hands off {master}!": "Hands off my master!",
   "{brother}! I'm here! Together, like we swore!": "I'm here! Together, like we swore!",
-
   "{kin}... I'm coming.": "Wait for me... I'm coming.",
   "{leader} will... have your head...": "My chief will... have your head...",
   "{brother}... avenge me...": "Brother... avenge me...",
-  "Forgive me, {master}...": "Forgive me... I failed you..."
+  "Forgive me, {master}...": "Forgive me... I failed you...",
+  "For {kin}! Do you hear me? For {kin}!": "For my blood! Do you hear me? For my blood!",
+  "{brother} needs me! I won't fall here!": "My brother needs me! I won't fall here!",
+  "Nobody touches {master} while I breathe!": "Nobody touches my lord while I breathe!"
  }
 }
