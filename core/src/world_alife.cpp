@@ -463,9 +463,15 @@ int World::alifeNamedDeaths(const Squad& s, int dead, const std::string& hold, s
     if (dead <= 0 || !settings_.alife.namedDeaths || !o || hold.empty() || !k || k->role == SquadRole::Dragons) return dead;
     const PersonId leader = o->leader;
     const std::string outfitName = o->name;
+    // A hold's guards are few and known by name: rarely one of them, and not again for days.
+    const bool guards = k->role == SquadRole::Patrol;
     int unnamed = 0;
     for (int i = 0; i < dead; ++i) {
-        if (!alifeRng_.chance(A::kNamedDeathChance)) {
+        if (guards && alifeGuardFell_.contains(o->key) && now_ - alifeGuardFell_[o->key] < std::int64_t{ A::kNamedGuardDays } * kHoursPerDay) {
+            ++unnamed;
+            continue;
+        }
+        if (!alifeRng_.chance(guards ? A::kNamedGuardChance : A::kNamedDeathChance)) {
             ++unnamed;
             continue;
         }
@@ -480,6 +486,7 @@ int World::alifeNamedDeaths(const Squad& s, int dead, const std::string& hold, s
             continue;
         }
         Person& v = people_.at(r[static_cast<std::size_t>(alifeRng_.range(0, static_cast<int>(r.size()) - 1))]);
+        if (guards) alifeGuardFell_[o->key] = now_;  // wounded or dead, the hold has lost a man it knows for now
         if (alifeRng_.chance(rules::kBattleWounded)) {  // carried off alive, marked for life
             static constexpr BeatenBy kRoad[]{ BeatenBy::Blade, BeatenBy::Blade, BeatenBy::Blunt, BeatenBy::Arrow };
             if (const int inj = injure(v, kRoad[alifeRng_.range(0, 3)]); inj >= 0)
@@ -1571,7 +1578,7 @@ void World::alifeToJson(json& root) const {
     for (auto id : alifeRaidsSent_) sent.push_back(id);
     root["alife"] = { { "seeded", alifeSeeded_ }, { "next", nextSquad_ }, { "nextRemains", nextRemains_ }, { "rng", { alifeRng_.state(), alifeRng_.inc() } },
                       { "nodes", nodes }, { "squads", squads }, { "remains", remains }, { "sites", sites }, { "raidsSent", sent },
-                      { "newsDay", alifeNewsDay_ }, { "newsToday", alifeNewsToday_ } };
+                      { "newsDay", alifeNewsDay_ }, { "newsToday", alifeNewsToday_ }, { "guardFell", alifeGuardFell_ } };
 }
 
 void World::alifeFromJson(const json& root) {
@@ -1584,6 +1591,7 @@ void World::alifeFromJson(const json& root) {
     if (a.contains("rng")) alifeRng_.restore(a["rng"].at(0).get<std::uint64_t>(), a["rng"].at(1).get<std::uint64_t>());
     alifeNewsDay_ = a.value("newsDay", std::int64_t{ 0 });
     alifeNewsToday_ = a.value("newsToday", 0);
+    alifeGuardFell_ = a.value("guardFell", std::map<std::string, std::int64_t>{});
     for (const auto& id : a.value("raidsSent", json::array())) alifeRaidsSent_.insert(id.get<std::uint32_t>());
     const json nodes = a.value("nodes", json::object());
     auto siteIx = [&](const WorldGraph& g, const std::string& loc) {

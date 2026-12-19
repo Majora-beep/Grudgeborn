@@ -1711,6 +1711,7 @@ private:
     std::vector<Remains> remains_;
     std::map<std::pair<std::uint8_t, int>, SiteHold> siteHolds_;  // (graph, site) -> its garrison: bandit camps
     std::set<std::uint32_t> alifeRaidsSent_;                    // planned raids a party already marched for
+    std::map<std::string, std::int64_t> alifeGuardFell_;       // a hold guard outfit's key -> when it last lost a named man (saved)
     SquadId nextSquad_ = 1;
     std::uint32_t nextRemains_ = 1;
     Rng alifeRng_{ 0x616c696665ULL };                         // A-Life's own rolls (saved)

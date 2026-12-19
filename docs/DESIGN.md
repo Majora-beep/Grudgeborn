@@ -4527,7 +4527,10 @@ connectivity, across cells too. So the graph is baked from navmesh, not guessed 
   and a patron may spare him; the rest go through `recordDeath` (kin, titles, jobs, raids, membership). The fight's
   chronicle line names them ("(X and Y among the dead)") and is always told, past the day's cap. His body lies among
   the remains as himself: a corpse of his own base (his outfit's list if never met), by name, in his kit; not his
-  kept body (bodies.cpp), which goes once he is dead. About 15 a week across Skyrim in the tests, mostly guards.
+  kept body (bodies.cpp), which goes once he is dead. A hold's guards are toned down (user, 2026-12-19: "toned down
+  named guard deaths"): their dead are named only at `kNamedGuardChance` (0.04), and a hold loses at most one named
+  guard (killed or wounded) in `kNamedGuardDays` (4; saved as "guardFell"). About 6 a week across Skyrim in the
+  tests, half of them guards (10 before, mostly guards).
   INI `bNamedDeaths=0`: off-screen fights take only nameless men.
 - **Population:** each kind has a daily budget of new squads per hold and a cap per hold. They appear at their homes
   (a camp they hold, a lair, a town or fort), never inside the player's online radius. Seeded at a new world, and on

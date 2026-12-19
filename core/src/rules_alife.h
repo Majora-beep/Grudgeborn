@@ -33,6 +33,8 @@ constexpr float kMoraleRegain = 0.08f;          // per hour at home
 constexpr int kFightCooldown = 3;               // hours before the same squad fights again
 constexpr int kRemainsDays = 3;                 // bodies of an offline fight lie this long
 constexpr float kNamedDeathChance = 0.15f;      // one of an outfit squad's dead is a named man of its hold (wars: 0.22)
+constexpr float kNamedGuardChance = 0.04f;      // ...of a hold's guards: the few the player knows by name, rarely lost
+constexpr int kNamedGuardDays = 4;              // ...and at most one named guard of a hold in this many days
 // Aftermath (INI bAftermath): what an off-screen event leaves for the player to find
 constexpr int kBonesDays = 60;                  // a dragon brought down off-screen: its bones lie this long
 constexpr int kSmokeHours = 24;                 // a dragon's kill still smoulders this long after the fight
