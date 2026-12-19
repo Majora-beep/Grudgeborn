@@ -80,6 +80,11 @@ None of its engine patches collide with Grudgeborn's single engine hook (the vfu
 
 ## Install note
 
-Crowd Engine is not installed in LoreRim. Adding it to an MO2 profile needs the user's OK first. Load-order position
+Crowd Engine 2.3.6 is installed in LoreRim (OOT BRIDGE ULTRA, 2026-12-19). Load-order position
 doesn't matter (DLL only). The LoreRim modlist has Precision: in a mass battle CE keeps Precision on the 60 nearest
 actors.
+
+Test keys: Crowd Engine ships with `[TestKit] bEnabled=1` (Right Ctrl + 1..7 spawn up to 1100 NPCs, 0 deletes them).
+Grudgeborn writes `bEnabled=0` into CrowdEngine.ini at start (`raids.cpp` TurnOffCrowdTestKeys) when it is on; CE
+reads its INI once in its own load, before ours, so it counts from the next launch. `[Raids] bCrowdEngineTestKeysOff=0`
+leaves CE's INI alone.

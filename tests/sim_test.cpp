@@ -1482,6 +1482,10 @@ int main(int argc, char** argv) {
         std::ranges::sort(pool);
         std::size_t next = 0;
         auto subject = [&](Temper t, float grudgeOverBreak) -> Person& {
+            // The pool is taken at genesis, and the checks before settle days: skip whoever died, was jailed or taken
+            // since (with A-Life's road fights 9 of the 24 threatened cowards were dead, and the courier carries no letter
+            // to the dead).
+            while (!w.person(pool.at(next))->active()) ++next;
             Person& p = *w.person(pool.at(next++));
             p.temper = t;
             p.metPlayer = true;
