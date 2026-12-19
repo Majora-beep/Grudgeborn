@@ -297,7 +297,8 @@ std::optional<PlannedId> World::planRaid(OutfitId raiders, OutfitId target, Raid
     e.actors = pool;
     e.unnamed = std::min(a->men, std::clamp(static_cast<int>(static_cast<float>(a->men) * R::kMenShare), R::kMenMin, R::kMenMax));
     if (e.actors.empty() && e.unnamed <= 0) return std::nullopt;
-    static constexpr std::string_view kVerb[]{ "raid {}", "fall on {}", "raid {}", "raid {}", "burn {}", "sack {}", "burn {}", "go for {}" };
+    static constexpr std::string_view kVerb[]{ "raid {}", "fall on {}", "raid {}", "raid {}", "burn {}", "sack {}", "burn {}", "go for {}", "fight on {}" };
+    static_assert(std::size(kVerb) == static_cast<std::size_t>(RaidTarget::Count));
     e.verb = std::vformat(kVerb[static_cast<int>(r.kind)], std::make_format_args(place));
 
     // An ally at war may send men along.
@@ -481,12 +482,12 @@ std::optional<RaidSign> World::raidSign(const PlanContext& ctx) {
             return out;
         };
         const bool atPlace = atSpot(e->spot, ctx) || (!e->spot.town.empty() && ctx.town == e->spot.town);
-        if (r.prepared && !r.frightened && atPlace) {
+        if (r.kind != RaidTarget::Field && r.prepared && !r.frightened && atPlace) {
             r.frightened = true;
             return sign(RaidSource::Frightened, std::format("{} at {} are barring the doors: word is {} are coming, {}.", t.name, e->spot.name, a.name, when));
         }
         if (r.known != RaidSource::None) continue;
-        if (!r.scouted && now_ >= e->from - R::kScoutHours && atPlace) {
+        if (r.kind != RaidTarget::Field && !r.scouted && now_ >= e->from - R::kScoutHours && atPlace) {
             r.scouted = true;
             return sign(RaidSource::Scouts, std::format("Scouts of {} are watching {}. They mean to {} {}.", a.name, e->spot.name, e->verb, when));
         }
@@ -699,6 +700,11 @@ bool World::raidStill(const PlannedEvent& e) {
         if (!on) return false;
     }
     if (r->camp >= 0 && camps_[static_cast<std::size_t>(r->camp)].holder != r->target) return false;  // the camp changed hands
+    if (r->kind == RaidTarget::Field) {  // crowd-engine-compat: a war's battle needs its war, and someone on the other side
+        const War* w = warBetween(r->raiders, r->target);
+        if (!w || !w->running() || (r->defMen <= 0 && std::ranges::none_of(r->defNamed, [&](PersonId id) { const Person* p = person(id); return p && p->active(); })))
+            return false;
+    }
     const bool anyone = e.unnamed > 0 || std::ranges::any_of(e.actors, [&](PersonId id) { const Person* p = person(id); return p && p->active(); });
     return anyone;
 }
@@ -707,6 +713,7 @@ bool World::raidStill(const PlannedEvent& e) {
 
 std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<PersonId>* raiders, std::vector<PersonId>* defenders) {
     if (!raidsOn() || !settings_.raids.live || ctx.inQuestScene || ctx.inCombat) return std::nullopt;
+    fieldSkirmish(ctx);  // crowd-engine-compat: patrols at war may clash here (world_battles.cpp)
     for (auto& r : raids_) {
         PlannedEvent* e = plannedEvent(r.event);
         if (!pending(r) || !e || e->state != PlannedState::Planned || e->unstageable) continue;
@@ -725,6 +732,25 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
         if (now_ >= e->from && now_ < e->until && atSpot(e->spot, ctx)) {
             e->state = PlannedState::Live;
             e->live = true;
+            if (r.kind == RaidTarget::Field) {  // crowd-engine-compat: both warbands take the field
+                st.unnamedRaiders = e->unnamed + r.allyMen;
+                st.extraDefenders = r.defMen;
+                for (OutfitId al : r.targetAllies) st.defenderAllyKeys.push_back(outfits_[al].key);
+                st.raidersHostile = r.side == RaidSide::Defend || a.playerHeat >= 40;
+                st.defendersHostile = r.side == RaidSide::Raid;  // he rides with the attackers (the plugin makes them his side)
+                st.withDefenders = r.side == RaidSide::Defend;
+                st.progress = std::clamp(static_cast<float>(now_ - e->from) / static_cast<float>(std::max<std::int64_t>(1, e->until - e->from)), 0.0f, 1.0f);
+                st.minutes = r.skirmish ? 20.0f : 60.0f;
+                st.text = r.skirmish ? std::format("Men of {} and {} are fighting nearby!", a.name, t.name)
+                                     : std::format("{} and {} meet in battle on {}!", a.name, t.name, e->spot.name);
+                if (raiders)
+                    for (PersonId id : e->actors)
+                        if (const Person* p = person(id); p && p->active()) raiders->push_back(id);
+                if (defenders)
+                    for (PersonId id : r.defNamed)
+                        if (const Person* p = person(id); p && p->active()) defenders->push_back(id);
+                return st;
+            }
             st.unnamedRaiders = e->unnamed + r.allyMen;
             if (r.prepared) {
                 st.extraDefenders = 3 + 3 * static_cast<int>(r.targetAllies.size());
@@ -748,7 +774,7 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
             return st;
         }
         // On the march: the player, who knows, waits on the road into the target's hold.
-        if (known && r.side != RaidSide::Raid && !r.marchMet && now_ >= e->from - R::kMarchHours && now_ < e->from && ctx.outdoors && ctx.town.empty() &&
+        if (r.kind != RaidTarget::Field && known && r.side != RaidSide::Raid && !r.marchMet && now_ >= e->from - R::kMarchHours && now_ < e->from && ctx.outdoors && ctx.town.empty() &&
             ctx.hold == e->spot.hold && !atSpot(e->spot, ctx)) {
             r.marchMet = true;
             st.march = true;
@@ -878,6 +904,7 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
         return;
     }
     Raid& r = *rp;
+    if (r.kind == RaidTarget::Field) return resolveFieldBattle(r, e, rep);  // crowd-engine-compat (world_battles.cpp)
     Outfit& a = outfits_[r.raiders];
     Outfit& t = outfits_[r.target];
     const std::string& hold = e.spot.hold;
@@ -1160,12 +1187,12 @@ void World::raidsToJson(json& root) const {
     for (const auto& r : raids_) {
         std::uint32_t fl = (r.prepared ? 1u : 0u) | (r.askedPlayer ? 2u : 0u) | (r.helpAccepted ? 4u : 0u) | (r.helpOffered ? 8u : 0u) | (r.warned ? 16u : 0u) |
                            (r.marchMet ? 32u : 0u) | (r.courierSent ? 64u : 0u) | (r.scouted ? 128u : 0u) | (r.overheard ? 256u : 0u) |
-                           (r.rumoured ? 512u : 0u) | (r.frightened ? 1024u : 0u) | (r.suppliesAtPlan ? 2048u : 0u) | (r.byPlayer ? 4096u : 0u);
+                           (r.rumoured ? 512u : 0u) | (r.frightened ? 1024u : 0u) | (r.suppliesAtPlan ? 2048u : 0u) | (r.byPlayer ? 4096u : 0u) | (r.skirmish ? 8192u : 0u);
         list.push_back({ { "e", r.event }, { "a", r.raiders }, { "t", r.target }, { "k", static_cast<int>(r.kind) }, { "m", static_cast<int>(r.motive) },
                          { "camp", r.camp }, { "car", r.caravan }, { "pl", r.place }, { "ld", r.leader }, { "job", r.contract }, { "ra", r.raiderAllies },
                          { "ta", r.targetAllies }, { "am", r.allyMen }, { "kn", static_cast<int>(r.known) }, { "kat", r.knownAt },
                          { "sd", static_cast<int>(r.side) }, { "pk", r.playerKills }, { "pkd", r.playerKillsDefenders }, { "end", static_cast<int>(r.end) },
-                         { "ended", r.ended }, { "fl", fl } });
+                         { "ended", r.ended }, { "fl", fl }, { "dm", r.defMen }, { "dn", r.defNamed } });
     }
     json cool = json::array();
     for (const auto& [o, h] : raidCooldown_) cool.push_back({ o, h });
@@ -1221,6 +1248,9 @@ void World::raidsFromJson(const json& root, const std::vector<OutfitId>& remap) 
         r.frightened = fl & 1024u;
         r.suppliesAtPlan = fl & 2048u;
         r.byPlayer = fl & 4096u;
+        r.skirmish = fl & 8192u;
+        r.defMen = j.value("dm", 0);
+        r.defNamed = j.value("dn", std::vector<PersonId>{});
         if (r.event && r.raiders != kNoOutfit && r.target != kNoOutfit) raids_.push_back(std::move(r));
     }
     for (const auto& c : it->value("cool", json::array()))

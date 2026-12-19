@@ -1,0 +1,17 @@
+{
+ "_comment": [
+  "Kept bodies in a quest alias (plugin/src/bodies.cpp Guard): every body for life that is out in the world holds a",
+  "Body slot while it is enabled and loaded, alive or dead. The slots carry no packages, factions or flags that change",
+  "AI: they only put an ExtraAliasInstanceArray on the reference, which is how mods that clean up or merge bodies",
+  "(Crowd Engine's corpse merge, docs/CROWD_ENGINE_COMPAT.md) tell a quest's actor from a throwaway one.",
+  "FormID pinned at 0xF00 (formids.json) to stay clear of the IDs other open branches already took."
+ ],
+ "records": [
+  { "type": "QUST", "edid": "GB_PeopleQuest", "name": "Grudgeborn people",
+    "flags": ["StartGameEnabled", "StartsEnabled"], "priority": 10, "filter": "Grudgeborn\\",
+    "stages": [ { "index": 0 } ],
+    "aliases": [
+     { "name": "Body", "repeat": 64, "flags": ["Optional", "AllowReuse", "AllowDisabled", "AllowReserved", "AllowDead"] }
+    ] }
+ ]
+}

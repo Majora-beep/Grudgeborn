@@ -86,18 +86,22 @@ float GameHours() {
     return cal ? cal->GetHoursPassed() : 0.0f;
 }
 
-RE::Actor* Place(RE::TESBoundObject* base, RE::PlayerCharacter* player, float metres, bool behind) {
+// Placed `metres` from the player, `turn` radians from where he faces, give or take half of `spread`.
+RE::Actor* PlaceAt(RE::TESBoundObject* base, RE::PlayerCharacter* player, float metres, float turn, float spread) {
     if (!base || !player) return nullptr;
     auto placed = player->PlaceObjectAtMe(base, false);
     auto* a = placed ? placed->As<RE::Actor>() : nullptr;
     if (!a) return nullptr;
-    const float spread = (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * (behind ? 1.6f : 6.0f);
-    const float angle = player->GetAngleZ() + (behind ? RE::NI_PI : 0.0f) + spread;
+    const float angle = player->GetAngleZ() + turn + (static_cast<float>(std::rand() % 1000) / 1000.0f - 0.5f) * spread;
     auto pos = player->GetPosition();
     pos.x += std::sin(angle) * metres * 70.0f;
     pos.y += std::cos(angle) * metres * 70.0f;
     a->SetPosition(pos, true);
     return a;
+}
+
+RE::Actor* Place(RE::TESBoundObject* base, RE::PlayerCharacter* player, float metres, bool behind) {
+    return PlaceAt(base, player, metres, behind ? RE::NI_PI : 0.0f, behind ? 1.6f : 6.0f);
 }
 
 // ---- a raid in progress ---------------------------------------------------------------------------------------------------
@@ -109,6 +113,9 @@ struct Scene {
     std::set<RE::FormID> byPlayer;                    // fell to the player or his side
     float endsAt = 0;
     bool active = false;
+    // crowd-engine-compat: a Field battle's warbands come onto the field a few at a time, from either side of the player
+    int waitRaiders = 0, waitDefenders = 0;           // unnamed men still to come
+    int sentRaiders = 0, sentDefenders = 0;           // ...and how many came (their place in the line)
 };
 Scene g_scene;
 bool g_staging = false;                      // spawnNear for this scene's named men come back through OnSpawned now
@@ -140,6 +147,45 @@ void Engage(RE::Actor* a, const std::vector<RE::ActorHandle>& foes) {
     if (best) a->StartCombat(best);
 }
 
+bool Field() { return g_scene.st.kind == gb::RaidTarget::Field; }
+
+// Whose side he is on decides who stands with him (teammates do not turn on him, nor he on them).
+void Side(RE::Actor* a, bool raider) {
+    if (!a || a->IsDead()) return;
+    const bool his = raider ? g_scene.st.defendersHostile : g_scene.st.withDefenders;
+    if (his) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+}
+
+// The next few of a Field battle's unnamed men onto the field: raiders from his right, defenders from his left, each
+// band in a loose line some 70 m apart, so he stands between them or off to one side as he chooses.
+constexpr int kWave = 8;
+void FieldWave(RE::PlayerCharacter* player) {
+    const auto& st = g_scene.st;
+    std::vector<RE::ActorHandle> newR, newD;
+    for (int n = 0; n < kWave && g_scene.waitRaiders > 0; ++n, --g_scene.waitRaiders) {
+        const int i = g_scene.sentRaiders++;
+        const std::string& key = !st.raiderAllyKeys.empty() && i % 3 == 2 ? st.raiderAllyKeys[static_cast<std::size_t>(i / 3) % st.raiderAllyKeys.size()] : st.raidersKey;
+        if (auto* a = PlaceAt(camps::SpawnBaseFor(key), player, 34.0f + 2.0f * static_cast<float>(i % 4), RE::NI_HALF_PI, 0.5f)) {
+            if (Outlaw(key)) camps::MakeOutlaw(a, key);
+            g_scene.raiders.push_back(a->GetHandle());
+            g_scene.placed.push_back(a->GetHandle());
+            newR.push_back(a->GetHandle());
+        }
+    }
+    for (int n = 0; n < kWave && g_scene.waitDefenders > 0; ++n, --g_scene.waitDefenders) {
+        const int i = g_scene.sentDefenders++;
+        const std::string& key = !st.defenderAllyKeys.empty() && i % 3 == 2 ? st.defenderAllyKeys[static_cast<std::size_t>(i / 3) % st.defenderAllyKeys.size()] : st.targetKey;
+        if (auto* a = PlaceAt(camps::SpawnBaseFor(key), player, 34.0f + 2.0f * static_cast<float>(i % 4), -RE::NI_HALF_PI, 0.5f)) {
+            if (Outlaw(key)) camps::MakeOutlaw(a, key);
+            g_scene.defenders.push_back(a->GetHandle());
+            g_scene.placed.push_back(a->GetHandle());
+            newD.push_back(a->GetHandle());
+        }
+    }
+    for (auto& h : newR) Side(h.get().get(), true), Engage(h.get().get(), g_scene.defenders);
+    for (auto& h : newD) Side(h.get().get(), false), Engage(h.get().get(), g_scene.raiders);
+}
+
 void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders, const std::vector<gb::SpawnRequest>& defenders,
            RE::PlayerCharacter* player) {
     g_scene = {};
@@ -148,8 +194,31 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
     g_scene.endsAt = GameHours() + std::max(0.1f, st.minutes * (1.0f - st.progress * 0.7f)) / 60.0f;
     g_staging = true;
     for (const auto& req : raiders) S().game->spawnNear(req, 30.0f, 50.0f);
-    for (const auto& req : defenders) S().game->spawnNear(req, 6.0f, 14.0f);
+    for (const auto& req : defenders) S().game->spawnNear(req, Field() ? 30.0f : 6.0f, Field() ? 50.0f : 14.0f);
     g_staging = false;
+    if (Field()) {  // both warbands, in waves; the named men are already out
+        g_scene.waitRaiders = st.unnamedRaiders;
+        g_scene.waitDefenders = st.extraDefenders;
+        FieldWave(player);
+        if (g_scene.raiders.empty() || g_scene.defenders.empty()) {  // one side could not be placed: the sim settles it
+            for (auto& h : g_scene.placed)
+                if (auto a = h.get()) bodies::Dismiss(a.get());
+            for (auto& h : g_scene.raiders) bodies::Release(h.get().get());
+            for (auto& h : g_scene.defenders) bodies::Release(h.get().get());
+            gb::RaidReport r;
+            r.staged = false;
+            S().sim->raidEnded(st.id, r);
+            g_scene = {};
+            spdlog::info("raids: battle of {} and {} at {} could not be staged", st.raidersKey, st.targetKey, st.place);
+            return;
+        }
+        for (auto& h : g_scene.raiders) Side(h.get().get(), true), Engage(h.get().get(), g_scene.defenders);
+        for (auto& h : g_scene.defenders) Side(h.get().get(), false), Engage(h.get().get(), g_scene.raiders);
+        if (!st.text.empty()) RE::SendHUDMessage::ShowHUDMessage(st.text.c_str());
+        spdlog::info("raids: staged battle of {} and {} at {} ({}+{} raiders, {}+{} defenders to come, progress {:.2f})", st.raidersKey, st.targetKey,
+                     st.place, g_scene.raiders.size(), g_scene.waitRaiders, g_scene.defenders.size(), g_scene.waitDefenders, st.progress);
+        return;
+    }
     // The rest of the raiders, from their outfit's (and their allies') actor bases.
     for (int i = 0; i < st.unnamedRaiders; ++i) {
         const std::string& key = !st.raiderAllyKeys.empty() && i % 3 == 2 ? st.raiderAllyKeys[static_cast<std::size_t>(i / 3) % st.raiderAllyKeys.size()] : st.raidersKey;
@@ -218,6 +287,9 @@ void Finish(gb::RaidReport r) {
         }
     for (auto& h : g_scene.raiders)
         if (auto a = h.get(); a && !a->IsDead()) a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    if (Field())
+        for (auto& h : g_scene.defenders)
+            if (auto a = h.get(); a && !a->IsDead()) a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
     S().sim->raidEnded(g_scene.st.id, r);
     for (auto& h : g_scene.placed)
         if (auto a = h.get(); a && !a->IsDead()) g_leftovers.push_back(h);
@@ -229,21 +301,27 @@ void Finish(gb::RaidReport r) {
 
 void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
     gb::RaidReport r;
+    if (Field() && (g_scene.waitRaiders > 0 || g_scene.waitDefenders > 0)) FieldWave(player);
+    const bool coming = g_scene.waitRaiders > 0 || g_scene.waitDefenders > 0;
     int raidersUp = 0, defendersUp = 0;
     bool close = false;
     for (auto& h : g_scene.raiders)
         if (auto a = h.get(); a && !a->IsDead()) {
             ++raidersUp;
-            if (a->GetPosition().GetDistance(player->GetPosition()) < 6000.0f && a->GetParentCell() == player->GetParentCell()) close = true;
+            // Same cell, or both out in the open world (men 35 m off are often in the next exterior cell).
+            const auto* cell = a->GetParentCell();
+            const auto* mine = player->GetParentCell();
+            const bool sameSpace = cell == mine || (cell && mine && cell->IsExteriorCell() && mine->IsExteriorCell());
+            if (a->GetPosition().GetDistance(player->GetPosition()) < 6000.0f && sameSpace) close = true;
         }
     for (auto& h : g_scene.defenders)
         if (auto a = h.get(); a && !a->IsDead()) ++defendersUp;
-    if (raidersUp == 0) return Finish(r);
+    if (raidersUp == 0 && !coming) return Finish(r);
     if (!close || (!g_scene.st.hold.empty() && ctx.hold != g_scene.st.hold)) {
         r.playerLeft = true;
         return Finish(r);
     }
-    if (!g_scene.st.march && defendersUp == 0 && !player->IsInCombat()) {
+    if (!g_scene.st.march && defendersUp == 0 && !coming && !player->IsInCombat()) {
         r.timeUp = true;  // nobody left to stop them
         return Finish(r);
     }
@@ -336,6 +414,7 @@ void AskSpeaker() {
 }  // namespace
 
 void LoadSettings(gb::RaidRules& r) {
+    int menMax = r.battleMenMax, menMaxCrowd = 30;
     std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
     std::string line, section;
     while (std::getline(in, line)) {
@@ -356,8 +435,16 @@ void LoadSettings(gb::RaidRules& r) {
         else if (k == "bSigns") r.signs = on;
         else if (k == "bAskHelp") r.askHelp = on;
         else if (k == "bLawfulRaids") r.lawful = on;
+        else if (k == "bBattles") r.battles = on;
+        else if (k == "bSkirmishes") r.skirmishes = on;
+        else if (k == "iBattleMenMax") menMax = std::clamp(std::atoi(v.c_str()), 2, 60);
+        else if (k == "iBattleMenMaxCrowd") menMaxCrowd = std::clamp(std::atoi(v.c_str()), 2, 150);
     }
-    spdlog::info("raids: {} (live {}, rate {:.2f}, signs {}, ask {}, lawful {})", r.enabled ? "on" : "off", r.live, r.rate, r.signs, r.askHelp, r.lawful);
+    // Crowd Engine (Nexus 202730) lifts the engine's limits on crowds: only then may a rare big clash be bigger.
+    const bool crowd = GetModuleHandleW(L"CrowdEngine.dll") != nullptr;
+    r.battleMenMax = crowd ? std::max(menMax, menMaxCrowd) : menMax;
+    spdlog::info("raids: {} (live {}, rate {:.2f}, signs {}, ask {}, lawful {}; battles {}, skirmishes {}, at most {} men a side{})", r.enabled ? "on" : "off",
+                 r.live, r.rate, r.signs, r.askHelp, r.lawful, r.battles, r.skirmishes, r.battleMenMax, crowd ? ", Crowd Engine loaded" : "");
 }
 
 void Install() {

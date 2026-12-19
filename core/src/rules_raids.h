@@ -75,4 +75,21 @@ constexpr float kWarFromRaid = 0.15f;       // relation past -55 after a raid: i
 constexpr std::int64_t kLiveGrace = 3;      // hours past the window a live raid may run before the sim settles it
 constexpr int kKeepEndedDays = 30;          // ended raids kept (menu, rumours, leads)
 
+// ---- war battles on the contested ground (crowd-engine-compat, world_battles.cpp) ----
+// A side never sends all its men (user, 2026-12-19): a share of its own strength, more as the war heats up.
+constexpr float kBattleShareMin = 0.18f;    // of each side's men and named men, in a cool war
+constexpr float kBattleShareHeat = 0.17f;   // ...plus this much at heat 100
+constexpr float kBattleShareGoal = 0.08f;   // ...plus this when the war is to take a camp or wipe them out
+constexpr float kBattleShareMax = 0.40f;
+constexpr float kBattleDefendShare = 1.1f;  // the defenders, on their own ground, turn out a little more
+constexpr int kBattleNamedMax = 5;          // named men a side brings
+constexpr float kBattleLeaderChance = 0.3f; // a big outfit's chief takes the field himself
+constexpr int kBattleLeadMin = 18, kBattleLeadMax = 60;  // hours between the plan and the battle
+constexpr int kBattleWindowMin = 5, kBattleWindowMax = 8;
+constexpr float kBattleHoldEdge = 1.1f;     // live: the attackers must keep this much more of their men standing to win
+constexpr float kSkirmishPerHour = 0.03f;   // per running war in the player's hold, per game hour outdoors (x (0.5 + heat))
+constexpr int kSkirmishMenMax = 4;          // unnamed men a side brings to a skirmish
+constexpr int kSkirmishHours = 2;
+constexpr int kSkirmishQuietHours = 12;    // no skirmish this close to a battle of the same war
+
 }  // namespace gb::rules::raids

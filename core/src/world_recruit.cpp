@@ -685,7 +685,8 @@ void World::refillCommoners() {
         if (p.outfit == kNoOutfit && p.active() && !p.calling.outlaw && p.civilized() && p.gameRef == 0) ++count[p.lastSeenHold];
     }
     for (const auto& hold : data_.holds)
-        if (count[hold] < per && rng_.chance(R::kCommonerRefill)) makeCommoner(hold);
+        if (count[hold] < per && rng_.chance(R::kCommonerRefill))
+            ensureKit(makeCommoner(hold));  // kitted now: the day's ensureKits already ran (crowd-engine-compat; hash-seeded, no world draws)
 }
 
 // ---- the daily round -----------------------------------------------------------------------------------------------

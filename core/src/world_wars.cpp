@@ -169,7 +169,7 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
     if (w) (oid == w->attacker ? w->deadAttacker : w->deadDefender) += count;
 }
 
-void World::battle(War& w) {
+bool World::battle(War& w) {
     Outfit& a = outfits_[w.attacker];
     Outfit& d = outfits_[w.defender];
     auto strength = [&](const Outfit& o) {
@@ -182,6 +182,14 @@ void World::battle(War& w) {
     std::vector<PersonId> fallen;
     killMembers(attackerWins ? d.id : a.id, lossesLoser, &w, &fallen);
     killMembers(attackerWins ? a.id : d.id, lossesWinner, &w, &fallen);
+    battleAftermath(w, attackerWins, fallen, false);
+    return attackerWins;
+}
+
+// What a battle leaves, however it was fought (settled here, or played live as a Field raid, world_battles.cpp).
+void World::battleAftermath(War& w, bool attackerWins, const std::vector<PersonId>& fallen, bool player) {
+    Outfit& a = outfits_[w.attacker];
+    Outfit& d = outfits_[w.defender];
     ++w.battles;
     w.heat = std::min(100.0f, w.heat + 8.0f + static_cast<float>(fallen.size()) * 4.0f);
     a.supplies = std::max(0, a.supplies - 4);
@@ -194,7 +202,7 @@ void World::battle(War& w) {
     log(EventKind::Battle,
         std::format("{} and {} clashed in {}; {} carried the day{}.", a.name, d.name, w.hold, attackerWins ? a.name : d.name,
                     names.empty() ? "" : std::format(" ({} among the dead)", names)),
-        fallen, a.id, d.id, w.hold);
+        fallen, a.id, d.id, w.hold, player);
     noteBattle(attackerWins ? a.id : d.id, attackerWins ? d.id : a.id);  // how the war goes: drives and desertions (world_recruit.cpp)
 
     // The beaten leave their kit on the field; the winners strip their dead (world_gear.cpp).
@@ -239,7 +247,7 @@ void World::warStep(War& w) {
         return;
     }
     w.heat = std::max(0.0f, w.heat - 2.5f);  // days of war wear it down
-    if (rng_.chance(w.heat / 100.0f * 0.6f)) battle(w);
+    if (rng_.chance(w.heat / 100.0f * 0.6f) && !planFieldBattle(w)) battle(w);  // planned on its ground, or settled now
     if (!w.running()) return;
 
     if (a.men + static_cast<int>(roster(a.id).size()) < 6) { noteDefeat(a.id, d.id); endWar(w, std::format("{} broke", a.name)); return; }

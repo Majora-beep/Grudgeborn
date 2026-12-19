@@ -20,7 +20,8 @@ namespace gb {
 using PlannedId = std::uint32_t;  // gb/planned.h
 
 // What a raid falls on.
-enum class RaidTarget : std::uint8_t { Camp, Caravan, Home, Mine, Farm, Temple, Stores, Leader, Count };
+// Field (crowd-engine-compat): a pitched battle of a running war on its contested ground; both warbands march.
+enum class RaidTarget : std::uint8_t { Camp, Caravan, Home, Mine, Farm, Temple, Stores, Leader, Field, Count };
 // Why: a running war, an old grievance, plunder, an ally at war asked for it, a contract (raid_fort...), or the law
 // purging an outlaw camp (what camps-hideouts' lawful raids became).
 enum class RaidMotive : std::uint8_t { War, Revenge, Loot, Ally, Contract, Purge, Count };
@@ -73,6 +74,10 @@ struct RaidRules {
     bool signs = true;                  // rumours, scouts, couriers, overheard plans
     bool askHelp = true;                // a target that learns of it asks the player for help
     bool lawful = true;                 // the law's purges of outlaw camps go through raids (else camps-hideouts' own)
+    // crowd-engine-compat: war battles planned ahead and played live (Field raids), and chance skirmishes
+    bool battles = true;                // a war's battle is planned on its contested ground (else settled at once, off-screen)
+    bool skirmishes = true;             // patrols of two sides at war may clash where the player walks in their contested hold
+    int battleMenMax = 12;              // most unnamed men one side brings (the plugin raises it when Crowd Engine is loaded)
 };
 
 // Hooks into other branches. Unset, raids fall back on relations and nothing else.
@@ -124,6 +129,10 @@ struct Raid {
     std::int64_t ended = 0;
     RaidReport lastReport;              // not saved: the live scene's report, read when the planned model settles it
     bool reported = false;
+    // crowd-engine-compat: a Field battle's other warband (the event's actors and unnamed are the attackers')
+    int defMen = 0;                     // the defenders' unnamed men (their allies' included)
+    std::vector<PersonId> defNamed;     // the defenders' named men
+    bool skirmish = false;              // two patrols met by chance (no signs, a few men, settled lightly)
 };
 
 // What the menu and other systems see of a raid.
@@ -170,6 +179,7 @@ struct RaidStage {
     float progress = 0;
     float minutes = 0;
     std::string text;
+    bool withDefenders = false;         // crowd-engine-compat: the player stands with the defenders (they are his side)
 };
 
 // What the player may do about a raid he knows of (Simulation::raidAct).

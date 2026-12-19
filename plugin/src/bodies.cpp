@@ -10,10 +10,20 @@
 // kept body is put back to the values it was made with before each visit, so nothing piles up.
 //
 // Unnamed men (no person) and the dead laid out for a scene are made as before: temporary, the game's to clean up.
+//
+// A body out in the world holds a Body slot of GB_PeopleQuest (data/plugin/people.json), alive or dead, until it is
+// hidden or removed. The slot changes nothing in his AI; it marks him as a quest's actor, which mods that clean up or
+// merge bodies respect: Crowd Engine's corpse merge deletes dead NPCs in a mass battle unless they are in a quest
+// alias (docs/CROWD_ENGINE_COMPAT.md). With more bodies out than slots, the loaded ones nearest the player get them.
 #include "state.h"
 
+#include "plugin_forms.h"
+
+#include <algorithm>
 #include <array>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace grudge::bodies {
 namespace {
@@ -89,6 +99,79 @@ void Delete(RE::Actor* a) {
     a->SetDelete(true);
 }
 
+// ---- GB_PeopleQuest's Body slots ----
+
+RE::TESQuest* PeopleQuest() {
+    static RE::TESQuest* quest = nullptr;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        if (auto* dh = RE::TESDataHandler::GetSingleton()) quest = dh->LookupForm<RE::TESQuest>(forms::GB_PeopleQuest, forms::kPlugin);
+        if (!quest) spdlog::warn("bodies: GB_PeopleQuest not found in {}; kept bodies are not marked as a quest's", forms::kPlugin);
+    }
+    if (quest && !quest->IsRunning()) {
+        quest->Start();
+        spdlog::info("bodies: started GB_PeopleQuest");
+    }
+    return quest;
+}
+
+// Out in the world: one of ours, neither hidden nor gone (alive or dead).
+RE::Actor* OutBody(RE::FormID id, const Body& b) {
+    if (!b.own) return nullptr;  // the game's own NPC: its plugin placed it, nobody merges it
+    auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+    return a && !a->IsDeleted() && !a->IsMarkedForDeletion() && !a->IsDisabled() ? a : nullptr;
+}
+
+std::uint32_t g_slotWarned = 0;  // bodies left without a slot when last warned (warn again only when it grows)
+
+// Every body out holds a slot; slots held by a body no longer out (hidden, removed, someone else's) are taken over.
+void Guard() {
+    auto* quest = PeopleQuest();
+    if (!quest) return;
+    std::vector<RE::BGSRefAlias*> slots;
+    for (auto* base : quest->aliases)
+        if (auto* ref = base ? skyrim_cast<RE::BGSRefAlias*>(base) : nullptr) slots.push_back(ref);
+    if (slots.empty()) return;
+
+    struct Want {
+        RE::Actor* a;
+        bool loaded;
+        float dist;
+    };
+    std::vector<Want> want;
+    auto* pc = Player();
+    for (const auto& [id, b] : g_bodies)
+        if (auto* a = OutBody(id, b)) {
+            const bool loaded = a->Is3DLoaded();
+            want.push_back({ a, loaded, pc && loaded ? a->GetPosition().GetDistance(pc->GetPosition()) : 1e9f });
+        }
+    std::sort(want.begin(), want.end(), [](const Want& x, const Want& y) { return x.loaded != y.loaded ? x.loaded : x.dist < y.dist; });
+    std::uint32_t short_ = 0;
+    if (want.size() > slots.size()) {
+        short_ = static_cast<std::uint32_t>(want.size() - slots.size());
+        want.resize(slots.size());
+    }
+
+    std::unordered_set<RE::Actor*> chosen;
+    for (const auto& w : want) chosen.insert(w.a);
+    std::unordered_set<RE::Actor*> held;
+    std::vector<RE::BGSRefAlias*> free;
+    for (auto* s : slots) {
+        auto* who = s->GetActorReference();
+        if (who && chosen.contains(who) && !held.contains(who)) held.insert(who);
+        else free.push_back(s);
+    }
+    for (const auto& w : want) {
+        if (held.contains(w.a) || free.empty()) continue;
+        free.back()->ForceRefTo(w.a);
+        free.pop_back();
+        held.insert(w.a);
+    }
+    if (short_ > g_slotWarned) spdlog::warn("bodies: {} bodies out but only {} slots; the {} farthest are not marked", want.size() + short_, slots.size(), short_);
+    g_slotWarned = short_;
+}
+
 }  // namespace
 
 Taken Take(const gb::SpawnRequest& req, RE::TESBoundObject* base, RE::TESObjectREFR* at) {
@@ -111,6 +194,7 @@ Taken Take(const gb::SpawnRequest& req, RE::TESBoundObject* base, RE::TESObjectR
             }
             spdlog::info("bodies: {} comes in his own body {:08X}{}", req.displayName, a->GetFormID(), t.inView ? " (in view: left where he is)" : "");
             scars::Dress(a, req.injuries);  // his scars stay with this body; new injuries go on it
+            Guard();  // marked before he can fall (a mass battle may merge an unmarked body at once)
             return t;
         }
     }
@@ -121,6 +205,7 @@ Taken Take(const gb::SpawnRequest& req, RE::TESBoundObject* base, RE::TESObjectR
         Remember(t.actor, req.person);
         spdlog::info("bodies: {} gets his body for life {:08X}", req.displayName, t.actor->GetFormID());
         scars::Dress(t.actor, req.injuries);
+        Guard();
     }
     return t;
 }
@@ -209,6 +294,7 @@ void Tick() {
         }
         ++it;
     }
+    Guard();
 }
 
 void Save(SKSE::SerializationInterface* s) {

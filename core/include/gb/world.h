@@ -1349,7 +1349,8 @@ private:
     void startWar(OutfitId attacker, OutfitId defender, const std::string& hold);
     float warWeariness(OutfitId o) const;  // 1 = fresh; less for a war running elsewhere or each one fought lately (rules.h)
     void endWar(War& w, std::string outcome);
-    void battle(War& w);
+    bool battle(War& w);  // settled off-screen; true: the attackers carried the day
+    void battleAftermath(War& w, bool attackerWins, const std::vector<PersonId>& fallen, bool player);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
     bool sharesGround(const Outfit& a, const Outfit& b, std::string* hold) const;
     // world_camps.cpp
@@ -1425,6 +1426,10 @@ private:
     void raidersHoldGrudge(const Raid& r, const PlannedEvent& e);
     void raidsToJson(nlohmann::json& root) const;
     void raidsFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    // world_battles.cpp (crowd-engine-compat): a war's battles as Field raids, planned on the contested ground
+    bool planFieldBattle(War& w, bool skirmish = false);   // true: planned now, or one is already waiting
+    void fieldSkirmish(const PlanContext& ctx);             // patrols may clash where the player walks (per game hour)
+    void resolveFieldBattle(Raid& r, PlannedEvent& e, const PlannedReport* rep);
     nlohmann::json campsToJson() const;
     void campsFromJson(const nlohmann::json& camps, const std::vector<OutfitId>& remap);
     void hideoutsToJson(nlohmann::json& root) const;
@@ -1691,6 +1696,7 @@ private:
     std::map<std::string, std::int64_t> raidPlaceCooldown_;  // a place raided lately is left alone until then
     std::vector<std::string> raidNews_;                      // not saved: word for the player, drained by the game
     std::int64_t lastRaidSignRoll_ = -1;                     // not saved: the signs roll once per game hour
+    std::int64_t lastSkirmishRoll_ = -1;                     // crowd-engine-compat, not saved: skirmishes roll once per game hour
     Rng raidRng_{ 0x7261696473ULL };                         // the raids' own rolls, so the rest of the world's draws stay as they were (saved)
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
