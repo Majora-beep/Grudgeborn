@@ -325,7 +325,8 @@ void Process(const Pending& p) {
     if (const char* n = target->GetDisplayFullName()) e.target = n;
     if (const auto* race = target->GetRace(); race && race->GetFullName()) e.kind = race->GetFullName();
     e.byPlayer = cause == player;
-    e.attacker = e.byPlayer ? std::string("the Dragonborn") : std::string(cause->GetDisplayFullName() ? cause->GetDisplayFullName() : "a companion");
+    // The player: the sim names him (World::xrayPlayerName: his name until his first dragon soul, then the Dragonborn).
+    e.attacker = e.byPlayer ? std::string(player->GetName() ? player->GetName() : "the player") : std::string(cause->GetDisplayFullName() ? cause->GetDisplayFullName() : "a companion");
     e.weaponName = src && src->GetName() ? src->GetName() : "";
     if (!m.ammo.empty()) e.weaponName += (e.weaponName.empty() ? "" : ", ") + m.ammo;
     e.healthBefore = before;

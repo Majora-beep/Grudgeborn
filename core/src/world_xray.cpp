@@ -22,8 +22,24 @@ std::string fill(std::string text, std::string_view key, std::string_view with) 
 
 }  // namespace
 
+std::string World::xrayPlayerName() const {
+    if (playerRenown_.dragonborn || storySeen_.contains("firstsoul") || storyHas("firstsoul")) return "the Dragonborn";
+    return !playerName_.empty() && playerName_ != "traveller" ? playerName_ : "the stranger";
+}
+
+void World::renameXrayPlayer() {
+    const std::string name = xrayPlayerName();
+    if (name == "the Dragonborn") return;  // he is one now: what was logged before can't be told apart
+    for (auto& e : xray_.entries)
+        if (e.byPlayer && (e.attacker == "the Dragonborn" || e.attacker == "the stranger")) e.attacker = name;
+    for (auto& [id, p] : people_)
+        for (auto& w : p.wounds)
+            if (!w.scarred && (w.by == "the Dragonborn" || w.by == "the stranger")) w.by = name;
+}
+
 const xray::Entry& World::recordShot(xray::Entry e) {
     e.hour = now_;
+    if (e.byPlayer) e.attacker = xrayPlayerName();  // the game layer doesn't know if he is the Dragonborn yet
     xray_.cap = static_cast<std::size_t>(std::max(1, settings_.xrayCap));
     if (Person* p = person(e.person)) {
         e.target = p->displayName();  // his name, not the game's "Bandit"

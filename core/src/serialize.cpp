@@ -293,7 +293,7 @@ std::string World::toJson() const {
         chron.push_back({ { "h", e.hour }, { "k", static_cast<int>(e.kind) }, { "t", e.text }, { "p", e.people }, { "a", e.a }, { "b", e.b }, { "hold", e.hold }, { "pl", e.player } });
     }
     json root{
-        { "format", kFormat }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
+        { "format", kFormat }, { "discovery", 2 }, { "now", now_ }, { "tension", tension_ }, { "lastIntervention", lastIntervention_ }, { "lastInvocation", lastInvocation_ }, { "nextPerson", nextPersonId_ }, { "nextWar", nextWarId_ },
         { "rng", { rng_.state(), rng_.inc() } }, { "people", people }, { "outfits", outfits }, { "relations", relations },
         { "wars", wars }, { "camps", camps }, { "chronicle", chron }, { "xray", xray::logToJson(xray_) },
         { "wipeouts", wipeouts }, { "vacancies", vacancies }, { "wipeTitles", titles },
@@ -569,6 +569,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->kidnapFromJson(root, remap);  // world_kidnap.cpp; absent in older saves
     w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
     if (olderThanDiscovery) w->discoverySweep(true);
+    else if (root.value("discovery", 1) < 2) w->forgetFameOnly();  // world_discovery.cpp: fame alone no longer makes them known
     return w;
 }
 

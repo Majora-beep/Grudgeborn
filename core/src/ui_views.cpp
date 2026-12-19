@@ -684,9 +684,10 @@ std::vector<FactionRow> factionList(const World& w) {
         r.owesYou = w.standing(o.id, Party::player());
         r.youOwe = w.owed(Party::player(), Party::outfit(o.id));
         r.members = met.contains(o.id) ? met[o.id] : 0;
-        // Known to the player (world_discovery.cpp), or as before: they know him, a debt, one of them met.
-        if (!o.known && !o.loreLeaderFamous && o.playerHeat < 1 && r.owesYou <= 0 && r.youOwe <= 0 && r.members == 0) continue;
-        r.known = o.known || o.loreLeaderFamous;
+        // Known to the player (world_discovery.cpp), or as before: they know him, a debt, one of them met. Not fame
+        // alone: even the armies and the holds wait until he talks with or encounters one of them (the user, 2026-12-19).
+        if (!o.known && o.playerHeat < 1 && r.owesYou <= 0 && r.youOwe <= 0 && r.members == 0) continue;
+        r.known = o.known;
         r.standing = std::string(toString(o.notoriety()));
         r.heat = o.playerHeat;
         if (r.owesYou > r.youOwe) r.favour = std::format("they owe you ({:.0f})", r.owesYou - r.youOwe);
