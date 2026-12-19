@@ -64,6 +64,9 @@ FORMIDS = ROOT / "data" / "plugin" / "formids.json"
 WORK = ROOT / "work" / "voices"
 REFS = WORK / "refs"
 WAVS = WORK / "wav"
+# Categories cloned from another reference set than the calm one: shouted lines from the voice type's own angry
+# vanilla lines (work/voices/refs_angry, made by tools/angry_refs.py). A voice type without one keeps the calm reference.
+REF_SETS = {"taunt.rally": WORK / "refs_angry"}
 STAGE = WORK / "stage"
 API = "http://127.0.0.1:3900"
 PLUGIN = "Grudgeborn.esp"
@@ -309,10 +312,15 @@ def multipart(fields: dict, files: dict) -> tuple[bytes, str]:
     return out.getvalue(), f"multipart/form-data; boundary={b}"
 
 
-def generate(text: str, vt: str, a) -> bytes:
-    fields = {"text": text, "language": "English", "ref_text": (REFS / f"{vt}.txt").read_text(encoding="utf-8"),
+def refs_for(cat: str, vt: str) -> Path:
+    alt = REF_SETS.get(cat)
+    return alt if alt and (alt / f"{vt}.wav").exists() else REFS
+
+
+def generate(text: str, vt: str, a, refs: Path = REFS) -> bytes:
+    fields = {"text": text, "language": "English", "ref_text": (refs / f"{vt}.txt").read_text(encoding="utf-8"),
               "seed": a.seed, "effect_preset": "raw", "speed": a.speed, "max_chunk_chars": 0}
-    body, ctype = multipart(fields, {"ref_audio": (f"{vt}.wav", (REFS / f"{vt}.wav").read_bytes(), "audio/wav")})
+    body, ctype = multipart(fields, {"ref_audio": (f"{vt}.wav", (refs / f"{vt}.wav").read_bytes(), "audio/wav")})
     req = urllib.request.Request(f"{API}/generate", data=body, headers={"Content-Type": ctype}, method="POST")
     with urllib.request.urlopen(req, timeout=600) as r:
         data, kind = r.read(), r.headers.get("Content-Type", "")
@@ -379,14 +387,15 @@ def cmd_gen(a) -> None:
 
     def one(job) -> None:
         vt, l = job
-        if vt not in lufs:
-            lufs[vt] = loudness(REFS / f"{vt}.wav")
+        refs = refs_for(l["cat"], vt)
+        if (refs, vt) not in lufs:
+            lufs[(refs, vt)] = loudness(refs / f"{vt}.wav")
         t = time.time()
-        raw = generate(l["say"], vt, a)
+        raw = generate(l["say"], vt, a, refs)
         base = WAVS / vt / f"{l['id']:04d}"
         base.parent.mkdir(parents=True, exist_ok=True)
         tmp = base.with_name(base.name + ".part.wav")
-        finish(raw, tmp, lufs[vt])
+        finish(raw, tmp, lufs[(refs, vt)])
         base.with_suffix(".lip").unlink(missing_ok=True)  # made for the old take
         tmp.replace(base.with_suffix(".wav"))  # a stopped run never leaves a half-written clip that counts as done
         base.with_suffix(".txt").write_text(l["say"], encoding="utf-8")

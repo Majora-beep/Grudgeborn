@@ -4524,6 +4524,11 @@ menu and the fight read the same number), so the strength the player was shown i
   it skips `fSpeakerCooldown` and goes ahead of the queue, so a hurt line just before never silences it. Spoken
   versions of the name lines (`data/voice_rewrites.json`): "For my blood! ...", "My brother needs me! ...",
   "Nobody touches my lord ..."; the HUD keeps the name. No recording for his voice type: text only, as before.
+  The rally is shouted: its clips are cloned from `work/voices/refs_angry` (`tools/angry_refs.py`: about 10 s of each
+  voice type's own Skyrim.esm lines marked Anger at intensity 50+, shouted ones first, words from the strings files)
+  instead of the calm references (calm clones of these lines sounded flat; user, 2026-12-19). `REF_SETS` in
+  `tools/voice_lines.py` maps a category to its reference set; the loudness follows the reference, so rallies are as
+  loud as Skyrim's combat barks.
 - **Tuning:** `Grudgeborn.ini [SecondWind]` scales chance, heal, damage and duration, and turns off the weapon swap
   and the glow.
 - **Unverified in game:** all of it. In particular EquipObject on an NPC mid-fight (draw animation, the AI keeping the
