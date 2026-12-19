@@ -194,7 +194,9 @@ void Tick() {
     raids::Tick();
     hunts::Tick(st);
     checkpoints::Tick(st);
+    alife::Tick();
     intel::Tick(st);
+    kidnap::Tick();
     recruit::Tick();
     membership::Tick();
 }
@@ -203,6 +205,7 @@ void Tick() {
 
 void ResetClock() {
     gear::Reset();
+    alife::Reset();
     g_lastHours = -1;
     witness::Reset();
     g_questsSent.clear();
@@ -218,6 +221,7 @@ void ResetClock() {
     hunts::Reset();
     checkpoints::Reset();
     intel::Reset();
+    kidnap::Reset();
     recruit::Reset();
     membership::Reset();
     story::Reset();

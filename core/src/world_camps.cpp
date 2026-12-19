@@ -207,6 +207,7 @@ void World::campSeen(int camp, bool gameCleared) {
 
 void World::campCleared(int camp, bool byPlayer) {
     if (camp < 0 || camp >= static_cast<int>(camps_.size())) return;
+    kidnapCampLost(camp, byPlayer);  // a follower held there (world_kidnap.cpp)
     Camp& c = camps_[static_cast<std::size_t>(camp)];
     c.clearedAt = now_;
     c.clearedUntil = now_ + std::int64_t{ rng_.range(rules::kEmptyDaysMin, rules::kEmptyDaysMax) } * kHoursPerDay;
@@ -340,6 +341,7 @@ void World::lawfulRaids() {
 
 // A war won the camp: what was kept there changes hands too.
 void World::campTaken(Camp& c, OutfitId from, OutfitId to) {
+    kidnapCampLost(static_cast<int>(&c - camps_.data()), false);  // a follower held there (world_kidnap.cpp)
     Outfit& d = outfits_[from];
     Outfit& a = outfits_[to];
     c.formerHolder = from;

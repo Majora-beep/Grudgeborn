@@ -152,6 +152,18 @@ void Open();               // the letters menu, as the L key opens it (the Grudg
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
+// alife.cpp: A-Life squads in the game (core/src/world_alife.cpp): placed out of sight near the player, driven along
+// their road, taken back to records once he leaves. Only refs it placed itself are touched.
+namespace alife {
+constexpr std::uint32_t kRecord = 'ALIF';  // co-save record: our refs still in the game (deleted after a load)
+void Tick();   // ticker, twice a second
+void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+bool SettledByAlife(RE::BGSLocation* loc);  // the guards cleared this camp off-screen and we laid its dead: not the player's work
+}
+
 namespace persistence {
 void Register();
 }
@@ -402,6 +414,8 @@ void CloseView(std::string_view slot);
 void CloseAll();
 void Orbit(std::string_view slot, float yawDegrees, float pitchPixels);
 void Zoom(std::string_view slot, float wheel, float u, float v);
+// One of the slot's view hints set again while it is open ("" removes it: Phantasm's default).
+void Hint(std::string_view slot, const char* key, const char* value);
 void RefreshActor(RE::FormID actor);  // their look changed: our open views take it on the next frame
 // One head-and-shoulders picture on a transparent ground, handed to done later on the game thread. The actor must be
 // loaded (near the player); a far one answers "not-loaded".
@@ -525,6 +539,18 @@ void Tick(const gb::PlayerState& st);
 namespace intel {
 void Reset();                          // new game / load: take the quests as the save has them
 void Tick(const gb::PlayerState& st);  // every ticker pass (does its work every 2 s)
+}
+
+// kidnap.cpp: followers left behind taken by the player's enemies (gb/kidnap.h): vetting, taking and holding them, the
+// journal (GB_Kidnap), the demand and the rescue at the captor's place, and what the captive was changed by.
+namespace kidnap {
+constexpr std::uint32_t kRecord = 'KDNP';  // co-save record: what was changed on the captive, rattled followers
+void LoadSettings(gb::KidnapRules& r);  // Grudgeborn.ini [Kidnapping], before the simulation is made
+void Tick();                            // every ticker pass (does its work every 2 s)
+void Reset();                           // new game / load
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
 }
 
 // membership.cpp: the player's profile for the sim, asking a leader to take him in (or challenging him), and the game

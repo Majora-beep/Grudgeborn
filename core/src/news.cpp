@@ -152,6 +152,7 @@ float notability(EventKind k) {
     case EventKind::Execution: return 0.8f;
     case EventKind::Challenge: return 0.7f;
     case EventKind::Ambush: case EventKind::Sabotage: return 0.6f;
+    case EventKind::Roads: return 0.5f;  // world_alife.cpp: squads fighting on the roads, bandit camps held and cleared
     case EventKind::Song: return 0.55f;
     case EventKind::Unrest: return 0.45f;
     case EventKind::Brawl: return 0.4f;
@@ -164,7 +165,8 @@ float notability(EventKind k) {
     case EventKind::Raised: return 0.85f;  // planned hunts and raids (world_hunts.cpp)
     case EventKind::Raid: return 0.75f;
     case EventKind::Hunt: return 0.65f;
-    case EventKind::Checkpoint: return 0.6f;  // roadblocks go up, come down, catch folk, get burned
+    case EventKind::Checkpoint: return 0.6f;
+    case EventKind::Kidnapped: return 0.8f;  // world_kidnap.cpp: only the taking itself is talked of (clause)  // roadblocks go up, come down, catch folk, get burned
     default: return 0.0f;  // History, Birth, Shakeup
     }
 }
@@ -297,6 +299,16 @@ struct Teller {
             default: return std::format("{}{} breathed {} last {}", name(p), of(p), his(p), wn);
             }
         }
+        case EventKind::Kidnapped: {
+            // The taking (logged with player=false) is the talk of the road; how it ends is the player's own business.
+            if (!p || e.player) return std::nullopt;
+            const std::string pl = player();
+            switch (variant(3, "kidnap")) {
+            case 0: return std::format("{}{} carried off one of {}'s companions near {} {}", name(p), of(p), pl, t, wn);
+            case 1: return std::format("somebody who rides with {} was dragged off near {} {}; folk say {}{} has them", pl, t, wn, name(p), of(p));
+            default: return std::format("{}{} is holding a companion of {}'s for ransom, they say", name(p), of(p), pl);
+            }
+        }
         case EventKind::Duel:
             if (!p || !q) return std::nullopt;
             if (rng.chance(0.5f)) return std::format("{} and {} fell out over a game of cards {}, and only {} walked away", name(p), name(q), wn, p->first);
@@ -396,7 +408,7 @@ struct Teller {
             if (!p) return std::nullopt;
             return std::format("{} has let go of an old grudge against {}; wonders never cease", name(p), player());
         case EventKind::Unrest: case EventKind::Ambush: case EventKind::Execution: case EventKind::Sabotage: case EventKind::Brawl:
-        case EventKind::Challenge: case EventKind::Song: {
+        case EventKind::Challenge: case EventKind::Song: case EventKind::Roads: {
             // Faction politics write whole sentences: told as they stand, lower-cased into the teller's frame.
             std::string c = e.text;
             while (!c.empty() && (c.back() == '.' || c.back() == ' ')) c.pop_back();
@@ -744,6 +756,10 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::Cured: return "Saved from the blood";
     case EventKind::Execution: return std::format("Execution at Castle Dour: {} goes to the block", p ? Teller::name(p) : "a rebel");
     case EventKind::Ambush: return std::format("Imperial courier waylaid on the {} road", town);
+    case EventKind::Roads:
+        if (e.text.find("cleared") != std::string::npos) return std::format("Guards clear a bandit nest near {}", town);
+        if (e.text.find("moved into") != std::string::npos) return std::format("Bandits back in the hills near {}", town);
+        return rng.chance(0.5f) ? std::format("Blood on the road near {}", town) : std::format("The {} roads are not safe", town);
     case EventKind::Sabotage: return rng.chance(0.5f) ? std::format("Foul play in {}", town) : std::format("Fire and ruin near {}", town);
     case EventKind::Challenge: return std::format("Blood in the stronghold: {} challenged", p ? Teller::name(p) : "a chief");
     case EventKind::Unrest: return std::format("Trouble in {}", town);
@@ -882,7 +898,7 @@ bool isHeadlineKind(EventKind k) {
     case EventKind::Duel: case EventKind::Robbery: case EventKind::Truce: case EventKind::Peace: case EventKind::Death: case EventKind::Flashpoint:
     case EventKind::Alliance: case EventKind::AllianceBroken:
     case EventKind::Drained: case EventKind::Turned: case EventKind::Dread:
-    case EventKind::Execution: case EventKind::Ambush: case EventKind::Sabotage: case EventKind::Challenge:
+    case EventKind::Execution: case EventKind::Ambush: case EventKind::Sabotage: case EventKind::Challenge: case EventKind::Roads:
         return true;
     default: return false;
     }

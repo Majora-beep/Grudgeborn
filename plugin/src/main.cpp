@@ -55,7 +55,7 @@ void LoadIni(gb::WorldSettings& st) {
             if (trim(line.substr(0, eq)) == "bAskOnOldSave") g_askOnOldSave = trim(line.substr(eq + 1)) != "0";
             continue;
         }
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story" && section != "ALife")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -65,6 +65,27 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "HeatShare") st.allianceHeatScale = std::max(0.0f, std::stof(value));
                 else if (key == "JointCrews") st.allianceJointCrews = std::stoi(value) != 0;
                 else if (key == "WarAid") st.allianceWarAid = std::stoi(value) != 0;
+                continue;
+            }
+            if (section == "ALife") {  // A-Life: squads on the road graph (docs/DESIGN.md, "A-Life")
+                auto& a = st.alife;
+                const bool on = std::stoi(value) != 0;
+                if (key == "bEnabled") a.enabled = on;
+                else if (key == "bOnline") a.online = on;
+                else if (key == "bBandits") a.bandits = on;
+                else if (key == "bPatrols") a.patrols = on;
+                else if (key == "bWarBands") a.warBands = on;
+                else if (key == "bTravellers") a.travellers = on;
+                else if (key == "bWildlife") a.wildlife = on;
+                else if (key == "bDragons") a.dragons = on;
+                else if (key == "bRaidParties") a.raidParties = on;
+                else if (key == "bRemains") a.remains = on;
+                else if (key == "bNamedDeaths") a.namedDeaths = on;
+                else if (key == "bAftermath") a.aftermath = on;
+                else if (key == "iMaxSquads") a.maxSquads = std::clamp(std::stoi(value), 0, 12);
+                else if (key == "iMaxActors") a.maxActors = std::clamp(std::stoi(value), 0, 48);
+                else if (key == "fSpawnScale") a.spawnScale = std::clamp(std::stof(value), 0.0f, 5.0f);
+                else if (key == "fOnlineRadius") a.onlineRadius = std::clamp(std::stof(value), 0.0f, 12000.0f);
                 continue;
             }
             if (section == "Politics") {  // faction politics (docs/DESIGN.md, "Faction politics")
@@ -386,6 +407,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::phantasm::LoadSettings();
     grudge::nightcrimes::LoadSettings(s.settings.night);
     grudge::raids::LoadSettings(s.settings.raids);
+    grudge::kidnap::LoadSettings(s.settings.kidnap);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

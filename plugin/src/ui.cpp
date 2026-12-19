@@ -1,7 +1,8 @@
 // Grudgeborn's own UI in game (docs/DESIGN.md "The UI"). The content comes from the core (gb/ui.h); this file only
 // decides when and where it is painted.
 //
-//   * Nothing stays on the HUD. Aiming at someone the world knows: a small name card under the crosshair (name, rank, and any grudge or debt).
+//   * Nothing stays on the HUD. Aiming at someone the world knows: a small nameplate over his head (rank, name and
+//     level, and any grudge or debt).
 //   * A styled notice when something touches the player, one every few seconds (ui::Notice; the rules are in the core,
 //     gb/notices.h, and what each category looks like in data/notices.json).
 //   * A nemesis leading an encounter: his title card once, when he comes into view (like the location-discovered card).
@@ -224,6 +225,63 @@ RE::FormID AimedActor() {
     return 0;
 }
 
+// Where the card sits: over the head of the one it names, like an MMO nameplate (user, 2026-12-19, after Simple MMO
+// Nameplates: a little above the head, the role over the name, the level beside it). The 0.5 s tick is far too slow
+// for a turning camera, so the spot is followed every frame from the player's Update (main thread) and the page is
+// told only when it moved by about a pixel. The page shows the card only once it has a spot (gbCardAt).
+std::atomic<RE::FormID> g_cardRef{ 0 };  // the one the card names (0 = no card)
+bool g_cardPlaced = false;               // the page has a spot for the current card
+float g_cardX = -1.0f, g_cardY = -1.0f;  // that spot (0..1 of the screen, y down)
+
+// The point the card's foot sits on: a little over the top of the head (the head bone is mid-skull).
+bool CardAnchor(RE::Actor* a, RE::NiPoint3& at) {
+    const float scale = std::clamp(a->GetScale(), 0.3f, 3.0f);
+    if (auto* root = a->Get3D())
+        if (auto* head = root->GetObjectByName("NPC Head [Head]")) {
+            at = head->world.translate;
+            at.z += 24.0f * scale;
+            return true;
+        }
+    at = a->GetPosition();  // creatures without the human head bone
+    at.z += std::clamp(a->GetHeight(), 30.0f, 1500.0f) + 12.0f * scale;
+    return a->Is3DLoaded();
+}
+
+void PlaceCard() {
+    const RE::FormID ref = g_cardRef;
+    if (!ref || !Pages() || !g_hudReady) return;
+    auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+    auto* cam = RE::Main::WorldRootCamera();
+    RE::NiPoint3 at;
+    float x = 0, y = 0, z = 0;
+    const bool on = a && cam && CardAnchor(a, at) && cam->WorldPtToScreenPt3(at, x, y, z, 1e-5f) && z > 0.0f && x > -0.05f && x < 1.05f &&
+                    y > -0.05f && y < 1.1f;
+    if (!on) {
+        if (g_cardPlaced) Call(g_hud, "gbCardAt", "");
+        g_cardPlaced = false;
+        return;
+    }
+    y = 1.0f - y;  // the projection's y runs up
+    if (g_cardPlaced && std::abs(x - g_cardX) < 0.0005f && std::abs(y - g_cardY) < 0.0008f) return;
+    g_cardPlaced = true;
+    g_cardX = x;
+    g_cardY = y;
+    Call(g_hud, "gbCardAt", std::format("[{:.4f},{:.4f}]", x, y));
+}
+
+struct CardFollow {
+    static inline REL::Relocation<void(RE::PlayerCharacter*, float)> update;
+    static void Update(RE::PlayerCharacter* self, float dt) {
+        update(self, dt);
+        PlaceCard();
+    }
+    static void Install() {
+        REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_PlayerCharacter[0] };
+        update = vtbl.write_vfunc(0xAD, Update);
+        spdlog::info("ui: the name card follows its actor's head (PlayerCharacter::Update hooked)");
+    }
+};
+
 void RefreshCard() {
     std::string json;
     const RE::FormID ref = AimedActor();
@@ -232,9 +290,16 @@ void RefreshCard() {
         if (a && !a->IsDead() && !a->IsPlayerRef())
             if (auto card = S().sim->nameCard(ref)) json = gb::ui::cardJson(*card);
     }
-    if (json == g_cardShown) return;
+    const RE::FormID shownRef = json.empty() ? 0 : ref;
+    if (json == g_cardShown && shownRef == g_cardRef) return;
+    if (shownRef != g_cardRef) {  // someone else (or no one): the page waits for the new spot
+        g_cardRef = shownRef;
+        g_cardPlaced = false;
+        Call(g_hud, "gbCardAt", "");
+    }
     g_cardShown = json;
     Call(g_hud, "gbNameCard", json);
+    PlaceCard();
 }
 
 class CrosshairSink final : public RE::BSTEventSink<SKSE::CrosshairRefEvent> {
@@ -933,6 +998,7 @@ void Install() {
     traits::Install();
     PadPoll::Start();
     StartHold::Install();  // always hooked; bGamepadHold=0 (or the menu's switch) passes every Start straight through
+    CardFollow::Install();
     static InputSink input;
     static CrosshairSink crosshair;
     static MenuSink menus;
@@ -952,6 +1018,8 @@ void Reset() {
     g_watch.clear();
     g_aimRef = 0;
     CloseMenu();
+    g_cardRef = 0;
+    g_cardPlaced = false;
     if (!g_cardShown.empty()) {
         g_cardShown.clear();
         Call(g_hud, "gbNameCard", "");

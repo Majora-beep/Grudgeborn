@@ -191,7 +191,7 @@ struct ClearedSink : RE::BSTEventSink<RE::LocationCleared::Event> {
         Main([] {
             auto* player = RE::PlayerCharacter::GetSingleton();
             auto* loc = player ? player->GetCurrentLocation() : nullptr;
-            if (!loc) return;
+            if (!loc || alife::SettledByAlife(loc)) return;  // the guards cleared it off-screen, not he
             gb::GameEvent ev{ gb::GameEvent::Kind::GoodDeed };
             ev.deed = gb::Deed::CampCleared;
             ev.campName = loc->GetName() ? loc->GetName() : "";
