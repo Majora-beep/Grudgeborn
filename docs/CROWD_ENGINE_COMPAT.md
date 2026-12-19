@@ -1,6 +1,6 @@
 # Crowd Engine compatibility: live faction-war battles
 
-Plan, 2026-12-19. Step 1 A is built (branch crowd-engine-compat); the rest is not.
+Plan, 2026-12-19. Steps 1 A and 2 are built on branch crowd-engine-compat; none of it is tested in game yet.
 
 [Crowd Engine – Mass Battles and Crowds](https://www.nexusmods.com/skyrimspecialedition/mods/202730) (uniwars, v2.3.6,
 GPL-3.0-or-later, SKSE DLL with no ESP, supports 1.6.1170) fixes the engine's limits on crowds: 128 moving actors per
@@ -49,16 +49,29 @@ None of its engine patches collide with Grudgeborn's single engine hook (the vfu
    - B. Tell users to set `[Physics] bMergeBodies=0`. No code, but everyone loses the biggest saving in mass battles.
    - C. Ask uniwars for an exclusion hook: a keyword, a "keep" form list in the ini, or an SKSE message. That would
      also cover the focus cap for a nemesis. Worth asking once A ships.
-2. **Live war battles (the feature).** When a war battle the sim schedules (world_politics) falls near the player, stage
-   it the way `raids.cpp` does: both sides placed, named people from `bodies.cpp`, the rest unnamed and temporary.
-   Deaths report to the sim through the existing `TESDeathEvent` sinks.
-   - Size comes from the factions, not from what the engine can take (user, 2026-12-19: "the npc numbers should be
-     relative to the faction ... unlikely factions send all their members out on the battlefield"). Each side sends a
-     share of its own strength, never all of it. CE (`GetModuleHandleW(L"CrowdEngine.dll")`) only raises the safety
-     ceiling for the rare large clash; without it the ceiling stays at today's raid sizes.
-   - Spawn in waves of ~20 per frame-group anyway. CE does not stagger native spawns, and handles near the cap get refused.
-   - Results come from what the sim recorded (named dead, who fell to whom), not from counting bodies. Merged piles
-     make body counts wrong.
+2. **Live war battles (done, branch crowd-engine-compat).** The user's choices (2026-12-19): battles both planned and
+   by chance; turnout as a share by war heat; join a side or watch.
+   - **Planned.** When `warStep` rolls a battle, `planFieldBattle` (core/src/world_battles.cpp) plans it as a raid of
+     the new kind `RaidTarget::Field` on the contested hold's open ground, 18–60 hours out, at the attackers' hour.
+     Everything raids already do comes with it: rumours, overheard plans, couriers, a side asking for help, joining the
+     attackers from the menu. Be outdoors in that hold in the window and both warbands take the field. Missed, it is
+     settled by the same `battle()` as before. A live one feeds the game's count of who fell into the same aftermath
+     (`battleAftermath`: heat, supplies, gear spoils, levels, checkpoints, camps taken).
+   - **By chance.** Once per game hour outdoors in a contested hold, a running war may send two patrols at each
+     other now (`fieldSkirmish`: 3% × (0.5 + heat), up to 4 unnamed men and maybe one named man a side, no warning).
+     None in the 12 hours before a battle of the same war. A skirmish nobody saw is dropped, not chronicled.
+   - **Turnout** (rules_raids.h): 18% of each side's men and named men, +17% at full heat, +8% when the war is to take
+     a camp or wipe them out, at most 40%. Defenders on their own ground bring 10% more, and allies may send a band to
+     either side. At most 5 named men a side; a big outfit's chief comes 30% of the time; lore leaders never.
+     `iBattleMenMax` (12) caps the unnamed men a side brings, and `iBattleMenMaxCrowd` (30) replaces it when
+     `CrowdEngine.dll` is loaded. Broods, hordes, Powers and raids.json `never` outfits don't take a field: their
+     battles stay off-screen.
+   - **Your part.** Strike only the defenders and you fought with the attackers, or the other way round; favour,
+     standing loss and grudges move as for raids (halved for a skirmish). Strike no one and you watched. Joining from
+     the menu or accepting a call for help makes that side your teammates for the fight.
+   - **Staging** (plugin/src/raids.cpp): named men through `spawnNear`; the unnamed come in waves of 8 a side per
+     pass, attackers ~35 m to the player's right, defenders ~35 m to his left, each engaging the nearest foe.
+   - INI `[Raids]`: `bBattles`, `bSkirmishes`, `iBattleMenMax`, `iBattleMenMaxCrowd`.
 3. **Defeat in a war.** `defeat.cpp` stays as it is. CE sends the attackers on to other enemies, which suits a war
    (the battle goes on without you). If the plan moves the player away, that is fine: off-screen fighters keep their AI.
 4. **Test** on the test grounds outdoors with CE's own keys (Right Ctrl+3 / +6) plus a Grudgeborn raid, with CE

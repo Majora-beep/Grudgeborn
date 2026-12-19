@@ -11,7 +11,7 @@ namespace gb {
 using nlohmann::json;
 
 std::string_view toString(RaidTarget k) {
-    static constexpr std::string_view n[]{ "camp", "caravan", "home", "mine", "farm", "temple", "stores", "leader" };
+    static constexpr std::string_view n[]{ "camp", "caravan", "home", "mine", "farm", "temple", "stores", "leader", "field" };
     static_assert(std::size(n) == static_cast<std::size_t>(RaidTarget::Count));
     return n[static_cast<int>(k)];
 }

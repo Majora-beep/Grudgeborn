@@ -74,6 +74,7 @@ add_library(gb_core STATIC
     core/src/world_politics.cpp
     core/src/raids_load.cpp
     core/src/world_raids.cpp
+    core/src/world_battles.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
     core/src/recruit_load.cpp
