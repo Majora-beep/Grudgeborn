@@ -8,6 +8,7 @@
 #   SKSE\Plugins\Grudgeborn.dll
 #   SKSE\Plugins\Grudgeborn\*.json, Grudgeborn.ini     data the DLL reads at startup
 #   Grudgeborn.esp                                      if built (build\plugin\, from data\plugin\*.json)
+#   Seq\Grudgeborn.seq                                  with it (the Start Game Enabled quests that own dialogue)
 #   Magelight\Grudgeborn\*                             the pages (ui\Magelight\Grudgeborn), for Magelight UI
 #   Docs\Grudgeborn\README.md, LICENSE
 param([switch]$NoBuild)
@@ -39,6 +40,11 @@ Get-ChildItem data -File | Where-Object { $_.Extension -in '.json', '.ini' -and 
     Copy-Item -Destination $plugins
 
 if (Test-Path 'build\plugin\Grudgeborn.esp') { Copy-Item 'build\plugin\Grudgeborn.esp' $stage }
+# The Seq file (as the Creation Kit writes it): Start Game Enabled quests with dialogue stay silent without it.
+if (Test-Path 'build\plugin\Seq\Grudgeborn.seq') {
+    $seq = New-Item -ItemType Directory -Force (Join-Path $stage 'Seq')
+    Copy-Item 'build\plugin\Seq\Grudgeborn.seq' $seq
+}
 if (-not (Test-Path 'ui\Magelight\Grudgeborn\menu.html')) { throw 'ui\Magelight\Grudgeborn\menu.html not found' }
 $pages = New-Item -ItemType Directory -Force (Join-Path $stage 'Magelight')
 Copy-Item 'ui\Magelight\Grudgeborn' $pages -Recurse

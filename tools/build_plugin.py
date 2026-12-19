@@ -7,12 +7,16 @@ Reproducible and diffable: the plugin is never edited by hand. Any branch adds r
 for good: data/plugin/formids.json maps editor IDs to light-range local IDs (0x800-0xFFF) and is updated (never
 rewritten) when a new record appears; a removed record's ID is retired, not reused.
 
+Next to the plugin it writes Seq/Grudgeborn.seq (as the Creation Kit does): the Start Game Enabled quests that own
+dialogue, which the game needs before their topics are spoken. It ships with the .esp (Data/Seq/Grudgeborn.seq).
+
 The generator also writes plugin/src/plugin_forms.h: the local IDs as C++ constants for the DLL
 (TESDataHandler::LookupForm<T>(id, "Grudgeborn.esp")).
 
 Records the writer knows: KYWD, FACT, GLOB, FLST, PACK (on a vanilla package template, layouts copied from Skyrim.esm
 into data/plugin/pack_templates.json by tools/extract_pack_templates.py), QUST (aliases with packages and factions,
-stages with log entries, objectives with targets), MESG; and "raw" records for anything else (subrecords as hex), so a
+stages with log entries, objectives with targets), MESG, DIAL (a topic with its INFOs: own responses, or shared ones
+that point at a vanilla INFO's recording); and "raw" records for anything else (subrecords as hex), so a
 branch is never blocked on the writer. Form references in specs: a Grudgeborn editor ID ("GB_LinkTarget") or
 "Plugin.esm:XXXXXX" (a master's local ID). --check also parses the written file back.
 """
@@ -48,13 +52,14 @@ CTDA_FUNCTIONS = {
     "GetStageDone": 59, "GetInFaction": 71, "GetIsID": 72, "GetFactionRank": 73, "GetGlobalValue": 74,
     "GetIsReference": 136, "GetIsCurrentPackage": 161, "IsInCombat": 289, "IsInInterior": 300, "GetInCurrentLoc": 359,
     "HasKeyword": 560, "GetIsAliasRef": 566, "GetVMQuestVariable": 629,
+    "GetIsVoiceType": 426,  # Skyrim.esm: 5208 INFO conditions with a VTYP as parameter 1, all function 426
 }
 # Which parameter of a function is a form (resolved through refs) - the rest are ints.
 CTDA_FORM_PARAMS = {"GetActorValue": (), "GetCurrentTime": (), "GetDead": (), "IsInCombat": (), "IsInInterior": (),
                     "GetStage": (1,), "GetStageDone": (1,), "GetQuestRunning": (1,), "GetInFaction": (1,), "GetIsID": (1,),
                     "GetFactionRank": (1,), "GetGlobalValue": (1,), "GetIsReference": (1,), "GetIsCurrentPackage": (1,),
                     "GetInCurrentLoc": (1,), "HasKeyword": (1,), "GetDistance": (1,), "GetIsAliasRef": (),
-                    "GetVMQuestVariable": (1,)}
+                    "GetVMQuestVariable": (1,), "GetIsVoiceType": (1,)}
 CTDA_OPS = {"==": 0, "!=": 1, ">": 2, ">=": 3, "<": 4, "<=": 5}
 CTDA_RUN_ON = {"subject": 0, "target": 1, "reference": 2, "combatTarget": 3, "linkedRef": 4, "alias": 5,
                "packageData": 6, "eventData": 7}
@@ -123,6 +128,11 @@ class Builder:
             if e in self.edids:
                 raise SpecError(f"{file}: editor ID {e} defined twice (also in {self.edids[e]})")
             self.edids[e] = file
+            for info in r.get("infos", []) if r.get("type") == "DIAL" else []:  # INFOs: own FormIDs, inside the topic
+                ie = info.get("edid")
+                if not ie or ie in self.edids:
+                    raise SpecError(f"{file}: INFO of {e} without an edid, or one used twice ({ie})")
+                self.edids[ie] = file
         self.new_ids = self._assign_ids()
 
     # ---- ids and references ----
@@ -412,6 +422,49 @@ class Builder:
         out += sub("ALED", b"")
         return out
 
+    # Topic: as vanilla custom topics (Skyrim.esm DIAL 0001360E: EDID PNAM QNAM DATA SNAM=CUST TIFC); its INFOs go
+    # in the topic's child group (written by build()).
+    def rec_DIAL(self, r):
+        out = sub("EDID", zstr(r["edid"]))
+        if r.get("name"):
+            out += sub("FULL", zstr(r["name"]))
+        out += sub("PNAM", struct.pack("<f", float(r.get("priority", 50))))
+        if r.get("branch"):  # between PNAM and QNAM, as Skyrim.esm's WIAddItem03SayTopic (0010FDFD)
+            out += sub("BNAM", struct.pack("<I", self.ref(r["branch"], "branch")))
+        out += sub("QNAM", struct.pack("<I", self.ref(r["quest"], "quest")))
+        out += sub("DATA", struct.pack("<BBH", 0, 0, 0)) + sub("SNAM", b"CUST")
+        out += sub("TIFC", struct.pack("<I", len(r.get("infos", []))))
+        return out
+
+    DLBR_FLAGS = {"TopLevel": 0x1, "Blocking": 0x2, "Exclusive": 0x4}
+
+    # A dialogue branch, as Skyrim.esm's WIAddItem03SayBranch (0010FE02): EDID QNAM TNAM(0) DNAM(flags) SNAM(start
+    # topic). ObjectReference.Say on a Topic-category topic does nothing unless the topic sits in a branch (found in the
+    # OoT bridge, 2026-12-16: no kTopicBegin, no error). Not TopLevel: it never shows as a player dialogue option.
+    def rec_DLBR(self, r):
+        out = sub("EDID", zstr(r["edid"])) + sub("QNAM", struct.pack("<I", self.ref(r["quest"], "quest")))
+        out += sub("TNAM", struct.pack("<I", 0))
+        out += sub("DNAM", struct.pack("<I", flags_of(r.get("flags"), self.DLBR_FLAGS, "branch")))
+        out += sub("SNAM", struct.pack("<I", self.ref(r["topic"], "topic")))
+        return out
+
+    EMOTIONS = {"Neutral": 0, "Anger": 1, "Disgust": 2, "Fear": 3, "Sad": 4, "Happy": 5, "Surprise": 6, "Puzzled": 7}
+
+    # A response: as vanilla INFOs (Skyrim.esm INFO 00000E3D: ENAM CNAM TRDT NAM1 NAM2 NAM3 CTDA...), one response
+    # (number 1: the voice file ends _1). "shared": a vanilla INFO whose recording it borrows instead (DNAM, as
+    # Skyrim.esm's own shared-response INFOs, e.g. 00013629: ENAM CNAM DNAM CTDA...).
+    def rec_INFO(self, r):
+        out = sub("EDID", zstr(r["edid"])) + sub("ENAM", struct.pack("<HH", 0, 0)) + sub("CNAM", b"\0")
+        if r.get("shared"):
+            out += sub("DNAM", struct.pack("<I", self.ref(r["shared"], "shared INFO")))
+        else:
+            emotion = self.EMOTIONS[r.get("emotion", "Neutral")]
+            out += sub("TRDT", struct.pack("<II I B3s I B3s", emotion, int(r.get("emotionValue", 50)), 0, 1, b"\0" * 3, 0,
+                                           0, b"\0" * 3))
+            out += sub("NAM1", zstr(r["text"])) + sub("NAM2", b"\0") + sub("NAM3", b"\0")
+        out += self.conditions(r.get("conditions"))
+        return out
+
     def rec_raw(self, r):
         out = sub("EDID", zstr(r["edid"]))
         for tag, hexdata in r.get("subrecords", []):
@@ -440,7 +493,13 @@ class Builder:
             if g not in groups:
                 continue
             recs = sorted(groups[g], key=lambda x: self.id_map["ids"][x["edid"]])
-            content = b"".join(self.record(x) for x in recs)
+            content = b""
+            for x in recs:
+                content += self.record(x)
+                if x["type"] == "DIAL" and x.get("infos"):  # topic children: group type 7, labelled with the topic
+                    infos = b"".join(self.record({**i, "type": "INFO"}) for i in x["infos"])
+                    content += b"GRUP" + struct.pack("<IIiHHI", 24 + len(infos), self.own(x["edid"]), 7, 0, 0, 0) + infos
+                    nrec += len(x["infos"]) + 1
             body += b"GRUP" + struct.pack("<I4sIHHI", 24 + len(content), g.encode(), 0, 0, 0, 0) + content
             nrec += len(recs) + 1
         hedr = struct.pack("<fiI", 1.7, nrec, self.id_map["next"])
@@ -450,6 +509,21 @@ class Builder:
         light = 0x200
         header = b"TES4" + struct.pack("<IIIIHH", len(tes4), light, 0, 0, FORM_VERSION, 0) + tes4
         return header + body
+
+
+    def seq(self):
+        """Seq\\<plugin>.seq, which the Creation Kit writes and the game needs before a Start Game Enabled quest's
+        dialogue plays (without it NPCs told to Say a topic of ours said nothing, in the OoT bridge 2026-12-16): one
+        little-endian u32 per such quest that owns a topic, its file-relative FormID (index = number of masters)."""
+        talking = {self.ref(r["quest"], "quest") for _, r in self.specs if r["type"] == "DIAL"}
+        ids = sorted(self.own(r["edid"]) for _, r in self.specs
+                     if r["type"] == "QUST" and self.own(r["edid"]) in talking
+                     and flags_of(r.get("flags"), QUST_FLAGS, "quest") & QUST_FLAGS["StartGameEnabled"])
+        return b"".join(struct.pack("<I", i) for i in ids)
+
+
+def seq_path(esp):
+    return esp.parent / "Seq" / (esp.stem + ".seq")
 
 
 def write_if_changed(path, text):
@@ -514,8 +588,34 @@ def check(path, builder):
         consumed = sum(6 + len(d) for _, d in subrecords(payload))
         assert consumed == len(payload), f"{rtype} {formid:08X}: subrecords don't fill the record"
         seen += 1
-    assert seen == len(builder.specs), f"{seen} records written, {len(builder.specs)} specified"
-    print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}")
+    want = len(builder.specs) + sum(len(r.get("infos", [])) for _, r in builder.specs if r["type"] == "DIAL")
+    assert seen == want, f"{seen} records written, {want} specified"
+    # Every topic sits in a branch of its own quest that starts with it (Say needs it), and every branch's start topic
+    # is one of ours pointing back at it.
+    fields = {}
+    for rtype, _, formid, payload in iter_records(data, 24 + hsize, len(data)):
+        if rtype in (b"DIAL", b"DLBR"):  # iter_records and subrecords give types as bytes
+            fields[formid] = (rtype.decode(), {t.decode(): d for t, d in subrecords(payload)})
+    for formid, (rtype, f) in fields.items():
+        u32 = lambda tag: struct.unpack("<I", f[tag])[0] if tag in f else None
+        if rtype == "DIAL":
+            branch = fields.get(u32("BNAM"), (None, {}))
+            assert branch[0] == "DLBR", f"DIAL {formid:08X}: no dialogue branch (BNAM), so Say would never play it"
+            assert struct.unpack("<I", branch[1]["SNAM"])[0] == formid, f"DIAL {formid:08X}: its branch starts elsewhere"
+            assert branch[1]["QNAM"] == f["QNAM"], f"DIAL {formid:08X}: its branch belongs to another quest"
+        else:
+            topic = fields.get(u32("SNAM"), (None, {}))
+            assert topic[0] == "DIAL" and topic[1].get("BNAM") == struct.pack("<I", formid), \
+                f"DLBR {formid:08X}: its start topic doesn't name it"
+    topics = sum(t == "DIAL" for t, _ in fields.values())
+    want_topics = sum(r["type"] == "DIAL" for _, r in builder.specs)
+    assert topics == want_topics, f"{topics} topics checked for a branch, {want_topics} specified"
+    seq_file = seq_path(path)
+    seq = seq_file.read_bytes() if seq_file.exists() else b""
+    assert seq == builder.seq(), f"{seq_file} doesn't list the dialogue quests"
+    quests = [f"{i:08X}" for i in struct.unpack(f"<{len(seq) // 4}I", seq)]
+    print(f"check: {seen} records, light flag, IDs 0x{LIGHT_MIN:X}-0x{LIGHT_MAX:X}, masters {builder.masters}, "
+          f"{topics} topic(s) in branches, Seq {quests}")
 
 
 def main():
@@ -538,6 +638,12 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
+    seq, seq_file = b.seq(), seq_path(out)
+    if seq:
+        seq_file.parent.mkdir(parents=True, exist_ok=True)
+        seq_file.write_bytes(seq)
+    elif seq_file.exists():
+        seq_file.unlink()
     saved = {"_comment": "Grudgeborn.esp FormIDs (light range 0x800-0xFFF), kept by tools/build_plugin.py: a record "
                          "never changes its ID; removed records are retired, not reused.",
              "next": f"0x{id_map['next']:03X}",

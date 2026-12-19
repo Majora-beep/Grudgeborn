@@ -38,6 +38,7 @@ add_library(gb_core STATIC
     core/src/xray.cpp
     core/src/world_xray.cpp
     core/src/world_taunts.cpp
+    core/src/voice.cpp
     core/src/world_chain.cpp
     core/src/world_comeback.cpp
     core/src/world_threats.cpp
@@ -108,7 +109,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if (Python3_Interpreter_FOUND)
     file(GLOB GB_PLUGIN_SPECS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/data/plugin/*.json)
     set(GB_ESP ${CMAKE_BINARY_DIR}/plugin/Grudgeborn.esp)
-    add_custom_command(OUTPUT ${GB_ESP}
+    add_custom_command(OUTPUT ${GB_ESP} BYPRODUCTS ${CMAKE_BINARY_DIR}/plugin/Seq/Grudgeborn.seq
         COMMAND Python3::Interpreter -I ${CMAKE_SOURCE_DIR}/tools/build_plugin.py --out ${GB_ESP} --check
         DEPENDS ${GB_PLUGIN_SPECS} ${CMAKE_SOURCE_DIR}/tools/build_plugin.py
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
@@ -153,6 +154,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
+            plugin/src/voice.cpp
     plugin/src/traits.cpp
             plugin/src/defeat.cpp
             plugin/src/gear.cpp

@@ -910,6 +910,7 @@ void LoadSettings() {
     spdlog::info("ui: {} notice categories, show {}, at {}, {}s, {} off", g_cat.all().size(), gb::toString(g_set.noticeShow), g_set.noticePos,
                  g_set.noticeSeconds, g_set.noticeOff.size());
     intro::LoadSettings();
+    voice::LoadSettings();
     traits::LoadSettings();
     secondwind::LoadSettings();
     spdlog::info("ui: name card {}, notices {}, title card {}, quiet {}, gap {}s, menu key {:#x}, hold Start {} ({}s), theme {}", g_set.nameCard, gb::toString(g_set.noticeShow),
@@ -930,6 +931,7 @@ void Install() {
         MakeViews();  // or from Tick, once Magelight can make them
     }
     intro::Install();
+    voice::Install();
     traits::Install();
     PadPoll::Start();
     StartHold::Install();  // always hooked; bGamepadHold=0 (or the menu's switch) passes every Start straight through
@@ -943,6 +945,7 @@ void Install() {
 
 void Reset() {
     intro::Reset();
+    voice::Reset();
     traits::Reset();
     secondwind::Reset();
     {

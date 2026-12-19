@@ -267,13 +267,13 @@ bool Begin(RE::Actor* a, const gb::ui::TitleCard& card) {
         spdlog::info("intro: camera shot on {}", card.display);
         StartShot(a);
         ui::ShowTitleCard(card, ui::TitleStyle::Cinematic);
-        if (!card.taunt.empty()) ui::Say(card.display, card.taunt, true);
+        if (!card.taunt.empty()) voice::Line(a, card.display, card.taunt, true);
         return true;
     }
     spdlog::info("intro: {} joins a fight (or no shot now)", card.display);
     ui::ShowTitleCard(card, ui::TitleStyle::Compact);
     const std::string& line = RE::PlayerCharacter::GetSingleton()->IsInCombat() ? card.join : card.taunt;
-    if (!line.empty()) ui::Say(card.display, line, false);
+    if (!line.empty()) voice::Line(a, card.display, line, false);
     RE::PlaySound("UIQuestNew");
     return true;
 }
@@ -290,17 +290,17 @@ void Tick() {
         auto a = f.actor.get();
         if (!a) return true;
         if (a->IsDead()) {
-            if (!f.last.empty()) ui::Say(f.name, f.last, false);
+            if (!f.last.empty()) ui::Say(f.name, f.last, false);  // the dead can't speak: text
             return true;
         }
         auto* av = a->AsActorValueOwner();
         const float hp = av->GetActorValue(RE::ActorValue::kHealth), max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
         if (!f.saidYield && a->AsActorState()->IsBleedingOut()) {
             f.saidYield = f.saidHurt = true;
-            if (!f.yield.empty()) ui::Say(f.name, f.yield, false);
+            if (!f.yield.empty()) voice::Line(a.get(), f.name, f.yield, false);
         } else if (!f.saidHurt && max > 0 && hp / max < 0.34f) {
             f.saidHurt = true;
-            if (!f.hurt.empty()) ui::Say(f.name, f.hurt, false);
+            if (!f.hurt.empty()) voice::Line(a.get(), f.name, f.hurt, false);
         }
         return false;
     });

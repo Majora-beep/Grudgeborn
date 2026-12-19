@@ -222,12 +222,13 @@ void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     ui::Notice("mercy", std::format("You healed {}.", NameOf(a)));
 }
 
-// What he says on his knees (by temper and hate: the sim picks it). Shown as a line on the HUD for now.
+// What he says on his knees (by temper and hate: the sim picks it): in his own voice when it's recorded for his voice
+// type (voice.cpp), as a line on the HUD otherwise.
 void Say(RE::Actor* a, int kick) {
     auto& s = S();
     if (!s.sim) return;
     if (auto line = s.sim->downedLine(a->GetFormID(), kick))
-        ui::Notice("mercy", std::format("{}: \"{}\"", NameOf(a), *line));
+        if (voice::ShowText(voice::Say(a, *line))) ui::Notice("mercy", std::format("{}: \"{}\"", NameOf(a), *line));
 }
 
 void Begin(RE::Actor* a, Clock::time_point now) {

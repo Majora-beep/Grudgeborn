@@ -201,6 +201,21 @@ void Tick();                                      // main thread, twice a second
 void Reset();
 }  // namespace intro
 
+// voice.cpp: written lines spoken in the speaker's own Skyrim voice type (gb/voice.h, docs/DESIGN.md "Voices").
+namespace voice {
+void LoadSettings();                              // Grudgeborn.ini [Voices]; voices.json and voice_clips.json
+void Install();                                   // kDataLoaded: Grudgeborn.esp's topic and global, the voice types
+void Tick();                                      // main thread: the next queued line
+void Reset();
+// Speak this written line in his voice if his voice type has a recording of it; true = voiced (queued).
+bool Say(RE::Actor* a, const std::string& text);
+// A line of a category (borrowed vanilla lines, docs/DESIGN.md "Voices"): his voice type, his tags; the words if voiced.
+std::optional<std::string> SayCategory(RE::Actor* a, std::string_view category, const std::vector<std::string>& tags = {});
+bool ShowText(bool voiced);                       // [Voices] bTextWithVoice: show the text too?
+// Say it, and show it as ui::Say does unless it was voiced and the text is off.
+void Line(RE::Actor* a, const std::string& who, const std::string& text, bool cinematic);
+}  // namespace voice
+
 namespace traits {
 void LoadSettings();                              // Grudgeborn.ini [Traits]
 void Install();                                   // the hit sink (fears)

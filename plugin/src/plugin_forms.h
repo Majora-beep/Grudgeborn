@@ -18,7 +18,9 @@ inline constexpr std::uint32_t GB_Lead04Until = 0x81A;  // GLOB
 inline constexpr std::uint32_t GB_Lead05Until = 0x81C;  // GLOB
 inline constexpr std::uint32_t GB_Lead06Until = 0x81E;  // GLOB
 inline constexpr std::uint32_t GB_Lead07Until = 0x820;  // GLOB
+inline constexpr std::uint32_t GB_VoicePick = 0x823;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
+inline constexpr std::uint32_t GB_VoiceLine = 0x824;  // DIAL
 inline constexpr std::uint32_t GB_ActionsQuest = 0x810;  // QUST
 inline constexpr std::uint32_t GB_Lead00 = 0x813;  // QUST
 inline constexpr std::uint32_t GB_Lead01 = 0x815;  // QUST
@@ -28,6 +30,7 @@ inline constexpr std::uint32_t GB_Lead04 = 0x81B;  // QUST
 inline constexpr std::uint32_t GB_Lead05 = 0x81D;  // QUST
 inline constexpr std::uint32_t GB_Lead06 = 0x81F;  // QUST
 inline constexpr std::uint32_t GB_Lead07 = 0x821;  // QUST
+inline constexpr std::uint32_t GB_Voices = 0x822;  // QUST
 inline constexpr std::uint32_t GB_PeopleQuest = 0xF00;  // QUST
 inline constexpr std::uint32_t GB_ActTravelWalk = 0x804;  // PACK
 inline constexpr std::uint32_t GB_ActTravelRun = 0x805;  // PACK
@@ -42,6 +45,7 @@ inline constexpr std::uint32_t GB_ActReturnHome = 0x80D;  // PACK
 inline constexpr std::uint32_t GB_ActHold = 0x80E;  // PACK
 inline constexpr std::uint32_t GB_ActActivate = 0x80F;  // PACK
 inline constexpr std::uint32_t GB_CheckpointPost = 0x811;  // PACK
+inline constexpr std::uint32_t GB_VoiceBranch = 0x906;  // DLBR
 
 inline constexpr int kMode_GB_ActTravelWalk = 1;
 inline constexpr int kMode_GB_ActTravelRun = 2;
@@ -161,5 +165,6 @@ inline constexpr std::uint32_t GB_PeopleQuest_Body60 = 60;  // alias id
 inline constexpr std::uint32_t GB_PeopleQuest_Body61 = 61;  // alias id
 inline constexpr std::uint32_t GB_PeopleQuest_Body62 = 62;  // alias id
 inline constexpr std::uint32_t GB_PeopleQuest_Body63 = 63;  // alias id
+
 
 }  // namespace grudge::forms

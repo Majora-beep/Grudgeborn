@@ -13,6 +13,7 @@
 #include "gb/xray.h"
 #include "gb/ui.h"
 #include "gb/notices.h"
+#include "gb/voice.h"
 #include "ui_views.h"
 
 #include <algorithm>
@@ -479,6 +480,109 @@ int loreChecks(const WorldData& data, std::int64_t start, const char* dump) {
     }
     std::cout << (fails ? std::format("{} LORE CHECKS FAILED\n", fails) : std::string("ALL CHECKS PASSED\n"));
     return fails ? 1 : 0;
+
+// ---- voices (gb/voice.h, data/voices.json): written lines spoken in the speaker's own voice type ----------------------
+// Also on its own: `sim_test data N voices`.
+void checkVoices(World& tw, const std::filesystem::path& dataDir) {
+    VoiceBook vb = loadVoiceBook(dataDir / "voices.json", dataDir / "no_voice_clips.json");
+    check(!vb.empty() && !vb.voiceTypes.empty(), "voices.json loads");
+    check(vb.forText("Is that all?", "MaleNord") == nullptr, "no clip list: our own lines fall back to text");
+    // Every planned recording made (as tools/voice_lines.py build lists them when gen has finished).
+    std::unordered_map<std::uint16_t, std::vector<std::string>> all;
+    for (const VoiceLine& l : vb.lines) all[l.id] = l.planned;
+    VoiceBook full = loadVoiceBook(dataDir / "voices.json", dataDir / "no_voice_clips.json");
+    full.setClips(all);
+    int selfFound = 0;
+    for (const VoiceLine& l : full.lines)
+        if (const VoiceLine* f = l.types.empty() ? nullptr : full.forText(l.written(), l.types.front()); f && f->id == l.id) ++selfFound;
+    check(selfFound == static_cast<int>(full.lines.size()), std::format("every voiced line finds its own recording ({} of {})", selfFound, full.lines.size()));
+    const VoiceLine* face = full.forText("I know your face, Ysolda. I have seen it every night since.", "MaleNord");
+    check(face && face->say == "I know your face. I have seen it every night since.", "a line with the player's name: the spoken version without it");
+    check(full.forText("I know your face, Ysolda. I have seen it every night since. Again.", "MaleNord") == nullptr, "only the whole line matches");
+    const VoiceLine* reach = full.forText("There you are. I have been asking after you in every inn from here to Reach.", "FemaleNord");
+    check(reach && reach->say.ends_with("from here to the Reach."), "a finite placeholder: one recording per value, said as it's said");
+    check(full.forText("There you are. I have been asking after you in every inn from here to Nowhere.", "MaleNord") == nullptr,
+          "a value nobody recorded stays text");
+    check(full.forText("The moons are watching. This one will not miss.", "MaleKhajiit") != nullptr &&
+              full.forText("The moons are watching. This one will not miss.", "MaleNord") == nullptr,
+          "race lines only in that race's voice types");
+    check(full.forText("Remember me? You gave me a limp!", "MaleNord") == nullptr &&
+              full.forText("Remember me, Lydia? You gave me a limp!", "MaleNord") != nullptr,
+          "a written line matches; the spoken version is not a written line");
+    check(full.forText("Is that all?", "") == nullptr && full.forText("Is that all?", "MaleChild") == nullptr,
+          "no voice type, or one nobody recorded: text");
+    check(voiceTextMatches("{kin}! This is for {kin}!", "Hrod! This is for Hrod!") && !voiceTextMatches("{kin}!", "!"), "placeholders match some text, not none");
+    // A clip list keeps only what was recorded.
+    VoiceBook part = loadVoiceBook(dataDir / "voices.json", dataDir / "no_voice_clips.json");
+    const VoiceLine* hurt = nullptr;
+    for (const VoiceLine& l : vb.lines)
+        if (l.say == "Is that all?") hurt = &l;
+    check(hurt != nullptr, "the hurt line 'Is that all?' is in the catalogue");
+    if (hurt) {
+        part.setClips({ { hurt->id, { "malenord" } } });
+        check(part.forText("Is that all?", "MaleNord") && !part.forText("Is that all?", "FemaleNord"), "only voice types with a clip speak");
+    }
+    // What the sim says, in the speaker's race and sex: almost everything is voiced once every clip is made.
+    const auto typeOf = [](const Person& p) {
+        const std::string s = p.female ? "Female" : "Male";
+        switch (p.race) {
+        case Race::Khajiit: return s + "Khajiit";
+        case Race::Argonian: return s + "Argonian";
+        case Race::Orsimer: return s + "Orc";
+        case Race::Dunmer: return s + "DarkElf";
+        case Race::Altmer: return s + "ElfHaughty";
+        default: return s + "Nord";
+        }
+    };
+    int said = 0, voiced = 0;
+    std::string unvoiced;
+    int men = 0;
+    for (const auto& [id, p] : tw.people()) {
+        if (!p.active() || !p.civilized() || ++men > 300) continue;
+        std::vector<std::string> texts;
+        for (int m = 0; m < static_cast<int>(TauntMoment::Count); ++m) texts.push_back(tw.taunt(id, static_cast<TauntMoment>(m)));
+        texts.push_back(tw.downedLine(p, 0));
+        texts.push_back(tw.downedLine(p, 1));
+        for (const std::string& t : texts) {
+            if (t.empty()) continue;
+            ++said;
+            if (full.forText(t, typeOf(p))) ++voiced;
+            else if (unvoiced.empty()) unvoiced = std::format("{} ({})", t, typeOf(p));
+        }
+    }
+    std::cout << std::format("voices: {} of {} lines the sim gave 300 men are recorded for their voice type{}\n", voiced, said,
+                             unvoiced.empty() ? "" : "; e.g. not: " + unvoiced);
+    check(said > 0 && voiced * 10 >= said * 9, "nine in ten of the sim's spoken lines have a recording for the speaker");
+    // Category picks (borrowed vanilla lines): voice type, tags, no repeats, cooldown.
+    VoiceBook cat;
+    cat.lines = { { 901, "mercy.thanks", "Thank you.", "", {}, { "MaleNord", "FemaleNord" }, {}, true },
+                  { 902, "mercy.thanks", "I won't forget this.", "", {}, { "MaleNord" }, {}, true },
+                  { 903, "mercy.thanks", "Gods bless you.", "", {}, { "MaleNord" }, {}, true },
+                  { 904, "mercy.thanks", "Hmph. I owe you.", "", { "proud" }, { "MaleNord" }, {}, true },
+                  { 905, "mercy.thanks", "This one thanks you.", "", {}, { "MaleKhajiit" }, {}, true } };
+    VoiceMemory mem;
+    VoiceSpeaker nord{ 0x1234, "MaleNord", { "hothead" } };
+    std::set<std::uint16_t> got;
+    std::uint16_t first = 0;
+    double now = 1000;
+    for (int i = 0; i < 3; ++i) {
+        const VoiceLine* l = cat.pick("mercy.thanks", nord, mem, now, 7 + i);
+        check(l && l->id != 904 && l->id != 905, "a pick fits his voice type and tags");
+        if (l) {
+            got.insert(l->id);
+            if (!first) first = l->id;
+            mem.said(nord.ref, l->id, now);
+        }
+        now += mem.speakerCooldown;
+    }
+    check(got.size() == 3, "three picks, three different lines");
+    check(cat.pick("mercy.thanks", nord, mem, now - 1, 1) == nullptr || mem.speakerCooldown <= 1, "he just spoke: not voiced again yet");
+    const VoiceLine* again = cat.pick("mercy.thanks", nord, mem, now, 99);
+    check(again && again->id == first, "all said lately: the one said longest ago");
+    check(cat.pick("mercy.thanks", { 0x55, "FemaleNord", {} }, mem, now, 3) && cat.pick("mercy.thanks", { 0x55, "FemaleNord", {} }, mem, now, 3)->id == 901,
+          "a voice type with one recorded line gets that one");
+    check(cat.pick("mercy.thanks", { 0x56, "MaleOrc", {} }, mem, now, 3) == nullptr, "a voice type with none: text");
+    check(cat.pick("mercy.thanks", { 0x57, "MaleNord", { "proud" } }, mem, now, 3) != nullptr, "tags open lines up");
 }
 
 int main(int argc, char** argv) {
@@ -505,6 +609,15 @@ int main(int argc, char** argv) {
 
     // ---- 1. genesis is deterministic ------------------------------------------------
     const std::int64_t start = fromSkyrimHours(0);
+
+    // `sim_test data N voices`: only the voice checks (gb/voice.h), then exit.
+    if (argc > 3 && std::string_view(argv[3]) == "voices") {
+        World tw(77, data);
+        tw.genesis(start);
+        checkVoices(tw, dataDir);
+        std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+        return failures ? 1 : 0;
+    }
 
     // `sim_test data N wars`: a quick look at war pacing (wars a year, how many neighbours are bitter enough), then exit.
     if (argc > 3 && std::string_view(argv[3]) == "lore") return loreChecks(data, start, argc > 4 ? argv[4] : nullptr);
@@ -11226,6 +11339,8 @@ int main(int argc, char** argv) {
                                      tw.taunt(v->id, TauntMoment::Intro));
             check(specific >= 30, "a man's own history comes first in what he says");
         }
+
+        checkVoices(tw, dataDir);
     }
 
     // ---- the chain of command (world_chain.cpp) ------------------------------------------------------------
