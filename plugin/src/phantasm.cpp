@@ -217,6 +217,11 @@ void Zoom(std::string_view slot, float wheel, float u, float v) {
     if (const auto id = FindSlot(slot)) g_api->Zoom(id, wheel, u, v);
 }
 
+void Hint(std::string_view slot, const char* key, const char* value) {
+    if (!g_api) return;
+    if (const auto id = FindSlot(slot)) g_api->SetHint(id, key, value ? value : "");
+}
+
 void RefreshActor(RE::FormID actor) {
     if (!g_api) return;
     for (const auto& [id, v] : g_views)

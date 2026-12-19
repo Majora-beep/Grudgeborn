@@ -395,7 +395,8 @@ enum class EventKind : std::uint8_t {
     Checkpoint,      // world_checkpoints.cpp: a roadblock set up, lifted, overrun; caravans seized, scouts caught
     Joined, Deserted, Beast,              // recruitment (world_recruit.cpp): changed outfits, walked out, took the beast blood
     Discovered,                           // the player learned of an outfit (world_discovery.cpp)
-    Level                                 // world_levels.cpp: someone grew more dangerous (a level, his best skill)
+    Level,                                // world_levels.cpp: someone grew more dangerous (a level, his best skill)
+    Roads                                 // world_alife.cpp: squads fighting on the roads and in the wilds, bandit camps held and cleared
 };
 
 // What the player knows of someone (World::known): nothing, some facts but not his face, his face.

@@ -62,8 +62,8 @@ std::string_view toString(EventKind k) {
                                            "Fed", "Drained", "Turned", "Cured", "Dread",
                                            "Unrest", "Ambush", "Execution", "Sabotage", "Brawl", "Challenge", "Song",
                                            "Hunt", "Raid", "Raised", "Checkpoint",
-                                           "Joined", "Deserted", "Beast", "Discovered", "Level" };
-    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Level) + 1, "a name for every event kind");
+                                           "Joined", "Deserted", "Beast", "Discovered", "Level", "Roads" };
+    static_assert(std::size(n) == static_cast<std::size_t>(EventKind::Roads) + 1, "a name for every event kind");
     return n[static_cast<int>(k)];
 }
 std::string_view toString(OutfitKind k) {

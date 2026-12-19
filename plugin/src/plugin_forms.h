@@ -41,6 +41,9 @@ inline constexpr std::uint32_t GB_ActReturnHome = 0x80D;  // PACK
 inline constexpr std::uint32_t GB_ActHold = 0x80E;  // PACK
 inline constexpr std::uint32_t GB_ActActivate = 0x80F;  // PACK
 inline constexpr std::uint32_t GB_CheckpointPost = 0x811;  // PACK
+inline constexpr std::uint32_t GB_AlifeTravel = 0x822;  // PACK
+inline constexpr std::uint32_t GB_AlifeSandbox = 0x823;  // PACK
+inline constexpr std::uint32_t GB_AlifeFollow = 0x824;  // PACK
 
 inline constexpr int kMode_GB_ActTravelWalk = 1;
 inline constexpr int kMode_GB_ActTravelRun = 2;

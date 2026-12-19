@@ -72,20 +72,24 @@ body { font-family: var(--serif); color: var(--ink); text-shadow: 0 0 4px #000, 
 #banner .ln { font-size:2vh; color:var(--bone); }
 #banner .mo { font-size:1.5vh; font-style:italic; color:var(--dim); margin-top:.2vh; }
 
-/* the name card: under the crosshair, small */
+/* the name card: a nameplate a little over the head of the one aimed at, like an MMO's (plugin/src/ui.cpp puts its
+   foot there every frame through gbCardAt): his rank small on top, the name with the level beside it, any grudge under */
 #card {
-  position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
-  text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw; padding: .6vh 1.4vw .8vh;
-  background: radial-gradient(ellipse 60% 90% at 50% 50%, rgba(12,7,6,.55), rgba(12,7,6,0) 100%);
+  position: absolute; left: 50vw; top: 50vh; transform: translate(-50%, -100%);
+  text-align: center; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease;
 }
 #card.on { opacity: 1; }
-#card .name { font-family: var(--black); font-size: 2.6vh; line-height: 1.1; color: var(--bone); text-shadow: 0 0 1.4vh rgba(0,0,0,.9), 0 1px 2px #000; }
-#card .outfit { font-family: var(--sc); font-size: 1.5vh; color: var(--dim); margin-top: 0.1vh; }
-#card .rule { height: 1px; margin: 0.6vh auto; width: 70%; background: linear-gradient(90deg, transparent, rgba(216,64,46,.75), transparent); }
-#card .line { font-size: 1.65vh; font-style: italic; color: var(--ink); }
-#card.nemesis .name { color: #ffd9cc; text-shadow: 0 0 1.6vh rgba(216,64,46,.75), 0 1px 2px #000; }
-#card .hate { font-family: var(--sc); font-size: 1.45vh; color: var(--bright); margin-top: 0.3vh; text-shadow: 0 0 1vh rgba(216,64,46,.5), 0 1px 2px #000; }
-#card .hate:not(:empty)::before, #card .hate:not(:empty)::after { content: "\2020"; margin: 0 .5vw; color: var(--dim); }
+#card .where:not(:empty) + .hate:not(:empty)::before { content: "\00B7"; margin: 0 .35vw; }
+#card .line:empty { display: none; }
+#card .line { white-space: normal; max-width: 22vw; margin: .1vh auto 0; }
+#card { text-shadow: 0 0 .4vh #000, 0 0 .3vh #000, 0 1px 2px #000; }
+#card .outfit { font-family: var(--sc); font-size: 1.2vh; color: var(--dim); }
+#card .hate { color: var(--bright); text-shadow: 0 0 .8vh rgba(216,64,46,.5), 0 1px 2px #000; }
+#card .where:not(:empty) + .hate:not(:empty)::before { content: "\2020"; color: var(--dim); }
+#card .name { font-family: var(--black); font-size: 2vh; line-height: 1.1; color: var(--bone); }
+#card .lv { font-family: var(--sc); font-size: 1.15vh; color: var(--dim); margin-left: .4vw; }
+#card .line { font-family: var(--serif); font-size: 1.25vh; font-style: italic; color: var(--ink); }
+#card.nemesis .nm { color: #ffd9cc; text-shadow: 0 0 1.2vh rgba(216,64,46,.75), 0 1px 2px #000; }
 
 /* the title card (a nemesis comes for you): upper middle, big, fades in and out like the location card. The subtitle
    between red lines, the name in blackletter with a red glow, a rune on the rule under it */

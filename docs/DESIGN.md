@@ -4415,3 +4415,213 @@ merge the Chronicle into it). World is now World log / History / Camps. The log 
 (`ui::logRows`, the default): every line the simulation has written since the player came, in every hold, newest first,
 as written, with hold, kind, day and hour; the newest 1000 go to the menu. *Only what you've heard*: the Chronicle
 described above. Each view keeps its own hold filter.
+
+## A-Life: squads on a road graph (branch alife, 2026-12-18)
+
+The user's old standalone plan (`Z:\SkyrimAlife\docs\DESIGN.md`, design only, never built) is folded in here instead
+of becoming a second mod: two sims over the same camps and factions would fight each other. Our own design, in the
+spirit of S.T.A.L.K.E.R.'s A-Life: squads of bandits, patrols, war bands and predators live, travel, fight and die on a
+graph of Skyrim whether or not the player is there, and turn into real actors when he comes near. Core:
+`core/src/world_alife.cpp`, `core/src/alife_load.cpp`, `gb/alife.h`, tuning in `core/src/rules_alife.h`; data:
+`data/alife_graph.json` (generated), `data/alife.json` (squad kinds, by hand over verified forms); plugin:
+`plugin/src/alife.cpp`; INI `[ALife]`.
+
+### What it reuses, and what it adds
+
+Grudgeborn already had the "who" and "why": outfits with men, coin, wars and camps; raids and hunts as planned events;
+journeys at hold resolution; evidence; the chronicle, rumours and the broadsheet; the action layer's packages. What it
+lacked was the "where" between places. A-Life adds only that:
+
+| old plan | here |
+|---|---|
+| smart terrain | a **site**: a node of the graph with a Location (camp, lair, town, fort), from the masters |
+| faction relations | outfits' own relations and wars (`World::relationValue`, `wars()`); outlaws vs the lawful |
+| squad | `Squad`: a kind, members (health 0..1), a position on the graph, a goal, a home site |
+| offline graph | `data/alife_graph.json`, baked from the masters' navmesh by `tools/bake_graph.py` |
+| online radius | the loaded grid around the player, with hysteresis; caps on live squads and actors |
+| PDA news | the chronicle (a new kind, `Roads`: fights on the roads, camps taken and cleared, dragons seen) and so rumours and the broadsheet |
+
+Nothing of the old plan's ESP, alias pool, Papyrus or own co-save is needed: three unconditioned packages in
+Grudgeborn.esp (`data/plugin/alife.json`), its co-save and its world JSON carry it.
+
+### The graph (`tools/bake_graph.py` -> `data/alife_graph.json`)
+
+Recon (2026-12-18): Skyrim has no road records, but the Creation Kit marks road navmesh triangles **Preferred**
+(NVNM triangle flag 0x40). In Skyrim.esm's 12,817 Tamriel navmeshes about 52,000 triangles carry it, and drawn on a
+map they are exactly Skyrim's road network. Navmesh edges and edge links (10 bytes each in this version, 12) give real
+connectivity, across cells too. So the graph is baked from navmesh, not guessed from map markers:
+
+- **Roads:** preferred triangles, joined through their shared edges and edge links, clustered on a fine grid; chains
+  of two-way nodes are collapsed into edges that keep their polyline (every point a navmesh centroid, so a point on a
+  road edge is on the road). Short breaks (a bridge, a town gate not flagged) are closed when walkable navmesh joins
+  the two ends.
+- **Wilds:** every walkable (non-water) triangle, clustered per exterior cell and per island in it (a cliff top is not
+  the valley under it). Cells join where their triangles do. Wild edges are slower than roads.
+- **Sites:** Locations with a map marker or a centre marker in the worldspace: towns and cities, forts and military
+  camps, the camps of `camps.json`, the bandit camps of `camp_proposals.json`, animal dens and giant camps. Each is a
+  node at its marker, joined to the nearest road and wild nodes.
+- **Holds:** each exterior cell names its Location (XLCN); its parent chain ends at the hold (as `resolve_forms.py`
+  does it). Every node gets the hold of the cell it lies in.
+- Tamriel (Skyrim.esm 00003C) first, then Solstheim (Dragonborn.esm DLC2SolstheimWorld). Read from the masters only
+  (`Official Master Files - Cleaned Plugins` win, as for resolve_forms.py); LoreRim's own plugins are not read. The
+  JSON is plain data: node `[x, y, z, hold, kind]`, edge `[a, b, length, kind, polyline]`, site `{node, location,
+  form, kind, name}`.
+
+### Squads (`World::alife`, `core/src/world_alife.cpp`)
+
+- **Kinds** (`data/alife.json`): each kind names a role, an outfit (or none), its actor bases (leveled lists, checked
+  against the masters with `tools/list_records.py LVLN`), size, power per member, speed, its homes and goals, and a
+  daily spawn budget and a cap per hold:
+  - **Bandits** (no outfit: plain bandits are no outfit): hold the bandit camps of `camp_proposals.json`, watch the
+    road near them, rob travellers, take empty camps, run home when beaten. `LCharBanditMelee1H`, `LCharBanditMissile`,
+    `LCharBanditBoss` (Solstheim: `DLC2LCharBanditMelee1H`...).
+  - **Hold guards** (`hold_*` outfits): patrol the roads between their hold's towns and forts, clear bandit camps near
+    the roads, hunt beasts that took travellers. `LCharGuardImperial` / `LCharGuardSons` by the hold's side.
+  - **War bands** of outfits that hold camps (the Forsworn, the Silver Hand, vampires, necromancers, Reavers...): men
+    drawn from the outfit's own `men`, from its camps, with its `forms.json` spawn bases. They roam their ground and
+    fall on enemies (relation below the hostile line, a war, outlaw against lawful).
+  - **Travellers and hunters**: road traffic between towns (prey for bandits and beasts). `LCharHunter`.
+  - **Wildlife**: wolf packs (`LCharWolf`), bears (`LCharBearPlainsForestHills`), sabre cats (`LCharSabrecat`). Lairs
+    at animal dens (`LocTypeAnimalDen`) and in the wilds of their holds; they roam, hunt (drawn to weak squads nearby)
+    and go back to the lair. Predators of different kinds are rivals (a bear and a wolf pack fight when one is the
+    stronger); a kind never fights its own. Bears hibernate: from Evening Star to Sun's Dawn they keep to their dens.
+    (Ideas from SkyTEST - Realistic Animals and Predators, written here as our own rules; nothing of that mod is used.)
+  - **Dragons** (`LCharDragonAny` Skyrim.esm 05EACF; Solstheim `DLC2LCharDragonAny` Dragonborn.esm 036135), of the
+    `dragons` outfit: only once Dragon Rising (MQ104) is done (`renown().dragonborn`), at most three in Skyrim and one on
+    Solstheim, lairs at the graph's dragon-lair sites (Dragontooth Crater, Autumnwatch Tower, Lost Tongue Overlook,
+    Bonestrewn Crest, Shearpoint, Eldersblood Peak, Mount Anthor, Skyborn Altar; Saering's Watch; never the Throat of
+    the World). Between long rests at the lair a dragon flies to a road or over a town ("A dragon was seen circling over
+    Riverwood") and falls on squads it can beat; patrols and war bands fight back. Its dead come off the outfit's men
+    (never below its floor); no remains are laid out for a dragon (no free souls). Online a dragon is left to its own
+    flying AI, placed high over its point.
+  - **Solstheim** has its own kinds: travellers (`DLC2LCharHunter`) between Raven Rock, Skaal Village, Tel Mithryn and
+    Thirsk, staying some hours in each town; wolves, ice wolves, snow bears (hibernating) and bristlebacks with lairs
+    out in the wilds (its "dens" are Frostmoon Crag, the werewolves' camp, and two barrows, so they are not used);
+    ash spawn (`DLC2LCharAshSpawnAll`) out of Ashfallow Citadel and Fort Frostmoth; one dragon (Saering's Watch). Its
+    bandit camps are all the Reavers' (`camps.json`), so its outlaws are Reaver, Riekling and cult war bands; plain
+    bandits (`DLC2LCharBandit*`) move in only where the Reavers lose a camp. Its graph (744 nodes) follows the real
+    roads (the southern loop, the road north to Skaal Village, the east coast to Tel Mithryn); the snowy north-west
+    has none and is crossed on wild edges. Routes between its towns are 1.3x-1.7x the straight line.
+  - **Toughness** per kind divides the damage it takes: a dragon (8) is not one man; bears 2.5, sabre cats 2.
+- **Position:** on a node, or on an edge at distance `t` from its start. World coordinates come from the edge's
+  polyline. Moving is continuous in game hours: the hourly round moves everyone, and the plugin moves squads near the
+  player more finely between hours, so an online squad and its record agree.
+- **Travel:** A* over the graph, road edges at full speed, wild edges slower (rules). Speed in game units per game
+  hour, from a walking speed in units per real second times the game's real seconds per game hour (the plugin passes
+  the timescale), so a squad walks as far offline as its men would online.
+- **Goals by weighted utility** (re-weighed when a goal ends and every few hours): Hold (stay at home), Patrol (a
+  route of road nodes), Travel (to a town or site), Watch the road (bandits sit on a road edge near their camp), Take
+  a camp (an empty one), Clear a camp (lawful, near roads and towns), Hunt (predators, toward weak squads), Raid march
+  (see raids), Return home. Each weight is a rule times what the squad sees: its strength, morale, how far, who holds
+  what.
+- **Encounters:** hostile squads within reach of each other (rules) and not online fight by numbers: power =
+  sum(member health) x kind power, a few rounds with randomness; losers take damage, rout (run home) or die. A fight
+  leaves **remains** at the spot (bodies by kind, for a few days) and maybe a chronicle line.
+- **Deaths:** members die and stay dead. A war band's dead come off its outfit's `men`; an outfit squad never draws
+  men below its outfit's floor. A squad with nobody left is gone.
+- **Named deaths** (user, 2026-12-18: "let off screen fights killed named npcs too"): each dead member of an outfit
+  squad (patrols, war bands, raid parties; not dragons) is one of the outfit's named people with `kNamedDeathChance`
+  (0.15, under a war battle's 0.22): one from the hold the fight was in (`lastSeenHold`), never its leader, a man away
+  on a journey (after the player), the player's nemesis (his to settle), a locked lore officer or a wipeable outfit's
+  last seats (`shieldedFromSim`). As in `killMembers`, a share are only wounded (an injury and a line in his story)
+  and a patron may spare him; the rest go through `recordDeath` (kin, titles, jobs, raids, membership). The fight's
+  chronicle line names them ("(X and Y among the dead)") and is always told, past the day's cap. His body lies among
+  the remains as himself: a corpse of his own base (his outfit's list if never met), by name, in his kit; not his
+  kept body (bodies.cpp), which goes once he is dead. About 15 a week across Skyrim in the tests, mostly guards.
+  INI `bNamedDeaths=0`: off-screen fights take only nameless men.
+- **Population:** each kind has a daily budget of new squads per hold and a cap per hold. They appear at their homes
+  (a camp they hold, a lair, a town or fort), never inside the player's online radius. Seeded at a new world, and on
+  the first day of an older save.
+- **Determinism:** squads roll on their own `Rng` (saved), so the rest of the world's draws stay as they were.
+
+### Who owns what (no clash with the camps and wars)
+
+- **Outfit camps** (`camps.json`): `world_camps.cpp` and the wars stay the only owners. A-Life only follows: a squad
+  whose home camp changed hands goes to the nearest camp its outfit still holds, or breaks up. Garrisons are never
+  brought online at their own camp: the game's own placed occupants already are them.
+- **Bandit camps** (`camp_proposals.json`): owned by A-Life (they had no owner). Bandits hold them; hold guards clear
+  them (empty for some days); bandits move back in. As with raids, emptying a camp in the sim empties it in the world
+  only: the game's own occupants stay until its respawn. When the player clears one (the game's cleared flag, the
+  existing LocationCleared event), its garrison squad is dead.
+- **Raids** (`world_raids.cpp`): a planned raid also sends a raid party along the graph from the raiders' camp to the
+  target, timed to arrive at the window. It is offline only: the raids plugin still owns the live march. If the party
+  is cut down on the road by other squads, the raid falls through (`foilPlanned`, not by the player). A raid with no
+  rank and file (`unnamed` 0) sends no party: its few named men are not put on the roads, and the sim settles it.
+- **Quests:** a site whose Location a running quest owns (`AlifeContext::busy`) is never cleared or split into, and no
+  squad is brought online within 6000 units of it. The plugin fills it every poll with the Locations of the player's
+  quest targets (the quest markers he is following): the places a quest is sending him to. (Quest places with no
+  marker shown are not covered; a squad at its own home is never brought online in any case.)
+
+### Online and offline (`plugin/src/alife.cpp`)
+
+- **Going online:** each poll the plugin tells the sim where the player is (worldspace, position, outdoors, the
+  timescale). Squads within the online radius of an outdoor player in their worldspace are ordered online, nearest
+  first, up to the caps (`iMaxSquads` 4, `iMaxActors` 16 by default). The plugin places each member from his kind's
+  base out of sight: on the squad's graph point (a navmesh point), at least 50 m from the player, never in the camera's
+  view cone when closer than ~100 m, else it waits. Health comes in as damage. Factions as Grudgeborn's other spawns
+  (outfit factions, outlaws out of crime factions).
+- **Driven by packages:** one invisible marker per live squad (an XMarker, Skyrim.esm 00003B, the plugin places and
+  moves) is the squad's goal point. The leader gets `GB_AlifeTravel` or `GB_AlifeSandbox` on it (linked ref under
+  `GB_LinkTarget`), the rest `GB_AlifeFollow` on the leader (`GB_LinkLeader`): packages with no conditions, set with
+  `PutCreatedPackage` and re-asserted every poll unless the man is fighting, as the checkpoints do. The action layer's
+  16 alias slots stay free for planned events.
+- **Going offline:** when the squad is beyond the radius plus a margin, or its cell detaches, or the player goes
+  indoors: health and deaths are read back, the leader's position snaps to the nearest graph point, and the refs are
+  disabled and deleted. Only refs the plugin created are ever touched (it keeps their handles); dead members are left
+  where they fell, marked for deletion, and their deaths are reported (by the player or not).
+- **Saves:** live members' refs go to the co-save (record `ALIF`). After a load they are deleted (living ones
+  disabled first, bodies left to their cell) and the squads, offline in the world JSON (the online flag is not saved),
+  come online again fresh where their records stand. A squad's losses while online are told to the sim as they happen.
+- **Remains:** bodies of offline fights are laid out (killed, never alive) when their spot comes into the loaded area
+  within their days, once.
+- **Aftermath** (user, 2026-12-19: "would it be possible for the player to see any possible aftermath of events that
+  happen offline", then "dragons could leave behind scorched corpses"; INI `bAftermath`). What an off-screen event
+  leaves for the player to find, besides the plain bodies and the chronicle:
+  - *Burnt dead:* the victims of a dragon's attack lie burnt (`Remains::scorched`): the plugin darkens their body, skin
+    and hair to char (`UpdateBodyTint`, `UpdateHairColor`, `TintScenegraph` on their 3D, again whenever it reloads),
+    and lays the game's burning smoke (`MPSSmokeBurningVol`, Skyrim.esm 0CD4FF) over the spot while it is under a day
+    old (`kSmokeHours`). The game has no charred corpse of its own.
+  - *Dragon bones:* a dragon brought down off-screen leaves its bones for `kBonesDays` (60): Dragonborn.esm's loose
+    bone pieces (`DLC2DragonBone*`, 031D50-031D57, each centred on itself by its OBND) laid out as a fallen skeleton,
+    turned by the spot. Kept, not deleted on unload (a monument, a few statics a dragon). The chronicle tells it past
+    the day's cap: "The guards of Hjaalmarch brought down a dragon near Fort Fellhammer. Its bones lie where it fell."
+  - *Scavengers:* the fresh dead of men (not beasts) draw the world's scavenging kind (`"scavenges": true`: wolves)
+    with `kScavengerChance` (0.4), 1-3 of them, placed alive by the bodies if the player comes within
+    `kScavengerHours` (48). About a third of the fights' remains in the week test.
+  - *Cleared camps' dead:* when the guards clear a bandit camp off-screen (`SiteHold::byGuards`), the garrison's dead
+    are not laid as bodies of their own: the camp's own occupants are. When the player comes near (in the loaded
+    area), the plugin kills the game's own occupants of that Location out of his sight: actors the game placed
+    (not created refs), from leveled lists, never unique, essential, protected, a teammate or held by a quest alias,
+    and hostile to him. Once per clearing (`alifeCampSettled`); they come back with the game's own respawn. Never a
+    camp a running quest points him at or one of his own active jobs. The game may then call the camp cleared: that
+    is not his deed (`alife::SettledByAlife` stops the CampCleared good deed).
+
+### INI `[ALife]`
+
+`bEnabled` (the whole layer; off: no squads tick, none come online), `bOnline` (off: offline only), `bBandits`,
+`bPatrols`, `bWarBands`, `bTravellers`, `bWildlife`, `bDragons`, `bRaidParties`, `bRemains`, `bNamedDeaths`, `bAftermath`, `iMaxSquads`,
+`iMaxActors`, `fSpawnScale` (daily budgets), `fOnlineRadius` (units; 0 = 7500, `rules_alife.h`).
+
+### LoreRim compatibility
+
+- **Extended Encounters** adds random encounter scenes at the game's own encounter markers. They coexist: ours are
+  separate refs on the roads. If the roads feel crowded, lower `fSpawnScale` or turn `bTravellers` off.
+- **Hand Placed Enemies** adds placed enemies to dungeons and the wilds. Ours never spawn inside interiors and never
+  at a site's own cell when the game holds it, so there is no doubling at camps; only roads and wilds get more traffic.
+- **Guards Attack Hostiles** makes guards attack hostile actors near them: our bandits and beasts near towns will be
+  fought by town guards. That is wanted; our squads are ordinary hostiles to it.
+- **Requiem**: bases are leveled lists, so Requiem's own lists (its levels and gear) win. Requiem's encounter zone
+  changes don't touch ours (created refs take the level of the leveled list at the player's level, as any spawn).
+- **Civil War** changes: guard patrols use the outfit data's sides, as the rest of Grudgeborn does.
+- **Animal mods** (LoreRim's creature packs, Requiem's creature changes): our beasts come from the vanilla leveled
+  lists, so whatever those mods put in the lists and on the races is what walks. SkyTEST is not in LoreRim and is not
+  needed; it would clash with Requiem's creature records.
+
+### Unverified in game
+
+Placement on a navmesh point out of sight, `PutCreatedPackage` with GB packages on linked XMarkers, Follow keeping a
+squad together, timing of going offline when cells detach, laying out remains (and the named dead by name, in
+their kit), the aftermath (the char tint and smoke on burnt dead, the dragon bones' layout and height on the ground,
+scavengers by the bodies, the cleared camps' own occupants found and laid dead, whether that sets the game's cleared
+flag), deleting leftover refs after a load,
+dragons placed in the air flying on their own AI, the camera-facing test for "in sight".

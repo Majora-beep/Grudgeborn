@@ -1482,6 +1482,23 @@ private:
     }
     std::vector<StoryLine> playerStory() const override { return world_ ? world_->storyLines() : std::vector<StoryLine>{}; }
 
+    bool alifeOn() const override { return world_ && world_->alifeOn(); }
+    std::vector<SquadOrder> alifePoll(const AlifeContext& ctx) override { return world_ ? world_->alifePoll(ctx) : std::vector<SquadOrder>{}; }
+    void alifeReport(const SquadReport& r) override {
+        if (world_) world_->alifeReport(r);
+    }
+    std::vector<RemainsView> alifeRemains(const AlifeContext& ctx) const override { return world_ ? world_->alifeRemains(ctx) : std::vector<RemainsView>{}; }
+    void alifeRemainsLaid(std::uint32_t id) override {
+        if (world_) world_->alifeRemainsLaid(id);
+    }
+    std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const override {
+        return world_ ? world_->alifeClearedCamps(ctx) : std::vector<ClearedCampView>{};
+    }
+    void alifeCampSettled(const std::string& location) override {
+        if (world_) world_->alifeCampSettled(location);
+    }
+    std::vector<SquadView> alifeSquads() const override { return world_ ? world_->alifeSquads() : std::vector<SquadView>{}; }
+
     // A shot person who is one of ours (or a stranger the player just hurt) carries the wound; animals and story
     // NPCs only go in the log.
     void recordShot(const GameEvent& ev) {
