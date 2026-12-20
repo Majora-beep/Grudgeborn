@@ -93,8 +93,8 @@ function render() {
 function hierarchy() {
   const fs = D.factions;
   if (!fs.length) {
-    frame("Hierarchy", "No outfit knows your face yet");
-    $("body").innerHTML = `<p class="empty">Rob, kill or cross someone and the outfit he runs with will show here.</p>`;
+    frame("Hierarchy", "You know of no outfit yet");
+    $("body").innerHTML = `<p class="empty">Talk with someone, or cross him, and the outfit he runs with will show here.</p>`;
     footer([["view", "Section"], ["b", "Close"]]);
     return;
   }

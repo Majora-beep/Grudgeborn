@@ -6,6 +6,7 @@
 // The finer steps (torches on the roofs, carrying off the strongbox) belong to the action layer (branch action-layer).
 #include "state.h"
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <mutex>
@@ -411,10 +412,26 @@ void AskSpeaker() {
     }
 }
 
+// Crowd Engine's test keys (Right Ctrl + 1..7 spawn up to 1100 NPCs in front of you, 0 deletes them) are on by default.
+// In a living world that one stray key would wreck a save, so Grudgeborn sets [TestKit] bEnabled=0 in Crowd Engine's own
+// INI, through the same Windows calls Crowd Engine uses for its own in-game toggles. Crowd Engine loads before us and
+// reads its INI once at its start, so this counts from the next launch. Only the one key is written, only when it is
+// on; [Raids] bCrowdEngineTestKeysOff=0 leaves it alone.
+void TurnOffCrowdTestKeys() {
+    const auto ini = (std::filesystem::current_path() / L"Data" / L"SKSE" / L"Plugins" / L"CrowdEngine.ini").wstring();
+    if (!std::filesystem::exists(ini)) return;
+    if (GetPrivateProfileIntW(L"TestKit", L"bEnabled", 1, ini.c_str()) == 0) return;
+    if (WritePrivateProfileStringW(L"TestKit", L"bEnabled", L"0", ini.c_str()))
+        spdlog::info("raids: Crowd Engine's test keys turned off in CrowdEngine.ini (from the next launch)");
+    else
+        spdlog::warn("raids: could not turn off Crowd Engine's test keys (error {})", GetLastError());
+}
+
 }  // namespace
 
 void LoadSettings(gb::RaidRules& r) {
     int menMax = r.battleMenMax, menMaxCrowd = 30;
+    bool crowdTestKeysOff = true;
     std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
     std::string line, section;
     while (std::getline(in, line)) {
@@ -439,10 +456,12 @@ void LoadSettings(gb::RaidRules& r) {
         else if (k == "bSkirmishes") r.skirmishes = on;
         else if (k == "iBattleMenMax") menMax = std::clamp(std::atoi(v.c_str()), 2, 60);
         else if (k == "iBattleMenMaxCrowd") menMaxCrowd = std::clamp(std::atoi(v.c_str()), 2, 150);
+        else if (k == "bCrowdEngineTestKeysOff") crowdTestKeysOff = on;
     }
     // Crowd Engine (Nexus 202730) lifts the engine's limits on crowds: only then may a rare big clash be bigger.
     const bool crowd = GetModuleHandleW(L"CrowdEngine.dll") != nullptr;
     r.battleMenMax = crowd ? std::max(menMax, menMaxCrowd) : menMax;
+    if (crowd && crowdTestKeysOff) TurnOffCrowdTestKeys();
     spdlog::info("raids: {} (live {}, rate {:.2f}, signs {}, ask {}, lawful {}; battles {}, skirmishes {}, at most {} men a side{})", r.enabled ? "on" : "off",
                  r.live, r.rate, r.signs, r.askHelp, r.lawful, r.battles, r.skirmishes, r.battleMenMax, crowd ? ", Crowd Engine loaded" : "");
 }

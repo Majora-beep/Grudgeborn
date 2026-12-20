@@ -767,6 +767,9 @@ spawning mourners inside a hall (only people with a known actor base spawn, as f
 
 Grudgeborn's take on an X-ray log: our own design and code, none of enRAGE's. Every hit the player or a follower lands
 on a person or an animal is measured, traced through a body model, named, judged and logged with the skeleton's pose.
+The player's hits are logged under his name until he drinks his first dragon soul (MQ104 stage 160, the renown gate),
+then as "the Dragonborn"; "the stranger" while the world doesn't know his name (`World::xrayPlayerName`, the user,
+2026-12-19). Older hits logged as "the Dragonborn" take his name while he isn't one, and so do his victims' fresh wounds.
 
 - **Measuring the hit** (`plugin/src/xray.cpp`). A TESHitEvent sink records handles and the health at the event; the
   rest runs as an SKSE task on the main thread:
@@ -4242,8 +4245,9 @@ world not loaded) the hook stays out of the way.
 
 **Discovering an outfit** (the user, 2026-12-17: not all factions are hostile, so fighting can't be the only way;
 world_discovery.cpp). The Hierarchy lists an outfit once the player knows of it (`Outfit::known`, saved), and then its
-whole tree: those he hasn't met stand black under "Undiscovered". He learns of an outfit by:
-- *its fame*: `loreLeaderFamous` outfits (the armies, the Thalmor, the holds...) are known from the start, quietly;
+whole tree: those he hasn't met stand black under "Undiscovered". No outfit is known from the start, not even the
+famous ones (the armies, the Thalmor, the holds: the user, 2026-12-19, "talk to a member or encounter them"); their
+famous leaders are still known by sight once the tree shows. He learns of an outfit by:
 - *talking* with one of its people: any conversation (GameEvent `Talked`, from the dialogue hook in jobs.cpp); a man
   the world knows is met as well;
 - *joining it in the game*: the player is in one of its `factions` (and all its `alsoFactions`), sent with his renown
@@ -4254,6 +4258,9 @@ whole tree: those he hasn't met stand black under "Undiscovered". He learns of a
 - *crossing it*, as before: heat, a debt between them, one of its people met (the hourly sweep).
 Each discovery writes "You learned of <outfit>: <how>." in the chronicle and shows the "Faction discovered" notice
 (notices.json `faction.found`, group Factions, opens the Hierarchy). An older save knows what it knew, without notices.
+A save from when fame was enough (no `discovery` key, 2026-12-17..19) forgets the famous outfits it never learned of
+(no "You learned of" line), and quietly finds again those it crossed, met or followed the quest line of
+(`World::forgetFameOnly`).
 
 **The lineups** (the user, 2026-12-09; after Assassin's Creed Odyssey's mercenary screen, arrangement only). People
 standing side by side on a dark stage, a diamond badge (his threat) and his name above each. Y on a gamepad or T on the

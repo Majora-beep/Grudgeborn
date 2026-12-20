@@ -462,6 +462,10 @@ public:
     // ---- the X-ray (world_xray.cpp) ----
     // A hit the game measured: into the save's X-ray log (kept to settings.xrayCap) and, for one of our people, his wounds.
     const xray::Entry& recordShot(xray::Entry entry);
+    // Who the X-ray says hit him when the player did: his name until he drank his first dragon soul (MQ104), then
+    // "the Dragonborn" (the user, 2026-12-19); "the stranger" while the world doesn't know his name yet.
+    std::string xrayPlayerName() const;
+    void renameXrayPlayer();  // hits logged as "the Dragonborn" before he was one take his name (older saves too)
     const xray::Log& xrayLog() const { return xray_; }
     xray::Log& xrayLog() { return xray_; }
     // He lived: fresh wounds become scars and lines in his story ("took an arrow in the knee from the Dragonborn").
@@ -526,12 +530,14 @@ public:
     // What the game reports of the player: the gate (MQ104, MQ105), quest counters, specific quests done.
     void playerRenown(const PlayerRenown& r);
     // ---- what the player knows of the outfits (world_discovery.cpp): the Hierarchy lists the known ----
-    // Each discovery is a chronicle line and a "Faction discovered" notice; quiet: none (the famous, an older save).
+    // Each discovery is a chronicle line and a "Faction discovered" notice; quiet: none (an older save). None is known
+    // from the start, not even the famous (the user, 2026-12-19).
     void discoverOutfit(OutfitId o, std::string_view how, bool quiet = false);
     void talkedTo(OutfitId o, PersonId who);                          // a conversation with one of them (who: if the world knows him)
     void discoverByLine(const std::string& line, bool quiet);         // a step of their quest line (Outfit::storyLine)
     void discoverByFactions(const std::vector<std::string>& playerFactions);  // he is one of them in the game
-    void discoverySweep(bool quiet);                                  // the famous; anyone who knows him already (heat, a debt, met)
+    void discoverySweep(bool quiet);                                  // anyone who knows him already (heat, a debt, met)
+    void forgetFameOnly();                                            // a save from when the famous were known from the start
     const PlayerRenown& renown() const { return playerRenown_; }
     bool titleGate() const { return playerRenown_.dragonborn && playerRenown_.greybeards; }
     float renownFactor() const;         // 1 + weighted counters (capped) + specific quests, capped
@@ -710,7 +716,11 @@ public:
     const std::vector<LetterMeeting>& meetings() const { return meetings_; }
     std::int64_t courierHours(const std::string& fromHold, const std::string& toHold) const;
     LetterHooks& letterHooks() { return letterHooks_; }
-    void setPlayerName(std::string name) { news_.playerName = name; playerName_ = std::move(name); }  // letters, and (rarely) rumours
+    void setPlayerName(std::string name) {  // letters, the X-ray log, and (rarely) rumours
+        news_.playerName = name;
+        playerName_ = std::move(name);
+        renameXrayPlayer();
+    }
     const std::string& playerName() const { return playerName_; }
     // ---- camps, hideouts, treasuries, supplies, caravans (world_camps.cpp) ----
     bool outlaw(OutfitId id) const;     // camps.json "outlaws": no bounty for killing their men

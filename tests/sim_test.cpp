@@ -1069,8 +1069,9 @@ int main(int argc, char** argv) {
     }
 
     // ---- 3b2. discovering outfits (world_discovery.cpp) ---------------------------------
-    // Not only a fight: the famous are known from the start; talking, joining, a quest line, crossing them make an
-    // outfit known, once, with a "Faction discovered" notice; the flag survives a save; an older save learns quietly.
+    // Not only a fight: talking, joining, a quest line, crossing them make an outfit known, once, with a "Faction
+    // discovered" notice; none is known from the start, not even the famous (the user, 2026-12-19); the flag survives a
+    // save; an older save learns quietly; a save from when fame was enough forgets what fame alone gave.
     {
         World w(31, data);
         w.genesis(start);
@@ -1081,7 +1082,9 @@ int main(int argc, char** argv) {
                 n += e.kind == EventKind::Discovered && e.player && e.text.find(name) != std::string::npos && noticeFor(w, e) && noticeFor(w, e)->key == "faction.found";
             return n;
         };
-        check(listed("legion") && listed("stormcloaks") && listed("hold_whiterun"), "discovery: the famous are in the Hierarchy from the start");
+        check(!listed("legion") && !listed("stormcloaks") && !listed("hold_whiterun") && !listed("dragons"), "discovery: not even the famous are in the Hierarchy from the start");
+        w.talkedTo(w.outfitByKey("stormcloaks")->id, kNoPerson);
+        check(listed("stormcloaks") && found("the Stormcloaks") == 1 && !listed("legion"), "discovery: a famous outfit is known once he talks with one of them");
         check(!listed("college") && !listed("thievesguild") && !listed("darkbrotherhood"), "discovery: a quiet guild is not, until the player learns of it");
         const OutfitId college = w.outfitByKey("college")->id;
         w.talkedTo(college, kNoPerson);
@@ -1109,9 +1112,22 @@ int main(int argc, char** argv) {
         for (auto& oj : old["outfits"]) oj.erase("known");
         auto older = World::fromJson(old.dump(), data);
         auto discoveries = [](const World& x) { return std::ranges::count_if(x.chronicle(), [](const auto& e) { return e.kind == EventKind::Discovered; }); };
-        check(older && back && older->outfitByKey("necromancers")->known && older->outfitByKey("legion")->known && !older->outfitByKey("college")->known
+        check(older && back && older->outfitByKey("necromancers")->known && !older->outfitByKey("legion")->known && !older->outfitByKey("college")->known
                   && discoveries(*older) == discoveries(*back),
-              "discovery: an older save knows what it knew, quietly");
+              "discovery: an older save knows what it knew, quietly (fame alone is not enough)");
+        // A save from 2026-12-17..19 (no "discovery" key): the famous were known from the start. What fame alone gave
+        // is forgotten; a famous outfit he learned of (the Stormcloaks: talked) or crossed (heat) stays known.
+        auto famed = nlohmann::json::parse(saved);
+        famed.erase("discovery");
+        for (auto& oj : famed["outfits"])
+            if (oj["key"] == "legion" || oj["key"] == "hold_whiterun" || oj["key"] == "thalmor" || oj["key"] == "forsworn") oj["known"] = true;
+        for (auto& oj : famed["outfits"])
+            if (oj["key"] == "forsworn") oj["heat"] = 5.0f;
+        auto mid = World::fromJson(famed.dump(), data);
+        check(mid && !mid->outfitByKey("legion")->known && !mid->outfitByKey("hold_whiterun")->known && !mid->outfitByKey("thalmor")->known
+                  && mid->outfitByKey("stormcloaks")->known && mid->outfitByKey("forsworn")->known && mid->outfitByKey("college")->known
+                  && mid->outfitByKey("darkbrotherhood")->known && discoveries(*mid) == discoveries(*back),
+              "discovery: a save from when fame was enough forgets what fame alone gave, quietly");
     }
 
     // ---- 3c. letters and the courier -----------------------------------------------
@@ -1129,6 +1145,10 @@ int main(int argc, char** argv) {
         std::ranges::sort(pool);
         std::size_t next = 0;
         auto subject = [&](Temper t, float grudgeOverBreak) -> Person& {
+            // The pool is taken at genesis, and the checks before settle days: skip whoever died, was jailed or taken
+            // since (with A-Life's road fights 9 of the 24 threatened cowards were dead, and the courier carries no letter
+            // to the dead).
+            while (!w.person(pool.at(next))->active()) ++next;
             Person& p = *w.person(pool.at(next++));
             p.temper = t;
             p.metPlayer = true;
@@ -2532,8 +2552,8 @@ int main(int argc, char** argv) {
             if (p.gameRef == shotMan.gameRef) scarred = &p;
         check(scarred && !scarred->wounds.empty() && scarred->wounds[0].scarred, "x-ray: a survivor's wound becomes a scar");
         check(scarred && scarred->scars >= 1, "x-ray: a serious wound counts as a scar");
-        check(scarred && std::ranges::any_of(scarred->story, [](const LifeEvent& e) { return e.text == "took an arrow in the left knee from the Dragonborn"; }),
-              "x-ray: the scar is a line in his story");
+        check(scarred && std::ranges::any_of(scarred->story, [](const LifeEvent& e) { return e.text == "took an arrow in the left knee from the stranger"; }),
+              "x-ray: the scar is a line in his story (not from the Dragonborn: no dragon soul yet)");
         if (scarred) std::cout << std::format("x-ray: {} - {}\n", scarred->displayName(), scarred->story.back().text);
         check(xw->xrayLog().entries.size() == 2 && xw->xrayLog().entries.back().animal && xw->xrayLog().entries.front().pose.size() == m.bones.size(),
               "x-ray: the log and its poses survive a save");
@@ -2549,6 +2569,27 @@ int main(int argc, char** argv) {
         auto cw2 = World::fromJson(cj, data, capped);
         check(cw2->toJson() == cj, "x-ray: log save -> load -> save is identical");
         check(cw2->xrayLog().nextId == 9, "x-ray: numbering goes on after a load");
+
+        // Who hit him: the player by his name until his first dragon soul, then the Dragonborn (the user, 2026-12-19).
+        World nw(5, data);
+        nw.genesis(start);
+        auto by = [&](std::size_t i) { return nw.xrayLog().entries.at(i).attacker; };
+        nw.recordShot(makeEntry(m, knee, kt, describe(kt, knee, alive)));
+        check(by(0) == "the stranger", "x-ray: before the world knows his name, the player is the stranger");
+        nw.setPlayerName("Ysolde");
+        nw.recordShot(makeEntry(m, knee, kt, describe(kt, knee, alive)));
+        check(by(0) == "Ysolde" && by(1) == "Ysolde", "x-ray: by his name, older hits too, not the Dragonborn");
+        auto oldLog = nlohmann::json::parse(nw.toJson());  // a save from before: every hit of his said the Dragonborn
+        for (auto& e : oldLog["xray"]["entries"]) e["by"] = "the Dragonborn";
+        auto renamed = World::fromJson(oldLog.dump(), data);
+        if (renamed) renamed->setPlayerName("Ysolde");  // the plugin names him after every load
+        check(renamed && std::ranges::all_of(renamed->xrayLog().entries, [](const xray::Entry& e) { return e.attacker == "Ysolde"; }),
+              "x-ray: an older save's hits take his name while he has no dragon soul");
+        PlayerRenown soul;
+        soul.dragonborn = true;
+        nw.playerRenown(soul);
+        nw.recordShot(makeEntry(m, knee, kt, describe(kt, knee, alive)));
+        check(by(2) == "the Dragonborn" && by(0) == "Ysolde", "x-ray: after his first dragon soul he is the Dragonborn; what came before keeps his name");
     }
 
     // ---- 3c. wiped out by the player ----------------------------------------------------
