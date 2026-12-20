@@ -423,7 +423,7 @@ void Tick() {
     const float hours = cal ? cal->GetHoursPassed() : 0.0f;
     if (hours - g_lastFind < g_cfg.findEveryHours || s.sim->mailWaiting() == 0) return;
     if (ui->GameIsPaused() || player->IsInCombat() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) return;
-    if (!people::InTown(player) && !AtInn(player)) return;
+    if (!people::InTown(player) && !AtInn(player) && !s.sim->urgentMail()) return;  // a captor's letter finds him anywhere
     g_lastFind = hours;
     const auto mail = s.sim->collectMail();  // gold goes to the vanilla courier (GiveGold)
     if (mail.empty()) return;

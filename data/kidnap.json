@@ -1,0 +1,302 @@
+{
+ "_doc": [
+  "Kidnappings (docs/DESIGN.md 'Kidnappings', core/src/world_kidnap.cpp). Settings are in Grudgeborn.ini [Kidnapping].",
+  "lairs: where plain bandits (people of no outfit) hold a follower; copied from camp_proposals.json's bandit camps",
+  "(tools/resolve_forms.py read them from the masters). items: what an outfit's ultimatum may ask for instead of gold;",
+  "every form checked against the masters (Skyrim.esm editor IDs in the comments). gangNames: what plain bandits call",
+  "themselves in their letters. banditFactions: game factions a captive is put in among plain bandits, so they don't",
+  "kill him (taken out again when he is free)."
+ ],
+ "banditFactions": [
+  "BanditFaction"
+ ],
+ "gangNames": [
+  "the Broken Tusk gang",
+  "the Red Hands",
+  "the Grey Wolves of the pass",
+  "the Black Briars of the road",
+  "the Stone Fist band",
+  "the Crow-Feather gang",
+  "the Frost Knives",
+  "the Hollow Oak crew",
+  "the Saltcliff Cutthroats",
+  "the One-Eyed Bear's lot",
+  "the Ashen Hounds",
+  "the Night Ravens"
+ ],
+ "items": [
+  {
+   "form": "Skyrim.esm:03AD5B",
+   "name": "a daedra heart",
+   "count": 1,
+   "value": 250,
+   "kinds": [
+    "Cult",
+    "Covert"
+   ],
+   "_edid": "DaedraHeart"
+  },
+  {
+   "form": "Skyrim.esm:02E504",
+   "name": "a filled black soul gem",
+   "count": 1,
+   "value": 400,
+   "outfits": [
+    "necromancers",
+    "warlocks",
+    "vampires",
+    "volkihar",
+    "thalmor"
+   ],
+   "_edid": "SoulGemBlackFilled"
+  },
+  {
+   "form": "Skyrim.esm:02E4FF",
+   "name": "two filled grand soul gems",
+   "count": 2,
+   "value": 400,
+   "kinds": [
+    "Order",
+    "Guild",
+    "Cult"
+   ],
+   "_edid": "SoulGemGrandFilled"
+  },
+  {
+   "form": "Skyrim.esm:05AD9D",
+   "name": "three ebony ingots",
+   "count": 3,
+   "value": 450,
+   "kinds": [
+    "Army",
+    "Clan",
+    "Gang",
+    "Family"
+   ],
+   "_edid": "IngotEbony"
+  },
+  {
+   "form": "Skyrim.esm:06851F",
+   "name": "a flawless diamond",
+   "count": 1,
+   "value": 400,
+   "_edid": "GemDiamondFlawless"
+  },
+  {
+   "form": "Skyrim.esm:03AD61",
+   "name": "a Briarheart",
+   "count": 1,
+   "value": 200,
+   "outfits": [
+    "forsworn"
+   ],
+   "_edid": "BriarHeart"
+  },
+  {
+   "form": "Skyrim.esm:0D8E3F",
+   "name": "ten measures of moon sugar",
+   "count": 10,
+   "value": 300,
+   "kinds": [
+    "Gang",
+    "Covert"
+   ],
+   "_edid": "MoonSugar"
+  },
+  {
+   "form": "Skyrim.esm:0B18CD",
+   "name": "a human heart",
+   "count": 1,
+   "value": 200,
+   "outfits": [
+    "namira",
+    "hircine",
+    "necromancers",
+    "afflicted"
+   ],
+   "_edid": "HumanHeart"
+  }
+ ],
+ "lairs": [
+  {
+   "name": "Bilegulch Mine",
+   "hold": "Falkreath",
+   "location": "BilegulchMineLocation",
+   "form": "Skyrim.esm:019269"
+  },
+  {
+   "name": "Broken Helm Hollow",
+   "hold": "Rift",
+   "location": "BrokenHelmHollowLocation",
+   "form": "Skyrim.esm:01914E"
+  },
+  {
+   "name": "Broken Oar Grotto",
+   "hold": "Haafingar",
+   "location": "BrokenOarGrottoLocation",
+   "form": "Skyrim.esm:019153"
+  },
+  {
+   "name": "Bthalft",
+   "hold": "Rift",
+   "location": "BthalftLocation",
+   "form": "Skyrim.esm:0D566F"
+  },
+  {
+   "name": "Cracked Tusk Keep",
+   "hold": "Falkreath",
+   "location": "CrackedTuskKeepLocation",
+   "form": "Skyrim.esm:01918D"
+  },
+  {
+   "name": "Cragslane Cavern",
+   "hold": "Eastmarch",
+   "location": "CragslaneCavernLocation",
+   "form": "Skyrim.esm:019159"
+  },
+  {
+   "name": "Embershard",
+   "hold": "Falkreath",
+   "location": "EmbershardLocation",
+   "form": "Skyrim.esm:0B712C"
+  },
+  {
+   "name": "Faldar's Tooth",
+   "hold": "Rift",
+   "location": "FaldarsToothLocation",
+   "form": "Skyrim.esm:019175"
+  },
+  {
+   "name": "Fort Fellhammer",
+   "hold": "Winterhold",
+   "location": "FortFellhammerLocation",
+   "form": "Skyrim.esm:01917F"
+  },
+  {
+   "name": "Four Skull Lookout",
+   "hold": "Reach",
+   "location": "FourSkullLookoutLocation",
+   "form": "Skyrim.esm:0B23AC"
+  },
+  {
+   "name": "Frostmere Crypt",
+   "hold": "Pale",
+   "location": "FrostmereCryptLocation",
+   "form": "Skyrim.esm:0192B8"
+  },
+  {
+   "name": "Halted Stream Camp",
+   "hold": "Whiterun",
+   "location": "HaltedStreamCampLocation",
+   "form": "Skyrim.esm:019193"
+  },
+  {
+   "name": "Knifepoint Ridge",
+   "hold": "Falkreath",
+   "location": "KnifepointRidgeLocation",
+   "form": "Skyrim.esm:08E1B7"
+  },
+  {
+   "name": "Lost Knife Hideout",
+   "hold": "Eastmarch",
+   "location": "LostKnifeHideoutLocation",
+   "form": "Skyrim.esm:019267"
+  },
+  {
+   "name": "Mistwatch",
+   "hold": "Eastmarch",
+   "location": "MistwatchLocation",
+   "form": "Skyrim.esm:01927B"
+  },
+  {
+   "name": "Nilheim",
+   "hold": "Rift",
+   "location": "NilheimLocation",
+   "form": "Skyrim.esm:019284"
+  },
+  {
+   "name": "Orotheim",
+   "hold": "Hjaalmarch",
+   "location": "OrotheimLocation",
+   "form": "Skyrim.esm:019286"
+  },
+  {
+   "name": "Redoran's Retreat",
+   "hold": "Whiterun",
+   "location": "RedoransRetreatLocation",
+   "form": "Skyrim.esm:019295"
+  },
+  {
+   "name": "Rift Watchtower",
+   "hold": "Rift",
+   "location": "RiftWatchtowerLocation",
+   "form": "Skyrim.esm:0D5665"
+  },
+  {
+   "name": "Robber's Gorge",
+   "hold": "Hjaalmarch",
+   "location": "RobbersGorgeLocation",
+   "form": "Skyrim.esm:01929B"
+  },
+  {
+   "name": "Silent Moons Camp",
+   "hold": "Whiterun",
+   "location": "SilentMoonsCampLocation",
+   "form": "Skyrim.esm:0192A9"
+  },
+  {
+   "name": "Snowpoint Beacon",
+   "hold": "Winterhold",
+   "location": "SnowpointBeaconLocation",
+   "form": "Skyrim.esm:0C2EF8"
+  },
+  {
+   "name": "Stony Creek Cave",
+   "hold": "Eastmarch",
+   "location": "StonyCreekCaveLocation",
+   "form": "Skyrim.esm:080F28"
+  },
+  {
+   "name": "Swindler's Den",
+   "hold": "Whiterun",
+   "location": "SwindlersDenLocation",
+   "form": "Skyrim.esm:018EE2"
+  },
+  {
+   "name": "Treva's Watch",
+   "hold": "Rift",
+   "location": "TrevasWatchLocation",
+   "form": "Skyrim.esm:0192BD"
+  },
+  {
+   "name": "Ustengrav",
+   "hold": "Hjaalmarch",
+   "location": "UstengravLocation",
+   "form": "Skyrim.esm:0192BF"
+  },
+  {
+   "name": "Uttering Hills Camp",
+   "hold": "Eastmarch",
+   "location": "UtteringHillsCampLocation",
+   "form": "Skyrim.esm:0192C0"
+  },
+  {
+   "name": "Valtheim Keep",
+   "hold": "Whiterun",
+   "location": "ValtheimKeepLocation",
+   "form": "Skyrim.esm:0192C1"
+  },
+  {
+   "name": "White River Watch",
+   "hold": "Whiterun",
+   "location": "WhiteRiverWatchLocation",
+   "form": "Skyrim.esm:0192C5"
+  },
+  {
+   "name": "Winter War",
+   "hold": "Winterhold",
+   "location": "WinterWarLocation",
+   "form": "Skyrim.esm:0192A4"
+  }
+ ]
+}

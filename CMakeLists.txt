@@ -76,6 +76,8 @@ add_library(gb_core STATIC
     core/src/raids_load.cpp
     core/src/world_raids.cpp
     core/src/world_battles.cpp
+    core/src/alife_load.cpp
+    core/src/world_alife.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
     core/src/recruit_load.cpp
@@ -85,6 +87,8 @@ add_library(gb_core STATIC
     core/src/story_load.cpp
     core/src/world_story.cpp
     core/src/world_discovery.cpp
+    core/src/kidnap_load.cpp
+    core/src/world_kidnap.cpp
 )
 target_include_directories(gb_core PUBLIC core/include)
 target_link_libraries(gb_core PUBLIC nlohmann_json::nlohmann_json)
@@ -171,9 +175,11 @@ if (GB_BUILD_PLUGIN)
             plugin/src/planned.cpp
             plugin/src/politics.cpp
             plugin/src/raids.cpp
+            plugin/src/alife.cpp
             plugin/src/hunts.cpp
             plugin/src/checkpoints.cpp
             plugin/src/intel.cpp
+            plugin/src/kidnap.cpp
             plugin/src/alignment.cpp
             plugin/src/recruit.cpp
             plugin/src/membership.cpp

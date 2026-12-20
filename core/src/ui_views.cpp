@@ -778,7 +778,7 @@ const char* chronicleIcon(EventKind k) {
     case EventKind::Fed: case EventKind::Drained: case EventKind::Turned: case EventKind::Cured: case EventKind::Dread:
     case EventKind::Beast: case EventKind::Hunt: return "fang";
     case EventKind::Flashpoint: case EventKind::Battle: case EventKind::Ambush: case EventKind::Brawl: case EventKind::Feud:
-    case EventKind::Duel: case EventKind::Challenge: case EventKind::Raid: case EventKind::Sabotage: return "sword";
+    case EventKind::Duel: case EventKind::Challenge: case EventKind::Raid: case EventKind::Sabotage: case EventKind::Roads: return "sword";
     case EventKind::Joined: case EventKind::Deserted: case EventKind::Betrayal: case EventKind::QuitLife: return "defect";
     case EventKind::WarDeclared: case EventKind::LastStand: case EventKind::WipedOut: return "flag";
     case EventKind::Truce: case EventKind::Peace: case EventKind::Alliance: case EventKind::AllianceBroken: return "scales";
@@ -790,6 +790,7 @@ const char* chronicleIcon(EventKind k) {
     case EventKind::Hired: case EventKind::JobFailed: return "scroll";
     case EventKind::Robbery: case EventKind::Gear: return "coin";
     case EventKind::Level: return "sword";
+    case EventKind::Kidnapped: return "brand";
     case EventKind::Jailed: return "cross";
     case EventKind::Song: return "quill";
     case EventKind::Omen: return "eye";
@@ -837,6 +838,7 @@ const char* pileOf(EventKind k) {
     case EventKind::Hunt: return "Hunters at work";
     case EventKind::Robbery: return "Robberies";
     case EventKind::Ambush: return "Ambushes on the roads";
+    case EventKind::Roads: return "Blood on the roads";
     case EventKind::Raid: return "Raids";
     case EventKind::Sabotage: return "Sabotage";
     case EventKind::Jailed: return "In and out of the cells";

@@ -22,6 +22,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <map>
 #pragma comment(lib, "d3dcompiler.lib")
 
@@ -43,6 +47,10 @@ struct Slot {
     bool silhouette = false;
     bool logged = false;                           // its first Shown has been logged
     bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
+    // A plain figure (neither silhouette nor glow) with Magelight installed: the page shows Phantasm's own image and
+    // nothing is drawn into ours. Phantasm ignores `hostless` when Magelight takes texture images and publishes the view
+    // itself; our copy of its offscreen came out as the bare backdrop (2026-12-19, person page).
+    bool direct = false;
     ComPtr<ID3D11ShaderResourceView> srv;  // Phantasm's offscreen: AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
 };
@@ -335,8 +343,172 @@ std::string EnsureImage(const std::string& name, std::uint32_t w, std::uint32_t 
     return img.url;
 }
 
+// ---- diagnostic (2026-12-18, person page shows only a flat backdrop): a view's first frames saved as pictures -------
+// Phantasm's offscreen and the slot's own image are read back once, ~30 and ~300 draws after the first Shown of the
+// game session, written to SKSE\Grudgeborn\liveview-*.bmp, and summed up in the log: the backdrop colour at the
+// corner, how many pixels differ from it, and their bounding box. Twice a session at most.
+std::atomic<int> g_dumpCountdown{ -1 };  // draws left until the next dump; -1 none pending
+std::atomic<int> g_dumps{ 0 };
+
+float Half(std::uint16_t h) {
+    const std::uint32_t s = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023;
+    float v = e == 0 ? std::ldexp(static_cast<float>(m), -24) : e == 31 ? 65504.0f : std::ldexp(static_cast<float>(m | 1024), static_cast<int>(e) - 25);
+    return s ? -v : v;
+}
+std::uint8_t Byte(float f, bool encode) {
+    f = std::clamp(f, 0.0f, 1.0f);
+    if (encode) f = f <= 0.0031308f ? f * 12.92f : 1.055f * std::pow(f, 1.0f / 2.4f) - 0.055f;
+    return static_cast<std::uint8_t>(f * 255.0f + 0.5f);
+}
+
+// The figure pixels in a texture (those that differ from its top-left corner, the backdrop), -1 when it cannot be read;
+// with save, also written to SKSE\Grudgeborn\liveview-<n>-<what>.bmp and summed up in the log.
+long long DumpTexture(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* srv, const char* what, bool save = true) {
+    if (!srv) return -1;
+    ComPtr<ID3D11Resource> res;
+    srv->GetResource(&res);
+    ComPtr<ID3D11Texture2D> tex;
+    if (!res || FAILED(res.As(&tex))) {
+        spdlog::info("liveview dump: {} is not a 2D texture", what);
+        return -1;
+    }
+    D3D11_TEXTURE2D_DESC d{};
+    tex->GetDesc(&d);
+    D3D11_SHADER_RESOURCE_VIEW_DESC vd{};
+    srv->GetDesc(&vd);
+    const auto fmt = vd.Format != DXGI_FORMAT_UNKNOWN ? vd.Format : d.Format;
+    ComPtr<ID3D11Texture2D> src = tex;
+    if (d.SampleDesc.Count > 1) {  // resolve first
+        D3D11_TEXTURE2D_DESC rd = d;
+        rd.SampleDesc = { 1, 0 };
+        rd.BindFlags = 0;
+        rd.MiscFlags = 0;
+        rd.Format = fmt;
+        ComPtr<ID3D11Texture2D> resolved;
+        if (FAILED(device->CreateTexture2D(&rd, nullptr, &resolved))) return -1;
+        ctx->ResolveSubresource(resolved.Get(), 0, tex.Get(), 0, fmt);
+        src = resolved;
+    }
+    D3D11_TEXTURE2D_DESC sd = d;
+    sd.SampleDesc = { 1, 0 };
+    sd.Usage = D3D11_USAGE_STAGING;
+    sd.BindFlags = 0;
+    sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    sd.MiscFlags = 0;
+    sd.MipLevels = 1;
+    sd.ArraySize = 1;
+    ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(device->CreateTexture2D(&sd, nullptr, &staging))) {
+        spdlog::info("liveview dump: {} - no staging copy ({}x{} format {})", what, d.Width, d.Height, static_cast<int>(d.Format));
+        return -1;
+    }
+    ctx->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, src.Get(), 0, nullptr);
+    D3D11_MAPPED_SUBRESOURCE m{};
+    if (FAILED(ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &m))) return -1;
+    const bool srgbView = fmt == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || fmt == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(d.Width) * d.Height * 3);
+    bool known = true;
+    for (UINT y = 0; y < d.Height && known; ++y) {
+        const auto* row = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+        for (UINT x = 0; x < d.Width; ++x) {
+            std::uint8_t* o = &rgb[(static_cast<std::size_t>(y) * d.Width + x) * 3];
+            switch (d.Format) {
+            case DXGI_FORMAT_R8G8B8A8_TYPELESS: case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+                o[0] = row[x * 4], o[1] = row[x * 4 + 1], o[2] = row[x * 4 + 2];
+                break;
+            case DXGI_FORMAT_B8G8R8A8_TYPELESS: case DXGI_FORMAT_B8G8R8A8_UNORM: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+                o[0] = row[x * 4 + 2], o[1] = row[x * 4 + 1], o[2] = row[x * 4];
+                break;
+            case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_FLOAT: {
+                const auto* h = reinterpret_cast<const std::uint16_t*>(row) + x * 4;
+                for (int c = 0; c < 3; ++c) o[c] = Byte(Half(h[c]), true);
+                break;
+            }
+            case DXGI_FORMAT_R10G10B10A2_TYPELESS: case DXGI_FORMAT_R10G10B10A2_UNORM: {
+                const std::uint32_t v = reinterpret_cast<const std::uint32_t*>(row)[x];
+                for (int c = 0; c < 3; ++c) o[c] = static_cast<std::uint8_t>(((v >> (10 * c)) & 1023) * 255 / 1023);
+                break;
+            }
+            default:
+                known = false;
+            }
+        }
+    }
+    ctx->Unmap(staging.Get(), 0);
+    if (!known) {
+        spdlog::info("liveview dump: {} - {}x{} format {} (view {}), not read", what, d.Width, d.Height, static_cast<int>(d.Format), static_cast<int>(fmt));
+        return -1;
+    }
+    const std::uint8_t* k = rgb.data();  // the top-left corner: the backdrop
+    std::size_t differ = 0, aboveFloor = 0;  // the floor and its shadow fill the bottom eighth or so: not a figure
+    const UINT floorTop = d.Height * 4 / 5;
+    UINT x0 = d.Width, y0 = d.Height, x1 = 0, y1 = 0;
+    for (UINT y = 0; y < d.Height; ++y)
+        for (UINT x = 0; x < d.Width; ++x) {
+            const std::uint8_t* p = &rgb[(static_cast<std::size_t>(y) * d.Width + x) * 3];
+            if (std::abs(p[0] - k[0]) + std::abs(p[1] - k[1]) + std::abs(p[2] - k[2]) > 6) {
+                ++differ;
+                if (y < floorTop) ++aboveFloor;
+                x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+            }
+        }
+    if (!save) return static_cast<long long>(aboveFloor);  // the probe: the figure itself
+    const auto path = SKSE::log::log_directory().value_or(std::filesystem::path(".")) / "Grudgeborn" /
+                      std::format("liveview-{}-{}.bmp", g_dumps.load(), what);
+    {
+        std::ofstream f(path, std::ios::binary);
+        const std::uint32_t stride = (d.Width * 3 + 3) & ~3u, size = 54 + stride * d.Height;
+        std::uint8_t h[54]{ 'B', 'M' };
+        auto put = [&](int at, std::uint32_t v, int n) { for (int i = 0; i < n; ++i) h[at + i] = static_cast<std::uint8_t>(v >> (8 * i)); };
+        put(2, size, 4), put(10, 54, 4), put(14, 40, 4), put(18, d.Width, 4), put(22, d.Height, 4), put(26, 1, 2), put(28, 24, 2);
+        f.write(reinterpret_cast<const char*>(h), 54);
+        std::vector<std::uint8_t> line(stride);
+        for (UINT y = d.Height; y-- > 0;) {
+            for (UINT x = 0; x < d.Width; ++x) {
+                const std::uint8_t* p = &rgb[(static_cast<std::size_t>(y) * d.Width + x) * 3];
+                line[x * 3] = p[2], line[x * 3 + 1] = p[1], line[x * 3 + 2] = p[0];
+            }
+            f.write(reinterpret_cast<const char*>(line.data()), stride);
+        }
+    }
+    spdlog::info("liveview dump: {} {}x{} format {} (view {}, {} samples, srgb view {}): corner #{:02x}{:02x}{:02x}, {} of {} pixels differ{} -> {}",
+                 what, d.Width, d.Height, static_cast<int>(d.Format), static_cast<int>(fmt), d.SampleDesc.Count, srgbView, k[0], k[1], k[2], differ,
+                 static_cast<std::size_t>(d.Width) * d.Height,
+                 differ ? std::format(" (box {},{} to {},{})", x0, y0, x1, y1) : std::string(), path.string());
+    return static_cast<long long>(differ);
+}
+
+// ---- the figure finds a setting Phantasm draws (2026-12-19: Ralof's live view came out as the bare backdrop, every
+// pixel the clear colour, floor and all, while his stills drew fine) ------------------------------------------------
+// While a live view is up, its offscreen is read back now and then; as long as it holds nothing above the floor, one
+// more hint goes back to Phantasm's plainest setting (cumulative), and the log says after which one he showed.
+// Found in game 2026-12-19: motion off brings him (Ralof sat in a chair; with motion on, Phantasm 1.3.0 played his chair
+// idle with the game paused and drew nothing of him, floor shadow aside), so it goes first; the rest stay as fallbacks.
+struct ProbeStep {
+    const char* key;
+    const char* value;
+    const char* what;
+};
+constexpr ProbeStep kProbeSteps[] = {
+    { "motion", "off", "motion off" },
+    { "aim", "", "aimed at the figure, not the face" },
+    { "hostless", "", "hostless off" },
+    { "lighting", "studio", "studio light" },
+    { "pose", "classic", "the classic pose" },
+};
+constexpr int kProbeFirst = 30;  // draws before the first look (~0.4 s): his first frames may still be settling
+constexpr int kProbeEvery = 20;
+struct Probe {
+    int draws = 0;
+    std::size_t step = 0;
+    bool done = false;
+    std::string applied;
+};
+std::map<std::string, Probe, std::less<>> g_probes;  // main thread only (Draw, OpenPerson)
+
 void Draw() {
     struct Job {
+        std::string name;
         Slot slot;
         ComPtr<ID3D11RenderTargetView> rtv;
         ML::ImageId id = 0;
@@ -349,7 +521,7 @@ void Draw() {
         for (const auto& [name, s] : g_slots) {
             const auto it = g_images.find(name);
             if (it == g_images.end() || !it->second.rtv) continue;
-            jobs.push_back({ s, it->second.rtv, it->second.id, static_cast<float>(it->second.w), static_cast<float>(it->second.h) });
+            jobs.push_back({ name, s, it->second.rtv, it->second.id, static_cast<float>(it->second.w), static_cast<float>(it->second.h) });
         }
     }
     if (!jobs.empty() && !g_drawLogged.exchange(true))
@@ -386,6 +558,7 @@ void Draw() {
     std::vector<ML::ImageId> drawn;
     for (const auto& j : jobs) {
         const auto& s = j.slot;
+        if (s.direct) continue;  // the page shows Phantasm's own image
         const D3D11_VIEWPORT vp{ 0, 0, j.w, j.h, 0, 1 };
         ctx->RSSetViewports(1, &vp);
         ID3D11RenderTargetView* rtv = j.rtv.Get();
@@ -411,8 +584,53 @@ void Draw() {
     }
     ID3D11ShaderResourceView* none = nullptr;
     ctx->PSSetShaderResources(0, 1, &none);
+    std::vector<std::pair<std::string, const ProbeStep*>> hints;  // set once the pipeline is back
+    for (const auto& j : jobs) {
+        if (!j.slot.srv) continue;
+        auto& pr = g_probes[j.name];
+        if (pr.done) continue;
+        ++pr.draws;
+        if (pr.draws < kProbeFirst || (pr.draws - kProbeFirst) % kProbeEvery) continue;
+        const auto figure = DumpTexture(device, ctx, j.slot.srv.Get(), "probe", false);
+        const long long total = static_cast<long long>(j.slot.texW) * j.slot.texH;
+        if (figure < 0) {
+            pr.done = true;
+            spdlog::info("liveview probe: {} - Phantasm's offscreen can't be read back; no probe", j.name);
+        } else if (figure > total / 500) {
+            pr.done = true;
+            spdlog::info("liveview probe: {} shows the figure ({} of {} pixels) {}", j.name, figure, total,
+                         pr.applied.empty() ? std::string("as opened") : "after: " + pr.applied);
+        } else if (pr.step >= std::size(kProbeSteps)) {
+            pr.done = true;
+            spdlog::warn("liveview probe: {} is still the bare backdrop after: {} - Phantasm draws nothing of him", j.name, pr.applied);
+        } else {
+            const auto& st = kProbeSteps[pr.step++];
+            spdlog::info("liveview probe: {} is the bare backdrop ({} figure pixels of {}) after {} draws; trying {}", j.name, figure,
+                         total, pr.draws, st.what);
+            pr.applied += pr.applied.empty() ? st.what : std::string(", ") + st.what;
+            hints.emplace_back(j.name, &st);
+        }
+    }
+    if (const int left = g_dumpCountdown.load(); left > 0 && (g_dumpCountdown = left - 1) == 0) {  // Draw: main thread only
+        const auto j = std::ranges::find_if(jobs, [](const Job& x) { return x.slot.srv != nullptr; });
+        if (j != jobs.end()) {
+            ComPtr<ID3D11ShaderResourceView> mine;
+            {
+                std::lock_guard lock(g_mutex);
+                for (const auto& [name, img] : g_images)
+                    if (img.id == j->id) mine = img.srv;
+            }
+            spdlog::info("liveview dump {}: slot {}x{}, mode {}, fill {:.3f} {:.3f} {:.3f}", g_dumps.load(), j->w, j->h,
+                         j->slot.direct ? "phantasm's image" : j->slot.glow ? "glow" : j->slot.silhouette ? "silhouette" : "picture",
+                         j->slot.fill[0], j->slot.fill[1], j->slot.fill[2]);
+            DumpTexture(device, ctx, j->slot.srv.Get(), "phantasm");
+            DumpTexture(device, ctx, mine.Get(), "slot");
+        }
+        g_dumpCountdown = ++g_dumps < 2 ? 270 : -1;  // the second ~300 draws after the first Shown
+    }
     saved.Restore(ctx);
     for (const auto id : drawn) ml->InvalidateImage(id);  // the page picks up the new picture
+    for (const auto& [slot, st] : hints) phantasm::Hint(slot, st->key, st->value);
 }
 
 class LiveViewMenu final : public RE::IMenu {
@@ -508,6 +726,40 @@ static std::string PlayerStance() {
     return "file:" + file;
 }
 
+// Everyone on the menu's pages stands, whatever they are doing in the world (user, 2026-12-19: "the render should always
+// be of them standing" - Ralof was drawn sitting in his chair, as the live pose was when his page opened - and "its ok
+// if different npcs have different stances/poses"). Someone on his feet keeps his own idles; someone sitting, in
+// furniture (chairs, benches, workstations, leaning spots), mounted, knocked down, sneaking or swimming loops a plain
+// NPC standing idle from LoreRim's loose files (Phantasm reads loose files only) through Phantasm's idle hint while the
+// view is open. None installed: his own idles, logged once.
+static bool OnHisFeet(const RE::Actor* actor) {
+    const auto* st = actor ? actor->AsActorState() : nullptr;
+    if (!st) return true;
+    return st->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal && st->GetKnockState() == RE::KNOCK_STATE_ENUM::kNormal &&
+           !st->IsSneaking() && !st->IsSwimming() && !st->IsBleedingOut() && !actor->IsOnMount();
+}
+
+static std::string StandingIdle(RE::FormID ref) {
+    const auto* actor = RE::TESForm::LookupByID<RE::Actor>(ref);
+    if (OnHisFeet(actor)) return "";
+    const auto* base = actor ? actor->GetActorBase() : nullptr;
+    const char* sex = base && base->GetSex() == RE::SEX::kFemale ? "Female" : "Male";
+    const std::string files[] = {
+        std::format("actors\\character\\animations\\OpenAnimationReplacer\\Smooth Random idle Animation\\NPC Base\\{}\\mt_idle.hkx", sex),
+        std::format("actors\\character\\animations\\OpenAnimationReplacer\\Stand\\Still\\{}\\mt_idle.hkx", sex),
+    };
+    for (const auto& file : files) {
+        std::error_code ec;
+        if (std::filesystem::exists(std::filesystem::path("Data") / "meshes" / file, ec)) return "file:" + file;
+    }
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        spdlog::info("liveview: no standing idle installed (Smooth Random idle Animation, Stand Still in RaceMenu); figures keep their own idles");
+    }
+    return "";
+}
+
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
     auto& s = S();
     if (!Ready() || !s.sim) return false;
@@ -522,8 +774,11 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     vo.live = true;
     vo.floor = seen && opt.floor && !opt.glow;  // the silhouette and the glow key on a flat backdrop: no floor
     vo.lighting = seen && !opt.glow ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the backdrop
-    if (isPlayer) vo.idle = PlayerStance();
+    vo.idle = isPlayer ? PlayerStance() : "";
+    if (vo.idle->empty()) vo.idle = StandingIdle(ref);  // the player too, when his rank has no stance of its own
+    if (!vo.idle->empty() && !isPlayer) spdlog::info("liveview: {} is not on his feet; the figure stands ({})", slot, *vo.idle);
     const std::string name(slot);
+    g_probes.erase(name);  // a fresh view: the probe starts over from the hints above
     {
         std::lock_guard lock(g_mutex);
         if (EnsureImage(name, width, height).empty()) return false;  // no texture images: his stored still instead
@@ -544,7 +799,9 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
                 it->second.srv = v.srv;  // ComPtr assignment AddRefs
                 it->second.texW = v.width;
                 it->second.texH = v.height;
+                it->second.direct = !v.imageUrl.empty() && !it->second.silhouette && !it->second.glow;
                 state = v.lastSeen ? "shown:last-seen" : "shown";
+                if (g_dumps == 0 && g_dumpCountdown < 0) g_dumpCountdown = 30;  // diagnostic: the session's first view
                 break;
             case phantasm::ViewState::Kind::Waiting:
                 it->second.srv.Reset();
@@ -556,8 +813,10 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
                 break;
             }
             if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
-            if (state.starts_with("shown"))
-                if (const auto img = g_images.find(name); img != g_images.end()) url = img->second.url;
+            if (state.starts_with("shown")) {
+                if (it->second.direct) url = v.imageUrl;
+                else if (const auto img = g_images.find(name); img != g_images.end()) url = img->second.url;
+            }
             if (v.kind != phantasm::ViewState::Kind::Shown || !it->second.logged) {
                 // Diagnostic (2026-12-12, Reputation page empty): what Phantasm hands over and the slot's image.
                 spdlog::info("liveview: {} {} - srv {}, {}x{}, slot {}x{}, image '{}', menu shown {}", name, state,

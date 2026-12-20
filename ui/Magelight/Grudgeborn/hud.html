@@ -5,7 +5,9 @@
                         Normal ones stack in the corner the player picked; major ones are a banner up top; prompts
                         stay until gbNoticeDone(key) or their seconds run out.
        gbNoticeDone(key) a prompt was answered
-       gbNameCard(json) a small card under the crosshair ("" hides it)
+       gbNameCard(json) the nameplate of the one aimed at: rank tag over the name, level beside it ("" hides it)
+       gbCardAt(json)   where it sits: [x, y] (0..1 of the screen) of its foot, a little over his head; "" = off
+                        screen. Shown only while it has both.
        gbTitle(json)    a nemesis's title card, like the game's location-discovered card; style "cinematic" (centred,
                         during a camera shot, with his line under it) or "compact" (small, top centre: he joins a fight)
        gbBars("1"|"0")  the black bars of a camera shot (plugin/src/intro.cpp)
@@ -22,7 +24,7 @@
   <div id="notices" data-pos="topleft"></div>
   <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
   <div id="remark"><div class="who"></div><div class="say"></div></div>
-  <div id="card"><div class="name"></div><div class="outfit"></div><div class="rule"></div><div class="line"></div><div class="hate"></div></div>
+  <div id="card"><div class="outfit"><span class="where"></span><span class="hate"></span></div><div class="name"><span class="nm"></span><span class="lv"></span></div><div class="line"></div></div>
   <div class="bar" id="barTop"></div><div class="bar" id="barBottom"></div>
   <div id="say"><div class="who"></div><div class="tx"></div></div>
   <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
@@ -84,17 +86,28 @@
     [...document.querySelectorAll("#notices .nt.prompt")].filter((c) => c.dataset.key === key).forEach(drop);
   };
 
+  // The nameplate (plugin/src/ui.cpp): like an MMO's, a little over the head of the one aimed at - his rank in his
+  // outfit (and any hatred) small on top, the name with the level beside it, what he holds against the player under it.
+  let cardData = null, cardAt = null;
+  const cardShow = () => $("#card").classList.toggle("on", !!(cardData && cardAt));
   window.gbNameCard = (s) => {
     const c = parse(s), el = $("#card");
-    if (!c) { el.classList.remove("on"); return; }
-    el.querySelector(".name").textContent = c.name;
-    const where = c.rank && c.outfit ? `${c.rank} of ${c.outfit}` : (c.outfit || c.rank || "");
-    el.querySelector(".outfit").textContent = c.level ? (where ? `Level ${c.level}  -  ${where}` : `Level ${c.level}`) : where;
-    el.querySelector(".line").textContent = c.line || "";
-    const rule = el.querySelector(".rule"); if (rule) rule.style.display = c.line ? "" : "none";
-    el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");
-    el.classList.toggle("nemesis", !!c.nemesis);
-    el.classList.add("on");
+    cardData = c;
+    if (c) {
+      el.querySelector(".nm").textContent = c.name;
+      el.querySelector(".lv").textContent = c.level ? `Lv. ${c.level}` : "";
+      el.querySelector(".where").textContent = c.rank && c.outfit ? `${c.rank} of ${c.outfit}` : (c.outfit || c.rank || "");
+      el.querySelector(".hate").textContent = c.nemesis ? "Nemesis" : (c.hate && c.hate !== "Grudge" ? c.hate : "");
+      el.querySelector(".line").textContent = c.line || "";
+      el.classList.toggle("nemesis", !!c.nemesis);
+    }
+    cardShow();
+  };
+  window.gbCardAt = (s) => {
+    const p = parse(s), el = $("#card");
+    cardAt = Array.isArray(p) && p.length === 2 ? p : null;
+    if (cardAt) { el.style.left = (cardAt[0] * 100).toFixed(3) + "vw"; el.style.top = (cardAt[1] * 100).toFixed(3) + "vh"; }
+    cardShow();
   };
 
   let remarkTimer = 0;

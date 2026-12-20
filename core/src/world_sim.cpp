@@ -26,6 +26,8 @@ void World::hourly() {
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
+    alifeHourly();    // world_alife.cpp: squads walk the roads, meet and fight
+    kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
 }
 
 void World::daily() {
@@ -77,6 +79,7 @@ void World::daily() {
     vampiresDaily();  // world_vampires.cpp: thirst, night hunts, turnings, dread
     politicsDaily();  // world_politics.cpp: plan what the factions do next, songs spread, shrines torn down
     raidsDaily();  // world_raids.cpp: after the jobs (raid jobs become raids)
+    alifeDaily();  // world_alife.cpp: squads heal, spawn, split off to empty camps
     alignmentDaily();  // reputation: word travels, hidden deeds come out (world_alignment.cpp)
     membershipDaily();  // world_membership.cpp: the player's ranks, the leader's jobs, pay
     recruitDaily();  // world_recruit.cpp: people joining, leaving, being turned
@@ -91,6 +94,7 @@ void World::daily() {
     nightDaily();  // world_nightcrimes.cpp
     huntsDaily();  // Great Hunts, the Silver Hand, the Companions' contracts and the Circle, Briarhearts and raids
     leadInformantsDaily();  // world_intel.cpp
+    ensureKits();  // and those who came today (recruits, the taken, farmhands): kitted today, after their trade is set (no shared rolls)
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

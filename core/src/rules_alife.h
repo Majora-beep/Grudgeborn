@@ -1,0 +1,93 @@
+#pragma once
+// Tuning numbers for A-Life (world_alife.cpp, docs/DESIGN.md "A-Life"). Distances are game units (a cell is 4096,
+// a metre about 70); times are game hours unless named days.
+namespace gb::rules::alife {
+
+// Moving
+constexpr float kWalkUnitsPerSecond = 80.0f;    // an NPC walking (real seconds): offline squads walk as far as online
+constexpr float kDefaultSecondsPerHour = 180.0f;  // timescale 20, until the game tells the sim its own
+constexpr float kRoadFactor = 1.0f;             // speed on a road edge
+constexpr float kGapFactor = 0.9f;              // ...a short break in a road
+constexpr float kLinkFactor = 0.75f;            // ...from a site or the wilds onto a road
+constexpr float kWildFactor = 0.6f;             // ...across the wilds
+constexpr float kStepHours = 0.25f;             // the hourly round moves squads in steps this long (fights between)
+constexpr int kPathCacheMax = 20000;            // A* gives up past this many nodes expanded
+
+// Online and offline
+constexpr float kOnlineRadius = 7500.0f;        // inside the loaded grid (uGridsToLoad 5) from anywhere in the cell
+constexpr float kOfflineRadius = 9500.0f;       // ...and out again beyond this (hysteresis)
+constexpr int kRefuseRetryHours = 1;            // the game could not place a squad (in view): ask again after this
+constexpr float kWaypointAhead = 2500.0f;       // an online squad's leader walks to a point at least this far ahead
+
+// Fights
+constexpr float kHostileRelation = -40.0f;      // outfits this bitter fall on each other's squads (wars always do)
+constexpr float kFightRange = 1800.0f;          // hostile squads this close may fight
+constexpr float kAttackRatio = 0.8f;            // a squad attacks when its strength is at least this share of the other's
+constexpr float kPredatorRatio = 1.2f;          // beasts only fall on what they outweigh
+constexpr float kEscapeChance = 0.45f;          // travellers who are not attacked outright slip away
+constexpr int kRounds = 3;
+constexpr float kDamage = 0.55f;                // health dealt per round per point of strength (spread over the foe)
+constexpr float kRoutShare = 0.45f;             // a side below this share of its strength at the start breaks and runs
+constexpr float kMoraleLoss = 0.35f;            // morale lost by the side that broke
+constexpr float kMoraleRegain = 0.08f;          // per hour at home
+constexpr int kFightCooldown = 3;               // hours before the same squad fights again
+constexpr int kRemainsDays = 3;                 // bodies of an offline fight lie this long
+constexpr float kNamedDeathChance = 0.15f;      // one of an outfit squad's dead is a named man of its hold (wars: 0.22)
+// Aftermath (INI bAftermath): what an off-screen event leaves for the player to find
+constexpr int kBonesDays = 60;                  // a dragon brought down off-screen: its bones lie this long
+constexpr int kSmokeHours = 24;                 // a dragon's kill still smoulders this long after the fight
+constexpr float kScavengerChance = 0.4f;        // the fresh dead of men draw scavengers (wolves) to the spot
+constexpr int kScavengerHours = 48;             // scavengers only at dead this fresh
+constexpr int kScavengersMax = 3;
+constexpr int kChroniclePerDay = 6;             // A-Life lines in the chronicle per day (the rest are not news)
+
+// Goals (weights; each is multiplied by what the squad sees)
+constexpr float kHold = 1.0f;
+constexpr float kWatch = 0.9f;                  // bandits sitting on a road near their camp
+constexpr float kWatchRange = 22000.0f;
+constexpr int kWatchHoursMin = 4, kWatchHoursMax = 10;
+constexpr float kTake = 0.6f;                   // bandits moving into an empty camp
+constexpr float kTakeRange = 60000.0f;
+constexpr float kPatrol = 1.4f;                 // guards walking to another town or fort of their hold
+constexpr float kClear = 0.5f;                  // guards clearing a bandit camp near the roads
+constexpr float kClearRange = 45000.0f;
+constexpr float kClearOdds = 1.25f;             // ...only when they outweigh the garrison by this
+constexpr float kRoam = 1.0f;                   // war bands and beasts wandering their ground
+constexpr float kRoamRange = 30000.0f;          // war bands
+constexpr float kLairRange = 16000.0f;          // beasts roam this far from their lair
+constexpr int kRoamHoursMin = 2, kRoamHoursMax = 6;
+constexpr float kHunt = 1.6f;                   // beasts going after weaker squads nearby
+constexpr float kHuntRange = 14000.0f;
+constexpr float kReturnHealth = 0.5f;           // below this average health a squad goes home
+constexpr float kReturnMorale = 0.4f;
+constexpr int kHoldHoursMin = 4, kHoldHoursMax = 14;
+constexpr float kTravelMax = 160000.0f;         // travellers go to a town at most this far
+
+// Population
+constexpr int kEmptyDaysMin = 3, kEmptyDaysMax = 7;  // a cleared camp stands empty this long
+constexpr float kSeedShare = 0.6f;              // a new world (or an older save) starts with this share of each cap
+constexpr int kMaxSquads = 400;                 // in all, every world
+constexpr float kHealPerDay = 0.15f;            // members at home heal this much a day
+constexpr int kTravellerDays = 4;               // travellers are on the roads this long, then go home for good (gone)
+constexpr int kTravellerStayMin = 4;            // hours they stay in a town they reached before setting out again
+constexpr int kTravellerStayMax = 16;
+
+// Raid parties (world_raids.cpp's planned raids, marched on the graph)
+constexpr int kRaidLeadHours = 6;               // set out this many hours more than the road needs
+constexpr int kRaidPartyMax = 10;               // men in the party (the raid's own count can be larger)
+constexpr float kRaidBrokenShare = 0.5f;        // cut down to this share on the road: the raid falls through
+
+// Wildlife
+constexpr int kHibernateFirstMonth = 11;        // Evening Star (calendar.h: 0 = Morning Star) ...
+constexpr int kHibernateLastMonth = 1;          // ... through Sun's Dawn: bears keep to their dens
+constexpr int kHibernateHours = 24;             // a hibernating bear wakes to look about once a day
+
+// Dragons (only once Dragon Rising, MQ104, is done)
+constexpr float kDragonRoamRange = 70000.0f;    // how far from its lair a dragon flies to a road or a town
+constexpr float kDragonTownShare = 0.3f;        // of its flights, this share go over a town or settlement
+constexpr float kDragonHuntRange = 40000.0f;    // squads this close are prey
+constexpr float kDragonHunt = 1.2f;             // weight of hunting a squad it can see
+constexpr int kDragonRestHoursMin = 12;         // at its lair between flights
+constexpr int kDragonRestHoursMax = 36;
+
+}  // namespace gb::rules::alife

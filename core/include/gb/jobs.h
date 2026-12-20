@@ -177,6 +177,7 @@ struct PlayerJob {
     int stage = 0;                       // 1: the objective is done, bring back the found item to the giver
     int ambushes = 0;                    // escort: rescuers sent so far
     bool inPerson = false;               // a personal job asked face to face: the giver is already there
+    std::uint32_t kidnap = 0;            // a captor's price for a follower (world_kidnap.cpp): no pay, no offer, its deadline is the kidnapping's
     JobState state = JobState::Offered;
 };
 

@@ -18,8 +18,10 @@ inline constexpr std::uint32_t GB_Lead04Until = 0x81A;  // GLOB
 inline constexpr std::uint32_t GB_Lead05Until = 0x81C;  // GLOB
 inline constexpr std::uint32_t GB_Lead06Until = 0x81E;  // GLOB
 inline constexpr std::uint32_t GB_Lead07Until = 0x820;  // GLOB
+inline constexpr std::uint32_t GB_KidnapUntil = 0x828;  // GLOB
 inline constexpr std::uint32_t GB_VoicePick = 0xA01;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
+inline constexpr std::uint32_t GB_KidnappedFaction = 0x825;  // FACT
 inline constexpr std::uint32_t GB_VoiceLine = 0xA03;  // DIAL
 inline constexpr std::uint32_t GB_ActionsQuest = 0x810;  // QUST
 inline constexpr std::uint32_t GB_Lead00 = 0x813;  // QUST
@@ -30,6 +32,8 @@ inline constexpr std::uint32_t GB_Lead04 = 0x81B;  // QUST
 inline constexpr std::uint32_t GB_Lead05 = 0x81D;  // QUST
 inline constexpr std::uint32_t GB_Lead06 = 0x81F;  // QUST
 inline constexpr std::uint32_t GB_Lead07 = 0x821;  // QUST
+inline constexpr std::uint32_t GB_KidnapHold = 0x827;  // QUST
+inline constexpr std::uint32_t GB_Kidnap = 0x829;  // QUST
 inline constexpr std::uint32_t GB_Voices = 0xA00;  // QUST
 inline constexpr std::uint32_t GB_PeopleQuest = 0xF00;  // QUST
 inline constexpr std::uint32_t GB_ActTravelWalk = 0x804;  // PACK
@@ -45,6 +49,10 @@ inline constexpr std::uint32_t GB_ActReturnHome = 0x80D;  // PACK
 inline constexpr std::uint32_t GB_ActHold = 0x80E;  // PACK
 inline constexpr std::uint32_t GB_ActActivate = 0x80F;  // PACK
 inline constexpr std::uint32_t GB_CheckpointPost = 0x811;  // PACK
+inline constexpr std::uint32_t GB_AlifeTravel = 0x822;  // PACK
+inline constexpr std::uint32_t GB_AlifeSandbox = 0x823;  // PACK
+inline constexpr std::uint32_t GB_AlifeFollow = 0x824;  // PACK
+inline constexpr std::uint32_t GB_KidnapHeld = 0x826;  // PACK
 inline constexpr std::uint32_t GB_VoiceBranch = 0xA02;  // DLBR
 
 inline constexpr int kMode_GB_ActTravelWalk = 1;
@@ -100,6 +108,10 @@ inline constexpr std::uint32_t GB_Lead06_Target = 1;  // alias id
 
 inline constexpr std::uint32_t GB_Lead07_Place = 0;  // alias id
 inline constexpr std::uint32_t GB_Lead07_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_KidnapHold_Captive = 0;  // alias id
+
+inline constexpr std::uint32_t GB_Kidnap_Place = 0;  // alias id
 
 inline constexpr std::uint32_t GB_PeopleQuest_Body00 = 0;  // alias id
 inline constexpr std::uint32_t GB_PeopleQuest_Body01 = 1;  // alias id

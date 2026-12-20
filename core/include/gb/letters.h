@@ -26,6 +26,7 @@ enum class LetterKind : std::uint8_t {
     Taunt,    // a nemesis writes first
     Summons,  // an outfit that thinks well of the player asks for him
     Debt,     // a reminder of something owed (posted through LetterHooks)
+    Ransom,   // a captor writes about a follower he holds (world_kidnap.cpp)
     Count
 };
 const char* toString(LetterKind k);
@@ -77,6 +78,7 @@ struct Letter {
     std::string subject;
     std::string body;
     LetterEffect effect;              // a Reply: what the answer does when it arrives
+    std::string signer;               // who signs when no person writes ("the Broken Tusk gang"); "" = the writer
 };
 
 // An agreed meeting from a peace offer: honest (a truce while he waits) or a trap (an ambush where he named).

@@ -343,7 +343,17 @@ void politicsChecks(const WorldData& data, int days, void (*check)(bool, const s
         if (back) {
             back->advanceTo(back->now() + 24 * 3);
             w.advanceTo(w.now() + 24 * 3);
-            check(back->toJson() == w.toJson(), "a loaded world plays on exactly as the saved one");
+            const std::string a = back->toJson(), b = w.toJson();
+            std::string where;
+            if (a != b) {  // which parts differ, so a failure says where to look
+                const auto ja = nlohmann::json::parse(a), jb = nlohmann::json::parse(b);
+                for (const auto& [k, v] : jb.items())
+                    if (!ja.contains(k) || ja[k] != v) where += " " + k;
+                if (ja.contains("alife") && jb.contains("alife"))
+                    for (const auto& [k, v] : jb["alife"].items())
+                        if (!ja["alife"].contains(k) || ja["alife"][k] != v) where += " alife." + k;
+            }
+            check(a == b, "a loaded world plays on exactly as the saved one" + (where.empty() ? std::string{} : " (differs:" + where + ")"));
         }
     }
 }

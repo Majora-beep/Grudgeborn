@@ -1,0 +1,16 @@
+{
+ "_comment": [
+  "A-Life (docs/DESIGN.md 'A-Life: squads on a road graph'): the packages plugin/src/alife.cpp puts on the actors of a squad",
+  "that came online (PutCreatedPackage, re-asserted on its tick). No conditions: the DLL decides who carries them, and only",
+  "on actors it placed itself. The leader travels or loiters at his linked ref under GB_LinkTarget (an XMarker the DLL moves",
+  "along the squad's road); the others follow him (GB_LinkLeader)."
+ ],
+ "records": [
+  { "type": "PACK", "edid": "GB_AlifeTravel", "template": "Travel", "speed": "walk",
+    "inputs": { "Place to Travel": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 384 }, "Ride Horse if possible?": false } },
+  { "type": "PACK", "edid": "GB_AlifeSandbox", "template": "Sandbox",
+    "inputs": { "Location": { "type": "linkedRef", "keyword": "GB_LinkTarget", "radius": 1500 }, "Allow Sleeping": false, "Allow Wandering": true } },
+  { "type": "PACK", "edid": "GB_AlifeFollow", "template": "Follow",
+    "inputs": { "Target to Follow": { "type": "linkedRef", "keyword": "GB_LinkLeader" }, "Min Radius:": 128, "Max Radius:": 600, "Accompany?": true } }
+ ]
+}

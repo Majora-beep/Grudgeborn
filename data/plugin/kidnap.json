@@ -1,0 +1,157 @@
+{
+ "_comment": [
+  "Kidnappings (docs/DESIGN.md 'Kidnappings'; the rules are in the core: world_kidnap.cpp; the game side in",
+  "plugin/src/kidnap.cpp). GB_KidnapHold holds the captive: while the DLL keeps the follower in its Captive alias he",
+  "stays where he was put (GB_KidnapHeld) and wears GB_KidnappedFaction, which other mods may test to leave him alone.",
+  "GB_Kidnap is the journal: its name and objective text are set from the kidnapping, the Place alias takes the",
+  "captor's place (the map marker, or the captive himself once he is close), GB_KidnapUntil holds the deadline",
+  "(GameDaysPassed). GB_KidnapHold runs only while someone is held (stopping it is how the alias is emptied).",
+  "Stage 10 of GB_Kidnap opens it; 100 rescued, 110 let go (complete); 200 killed, 210 lost for good (failed);",
+  "240 called off. No scripts: the DLL drives everything through the game's own Quest natives."
+ ],
+ "records": [
+  {
+   "type": "FACT",
+   "edid": "GB_KidnappedFaction",
+   "name": "Kidnapped",
+   "flags": [
+    "HiddenFromPC"
+   ],
+   "_comment": "a follower held by a captor (rank 0). Follower frameworks may test it; Grudgeborn itself does not need them to"
+  },
+  {
+   "type": "PACK",
+   "edid": "GB_KidnapHeld",
+   "template": "StayAtCurrentLocation",
+   "flags": [
+    "IgnoreCombat",
+    "NoCombatAlert",
+    "WeaponsUnequipped"
+   ],
+   "_comment": "the captive stays where he was put, unarmed, and takes no part in a fight round him"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_KidnapHold",
+   "name": "Grudgeborn captive",
+   "priority": 95,
+   "filter": "Grudgeborn\\",
+   "stages": [
+    {
+     "index": 0
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Captive",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ],
+     "factions": [
+      "GB_KidnappedFaction"
+     ],
+     "packages": [
+      "GB_KidnapHeld"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_KidnapUntil",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the kidnapping's deadline in GameDaysPassed (the DLL sets it; 0 = none)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Kidnap",
+   "name": "Taken",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\",
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Get my companion back.",
+     "targets": [
+      {
+       "alias": "Place"
+      }
+     ]
+    }
+   ],
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "Someone who travels with me has been taken, and the ones who took them have sent me their terms."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I got my companion back."
+      }
+     ]
+    },
+    {
+     "index": 110,
+     "log": [
+      {
+       "complete": true,
+       "text": "They let my companion go."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I came too late. My companion is dead."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "My companion is gone, and I do not know where."
+      }
+     ]
+    },
+    {
+     "index": 240,
+     "log": [
+      {
+       "text": "It came to nothing."
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 #pragma once
 // Static data the world is seeded from (data/*.json). Mod-editable.
+#include "gb/alife.h"
 #include "gb/alliance.h"
 #include "gb/checkpoint.h"
 #include "gb/alignment.h"
@@ -7,6 +8,7 @@
 #include "gb/gear.h"
 #include "gb/hunts.h"
 #include "gb/jobs.h"
+#include "gb/kidnap.h"
 #include "gb/nightcrimes.h"
 #include "gb/membership.h"
 #include "gb/outfit.h"
@@ -104,6 +106,8 @@ struct WorldData {
     MembershipData membership;          // membership.json (optional): outfits the player can join
     StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)
     TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
+    AlifeData alife;                    // alife.json + alife_graph.json (optional: either missing, no A-Life)
+    KidnapData kidnap;                  // kidnap.json (optional): bandit lairs, items an ultimatum asks for (world_kidnap.cpp)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.

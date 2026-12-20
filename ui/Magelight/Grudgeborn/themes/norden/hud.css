@@ -61,19 +61,24 @@ body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,
 #banner .ln { font-size:1.85vh; color:var(--ink); }
 #banner .mo { font-size:1.4vh; color:var(--dim); margin-top:.2vh; }
 
-/* the name card: under the crosshair, small, as Norden's activate prompt */
+/* the name card: a nameplate a little over the head of the one aimed at, like an MMO's (plugin/src/ui.cpp puts its
+   foot there every frame through gbCardAt): his rank small on top, the name with the level beside it, any grudge under */
 #card {
-  position: absolute; left: 50%; top: 56vh; transform: translateX(-50%);
-  text-align: center; opacity: 0; transition: opacity 0.25s ease; min-width: 16vw; padding: .6vh 1.4vw .8vh;
+  position: absolute; left: 50vw; top: 50vh; transform: translate(-50%, -100%);
+  text-align: center; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease;
 }
 #card.on { opacity: 1; }
-#card .name { font-size: 2.1vh; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2; color: var(--bone); }
-#card .outfit { font-size: 1.25vh; letter-spacing: .06em; color: var(--dim); margin-top: 0.15vh; }
-#card .rule { height: 1px; margin: 0.6vh auto; width: 60%; background: linear-gradient(90deg, transparent, rgba(235,235,235,.5), transparent); }
-#card .line { font-size: 1.5vh; color: var(--text); }
-#card.nemesis .name { color: #ffd2cc; }
-#card .hate { font-size: 1.15vh; letter-spacing: .14em; text-transform: uppercase; color: var(--bright); margin-top: 0.3vh; }
-#card .hate:not(:empty)::before, #card .hate:not(:empty)::after { content: "\25C6"; font-size: .8vh; vertical-align: .2vh; margin: 0 .6vw; color: var(--dim); }
+#card .where:not(:empty) + .hate:not(:empty)::before { content: "\00B7"; margin: 0 .35vw; }
+#card .line:empty { display: none; }
+#card .line { white-space: normal; max-width: 22vw; margin: .1vh auto 0; }
+#card { text-shadow: 0 0 .3vh rgba(0,0,0,.9), 0 0 .3vh #000, 0 1px 1px #000; }
+#card .outfit { font-size: 1.1vh; letter-spacing: .06em; color: var(--dim); }
+#card .hate { letter-spacing: .12em; text-transform: uppercase; color: var(--bright); }
+#card .where:not(:empty) + .hate:not(:empty)::before { content: "\25C6"; font-size: .7vh; vertical-align: .15vh; color: var(--dim); }
+#card .name { font-size: 1.6vh; letter-spacing: .05em; line-height: 1.25; color: var(--bone); }
+#card .lv { font-size: 1.05vh; color: var(--dim); margin-left: .4vw; }
+#card .line { font-size: 1.15vh; color: var(--text); }
+#card.nemesis .nm { color: #ffd2cc; }
 
 /* the title card (a nemesis comes for you): upper middle, big, fades in and out like the location card. The
    subtitle between hairlines, the name in wide light capitals, a diamond on the rule under it */

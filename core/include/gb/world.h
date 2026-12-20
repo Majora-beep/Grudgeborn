@@ -1,4 +1,5 @@
 #pragma once
+#include "gb/alife.h"
 #include "gb/alliance.h"
 #include "gb/data.h"
 #include "gb/follower.h"
@@ -247,6 +248,8 @@ struct WorldSettings {
     bool playerStory = true;
     bool storyDeeds = true;
     int storyDeedsMax = 400;
+    AlifeRules alife;                   // INI [ALife]: squads on the road graph (world_alife.cpp)
+    KidnapRules kidnap;                 // INI [Kidnapping] (world_kidnap.cpp)
 };
 
 // People in id order. The people map's own order depends on how it was filled, so a world loaded from a save walks it
@@ -485,6 +488,21 @@ public:
     // its base, which is the last thing to do. Camps and hideouts' campCleared(camp, true) calls this first, before it
     // empties the camp.
     void playerClearedCamp(std::size_t camp);
+
+    // ---- A-Life (world_alife.cpp, gb/alife.h): squads on the road and terrain graph ----
+    bool alifeOn() const;                                       // INI [ALife] bEnabled and the data loaded
+    // Every poll from the game: where the player is; back come the squads to place, steer or take away.
+    std::vector<SquadOrder> alifePoll(const AlifeContext& ctx);
+    void alifeReport(const SquadReport& r);                     // what came of a squad's actors
+    std::vector<RemainsView> alifeRemains(const AlifeContext& ctx) const;  // bodies of offline fights to lay out here
+    void alifeRemainsLaid(std::uint32_t id);
+    std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const;  // camps the guards cleared, near the player
+    void alifeCampSettled(const std::string& location);          // the game laid that camp's own occupants dead
+    std::vector<SquadView> alifeSquads() const;                 // every squad (console, log, tests)
+    const std::vector<Squad>& squads() const { return squads_; }
+    const Squad* squad(SquadId id) const;
+    std::vector<std::pair<std::string, SquadId>> alifeCamps() const;  // bandit camps and who holds them (0: empty)
+    void alifeLocationCleared(const std::string& location);     // the player cleared a camp or den
     int baseOf(const Outfit& o) const;  // the camp a last stand holds out in (index), -1 = none
     // The game's own leader or officer (a unique actor the sim knows only by name): his living Person, if any.
     // "Chief Yamarz" in the game finds the leader "Yamarz" of the data.
@@ -1150,6 +1168,22 @@ public:
     void membershipTick();                                               // the leader's jobs that ended: credit, failure
     MembershipHooks& membershipHooks() { return membershipHooks_; }
 
+    // ---- kidnappings (world_kidnap.cpp, gb/kidnap.h): a follower left behind is taken, held, ransomed or rescued ----
+    std::vector<std::uint32_t> kidnapWatch() const;      // followers not with the player and not held: the game vets them
+    // The game's poll: at most one roll a game day; an order to take someone, or nothing. Answer with kidnapPlaced.
+    std::optional<KidnapOrder> pollKidnap(const KidnapContext& ctx);
+    void kidnapPlaced(KidnapId id, bool ok);             // the game moved him there (ok) or could not (nothing happened)
+    std::optional<KidnapView> kidnapView() const;        // the one running, else the last to end (the journal's last word)
+    std::vector<KidnapView> kidnapHistory() const;       // every one, newest first
+    const Kidnapping* kidnapping() const;                // the one running (nullptr: none)
+    bool followerHeld(FollowerId id) const;
+    KidnapResult kidnapAct(KidnapId id, KidnapAct act, const KidnapFacts& f);
+    // Bait: the player is (still) at the meeting place. The first time, the captor and his men are sent (the request);
+    // after that it watches the fight: the captor dead or beaten is a win; the player gone while he stands, a loss.
+    std::optional<EncounterRequest> kidnapAt(KidnapId id, bool present, bool companions);
+    void kidnapFollowerDied(KidnapId id);                // the follower's actor died in the game while held
+    std::int64_t kidnapNextAllowed() const { return kidnapNext_; }
+
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     Rng& rng() { return rng_; }
@@ -1160,6 +1194,25 @@ public:
 
 private:
     friend struct WorldAccess;
+    // world_kidnap.cpp
+    void kidnapHourly();                                 // deadlines, a captor dead or gone
+    void kidnapLetterRead(std::uint32_t letter);         // the courier handed the player a ransom note: the clock runs
+    void kidnapCampLost(int camp, bool byPlayer);        // the camp he is held at was cleared or taken
+    void kidnapEnd(Kidnapping& k, KidnapState how, const std::string& outcome);
+    void kidnapMiss(Kidnapping& k);                      // a deadline passed
+    bool kidnapMove(Kidnapping& k, bool sold);           // somewhere else of the captor's (or another's); false: nowhere
+    std::uint32_t kidnapDeed(const Kidnapping& k);       // an unpaid job of the captor outfit's trade, Active (0: none fits)
+    void kidnapWrite(Kidnapping& k, int why);            // the captor's letter (0 first, 1 hurt, 2 moved, 3 lost meeting, 4 double-cross)
+    std::string kidnapDemandText(const Kidnapping& k) const;
+    std::string kidnapCaptorName(const Kidnapping& k) const;
+    KidnapView kidnapViewOf(const Kidnapping& k) const;
+    void kidnapToJson(nlohmann::json& root) const;
+    void kidnapFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
+    std::vector<Kidnapping> kidnaps_;                     // every one (saved; the last 20 kept)
+    KidnapId nextKidnap_ = 1;
+    std::int64_t kidnapNext_ = 0;                         // none before this hour (the cooldown)
+    std::int64_t kidnapRollDay_ = -1;                     // the game day last rolled
+    Rng kidnapRng_{ 0x6b69646e6170ULL };                  // its own rolls (saved), so the world's draws stay as they were
     // world_story.cpp
     bool storyWorthy(const ChronicleEntry& e) const;  // a chronicle entry the player's story keeps
     void storyFromChronicle(const ChronicleEntry& e);
@@ -1708,6 +1761,61 @@ private:
     std::int64_t lastRaidSignRoll_ = -1;                     // not saved: the signs roll once per game hour
     std::int64_t lastSkirmishRoll_ = -1;                     // crowd-engine-compat, not saved: skirmishes roll once per game hour
     Rng raidRng_{ 0x7261696473ULL };                         // the raids' own rolls, so the rest of the world's draws stay as they were (saved)
+
+    // ---- A-Life (world_alife.cpp) ----
+    std::vector<Squad> squads_;
+    std::vector<Remains> remains_;
+    std::map<std::pair<std::uint8_t, int>, SiteHold> siteHolds_;  // (graph, site) -> its garrison: bandit camps
+    std::set<std::uint32_t> alifeRaidsSent_;                    // planned raids a party already marched for
+    SquadId nextSquad_ = 1;
+    std::uint32_t nextRemains_ = 1;
+    Rng alifeRng_{ 0x616c696665ULL };                         // A-Life's own rolls (saved)
+    bool alifeSeeded_ = false;
+    std::int64_t alifeNewsDay_ = 0;
+    int alifeNewsToday_ = 0;
+    // not saved: the game's last poll
+    AlifeContext alifePlayer_;
+    bool alifeHavePlayer_ = false;
+    float alifeSecPerHour_ = 180.0f;
+    // A* scratch (not saved): flat arrays over the largest graph, reset by a generation stamp instead of clearing.
+    mutable std::vector<float> astarCost_;
+    mutable std::vector<std::uint32_t> astarPrev_, astarStamp_;
+    mutable std::uint32_t astarGen_ = 0;
+    void alifeHourly();
+    void alifeDaily();
+    void alifePopulate(bool seeding);
+    void alifeRaidParties();
+    void alifeEncounters();
+    void alifePrune();
+    bool alifeRoleOn(SquadRole r) const;
+    Squad* squadMut(SquadId id);
+    GraphPoint squadPos(const Squad& s) const;
+    float squadStrength(const Squad& s) const;
+    std::string squadName(const Squad& s) const;
+    std::string squadPlace(std::uint8_t world, const GraphPoint& p) const;
+    bool alifePath(std::uint8_t world, std::uint32_t from, std::uint32_t to, std::vector<std::uint32_t>& out, float* cost = nullptr) const;
+    bool alifeGoTo(Squad& s, std::uint32_t node);
+    float alifeSpeed(const Squad& s) const;
+    void alifeMove(Squad& s, double toHour);
+    bool alifeHostile(const Squad& a, const Squad& b) const;
+    float alifeDamage(Squad& s, float amount, std::vector<std::uint8_t>& dead);
+    void alifeDeaths(Squad& s, int n);
+    void alifeFight(Squad& a, Squad& b);
+    void alifeNews(const std::string& text, OutfitId a, OutfitId b, const std::string& hold, const std::vector<PersonId>& people = {},
+                   bool always = false);
+    int alifeNamedDeaths(const Squad& s, int dead, const std::string& hold, std::vector<PersonId>& fallen);
+    void alifeSetGoal(Squad& s, SquadGoal goal, int target = -1, std::uint32_t node = kNoNode, int hours = 0);
+    bool alifeAtHome(const Squad& s) const;
+    std::uint32_t alifePickNode(std::uint8_t world, const GraphPoint& from, float range, NodeKind kind, const std::string& hold);
+    void alifePickGoal(Squad& s);
+    void alifeArrive(Squad& s);
+    std::vector<std::string> alifeBases(const Squad& s) const;
+    Squad* alifeSpawn(const SquadKind& k, std::uint8_t world, int home, std::uint32_t lair, OutfitId outfit, int size);
+    float alifeOfflineRadius() const;
+    bool alifeSiteBusy(std::uint8_t world, int site) const;
+    void alifeAim(const Squad& s, const GraphPoint& from, SquadOrder& o) const;
+    void alifeToJson(nlohmann::json& root) const;
+    void alifeFromJson(const nlohmann::json& root);
     // jobs (world_jobs.cpp)
     JobId nextJobId_ = 1;
     std::vector<Contract> contracts_;
