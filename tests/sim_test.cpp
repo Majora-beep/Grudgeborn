@@ -2664,6 +2664,10 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            if (!t.investigated && !w.person(a)->alive) {  // killed by the world on the road: he never got to ask
+                std::cout << "know: the hunter in seed " << seed << " died before he could ask around\n";
+                return Trial{};
+            }
             for (const auto& l : notes) {
                 t.learned |= l.find("learned in") != std::string::npos || l.find(" told ") != std::string::npos;
                 t.hired |= l.find("hired a tracker") != std::string::npos;
