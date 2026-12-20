@@ -1,0 +1,154 @@
+{
+  // Townsfolk (core/src/world_townsfolk.cpp, plugin/src/townsfolk.cpp; docs/DESIGN.md "Townsfolk"): more people in
+  // Skyrim's towns. Each is a sim person with a name from names.json: most live in a town and keep a trade, some are out
+  // of work, and wanderers drift from town to town. Each day a person makes a few stops at the town's spots, chosen by
+  // trade, walking between them, so the streets fill without everyone standing at one door.
+  //
+  // density: how many are out at once by day, per INI [Townsfolk] Density (light / normal / busy); a town keeps about
+  //   `residents` times that many people, since not everyone is out at once.
+  // towns: spots are exterior load doors (inn, temple, shops, keep): people come out of and go back into them, and mill
+  //   about around them (a sandbox of `radius` game units). Every door is the exterior side of the interior's load door,
+  //   read from Skyrim.esm with tools/find_doors.py (2026-12-14). tags say what a spot is for (trades pick by tag).
+  //   races: who lives there, as weights (a name repeated). Khajiit are kept out of the walled cities, as in the game.
+  // trades: weight (how common), tags (the spots their day goes to, best first), outfits (vanilla OTFT editor IDs, one
+  //   picked per person), home (false: wanders between towns), night (also out after dark, a few), female/male (only
+  //   that sex), cities (only in cities).
+  // menOnly: races Skyrim has no generic women of, so no face to give one (tools/resolve_townsfolk.py lists the faces).
+  "menOnly": [ "Khajiit", "Argonian" ],
+  "residents": 1.6,
+  "radius": 900,
+  "density": {
+    "light":  { "city": 5,  "town": 2 },
+    "normal": { "city": 12, "town": 4 },
+    "busy":   { "city": 25, "town": 8 }
+  },
+
+  "towns": [
+    { "town": "Whiterun", "hold": "Whiterun", "kind": "city",
+      "races": [ "Nord", "Nord", "Nord", "Nord", "Nord", "Imperial", "Imperial", "Redguard", "Breton", "Dunmer" ],
+      "spots": [
+        { "name": "the Bannered Mare", "door": "Skyrim.esm:01A6F4", "tags": [ "market", "inn" ] },
+        { "name": "Belethor's General Goods", "door": "Skyrim.esm:01A6F5", "tags": [ "market" ] },
+        { "name": "the Drunken Huntsman", "door": "Skyrim.esm:01A6F7", "tags": [ "gate", "inn" ] },
+        { "name": "Warmaiden's", "door": "Skyrim.esm:01DB52", "tags": [ "smithy", "gate" ] },
+        { "name": "the Temple of Kynareth", "door": "Skyrim.esm:01A700", "tags": [ "temple", "square" ] },
+        { "name": "the Hall of the Dead", "door": "Skyrim.esm:01A6FB", "tags": [ "temple", "square" ] },
+        { "name": "Jorrvaskr", "door": "Skyrim.esm:01A702", "tags": [ "square" ] },
+        { "name": "Dragonsreach", "door": "Skyrim.esm:01A704", "tags": [ "keep" ] }
+      ] },
+    { "town": "Solitude", "hold": "Haafingar", "kind": "city",
+      "races": [ "Nord", "Nord", "Nord", "Nord", "Imperial", "Imperial", "Imperial", "Breton", "Breton", "Altmer", "Redguard" ],
+      "spots": [
+        { "name": "the Winking Skeever", "door": "Skyrim.esm:037F25", "tags": [ "inn", "market" ] },
+        { "name": "Radiant Raiment", "door": "Skyrim.esm:037F26", "tags": [ "market" ] },
+        { "name": "Bits and Pieces", "door": "Skyrim.esm:037F27", "tags": [ "market" ] },
+        { "name": "Angeline's Aromatics", "door": "Skyrim.esm:037F24", "tags": [ "market" ] },
+        { "name": "Beirand's smithy", "door": "Skyrim.esm:037F3C", "tags": [ "smithy" ] },
+        { "name": "the Temple of the Divines", "door": "Skyrim.esm:037F3E", "tags": [ "temple", "square" ] },
+        { "name": "the Bards College", "door": "Skyrim.esm:037F41", "tags": [ "square" ] },
+        { "name": "the Blue Palace", "door": "Skyrim.esm:037F60", "tags": [ "keep" ] }
+      ] },
+    { "town": "Windhelm", "hold": "Eastmarch", "kind": "city",
+      "races": [ "Nord", "Nord", "Nord", "Nord", "Nord", "Nord", "Dunmer", "Dunmer", "Dunmer", "Imperial", "Argonian" ],
+      "spots": [
+        { "name": "Candlehearth Hall", "door": "Skyrim.esm:016964", "tags": [ "inn", "square" ] },
+        { "name": "the Temple of Talos", "door": "Skyrim.esm:016965", "tags": [ "temple" ] },
+        { "name": "the Hall of the Dead", "door": "Skyrim.esm:016962", "tags": [ "temple", "square" ] },
+        { "name": "the New Gnisis Cornerclub", "door": "Skyrim.esm:01696E", "tags": [ "inn", "greyquarter" ] },
+        { "name": "Sadri's Used Wares", "door": "Skyrim.esm:016968", "tags": [ "market", "greyquarter" ] },
+        { "name": "Hjerim", "door": "Skyrim.esm:016970", "tags": [ "square" ] },
+        { "name": "the smithy", "door": "Skyrim.esm:07D1A4", "tags": [ "smithy", "market" ] },
+        { "name": "the East Empire Company warehouse", "door": "Skyrim.esm:0A17DA", "tags": [ "docks" ] },
+        { "name": "the Shatter-Shield office", "door": "Skyrim.esm:0A17DB", "tags": [ "docks" ] }
+      ] },
+    { "town": "Riften", "hold": "Rift", "kind": "city",
+      "races": [ "Nord", "Nord", "Nord", "Nord", "Imperial", "Dunmer", "Argonian", "Bosmer", "Breton", "Redguard" ],
+      "spots": [
+        { "name": "the Bee and Barb", "door": "Skyrim.esm:042279", "tags": [ "inn", "market" ] },
+        { "name": "the Pawned Prawn", "door": "Skyrim.esm:04228D", "tags": [ "market" ] },
+        { "name": "the Temple of Mara", "door": "Skyrim.esm:04227B", "tags": [ "temple", "square" ] },
+        { "name": "Mistveil Keep", "door": "Skyrim.esm:042282", "tags": [ "keep" ] },
+        { "name": "the Black-Briar Meadery", "door": "Skyrim.esm:04228B", "tags": [ "market", "docks" ] },
+        { "name": "Haelga's Bunkhouse", "door": "Skyrim.esm:042278", "tags": [ "inn", "square" ] },
+        { "name": "Honorhall Orphanage", "door": "Skyrim.esm:04227A", "tags": [ "square" ] },
+        { "name": "Elgrim's Elixirs, by the canal", "door": "Skyrim.esm:016C1B", "tags": [ "docks" ] }
+      ] },
+    { "town": "Markarth", "hold": "Reach", "kind": "city",
+      "races": [ "Nord", "Nord", "Nord", "Breton", "Breton", "Breton", "Breton", "Imperial", "Redguard", "Orsimer" ],
+      "spots": [
+        { "name": "the Silver-Blood Inn", "door": "Skyrim.esm:016E3B", "tags": [ "inn", "market" ] },
+        { "name": "Arnleif and Sons", "door": "Skyrim.esm:016E41", "tags": [ "market" ] },
+        { "name": "the Temple of Dibella", "door": "Skyrim.esm:016E3E", "tags": [ "temple" ] },
+        { "name": "the Hall of the Dead", "door": "Skyrim.esm:016F70", "tags": [ "temple", "square" ] },
+        { "name": "the smelter", "door": "Skyrim.esm:016E40", "tags": [ "smithy", "mine" ] },
+        { "name": "Understone Keep", "door": "Skyrim.esm:016E47", "tags": [ "keep", "mine" ] }
+      ] },
+    { "town": "Riverwood", "hold": "Whiterun", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Bosmer", "Khajiit" ],
+      "spots": [
+        { "name": "the Sleeping Giant Inn", "door": "Skyrim.esm:013424", "tags": [ "inn", "square" ] },
+        { "name": "the Riverwood Trader", "door": "Skyrim.esm:01341F", "tags": [ "market" ] },
+        { "name": "Alvor's forge", "door": "Skyrim.esm:013420", "tags": [ "smithy" ] }
+      ] },
+    { "town": "Dawnstar", "hold": "Pale", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Khajiit" ],
+      "spots": [ { "name": "the Windpeak Inn", "door": "Skyrim.esm:017636", "tags": [ "inn", "market", "docks", "mine" ] } ] },
+    { "town": "Falkreath", "hold": "Falkreath", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Bosmer" ],
+      "spots": [ { "name": "Dead Man's Drink", "door": "Skyrim.esm:017762", "tags": [ "inn", "market", "temple" ] } ] },
+    { "town": "Morthal", "hold": "Hjaalmarch", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton" ],
+      "spots": [ { "name": "the Moorside Inn", "door": "Skyrim.esm:0177AF", "tags": [ "inn", "market" ] } ] },
+    { "town": "Winterhold", "hold": "Winterhold", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Dunmer", "Altmer", "Breton" ],
+      "spots": [ { "name": "the Frozen Hearth", "door": "Skyrim.esm:0177FB", "tags": [ "inn", "market" ] } ] },
+    { "town": "Ivarstead", "hold": "Rift", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Bosmer", "Khajiit" ],
+      "spots": [ { "name": "the Vilemyr Inn", "door": "Skyrim.esm:017797", "tags": [ "inn", "market", "temple" ] } ] },
+    { "town": "Rorikstead", "hold": "Whiterun", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Khajiit" ],
+      "spots": [ { "name": "the Frostfruit Inn", "door": "Skyrim.esm:0177D1", "tags": [ "inn", "market" ] } ] },
+    { "town": "Kynesgrove", "hold": "Eastmarch", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Dunmer", "Khajiit" ],
+      "spots": [ { "name": "the Braidwood Inn", "door": "Skyrim.esm:0177A5", "tags": [ "inn", "market", "mine" ] } ] },
+    { "town": "Dragon Bridge", "hold": "Haafingar", "kind": "town",
+      "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton", "Khajiit" ],
+      "spots": [ { "name": "the Four Shields Tavern", "door": "Skyrim.esm:01775D", "tags": [ "inn", "market" ] } ] }
+  ],
+
+  "trades": [
+    { "key": "labourer", "weight": 6, "tags": [ "market", "gate", "docks", "smithy", "square" ],
+      "outfits": [ "FarmClothesOutfit02", "FarmClothesOutfit03", "FarmClothesOutfit04", "FarmClothesOutfit02Variant", "FarmClothesOutfit03Variant" ] },
+    { "key": "porter", "weight": 3, "tags": [ "market", "docks", "gate", "inn" ],
+      "outfits": [ "FarmClothesOutfit01", "FarmClothesOutfit04Variant", "FarmClothesRandom" ] },
+    { "key": "dockhand", "weight": 3, "tags": [ "docks", "inn", "market" ], "needs": "docks",
+      "outfits": [ "SailorClothesRND" ] },
+    { "key": "miner", "weight": 3, "tags": [ "mine", "inn", "market" ], "needs": "mine",
+      "outfits": [ "MinerClothesOutfit01", "MinerClothesOutfit02", "MinerClothesOutfit03" ] },
+    { "key": "smith's hand", "weight": 2, "tags": [ "smithy", "market" ], "needs": "smithy",
+      "outfits": [ "BlacksmithOutfit01", "BlacksmithOutfit02" ] },
+    { "key": "stallkeeper", "weight": 3, "tags": [ "market", "inn" ],
+      "outfits": [ "MerchantClothesOutfit01", "MerchantClothesOutfit01NoHat", "MerchantClothesOutfit02", "MerchantClothesOutfit02NoHat" ] },
+    { "key": "cook", "weight": 1, "tags": [ "inn", "market" ],
+      "outfits": [ "ChefOutfit" ] },
+    { "key": "serving girl", "weight": 2, "tags": [ "inn", "market", "keep" ], "female": true,
+      "outfits": [ "ClothesTavernWenchOutfit", "BarkeepClothes01", "BarkeepClothes02" ] },
+    { "key": "servant", "weight": 2, "tags": [ "keep", "market", "temple" ], "cities": true,
+      "outfits": [ "FarmClothesOutfit02WithHat", "FarmClothesOutfit03withHat", "FarmClothesRandom" ] },
+    { "key": "hunter", "weight": 2, "tags": [ "market", "gate", "inn" ],
+      "outfits": [ "HunterOutfit01", "HunterOutfit02", "HunterOutfit03", "HunterOutfit04" ] },
+    { "key": "scholar", "weight": 1, "tags": [ "temple", "keep", "square" ], "cities": true,
+      "outfits": [ "WisemanOutfit01", "WisemanOutfit02", "WisemanOutfit03" ] },
+    { "key": "gentry", "weight": 2, "tags": [ "keep", "temple", "market", "square" ], "cities": true,
+      "outfits": [ "FineClothesOutfit01", "FineClothesOutfit02", "FineClothesOutfit01WithHat", "FineClothesOutfit02WithHat",
+                   "FineClothesOutfit01Variant", "FineClothesOutfit02Variant" ] },
+    { "key": "out of work", "weight": 4, "tags": [ "market", "square", "inn", "gate" ],
+      "outfits": [ "FarmClothesRandom", "FarmClothesOutfit01", "FarmClothesOutfit02" ] },
+    { "key": "beggar", "weight": 2, "tags": [ "temple", "market", "gate" ], "night": true,
+      "outfits": [ "BeggarOutfit", "BeggarNoShoesOutfit", "BeggarWithHatOutfit" ] },
+    { "key": "pilgrim", "weight": 1, "tags": [ "temple", "inn", "square" ], "home": false,
+      "outfits": [ "MonkOutfitNoHood" ] },
+    { "key": "wanderer", "weight": 3, "tags": [ "inn", "market", "square", "gate", "temple" ], "home": false, "night": true,
+      "outfits": [ "HunterClothesRND", "FarmClothesRandom", "RedguardClothesOutfitNoHat", "FarmClothesOutfit03withHideBootsandBracers" ] }
+  ]
+}

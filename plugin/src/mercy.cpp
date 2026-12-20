@@ -74,7 +74,7 @@ bool Humanoid(RE::Actor* a) {
 bool MayGoDown(RE::Actor* a) {
     if (!Humanoid(a) || !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead") || a->IsProtected()) return false;
     auto* base = a->GetActorBase();
-    return base && !base->IsUnique() && !base->IsEssential() && !base->IsProtected();
+    return base && !people::IsNamed(a) && !base->IsEssential() && !base->IsProtected();
 }
 
 bool PlayerSide(RE::Actor* a) { return a && (a == Player() || a->IsPlayerTeammate() || a->IsCommandedActor()); }
@@ -564,7 +564,7 @@ void Tick() {
         const auto id = a->GetFormID();
         if (g_down.contains(id)) continue;
         auto* base = a->GetActorBase();
-        if (!base || base->IsUnique()) continue;
+        if (!base || people::IsNamed(a)) continue;
         // Ours: flagged this session, or essential at runtime though his base isn't and the sim knows him (a reload).
         const bool ours = g_flagged.contains(id) || (a->IsEssential() && !base->IsEssential() && s.sim->nameFor(id));
         if (!ours && a->IsEssential()) continue;  // the game's own (quest aliases)

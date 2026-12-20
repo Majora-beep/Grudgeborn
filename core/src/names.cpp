@@ -3,6 +3,7 @@
 #include "rules.h"
 
 #include <array>
+#include <cctype>
 
 namespace gb {
 namespace {
@@ -106,6 +107,19 @@ GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool fema
         if (rng.chance(set->epithetChance * rankScale)) n.epithet = pickEpithet(rng, data, set, hints);
     }
     return n;
+}
+
+bool roleName(const CommonNames& rules, std::string_view name, int basesWithName) {
+    if (name.empty() || basesWithName >= rules.genericSharedBy) return true;
+    auto lower = [](std::string_view v) {
+        std::string r(v);
+        for (auto& c : r) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return r;
+    };
+    const std::string padded = " " + lower(name) + " ";  // whole words: "Guard" is a role, "Guardsdottir" is not
+    for (const auto& w : rules.genericWords)
+        if (!w.empty() && padded.find(" " + lower(w) + " ") != std::string::npos) return true;
+    return false;
 }
 
 std::string injuryEpithet(Rng& rng, const WorldData& data, int injury) {

@@ -1,0 +1,2212 @@
+{
+ "_comment": [
+  "Townsfolk (docs/DESIGN.md 'Townsfolk'): written by tools/resolve_townsfolk.py from Skyrim.esm.",
+  "Citizens take face, race, sex and voice from a leveled list of the game's own generic people;",
+  "plugin/src/townsfolk.cpp places them, names them, dresses them by trade and walks them between spots."
+ ],
+ "records": [
+  {
+   "type": "FACT",
+   "edid": "GB_TownsfolkFaction",
+   "name": "Grudgeborn townsfolk",
+   "flags": [
+    "HiddenFromPC"
+   ],
+   "_comment": "rank = what he is doing: 1 walking to his next spot, 2 milling about at it (GB_LinkTarget: the spot's door)"
+  },
+  {
+   "type": "PACK",
+   "edid": "GB_TownWalk",
+   "template": "Travel",
+   "speed": "walk",
+   "conditions": [
+    {
+     "function": "GetFactionRank",
+     "param1": "GB_TownsfolkFaction",
+     "op": "==",
+     "value": 1
+    }
+   ],
+   "inputs": {
+    "Place to Travel": {
+     "type": "linkedRef",
+     "keyword": "GB_LinkTarget",
+     "radius": 256
+    }
+   }
+  },
+  {
+   "type": "PACK",
+   "edid": "GB_TownSandbox",
+   "template": "Sandbox",
+   "conditions": [
+    {
+     "function": "GetFactionRank",
+     "param1": "GB_TownsfolkFaction",
+     "op": "==",
+     "value": 2
+    }
+   ],
+   "inputs": {
+    "Location": {
+     "type": "linkedRef",
+     "keyword": "GB_LinkTarget",
+     "radius": 900
+    },
+    "Allow Sleeping": false,
+    "Allow Wandering": true
+   }
+  },
+  {
+   "type": "PACK",
+   "edid": "GB_TownStay",
+   "template": "StayAtCurrentLocation",
+   "_comment": "no rank yet (just placed) or the game lost his link: stay where he is"
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesNordM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dawnguard.esm:014210",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014286",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01F979",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01F97B",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01F97C",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01F97F",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:027A15",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D37",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:01BCD8",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE8A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03CF5D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C00",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D3E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D01",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE91",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE56",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C05",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D49",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D09",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE5B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C32",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D50",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:039D11",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D11",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC1WEDB02Farmer, DLC1WEDB03DLVLDawnGuardNordM, DLC2EncHunterNordM1, DLC2EncHunterNordM2, DLC2EncHunterNordM3, DLC2EncHunterNordM4, DLC2WE06Madman, EncBandit01MagicNordM, EncBandit01Melee1HNordM, EncBandit01Melee1HTankNordM, EncBandit01Melee2HNordM, EncBandit01MissileNordM, EncBandit02MagicNordM, EncBandit02Melee1HNordM, EncBandit02Melee1HTankNordM, EncBandit02Melee2HNordM, EncBandit02MissileNordM, EncBandit03MagicNordM, EncBandit03Melee1HNordM, EncBandit03Melee2HNordM, EncBandit03MissileNordM, EncBandit04MagicNordM, EncBandit04Melee1HNordM, EncBandit04Melee1HNordM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkNordM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesNordM",
+   "race": "Skyrim.esm:013746",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesNordF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dragonborn.esm:01F978",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01F97A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D36",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039CF5",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE89",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03CF5C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037BFF",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D3D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D00",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE90",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE55",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C03",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D48",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D08",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE97",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE5A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C31",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D4F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D10",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE9F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE5F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C38",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D56",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D18",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC2EncHunterNordF1, DLC2EncHunterNordF2, EncBandit01MagicNordF, EncBandit01Melee1HNordF, EncBandit01Melee1HTankNordF, EncBandit01Melee2HNordF, EncBandit01MissileNordF, EncBandit02MagicNordF, EncBandit02Melee1HNordF, EncBandit02Melee1HTankNordF, EncBandit02Melee2HNordF, EncBandit02MissileNordF, EncBandit03MagicNordF, EncBandit03Melee1HNordF, EncBandit03Melee1HTankNordF, EncBandit03Melee2HNordF, EncBandit03MissileNordF, EncBandit04MagicNordF, EncBandit04Melee1HNordF, EncBandit04Melee1HTankNordF, EncBandit04Melee2HNordF, EncBandit04MissileNordF, EncBandit05MagicNordF, EncBandit05Melee1HNordF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkNordF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesNordF",
+   "race": "Skyrim.esm:013746",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesImperialM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dawnguard.esm:01428F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039CF6",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE88",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037BFE",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039CFF",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE8F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C02",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D07",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE96",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C30",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D0F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE9E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C37",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D17",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEAA",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C3E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D1F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEB1",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C45",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014226",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014256",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01425E",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014266",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01426E",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC1WEDB03DLVLDawnGuardEvenTonedM, EncBandit01Melee1HImperialM, EncBandit01Melee1HTankImperialM, EncBandit01MissileImperialM, EncBandit02Melee1HImperialM, EncBandit02Melee1HTankImperialM, EncBandit02MissileImperialM, EncBandit03Melee1HImperialM, EncBandit03Melee1HTankImperialM, EncBandit03MissileImperialM, EncBandit04Melee1HImperialM, EncBandit04Melee1HTankImperialM, EncBandit04MissileImperialM, EncBandit05Melee1HImperialM, EncBandit05Melee1HTankImperialM, EncBandit05MissileImperialM, EncBandit06Melee1HImperialM, EncBandit06Melee1HTankImperialM, EncBandit06MissileImperialM, EncDawnguard01Melee1HImperialM, EncDawnguard02Melee1HImperialM, EncDawnguard03Melee1HImperialM, EncDawnguard04Melee1HImperialM, EncDawnguard05Melee1HImperialM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkImperialM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesImperialM",
+   "race": "Skyrim.esm:013744",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesImperialF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039CF7",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE87",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037BFC",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039CFE",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE8E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C01",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D06",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE95",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C2F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D0E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE9D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C36",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D16",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEA9",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C3D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D1E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEB0",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C44",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014225",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014255",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01425D",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014265",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01426D",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014275",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01Melee1HImperialF, EncBandit01Melee1HTankImperialF, EncBandit01MissileImperialF, EncBandit02Melee1HImperialF, EncBandit02Melee1HTankImperialF, EncBandit02MissileImperialF, EncBandit03Melee1HImperialF, EncBandit03Melee1HTankImperialF, EncBandit03MissileImperialF, EncBandit04Melee1HImperialF, EncBandit04Melee1HTankImperialF, EncBandit04MissileImperialF, EncBandit05Melee1HImperialF, EncBandit05Melee1HTankImperialF, EncBandit05MissileImperialF, EncBandit06Melee1HImperialF, EncBandit06Melee1HTankImperialF, EncBandit06MissileImperialF, EncDawnguard01Melee1HImperialF, EncDawnguard02Melee1HImperialF, EncDawnguard03Melee1HImperialF, EncDawnguard04Melee1HImperialF, EncDawnguard05Melee1HImperialF, EncDawnguard06Melee1HImperialF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkImperialF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesImperialF",
+   "race": "Skyrim.esm:013744",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesBretonM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039D33",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D3A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D45",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D4C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D53",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D5A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:017145",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:017146",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:1034FC",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06F214",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01MagicBretonM, EncBandit02MagicBretonM, EncBandit03MagicBretonM, EncBandit04MagicBretonM, EncBandit05MagicBretonM, EncBandit06MagicBretonM, EncSoldierImperialBretonM01MaleSoldier, EncSoldierImperialBretonM02MaleYoungEager, WEAdventurerSpellswordBretonM, WIChangeLocation04Student"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkBretonM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesBretonM",
+   "race": "Skyrim.esm:013741",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesBretonF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039D32",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D39",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D44",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D4B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D52",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D59",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09F7F1",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:1034FB",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01MagicBretonF, EncBandit02MagicBretonF, EncBandit03MagicBretonF, EncBandit04MagicBretonF, EncBandit05MagicBretonF, EncBandit06MagicBretonF, WE17Bandit2, WEAdventurerSpellswordBretonF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkBretonF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesBretonF",
+   "race": "Skyrim.esm:013741",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesRedguardM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:067642",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067641",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067645",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067643",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067646",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067644",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067647",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067648",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067649",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06764F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067650",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067653",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067651",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067654",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067652",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067655",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067656",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:067657",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:06765A",
+     1
+    ]
+   ],
+   "_comment": "donors: EncAlikr01MagicRedguardM, EncAlikr01Melee1HRedguardM01, EncAlikr01Melee1HRedguardM02, EncAlikr01Melee2HBerserkRedguardM01, EncAlikr01Melee2HBerserkRedguardM02, EncAlikr01MissileRedguardM01, EncAlikr01MissileRedguardM02, EncAlikr02MagicRedguardM, EncAlikr02Melee1HRedguardM01, EncAlikr02Melee1HRedguardM02, EncAlikr02Melee2HBerserkRedguardM01, EncAlikr02Melee2HBerserkRedguardM02, EncAlikr02MissileRedguardM01, EncAlikr02MissileRedguardM02, EncAlikr03MagicRedguardM, EncAlikr03Melee1HRedguardM01, EncAlikr03Melee1HRedguardM02, EncAlikr03Melee2HBerserkRedguardM01, EncAlikr03Melee2HBerserkRedguardM02, EncAlikr03MissileRedguardM01, EncAlikr03MissileRedguardM02, EncAlikr04MagicRedguardM, EncAlikr04Melee1HRedguardM01, EncAlikr04Melee1HRedguardM02"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkRedguardM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesRedguardM",
+   "race": "Skyrim.esm:013748",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesRedguardF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dawnguard.esm:01428E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039CF8",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE8C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE53",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C06",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D04",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE93",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE58",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C08",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D0C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE9A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE5D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C33",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D14",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEA2",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE62",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C3A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D1C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEAE",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE67",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:037C41",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D24",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEB5",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE6C",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC1WEDB03DLVLDawnGuardEvenTonedF, EncBandit01Melee1HRedguardF, EncBandit01Melee1HTankRedguardF, EncBandit01Melee2HRedguardF, EncBandit01MissileRedguardF, EncBandit02Melee1HRedguardF, EncBandit02Melee1HTankRedguardF, EncBandit02Melee2HRedguardF, EncBandit02MissileRedguardF, EncBandit03Melee1HRedguardF, EncBandit03Melee1HTankRedguardF, EncBandit03Melee2HRedguardF, EncBandit03MissileRedguardF, EncBandit04Melee1HRedguardF, EncBandit04Melee1HTankRedguardF, EncBandit04Melee2HRedguardF, EncBandit04MissileRedguardF, EncBandit05Melee1HRedguardF, EncBandit05Melee1HTankRedguardF, EncBandit05Melee2HRedguardF, EncBandit05MissileRedguardF, EncBandit06Melee1HRedguardF, EncBandit06Melee1HTankRedguardF, EncBandit06Melee2HRedguardF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkRedguardF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesRedguardF",
+   "race": "Skyrim.esm:013748",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesDunmerM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dragonborn.esm:01E805",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80D",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80A",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80B",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80F",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E814",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E812",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E810",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E81A",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E81C",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E817",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E818",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E820",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E824",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E826",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E822",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E828",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82A",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82D",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82B",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E830",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E831",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E879",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E877",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC2EncBandit01MagicDarkElf01M, DLC2EncBandit01MagicDarkElf02M, DLC2EncBandit01MagicDarkElf03M, DLC2EncBandit01MagicDarkElf04M, DLC2EncBandit01Melee1HDarkElf01M, DLC2EncBandit01Melee1HDarkElf02M, DLC2EncBandit01Melee1HDarkElf03M, DLC2EncBandit01Melee1HDarkElf04M, DLC2EncBandit01MissileDarkElf01M, DLC2EncBandit01MissileDarkElf02M, DLC2EncBandit01MissileDarkElf03M, DLC2EncBandit01MissileDarkElf04M, DLC2EncBandit02MagicDarkELf04M, DLC2EncBandit02MagicDarkElf01M, DLC2EncBandit02MagicDarkElf02M, DLC2EncBandit02MagicDarkElf03M, DLC2EncBandit02Melee1HDarkElf01M, DLC2EncBandit02Melee1HDarkElf02M, DLC2EncBandit02Melee1HDarkElf03M, DLC2EncBandit02Melee1HDarkElf04M, DLC2EncBandit02MissileDarkElf01M, DLC2EncBandit02MissileDarkElf02M, DLC2EncBandit02MissileDarkElf03M, DLC2EncBandit02MissileDarkElf04M"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkDunmerM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesDunmerM",
+   "race": "Skyrim.esm:013742",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesDunmerF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Dragonborn.esm:01E806",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80C",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E809",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E813",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E80E",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E811",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E819",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E81B",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E816",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E823",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E825",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E821",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E827",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E829",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82C",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82E",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E82F",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E878",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E841",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E843",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E83F",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E845",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E847",
+     1
+    ],
+    [
+     1,
+     "Dragonborn.esm:01E84A",
+     1
+    ]
+   ],
+   "_comment": "donors: DLC2EncBandit01MagicDarkElf01F, DLC2EncBandit01MagicDarkElf02F, DLC2EncBandit01MagicDarkElf03F, DLC2EncBandit01Melee1HDarkElf01F, DLC2EncBandit01Melee1HDarkElf02F, DLC2EncBandit01Melee1HDarkElf03F, DLC2EncBandit01MissileDarkElf01F, DLC2EncBandit01MissileDarkElf02F, DLC2EncBandit01MissileDarkElf03F, DLC2EncBandit02MagicDarkElf01F, DLC2EncBandit02MagicDarkElf02F, DLC2EncBandit02MagicDarkElf03F, DLC2EncBandit02Melee1HDarkElf01F, DLC2EncBandit02Melee1HDarkElf02F, DLC2EncBandit02Melee1HDarkElf03F, DLC2EncBandit02MissileDarkElf01F, DLC2EncBandit02MissileDarkElf02F, DLC2EncBandit02MissileDarkElf03F, DLC2EncBandit03MagicDarkElf01F, DLC2EncBandit03MagicDarkElf02F, DLC2EncBandit03MagicDarkElf03F, DLC2EncBandit03Melee1HDarkElf01F, DLC2EncBandit03Melee1HDarkElf02F, DLC2EncBandit03Melee1HDarkElf03F"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkDunmerF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesDunmerF",
+   "race": "Skyrim.esm:013742",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesAltmerM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:0C5677",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:02B125",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:02B126",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:02B127",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0728AE",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072AA6",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072AF6",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D960",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D962",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D964",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D966",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D969",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D970",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D972",
+     1
+    ]
+   ],
+   "_comment": "donors: EncTGSummerset01Melee1HHighElfM, EncThalmor01MagicM, EncThalmor01Melee1HM, EncThalmor01MissileM, EncThalmor02MagicM, EncThalmor02Melee1HM, EncThalmor02MissileM, EncThalmor03MagicM, EncThalmor03Melee1HM, EncThalmor03MissileM, EncThalmor04MagicM, EncThalmor04Melee1HM, EncThalmor04MissileM, EncThalmor05MagicM, EncThalmor05Melee1HM, EncThalmor05MissileM, EncThalmor06MagicM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkAltmerM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesAltmerM",
+   "race": "Skyrim.esm:013743",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesAltmerF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:072885",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072883",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F960B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072884",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072886",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07297A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F960E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F95F2",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:072AA8",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D95F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D961",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F9610",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F95F4",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D963",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D965",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D967",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F9612",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F95F6",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D968",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F9614",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0F95F8",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:07D96D",
+     1
+    ]
+   ],
+   "_comment": "donors: EncThalmor01MagicF, EncThalmor01Melee1HF, EncThalmor01Melee1HFDual, EncThalmor01MissileF, EncThalmor02MagicF, EncThalmor02Melee1HF, EncThalmor02Melee1HFDual, EncThalmor02Melee1HFShield, EncThalmor02MissileF, EncThalmor03MagicF, EncThalmor03Melee1HF, EncThalmor03Melee1HFDual, EncThalmor03Melee1HFShield, EncThalmor03MissileF, EncThalmor04MagicF, EncThalmor04Melee1HF, EncThalmor04Melee1HFDual, EncThalmor04Melee1HFShield, EncThalmor04MissileF, EncThalmor05MagicF, EncThalmor05Melee1HF, EncThalmor05Melee1HFDual, EncThalmor05Melee1HFShield, EncThalmor05MissileF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkAltmerF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesAltmerF",
+   "race": "Skyrim.esm:013743",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesBosmerM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039D66",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D68",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D70",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:073FC1",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105560",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:1065EE",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01MissileWoodElfM, EncBandit02MissileWoodElfM, EncBandit03MissileWoodElfM, EncBandit04MissileWoodElfM, EncBandit05MissileWoodElfM, EncBandit06MissileWoodElfM, EncHunterWoodElfM, WEAdventurerBrawlerWoodElfM, WERoadCourierWoodElf"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkBosmerM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesBosmerM",
+   "race": "Skyrim.esm:013749",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesBosmerF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039D65",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D67",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D69",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D6F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0BFB46",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01MissileWoodElfF, EncBandit02MissileWoodElfF, EncBandit03MissileWoodElfF, EncBandit04MissileWoodElfF, EncBandit05MissileWoodElfF, EncBandit06MissileWoodElfF, EncHunterWoodElfF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkBosmerF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesBosmerF",
+   "race": "Skyrim.esm:013749",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesOrsimerM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:039CFA",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE8B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03CF5E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D03",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE92",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE57",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D0B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE99",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE5C",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D13",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEA1",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE61",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D1B",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEAD",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE66",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:039D23",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DEB4",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:03DE6B",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01422A",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01425A",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014262",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01426A",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:014272",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:01427A",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01Melee1HOrcM, EncBandit01Melee1HTankOrcM, EncBandit01Melee2HOrcM, EncBandit02Melee1HOrcM, EncBandit02Melee1HTankOrcM, EncBandit02Melee2HOrcM, EncBandit03Melee1HOrcM, EncBandit03Melee1HTankOrcM, EncBandit03Melee2HOrcM, EncBandit04Melee1HOrcM, EncBandit04Melee1HTankOrcM, EncBandit04Melee2HOrcM, EncBandit05Melee1HOrcM, EncBandit05Melee1HTankOrcM, EncBandit05Melee2HOrcM, EncBandit06Melee1HOrcM, EncBandit06Melee1HTankOrcM, EncBandit06Melee2HOrcM, EncDawnguard01Melee1HOrcM, EncDawnguard02Melee1HOrcM, EncDawnguard03Melee1HOrcM, EncDawnguard04Melee1HOrcM, EncDawnguard05Melee1HOrcM, EncDawnguard06Melee1HOrcM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkOrsimerM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesOrsimerM",
+   "race": "Skyrim.esm:013747",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesOrsimerF",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:105556",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105562",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105555",
+     1
+    ]
+   ],
+   "_comment": "donors: WEAdventurerBerserkerOrcF, WEAdventurerBrawlerOrcF, WEAdventurerWarriorOrcF"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkOrsimerF",
+   "name": "Townsperson",
+   "template": "GB_TownFacesOrsimerF",
+   "race": "Skyrim.esm:013747",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesKhajiitM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:0C3CA0",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A549",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA2",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A54A",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA4",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A54D",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA6",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A54E",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA8",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A550",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CAA",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:09A553",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105553",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:109A7F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105551",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:103515",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01Melee1HKhajiitM, EncBandit01MissileKhajiitM, EncBandit02Melee1HKhajiitM, EncBandit02MissileKhajiitM, EncBandit03Melee1HKhajiitM, EncBandit03MissileKhajiitM, EncBandit04Melee1HKhajiitM, EncBandit04MissileKhajiitM, EncBandit05Melee1HKhajiitM, EncBandit05MissileKhajiitM, EncBandit06Melee1HKhajiitM, EncBandit06MissileKhajiitM, WEAdventurerBerserkerKhajiitM, WEAdventurerBrawlerKhajiitM, WEAdventurerWarriorDualKhajiitM, WEThiefKhajiitM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkKhajiitM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesKhajiitM",
+   "race": "Skyrim.esm:013745",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  },
+  {
+   "type": "LVLN",
+   "edid": "GB_TownFacesArgonianM",
+   "flags": [
+    "AllLevels"
+   ],
+   "entries": [
+    [
+     1,
+     "Skyrim.esm:0C3C9F",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA1",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA3",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA5",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA7",
+     1
+    ],
+    [
+     1,
+     "Dawnguard.esm:0C3CA9",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:0C3CA9",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105561",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105552",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:105554",
+     1
+    ],
+    [
+     1,
+     "Skyrim.esm:103512",
+     1
+    ]
+   ],
+   "_comment": "donors: EncBandit01MagicArgonianM, EncBandit02MagicArgonianM, EncBandit03MagicArgonianM, EncBandit04MagicArgonianM, EncBandit05MagicArgonianM, EncBandit06MagicArgonianM, EncBandit06MagicArgonianM, WEAdventurerBrawlerArgonianM, WEAdventurerDualPoisonerArgonianM, WEAdventurerWarriorDualArgonianM, WEThiefArgonianM"
+  },
+  {
+   "type": "NPC_",
+   "edid": "GB_TownsfolkArgonianM",
+   "name": "Townsperson",
+   "template": "GB_TownFacesArgonianM",
+   "race": "Skyrim.esm:013740",
+   "class": "Skyrim.esm:01326B",
+   "outfit": "Skyrim.esm:02D75E",
+   "factions": [
+    {
+     "faction": "GB_TownsfolkFaction",
+     "rank": 0
+    }
+   ],
+   "packages": [
+    "GB_TownWalk",
+    "GB_TownSandbox",
+    "GB_TownStay"
+   ]
+  }
+ ]
+}

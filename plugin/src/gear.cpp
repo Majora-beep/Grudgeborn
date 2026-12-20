@@ -225,8 +225,7 @@ struct LoadSink final : RE::BSTEventSink<RE::TESObjectLoadedEvent> {
 
 bool LeaveAlone(RE::Actor* a) {
     if (!a || a->IsDead() || a == RE::PlayerCharacter::GetSingleton() || a->IsPlayerTeammate() || a->IsSummoned() || a->IsCommandedActor()) return true;
-    auto* base = a->GetActorBase();
-    return base && base->IsUnique();  // named game NPCs keep the game's (and other mods') look
+    return people::IsNamed(a);  // named game NPCs keep the game's (and other mods') look
 }
 
 void ReadIni() {

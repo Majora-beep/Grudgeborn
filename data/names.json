@@ -95,6 +95,28 @@
       "burn": [
         "Ash-Face", "Char", "Smoke-Skin", "the Scorched", "Melted-Face", "Cinder", "Blister", "the Singed"
       ]
+    },
+    // Only NPCs whose own name is a role get a name from these pools; anyone the game or a mod named keeps it, even
+    // without the unique flag. A role: the name has one of these words in it (whole words, any case), or `sharedBy` or
+    // more NPC bases in the load order carry exactly that name.
+    "generic": {
+      "sharedBy": 3,
+      "words": [
+        "Bandit", "Marauder", "Highwayman", "Outlaw", "Brigand", "Thug", "Thief", "Smuggler", "Poacher", "Mercenary",
+        "Sellsword", "Guard", "Soldier", "Legionnaire", "Legate", "Quaestor", "Praefect", "Tribune", "Centurion", "Stormcloak",
+        "Imperial", "Thalmor", "Justiciar", "Penitus", "Agent", "Warden", "Jailor", "Jailer", "Prisoner", "Captive", "Forsworn",
+        "Briarheart", "Ravager", "Shaman", "Necromancer", "Conjurer", "Warlock", "Mage", "Wizard", "Sorcerer", "Sorceress",
+        "Witch", "Hagraven", "Cultist", "Adept", "Apprentice", "Initiate", "Novice", "Acolyte", "Vampire", "Fledgling",
+        "Thrall", "Hunter", "Huntsman", "Trapper", "Silver Hand", "Dawnguard", "Vigilant", "Werewolf", "Pilgrim", "Traveler",
+        "Traveller", "Adventurer", "Courier", "Messenger", "Farmer", "Farmhand", "Miner", "Laborer", "Labourer", "Worker",
+        "Lumberjack", "Fisherman", "Fishwife", "Merchant", "Peddler", "Trader", "Caravan", "Beggar", "Commoner", "Citizen",
+        "Townsperson", "Peasant", "Villager", "Refugee", "Drunk", "Patron", "Servant", "Steward", "Housecarl", "Bodyguard",
+        "Escort", "Champion", "Chief", "Chieftain", "Boss", "Leader", "Captain", "Lieutenant", "Sergeant", "Scout", "Archer",
+        "Marksman", "Berserker", "Warrior", "Fighter", "Knight", "Paladin", "Assassin", "Orc", "Orcish", "Nord",
+        "Dark Elf", "Dunmer", "High Elf", "Altmer", "Wood Elf", "Bosmer", "Khajiit", "Argonian", "Breton", "Redguard",
+        "Skaal", "Reaver", "Riekling", "Ash Spawn", "Draugr", "Dremora", "Corpse", "Ghost", "Spirit", "Monk", "Priest",
+        "Priestess", "Bard", "Student", "Old Man", "Old Woman", "Man", "Woman", "Boy", "Girl", "Stranger"
+      ]
     }
   },
   "Nord": {

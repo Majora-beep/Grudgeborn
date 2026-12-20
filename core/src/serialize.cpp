@@ -66,6 +66,7 @@ json personToJson(const Person& p) {
     if (p.routine.inn >= 0) out["routine"] = { { "inn", p.routine.inn }, { "day", p.routine.weekday }, { "from", p.routine.from }, { "to", p.routine.to } };
     if (!p.leads.empty()) out["leads"] = p.leads;
     if (p.horseRank >= 0) out["horse"] = { p.horse, p.horseRank };  // world_travel.cpp; older saves lack it
+    if (p.townlife.resident()) out["town"] = { p.townlife.town, p.townlife.wanders, p.townlife.movesAt, p.townlife.look };  // townsfolk
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -150,6 +151,12 @@ Person personFromJson(const json& j) {
     p.birthYear = j.value("born", 170);
     p.homeHold = j.value("home", "");
     p.trade = j.value("trade", "");
+    if (auto t = j.find("town"); t != j.end() && t->is_array() && t->size() == 4) {  // townsfolk; older saves lack it
+        p.townlife.town = (*t)[0].get<std::string>();
+        p.townlife.wanders = (*t)[1].get<bool>();
+        p.townlife.movesAt = (*t)[2].get<std::int64_t>();
+        p.townlife.look = (*t)[3].get<std::uint8_t>();
+    }
     p.faith = j.value("faith", "");
     p.temper = static_cast<Temper>(j.value("temper", 6));
     if (auto t = j.find("traits"); t != j.end() && t->size() == 4) p.traits = { (*t)[0], (*t)[1], (*t)[2], (*t)[3] };
@@ -349,6 +356,7 @@ std::string World::toJson() const {
     raidsToJson(root);    // world_raids.cpp
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     alifeToJson(root);   // world_alife.cpp: squads, their remains, the bandit camps' garrisons
+    root["townsfolk"] = { { "seeded", townsSeeded_ } };  // world_townsfolk.cpp
     intelToJson(root);  // world_intel.cpp
     alignToJson(&root);  // the player's reputation (world_alignment.cpp)
     recruitToJson(root);  // world_recruit.cpp
@@ -537,6 +545,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     w->plansFromJson(root, remap);  // world_plans.cpp; absent in older saves
     w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves
+    if (auto tf = root.find("townsfolk"); tf != root.end()) w->townsSeeded_ = tf->value("seeded", false);  // older saves: filled next day
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
         if (restored[id]) continue;

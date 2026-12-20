@@ -465,6 +465,51 @@ class Builder:
         out += self.conditions(r.get("conditions"))
         return out
 
+    def rec_LVLN(self, r):
+        """A leveled actor list: "entries" [[level, form, count], ...], "flags" (AllLevels 1, Each 2), "chanceNone".
+        Layout copied from Skyrim.esm's LCharBanditMeleeOrcM (tools/dump_record.py)."""
+        entries = r.get("entries", [])
+        if not entries or len(entries) > 255:
+            raise SpecError(f"{r['edid']}: a leveled list needs 1-255 entries")
+        out = sub("EDID", zstr(r["edid"])) + sub("OBND", bytes(12))
+        out += sub("LVLD", struct.pack("<B", int(r.get("chanceNone", 0))))
+        out += sub("LVLF", struct.pack("<B", flags_of(r.get("flags", ["AllLevels", "Each"]), {"AllLevels": 1, "Each": 2}, "leveled")))
+        out += sub("LLCT", struct.pack("<B", len(entries)))
+        for level, form, count in entries:
+            out += sub("LVLO", struct.pack("<HHIHH", int(level), 0, self.ref(form), int(count), 0))
+        return out
+
+    def rec_NPC_(self, r):
+        """An actor that takes its traits (race, sex, face, voice, height) from "template" (a leveled list) and keeps its own
+        name, class, AI data, factions, packages and outfit. Subrecord order and the values a vanilla commoner carries
+        (AIDT, DNAM, ZNAM, NAM5-8) copied from Skyrim.esm's WEFarmerMale (tools/dump_record.py)."""
+        out = sub("EDID", zstr(r["edid"]))
+        out += sub("OBND", bytes.fromhex("eafff2ff000016000e008000"))
+        # ACBS: flags (AutoCalcStats 0x10 | PCLevelMult 0x80), magicka/stamina offsets, level mult 0.5, calc 1..10,
+        # speed 100, disposition 35, template flags (UseTraits 0x1), health offset, bleedout
+        out += sub("ACBS", struct.pack("<IhhHHHHhHhH", 0x90, 0, 0, 500, 1, 10, 100, 35, 0x0001, 0, 0))
+        for f in r.get("factions", []):
+            out += sub("SNAM", struct.pack("<Ib3s", self.ref(f["faction"]), int(f.get("rank", 0)), b"\0\0\0"))
+        out += sub("TPLT", struct.pack("<I", self.ref(r["template"])))
+        out += sub("RNAM", struct.pack("<I", self.ref(r["race"])))
+        # AIDT: aggression 0 (unaggressive), confidence 0 (cowardly), energy 50, morality 3 (no crime), mood 0,
+        # assistance 2 (helps friends and allies), then flags and warn values 0 (20 bytes)
+        out += sub("AIDT", bytes.fromhex("0000320300020000") + bytes(12))
+        for p in r.get("packages", []):
+            out += sub("PKID", struct.pack("<I", self.ref(p)))
+        out += sub("CNAM", struct.pack("<I", self.ref(r["class"])))
+        out += sub("FULL", zstr(r.get("name", "")))
+        out += sub("DATA", b"")
+        out += sub("DNAM", bytes.fromhex("1c220f1a14121a0f0f0f0f140f0f0f0f0f0f0000000000000000000000000000000000004f001900290000000000000001001e00"))
+        out += sub("ZNAM", struct.pack("<I", self.ref(r.get("combatStyle", "Skyrim.esm:03BE1B"))))
+        out += sub("NAM5", bytes.fromhex("ff00"))
+        out += sub("NAM6", struct.pack("<f", 1.0))
+        out += sub("NAM7", struct.pack("<f", 75.0))
+        out += sub("NAM8", struct.pack("<I", 1))
+        if r.get("outfit"):
+            out += sub("DOFT", struct.pack("<I", self.ref(r["outfit"])))
+        return out
+
     def rec_raw(self, r):
         out = sub("EDID", zstr(r["edid"]))
         for tag, hexdata in r.get("subrecords", []):

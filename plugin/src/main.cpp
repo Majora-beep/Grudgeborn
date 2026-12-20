@@ -55,7 +55,7 @@ void LoadIni(gb::WorldSettings& st) {
             if (trim(line.substr(0, eq)) == "bAskOnOldSave") g_askOnOldSave = trim(line.substr(eq + 1)) != "0";
             continue;
         }
-        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story" && section != "ALife")) continue;
+        if (eq == std::string::npos || (section != "Downed" && section != "Aid" && section != "Alliances" && section != "Vampires" && section != "Politics" && section != "Hunts" && section != "Townsfolk" && section != "Checkpoints" && section != "Interrogation" && section != "Alignment" && section != "Recruitment" && section != "Membership" && section != "Story" && section != "ALife")) continue;
         const std::string key = trim(line.substr(0, eq)), value = trim(line.substr(eq + 1));
         try {
             if (section == "Alliances") {
@@ -108,6 +108,11 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "Briarhearts") h.briarhearts = on;
                 else if (key == "ForswornRaids") h.forswornRaids = on;
                 else if (key == "Rate") h.rate = std::max(0.0f, std::stof(value));
+                continue;
+            }
+            if (section == "Townsfolk") {  // more people in the towns (docs/DESIGN.md, "Townsfolk")
+                if (key == "Enabled") st.townsfolk.enabled = std::stoi(value) != 0;
+                else if (key == "Density") st.townsfolk.density = gb::densityNamed(value);  // light / normal / busy
                 continue;
             }
             if (section == "Checkpoints") {  // the rest of [Checkpoints] is read by checkpoints.cpp
@@ -191,6 +196,7 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: Hunts {} (great {}, prey {}, omens {}, silver hand {}, contracts {}, circle {}, briarhearts {}, raids {}), Rate {}", st.hunts.enabled,
                  st.hunts.greatHunts, st.hunts.playerPrey, st.hunts.omens, st.hunts.silverHand, st.hunts.companionContracts, st.hunts.circleHunts,
                  st.hunts.briarhearts, st.hunts.forswornRaids, st.hunts.rate);
+    spdlog::info("ini: Townsfolk {} ({})", st.townsfolk.enabled, gb::toString(st.townsfolk.density));
     spdlog::info("ini: Interrogation {}, TalkScale {}, LieRate {}, FactDays {}, WindowScale {}, QuestSlots {}", st.intel.enabled, st.intel.talkScale,
                  st.intel.lieScale, st.intel.factDays, st.intel.windowScale, st.intel.slots);
     spdlog::info("ini: Alignment {}, prices {}, speech {}, remarks {}, stance {}, area notice {}", st.alignment, st.alignPrices, st.alignSpeech,

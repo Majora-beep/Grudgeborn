@@ -6445,9 +6445,11 @@ int main(int argc, char** argv) {
                     check(w->raid(*id)->known == RaidSource::Asked && !w->raid(*id)->helpOffered, "raids: being asked is how he knows; it is asked once");
                     const float before = w->raidStanding(ta);
                     check(w->raidAct(*id, RaidAct::AcceptHelp) && w->raid(*id)->side == RaidSide::Defend, "raids: he takes up the call");
+                    // Tilted on the eve: a target left with no men for days may lose the camp first (the raid is then off).
+                    if (const PlannedEvent* pe = w->plannedEvent(*id)) w->advanceTo(std::max(w->now(), pe->from - 1));
                     tilt(*w, true);
                     settle(*w, *id);
-                    check(w->raid(*id)->end == RaidEnd::Success, "raids: (the strong raiders win)");
+                    check(w->raid(*id)->end == RaidEnd::Success, std::format("raids: (the strong raiders win: {})", toString(w->raid(*id)->end)));
                     if (w->raid(*id)->end == RaidEnd::Success) check(w->raidStanding(ta) < before, "raids: promised help that never came costs standing");
                 }
                 // Turning one down costs a little.
@@ -10224,11 +10226,21 @@ int main(int argc, char** argv) {
         }
         // Live: the player is in the woods on the night; the prey lives if the hunt is foiled.
         {
-            const PersonId prey = preyIn("hold_falkreath", "Falkreath");
-            auto id = w.planGreatHunt(hircine, prey);
+            // The prey must still be about when the moons rise: a soldier the days took first (dead, jailed, gone) is
+            // no prey, and the hunt falls through; the next one is tried.
+            PersonId prey = kNoPerson;
+            std::optional<PlannedId> id;
+            for (int tries = 0; tries < 4; ++tries) {
+                prey = preyIn("hold_falkreath", "Falkreath");
+                id = w.planGreatHunt(hircine, prey);
+                if (!id) break;
+                w.advanceTo(w.plannedEvent(*id)->from + 1);
+                if (w.plannedEvent(*id)->state == PlannedState::Planned && w.huntable(*w.person(prey))) break;
+                id.reset();
+            }
+            check(id.has_value(), "a Great Hunt's prey lives to see the moons rise");
             if (id) {
                 PlannedEvent ev = *w.plannedEvent(*id);
-                w.advanceTo(ev.from + 1);
                 PlanContext ctx;
                 ctx.hold = "Somewhere";
                 check(!w.plannedScene(ctx, nullptr), "no scene away from the place");
@@ -10250,7 +10262,8 @@ int main(int argc, char** argv) {
                     r.interrupted = true;
                     r.byPlayer = true;
                     w.plannedEnded(*id, r);
-                    check(w.plannedEvent(*id)->state == PlannedState::Foiled && w.person(prey)->alive, "a foiled live hunt leaves the prey alive");
+                    check(w.plannedEvent(*id)->state == PlannedState::Foiled && w.person(prey)->alive,
+                          std::format("a foiled live hunt leaves the prey alive ({} {})", static_cast<int>(w.plannedEvent(*id)->state), w.plannedEvent(*id)->tag));
                 }
             }
         }
@@ -12083,6 +12096,125 @@ int main(int argc, char** argv) {
         const std::string blob = sw.toJson();
         auto sw2 = World::fromJson(blob, data);
         check(sw2 && sw2->toJson() == blob, "shame and madness survive a save");
+    }
+
+    // ---- names for the unnamed, townsfolk (world_townsfolk.cpp) ------------------------------------------------------
+    {
+        std::cout << "\n-- names for the unnamed, townsfolk --\n";
+        const auto& cn = data.commonNames;
+        check(roleName(cn, "Bandit Marauder", 1) && roleName(cn, "Whiterun Guard", 1) && roleName(cn, "Townsperson", 1) && roleName(cn, "", 1),
+              "a role or no name is no name of his own: the name pools may give him one");
+        check(!roleName(cn, "Lydia", 1) && !roleName(cn, "Hulda", 2) && !roleName(cn, "Banditha", 1),
+              "a name of his own is kept (and a word inside a name is no role)");
+        check(roleName(cn, "Hulda", cn.genericSharedBy), "a name many bases share is a role");
+
+        check(data.townsfolk.loaded && data.townsfolk.town("Whiterun") && data.townsfolk.town("Riverwood"), "townsfolk.json loads");
+    }
+    if (data.townsfolk.loaded && data.townsfolk.town("Whiterun") && data.townsfolk.town("Solitude")) {
+        World tw(515, data);
+        tw.genesis(start);
+        const std::int64_t day0 = (tw.now() / 24 + 1) * 24;
+        tw.advanceTo(day0 + 1);
+        const auto& td = data.townsfolk;
+        bool filled = true;
+        std::string short_;
+        for (const auto& t : td.towns) {
+            const int want = static_cast<int>(std::ceil(static_cast<float>(td.outAtOnce(t, Density::Normal)) * td.residents));
+            const int have = static_cast<int>(tw.townsfolkOf(t.town).size());
+            if (have < want) {
+                filled = false;
+                short_ += std::format(" {} {}/{}", t.town, have, want);
+            }
+        }
+        check(filled, "the towns are full as the player arrives (normal density)" + short_);
+        {
+            int dead = 0, all = 0;
+            for (const auto& [id, p] : tw.people())
+                if (p.townlife.resident()) ++all, dead += !p.alive;
+            check(dead * 10 <= all, std::format("townsfolk are not made in history's churn ({} of {} dead)", dead, all));
+        }
+
+        // Trades fit the person and the town; some have no home or no work.
+        int dockOk = 0, dockBad = 0, girlsBad = 0, wanderers = 0, idle = 0, total = 0;
+        for (const auto& t : td.towns)
+            for (PersonId id : tw.townsfolkOf(t.town)) {
+                const Person& p = *tw.person(id);
+                ++total;
+                const TradeDef* tr = td.trade(p.trade);
+                wanderers += p.townlife.wanders;
+                idle += p.trade == "out of work" || p.trade == "beggar";
+                if (tr && !tr->needs.empty()) {
+                    const bool has = std::ranges::any_of(t.spots, [&](const TownSpot& s) { return std::ranges::find(s.tags, tr->needs) != s.tags.end(); });
+                    (has ? dockOk : dockBad)++;
+                }
+                girlsBad += tr && tr->female && !p.female;
+            }
+        std::cout << std::format("townsfolk: {} people, {} wanderers, {} out of work or begging\n", total, wanderers, idle);
+        check(dockBad == 0 && girlsBad == 0, "trades fit the town (no dockhands without docks) and the person");
+        check(wanderers > 0 && idle > 0 && wanderers < total / 2, "some are wanderers, some have no work, most have a trade and a home");
+
+        // The day: a city's streets at noon spread over many spots, nobody out in the small hours, a few late.
+        auto spotsAt = [&](World& w, const std::string& town, std::int64_t hour, std::size_t* n) {
+            w.advanceTo(hour);
+            const auto out = w.townsfolkOut(town);
+            std::set<int> spots;
+            for (const auto& tp : out) spots.insert(tp.spot);
+            *n = out.size();
+            return spots.size();
+        };
+        std::size_t noonN = 0, nightN = 0, lateN = 0, morningN = 0;
+        const std::size_t noonSpots = spotsAt(tw, "Whiterun", day0 + 24 + 12, &noonN);
+        spotsAt(tw, "Whiterun", day0 + 24 + 22, &lateN);
+        spotsAt(tw, "Whiterun", day0 + 48 + 3, &nightN);
+        spotsAt(tw, "Whiterun", day0 + 48 + 9, &morningN);
+        std::cout << std::format("townsfolk: Whiterun at noon {} out at {} spots, 22:00 {}, 03:00 {}, 09:00 {}\n", noonN, noonSpots, lateN, nightN, morningN);
+        check(noonN >= 6 && noonN <= static_cast<std::size_t>(td.outAtOnce(*td.town("Whiterun"), Density::Normal)), "Whiterun's streets fill by day, never past the density");
+        check(noonSpots >= 3, "by day they are spread over the town's spots, not gathered at one door");
+        check(nightN == 0 && lateN < noonN, "nobody out in the small hours, a few late in the evening");
+        // Each person keeps several stops a day.
+        int several = 0, people = 0;
+        for (PersonId id : tw.townsfolkOf("Whiterun")) {
+            const auto stops = tw.stopsFor(*tw.person(id), *td.town("Whiterun"), tw.now() / 24);
+            std::set<int> s;
+            for (const auto& st : stops) s.insert(st.spot);
+            ++people;
+            several += s.size() >= 2;
+        }
+        check(several * 3 >= people * 2, std::format("most go from stop to stop in a day ({} of {})", several, people));
+
+        // Wanderers move on; the dead are replaced gradually, not all at once.
+        std::map<PersonId, std::string> wanderAt;
+        for (const auto& [id, p] : tw.people())
+            if (p.townlife.wanders && p.active()) wanderAt[id] = p.townlife.town;
+        const auto whiterun = tw.townsfolkOf("Whiterun");
+        for (PersonId id : whiterun) tw.person(id)->alive = false;
+        tw.advanceTo(tw.now() + 24);
+        const auto after1 = tw.townsfolkOf("Whiterun").size();
+        tw.advanceTo(tw.now() + 10 * 24);
+        int moved = 0;
+        for (const auto& [id, town] : wanderAt) moved += tw.person(id) && tw.person(id)->townlife.town != town;
+        const auto after11 = tw.townsfolkOf("Whiterun").size();
+        check(moved > 0, std::format("wanderers move on between towns ({} of {})", moved, wanderAt.size()));
+        check(after1 <= 2 + moved && after11 > after1, std::format("the dead are replaced a few at a time ({} after a day, {} after eleven)", after1, after11));
+
+        // The save keeps them.
+        auto tw2 = World::fromJson(tw.toJson(), data);
+        const PersonId some = tw.townsfolkOf("Solitude").front();
+        check(tw2 && tw2->toJson() == tw.toJson() && tw2->person(some)->townlife.town == "Solitude", "townsfolk survive a save");
+
+        // Light density, and off.
+        WorldSettings light;
+        light.townsfolk.density = Density::Light;
+        World lw(515, data, light);
+        lw.genesis(start);
+        lw.advanceTo(day0 + 1);
+        WorldSettings off;
+        off.townsfolk.enabled = false;
+        World ow(515, data, off);
+        ow.genesis(start);
+        ow.advanceTo(day0 + 1);
+        check(lw.townsfolkOf("Whiterun").size() < tw.townsfolkOf("Solitude").size() && ow.townsfolkOf("Whiterun").empty() && ow.townsfolkOut("Whiterun").empty(),
+              "light density keeps fewer, and off keeps none");
     }
 
     // ---- combat traits (world_traits.cpp) -------------------------------------------------------------------------

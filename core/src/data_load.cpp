@@ -409,6 +409,10 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             c.epithets = set.value("epithets", Strings{});
             for (auto& [k, v] : set.value("temper", json::object()).items()) c.temper[k] = v.get<Strings>();
             for (auto& [k, v] : set.value("injuries", json::object()).items()) c.injuries[k] = v.get<Strings>();
+            if (set.contains("generic")) {
+                c.genericWords = set["generic"].value("words", Strings{});
+                c.genericSharedBy = std::max(2, set["generic"].value("sharedBy", c.genericSharedBy));
+            }
             continue;
         }
         auto race = raceFromString(raceName);
@@ -491,6 +495,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.politics = loadPoliticsData(folder);
     d.raids = loadRaidData(folder);  // raids.json (raids_load.cpp)
     d.hunts = loadHuntsData(folder);
+    d.townsfolk = loadTownsfolkData(folder);
     d.checkpoints = loadCheckpointData(folder);
     d.align = loadAlignData(folder / "alignment.json");
     {

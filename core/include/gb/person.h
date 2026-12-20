@@ -3,6 +3,7 @@
 #include "gb/gear.h"
 #include "gb/levels.h"
 #include "gb/recruit.h"
+#include "gb/townsfolk.h"
 #include "gb/types.h"
 #include "gb/vampire.h"
 #include "gb/xray.h"
@@ -110,6 +111,7 @@ struct Person {
     Blood blood;                        // thirst, feedings, Sanguinare Vampiris (world_vampires.cpp; saved in "vampires")
     // recruitment (world_recruit.cpp): the blood he carries, his poverty, where he came from
     Calling calling;
+    Townlife townlife;                  // townsfolk (world_townsfolk.cpp): the town he lives in or is passing through
 
     std::string fullName() const;
     std::string displayName() const;    // with epithet if any

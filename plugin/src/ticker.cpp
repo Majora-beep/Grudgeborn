@@ -194,6 +194,7 @@ void Tick() {
     planned::Tick(st);
     raids::Tick();
     hunts::Tick(st);
+    townsfolk::Tick();
     checkpoints::Tick(st);
     alife::Tick();
     intel::Tick(st);
@@ -220,6 +221,7 @@ void ResetClock() {
     planned::Reset();
     raids::Reset();
     hunts::Reset();
+    townsfolk::Reset();
     checkpoints::Reset();
     intel::Reset();
     kidnap::Reset();

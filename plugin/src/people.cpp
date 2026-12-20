@@ -1,8 +1,12 @@
 // Skyrim actors <-> the simulation's people, and the GameApi the simulation calls.
 #include "state.h"
 
+#include "gb/names.h"
+
+#include <cctype>
 #include <functional>
 #include <random>
+#include <unordered_map>
 
 namespace grudge::people {
 namespace {
@@ -38,6 +42,31 @@ std::string NormalizeHold(std::string name) {
     if (name.starts_with("The ")) name.erase(0, 4);
     if (name.ends_with(" Hold")) name.erase(name.size() - 5);
     return name;
+}
+
+// How many NPC bases in the load order carry each name: "Bandit" hundreds, "Lydia" one. Counted once, on first use
+// (after kDataLoaded: the sim only describes actors once a game runs).
+const std::unordered_map<std::string, int>& BaseNameCounts() {
+    static const auto counts = [] {
+        std::unordered_map<std::string, int> m;
+        if (auto* dh = RE::TESDataHandler::GetSingleton())
+            for (auto* npc : dh->GetFormArray<RE::TESNPC>())
+                if (const char* n = npc ? npc->GetFullName() : nullptr; n && *n) ++m[n];
+        spdlog::info("names: {} distinct NPC names in the load order", m.size());
+        return m;
+    }();
+    return counts;
+}
+
+// Whether his base carries a name of his own rather than a role ("Bandit Marauder", "Whiterun Guard", "Farmer") that the
+// pools may replace (gb::roleName, names.json "Common" "generic"). The base's name, not the display name, which may
+// already be one we gave him.
+bool HasOwnName(RE::TESNPC* base) {
+    const char* n = base ? base->GetFullName() : nullptr;
+    const std::string name = n ? n : "";
+    const auto& counts = BaseNameCounts();
+    const auto it = counts.find(name);
+    return !gb::roleName(S().data.commonNames, name, it != counts.end() ? it->second : 0);
 }
 
 }  // namespace
@@ -77,14 +106,17 @@ gb::ActorInfo Describe(RE::Actor* a) {
     info.race = RaceOf(a);
     auto* base = a->GetActorBase();
     info.female = base && base->GetSex() == RE::SEX::kFemale;
-    info.unique = base && base->IsUnique();
+    // A named NPC keeps his name and his own life: the unique flag, or a name of his own that is not a role (a mod's
+    // townsfolk are often not flagged unique). A sim person is never described as one, so what we gave him stays ours.
+    info.unique = IsNamed(a);
     info.hold = HoldOf(a);
     return info;
 }
 
-namespace {
-
-}  // namespace
+bool IsNamed(RE::Actor* a) {
+    auto* base = a ? a->GetActorBase() : nullptr;
+    return base && (base->IsUnique() || HasOwnName(base));
+}
 
 bool IsFollower(RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();

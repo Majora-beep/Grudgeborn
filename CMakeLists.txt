@@ -80,6 +80,8 @@ add_library(gb_core STATIC
     core/src/world_alife.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
+    core/src/townsfolk_load.cpp
+    core/src/world_townsfolk.cpp
     core/src/recruit_load.cpp
     core/src/world_recruit.cpp
     core/src/membership_load.cpp
@@ -177,6 +179,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/raids.cpp
             plugin/src/alife.cpp
             plugin/src/hunts.cpp
+            plugin/src/townsfolk.cpp
             plugin/src/checkpoints.cpp
             plugin/src/intel.cpp
             plugin/src/kidnap.cpp

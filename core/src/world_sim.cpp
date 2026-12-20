@@ -83,6 +83,7 @@ void World::daily() {
     alignmentDaily();  // reputation: word travels, hidden deeds come out (world_alignment.cpp)
     membershipDaily();  // world_membership.cpp: the player's ranks, the leader's jobs, pay
     recruitDaily();  // world_recruit.cpp: people joining, leaving, being turned
+    townsfolkDaily();  // world_townsfolk.cpp: the towns filled, newcomers for the gone, wanderers moving on
     relationsDrift();
     flashpoints();
     for (auto& w : wars_)

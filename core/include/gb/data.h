@@ -21,6 +21,7 @@
 #include "gb/vampire.h"
 #include "gb/story.h"
 #include "gb/taunts.h"
+#include "gb/townsfolk.h"
 
 #include <filesystem>
 #include <map>
@@ -60,6 +61,11 @@ struct CommonNames {
     std::vector<std::string> epithets;                   // earned by some deed
     std::map<std::string, std::vector<std::string>> temper;    // by toString(Temper)
     std::map<std::string, std::vector<std::string>> injuries;  // by injury key (scar, eye, limp, hand, jaw, burn)
+    // Which game NPCs the pools may rename (names.json "Common" "generic"): only those whose own name is a role. A name
+    // with one of these words in it ("Bandit Marauder", "Whiterun Guard"), or one that `sharedBy` or more NPC bases in the
+    // load order carry, is a role; any other name is the NPC's own and stays, unique flag or not.
+    std::vector<std::string> genericWords;
+    int genericSharedBy = 3;
 };
 
 // A title for wiping out several outfits (outfits.json "wipeTitles"): after `count` wipe-outs, or once every outfit in
@@ -108,6 +114,7 @@ struct WorldData {
     TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
     AlifeData alife;                    // alife.json + alife_graph.json (optional: either missing, no A-Life)
     KidnapData kidnap;                  // kidnap.json (optional): bandit lairs, items an ultimatum asks for (world_kidnap.cpp)
+    TownsfolkData townsfolk;            // townsfolk.json (optional): more people in the towns (gb/townsfolk.h)
 };
 
 // Loads outfits.json, camps.json and names.json from a folder. Throws std::runtime_error with the file and reason.
