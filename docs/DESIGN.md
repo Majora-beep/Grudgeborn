@@ -883,7 +883,7 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
 - **Supplies.** Each outfit keeps supplies at one camp: its barrels, sacks and crates, and its horses (a barrel and a
   sack are put by the strongbox if the camp has none). Setting them alight (a fire spell hitting them), emptying them or
   killing the horses destroys a share. Half or more gone: the supplies drop, the outfit can't stock past 20 (below 25
-  it can't start a war) for 6-10 days and keeps its next cache elsewhere.
+  it can't start a war, not even over a raid it beat off) for 6-10 days and keeps its next cache elsewhere.
 - **Supply caravans.** Outfits short of supplies send a cart from another of their camps (or a market town on their
   ground) to the supply camp: a lieutenant and soldiers ride with it, 8-40 hours on the road. Arrival fills supplies.
   A rival on that road may fall on it (a robbery in the chronicle, bad blood). When the player rides through a hold
@@ -4759,7 +4759,10 @@ connectivity, across cells too. So the graph is baked from navmesh, not guessed 
   and a patron may spare him; the rest go through `recordDeath` (kin, titles, jobs, raids, membership). The fight's
   chronicle line names them ("(X and Y among the dead)") and is always told, past the day's cap. His body lies among
   the remains as himself: a corpse of his own base (his outfit's list if never met), by name, in his kit; not his
-  kept body (bodies.cpp), which goes once he is dead. About 15 a week across Skyrim in the tests, mostly guards.
+  kept body (bodies.cpp), which goes once he is dead. A hold's guards are toned down (user, 2026-12-19: "toned down
+  named guard deaths"): their dead are named only at `kNamedGuardChance` (0.04), and a hold loses at most one named
+  guard (killed or wounded) in `kNamedGuardDays` (4; saved as "guardFell"). About 6 a week across Skyrim in the
+  tests, half of them guards (10 before, mostly guards).
   INI `bNamedDeaths=0`: off-screen fights take only nameless men.
 - **Population:** each kind has a daily budget of new squads per hold and a cap per hold. They appear at their homes
   (a camp they hold, a lair, a town or fort), never inside the player's online radius. Seeded at a new world, and on

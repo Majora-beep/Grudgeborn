@@ -664,8 +664,9 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
                 moved += d > 2000;
                 far += d > 30000;
             }
-            int roads = 0, namedDead = 0, namedShown = 0;
-            bool namedRight = true;
+            int roads = 0, namedDead = 0, namedShown = 0, namedGuards = 0;
+            bool namedRight = true, guardsSpaced = true;
+            std::map<OutfitId, std::int64_t> guardFell;  // a hold's guards: when they last lost a named man
             (void)chronBefore;
             for (std::size_t i = 0; i < w.chronicle().size(); ++i) {
                 const auto& e = w.chronicle()[i];
@@ -676,6 +677,12 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
                         namedRight &= p && !p->alive && !p->nemesis && p->lastSeenHold == e.hold && p->outfit != kNoOutfit &&
                                        (p->outfit == e.a || p->outfit == e.b);
                         ++namedDead;
+                        if (const Outfit* o = p ? w.outfit(p->outfit) : nullptr; o && o->key.starts_with("hold_")) {
+                            ++namedGuards;
+                            if (auto f = guardFell.find(o->id); f != guardFell.end())
+                                guardsSpaced &= e.hour - f->second >= std::int64_t{ rules::alife::kNamedGuardDays } * kHoursPerDay;
+                            guardFell[o->id] = e.hour;
+                        }
                     }
                     if (++namedShown <= 4) std::cout << "  " << formatDate(e.hour) << ": " << e.text << "\n";
                     continue;
@@ -700,7 +707,9 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
             check(kept > 0 && moved * 3 >= static_cast<int>(farthest.size()), "a third or more of the squads moved in a week");
             check(far > 0, "some went far (travellers between towns, patrols)");
             check(roads > 0 && roads <= 8 * rules::alife::kChroniclePerDay, "fights on the roads make the news, a few a day at most");
-            std::cout << std::format("named men killed in off-screen fights in a week: {}\n", namedDead);
+            std::cout << std::format("named men killed in off-screen fights in a week: {} ({} of them hold guards)\n", namedDead, namedGuards);
+            check(guardsSpaced, "a hold loses a named guard on the roads at most once in a few days");
+            check(namedGuards * 3 <= namedDead + 3, "named guards are a small share of the road's named dead");
             check(namedDead > 0 && namedDead <= 30, "off-screen fights kill a few named men in a week, not whole outfits");
             check(namedRight, "...each one dead, of a side in the fight, fallen in his own hold, never the player's nemesis");
             check(changed > 0, "bandit camps change hands in a week");
@@ -1602,6 +1611,7 @@ int main(int argc, char** argv) {
         WorldSettings ls;
         ls.night.enabled = false;  // the letters' townsfolk stay where the courier can find them: nobody carried off,
         ls.vampires.enabled = false;  // nobody fed on
+        ls.alife.namedDeaths = false;  // nobody killed in an off-screen fight on the roads
         World w(23, data, ls);
         w.genesis(start);
         w.setPlayerName("Hadvar's friend");
@@ -1683,6 +1693,11 @@ int main(int argc, char** argv) {
         mail = w.collectMail();
         check(outcomeOf(mo.id) == LetterOutcome::Refused || outcomeOf(mo.id) == LetterOutcome::Meeting, "a Murderous nemesis refuses peace (or names a place)");
         check(mail.gold == 300, "his gold comes back too");
+        if (mail.gold != 300 || !(outcomeOf(mo.id) == LetterOutcome::Refused || outcomeOf(mo.id) == LetterOutcome::Meeting)) {
+            std::cout << std::format("  debug: Murderous letter outcome {} gold back {} killer alive {}\n", static_cast<int>(outcomeOf(mo.id)), mail.gold, killer.alive);
+            for (const auto& e : w.chronicle())
+                if (std::ranges::find(e.people, killer.id) != e.people.end()) std::cout << "  debug: killer in the chronicle: " << e.text << "\n";
+        }
 
         // Threats: cowards back off, hotheads get angrier.
         int backed = 0, angered = 0;
@@ -1704,6 +1719,13 @@ int main(int argc, char** argv) {
             if (a) check(w.person(id)->grudge > before[id], "an angered hothead's grudge grows");
         }
         check(backed >= 12, std::format("a threat makes most cowards back off ({} of 24)", backed));
+        if (backed < 12 || angered < 15) {
+            std::map<int, int> oc, oh;
+            int deadC = 0, deadH = 0;
+            for (auto [l, id] : tc) { ++oc[static_cast<int>(outcomeOf(l))]; deadC += !w.person(id)->alive; }
+            for (auto [l, id] : th) { ++oh[static_cast<int>(outcomeOf(l))]; deadH += !w.person(id)->alive; }
+            std::cout << std::format("  debug: threat outcomes cowards {} (dead {}), hotheads {} (dead {})\n", oc, deadC, oh, deadH);
+        }
         check(angered >= 15, std::format("a threat makes most hotheads angrier ({} of 24)", angered));
 
         // Pen pals write their news, taken from the chronicle. The pal is an ordinary townsman: the world may kill him
@@ -1731,7 +1753,10 @@ int main(int argc, char** argv) {
                 const Letter* l = w.letter(id);
                 if (l && l->kind == LetterKind::News && l->person == pal.id) {
                     gotNews = true;
+                    // His own news: the marriage, or anything newer the chronicle says of him (a level gained).
                     newsFromChronicle = l->body.find("married") != std::string::npos;
+                    for (const auto& e : w.chronicle())
+                        newsFromChronicle |= std::ranges::find(e.people, pal.id) != e.people.end() && l->body.find(e.text) != std::string::npos;
                     const auto a0 = l->body.find("\n\n") + 2;
                     std::cout << "pen pal news: " << l->body.substr(a0, l->body.find("\n\n", a0) - a0) << "\n";
                 }
@@ -1935,6 +1960,10 @@ int main(int argc, char** argv) {
             warStarted |= (w.attacker == fa || w.attacker == leg) && (w.defender == fa || w.defender == leg);
         }
         check(!warStarted, "an outfit with burned supplies starts no war");
+        if (warStarted)
+            for (const auto& e : c.chronicle())
+                if (e.hour > c.now() - 5 * 24 && (e.kind == EventKind::WarDeclared || e.a == fa || e.a == leg || e.b == fa || e.b == leg))
+                    std::cout << "  debug: " << e.text << "\n";
         check(c.outfit(fa)->supplies <= 20 && c.outfit(leg)->supplies <= 20, "burned supplies can't be restocked for days");
 
         // Caravans: supplies go by road to the supply camp.
@@ -4982,8 +5011,10 @@ int main(int argc, char** argv) {
         // A murderous nemesis names the player: hired blades come.
         {
             PersonId nem = kNoPerson;
+            // Not one already marked for death (the Black Sacrament above may have named a Battle-Born): he must live to hire.
+            auto marked = [&](PersonId pid) { return std::ranges::any_of(jw.contracts(), [&](const auto& k) { return k.targetPerson == pid; }); };
             for (const auto& [pid, p] : jw.people())
-                if (p.outfit == id("battleborn") && p.active() && !jw.untouchable(p) && (nem == kNoPerson || pid < nem)) nem = pid;
+                if (p.outfit == id("battleborn") && p.active() && !jw.untouchable(p) && !marked(pid) && (nem == kNoPerson || pid < nem)) nem = pid;
             check(nem != kNoPerson, "a Battle-Born to make a nemesis of");
             if (nem) {
                 jw.person(nem)->temper = Temper::Coward;
@@ -4997,6 +5028,15 @@ int main(int argc, char** argv) {
                     for (const auto& k : jw.contracts()) contract |= k.againstPlayer && k.client == nem && k.state == JobState::Active;
                 }
                 check(contract, "a murderous nemesis pays someone to kill you");
+                if (!contract) {
+                    const Person* np = jw.person(nem);
+                    int mine = 0;
+                    for (const auto& k : jw.contracts()) mine += k.client == nem;
+                    std::cout << std::format("  debug: nemesis alive {} active {} hate {} hold {} quit {}, his contracts {}\n", np->alive, np->active(),
+                                             static_cast<int>(np->hate), np->lastSeenHold, np->quit, mine);
+                    for (const auto& e : jw.chronicle())
+                        if (std::ranges::find(e.people, nem) != e.people.end()) std::cout << "  debug: " << e.text << "\n";
+                }
                 bool blades = false;
                 PlayerContext pc;
                 pc.hold = "Whiterun";
@@ -9534,7 +9574,7 @@ int main(int argc, char** argv) {
             check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
             ui::applySettings(b2, R"({"notices": false})");
             check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
-            check(b2.theme == "dark", "the dark fantasy theme by default");
+            check(b2.theme == "norden", "the Norden theme by default");
             a.theme = "classic";
             ui::applySettings(b2, ui::settingsText(a));
             check(b2.theme == "classic", "the theme round-trips");
@@ -10137,7 +10177,9 @@ int main(int argc, char** argv) {
             return kNoPerson;
         };
         int killed = 0, lived = 0, withEvidence = 0, resolved = 0, lost = 0;
-        for (int i = 0; i < 16 && !(killed > 0 && lived > 0 && resolved >= 6); ++i) {
+        bool livestock = false;  // an omen that played out left its carcass (noted as they end: old events are pruned)
+        // Up to 32 hunts: a pack may kill 85% of the time at most, so 16 all-kills came up now and then (7%); 32: 0.5%.
+        for (int i = 0; i < 32 && !(killed > 0 && lived > 0 && resolved >= 6); ++i) {
             const PersonId prey = preyIn("hold_falkreath", "Falkreath");
             auto id = w.planGreatHunt(hircine, prey);
             check(id.has_value(), "a Great Hunt can be planned");
@@ -10147,6 +10189,7 @@ int main(int argc, char** argv) {
             check(!ev.spot.location.empty() && ev.spot.hold == "Falkreath", "a Great Hunt has a real place in Falkreath");
             check(!ev.signs.empty() && !ev.pattern.empty(), "a Great Hunt is knowable (signs, pattern)");
             w.advanceTo(ev.until + 1);
+            for (const auto& o : w.plannedEvents()) livestock |= o.kind == "hunt_omen" && o.tag == "livestock" && o.evidence != 0;
             const PlannedEvent* r = w.plannedEvent(*id);
             if (r && r->state == PlannedState::Void && r->tag == "prey_gone") {  // the prey died of something else first
                 ++lost;
@@ -10166,9 +10209,6 @@ int main(int argc, char** argv) {
         check(killed > 0 && lived > 0, "Great Hunts both kill and miss");
         check(resolved > 0 && withEvidence == resolved, "every missed Great Hunt leaves evidence");
         check(finishedBy(w, "hunt_omen") > 0, "omens come before the Great Hunts");
-        bool livestock = false;
-        for (const auto& x : w.evidence())
-            if (const PlannedEvent* e = w.plannedEvent(x.event); e && e->kind == "hunt_omen") livestock |= x.kind == EvidenceKind::Carcass;
         check(livestock, "an omen leaves livestock torn apart");
         // The player as prey: off-screen they lose the scent.
         if (auto id = w.planGreatHunt(hircine, kNoPerson, true)) {
