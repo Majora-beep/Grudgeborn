@@ -6479,7 +6479,12 @@ int main(int argc, char** argv) {
                     check(!w->raidAct(*id, RaidAct::Warn), "raids: a warning counts once");
                     if (w->raid(*id)->end == RaidEnd::Pending) {
                         auto s2 = w->raidSign(atPlace(e));
-                        check(s2 && s2->source == RaidSource::Frightened, "raids: the warned target is barring its doors");
+                        // A target that had made ready on its own gave the barred doors as the first sign, and that sign is
+                        // given once (r.frightened): then there is nothing more to see.
+                        if (s && s->source == RaidSource::Frightened)
+                            check(!s2 || s2->source != RaidSource::Frightened, "raids: the barred doors are seen once");
+                        else
+                            check(s2 && s2->source == RaidSource::Frightened, "raids: the warned target is barring its doors");
                     } else {
                         check(w->raid(*id)->end == RaidEnd::CalledOff && w->plannedEvent(*id)->state == PlannedState::Void, "raids: given away, the raiders call it off");
                     }
