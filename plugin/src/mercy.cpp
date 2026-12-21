@@ -374,6 +374,25 @@ void ShowTalk(RE::FormID id) {
     RE::MessageBoxMenu::QueueMessage(data);
 }
 
+// "Search": his inventory opens only once the choice box is fully gone. Opened from inside the box's callback, the
+// container menu came up while the box was still closing, and drew nothing (2026-12-20: the menu took input and played
+// its sounds, but nothing showed). A task a frame later, again until the box has closed (at most ~2 s).
+void OpenSearch(RE::FormID id, int tries = 120) {
+    auto* tasks = SKSE::GetTaskInterface();
+    if (!tasks) return;
+    tasks->AddTask([id, tries] {
+        auto it = g_down.find(id);
+        if (it == g_down.end()) return;
+        auto* ui = RE::UI::GetSingleton();
+        if (ui && ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && tries > 0) {
+            OpenSearch(id, tries - 1);
+            return;
+        }
+        auto ptr = it->second.actor.get();
+        if (RE::Actor* a = ptr.get(); a && !a->IsDead()) RE::ContainerMenu::OpenMenu(a, RE::ContainerMenu::ContainerMode::kLoot);
+    });
+}
+
 class Choice final : public RE::IMessageBoxCallback {
 public:
     Choice(RE::FormID id, std::vector<int> actions) : id_(id), actions_(std::move(actions)) {}
@@ -385,7 +404,7 @@ public:
         if (!a) return;
         switch (actions_[button]) {
         case 0: Kill(it->second, a); g_down.erase(it); break;
-        case 1: RE::ContainerMenu::OpenMenu(a, RE::ContainerMenu::ContainerMode::kLoot); break;  // what's taken counts (ContainerSink)
+        case 1: OpenSearch(id_); break;  // what's taken counts (ContainerSink)
         case 2:
             if (auto* potion = HealingPotion()) {
                 Player()->RemoveItem(potion, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
@@ -471,7 +490,11 @@ struct InputSink : RE::BSTEventSink<RE::InputEvent*> {
     RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
         if (!events || g_down.empty()) return RE::BSEventNotifyControl::kContinue;
         auto* ui = RE::UI::GetSingleton();
-        if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) return RE::BSEventNotifyControl::kContinue;
+        // Any menu up, paused or not: Skyrim Souls keeps the world running in the container menu, where Activate is "Take",
+        // and every press used to queue the choice box again behind it.
+        if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsItemMenuOpen() ||
+            ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME))
+            return RE::BSEventNotifyControl::kContinue;
         for (auto* e = *events; e; e = e->next) {
             auto* button = e->AsButtonEvent();
             if (!button || !button->IsDown() || button->QUserEvent() != RE::UserEvents::GetSingleton()->activate) continue;
