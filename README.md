@@ -75,7 +75,9 @@ in a fraction of the time one full run takes.
 
 ## Credits
 
-- By **_Majora**. MIT licence (see LICENSE): fork it, patch it, port it.
+- By **_Majora**. MIT licence (see LICENSE): fork it, patch it, port it. One file is not covered by it:
+  `Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The Elder Scrolls V: Skyrim, is
+  Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
 - **AI disclosure:** Grudgeborn's code, data and UI were written with Claude Code (Anthropic's Claude) under _Majora's
   direction and testing. The optional voice pack is AI voice cloning (below).
 - Built on [SKSE](https://skse.silverlock.org/), Address Library for SKSE Plugins and
