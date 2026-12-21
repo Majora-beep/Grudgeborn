@@ -258,6 +258,23 @@ void Collect(bool atPost) {
          });
 }
 
+// The broadsheets the player bought and still has (newest first): each opens as its printed sheet.
+void ReadPapers(bool atPost) {
+    const auto kept = S().sim->broadsheetsOwned();
+    if (kept.empty()) {
+        OpenMain(atPost);
+        return;
+    }
+    const std::size_t shown = std::min(kept.size(), kPerPage);
+    std::vector<std::string> buttons;
+    for (std::size_t i = 0; i < shown; ++i) buttons.push_back(Clip(std::format("{}, No. {}", kept[i].name, kept[i].number), 44));
+    buttons.push_back("Back");
+    Show("Broadsheets", buttons, [kept, shown, atPost](int b) {
+        if (b >= 0 && static_cast<std::size_t>(b) < shown) ui::ShowBroadsheet(kept[static_cast<std::size_t>(b)].pageJson, kept[static_cast<std::size_t>(b)].bookText);
+        else OpenMain(atPost);
+    });
+}
+
 void OpenMain(bool atPost) {
     auto& s = S();
     if (!s.worldReady || !s.sim) return;
@@ -280,6 +297,10 @@ void OpenMain(bool atPost) {
         buttons.push_back(std::format("Collect mail ({})", waiting));
         act.push_back(2);
     }
+    if (!s.sim->broadsheetsOwned().empty()) {
+        buttons.push_back("Broadsheets");
+        act.push_back(4);
+    }
     buttons.push_back("Close");
     act.push_back(3);
     Show(body, buttons, [act, atPost](int b) {
@@ -287,6 +308,7 @@ void OpenMain(bool atPost) {
         case 0: ReadList(0, atPost); break;
         case 1: WriteMenu(atPost); break;
         case 2: Collect(atPost); break;
+        case 4: ReadPapers(atPost); break;
         default: break;
         }
     });

@@ -2,7 +2,8 @@
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
      gbSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
-     gbNotices(json), gbPortrait, gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json). Figures:
+     gbNotices(json), gbPortrait, gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
+     gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad or stick, A, B, LB/RB tabs, LT/RT strip,
@@ -12,6 +13,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="paper.css">
 <link id="gbThemeCss" rel="stylesheet" data-page="menu" data-on="norden" href="themes/norden/menu.css">
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
@@ -33,6 +35,7 @@ let N = { history: [], categories: [] };  // gbNotices: the last notices and the
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
+let paper = null, paperAlone = false, paperAt = -1;  // the broadsheet being read: handed over (alone) or D.papers[paperAt]
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const call = (fn, arg) => { if (typeof window[fn] === "function") window[fn](arg ?? ""); };
 const $ = (id) => document.getElementById(id);
@@ -75,7 +78,7 @@ function footer(hints) {
               lt: pad ? `<span class="chip">View</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
   $("foot").innerHTML = hints.map(([k, t]) => `<span>${g[k]} ${esc(t)}</span>`).join("");
 }
-function go(s) { sec = s; person = null; from = null; capturing = false; render(); }
+function go(s) { sec = s; person = null; from = null; capturing = false; paper = null; paperAlone = false; render(); }
 
 // ---- render ----------------------------------------------------------------------------------------------------
 function render() {
@@ -83,7 +86,9 @@ function render() {
   cur = null;
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
   closeSlots();
+  $("frame").classList.toggle("reading", !!(paper && D));
   if (!D) { frame("Grudgeborn", ""); return; }
+  if (paper) { paperScreen(paper); return afterLayout(); }
   if (person) { personScreen(person); return afterLayout(); }
   ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: youPage, Notices: notices, Settings: settings })[sec]();
   focusFirst();
@@ -489,9 +494,12 @@ function letters() {
   $("body").innerHTML = `<div class="split"><div class="list"><p><span class="btn" data-nav id="write">Write a letter</span></p><h3>Letters</h3>
     ${D.letters.length ? D.letters.map((l, i) => `<div class="li ${!l.fromPlayer && !l.read ? "red" : ""}" data-nav data-i="${i}">${esc(l.fromPlayer ? "To " + l.correspondent : l.subject)}
       <div class="s">${esc(l.sentOn)}${l.status ? " - " + esc(l.status) : ""}</div></div>`).join("") : `<p class="empty">No letters.</p>`}
+    ${(D.papers || []).length ? `<h3>Broadsheets</h3>${D.papers.map((p, i) => `<div class="li" data-nav data-paper="${i}">${esc(p.name)}, No. ${p.number}
+      <div class="s">${esc(p.date || p.edition)}</div></div>`).join("")}` : ""}
     <h3>Correspondents</h3>${D.correspondents.length ? D.correspondents.map((c) => `<div class="li">${esc(c.name)}<div class="s">${esc([c.outfit, c.hold, c.standing].filter(Boolean).join(" - "))}</div></div>`).join("") : `<p class="empty">No one writes to you.</p>`}
     </div><div class="panel" id="lp"><p class="empty">Pick a letter.</p></div></div>`;
   $("write").onclick = () => call("gbWrite");
+  $("body").querySelectorAll(".li[data-paper]").forEach((e) => e.onclick = () => { paper = D.papers[+e.dataset.paper]; paperAlone = false; paperAt = +e.dataset.paper; render(); });
   $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => {
     const l = D.letters[e.dataset.i];
     if (!l.fromPlayer && !l.read) { l.read = true; e.classList.remove("red"); call("gbMarkRead", String(l.id)); }
@@ -501,6 +509,85 @@ function letters() {
   });
   footer([["nav", "Navigate"], ["a", "Read"], ["view", "Section"], ["b", "Close"]]);
 }
+
+// ---- a broadsheet: one printed sheet (paper.css; each theme dresses it through its --np-* variables) ----------------
+// The masthead with its ears, the dateline bar, the lead story across the top (its text in two columns, its quote or the
+// first wanted poster beside it), then three columns balanced by height, in reading order: the other headlines, the
+// sections, the wanted posters and the notices of the dead.
+function paperScreen(p) {
+  const para = (t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`;
+  const dl = (t) => t ? `<div class="np-dl">${esc(t)}</div>` : "";
+  const quote = (q) => q ? `<p class="np-q">${esc(q)}</p>` : "";
+  const wanted = (n) => `<div class="np-wanted ${n.nemesis ? "nem" : ""}"><div class="w1">Wanted</div><div class="w2">${esc(n.name)}</div>
+    ${n.outfit ? `<div class="w3">${esc(n.outfit)}</div>` : ""}${para(n.text)}<div class="w4">${n.reward} septims reward</div></div>`;
+  const heads = p.headlines || [], lead = heads[0];
+  let posters = (p.wanted || []).slice();
+  let leadHtml = "";
+  if (lead) {
+    const [a, b] = halves(lead.body || "");
+    const side = lead.quote ? `<div class="np-pull">${esc(lead.quote)}</div>` : posters.length ? wanted(posters.shift()) : `<div class="np-pull">${esc(p.motto)}</div>`;
+    leadHtml = `<div class="np-lead"><h2>${esc(lead.headline)}</h2>${dl(lead.dateline)}
+      <div class="np-two ${b ? "" : "one"}">${para(a)}${b ? para(b) : ""}</div><div class="np-side">${side}</div></div>`;
+  }
+  // The blocks for the columns, each one unit that never breaks across two; a section's heading rides on its first.
+  const blocks = [];
+  const section = (title, items, one) => items.forEach((x, i) => blocks.push((i ? "" : `<div class="np-sec">${title}</div>`) + one(x)));
+  heads.slice(1).forEach((a) => blocks.push(`<div class="np-art"><h4>${esc(a.headline)}</h4>${dl(a.dateline)}${para(a.body)}${quote(a.quote)}</div>`));
+  section("The Stranger on the Roads", p.deeds || [], (a) => `<div class="np-art">${dl(a.dateline)}${para(a.body)}${quote(a.quote)}</div>`);
+  section("From the Fronts", p.war || [], (a) => `<div class="np-art"><h4>${esc(a.headline)}</h4>${dl(a.dateline)}${para(a.body)}</div>`);
+  if ((p.gossip || []).length) blocks.push(`<div class="np-sec">Overheard in the Taverns</div><div class="np-art np-gossip">${p.gossip.map((g) => para(g.body)).join("")}</div>`);
+  section("Wanted", posters, wanted);
+  section("Notices of the Dead", p.funerals || [], (f) => `<div class="np-dead"><div class="d1">${esc(f.name)}</div>${para(f.text)}</div>`);
+  const price = p.price ? `${p.price} septims` : "";
+  $("body").innerHTML = `<div class="paper">
+    <div class="np-head"><div class="np-ear">Printed in<b>${esc(p.town || "Skyrim")}</b>every third day</div>
+      <div class="np-mast">${esc(p.name || p.masthead)}</div>
+      <div class="np-ear">Price<b>${esc(price || "-")}</b>at every inn</div>
+      <div class="np-motto">${esc(p.motto)}</div></div>
+    <div class="np-bar"><span>No. ${p.number}</span><span>${esc(p.date || p.edition)}</span><span>${esc(p.town ? "The " + p.town + " edition" : "")}</span></div>
+    ${leadHtml}
+    <div class="np-cols" id="npcols"><div class="np-col"></div><div class="np-col"></div><div class="np-col"></div></div>
+    <div class="np-imprint">${esc(p.imprint)}</div></div>`;
+  $("npcols").firstElementChild.innerHTML = blocks.map((b) => `<div class="np-blk">${b}</div>`).join("");
+  layPaper();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layPaper);
+  [250, 1000].forEach((ms) => setTimeout(() => { if (paper === p) layPaper(); }, ms));  // a page without document.fonts: once the faces are in
+  $("body").scrollTop = 0;
+  footer([["nav", "Read on"], ["b", paperAlone ? "Close" : "Back"]]);
+}
+// A story's text cut in two at the sentence nearest its middle ("" second half when it is too short to split).
+function halves(t) {
+  if (t.length < 360) return [t, ""];
+  const s = t.match(/[^.!?]+[.!?]+["')\u201d]*\s*/g) || [t];
+  if (s.length < 2) return [t, ""];
+  let a = "", i = 0;
+  while (i < s.length - 1 && (a + s[i]).length <= t.length / 2) a += s[i++];
+  if (!a) a = s[i++];
+  return [a.trim(), s.slice(i).join("").trim()];
+}
+// Fills the columns in reading order, each about a third of the whole: every block is measured at the column's width.
+// Run again once the fonts are in (their metrics move every height) and when the view is resized.
+function balance(el) {
+  if (!el || !el.isConnected) return;
+  const cols = [...el.children], units = [...el.querySelectorAll(".np-blk")];
+  units.forEach((u) => cols[0].appendChild(u));
+  const hs = units.map((u) => u.offsetHeight), total = hs.reduce((a, b) => a + b, 0);
+  let col = 0, acc = 0;
+  units.forEach((u, i) => {
+    if (col < cols.length - 1 && acc > 0 && acc + hs[i] / 2 > total * (col + 1) / cols.length) col++;
+    acc += hs[i];
+    cols[col].appendChild(u);
+  });
+}
+// The paper's name on one line between its ears: smaller until it fits.
+function fitMast(el) {
+  if (!el || !el.isConnected) return;
+  el.style.fontSize = "";
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  while (el.scrollWidth > el.clientWidth + 1 && size > 12) el.style.fontSize = (size *= .94) + "px";
+}
+function layPaper() { fitMast(document.querySelector(".np-mast")); balance($("npcols")); }
+window.addEventListener("resize", () => { if (paper) layPaper(); });
 
 // Handwriting by race (Windows' own hand fonts, so nothing is bundled): size in vh, slant in degrees (+ leans right),
 // mess 0 (copperplate) .. 1 (scrawl), blots = ink blots on the page. All write in the same black ink (HAND_INK). Each writer varies a little from his race's hand.
@@ -900,6 +987,13 @@ function dragFigure(el) {
   };
 }
 function back() {
+  if (paper) {  // handed over: the sheet closes with the menu; from the Letters section: back to its list
+    if (paperAlone) { call("gbClose"); return true; }
+    const at = paperAt; paper = null; paperAt = -1;
+    render();
+    const e = document.querySelector(`.li[data-paper="${at}"]`); if (e) focusEl(e);
+    return true;
+  }
   if (!person) return false;
   person = null;
   const f = from; from = null;
@@ -925,6 +1019,7 @@ function focusFirst() {
   focusEl(items.find((e) => e.classList.contains("lead")) || items[0], true);
 }
 function move(dx, dy) {
+  if (paper) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
   const items = navItems();
   if (!cur || !items.includes(cur)) return focusEl(items[0]);
   const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
@@ -1049,7 +1144,9 @@ window.gbPortrait = (s) => {
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
 window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = !!f.pad; };
-window.gbOpen = (s) => { padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbOpen = (s) => { paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+// A broadsheet handed over (the plugin opens the menu for it): the sheet alone, and Back closes the menu.
+window.gbPaper = (s) => { let p; try { p = JSON.parse(s); } catch (e) { return; } paper = p; paperAlone = true; paperAt = -1; person = null; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };
 window.gbSettings = (s) => { try { if (D) D.settings = JSON.parse(s); } catch (e) {} if (sec === "Settings" && !person) render(); };
 render();

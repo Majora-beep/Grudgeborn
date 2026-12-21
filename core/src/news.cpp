@@ -1181,10 +1181,45 @@ const Issue& currentIssue(World& w, const std::string& hold) {
     return issues.back();
 }
 
-BookText renderIssue(const Issue& is, const World& w) {
-    const Paper* paper = nullptr;
+namespace {
+const Paper* paperByKey(const std::string& key) {
     for (const auto& p : papers())
-        if (is.paper == p.key) paper = &p;
+        if (key == p.key) return &p;
+    return nullptr;
+}
+
+// The words of one wanted notice and one notice of the dead: the book and the page print the same.
+std::string wantedLine(const WantedNotice& n, const World& w) {
+    return std::format("For {}. Last seen in {}. {} septims for word that brings {} to justice, by order of {}.", n.deeds, n.lastSeen, n.reward,
+                       w.person(n.person) && w.person(n.person)->female ? "her" : "him", n.postedBy);
+}
+
+std::string funeralLine(const FuneralNotice& f, const Issue& is, const World& w) {
+    const Person* p = w.person(f.dead);
+    std::string mourned;
+    for (std::size_t i = 0; i < f.mourners.size() && i < 3; ++i) {
+        const Person* m = w.person(f.mourners[i]);
+        if (!m || !p) continue;
+        const BondKind k = [&] {
+            for (const auto& bd : p->bonds)
+                if (bd.other == m->id) return bd.kind;
+            return BondKind::Friend;
+        }();
+        mourned += std::format("{}{} {} {}", mourned.empty() ? "" : ", ", p->female ? "her" : "his", bondWord(k, m->female), m->displayName());
+    }
+    return std::format("{}{}{}. Rites at {} on {}, from midday until dusk.{}", f.name, f.outfit.empty() ? "" : ", of " + f.outfit,
+                       p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
+                       mourned.empty() ? " Any who knew the departed are welcome." : " Mourned by " + mourned + ".");
+}
+
+std::string imprintLine(const Paper* paper) {
+    return paper ? std::format("Printed in {} and carried by the couriers to every inn of {}.", paper->town, paper->holds.size() > 1 ? "the region" : holdTitle(paper->holds[0]))
+                 : "Carried by the couriers.";
+}
+}  // namespace
+
+BookText renderIssue(const Issue& is, const World& w) {
+    const Paper* paper = paperByKey(is.paper);
     BookText b;
     b.title(is.masthead);
     if (paper) b.center(paper->motto);
@@ -1220,33 +1255,48 @@ BookText renderIssue(const Issue& is, const World& w) {
         for (const auto& n : is.wanted) {
             b.center(upper(n.name));
             if (!n.outfit.empty()) b.center(n.outfit);
-            b.para(std::format("For {}. Last seen in {}. {} septims for word that brings {} to justice, by order of {}.", n.deeds, n.lastSeen, n.reward,
-                               w.person(n.person) && w.person(n.person)->female ? "her" : "him", n.postedBy));
+            b.para(wantedLine(n, w));
         }
     }
     if (!is.funerals.empty()) {
         b.rule().heading("NOTICES OF THE DEAD");
-        for (const auto& f : is.funerals) {
-            const Person* p = w.person(f.dead);
-            std::string mourned;
-            for (std::size_t i = 0; i < f.mourners.size() && i < 3; ++i) {
-                const Person* m = w.person(f.mourners[i]);
-                if (!m || !p) continue;
-                const BondKind k = [&] {
-                    for (const auto& bd : p->bonds)
-                        if (bd.other == m->id) return bd.kind;
-                    return BondKind::Friend;
-                }();
-                mourned += std::format("{}{} {} {}", mourned.empty() ? "" : ", ", p->female ? "her" : "his", bondWord(k, m->female), m->displayName());
-            }
-            b.para(std::format("{}{}{}. Rites at {} on {}, from midday until dusk.{}", f.name, f.outfit.empty() ? "" : ", of " + f.outfit,
-                               p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
-                               mourned.empty() ? " Any who knew the departed are welcome." : " Mourned by " + mourned + "."));
-        }
+        for (const auto& f : is.funerals) b.para(funeralLine(f, is, w));
     }
-    b.rule().fine(paper ? std::format("Printed in {} and carried by the couriers to every inn of {}.", paper->town, paper->holds.size() > 1 ? "the region" : holdTitle(paper->holds[0]))
-                         : "Carried by the couriers.");
+    b.rule().fine(imprintLine(paper));
     return b;
+}
+
+std::string issueJson(const Issue& is, const World& w) {
+    using nlohmann::json;
+    const Paper* paper = paperByKey(is.paper);
+    auto story = [](const Article& a) { return json{ { "headline", a.headline }, { "dateline", a.dateline }, { "body", a.body }, { "quote", a.quote } }; };
+    auto stories = [&](const std::vector<Article>& v) {
+        json a = json::array();
+        for (const auto& x : v) a.push_back(story(x));
+        return a;
+    };
+    json wanted = json::array();
+    for (const auto& n : is.wanted)
+        wanted.push_back({ { "person", n.person }, { "name", n.name }, { "outfit", n.outfit }, { "reward", n.reward }, { "nemesis", n.nemesis }, { "text", wantedLine(n, w) } });
+    json dead = json::array();
+    for (const auto& f : is.funerals) dead.push_back({ { "person", f.dead }, { "name", f.name }, { "byPlayer", f.killedByPlayer }, { "text", funeralLine(f, is, w) } });
+    const json j{ { "paper", is.paper },
+                  { "name", paper ? paper->name : is.masthead },
+                  { "number", is.number },
+                  { "masthead", is.masthead },
+                  { "motto", paper ? paper->motto : "" },
+                  { "edition", is.edition },
+                  { "date", formatDate(is.hour) },  // the edition's parts, for the dateline bar
+                  { "price", kBroadsheetPrice },
+                  { "town", paper ? paper->town : "" },
+                  { "headlines", stories(is.headlines) },
+                  { "deeds", stories(is.deeds) },
+                  { "war", stories(is.war) },
+                  { "gossip", stories(is.gossip) },
+                  { "wanted", wanted },
+                  { "funerals", dead },
+                  { "imprint", imprintLine(paper) } };
+    return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 // ---- funerals ---------------------------------------------------------------------------------------

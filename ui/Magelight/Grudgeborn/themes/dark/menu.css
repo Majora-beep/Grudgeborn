@@ -416,3 +416,14 @@ footer span { display:flex; align-items:center; gap:.6vw; }
 .letter.hand b { display:inline; font:inherit; color:inherit; margin:0; }
 .letter.hand, .letter.sealed { padding-bottom:2.8vh; }
 .letter.hand::after, .letter.sealed::after { display:none; }
+
+/* the broadsheet (paper.css lays it out): stained vellum like this theme's letters, the name in blackletter, blood-red heads */
+.paper { --np-paper:radial-gradient(ellipse 85% 70% at 45% 35%, #dccca6, #c3ad80 68%, #9c8058 100%); --np-edge:1px solid #6e5232;
+         --np-shadow:0 1.2vh 4vh rgba(0,0,0,.85), inset 0 0 6vh rgba(70,40,15,.35);
+         --np-ink:#2a1810; --np-dim:rgba(42,24,16,.7); --np-rule:rgba(60,28,16,.7); --np-hair:rgba(60,28,16,.32);
+         --np-accent:#5e140c; --np-red:#8a1a10; --np-box:rgba(94,20,12,.05);
+         --np-mast:var(--black); --np-mast-weight:400; --np-mast-case:none; --np-mast-track:.01em; --np-mast-size:8vh;
+         --np-head:var(--sc); --np-head-weight:400; --np-head-case:none; --np-head-track:.01em;
+         --np-sc:var(--sc); --np-sc-case:none; --np-sc-track:.04em; --np-body:var(--serif); --np-drop:var(--black); }
+.paper .np-sec { letter-spacing:.06em; text-transform:none; font-size:1.75vh; }
+.paper .np-lead .np-two p:first-child::first-letter { font-size:5.6vh; color:#8a1a10; }

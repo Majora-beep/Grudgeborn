@@ -168,14 +168,16 @@ struct PlayerState {
     std::string bound;                // hold of his tracked quest's target ("" = unknown): informants may learn it
 };
 
-// The broadsheet on sale where the player is (news.h), ready for the game's book reader.
+// The broadsheet on sale where the player is (news.h): for the broadsheet page, and the game's book reader without it.
 struct BroadsheetInfo {
     std::string paper;                // key ("bellman")
     std::string name;                 // "The Windhelm Bellman"
     int number = 0;
     int price = 0;                    // septims
     bool owned = false;               // bought already: reading again is free
-    std::string bookText;             // Skyrim book markup
+    std::string edition;              // "No. 1347. Middas, 19th of Last Seed, 4E 201. Five septims."
+    std::string pageJson;             // the issue for the broadsheet page (news.h issueJson)
+    std::string bookText;             // Skyrim book markup (the reader without Magelight UI)
     std::string plainText;            // for the log
 };
 
@@ -527,6 +529,7 @@ public:
     virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
+    virtual std::vector<BroadsheetInfo> broadsheetsOwned() const { return {}; }  // bought issues still kept, newest first
     virtual std::string xrayText(std::size_t lastN = 0) const { (void)lastN; return {}; }  // the save's X-ray log, readable
 
     // camps, treasuries, supplies, caravans (a backend without them returns nothing)

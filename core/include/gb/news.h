@@ -113,6 +113,9 @@ Issue makeIssue(const World& w, const Paper& paper, int number);
 const Issue& currentIssue(World& w, const std::string& hold);
 const Issue* findIssue(const World& w, const std::string& paper, int number);
 BookText renderIssue(const Issue& issue, const World& w);
+// The same issue as JSON for the broadsheet page (Magelight UI, menu.html gbPaper): masthead, motto, edition, the
+// sections' stories, and the wanted and funeral notices worded as the book words them.
+std::string issueJson(const Issue& issue, const World& w);
 
 // The player heard a rumour / bought an issue: the officers named in it become known to him (World::heardOf). Kept
 // apart from tellRumour and makeIssue, which never change the world.
