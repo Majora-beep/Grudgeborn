@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "gb/types.h"
+
 namespace gb {
 
 // The player's skills, in the game's own order (ActorValue 6..23: the plugin maps index i to ActorValue 6 + i).
@@ -58,6 +60,11 @@ struct EquipSeen {
 struct ActorStats {
     int level = 0;
     std::array<int, kSkillCount> skills{};
+    // The body the game made for him: a leveled list rolls its own race and sex, which then are his (the sheet, his
+    // blood, his kin's words follow the body). bodyKnown false: a beast form or an unknown race, left alone.
+    bool bodyKnown = false;
+    Race race = Race::Nord;
+    bool female = false;
 };
 
 // What the game adds to the actor it makes for him (SpawnRequest::growth): his gains since the world began.

@@ -31,6 +31,15 @@ gb::Race RaceOf(RE::Actor* a) {
     return gb::Race::Nord;
 }
 
+// His race only when the game's race is one of ours by name (Nord included); a werewolf, a draugr: none.
+bool KnownRace(RE::Actor* a, gb::Race& out) {
+    const auto* race = a ? a->GetRace() : nullptr;
+    const char* name = race ? race->GetFullName() : nullptr;
+    const std::string_view n = name ? name : "";
+    out = RaceOf(a);
+    return out != gb::Race::Nord || n.find("Nord") != n.npos;
+}
+
 // The base to spawn him again from: the leveled list he came out of, if any.
 RE::FormID SpawnBaseOf(RE::Actor* a) {
     if (auto* xl = a->extraList.GetByType<RE::ExtraLeveledCreature>(); xl && xl->originalBase) return xl->originalBase->GetFormID();
@@ -283,7 +292,8 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
     }
     if (inView) *inView = body.inView;
     if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
-    if (req.person != gb::kNoPerson && !req.corpse) ReportStats(actor, req.person);  // his real level and skills, before ours are added
+    if (req.person != gb::kNoPerson && !req.corpse)  // his real level, skills, race and sex, before ours are added
+        ReportStats(actor, req.person, req.baseEditorId.empty());  // a beast form's race is not his
     if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
         hunts::Register(req.planned, req.side, req.corpse, req.person != gb::kNoPerson && !req.corpse, actor);
         if (!req.ability.empty()) {
@@ -353,11 +363,15 @@ void ApplyGrowth(RE::Actor* actor, const gb::Growth& g) {
 // His actor's own level and skills as the game made it: where the sim says he started (world_levels.cpp). Called before
 // might, injuries, traits and growth are added; a kept body (bodies.cpp) reports its skills as it was made.
 // (Unverified in game: an autocalc NPC's skills straight after PlaceObjectAtMe; all 0 means only the level is used.)
-void ReportStats(RE::Actor* actor, gb::PersonId person) {
+void ReportStats(RE::Actor* actor, gb::PersonId person, bool ownBody) {
     auto* av = actor ? actor->AsActorValueOwner() : nullptr;
     if (!av || !S().sim) return;
     gb::ActorStats st;
     st.level = actor->GetLevel();
+    if (ownBody && !actor->HasKeywordString("ActorTypeDragon")) {
+        st.bodyKnown = KnownRace(actor, st.race);
+        if (auto* npc = actor->GetActorBase()) st.female = npc->IsFemale();
+    }
     for (std::size_t i = 0; i < gb::kSkillCount; ++i) {
         const auto skill = static_cast<RE::ActorValue>(6 + static_cast<int>(i));
         float made = 0;  // a kept body (bodies.cpp) carries what we added: read it as it was made

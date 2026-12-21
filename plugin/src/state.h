@@ -51,7 +51,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
 void Engage(RE::Actor* actor, const gb::SpawnRequest& req);            // he got there: ally, combat, his patron's help
 void ApplyGrowth(RE::Actor* actor, const gb::Growth& g);               // his skills and level gained in the world (world_levels.cpp)
 void ReportEquipment(RE::Actor* actor);                                 // what he wears and carries -> Simulation::equipmentSeen
-void ReportStats(RE::Actor* actor, gb::PersonId person = gb::kNoPerson); // his real level and skills -> Simulation::actorStatsSeen
+void ReportStats(RE::Actor* actor, gb::PersonId person = gb::kNoPerson, bool ownBody = true); // his real level and skills -> Simulation::actorStatsSeen
 }
 
 // bodies.cpp: one body for life for every named person of the sim (kept, hidden while away, never a second copy).

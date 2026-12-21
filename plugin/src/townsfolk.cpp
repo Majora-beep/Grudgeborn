@@ -4,12 +4,16 @@
 // for his trade, under the hold's law, and mills about there (GB_TownsfolkFaction rank 2: sandbox around his linked
 // door). When his next stop comes he walks there (rank 1) and mills about again; when his day is done he walks back to
 // the door and goes in (is taken away). Leaving the town or going indoors takes them all away; the sim keeps them.
+// They mill about a spot out in the street in front of the door (an XMarker ~6 m out), never in the doorway. Inns are
+// the exception: whoever stops at an inn walks to its door and goes in, and while the player is inside the inn those
+// whose stop it is are in there too, milling about its hall (sitting, drinking), and leave by its door.
 //
 // They take none of GB_ActionsQuest's 16 action slots: their packages sit on their own base and their rank picks one.
 #include "state.h"
 
 #include "plugin_forms.h"
 
+#include <unordered_map>
 #include <unordered_set>
 
 namespace grudge::townsfolk {
@@ -21,6 +25,8 @@ using namespace std::chrono_literals;
 constexpr auto kEvery = 3s;              // how often the streets are looked at
 constexpr float kArrived = 400.0f;       // this close to his stop's door: he mills about there
 constexpr float kAtDoor = 220.0f;        // this close to the door he goes in by: he went in
+constexpr float kMillOut = 420.0f;       // the spot they mill about: this far from the door, out along its way out (~6 m)
+constexpr float kAtInnDoor = 300.0f;     // into his inn: his walk ends within 256 units of the door (GB_TownsfolkWalk)
 constexpr float kOutOfSight = 5000.0f;   // going in, this far from the player: gone without walking all the way
 constexpr auto kGoInWithin = 90s;        // still not at his door after this: he went in somewhere on the way
 constexpr std::int8_t kWalk = 1, kMill = 2;
@@ -28,13 +34,16 @@ constexpr std::int8_t kWalk = 1, kMill = 2;
 struct Out {
     RE::ActorHandle actor;
     int spot = -1;
-    RE::ObjectRefHandle door;  // his stop (or, going in, the door he goes in by)
+    RE::ObjectRefHandle door;  // where he walks to: his stop's spot in the street, or the door he goes in by
+    RE::ObjectRefHandle entrance;  // his stop's door: he goes in by it when his day is done
     bool leaving = false;
+    bool inside = false;       // in the streets' view: gone into his inn, no actor out here
     Clock::time_point leaveSince{};
 };
 
 std::unordered_map<gb::PersonId, Out> g_out;
-std::string g_town;
+std::unordered_map<RE::FormID, RE::ObjectRefHandle> g_spots;  // a street door -> the marker its people mill about
+std::string g_town;           // the town whose streets are out, or "in:<cell>" inside one of its inns
 Clock::time_point g_next{};
 bool g_sweep = true;          // after a load: citizens the save kept that nobody here knows are taken away
 bool g_warnedBase = false;
@@ -89,6 +98,57 @@ void SetRank(RE::Actor* a, std::int8_t rank) {
     a->AddToFaction(f, rank);
 }
 
+// An inn's spot: whoever stops there goes in (nobody waits about an inn's door).
+bool GoesIn(const gb::TownPresence& tp, const std::string& town) {
+    const auto* def = S().data.townsfolk.town(town);
+    if (!def || tp.spot < 0 || tp.spot >= static_cast<int>(def->spots.size())) return false;
+    const auto& tags = def->spots[static_cast<std::size_t>(tp.spot)].tags;
+    return std::ranges::find(tags, std::string("inn")) != tags.end();
+}
+
+RE::TESBoundObject* XMarker() {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    return dh ? dh->LookupForm<RE::TESBoundObject>(0x00003B, "Skyrim.esm") : nullptr;  // XMarker (as alife.cpp)
+}
+
+// Where the people of a door's stop stand: out in the street in front of it, on the line from the door to where the game
+// puts a player walking out of it, kMillOut from the door; never in the doorway. The door itself if it has no way out.
+RE::TESObjectREFR* MillAt(RE::TESObjectREFR* door) {
+    if (auto it = g_spots.find(door->GetFormID()); it != g_spots.end())
+        if (auto m = it->second.get(); m && !m->IsDeleted()) return m.get();
+    RE::NiPoint3 out;
+    bool known = false;
+    if (auto* there = door->extraList.GetByType<RE::ExtraTeleport>(); there && there->teleportData)
+        if (auto inside = there->teleportData->linkedDoor.get())
+            if (auto* back = inside->extraList.GetByType<RE::ExtraTeleport>(); back && back->teleportData) {
+                out = back->teleportData->position;  // where the inside door puts you: just outside this one
+                known = true;
+            }
+    RE::NiPoint3 dir = out - door->GetPosition();
+    dir.z = 0;
+    const float len = dir.Length();
+    auto* base = XMarker();
+    if (!known || len < 1.0f || !base) return door;
+    dir *= 1.0f / len;
+    auto placed = door->PlaceObjectAtMe(base, false);
+    auto* m = placed.get();
+    if (!m) return door;
+    const RE::NiPoint3 from = door->GetPosition();
+    m->SetPosition(from.x + dir.x * kMillOut, from.y + dir.y * kMillOut, out.z);  // the way-out point's height: on the ground
+    if (auto* kw = LinkKeyword()) m->extraList.SetLinkedRef(door, kw);  // ours: a sweep after a load finds strays by it
+    g_spots[door->GetFormID()] = m->GetHandle();
+    return m;
+}
+
+void ClearSpots() {
+    for (auto& [door, h] : g_spots)
+        if (auto m = h.get()) {
+            m->Disable();
+            m->SetDelete(true);
+        }
+    g_spots.clear();
+}
+
 void Send(RE::Actor* a, RE::TESObjectREFR* door, std::int8_t rank) {
     if (auto* kw = LinkKeyword()) a->extraList.SetLinkedRef(door, kw);
     SetRank(a, rank);
@@ -101,37 +161,38 @@ bool Usable(RE::Actor* a) { return a && !a->IsDeleted() && !a->IsDisabled() && !
 
 // Gone in: taken away, and the sim told (it says whether he is still only one of the townsfolk; if he has become
 // someone's, a follower or an outfit's man, he is left where he is).
-void TakeAway(gb::PersonId person, Out& o) {
+bool TakeAway(gb::PersonId person, Out& o) {
     auto a = o.actor.get();
     const bool keep = !S().sim->townsfolkGone(person) || (a && a->IsPlayerTeammate());
     if (a && !keep && !a->IsDead()) {
         a->Disable();
         a->SetDelete(true);
     }
+    return !keep;
 }
 
 void AllIn() {
     for (auto& [person, o] : g_out) TakeAway(person, o);
     g_out.clear();
+    ClearSpots();
 }
 
-void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
-    auto* door = LookupFormString(tp.door);
-    auto* doorRef = door ? door->As<RE::TESObjectREFR>() : nullptr;
-    if (!doorRef || !doorRef->Is3DLoaded()) return;  // that part of town isn't loaded: he comes out once it is
+// His actor at `at`: the one the save kept, else a new citizen dressed and under the law. Null if none can be made.
+RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
     RE::Actor* actor = nullptr;
     if (tp.gameRef)  // the save kept him: take him up again
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(tp.gameRef); Usable(a) && a->IsInFaction(Faction())) actor = a;
+    if (actor && actor->GetParentCell() != at->GetParentCell()) actor->MoveTo(at);
     if (!actor) {
         auto* base = BaseFor(tp.race, tp.female);
         if (!base) {
             if (!g_warnedBase) spdlog::warn("townsfolk: no citizen for race {} ({}): is Grudgeborn.esp current?", gb::toString(tp.race), tp.female ? "F" : "M");
             g_warnedBase = true;
-            return;
+            return nullptr;
         }
-        auto placed = doorRef->PlaceObjectAtMe(base, false);
+        auto placed = at->PlaceObjectAtMe(base, false);
         actor = placed ? placed->As<RE::Actor>() : nullptr;
-        if (!actor) return;
+        if (!actor) return nullptr;
         actor->SetDisplayName(tp.name.c_str(), true);
         if (!tp.outfit.empty()) {
             if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(tp.outfit)) actor->SetDefaultOutfit(outfit, true);
@@ -144,37 +205,94 @@ void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
         S().sim->townsfolkPlaced(tp.person, actor->GetFormID());
         spdlog::info("townsfolk: {} out at {} as {:08X}", tp.name, tp.door, actor->GetFormID());
     }
+    return actor;
+}
+
+void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
+    if (GoesIn(tp, g_town)) {  // already at his inn: inside it, not out here
+        Out o;
+        o.spot = tp.spot;
+        o.inside = true;
+        g_out[tp.person] = o;
+        return;
+    }
+    auto* door = LookupFormString(tp.door);
+    auto* doorRef = door ? door->As<RE::TESObjectREFR>() : nullptr;
+    if (!doorRef || !doorRef->Is3DLoaded()) return;  // that part of town isn't loaded: he comes out once it is
+    RE::Actor* actor = Spawn(tp, doorRef);
+    if (!actor) return;
+    auto* spot = MillAt(doorRef);
     Out o;
     o.actor = actor->GetHandle();
     o.spot = tp.spot;
-    o.door = doorRef->GetHandle();
-    Send(actor, doorRef, Distance(actor, doorRef) < kArrived ? kMill : kWalk);
+    o.door = spot->GetHandle();
+    o.entrance = doorRef->GetHandle();
+    Send(actor, spot, Distance(actor, spot) < kArrived ? kMill : kWalk);
     g_out[tp.person] = o;
     (void)player;
 }
 
-// Out and wanted: on to his next stop when it changes, milling about once he is there.
-void Keep(Out& o, const gb::TownPresence& tp) {
+// Out and wanted: on to his next stop when it changes, milling about once he is there; into his inn at its door.
+void Keep(gb::PersonId person, Out& o, const gb::TownPresence& tp) {
+    if (o.inside) {
+        if (o.spot == tp.spot) return;
+        // His next stop: out of the inn's door and on his way.
+        const auto* def = S().data.townsfolk.town(g_town);
+        auto* inn = def && o.spot >= 0 && o.spot < static_cast<int>(def->spots.size()) ? LookupFormString(def->spots[static_cast<std::size_t>(o.spot)].door) : nullptr;
+        auto* innRef = inn ? inn->As<RE::TESObjectREFR>() : nullptr;
+        auto* door = LookupFormString(tp.door);
+        auto* doorRef = door ? door->As<RE::TESObjectREFR>() : nullptr;
+        if (!innRef || !innRef->Is3DLoaded() || !doorRef) {  // that inn's street isn't loaded: he is just elsewhere now
+            g_out.erase(person);  // (Tick's loop holds no iterator into g_out here)
+            return;
+        }
+        RE::Actor* a = Spawn(tp, innRef);
+        if (!a) return;
+        auto* to = GoesIn(tp, g_town) ? doorRef : MillAt(doorRef);
+        o.actor = a->GetHandle();
+        o.inside = false;
+        o.leaving = false;
+        o.spot = tp.spot;
+        o.door = to->GetHandle();
+        o.entrance = doorRef->GetHandle();
+        Send(a, to, kWalk);
+        return;
+    }
     auto a = o.actor.get();
     if (!a || a->IsInCombat()) return;
     if (o.spot != tp.spot || o.leaving) {
         auto* door = LookupFormString(tp.door);
         auto* doorRef = door ? door->As<RE::TESObjectREFR>() : nullptr;
         if (!doorRef) return;
+        auto* to = GoesIn(tp, g_town) || !doorRef->Is3DLoaded() ? doorRef : MillAt(doorRef);
         o.spot = tp.spot;
-        o.door = doorRef->GetHandle();
+        o.door = to->GetHandle();
+        o.entrance = doorRef->GetHandle();
         o.leaving = false;
-        Send(a.get(), doorRef, kWalk);
+        Send(a.get(), to, kWalk);
         return;
     }
     auto door = o.door.get();
-    if (door && a->GetFactionRank(Faction(), false) == kWalk && Distance(a.get(), door.get()) < kArrived) Send(a.get(), door.get(), kMill);
+    if (!door || a->GetFactionRank(Faction(), false) != kWalk) return;
+    const float d = Distance(a.get(), door.get());
+    if (GoesIn(tp, g_town)) {  // his inn: through its door
+        if (d < kAtInnDoor && TakeAway(person, o)) {
+            o.actor = {};
+            o.inside = true;
+        }
+        return;
+    }
+    if (d < kArrived) Send(a.get(), door.get(), kMill);
 }
 
 // His day is done (or the town is full): back in by the door of his stop.
 bool GoIn(gb::PersonId person, Out& o, RE::PlayerCharacter* player, Clock::time_point now) {
+    if (o.inside) {  // already indoors: his day ends in there
+        TakeAway(person, o);
+        return true;
+    }
     auto a = o.actor.get();
-    auto door = o.door.get();
+    auto door = o.entrance.get() ? o.entrance.get() : o.door.get();
     if (!o.leaving) {
         o.leaving = true;
         o.leaveSince = now;
@@ -207,6 +325,105 @@ void Sweep(RE::PlayerCharacter* player) {
         ++n;
     }
     if (n) spdlog::info("townsfolk: {} left over from the save went in", n);
+    // The street spots the save kept (markers placed by us, linked to their door by GB_LinkTarget) that nobody uses now.
+    std::unordered_set<RE::FormID> spots;
+    for (auto& [door, h] : g_spots)
+        if (auto m = h.get()) spots.insert(m->GetFormID());
+    auto* base = XMarker();
+    auto* kw = LinkKeyword();
+    int m = 0;
+    if (auto* tes = RE::TES::GetSingleton(); tes && base && kw)
+        tes->ForEachReferenceInRange(player, 12000.0f, [&](RE::TESObjectREFR* r) {
+            if (r && r->GetFormID() >= 0xFF000000 && r->GetBaseObject() == base && !spots.contains(r->GetFormID()) && !r->IsDeleted() &&
+                r->GetLinkedRef(kw)) {
+                r->Disable();
+                r->SetDelete(true);
+                ++m;
+            }
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    if (m) spdlog::info("townsfolk: {} street spot(s) left over from the save taken away", m);
+}
+
+// ---- inside an inn ----
+
+struct Inn {
+    const gb::TownDef* town = nullptr;
+    int spot = -1;
+    RE::TESObjectREFR* door = nullptr;  // the inn's own side of its street door: they come in and leave by it
+};
+
+// The inn the player is in: a load door in his cell that leads to one of the towns' inn doors.
+Inn InnOf(RE::TESObjectCELL* cell) {
+    static std::unordered_map<RE::FormID, std::pair<const gb::TownDef*, int>> streetDoors;  // an inn's street door -> its spot
+    static bool built = false;
+    if (!built) {
+        built = true;
+        for (const auto& t : S().data.townsfolk.towns)
+            for (std::size_t i = 0; i < t.spots.size(); ++i)
+                if (std::ranges::find(t.spots[i].tags, std::string("inn")) != t.spots[i].tags.end())
+                    if (auto* f = LookupFormString(t.spots[i].door)) streetDoors[f->GetFormID()] = { &t, static_cast<int>(i) };
+    }
+    Inn inn;
+    if (!cell) return inn;
+    cell->ForEachReference([&](RE::TESObjectREFR* r) {
+        auto* b = r ? r->GetBaseObject() : nullptr;
+        if (!b || !b->Is(RE::FormType::Door)) return RE::BSContainer::ForEachResult::kContinue;
+        auto linked = r->extraList.GetTeleportLinkedDoor().get();
+        auto it = linked ? streetDoors.find(linked->GetFormID()) : streetDoors.end();
+        if (it == streetDoors.end()) return RE::BSContainer::ForEachResult::kContinue;
+        inn = { it->second.first, it->second.second, r };
+        return RE::BSContainer::ForEachResult::kStop;
+    });
+    return inn;
+}
+
+// Somewhere to be when the player walks in on them: a seat or a bench of the hall, else the door.
+RE::TESObjectREFR* SeatFor(gb::PersonId person, const Inn& inn) {
+    std::vector<RE::TESObjectREFR*> seats;
+    inn.door->GetParentCell()->ForEachReference([&](RE::TESObjectREFR* r) {
+        auto* b = r ? r->GetBaseObject() : nullptr;
+        const std::string_view name = b && b->GetName() ? b->GetName() : "";
+        if (b && b->Is(RE::FormType::Furniture) && name.find("Bed") == name.npos && !r->IsDisabled() && Distance(r, inn.door) < 1600.0f)
+            seats.push_back(r);  // a bench, a chair, a stool, a bar counter: not a rented bed
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    return seats.empty() ? inn.door : seats[(person * 2654435761u >> 8) % seats.size()];
+}
+
+void TickInside(const Inn& inn, RE::PlayerCharacter* player, Clock::time_point now) {
+    const std::string key = std::format("in:{:08X}", inn.door->GetParentCell()->GetFormID());
+    const bool walkedIn = key != g_town;
+    if (walkedIn) {
+        AllIn();
+        g_town = key;
+    }
+    const auto out = S().sim->townsfolkOut(inn.town->town);
+    std::unordered_set<gb::PersonId> wanted;
+    for (const auto& tp : out) {
+        if (tp.spot != inn.spot || !GoesIn(tp, inn.town->town)) continue;
+        wanted.insert(tp.person);
+        if (g_out.contains(tp.person)) continue;
+        RE::TESObjectREFR* at = walkedIn ? SeatFor(tp.person, inn) : inn.door;  // here already, or just come in
+        RE::Actor* a = Spawn(tp, at);
+        if (!a) continue;
+        Out o;
+        o.actor = a->GetHandle();
+        o.spot = tp.spot;
+        o.door = inn.door->GetHandle();
+        o.entrance = o.door;
+        Send(a, inn.door, kMill);
+        g_out[tp.person] = o;
+    }
+    for (auto it = g_out.begin(); it != g_out.end();) {
+        auto a = it->second.actor.get();
+        if (!a || a->IsDeleted() || a->IsDead() || a->IsPlayerTeammate()) {
+            it = g_out.erase(it);
+            continue;
+        }
+        if (!wanted.contains(it->first) && GoIn(it->first, it->second, player, now)) it = g_out.erase(it);  // out by the inn's door
+        else ++it;
+    }
 }
 
 }  // namespace
@@ -219,6 +436,16 @@ void Tick() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player || !Faction()) return;
     auto* cell = player->GetParentCell();
+    if (cell && cell->IsInteriorCell()) {
+        if (const Inn inn = InnOf(cell); inn.town && s.data.townsfolk.town(inn.town->town)) {
+            TickInside(inn, player, now);
+            if (g_sweep) {
+                Sweep(player);
+                g_sweep = false;
+            }
+            return;
+        }
+    }
     const std::string town = cell && !cell->IsInteriorCell() ? people::PlaceOf(player) : std::string{};
     if (town.empty() || !s.data.townsfolk.town(town)) {
         if (!g_out.empty()) AllIn();
@@ -233,12 +460,12 @@ void Tick() {
     std::unordered_set<gb::PersonId> wanted;
     for (const auto& tp : out) {
         wanted.insert(tp.person);
-        if (auto it = g_out.find(tp.person); it != g_out.end()) Keep(it->second, tp);
+        if (auto it = g_out.find(tp.person); it != g_out.end()) Keep(tp.person, it->second, tp);
         else Place(tp, player);
     }
     for (auto it = g_out.begin(); it != g_out.end();) {
         auto a = it->second.actor.get();
-        if (!a || a->IsDeleted() || a->IsDead() || a->IsPlayerTeammate()) {  // dead (the death sink told the sim), or someone's now
+        if (!it->second.inside && (!a || a->IsDeleted() || a->IsDead() || a->IsPlayerTeammate())) {  // dead (the death sink told the sim), or someone's now
             it = g_out.erase(it);
             continue;
         }
@@ -253,6 +480,7 @@ void Tick() {
 
 void Reset() {
     g_out.clear();  // the handles of the old game are gone with it
+    g_spots.clear();
     g_town.clear();
     g_next = {};
     g_sweep = true;

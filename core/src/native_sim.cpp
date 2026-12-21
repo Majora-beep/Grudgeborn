@@ -439,7 +439,14 @@ public:
     void actorStatsSeen(std::uint32_t person, std::uint32_t gameRef, const ActorStats& s) override {
         if (!world_) return;
         Person* p = person ? world_->person(static_cast<PersonId>(person)) : world_->personByGameRef(gameRef);
-        if (p) world_->actorStatsSeen(*p, s);
+        if (!p) return;
+        if (s.bodyKnown && !p->lore && (p->race != s.race || p->female != s.female)) {
+            api_.log(std::format("people: {} is {} {} in the game, not {} {}", p->displayName(), toString(s.race), s.female ? "female" : "male",
+                                 toString(p->race), p->female ? "female" : "male"));
+            p->race = s.race;
+            p->female = s.female;
+        }
+        world_->actorStatsSeen(*p, s);
     }
     void equipmentSeen(std::uint32_t gameRef, const EquipSeen& seen) override {
         if (Person* p = world_ ? world_->personByGameRef(gameRef) : nullptr) world_->equipmentSeen(*p, seen);
