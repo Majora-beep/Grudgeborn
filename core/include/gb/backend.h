@@ -6,8 +6,8 @@
 // swappable without touching the Skyrim code:
 //
 //   * NativeSimulation (World, this repo's C++ core), and
-//   * any other backend, e.g. one that hosts enRAGE's own C# simulation
-//     through the .NET runtime, if its author agrees (docs/ADOPTING_ENRAGE.md).
+//   * any other backend, e.g. a simulation written in another language and
+//     hosted through its runtime.
 //
 // Everything crossing the seam is plain data: ids, strings, enums. No Skyrim
 // types, no game pointers.
