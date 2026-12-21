@@ -1,31 +1,35 @@
 /* The broadsheet: one printed sheet (menu.html paperScreen(), filled from news.h issueJson). This file lays it out for
    every theme; a theme's menu.css sets only the look of the sheet through the --np-* variables below (Norden's are the
-   defaults here: plain paper like its letters, Jost capitals for the masthead and headlines, a book face for the text).
+   defaults here: plain paper like its letters, Jost capitals for the masthead). Below the masthead the sheet is written
+   out by hand, in Fondamento, a scribe's quill hand, in every theme.
    The columns are laid out by the page script (it measures and balances them), not by CSS columns. */
 @font-face { font-family:"EB Garamond"; src:url("fonts/EBGaramond-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; }
 @font-face { font-family:"EB Garamond"; src:url("fonts/EBGaramond-SemiBold.ttf") format("truetype"); font-weight:600; font-style:normal; }
 @font-face { font-family:"EB Garamond"; src:url("fonts/EBGaramond-SemiBold.ttf") format("truetype"); font-weight:700; font-style:normal; }
 @font-face { font-family:"EB Garamond"; src:url("fonts/EBGaramond-Italic.ttf") format("truetype"); font-weight:400; font-style:italic; }
 @font-face { font-family:"Pirata One"; src:url("fonts/PirataOne-Regular.ttf") format("truetype"); font-weight:400; }
+@font-face { font-family:"Fondamento"; src:url("fonts/Fondamento-Regular.ttf") format("truetype"); font-weight:400; font-style:normal; }
+@font-face { font-family:"Fondamento"; src:url("fonts/Fondamento-Italic.ttf") format("truetype"); font-weight:400; font-style:italic; }
 @font-face { font-family:"IM Fell English SC"; src:url("fonts/IMFellEnglishSC-Regular.ttf") format("truetype"); font-weight:400; }
 
 .paper { --np-paper:linear-gradient(180deg, #ebe5d9, #d9d0be); --np-edge:none; --np-shadow:0 1.2vh 3.6vh rgba(0,0,0,.65);
          --np-ink:#24201b; --np-dim:rgba(36,32,27,.66); --np-rule:rgba(36,32,27,.6); --np-hair:rgba(36,32,27,.28);
          --np-accent:#24201b; --np-red:#a8433a; --np-box:rgba(36,32,27,.05);
          --np-mast:"Jost","Futura","Century Gothic","Segoe UI",sans-serif; --np-mast-weight:300; --np-mast-case:uppercase; --np-mast-track:.2em; --np-mast-size:6.4vh;
-         --np-head:"Jost","Futura","Century Gothic","Segoe UI",sans-serif; --np-head-weight:600; --np-head-case:uppercase; --np-head-track:.06em;
-         --np-sc:"Jost","Futura","Segoe UI",sans-serif; --np-sc-case:uppercase; --np-sc-track:.14em;
-         --np-body:"EB Garamond",Garamond,Georgia,serif; --np-drop:var(--np-body); --np-orn:"\25C6";
+         --np-hand:"Fondamento","EB Garamond",Georgia,serif;
+         --np-head:var(--np-hand); --np-head-weight:400; --np-head-case:none; --np-head-track:0;
+         --np-sc:var(--np-hand); --np-sc-case:none; --np-sc-track:.02em;
+         --np-body:var(--np-hand); --np-drop:var(--np-hand); --np-orn:"\25C6";
   position:relative; box-sizing:border-box; width:100%; max-width:74vw; margin:0 auto 2vh; padding:3.2vh 2.6vw 2.6vh;
   background:var(--np-paper); border:var(--np-edge); box-shadow:var(--np-shadow); color:var(--np-ink); font-family:var(--np-body);
-  font-size:1.62vh; line-height:1.42; text-align:left; }
+  font-size:1.9vh; line-height:1.3; text-align:left; }
 .paper::before { content:""; position:absolute; inset:0; pointer-events:none;  /* the press's faint unevenness */
   background:radial-gradient(ellipse 60% 40% at 18% 12%, rgba(255,255,255,.18), transparent 70%),
              radial-gradient(ellipse 50% 45% at 85% 88%, rgba(60,40,20,.08), transparent 70%); }
 
 /* masthead: the ears, the name, the motto, the dateline bar between double rules */
 .np-head { display:grid; grid-template-columns:13vw minmax(0,1fr) 13vw; align-items:center; column-gap:1.2vw; }
-.np-ear { border:1px solid var(--np-hair); padding:.7vh .6vw; text-align:center; font-family:var(--np-sc); font-size:1.05vh; line-height:1.35;
+.np-ear { border:1px solid var(--np-hair); padding:.7vh .6vw; text-align:center; font-family:var(--np-sc); font-size:1.4vh; line-height:1.35;
           letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-dim); }
 .np-ear b { display:block; font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.5vh; letter-spacing:.04em; color:var(--np-ink); margin:.2vh 0; }
 .np-mast { text-align:center; font-family:var(--np-mast); font-weight:var(--np-mast-weight); font-size:var(--np-mast-size); line-height:1.05;
@@ -34,7 +38,7 @@
 .np-motto { grid-column:1 / -1; text-align:center; font-style:italic; font-size:1.5vh; color:var(--np-dim); margin:.6vh 0 1vh; }
 .np-bar { display:grid; grid-template-columns:1fr auto 1fr; gap:1vw; align-items:center; padding:.55vh 0; margin-bottom:2vh;
           border-top:3px double var(--np-rule); border-bottom:3px double var(--np-rule);
-          font-family:var(--np-sc); font-size:1.15vh; letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-ink); }
+          font-family:var(--np-sc); font-size:1.4vh; letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-ink); }
 .np-bar span:last-child { text-align:right; }
 .np-bar span:nth-child(2) { text-align:center; }
 
@@ -56,12 +60,12 @@
 .np-col:first-child { padding-left:0; border-left:0; }
 .np-col:last-child { padding-right:0; }
 .np-sec { margin:0 0 1vh; padding:.35vh 0; text-align:center; border-top:2px solid var(--np-rule); border-bottom:1px solid var(--np-rule);
-          font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.4vh; letter-spacing:.16em; text-transform:uppercase; color:var(--np-accent); }
+          font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.5vh; letter-spacing:.04em; color:var(--np-accent); }
 .np-art { margin:0 0 1.6vh; }
 .np-art + .np-art { padding-top:1.3vh; border-top:1px solid var(--np-hair); }
 .np-art h4 { margin:0 0 .3vh; font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.9vh; line-height:1.12; letter-spacing:var(--np-head-track);
              text-transform:var(--np-head-case); color:var(--np-accent); }
-.np-dl { font-family:var(--np-sc); font-size:1.02vh; letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-dim); margin-bottom:.5vh; }
+.np-dl { font-family:var(--np-sc); font-size:1.4vh; letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-dim); margin-bottom:.5vh; }
 .paper p { margin:0 0 .7vh; text-align:justify; hyphens:auto; }
 .np-q { font-style:italic; padding-left:1vw; border-left:2px solid var(--np-hair); color:var(--np-ink); }
 .np-gossip p + p::before { content:var(--np-orn); display:block; text-align:center; font-size:.9vh; color:var(--np-dim); margin:-.1vh 0 .6vh; }
@@ -69,7 +73,7 @@
 /* notices: wanted posters and the dead */
 .np-wanted { border:3px double var(--np-rule); background:var(--np-box); padding:1vh .8vw 1.1vh; margin:0 0 1.4vh; text-align:center; }
 .np-wanted .w1 { font-family:var(--np-sc); font-size:1.05vh; letter-spacing:.3em; text-transform:uppercase; color:var(--np-dim); }
-.np-wanted .w2 { font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:2.1vh; line-height:1.1; letter-spacing:.05em; text-transform:uppercase;
+.np-wanted .w2 { font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:2.3vh; line-height:1.1;
                  color:var(--np-accent); margin:.3vh 0 .1vh; }
 .np-wanted .w3 { font-style:italic; color:var(--np-dim); margin-bottom:.6vh; }
 .np-wanted p { text-align:center; font-size:1.42vh; }
@@ -78,11 +82,11 @@
 .np-wanted.nem { border-color:var(--np-red); }
 .np-wanted.nem .w2, .np-wanted.nem .w1 { color:var(--np-red); }
 .np-dead { border:1px solid var(--np-ink); outline:3px solid var(--np-ink); outline-offset:-6px; padding:1.2vh 1.1vw; margin:.4vh 0 1.4vh; }
-.np-dead .d1 { text-align:center; font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.55vh; letter-spacing:.08em; text-transform:uppercase; margin-bottom:.4vh; }
+.np-dead .d1 { text-align:center; font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.7vh; margin-bottom:.4vh; }
 .np-dead .d1::before, .np-dead .d1::after { content:" \2020 "; font-weight:400; color:var(--np-dim); }
 .np-dead p { font-size:1.42vh; }
 
-.np-imprint { margin-top:.6vh; padding-top:.8vh; border-top:3px double var(--np-rule); text-align:center; font-family:var(--np-sc); font-size:1.02vh;
+.np-imprint { margin-top:.6vh; padding-top:.8vh; border-top:3px double var(--np-rule); text-align:center; font-family:var(--np-sc); font-size:1.4vh;
               letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-dim); }
 
 /* reading: the sheet has the whole frame */
