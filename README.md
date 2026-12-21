@@ -1,22 +1,47 @@
-# Grudgeborn (working name)
+# Grudgeborn
 
-A living-world and nemesis system for Skyrim (AE 1.6.1170, built against the LoreRim setup).
+A-Life, nemesis system and death overhaul for Skyrim Anniversary Edition (1.6.1170).
 
 Strangers you wrong remember you. Factions (the Legion, the Stormcloaks, the Thalmor, the Forsworn,
 the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, officers, coin,
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: framework.** Private, personal build. Not for release.
+**Status: alpha (0.1.0-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
-## Inspiration and permission
+## Requirements
+
+- Skyrim Anniversary Edition 1.6.1170 (the DLL is built for this runtime only), SKSE and Address Library.
+- **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
+  `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
+  opens in the game's Book Menu.
+- Optional, used when installed: Phantasm (faces and live 3D figures in the menu; needs Magelight's GPU renderer),
+  Crowd Engine, Procedural Combat Scars.
+
+## Install
+
+Install with Mod Organizer 2 or Vortex (or copy the archive's contents into `Skyrim Special Edition\Data`).
+
+- **Main file**: `Grudgeborn.esp` (ESL-flagged, needs only Skyrim.esm, Dawnguard.esm and Dragonborn.esm), the SKSE
+  plugin, its data and the Magelight UI pages.
+- **Voice pack** (optional, separate download): spoken versions of Grudgeborn's lines. Install it after the main
+  file. Without it every line still shows as text.
+
+The menu opens with **U** (change it in the menu's Settings tab or `iMenuKey` in
+`SKSE\Plugins\Grudgeborn\Grudgeborn.ini`, which holds every option).
+
+**Existing saves:** loading a save made before Grudgeborn asks whether to adapt it (a world is built around your
+character) or go back to the main menu. A new game works too.
+
+**Uninstall:** remove the mod and load a save. Grudgeborn keeps its world in the SKSE co-save, so nothing is baked in,
+but its people and quests leave the world with it. Keep a save from before you installed it if you want a clean return.
+
+## Inspiration
 
 The idea comes from **enRAGE – Living World and Nemesis System** for Red Dead Redemption 2 by
-**nicklovin99** (Nexus Mods, RDR2 mod 10967). This repository contains **none of enRAGE's code or
-files**. It is written from scratch from the mod's public feature description. Its author has been
-asked for permission to use the source. Until he answers, nothing from enRAGE goes in here, and the
-build is not shared. See [docs/ADOPTING_ENRAGE.md](docs/ADOPTING_ENRAGE.md) for how his source can
-slot in if he agrees.
+**nicklovin99** (Nexus Mods, RDR2 mod 10967). Grudgeborn contains **none of enRAGE's code or
+files**: it is written from scratch from that mod's public feature description.
 
 ## Layout
 
@@ -33,14 +58,6 @@ slot in if he agrees.
 | `tests/sim_test.cpp` | A headless run: genesis, a scripted player, the save round trip, invariants. |
 | `docs/DESIGN.md` | The design, and what is done and still to do. |
 
-## Requirements
-
-- SKSE and Address Library for Skyrim AE 1.6.1170.
-- **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
-  `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
-  opens in the game's Book Menu.
-- Phantasm (optional) for faces and the live 3D figures in the menu; they need Magelight's GPU renderer.
-
 ## Build
 
 ```powershell
@@ -54,9 +71,18 @@ slot in if he agrees.
 Section names are the `want("...")` tags in `tests/sim_test.cpp`. Several `only` runs side by side cover the whole test
 in a fraction of the time one full run takes.
 
-`lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG (same commit as the OoT bridge uses).
+`lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG.
 
 ## Credits
+
+- By **_Majora**. MIT licence (see LICENSE): fork it, patch it, port it.
+- **AI disclosure:** Grudgeborn's code, data and UI were written with Claude Code (Anthropic's Claude) under _Majora's
+  direction and testing. The optional voice pack is AI voice cloning (below).
+- Built on [SKSE](https://skse.silverlock.org/), Address Library for SKSE Plugins and
+  [CommonLibSSE-NG](https://github.com/CharmedBaryon/CommonLibSSE-NG); HUD and menu on Magelight UI by Severause.
+- Fonts: Pirata One, IM Fell English SC, EB Garamond, Jost and Noto Sans Runic, all SIL Open Font License 1.1 (licences
+  in `Magelight/Grudgeborn/fonts`).
+- Inspired by enRAGE by nicklovin99 (see Inspiration).
 
 - Voices (optional voice pack, `tools/voice_lines.py`): built with [VoiceStudio](https://github.com/debpalash/VoiceStudio)
   (MIT) and its OmniVoice model (CC-BY-NC; Boson Higgs Audio 2 and Meta Llama 3 licence terms). The voices are clones
