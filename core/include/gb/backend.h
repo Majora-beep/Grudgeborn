@@ -561,6 +561,12 @@ public:
     virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
     virtual std::optional<Captivity> captivity() const { return std::nullopt; }  // a captive in progress
     virtual void endCaptivity(CaptivityEnd how) { (void)how; }
+    // held: what the player tries, and what the game set up (the jailer, the followers left waiting)
+    virtual CaptiveResult captiveAct(CaptiveAct act, const CaptiveFacts& facts) { (void)act; (void)facts; return {}; }
+    virtual void captivityStaged(std::uint32_t jailerRef, const std::vector<std::uint32_t>& waiting) { (void)jailerRef; (void)waiting; }
+    // ended: what the game still has to undo (factions, waiting followers), until captivityAftermathDone
+    virtual std::optional<CaptivityAftermath> captivityAftermath() const { return std::nullopt; }
+    virtual void captivityAftermathDone() {}
 
     // the player's renown (gb/renown.h): the plugin's quest poll and Game.QueryStat, whenever it changes and after a load
     virtual void playerRenown(const PlayerRenown& r) { (void)r; }

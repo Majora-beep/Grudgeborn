@@ -104,6 +104,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     rng_(seed), allyRng_(seed ^ 0xa11e5ULL, 0x5eed0fa11a9ce5ULL), data_(std::move(data)), settings_(settings), seed_(seed) {
     polRng_ = Rng(seed ^ 0x9E3779B97F4A7C15ULL, 0x632BE59BD9B4E019ULL);
     kidnapRng_ = Rng(seed ^ 0x6b69646e6170ULL, 0x6b69646e61707321ULL);  // world_kidnap.cpp: its own stream
+    captiveRng_ = Rng(seed ^ 0x63617074ULL, 0x6361707469766521ULL);    // world_defeat.cpp: a captive's rescue and escapes
     registerBuiltinBehaviours();  // world_plans.cpp
     registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
     registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)

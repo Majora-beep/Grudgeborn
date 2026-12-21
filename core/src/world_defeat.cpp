@@ -397,10 +397,37 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         for (const auto& h : hiveCaptives_)
             if (h.location == campLoc)
                 if (const Person* f = person(h.who)) plan.fellows.push_back({ f->id, f->displayName(), f->gameBase, f->female });
-        if (debtor || !ctx.followers.empty()) {  // someone saw where they took him
-            captivity_.rescueAt = captivity_.since + static_cast<std::int64_t>(rng_.range(d.rescueHoursMin, d.rescueHoursMax));
-            captivity_.rescuer = debtor ? *debtor : kNoPerson;
-            captivity_.rescuerRef = debtor ? 0 : ctx.followers.front();
+        captivity_.bound = true;
+        captivity_.sawIt = ctx.followers;
+        if (debtor || !ctx.followers.empty()) {  // someone saw where they took him: a chance they come for him
+            const CaptivityTuning& t = d.captive;
+            float p = 0;
+            if (!ctx.followers.empty()) {
+                int bond = 0;
+                bool rattled = false;
+                for (const auto ref : ctx.followers)
+                    if (const Follower* f = followerByRef(ref)) {
+                        bond = std::max(bond, f->bond);
+                        rattled = rattled || f->rattledUntil > now_;
+                    }
+                p = t.rescueBase + t.rescuePerBond * std::min(static_cast<float>(bond), t.rescueBondCap) +
+                    t.rescuePerExtra * static_cast<float>(ctx.followers.size() - 1) + (rattled ? t.rescueRattled : 0.0f);
+            }
+            if (debtor) p = std::max(p, t.debtorRescue);
+            if (auto it = t.rescueByReason.find(plan.reason); it != t.rescueByReason.end()) p *= it->second;
+            p = std::clamp(p, 0.0f, t.rescueMax);
+            captivity_.rescueChance = p;
+            const bool coming = captiveRng_.chance(p);
+            if (coming) {
+                captivity_.rescueAt = captivity_.since + static_cast<std::int64_t>(captiveRng_.range(d.rescueHoursMin, d.rescueHoursMax));
+                if (!ctx.followers.empty()) {
+                    captivity_.rescuers = ctx.followers;
+                    captivity_.rescuerRef = ctx.followers.front();
+                } else {
+                    captivity_.rescuer = *debtor;
+                }
+            }
+            plan.why += std::format(", rescue {:.0f}%: {}", p * 100, coming ? "coming" : "nobody");
         }
         break;
     }
@@ -456,7 +483,11 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
                                  : it != d.reasonText.end()           ? it->second
                                                                       : "{captors} dragged you to {camp}. {ransom} gold might buy your way out.";
         plan.text = fill(tmpl, { { "captors", capitalized(captors) }, { "camp", camp }, { "ransom", std::to_string(plan.ransom) }, { "victor", who } });
-        plan.text += " Your gear lies in a chest nearby, guarded.";
+        plan.text += " Your hands are bound. Your gear lies in a locked chest nearby; one of them carries the key.";
+        if (!ctx.followers.empty()) {
+            const Follower* f = followerByRef(ctx.followers.front());
+            plan.text += std::format(" {} saw them take you.", f ? f->name : std::string("Your companion"));
+        }
         if (!plan.fellows.empty()) {
             std::vector<HeldItem> names;  // listOf takes items; only the names matter here
             for (const auto& f : plan.fellows) names.push_back({ 0, f.name, 1, 0, 0 });
@@ -497,7 +528,10 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     // Hooks: the ledger, followers, the town.
     if (out == DefeatOutcome::Safety) {
         if (plan.byDebtor && defeatHooks_.debtRepaid) defeatHooks_.debtRepaid(plan.rescuer);
-        if (plan.byFollower && defeatHooks_.followerBond) defeatHooks_.followerBond(plan.rescuerRef, rules::kFollowerDragBond);
+        if (plan.byFollower) {
+            if (Follower* f = followerByRef(plan.rescuerRef)) f->bond += static_cast<int>(rules::kFollowerDragBond);
+            if (defeatHooks_.followerBond) defeatHooks_.followerBond(plan.rescuerRef, rules::kFollowerDragBond);
+        }
     }
     if ((out == DefeatOutcome::Safety || out == DefeatOutcome::Jailed) && defeatHooks_.townStanding)
         defeatHooks_.townStanding(ctx.hold, rules::kTownRepLoss, rules::kTownFearLoss);
@@ -506,45 +540,291 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
 
 // ---- captivity --------------------------------------------------------------------------------------------------------
 
+namespace {
+
+// "Lydia", "Lydia and Faendal", "Your companion"
+std::string namesOf(const World& w, const std::vector<std::uint32_t>& refs) {
+    std::vector<std::string> names;
+    for (const auto ref : refs)
+        for (const auto& [id, f] : w.followers())
+            if (f.gameRef == ref) names.push_back(f.name);
+    if (names.empty()) return refs.size() > 1 ? "Your companions" : "Your companion";
+    std::string out;
+    for (std::size_t i = 0; i < names.size(); ++i) out += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+    return out;
+}
+
+}  // namespace
+
 void World::endCaptivity(CaptivityEnd how) {
     if (!captivity_.active) return;
     const Captivity c = captivity_;
     captivity_ = {};
     Outfit* o = outfit(c.captor);
     const std::string captors = o ? o->name : "your captors";
+    aftermath_ = {};
+    aftermath_.pending = true;
+    aftermath_.captor = c.captor;
+    aftermath_.location = c.location;
+    aftermath_.how = how;
+    aftermath_.quiet = how != CaptivityEnd::Escaped && how != CaptivityEnd::Slipped;  // they let him go, or never saw him go
+    aftermath_.waiting = c.waiting;
+    if (how == CaptivityEnd::Rescued) aftermath_.rescuers = c.rescuers;
+    auto shamed = [&](float heat, float grudge) {
+        if (o) o->playerHeat = std::min(100.0f, o->playerHeat + heat);
+        if (Person* lead = person(c.captorLead); lead && lead->alive) {
+            lead->grudge = std::min(200.0f, lead->grudge + grudge * settings_.grudgeScale);
+            updateHate(*lead);
+        }
+    };
     switch (how) {
     case CaptivityEnd::Escaped:
         freeCaptivesAt(c.location, true);
-        if (o) o->playerHeat = std::min(100.0f, o->playerHeat + rules::kEscapeHeat);
-        if (Person* lead = person(c.captorLead); lead && lead->alive) {
-            lead->grudge = std::min(200.0f, lead->grudge + rules::kEscapeGrudge * settings_.grudgeScale);
-            updateHate(*lead);
-        }
+        shamed(rules::kEscapeHeat, rules::kEscapeGrudge);
         log(EventKind::PlayerDeed, std::format("You broke out of {}. {} won't forget it.", c.camp, capitalized(captors)), { c.captorLead }, c.captor, kNoOutfit, {}, true);
+        break;
+    case CaptivityEnd::Slipped:
+        freeCaptivesAt(c.location, true);
+        shamed(rules::kSlipHeat, rules::kSlipGrudge);
+        log(EventKind::PlayerDeed, std::format("You slipped out of {} under the noses of {}.", c.camp, captors), { c.captorLead }, c.captor, kNoOutfit, {}, true);
         break;
     case CaptivityEnd::Ransomed:
         if (o) o->money += c.ransom;
         log(EventKind::PlayerDeed, std::format("You bought your freedom from {} for {} gold.", captors, c.ransom), {}, c.captor, kNoOutfit, {}, true);
         break;
+    case CaptivityEnd::Bribed:
+        log(EventKind::PlayerDeed, std::format("A jailer of {} took your coin and looked away. You walked out of {}.", captors, c.camp), {}, c.captor, kNoOutfit, {}, true);
+        break;
+    case CaptivityEnd::TalkedOut:
+        log(EventKind::PlayerDeed, std::format("You talked your way out of {}.", c.camp), {}, c.captor, kNoOutfit, {}, true);
+        break;
     case CaptivityEnd::Rescued: {
         freeCaptivesAt(c.location, true);
-        if (c.rescuerRef && defeatHooks_.followerBond) defeatHooks_.followerBond(c.rescuerRef, rules::kFollowerRescueBond);
+        for (const auto ref : c.rescuers) {
+            if (Follower* f = followerByRef(ref)) f->bond += static_cast<int>(rules::kFollowerRescueBond);
+            if (defeatHooks_.followerBond) defeatHooks_.followerBond(ref, rules::kFollowerRescueBond);
+        }
         if (c.rescuer && defeatHooks_.debtRepaid) defeatHooks_.debtRepaid(c.rescuer);
         const Person* r = person(c.rescuer);
-        log(EventKind::PlayerDeed, std::format("{} came for you at {}. The way out is open.", r ? r->displayName() : "Your companion", c.camp),
-            r ? std::vector<PersonId>{ r->id } : std::vector<PersonId>{}, c.captor, kNoOutfit, {}, true);
+        const std::string who = r ? r->displayName() : namesOf(*this, c.rescuers);
+        log(EventKind::PlayerDeed, std::format("{} came for you at {}. The way out is open.", who, c.camp), r ? std::vector<PersonId>{ r->id } : std::vector<PersonId>{},
+            c.captor, kNoOutfit, {}, true);
         break;
     }
     case CaptivityEnd::Released:
         log(EventKind::PlayerDeed, std::format("{} tired of you and threw you out of {}.", capitalized(captors), c.camp), {}, c.captor, kNoOutfit, {}, true);
         break;
+    default: break;
     }
 }
 
+void World::captiveNote(std::string text, float beating) {
+    captivity_.note = std::move(text);
+    captivity_.beating = beating;
+    ++captivity_.noteSerial;
+}
+
+void World::captiveCaught(std::string text) {
+    const CaptivityTuning& t = data_.defeat.captive;
+    captivity_.watchedUntil = now_ + t.watchHours;
+    captivity_.loosened *= t.caughtKeeps;
+    captivity_.struggling = false;
+    captiveNote(std::move(text), t.beating);
+}
+
+float World::captiveTalkScale() const {
+    const auto& m = data_.defeat.captive.talkByReason;
+    auto it = m.find(captivity_.reason);
+    return it != m.end() ? it->second : 1.0f;
+}
+
+void World::captivityStaged(std::uint32_t jailerRef, const std::vector<std::uint32_t>& waiting) {
+    if (!captivity_.active) return;
+    if (jailerRef) captivity_.jailerRef = jailerRef;
+    for (const auto ref : waiting)
+        if (std::ranges::find(captivity_.waiting, ref) == captivity_.waiting.end()) captivity_.waiting.push_back(ref);
+}
+
+CaptiveResult World::captiveAct(CaptiveAct act, const CaptiveFacts& f) {
+    CaptiveResult r;
+    Captivity& c = captivity_;
+    if (!c.active) return r;
+    const CaptivityTuning& t = data_.defeat.captive;
+    const bool watched = now_ < c.watchedUntil;
+    c.lockpicking = f.lockpicking;
+    c.pickpocket = f.pickpocket;
+    c.sneak = f.sneak;
+    if (f.jailerRef) c.jailerRef = f.jailerRef;
+    Person* jailer = c.jailerRef ? personByGameRef(c.jailerRef) : nullptr;
+    if (jailer && !jailer->alive) jailer = nullptr;
+    const std::string him = jailer ? jailer->displayName() : "The jailer";
+    auto end = [&](CaptivityEnd how, std::string text) {
+        r.ok = r.ended = r.bondsOff = true;
+        r.how = how;
+        r.text = std::move(text);
+        endCaptivity(how);
+    };
+    auto caught = [&](std::string text) {
+        captiveCaught(text);
+        r.beating = t.beating;
+        r.text = std::move(text);
+    };
+    switch (act) {
+    case CaptiveAct::Struggle:
+        if (!c.bound) {
+            r.text = "Your hands are already free.";
+            break;
+        }
+        c.struggling = r.ok = true;
+        r.text = "You start working at the ropes. It will take hours (wait, or sleep), and if they catch you at it they will make you sorry.";
+        break;
+    case CaptiveAct::StopStruggle:
+        c.struggling = false;
+        r.ok = true;
+        r.text = "You leave the ropes be, for now.";
+        break;
+    case CaptiveAct::KeyTaken:
+        c.keyTaken = r.ok = r.bondsOff = true;
+        c.bound = c.struggling = false;
+        r.text = "You lifted the jailer's key. It opens your shackles, and it fits the chest with your gear.";
+        break;
+    case CaptiveAct::PickBonds: {
+        if (!c.bound) {
+            r.text = "Your hands are already free.";
+            break;
+        }
+        if (!f.lockpick) {
+            r.text = "You have nothing to pick the lock with.";
+            break;
+        }
+        const float p = std::clamp(t.pickBase + t.pickPerSkill * static_cast<float>(f.lockpicking) + (watched ? t.pickWatched : 0.0f), 0.05f, 0.95f);
+        if (captiveRng_.chance(p)) {
+            c.bound = c.struggling = false;
+            r.ok = r.bondsOff = true;
+            r.text = "A twist, a click: the shackles fall open.";
+        } else {
+            r.pickBroken = true;
+            if (captiveRng_.chance(t.pickNoise)) caught("The pick snapped, loud enough to bring a guard. He beat you and took a closer look at the shackles.");
+            else r.text = "The pick snapped in the lock. Nobody heard.";
+        }
+        break;
+    }
+    case CaptiveAct::Pay:
+        if (f.gold < c.ransom) {
+            r.text = std::format("They want {} gold. Even with what lies in the chest, you have {}.", c.ransom, f.gold);
+            break;
+        }
+        r.goldTaken = c.ransom;
+        end(CaptivityEnd::Ransomed, std::format("{} counts out {} gold from your things and cuts the ropes. Take your gear and go.", him, c.ransom));
+        break;
+    case CaptiveAct::Bribe: {
+        const int bribe = std::max(t.bribeMin, static_cast<int>(static_cast<float>(c.ransom) * t.bribeFraction));
+        if (now_ < c.bribeAgainAt) {
+            r.text = std::format("{} won't hear of it again so soon.", him);
+            break;
+        }
+        if (f.gold < bribe) {
+            r.text = std::format("It would take {} gold to buy him. You have {}.", bribe, f.gold);
+            break;
+        }
+        float p = t.bribeBase + t.bribePerSpeech * static_cast<float>(f.speech);
+        if (jailer && jailer->temper == Temper::Greedy) p += t.bribeGreedy;
+        if (jailer && jailer->temper == Temper::Loyal) p += t.bribeLoyal;
+        p = std::clamp(p * captiveTalkScale(), 0.0f, 0.95f);
+        if (captiveRng_.chance(p)) {
+            r.goldTaken = bribe;
+            end(CaptivityEnd::Bribed, std::format("{} weighs the {} gold, cuts your ropes and looks the other way. Your gear is yours: go quietly.", him, bribe));
+        } else {
+            c.bribeAgainAt = now_ + t.bribeEveryHours;
+            if (captiveRng_.chance(t.bribeKept)) {
+                r.goldTaken = bribe;
+                r.text = std::format("{} pockets the {} gold and laughs at you.", him, bribe);
+            } else {
+                r.text = std::format("{} spits at the offer.", him);
+            }
+        }
+        break;
+    }
+    case CaptiveAct::Persuade: {
+        if (c.talked) {
+            r.text = std::format("{} has heard you out already.", him);
+            break;
+        }
+        c.talked = true;
+        const float p = std::clamp((t.persuadeBase + t.persuadePerSpeech * static_cast<float>(f.speech)) * captiveTalkScale(), 0.0f, 0.9f);
+        if (captiveRng_.chance(p)) {
+            end(CaptivityEnd::TalkedOut, std::format("{} listens, then cuts your ropes without a word. Nobody will stop you if you go now.", him));
+        } else {
+            c.watchedUntil = std::max(c.watchedUntil, now_ + t.watchHours);
+            r.text = std::format("{} hears you out, then tells the others to keep a closer eye on you.", him);
+        }
+        break;
+    }
+    case CaptiveAct::Intimidate: {
+        if (c.threatened) {
+            r.text = std::format("{} has had your threats already.", him);
+            break;
+        }
+        c.threatened = true;
+        float fame = f.fame;  // the game's figure, else his name where it carries furthest (renown and fear)
+        for (const auto& [where, st] : player_.places) fame = std::max(fame, st.renown + st.fear);
+        float p = t.threatBase + t.threatPerFame * std::clamp(fame, 0.0f, 100.0f) + (f.dragonborn ? t.threatDragonborn : 0.0f);
+        if (jailer && jailer->temper == Temper::Coward) p += t.threatCoward;
+        if (jailer && jailer->temper == Temper::Proud) p += t.threatProud;
+        p = std::clamp(p * captiveTalkScale(), 0.0f, 0.9f);
+        if (captiveRng_.chance(p)) {
+            if (jailer) {
+                jailer->grudge = std::min(200.0f, jailer->grudge + rules::kThreatGrudge * settings_.grudgeScale);
+                updateHate(*jailer);
+            }
+            end(CaptivityEnd::TalkedOut, std::format("{} goes pale, cuts your ropes and wants no part of what comes next. Go, before the others notice.", him));
+        } else {
+            caught(std::format("{} laughs, and beats you until you stop talking.", him));
+        }
+        break;
+    }
+    case CaptiveAct::Caught:
+        caught("They saw you trying to leave with your hands still bound. They dragged you back and beat you for it.");
+        break;
+    default: break;
+    }
+    return r;
+}
+
 void World::captivityHourly() {
-    if (!captivity_.active || now_ < captivity_.since) return;
-    if (captivity_.rescueAt && now_ >= captivity_.rescueAt) endCaptivity(CaptivityEnd::Rescued);
-    else if (now_ - captivity_.since >= std::int64_t{ rules::kCaptivityMaxDays } * kHoursPerDay) endCaptivity(CaptivityEnd::Released);
+    Captivity& c = captivity_;
+    if (!c.active || now_ < c.since) return;
+    const CaptivityTuning& t = data_.defeat.captive;
+    if (c.rescueAt && now_ >= c.rescueAt && !c.rescueArrived) {
+        if (c.rescuers.empty()) {  // a debtor: he sees to it himself
+            endCaptivity(CaptivityEnd::Rescued);
+            return;
+        }
+        c.rescueArrived = true;
+        c.rescueBy = now_ + std::max<std::int64_t>(1, static_cast<std::int64_t>(t.rescueWaitHours));
+        captiveNote(std::format("{} found the camp and {} coming for you.", namesOf(*this, c.rescuers), c.rescuers.size() > 1 ? "are" : "is"));
+    }
+    if (c.rescueArrived && now_ >= c.rescueBy) {
+        endCaptivity(CaptivityEnd::Rescued);
+        return;
+    }
+    if (c.bound && c.struggling) {
+        const bool watched = now_ < c.watchedUntil;
+        float caughtP = t.caughtPerHour * (1.0f - t.caughtSneakCut * std::clamp(static_cast<float>(c.sneak) / 100.0f, 0.0f, 1.0f));
+        if (watched) caughtP *= 2;
+        if (captiveRng_.chance(caughtP)) {
+            captiveCaught("A guard caught you working at the ropes. He beat you and pulled them tight again.");
+        } else {
+            float rate = t.ropesPerHour + t.ropesPerSkill * (static_cast<float>(c.lockpicking) + static_cast<float>(c.pickpocket) / 2.0f);
+            if (watched) rate *= t.ropesWatched;
+            c.loosened = std::min(1.0f, c.loosened + rate);
+            if (c.loosened >= 1.0f) {
+                c.bound = c.struggling = false;
+                captiveNote("The ropes give at last. Your hands are free.");
+            }
+        }
+    }
+    if (now_ - c.since >= std::int64_t{ rules::kCaptivityMaxDays } * kHoursPerDay) endCaptivity(CaptivityEnd::Released);
 }
 
 // ---- what the robber holds ----------------------------------------------------------------------------------------------
@@ -595,9 +875,20 @@ void World::defeatToJson(json& root) const {
     if (captivity_.active) {
         const Captivity& c = captivity_;
         cap = { { "captor", c.captor }, { "camp", c.camp }, { "location", c.location }, { "reason", c.reason }, { "lead", c.captorLead }, { "ransom", c.ransom },
-                { "since", c.since }, { "rescueAt", c.rescueAt }, { "rescuerRef", c.rescuerRef }, { "rescuer", c.rescuer }, { "gear", c.gearHeld } };
+                { "since", c.since }, { "rescueAt", c.rescueAt }, { "rescuerRef", c.rescuerRef }, { "rescuer", c.rescuer }, { "gear", c.gearHeld },
+                { "sawIt", c.sawIt }, { "rescuers", c.rescuers }, { "rescueChance", c.rescueChance }, { "arrived", c.rescueArrived }, { "rescueBy", c.rescueBy },
+                { "waiting", c.waiting }, { "bound", c.bound }, { "struggling", c.struggling }, { "loosened", c.loosened }, { "watchedUntil", c.watchedUntil },
+                { "skills", { c.lockpicking, c.pickpocket, c.sneak } }, { "jailer", c.jailerRef }, { "keyTaken", c.keyTaken }, { "bribeAgainAt", c.bribeAgainAt },
+                { "talked", c.talked }, { "threatened", c.threatened }, { "noteSerial", c.noteSerial } };
     }
-    root["defeat"] = { { "records", records }, { "people", people }, { "outfits", outfits }, { "captivity", cap } };
+    json after = nullptr;
+    if (aftermath_.pending) {
+        const CaptivityAftermath& a = aftermath_;
+        after = { { "captor", a.captor }, { "location", a.location }, { "how", static_cast<int>(a.how) }, { "quiet", a.quiet }, { "waiting", a.waiting },
+                  { "rescuers", a.rescuers } };
+    }
+    root["defeat"] = { { "records", records }, { "people", people }, { "outfits", outfits }, { "captivity", cap }, { "aftermath", after },
+                       { "captiveRng", { captiveRng_.state(), captiveRng_.inc() } } };
     titleToJson(root["defeat"]);  // world_title.cpp: renown, title, fame, alliances, hive captives
 }
 
@@ -631,7 +922,43 @@ void World::defeatFromJson(const json& root, const std::vector<OutfitId>& remap)
         captivity_.rescuerRef = c->value("rescuerRef", 0u);
         captivity_.rescuer = c->value("rescuer", kNoPerson);
         captivity_.gearHeld = c->value("gear", true);
+        using Refs = std::vector<std::uint32_t>;
+        captivity_.sawIt = c->value("sawIt", Refs{});
+        captivity_.rescuers = c->value("rescuers", Refs{});
+        if (captivity_.rescuers.empty() && captivity_.rescuerRef) captivity_.rescuers = { captivity_.rescuerRef };  // a save from before
+        captivity_.rescueChance = c->value("rescueChance", 0.0f);
+        captivity_.rescueArrived = c->value("arrived", false);
+        captivity_.rescueBy = c->value("rescueBy", std::int64_t{ 0 });
+        captivity_.waiting = c->value("waiting", Refs{});
+        captivity_.bound = c->value("bound", false);  // a captive from before the bonds walks as he did
+        captivity_.struggling = c->value("struggling", false);
+        captivity_.loosened = c->value("loosened", 0.0f);
+        captivity_.watchedUntil = c->value("watchedUntil", std::int64_t{ 0 });
+        if (auto k = c->find("skills"); k != c->end() && k->is_array() && k->size() == 3) {
+            captivity_.lockpicking = (*k)[0].get<int>();
+            captivity_.pickpocket = (*k)[1].get<int>();
+            captivity_.sneak = (*k)[2].get<int>();
+        }
+        captivity_.jailerRef = c->value("jailer", 0u);
+        captivity_.keyTaken = c->value("keyTaken", false);
+        captivity_.bribeAgainAt = c->value("bribeAgainAt", std::int64_t{ 0 });
+        captivity_.talked = c->value("talked", false);
+        captivity_.threatened = c->value("threatened", false);
+        captivity_.noteSerial = c->value("noteSerial", 0u);
     }
+    if (const auto a = j.find("aftermath"); a != j.end() && a->is_object()) {
+        using Refs = std::vector<std::uint32_t>;
+        const OutfitId saved = a->value("captor", kNoOutfit);
+        aftermath_.pending = true;
+        aftermath_.captor = saved < remap.size() ? remap[saved] : kNoOutfit;
+        aftermath_.location = a->value("location", "");
+        aftermath_.how = static_cast<CaptivityEnd>(a->value("how", 0));
+        aftermath_.quiet = a->value("quiet", false);
+        aftermath_.waiting = a->value("waiting", Refs{});
+        aftermath_.rescuers = a->value("rescuers", Refs{});
+    }
+    if (auto r = j.find("captiveRng"); r != j.end() && r->is_array() && r->size() == 2)
+        captiveRng_.restore((*r)[0].get<std::uint64_t>(), (*r)[1].get<std::uint64_t>());
     titleFromJson(j, remap);
 }
 

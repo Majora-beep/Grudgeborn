@@ -32,6 +32,9 @@ inline float shiftedChance(float base, float shift) {
 inline constexpr int kRecruitsPerWin = 1;          // word spreads: men come to the outfit that beat the player
 inline constexpr float kEscapeHeat = 10.0f;        // a captive who breaks out shames his captors
 inline constexpr float kEscapeGrudge = 15.0f;
+inline constexpr float kSlipHeat = 5.0f;           // slipped out unseen: they look fools, but nobody was hurt
+inline constexpr float kSlipGrudge = 10.0f;
+inline constexpr float kThreatGrudge = 10.0f;      // the jailer he frightened won't forget it
 inline constexpr int kCaptivityMaxDays = 5;        // then they throw him out (or forget him)
 inline constexpr float kFollowerRescueBond = 10.0f;
 inline constexpr float kFollowerDragBond = 5.0f;
@@ -55,6 +58,8 @@ inline DefeatData defaultDefeatData() {
     d.deathByKiller = { { KillerKind::Dragon, 0.95f }, { KillerKind::Daedra, 0.95f }, { KillerKind::Hazard, 1.0f }, { KillerKind::Fall, 0.8f },
                         { KillerKind::Animal, 0.25f },  { KillerKind::Creature, 0.3f }, { KillerKind::Undead, 0.35f }, { KillerKind::Unknown, 0.1f } };
     d.noDefeatLocations = { "SovngardeLocation", "SovngardeHallofHeroesLocation" };
+    d.captive.rescueByReason = { { "slave", 0.5f }, { "interrogation", 0.7f }, { "sacrifice", 0.85f } };
+    d.captive.talkByReason = { { "sacrifice", 0.4f }, { "feast", 0.5f }, { "cattle", 0.6f }, { "slave", 0.5f }, { "interrogation", 0.6f }, { "gloat", 0.5f } };
     return d;
 }
 

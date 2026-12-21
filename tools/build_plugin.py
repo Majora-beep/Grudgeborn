@@ -264,6 +264,19 @@ class Builder:
                 out += self.conditions(b.get("conditions"))
         return out
 
+    def rec_KEYM(self, r):
+        # The layout of Skyrim.esm's own jail keys (MorthalJailKey, tools/dump_record.py): the key model, the key
+        # pick-up and put-down sounds, VendorItemKey.
+        out = sub("EDID", zstr(r["edid"])) + sub("OBND", bytes(12)) + sub("FULL", zstr(r.get("name", "")))
+        out += sub("MODL", zstr(r.get("model", "Clutter\\Key01.nif")))
+        out += sub("YNAM", struct.pack("<I", self.ref(r.get("pickUp", "Skyrim.esm:03ED75"))))
+        out += sub("ZNAM", struct.pack("<I", self.ref(r.get("putDown", "Skyrim.esm:03ED78"))))
+        kws = [self.ref(k) for k in r.get("keywords", ["Skyrim.esm:0914EF"])]
+        if kws:
+            out += sub("KSIZ", struct.pack("<I", len(kws))) + sub("KWDA", b"".join(struct.pack("<I", k) for k in kws))
+        out += sub("DATA", struct.pack("<if", int(r.get("value", 0)), float(r.get("weight", 0))))
+        return out
+
     def rec_PACK(self, r):
         t = self.templates.get(r["template"])
         if not t:

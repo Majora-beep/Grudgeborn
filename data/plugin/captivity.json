@@ -1,0 +1,16 @@
+{
+ "_comment": [
+  "The player held captive (docs/DESIGN.md 'Captivity: rescue and escape'; the rules in core/src/world_defeat.cpp, the",
+  "game side in plugin/src/defeat.cpp). GB_CaptorKey is the key the jailer carries: the DLL puts it in his pocket and",
+  "locks the camp's chest (the player's gear) to it. Picked from his pocket, it opens the player's bonds too (the DLL",
+  "watches for it). Taken from the camp when the captivity ends."
+ ],
+ "records": [
+  {
+   "type": "KEYM",
+   "edid": "GB_CaptorKey",
+   "name": "Captor's Key",
+   "_comment": "Skyrim.esm's jail-key model, sounds and VendorItemKey"
+  }
+ ]
+}

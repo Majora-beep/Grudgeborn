@@ -59,6 +59,7 @@ inline constexpr std::uint32_t GB_TownFacesOrsimerM = 0xB29;  // LVLN
 inline constexpr std::uint32_t GB_TownFacesOrsimerF = 0xB2B;  // LVLN
 inline constexpr std::uint32_t GB_TownFacesKhajiitM = 0xB2D;  // LVLN
 inline constexpr std::uint32_t GB_TownFacesArgonianM = 0xB2F;  // LVLN
+inline constexpr std::uint32_t GB_CaptorKey = 0xB31;  // KEYM
 inline constexpr std::uint32_t GB_VoiceLine = 0xA03;  // DIAL
 inline constexpr std::uint32_t GB_ActionsQuest = 0x810;  // QUST
 inline constexpr std::uint32_t GB_Lead00 = 0x813;  // QUST
