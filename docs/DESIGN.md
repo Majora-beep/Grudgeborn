@@ -1613,6 +1613,39 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+### Jobs in the journal (branch job-quests, 2026-12-21)
+
+Every job the player takes on gets its own entry in the quest log, as leads and kidnappings do.
+
+- **The pool.** Grudgeborn.esp carries **GB_Job00..07** (`data/plugin/job_quests.json`, Side Quest type, no scripts),
+  each with a **Place**, a **Target** and a **Giver** alias, two objectives (**10** the job, aimed at Place and Target;
+  **20** bring back what was found, aimed at Giver) and a deadline global **GB_JobNNUntil** (GameDaysPassed, 0 = none).
+  Stages: 10 opens it; **20** the item is found (objective 10 done, 20 shown); **100** done (Complete Quest); **200**
+  failed: the deadline missed or the man in the player's keeping dead; **210** came to nothing: someone else got there
+  first or the one it was for is gone (both Fail Quest).
+- **Slots (core).** `PlayerJob::slot` (saved as `"slot"`) names the job's quest. `World::jobJournal()` (seam:
+  `Simulation::jobJournal`) gives every active job without one a quest (the lowest free, else the one held longest by
+  an ended job; a running job never loses its own) and returns every job holding a quest, with the journal's words:
+  the name ("Shakedown for the Thieves Guild", "A favour for Ysolda", "The price the Silver-Blood family ask"), the
+  objective with its deadline ("Kill Nazeem, before dusk on Morndas, the 3rd of Frostfall."), the bring-back line, and
+  what to point at: the person (`markRef`: the mark, the recipient, the man to escort), the camp's or place's Location
+  (`placeForm`) and the hold's town (`townForm`, from politics.json's gates and squares: an escort's destination, or
+  where to look for a mark the game has not placed yet). At most two jobs and a membership trial or a captor's price run
+  at once, so eight quests are plenty; an ended job's entry stays in the journal until its quest is reused.
+- **Deadlines fail on the hour.** The missed-deadline check moved from the daily round to `World::jobsHourly()`: a job
+  fails (and its journal quest with it) within the hour its ten days run out. A captor's price has no deadline of its
+  own (the kidnapping's is in GB_Kidnap).
+- **The game side** (`plugin/src/job_journal.cpp`, every 2 s): sets the quest's name and objective texts (they revert on
+  load), the global and the aliases (Place gets the place's map marker, or the town's when there is no person or place
+  to point at, and always for an escort's destination; Target the person once his actor exists; Giver the giver while
+  the found item is to be brought back), and drives stages and objectives through the Quest natives as intel.cpp does.
+  An alias emptied goes through ReferenceAlias.Clear on the VM. After a load each slot takes its quest as the save has
+  it.
+- **Checked by sim_test** (jobs): a quest per job, active jobs always shown, a finished job named for its employer and
+  kept, a camp's marker, the deadline in the objective, a job failing within the hour of its deadline, twelve jobs taken
+  on sharing eight quests with running jobs first, slots surviving a save. **Not yet seen in game:** the quests starting,
+  the markers, the texts, the stage-20 hand-over.
+
 ## The Grudgeborn plugin file (branch action-layer, 2026-12-09)
 
 `Grudgeborn.esp`, an **ESPFE** (an .esp with the light flag): its records sit in the light range (local FormIDs

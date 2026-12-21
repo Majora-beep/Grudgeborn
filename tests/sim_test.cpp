@@ -5088,6 +5088,7 @@ int main(int argc, char** argv) {
                 check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
                       "the shakedown names a living merchant of a family or guild");
                 check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                g.jobJournal();  // the game polls the journal every 2 s: the job takes its quest
                 {
                     const auto pg = ui::playerPage(g);
                     const auto it = std::ranges::find_if(pg.jobs, [&](const ui::JobRow& r) { return r.id == *shake; });
@@ -5116,6 +5117,7 @@ int main(int argc, char** argv) {
                 const std::string loc = find(*clear)->location;
                 check(find(*clear)->targetCamp >= 0 && !loc.empty(), "the clearing names a real camp with a game Location");
                 g.answerJob(*clear, true);
+                g.jobJournal();
                 g.locationCleared(loc == "BleakFallsBarrowLocation" ? "UstengravLocation" : "BleakFallsBarrowLocation");
                 check(find(*clear)->state == JobState::Active, "clearing the wrong place does nothing");
                 std::cout << std::format("player job: {} at {}\n", g.viewOf(*find(*clear)).text, loc);
@@ -5126,8 +5128,10 @@ int main(int argc, char** argv) {
             const OutfitId wr = g.outfitByKey("hold_whiterun")->id;
             auto bounty = g.offerPlayerJob(wr, "bounty");
             check(bounty.has_value(), "Whiterun posts a bounty on an outlaw chief");
+            std::optional<JobView> bountyView;  // its journal entry when taken on
             if (bounty) {
                 g.answerJob(*bounty, true);
+                for (const auto& v : g.jobJournal()) if (v.id == *bounty) bountyView = v;
                 const PersonId mark = find(*bounty)->targetPerson;
                 check(g.outlawOutfit(g.person(mark)->outfit), "the bounty names a real outlaw");
                 PlayerContext pc;
@@ -5331,6 +5335,95 @@ int main(int argc, char** argv) {
                 sc.genesis(start);
                 sc.questStage("CW01B", 200);
                 check(!sc.offerPlayerJob(sc.outfitByKey("thalmor")->id, "prisoner_talos"), "the Thalmor never hire a Stormcloak");
+            }
+
+            // The journal: every job taken on holds its own quest of the pool, with a name, the objective and its deadline,
+            // a marker to aim at, and its end.
+            {
+                const auto journal = g.jobJournal();
+                auto entry = [&](JobId jid) -> const JobView* {
+                    for (const auto& v : journal) if (v.id == jid) return &v;
+                    return nullptr;
+                };
+                std::set<int> slots;
+                for (const auto& v : journal) slots.insert(v.slot);
+                check(slots.size() == journal.size() && (journal.empty() || (*slots.begin() >= 0 && *slots.rbegin() < 8)), "each job in the journal has a quest of its own");
+                for (const auto& j : g.playerJobs())
+                    if (j.state == JobState::Active) check(entry(j.id) != nullptr, std::format("the active job {} is in the journal", j.id));
+                if (shake) {
+                    const JobView* v = entry(*shake);
+                    check(v && v->state == JobState::Done && !v->title.empty() && v->title.find("Thieves") != std::string::npos,
+                          std::format("the finished shakedown stays in the journal, named for its employer ({})", v ? v->title : "-"));
+                }
+                if (clear) {
+                    const JobView* v = entry(*clear);
+                    check(v && !v->placeForm.empty(), "the camp to clear has a map marker in the journal");
+                }
+                if (bounty) {
+                    const JobView* v = bountyView ? &*bountyView : nullptr;
+                    check(v && v->state == JobState::Active && v->objectiveText.find(" on ") != std::string::npos && v->deadline == find(*bounty)->deadline,
+                          std::format("the bounty's journal objective names its deadline ({})", v ? v->objectiveText : "-"));
+                    check(v && (v->markRef != 0 || !v->townForm.empty()), "...and points at the outlaw or his hold's town");
+                    if (v) std::cout << std::format("journal: [{}] {} - {}\n", v->slot, v->title, v->objectiveText);
+                }
+                // A missed deadline fails the job within the hour, not at the next daily round.
+                auto late = World::fromJson(g.toJson(), data);
+                JobId rid = 0;
+                std::int64_t due = 0;
+                if (late)
+                    for (const auto& [key, oj] : data.jobs.byOutfit) {
+                        const Outfit* o = late->outfitByKey(key);
+                        for (const auto& [type, why] : oj.playerOffers)
+                            if (auto jid = o && !rid ? late->offerPlayerJob(o->id, type) : std::nullopt; jid && late->answerJob(*jid, true)) rid = *jid;
+                        if (rid) break;
+                    }
+                for (const auto& j : late ? late->playerJobs() : std::vector<PlayerJob>{}) if (j.id == rid) due = j.deadline;
+                check(rid && due, "a fresh job is taken on to test its deadline");
+                if (rid && due) {
+                    late->jobJournal();
+                    const PlayerJob* lj = nullptr;
+                    auto lateJob = [&] { lj = nullptr; if (late) for (const auto& j : late->playerJobs()) if (j.id == rid) lj = &j; };
+                    if (late) late->advanceTo(due - 1);
+                    lateJob();
+                    if (lj && lj->state == JobState::Active) {  // (its man may die of something else first)
+                        late->advanceTo(due + 2);
+                        lateJob();
+                        check(lj && lj->state == JobState::Failed, std::format("a job past its deadline fails within the hour ({})", lj ? toString(lj->state) : "gone"));
+                        const auto lateJournal = late->jobJournal();
+                        check(std::ranges::any_of(lateJournal, [&](const JobView& v) { return v.id == rid && v.state == JobState::Failed; }),
+                              "...and the journal shows it failed");
+                    } else {
+                        std::cout << std::format("journal: job {} ended before its deadline ({}); the late check is skipped\n", rid, lj ? toString(lj->state) : "gone");
+                    }
+                }
+                // More jobs than quests: the oldest ended job gives its quest up; running jobs never lose theirs.
+                auto manyW = World::fromJson(g.toJson(), data);
+                check(manyW != nullptr, "the world copies through a save");
+                World& many = *manyW;
+                int taken = 0;
+                for (const auto& [key, oj] : data.jobs.byOutfit) {
+                    const Outfit* o = many.outfitByKey(key);
+                    if (!o) continue;
+                    for (const auto& [type, why] : oj.playerOffers) {
+                        if (auto jid = many.offerPlayerJob(o->id, type); jid && many.answerJob(*jid, true)) ++taken;
+                        if (taken >= 12) break;
+                    }
+                    if (taken >= 12) break;
+                }
+                const auto mj = many.jobJournal();
+                std::set<int> ms;
+                int activeShown = 0, active = 0;
+                for (const auto& v : mj) ms.insert(v.slot), activeShown += v.state == JobState::Active;
+                for (const auto& j : many.playerJobs()) active += j.state == JobState::Active;
+                check(ms.size() == mj.size() && mj.size() <= 8, std::format("{} jobs taken on: the journal holds at most 8, one per quest", taken));
+                check(activeShown == std::min(active, 8), std::format("running jobs come first in the journal ({} of {} shown)", activeShown, active));
+                const std::string mjson = many.toJson();
+                auto back = World::fromJson(mjson, data);
+                bool same = back != nullptr;
+                if (back)
+                    for (const auto& v : back->jobJournal())
+                        same &= std::ranges::any_of(mj, [&](const JobView& w) { return w.id == v.id && w.slot == v.slot; });
+                check(same, "the journal's quests survive a save");
             }
 
             // Save round trip, and a save from before jobs.

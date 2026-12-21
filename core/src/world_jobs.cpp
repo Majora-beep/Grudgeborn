@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <limits>
 #include <nlohmann/json.hpp>
 
 namespace gb {
@@ -1026,12 +1027,10 @@ std::optional<JobId> World::personalOffer(PersonId who) {
     return std::nullopt;
 }
 
-void World::playerJobsDaily() {
-    // Lapsed offers and missed deadlines.
+// Missed deadlines, every hour: the job fails (and its journal quest with it) within the hour its time runs out.
+void World::jobsHourly() {
+    if (!data_.jobs.loaded || historyMode_) return;
     for (auto& j : playerJobs_) {
-        const int lifetime = j.client != kNoPerson ? 1 : J::kOfferLifetimeDays;
-        if (j.state == JobState::Offered && !j.presented && !j.byLetter && now_ - j.offered > std::int64_t{ lifetime } * kHoursPerDay)
-            j.state = JobState::Expired;
         if (j.state == JobState::Active && j.deadline && now_ > j.deadline && !j.kidnap) {
             j.state = JobState::Failed;
             {
@@ -1051,6 +1050,16 @@ void World::playerJobsDaily() {
             log(EventKind::JobFailed, std::format("You let the {} for {} go undone.", data_.jobs.type(j.type)->name, jobBoss(j)), { j.client }, j.employer,
                 kNoOutfit, j.hold, true);
         }
+    }
+}
+
+void World::playerJobsDaily() {
+    jobsHourly();  // (the hour's check, in case the daily round runs on its own)
+    // Lapsed offers.
+    for (auto& j : playerJobs_) {
+        const int lifetime = j.client != kNoPerson ? 1 : J::kOfferLifetimeDays;
+        if (j.state == JobState::Offered && !j.presented && !j.byLetter && now_ - j.offered > std::int64_t{ lifetime } * kHoursPerDay)
+            j.state = JobState::Expired;
     }
     int pending = 0, activeJobs = 0;
     for (const auto& j : playerJobs_) {
@@ -1228,6 +1237,70 @@ std::vector<JobWatch> World::jobWatches() const {
         }
         out.push_back(std::move(w));
     }
+    return out;
+}
+
+std::string World::holdTownForm(const std::string& hold) const {
+    if (hold.empty()) return {};
+    for (const auto* places : { &data_.politics.gates, &data_.politics.squares })  // a city's gate first, else a town's square
+        for (const auto& [town, pp] : *places)
+            if (pp.place.hold == hold && !pp.place.form.empty()) return pp.place.form;
+    return {};
+}
+
+std::vector<JobView> World::jobJournal() {
+    // Active jobs without a quest take one: the lowest free slot, else the one an ended job has held longest (lowest id).
+    std::vector<PlayerJob*> owner(static_cast<std::size_t>(J::kJournalSlots), nullptr);
+    for (auto& j : playerJobs_) {
+        if (j.slot >= J::kJournalSlots) j.slot = -1;
+        if (j.slot >= 0) {
+            auto& o = owner[static_cast<std::size_t>(j.slot)];
+            if (o) j.slot = -1;  // two on one quest (never by design): the later one draws again
+            else o = &j;
+        }
+    }
+    for (auto& j : playerJobs_) {
+        if (j.state != JobState::Active || j.slot >= 0) continue;
+        int pick = -1;
+        for (int s = 0; s < J::kJournalSlots && pick < 0; ++s)
+            if (!owner[static_cast<std::size_t>(s)]) pick = s;
+        if (pick < 0) {
+            JobId oldest = std::numeric_limits<JobId>::max();
+            for (int s = 0; s < J::kJournalSlots; ++s) {
+                const PlayerJob* o = owner[static_cast<std::size_t>(s)];
+                if (o->state != JobState::Active && o->id < oldest) oldest = o->id, pick = s;
+            }
+            if (pick < 0) continue;  // every quest shows a running job: this one waits for the next to end
+            owner[static_cast<std::size_t>(pick)]->slot = -1;
+        }
+        j.slot = pick;
+        owner[static_cast<std::size_t>(pick)] = &j;
+    }
+    std::vector<JobView> out;
+    for (const auto& j : playerJobs_) {
+        if (j.slot < 0) continue;
+        JobView v = viewOf(j);
+        v.slot = j.slot;
+        const JobType* t = data_.jobs.type(j.type);
+        const std::string boss = jobBoss(j);
+        if (j.kidnap) v.title = std::format("The price {} ask", boss);
+        else if (j.client != kNoPerson) v.title = std::format("A favour for {}", boss);
+        else v.title = std::format("{} for {}", cap(v.typeName), boss);
+        const std::string by = j.deadline ? ", " + deadlineText(j.deadline) : std::string{};
+        v.objectiveText = cap(v.text) + by + ".";
+        if (t && !t->bringBack.empty()) {
+            const Person* g = person(j.giver);
+            v.returnText = std::format("Bring {} back to {}{}.", t->bringBackName, g ? g->displayName() : boss, by);
+        }
+        const Person* mark = person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
+        if (mark && mark->alive && !(j.escortee != kNoPerson && j.escortee == j.client)) v.markRef = mark->gameRef;  // a traveller asking himself: he is at hand
+        if (j.targetCamp >= 0 && j.targetCamp < static_cast<int>(camps_.size())) v.placeForm = camps_[static_cast<std::size_t>(j.targetCamp)].form;
+        else if (j.targetPlace >= 0 && j.targetPlace < static_cast<int>(data_.jobs.places.size()))
+            v.placeForm = data_.jobs.places[static_cast<std::size_t>(j.targetPlace)].form;
+        v.townForm = holdTownForm(t && t->objective == JobObjective::Escort ? j.dest : j.hold);
+        out.push_back(std::move(v));
+    }
+    std::ranges::sort(out, {}, &JobView::slot);
     return out;
 }
 
@@ -1747,6 +1820,7 @@ void World::jobsToJson(nlohmann::json& root) const {
                            { "pres", j.presented }, { "mark", j.markPlaced }, { "cl", j.client }, { "pers", j.personal }, { "esc", j.escortee },
                            { "dest", j.dest }, { "stage", j.stage }, { "amb", j.ambushes }, { "inp", j.inPerson }, { "state", static_cast<int>(j.state) } });
         if (j.kidnap) player.back()["kid"] = j.kidnap;
+        if (j.slot >= 0) player.back()["slot"] = j.slot;
     }
     json payouts = json::array();
     for (const auto& p : payouts_) payouts.push_back({ { "id", p.id }, { "gold", p.gold }, { "item", p.item }, { "text", p.text }, { "count", p.count } });
@@ -1832,6 +1906,7 @@ void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>
         j.ambushes = pj.value("amb", 0);
         j.inPerson = pj.value("inp", false);
         j.kidnap = pj.value("kid", 0u);
+        j.slot = pj.value("slot", -1);
         j.state = static_cast<JobState>(pj.value("state", 0));
         if ((j.employer == kNoOutfit && j.client == kNoPerson) || !data_.jobs.type(j.type)) continue;
         playerJobs_.push_back(std::move(j));

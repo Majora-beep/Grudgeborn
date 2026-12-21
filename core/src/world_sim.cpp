@@ -28,6 +28,7 @@ void World::hourly() {
     raidsHourly();    // world_raids.cpp
     alifeHourly();    // world_alife.cpp: squads walk the roads, meet and fight
     kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
+    jobsHourly();     // world_jobs.cpp: the player's jobs past their deadline fail
 }
 
 void World::daily() {

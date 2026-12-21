@@ -604,6 +604,7 @@ public:
     virtual bool answerJob(std::uint32_t, bool) { return false; }        // the player accepted (true) or refused it
     virtual std::vector<JobView> jobs() const { return {}; }             // the player's offered and active jobs
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
+    virtual std::vector<JobView> jobJournal() { return {}; }             // the jobs in journal quests, by slot (World::jobJournal)
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 

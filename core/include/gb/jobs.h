@@ -178,6 +178,7 @@ struct PlayerJob {
     int ambushes = 0;                    // escort: rescuers sent so far
     bool inPerson = false;               // a personal job asked face to face: the giver is already there
     std::uint32_t kidnap = 0;            // a captor's price for a follower (world_kidnap.cpp): no pay, no offer, its deadline is the kidnapping's
+    int slot = -1;                       // the journal quest it shows in (GB_Job00..07), -1 = none (World::jobJournal)
     JobState state = JobState::Offered;
 };
 
@@ -196,6 +197,14 @@ struct JobView {
     JobState state = JobState::Offered;
     JobObjective objective = JobObjective::None;
     std::int64_t deadline = 0;
+    // The journal (World::jobJournal only): which quest of the pool shows it, and what that quest says and points at.
+    int slot = -1;
+    std::string title;                  // the quest's name: "Contract for the Dark Brotherhood"
+    std::string objectiveText;          // objective 10: "Kill Nazeem, before dusk on Morndas, the 3rd of Frostfall."
+    std::string returnText;             // objective 20 (stage 1): "Bring back the Gauldur amulet to Farengar..."
+    std::uint32_t markRef = 0;          // the person the job is about (a mark, a recipient, the man to escort), if placed
+    std::string placeForm;              // the Location it is at (a camp or a place), "Plugin.esm:ID" or "Plugin.esm|ID"
+    std::string townForm;               // the hold's town: an escort's destination, or where to look for a mark not yet met
 };
 
 // What the plugin must watch for the player's active jobs.

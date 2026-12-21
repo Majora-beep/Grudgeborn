@@ -1,0 +1,942 @@
+{
+ "_comment": [
+  "Jobs the player took on (docs/DESIGN.md 'Jobs': 'Jobs in the journal'; the rules are in the core: world_jobs.cpp;",
+  "the game side in plugin/src/job_journal.cpp). A pool of journal quests the DLL fills at runtime, one per job",
+  "(PlayerJob::slot, saved). Each slot: the quest's name and objective texts are set from the job, the Place alias",
+  "takes the target's map marker (a camp's or a place's Location, or the hold's town), the Target alias the person to",
+  "find (a mark, a recipient, a man to escort), the Giver alias the one to bring a found item back to;",
+  "GB_JobNNUntil holds the deadline (GameDaysPassed, 0 = none). Stage 10 opens it (objective 10); 20 the item is",
+  "found (objective 20, bring it back); 100 done (complete); 200 failed, 210 came to nothing (failed).",
+  "No scripts: stages and objectives go through the game's own Quest natives from the DLL."
+ ],
+ "records": [
+  {
+   "type": "GLOB",
+   "edid": "GB_Job00Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job00 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job00",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job01Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job01 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job01",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job02Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job02 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job02",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job03Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job03 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job03",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job04Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job04 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job04",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job05Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job05 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job05",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job06Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job06 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job06",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  },
+  {
+   "type": "GLOB",
+   "edid": "GB_Job07Until",
+   "valueType": "float",
+   "value": 0,
+   "_comment": "the job in GB_Job07 is due by this GameDaysPassed (the DLL sets it; 0 = no deadline)"
+  },
+  {
+   "type": "QUST",
+   "edid": "GB_Job07",
+   "name": "A job",
+   "questType": "SideQuest",
+   "priority": 60,
+   "filter": "Grudgeborn\\Jobs\\",
+   "stages": [
+    {
+     "index": 0
+    },
+    {
+     "index": 10,
+     "log": [
+      {
+       "text": "I gave my word to do a piece of work, and I mean to be paid for it."
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "log": [
+      {
+       "text": "The hard part is done. Now to bring back what I found."
+      }
+     ]
+    },
+    {
+     "index": 100,
+     "log": [
+      {
+       "complete": true,
+       "text": "I did what I was asked, and was paid what I was owed."
+      }
+     ]
+    },
+    {
+     "index": 200,
+     "log": [
+      {
+       "fail": true,
+       "text": "I gave my word and did not keep it. They will remember."
+      }
+     ]
+    },
+    {
+     "index": 210,
+     "log": [
+      {
+       "fail": true,
+       "text": "It came to nothing: someone got there before me, or the one it was for is gone."
+      }
+     ]
+    }
+   ],
+   "objectives": [
+    {
+     "index": 10,
+     "text": "Do the job.",
+     "targets": [
+      {
+       "alias": "Place"
+      },
+      {
+       "alias": "Target"
+      }
+     ]
+    },
+    {
+     "index": 20,
+     "text": "Bring back what I found.",
+     "targets": [
+      {
+       "alias": "Giver"
+      }
+     ]
+    }
+   ],
+   "aliases": [
+    {
+     "name": "Place",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    },
+    {
+     "name": "Target",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved",
+      "AllowDead"
+     ]
+    },
+    {
+     "name": "Giver",
+     "flags": [
+      "Optional",
+      "AllowReuse",
+      "AllowDisabled",
+      "AllowReserved"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -20,6 +20,14 @@ inline constexpr std::uint32_t GB_Lead06Until = 0x81E;  // GLOB
 inline constexpr std::uint32_t GB_Lead07Until = 0x820;  // GLOB
 inline constexpr std::uint32_t GB_KidnapUntil = 0x828;  // GLOB
 inline constexpr std::uint32_t GB_VoicePick = 0xA01;  // GLOB
+inline constexpr std::uint32_t GB_Job00Until = 0xB31;  // GLOB
+inline constexpr std::uint32_t GB_Job01Until = 0xB33;  // GLOB
+inline constexpr std::uint32_t GB_Job02Until = 0xB35;  // GLOB
+inline constexpr std::uint32_t GB_Job03Until = 0xB37;  // GLOB
+inline constexpr std::uint32_t GB_Job04Until = 0xB39;  // GLOB
+inline constexpr std::uint32_t GB_Job05Until = 0xB3B;  // GLOB
+inline constexpr std::uint32_t GB_Job06Until = 0xB3D;  // GLOB
+inline constexpr std::uint32_t GB_Job07Until = 0xB3F;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
 inline constexpr std::uint32_t GB_KidnappedFaction = 0x825;  // FACT
 inline constexpr std::uint32_t GB_TownsfolkFaction = 0xB09;  // FACT
@@ -72,6 +80,14 @@ inline constexpr std::uint32_t GB_Lead07 = 0x821;  // QUST
 inline constexpr std::uint32_t GB_KidnapHold = 0x827;  // QUST
 inline constexpr std::uint32_t GB_Kidnap = 0x829;  // QUST
 inline constexpr std::uint32_t GB_Voices = 0xA00;  // QUST
+inline constexpr std::uint32_t GB_Job00 = 0xB32;  // QUST
+inline constexpr std::uint32_t GB_Job01 = 0xB34;  // QUST
+inline constexpr std::uint32_t GB_Job02 = 0xB36;  // QUST
+inline constexpr std::uint32_t GB_Job03 = 0xB38;  // QUST
+inline constexpr std::uint32_t GB_Job04 = 0xB3A;  // QUST
+inline constexpr std::uint32_t GB_Job05 = 0xB3C;  // QUST
+inline constexpr std::uint32_t GB_Job06 = 0xB3E;  // QUST
+inline constexpr std::uint32_t GB_Job07 = 0xB40;  // QUST
 inline constexpr std::uint32_t GB_PeopleQuest = 0xF00;  // QUST
 inline constexpr std::uint32_t GB_ActTravelWalk = 0x804;  // PACK
 inline constexpr std::uint32_t GB_ActTravelRun = 0x805;  // PACK
@@ -148,6 +164,38 @@ inline constexpr std::uint32_t GB_Lead06_Target = 1;  // alias id
 
 inline constexpr std::uint32_t GB_Lead07_Place = 0;  // alias id
 inline constexpr std::uint32_t GB_Lead07_Target = 1;  // alias id
+
+inline constexpr std::uint32_t GB_Job00_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job00_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job00_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job01_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job01_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job01_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job02_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job02_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job02_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job03_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job03_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job03_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job04_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job04_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job04_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job05_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job05_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job05_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job06_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job06_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job06_Giver = 2;  // alias id
+
+inline constexpr std::uint32_t GB_Job07_Place = 0;  // alias id
+inline constexpr std::uint32_t GB_Job07_Target = 1;  // alias id
+inline constexpr std::uint32_t GB_Job07_Giver = 2;  // alias id
 
 inline constexpr std::uint32_t GB_KidnapHold_Captive = 0;  // alias id
 
