@@ -359,3 +359,11 @@ footer span { display:flex; align-items:center; gap:.6vw; }
 .letter .seal svg { height:8vh; width:8vh; }
 .letter.hand .w { display:inline-block; white-space:pre; }
 .letter.hand .blot { position:absolute; border-radius:50%; pointer-events:none; }
+
+/* the broadsheet (paper.css lays it out, in its quill hand): parchment like this theme's letters, the name and the first
+   letter in the Sovngarde capitals */
+.paper { --np-paper:linear-gradient(180deg, #ddd0b0, #c6b68d); --np-edge:1px solid #8b7550; --np-shadow:0 1.2vh 3.6vh rgba(0,0,0,.7);
+         --np-ink:#2a2117; --np-dim:rgba(42,33,23,.7); --np-rule:rgba(42,33,23,.62); --np-hair:rgba(42,33,23,.3);
+         --np-accent:#2a2117; --np-red:#93301f; --np-box:rgba(42,33,23,.05);
+         --np-mast:var(--serif); --np-mast-weight:400; --np-mast-case:uppercase; --np-mast-track:.12em; --np-mast-size:6vh;
+         --np-drop:var(--serif); }

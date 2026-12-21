@@ -155,6 +155,18 @@ json jobsJson(const std::vector<JobRow>& rows) {
     return a;
 }
 
+// The broadsheets the player bought and the sim still keeps (the Letters section lists them): each the issue as its page
+// reads it (news.h issueJson).
+json papersJson(const std::vector<BroadsheetInfo>& owned) {
+    json a = json::array();
+    for (const auto& b : owned) {
+        json issue = json::parse(b.pageJson, nullptr, false);
+        if (issue.is_discarded()) continue;
+        a.push_back(std::move(issue));
+    }
+    return a;
+}
+
 json defeatsJson(const std::vector<DefeatRow>& rows) {
     json a = json::array();
     for (const auto& d : rows)
@@ -179,6 +191,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "history", list(sim.historyRows()) },
         { "letters", list(sim.letters()) },
         { "correspondents", list(sim.correspondents()) },
+        { "papers", papersJson(sim.broadsheetsOwned()) },
         { "mailWaiting", sim.mailWaiting() },
         { "standings", list(sim.standings()) },
         { "ledger", list(sim.ledgerRows()) },

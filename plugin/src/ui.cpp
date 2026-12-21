@@ -347,7 +347,7 @@ void PumpTitles() {
 // ---- the menu ---------------------------------------------------------------------------------------------
 
 void CloseMenu();
-void OpenMenu(bool pad);
+void OpenMenu(bool pad, const std::string& paperJson = {});
 
 // ---- figures (the character lineup and the person page) ------------------------------------------------------------
 
@@ -381,8 +381,9 @@ void SendMenuState() {
     SendNotices();
 }
 
-// pad: opened from the gamepad (holding Start), so the page starts with the pad's button names.
-void OpenMenu(bool pad) {
+// pad: opened from the gamepad (holding Start), so the page starts with the pad's button names. paperJson: a
+// broadsheet (ShowBroadsheet), shown alone before the view is.
+void OpenMenu(bool pad, const std::string& paperJson) {
     auto& s = S();
     if (!s.worldReady || !s.sim || g_menuOpen) return;
     if (!Pages() || !g_menu || !g_menuReady) {
@@ -395,6 +396,7 @@ void OpenMenu(bool pad) {
     if (g_fig.show) g_fig.show(true);
     Call(g_menu, "gbInput", nlohmann::json{ { "pad", pad } }.dump());
     SendMenuState();
+    if (!paperJson.empty()) Call(g_menu, "gbPaper", paperJson);
     // UI mode: the view is shown and gets the cursor and the keyboard (the pad: PadPoll); the game pauses.
     g_ml->ShowView(g_menu, true);
     if (const auto r = g_ml->RequestUIMode(g_menu, ML::kUIModeFlagPause); r != ML::Result::Ok) {
@@ -403,6 +405,21 @@ void OpenMenu(bool pad) {
         return;
     }
     spdlog::info("ui: menu opened");
+}
+
+void ShowPaper(const std::string& pageJson, const std::string& bookText) {
+    auto& s = S();
+    if (!s.worldReady || !s.sim) return;
+    if (pageJson.empty() || !Pages() || !g_menu || !g_menuReady) {
+        news::OpenBook(bookText);
+        return;
+    }
+    if (g_menuOpen) {  // read from the open menu: over whatever it shows
+        Call(g_menu, "gbPaper", pageJson);
+        return;
+    }
+    OpenMenu(false, pageJson);
+    if (!g_menuOpen) news::OpenBook(bookText);  // the menu couldn't take UI mode
 }
 
 void CloseMenu() {
@@ -1074,6 +1091,8 @@ void Notice(const std::string& text, gb::Notice level) {
 void NoticeDone(const std::string& key) {
     Task([key] { Call(g_hud, "gbNoticeDone", nlohmann::json(key).dump()); });
 }
+
+void ShowBroadsheet(const std::string& pageJson, const std::string& bookText) { ShowPaper(pageJson, bookText); }  // main thread
 
 void Remark(const std::string& speaker, const std::string& text) {
     if (text.empty()) return;

@@ -862,17 +862,33 @@ public:
 
     std::optional<BroadsheetInfo> broadsheet(const std::string& hold) override {
         if (!world_) return std::nullopt;
-        const Issue& is = currentIssue(*world_, hold);
+        return broadsheetOf(currentIssue(*world_, hold));
+    }
+
+    BroadsheetInfo broadsheetOf(const Issue& is) const {
         BroadsheetInfo b;
         b.paper = is.paper;
-        b.name = paperFor(hold).name;
+        b.name = is.masthead;
+        for (const auto& p : papers())
+            if (is.paper == p.key) b.name = p.name;
         b.number = is.number;
         b.price = kBroadsheetPrice;
         b.owned = world_->news().owns(is.paper, is.number);
+        b.edition = is.edition;
+        b.pageJson = issueJson(is, *world_);
         const BookText text = renderIssue(is, *world_);
         b.bookText = text.str(BookText::Format::Skyrim);
         b.plainText = text.str(BookText::Format::Plain);
         return b;
+    }
+
+    std::vector<BroadsheetInfo> broadsheetsOwned() const override {
+        std::vector<BroadsheetInfo> out;
+        if (!world_) return out;
+        for (const auto& is : world_->news().issues)  // in the order they were first asked for
+            if (world_->news().owns(is.paper, is.number)) out.push_back(broadsheetOf(is));
+        std::ranges::stable_sort(out, [](const BroadsheetInfo& a, const BroadsheetInfo& b) { return a.number > b.number; });  // numbers run by date, the same for every paper
+        return out;
     }
 
     void broadsheetBought(const std::string& paper, int number) override {

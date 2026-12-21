@@ -6,9 +6,12 @@
 // the notification area. No ESP, no dialogue edits: the vanilla line plays as always.
 //
 // The broadsheet: after talking to an innkeeper who told a rumour, or to a courier, a message box
-// offers the issue on sale in that hold. Bought (or owned) issues open in the game's own Book Menu
-// with the issue as its text: the engine's open-book function takes the text as an argument, so no
-// book record has to change. A vanilla book with no skill or spell lends the menu its look.
+// offers the issue on sale in that hold. A bought (or owned) issue is handed over as a printed sheet:
+// Grudgeborn's menu opens on it alone (ui::ShowBroadsheet, menu.html gbPaper: masthead, columns and
+// headlines in the menu's theme), and the Letters section keeps it to read again. Without Magelight UI
+// it opens in the game's own Book Menu with the issue as its text: the engine's open-book function
+// takes the text as an argument, so no book record has to change. A vanilla book with no skill or
+// spell lends the menu its look.
 #include "state.h"
 
 #include <set>
@@ -143,10 +146,11 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     const std::string tag = std::format("{}:{}", bs->paper, bs->number);
     if (g_declined.contains(tag)) return;
     const std::string sellerName = seller->GetName();
-    const std::string text = bs->bookText;
+    const bool courier = IsCourier(seller->As<RE::Actor>());
+    const std::string page = bs->pageJson, text = bs->bookText;
     if (bs->owned) {
-        AskBox(std::format("You already have {}, No. {}.", bs->name, bs->number), { "Read it", "Not now" }, [text, tag](std::uint8_t b) {
-            if (b == 0) OpenReader(text);
+        AskBox(std::format("You already have {}, No. {}.", bs->name, bs->number), { "Read it", "Not now" }, [page, text, tag](std::uint8_t b) {
+            if (b == 0) ui::ShowBroadsheet(page, text);
             else g_declined.insert(tag);
         });
         return;
@@ -156,8 +160,11 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
         g_declined.insert(tag);
         return;
     }
-    const std::string body = std::format("{} has {}, No. {}, for {} septims.", sellerName, bs->name, bs->number, bs->price);
-    const bool shown = AskBox(body, { "Buy and read it", "Not now" }, [bs = *bs, tag, sellerHandle](std::uint8_t b) {
+    // A courier hawks the sheet off his bundle; an innkeeper has one behind the counter.
+    const std::string body = courier ? std::format("\"{}! The new one, fresh off the press.\"\n\nThe courier holds out No. {}, still smelling of ink. {} septims.",
+                                                   bs->name, bs->number, bs->price)
+                                     : std::format("{} has {}, No. {}, for {} septims.", sellerName, bs->name, bs->number, bs->price);
+    const bool shown = AskBox(body, { "Buy and read it", "Not now" }, [bs = *bs, tag, sellerHandle, courier, sellerName](std::uint8_t b) {
         auto& st = S();
         auto* pc = RE::PlayerCharacter::GetSingleton();
         if (b != 0 || !pc || !st.sim) {
@@ -170,7 +177,9 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
         pc->RemoveItem(gold, bs.price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, to.get());
         st.sim->broadsheetBought(bs.paper, bs.number);
         spdlog::info("news: bought {} No. {}\n{}", bs.name, bs.number, bs.plainText);
-        OpenReader(bs.bookText);
+        ui::Notice(std::format("{} hands you {}, No. {}. It is kept with your letters.", courier ? std::string("The courier") : sellerName, bs.name, bs.number),
+                   gb::Notice::Prompt);
+        ui::ShowBroadsheet(bs.pageJson, bs.bookText);
     });
     if (!shown) spdlog::warn("news: the broadsheet offer box didn't open");
 }
@@ -258,5 +267,5 @@ int InnOf(RE::TESObjectREFR* ref) {
 }  // namespace grudge::news
 
 namespace grudge::news {
-void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the UI's menu without Magelight UI
+void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the menu and the broadsheet without Magelight UI
 }  // namespace grudge::news

@@ -8350,6 +8350,26 @@ int main(int argc, char** argv) {
         check(book.find("<font size='34'>") != std::string::npos && book.find(is.masthead) != std::string::npos, "the issue renders as book markup");
         std::cout << "\nsample issue:\n" << sample << "\n";
 
+        // The same issue for the broadsheet page: every story and notice the book prints, worded as the book words them.
+        {
+            const auto page = nlohmann::json::parse(issueJson(is, pw), nullptr, false);
+            check(!page.is_discarded() && page.value("masthead", "") == is.masthead && page.value("edition", "") == is.edition && !page.value("motto", "").empty(),
+                  "broadsheet page: masthead, motto and edition");
+            bool same = !page.is_discarded();
+            for (const char* part : { "headlines", "deeds", "war", "gossip", "wanted", "funerals" }) same = same && page.contains(part) && page[part].is_array();
+            same = same && page["headlines"].size() == is.headlines.size() && page["deeds"].size() == is.deeds.size() && page["war"].size() == is.war.size() &&
+                   page["gossip"].size() == is.gossip.size() && page["wanted"].size() == is.wanted.size() && page["funerals"].size() == is.funerals.size();
+            check(same, "broadsheet page: every section of the issue, story for story");
+            bool worded = same;
+            for (std::size_t i = 0; worded && i < is.headlines.size(); ++i)
+                worded = page["headlines"][i].value("headline", "") == is.headlines[i].headline && sample.find(page["headlines"][i].value("body", "")) != std::string::npos;
+            for (std::size_t i = 0; worded && i < is.wanted.size(); ++i) worded = sample.find(page["wanted"][i].value("text", "")) != std::string::npos;
+            for (std::size_t i = 0; worded && i < is.funerals.size(); ++i) worded = sample.find(page["funerals"][i].value("text", "")) != std::string::npos;
+            check(worded && sample.find(page.value("imprint", "?")) != std::string::npos, "broadsheet page: the book's own words");
+            if (std::getenv("GB_BROADSHEET_JSON"))  // a real issue for rendering the page outside the game (tools/render_broadsheet)
+                std::ofstream(std::getenv("GB_BROADSHEET_JSON")) << page.dump(2);
+        }
+
         // The player is rarely named in print either, over many issues.
         int printAbout = 0, printNamed = 0;
         for (int n = firstIssue - 30; n <= firstIssue; ++n)
@@ -8431,9 +8451,17 @@ int main(int argc, char** argv) {
         auto bs = ns->broadsheet("Rift");
         check(bs && bs->paper == "bellman" && bs->price == kBroadsheetPrice && !bs->owned && bs->bookText.find("WINDHELM BELLMAN") != std::string::npos,
               "the seam sells the Bellman in the Rift");
+        check(bs && !bs->pageJson.empty() && bs->edition.find("4E") != std::string::npos, "the seam carries the issue for the broadsheet page");
+        check(ns->broadsheetsOwned().empty(), "no broadsheets kept before one is bought");
         if (bs) {
             ns->broadsheetBought(bs->paper, bs->number);
             check(ns->broadsheet("Eastmarch")->owned, "a bought issue is owned");
+            const auto kept = ns->broadsheetsOwned();
+            check(kept.size() == 1 && kept[0].paper == bs->paper && kept[0].number == bs->number && kept[0].pageJson == bs->pageJson,
+                  "a bought issue is kept to read again");
+            const auto menu = nlohmann::json::parse(ui::menuJson(*ns, ui::Settings{}), nullptr, false);
+            check(!menu.is_discarded() && menu.contains("papers") && menu["papers"].size() == 1 && menu["papers"][0].value("number", 0) == bs->number,
+                  "the menu's Letters section lists the bought broadsheet");
         }
         check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
     }

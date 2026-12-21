@@ -755,8 +755,21 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   (Book1CheapOlafAndTheDragon, 000EB090) lends it its look. No TESDescription hook and no Dynamic Book
   Framework needed. Not an inventory item yet: that hook is a small ESP with a "Broadsheet" BOOK whose text
   comes from `Simulation::broadsheet()` when the menu opens.
+- **The printed sheet (branch broadsheet-letter, 2026-12-21).** With Magelight UI a bought or owned issue is handed
+  over as one printed sheet instead of a book: `ui::ShowBroadsheet` opens Grudgeborn's menu on it alone (menu.html
+  `gbPaper`, `paperScreen`), and Back closes the menu with it. Masthead with its ears, the dateline bar between double
+  rules, the lead story across the top (its text in two columns, its quote or the first wanted poster beside it),
+  then three columns balanced by measured height in reading order: the other headlines, the Stranger on the Roads,
+  From the Fronts, Overheard in the Taverns, wanted posters (a nemesis's in red) and black-ruled notices of the dead.
+  `paper.css` lays it out; each theme dresses it through `--np-*` variables (Norden plain paper and Jost capitals,
+  dark fantasy stained vellum and blackletter, classic parchment and the Sovngarde capitals). The content is the
+  book's: `news.h issueJson` builds the page's JSON from the same issue, and the wanted and funeral lines are worded
+  by the same functions. A courier hawks it ("fresh off the press"); once bought, a notice says who handed it over
+  and that it is kept with the letters: the menu's Letters section lists the bought issues the desk still keeps
+  (`Simulation::broadsheetsOwned`, menuJson `papers`), and the L key's letters menu has a "Broadsheets" button.
+  Without Magelight UI the Book Menu above is still the reader.
 - **Seam.** `Simulation` gained `setPlayerName`, `rumour(hold)`, `broadsheet(hold)` (`BroadsheetInfo`: paper,
-  number, price, owned, book and plain text) and `broadsheetBought`, as non-pure virtuals (a backend without
+  number, price, owned, edition, page JSON, book and plain text), `broadsheetBought` and `broadsheetsOwned`, as non-pure virtuals (a backend without
   news says nothing). `PlayerState` gained `hall`. World saves `seed` and `news` (issues, bought, funerals held,
   rumours told).
 

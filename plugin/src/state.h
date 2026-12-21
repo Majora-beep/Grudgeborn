@@ -259,6 +259,9 @@ void Notice(gb::NoticeMsg m);
 void Notice(const std::string& key, const std::string& text, std::uint32_t person = 0);
 void Notice(const std::string& text, gb::Notice level);
 void NoticeDone(const std::string& key);  // a prompt was answered: take it off the screen
+// A broadsheet to read (news.cpp, letters.cpp): the menu opens on the printed sheet alone (menu.html gbPaper) and
+// closes with it; without Magelight UI, the game's Book Menu with bookText.
+void ShowBroadsheet(const std::string& pageJson, const std::string& bookText);
 void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
 // The meeting (intro.cpp paints through these). Cinematic: big and centred, with the bars; Compact: small at the top,
 // for a nemesis joining a fight already under way.
