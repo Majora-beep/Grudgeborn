@@ -7,7 +7,7 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.0-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.1-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements
@@ -71,17 +71,21 @@ files**: it is written from scratch from that mod's public feature description.
 Section names are the `want("...")` tags in `tests/sim_test.cpp`. Several `only` runs side by side cover the whole test
 in a fraction of the time one full run takes.
 
-`lib/commonlibsse-ng` is a local clone of CommonLibSSE-NG.
+`lib/commonlibsse-ng` is a clone of [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) at commit
+`f0ed2fb03274e3a0f0b9d63160820b53ae4b56a4` (branch `ng`), unmodified:
+
+```powershell
+git clone https://github.com/alandtse/CommonLibSSE-NG lib/commonlibsse-ng
+git -C lib/commonlibsse-ng checkout f0ed2fb03274e3a0f0b9d63160820b53ae4b56a4
+```
 
 ## Credits
 
-- By **_Majora**. MIT licence (see LICENSE): fork it, patch it, port it. One file is not covered by it:
-  `Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The Elder Scrolls V: Skyrim, is
-  Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
+- By **_Majora**. Licence: see below.
 - **AI disclosure:** Grudgeborn's code, data and UI were written with Claude Code (Anthropic's Claude) under _Majora's
   direction and testing. The optional voice pack is AI voice cloning (below).
 - Built on [SKSE](https://skse.silverlock.org/), Address Library for SKSE Plugins and
-  [CommonLibSSE-NG](https://github.com/CharmedBaryon/CommonLibSSE-NG); HUD and menu on Magelight UI by Severause.
+  [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) (GPL-3.0-or-later); HUD and menu on Magelight UI by Severause.
 - Fonts: Pirata One, IM Fell English SC, EB Garamond, Jost and Noto Sans Runic, all SIL Open Font License 1.1 (licences
   in `Magelight/Grudgeborn/fonts`).
 - Inspired by enRAGE by nicklovin99 (see Inspiration).
@@ -89,3 +93,22 @@ in a fraction of the time one full run takes.
 - Voices (optional voice pack, `tools/voice_lines.py`): built with [VoiceStudio](https://github.com/debpalash/VoiceStudio)
   (MIT) and its OmniVoice model (CC-BY-NC; Boson Higgs Audio 2 and Meta Llama 3 licence terms). The voices are clones
   of Skyrim's own voice types, as Mantella and CHIM do; Grudgeborn and the voice pack are free.
+
+## Licence
+
+Copyright (C) 2026 _Majora (Majora-beep).
+
+Grudgeborn is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE.txt](LICENSE.txt) for the full text.
+
+- The plugin links [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), which is GPL-3.0-or-later, so
+  Grudgeborn as distributed (DLL, plugin, data, pages) is GPL-3.0-or-later.
+- Grudgeborn's own source files are also yours under the MIT licence ([LICENSE-MIT.txt](LICENSE-MIT.txt)): fork it,
+  patch it, port it. Code that doesn't link CommonLibSSE-NG, such as the headless core in `core/`, can be reused under
+  MIT alone.
+- One file is under neither: `ui/Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The
+  Elder Scrolls V: Skyrim, is Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
+- Fonts: SIL Open Font License 1.1. Magelight UI and Phantasm API declarations: MIT (Severause). Combat Scars API
+  header: MIT (nozarashi001).
