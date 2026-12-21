@@ -22,6 +22,16 @@ std::string_view toString(KillerKind k) {
     return k < KillerKind::Count ? n[static_cast<int>(k)] : "?";
 }
 
+std::string_view toString(CaptivityEnd e) {
+    static constexpr std::string_view n[]{ "escaped", "ransomed", "rescued", "released", "slipped out", "bribed", "talked out" };
+    return e < CaptivityEnd::Count ? n[static_cast<int>(e)] : "?";
+}
+
+std::string_view toString(CaptiveAct a) {
+    static constexpr std::string_view n[]{ "struggle", "stop struggling", "pick the bonds", "key taken", "pay", "bribe", "persuade", "intimidate", "caught" };
+    return a < CaptiveAct::Count ? n[static_cast<int>(a)] : "?";
+}
+
 std::optional<DefeatOutcome> defeatOutcomeFrom(std::string_view s) {
     if (s == "robbed") return DefeatOutcome::Robbed;
     if (s == "captured") return DefeatOutcome::Captured;
@@ -186,6 +196,55 @@ DefeatData loadDefeatData(const std::filesystem::path& file) {
         num(*c, "rescueHoursMax", d.rescueHoursMax);
     }
     if (auto jl = j.find("jail"); jl != j.end()) num(*jl, "bounty", d.bounty);
+    if (auto c = j.find("captivity"); c != j.end()) {
+        CaptivityTuning& t = d.captive;
+        if (auto r = c->find("rescue"); r != c->end()) {
+            num(*r, "base", t.rescueBase);
+            num(*r, "perBond", t.rescuePerBond);
+            num(*r, "bondCap", t.rescueBondCap);
+            num(*r, "perExtraFollower", t.rescuePerExtra);
+            num(*r, "rattled", t.rescueRattled);
+            num(*r, "max", t.rescueMax);
+            num(*r, "debtor", t.debtorRescue);
+            num(*r, "waitHours", t.rescueWaitHours);
+            for (auto& [k, v] : r->value("byReason", json::object()).items()) t.rescueByReason[k] = v.get<float>();
+        }
+        if (auto r = c->find("ropes"); r != c->end()) {
+            num(*r, "perHour", t.ropesPerHour);
+            num(*r, "perSkill", t.ropesPerSkill);
+            num(*r, "watched", t.ropesWatched);
+            num(*r, "caughtPerHour", t.caughtPerHour);
+            num(*r, "caughtSneakCut", t.caughtSneakCut);
+            num(*r, "beating", t.beating);
+            num(*r, "watchHours", t.watchHours);
+            num(*r, "caughtKeeps", t.caughtKeeps);
+        }
+        if (auto r = c->find("lockpick"); r != c->end()) {
+            num(*r, "base", t.pickBase);
+            num(*r, "perSkill", t.pickPerSkill);
+            num(*r, "watched", t.pickWatched);
+            num(*r, "noise", t.pickNoise);
+            num(*r, "chestLock", t.lockLevel);
+        }
+        if (auto r = c->find("jailer"); r != c->end()) {
+            num(*r, "bribeFraction", t.bribeFraction);
+            num(*r, "bribeMin", t.bribeMin);
+            num(*r, "bribeEveryHours", t.bribeEveryHours);
+            num(*r, "bribeBase", t.bribeBase);
+            num(*r, "bribePerSpeech", t.bribePerSpeech);
+            num(*r, "bribeGreedy", t.bribeGreedy);
+            num(*r, "bribeLoyal", t.bribeLoyal);
+            num(*r, "bribeKept", t.bribeKept);
+            num(*r, "persuadeBase", t.persuadeBase);
+            num(*r, "persuadePerSpeech", t.persuadePerSpeech);
+            num(*r, "threatBase", t.threatBase);
+            num(*r, "threatPerFame", t.threatPerFame);
+            num(*r, "threatDragonborn", t.threatDragonborn);
+            num(*r, "threatCoward", t.threatCoward);
+            num(*r, "threatProud", t.threatProud);
+            for (auto& [k, v] : r->value("byReason", json::object()).items()) t.talkByReason[k] = v.get<float>();
+        }
+    }
     return d;
 }
 

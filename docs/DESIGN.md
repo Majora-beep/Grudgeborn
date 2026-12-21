@@ -1246,7 +1246,8 @@ later and hurt, or the **real death**.
     its BossContainer. Meanwhile he is in the captors' factions (as a disguise does), so they don't cut him down. Taking
     the gear back with the ransom in hand pays it (`Ransomed`); without it, striking anyone, or walking out is an
     escape (heat and grudge for the captors). A follower or debtor who saw it comes for him in 10-30 h (`Rescued`);
-    after 5 days he is thrown out (`Released`).
+    after 5 days he is thrown out (`Released`). Since 2026-12-21 he is held bound, the rescue is a chance, and the
+    ways out are their own section below ("Captivity: rescue and escape").
   - Jailed: the hold's crime faction (the hold guard outfit's `CrimeFaction*`), a small bounty, the game's own jail.
   - Wake: 4-10 hours, 15% health, maybe an injury, a beast's disease (`diseases`), a scavenger's small theft.
 - **The world remembers.** The victor climbs a seat (soldier to lieutenant, lieutenant to captain on a second win,
@@ -1263,6 +1264,56 @@ later and hurt, or the **real death**.
 - Not verified in game yet: the fade and its timing, GameHour roll-over past midnight, `SendPlayerToJail` after our
   fade, joining the captors' factions keeping a hostile camp calm, Respawn stepping aside in mode 2. Injuries are
   only told, not applied (downed-nemesis owns injuries).
+
+## Captivity: rescue and escape (branch captivity-escapes, 2026-12-21)
+
+The user: a follower rescue should only be a chance, and there should be several ways out of captivity, a roaming guard
+whose pocket you pick for one. Before this, a captive could simply walk out, and a follower who saw it always came.
+Rules in `core/src/world_defeat.cpp` (`captiveAct`, `captivityHourly`), numbers in `data/defeat.json` "captivity", the
+game side in `plugin/src/defeat.cpp` ("a captive in progress"). Every roll comes from `captiveRng_` (saved), so a world
+where nobody is ever taken draws exactly as before.
+
+- **Held.** He wakes bound: the fighting controls are off (re-applied every 2 s if another mod turns them on) and the
+  bound-hands offset plays (`OffsetBoundStandingStart`, the Helgen cart's). The gear chest (the camp's BossContainer)
+  is locked at `chestLock` (50) to `GB_CaptorKey`, a new KEYM in Grudgeborn.esp (`data/plugin/captivity.json`, the jail
+  key's model and sounds). The jailer, the captor the sim names or else the one nearest the CaptiveMarker, carries the
+  key and walks about the marker (`actions::Patrol`: GB_ActSandbox, radius 1024). A lockpick is left in one container
+  of the camp's cell (300-3000 units from him), with a notice. Followers near him when he fell are told to wait there
+  (`WaitingForPlayer` 1) and let go when it ends.
+- **The rescue is a chance.** Rolled at the capture for the followers who saw it: `base` 0.45, + `perBond` 0.01 per
+  point of the closest one's bond (up to 30), + 0.15 for each more who saw it, - 0.2 if one is still rattled from being
+  held, at most 0.9; times `byReason` (slave 0.5, interrogation 0.7, sacrifice 0.85). A debtor who saw it: 0.6. The
+  waking text says who saw it, never whether they come. Coming: 10-30 h later they reach the camp (a notice); the game
+  puts them at its way in (InsideEntrance, else its map marker), they walk to him, and within 400 units they cut him
+  loose (`Rescued`). Not with him after 60 s: put beside him. By `waitHours` (6) he is out whatever the game managed.
+  Each rescuer's bond +10 (the dragging-to-safety +5 now lands on the follower too: the hook was never wired).
+- **The ways out.**
+  - *The jailer's key*: picked from his pocket (or his body): the bonds and the chest (`KeyTaken`).
+  - *The ropes* (Activate on nothing while bound): working at them takes hours (wait or sleep): 0.04 + 0.0005 x
+    (Lockpicking + Pickpocket / 2) of the way per hour, half under a closer watch. Each hour a guard may catch him at
+    it, 4 % less up to 60 % with Sneak, double under watch: 15 % of his health, a closer watch for 12 h, only 30 % of
+    the work left.
+  - *A lockpick on the shackles* (the same box): 0.3 + 0.006 x Lockpicking (-0.2 under watch); a failure snaps the pick
+    and is heard 15 % of the time. The chest's lock is picked the game's own way.
+  - *The jailer* (Activate on any captor, not sneaking; after his own dialogue, if any): pay the ransom (gold in his
+    pack and in the chest both count; `Ransomed`); a bribe of 40 % of the ransom, at least 40 (0.45 + 0.004 x Speech,
+    +0.3 Greedy, -0.3 Loyal; refused, not again for 24 h, and half the time he keeps the coin; `Bribed`); talk his way
+    out once (-0.15 + 0.007 x Speech; failed, a closer watch; `TalkedOut`); a threat once (0.05 + 0.005 x his best
+    renown + fear anywhere, +0.25 Dragonborn, +0.3 against a Coward, -0.2 against the Proud; failed, a beating; won,
+    the jailer bears a grudge). `byReason` scales all three: zealots keeping him for the altar don't sell (0.4).
+  - *Slipping out*: out of the camp's Location for 10 s and nobody saw him go (`Slipped`: heat 5, grudge 10). Past
+    1500 units from his spot while a captor detects him (two checks in a row), or a captor turning on him (a pocket
+    picked badly): still bound, he is dragged back to his spot and beaten (`Caught`); hands free, the break-out
+    (`Escaped`: they turn on him, heat 10, grudge 15). Striking one of them with his hands free is the break-out too.
+  - After 5 days they throw him out (`Released`), as before.
+- **After** (`CaptivityAftermath`, saved): the bonds come off, the chest unlocks, the jailer's package goes, the waiting
+  followers are let go. Let go (ransom, bribe, talk, rescue, release) he stays in the captors' factions until he is out
+  of their camp for 5 s or strikes one of them; broken out, they turn on him at once. A save made in that time keeps it.
+- **Saves.** The captivity block gains the rescue, the bonds, the ropes, the jailer, the waiting followers; the
+  aftermath and `captiveRng_` beside it. A captive from an older save loads unbound (as he was).
+- Not verified in game yet: the bound offset on the player outside the Helgen scene, `Lock()` making a lock on a chest
+  that had none, the jailer's sandbox package in every camp, detection from a sandboxing jailer, follower frameworks
+  that ignore `WaitingForPlayer` (NFF, EFF).
 
 ## The Dragonborn-Breaker: the title, its fame, and the world's answer (branch player-defeat)
 

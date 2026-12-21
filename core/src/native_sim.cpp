@@ -535,6 +535,26 @@ public:
         if (world_) world_->endCaptivity(how);
     }
 
+    CaptiveResult captiveAct(CaptiveAct act, const CaptiveFacts& facts) override {
+        if (!world_) return {};
+        CaptiveResult r = world_->captiveAct(act, facts);
+        api_.log(std::format("captivity: {} -> {}{}", toString(act), r.ok ? "worked" : "no", r.ended ? std::format(" ({})", toString(r.how)) : std::string{}));
+        return r;
+    }
+
+    void captivityStaged(std::uint32_t jailerRef, const std::vector<std::uint32_t>& waiting) override {
+        if (world_) world_->captivityStaged(jailerRef, waiting);
+    }
+
+    std::optional<CaptivityAftermath> captivityAftermath() const override {
+        if (!world_ || !world_->captivityAftermath().pending) return std::nullopt;
+        return world_->captivityAftermath();
+    }
+
+    void captivityAftermathDone() override {
+        if (world_) world_->captivityAftermathDone();
+    }
+
     void playerRenown(const PlayerRenown& r) override {
         if (!world_) return;
         const bool gate = world_->titleGate();

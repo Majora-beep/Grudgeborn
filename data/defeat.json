@@ -156,5 +156,35 @@
   "safety": { "hoursMin": 8, "hoursMax": 20, "health": 0.6, "followerChance": 0.85 },
   "capture": { "hoursMin": 6, "hoursMax": 14, "health": 0.3, "ransomFraction": 0.6, "ransomMin": 150, "ransomMax": 2500,
                "rescueHoursMin": 10, "rescueHoursMax": 30 },
-  "jail": { "bounty": 40 }
+  "jail": { "bounty": 40 },
+
+  // Held captive: the rescue's odds and the ways out (docs/DESIGN.md, "Captivity: rescue and escape").
+  // He wakes bound (no fighting, no spells), the gear locked in the camp's chest, the key on a jailer who walks the camp.
+  "captivity": {
+    // A follower who saw him taken comes for him with this chance: "base", + "perBond" for each point of the bond
+    // (up to "bondCap"), + "perExtraFollower" for each more who saw it, "rattled" if one is still shaken from being
+    // held, at most "max"; times "byReason" (a hive deep below is hard to reach). A debtor who saw it: "debtor".
+    // Once at the camp, they walk in to him; by "waitHours" they have him out, whatever happened on the way.
+    "rescue": { "base": 0.45, "perBond": 0.01, "bondCap": 30, "perExtraFollower": 0.15, "rattled": -0.2, "max": 0.9, "debtor": 0.6,
+                "waitHours": 6, "byReason": { "slave": 0.5, "interrogation": 0.7, "sacrifice": 0.85 } },
+    // Working at the ropes, each hour: "perHour" + "perSkill" x (Lockpicking + Pickpocket / 2) of the way, halved
+    // ("watched") under a closer watch. The guards catch him at it with "caughtPerHour" (less with Sneak: at 100 by
+    // "caughtSneakCut"): a beating ("beating" of his health), a closer watch for "watchHours", and only "caughtKeeps"
+    // of the work stays done.
+    "ropes": { "perHour": 0.04, "perSkill": 0.0005, "watched": 0.5, "caughtPerHour": 0.04, "caughtSneakCut": 0.6, "beating": 0.15,
+               "watchHours": 12, "caughtKeeps": 0.3 },
+    // A lockpick on the bonds: "base" + "perSkill" x Lockpicking ("watched" less under a closer watch); a failure
+    // snaps the pick and may be heard ("noise"). The chest's lock is "chestLock" (25 novice .. 100 master).
+    "lockpick": { "base": 0.3, "perSkill": 0.006, "watched": -0.2, "noise": 0.15, "chestLock": 50 },
+    // The jailer: a bribe of "bribeFraction" of the ransom (at least "bribeMin"), taken with "bribeBase" +
+    // "bribePerSpeech" x Speech, more from a greedy man, less from a loyal one; refused, not again for
+    // "bribeEveryHours", and he may keep the coin anyway ("bribeKept"). Talking him round: "persuadeBase" +
+    // "persuadePerSpeech" x Speech, once. A threat: "threatBase" + "threatPerFame" x renown, more for the Dragonborn
+    // and against a coward, less against a proud man, once; failed, a beating. "byReason" scales all three (zealots
+    // keeping him for the altar don't sell).
+    "jailer": { "bribeFraction": 0.4, "bribeMin": 40, "bribeEveryHours": 24, "bribeBase": 0.45, "bribePerSpeech": 0.004, "bribeGreedy": 0.3,
+                "bribeLoyal": -0.3, "bribeKept": 0.5, "persuadeBase": -0.15, "persuadePerSpeech": 0.007, "threatBase": 0.05, "threatPerFame": 0.005,
+                "threatDragonborn": 0.25, "threatCoward": 0.3, "threatProud": -0.2,
+                "byReason": { "sacrifice": 0.4, "feast": 0.5, "cattle": 0.6, "slave": 0.5, "interrogation": 0.6, "gloat": 0.5 } }
+  }
 }

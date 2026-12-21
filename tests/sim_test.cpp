@@ -3915,6 +3915,8 @@ int main(int argc, char** argv) {
     if (want("defeat")) {
         WorldData dd = data;
         dd.defeat.followerChance = 1.0f;   // a follower always drags him out (the dice are tested elsewhere)
+        dd.defeat.captive.rescueBase = dd.defeat.captive.rescueMax = 1.0f;  // ...and always comes for him when he is taken
+        dd.defeat.captive.rescueByReason.clear();
         dd.defeat.nemesisCapture = 1.0f;
         dd.defeat.situationalDeath = false;  // the table's own outcomes here; the death odds are tested in 3e
         World dw(21, dd);
@@ -4134,6 +4136,116 @@ int main(int argc, char** argv) {
                 check(g.outcome == DefeatOutcome::Captured && g.reason == "gloat", "a nemesis takes him alive to gloat");
                 check(pw.person(nem->id)->grudge != before || pw.person(nem->id)->grudge == 200, "...and the gloating moves his grudge");
             }
+        }
+
+        // Captivity: the rescue's odds and the ways out (gb/defeat.h CaptiveAct). The dice are pinned where a check needs
+        // one answer; the odds themselves are checked as numbers.
+        {
+            WorldData cd = data;
+            cd.defeat.situationalDeath = false;
+            cd.defeat.nemesisCapture = 0;
+            cd.defeat.captive.caughtPerHour = 0;  // nobody catches him at the ropes (checked with Caught below)
+            cd.defeat.captive.pickBase = 1.0f;
+            cd.defeat.captive.bribeBase = 1.0f;
+            cd.defeat.captive.persuadeBase = -1.0f;  // never talked round
+            World cw(29, cd);
+            cw.genesis(start);
+            int taken = 0;
+            auto takeHim = [&](std::vector<std::uint32_t> followers) -> bool {
+                cw.endCaptivity(CaptivityEnd::Released);
+                cw.captivityAftermathDone();
+                advance(cw, 80);  // past the repeat window
+                Person* f = soldierOf(cw, "forsworn");
+                if (!f) return false;
+                DefeatContext c = byPerson(f, pack());
+                c.hold = "Reach";
+                c.followers = std::move(followers);
+                const DefeatPlan p = cw.playerDefeated(c);
+                const bool ok = p.outcome == DefeatOutcome::Captured && p.text.find("bound") != std::string::npos;
+                taken += ok;
+                return ok;
+            };
+            CaptiveFacts facts;
+            facts.lockpicking = 100;
+            facts.pickpocket = 100;
+            facts.sneak = 50;
+            facts.speech = 50;
+            if (takeHim({})) {
+                const Captivity& c = cw.captivity();
+                check(c.bound && c.rescueChance == 0 && c.rescueAt == 0, "taken alone: bound, and nobody saw it");
+                CaptiveFacts poor = facts;
+                poor.gold = c.ransom - 1;
+                check(!cw.captiveAct(CaptiveAct::Pay, poor).ended && cw.captivity().active, "the ransom needs the gold");
+                check(!cw.captiveAct(CaptiveAct::PickBonds, facts).ok, "no lockpick, no picking");
+                facts.lockpick = true;
+                const CaptiveResult pk = cw.captiveAct(CaptiveAct::PickBonds, facts);
+                check(pk.ok && pk.bondsOff && !cw.captivity().bound && cw.captivity().active, "a lockpick opens the bonds; he is still in their camp");
+                facts.gold = cw.captivity().ransom;
+                const CaptiveResult paid = cw.captiveAct(CaptiveAct::Pay, facts);
+                check(paid.ended && paid.how == CaptivityEnd::Ransomed && paid.goldTaken == facts.gold && !cw.captivity().active, "paying the ransom frees him");
+                check(cw.captivityAftermath().pending && cw.captivityAftermath().quiet, "...and they let him walk out (he leaves their factions once out)");
+            }
+            if (takeHim({ 0xCC000011 })) {
+                check(std::abs(cw.captivity().rescueChance - cd.defeat.captive.rescueBase) < 0.001f, std::format("one follower saw it: the base chance ({:.2f})", cw.captivity().rescueChance));
+                cw.captivityStaged(0xDD000001, { 0xCC000011, 0xCC000012 });
+                check(cw.captivity().jailerRef == 0xDD000001 && cw.captivity().waiting.size() == 2, "the game names the jailer and the followers left waiting");
+                const CaptiveResult st = cw.captiveAct(CaptiveAct::Struggle, facts);
+                check(st.ok && cw.captivity().struggling, "he starts on the ropes");
+                const std::string blob = cw.toJson();
+                auto cw2 = World::fromJson(blob, cd);
+                check(cw2 && cw2->toJson() == blob, "captivity: save -> load -> save is identical");
+                check(cw2 && cw2->captivity().struggling && cw2->captivity().jailerRef == 0xDD000001 && cw2->captivity().waiting.size() == 2,
+                      "...the ropes, the jailer and the waiting followers survive it");
+                const auto serial = cw.captivity().noteSerial;
+                const bool rescueFirst = cw.captivity().rescueAt != 0 && cw.captivity().rescueAt <= cw.now() + 40;
+                advance(cw, 40);
+                if (!rescueFirst)
+                    check(cw.captivity().active && !cw.captivity().bound && cw.captivity().noteSerial > serial, "hours on the ropes: they give, and the game is told");
+                const CaptiveResult cg = cw.captiveAct(CaptiveAct::Caught, facts);
+                if (cw.captivity().active)
+                    check(cg.beating > 0 && cw.captivity().watchedUntil > cw.now(), "caught leaving: a beating and a closer watch");
+                if (cw.captivity().active) {
+                    const CaptiveResult k = cw.captiveAct(CaptiveAct::KeyTaken, facts);
+                    check(k.bondsOff && cw.captivity().keyTaken, "the jailer's key: the shackles and the chest");
+                }
+            }
+            if (takeHim({ 0xCC000021, 0xCC000022 })) {
+                const float two = cd.defeat.captive.rescueBase + cd.defeat.captive.rescuePerExtra;
+                check(std::abs(cw.captivity().rescueChance - two) < 0.001f, "two saw it: better odds");
+                check(!cw.captiveAct(CaptiveAct::Persuade, facts).ended, "a hard jailer is not talked round");
+                check(cw.captiveAct(CaptiveAct::Persuade, facts).text.find("already") != std::string::npos, "...and only once");
+                CaptiveFacts broke = facts;
+                broke.gold = 0;
+                check(!cw.captiveAct(CaptiveAct::Bribe, broke).ended, "no coin, no bribe");
+                facts.gold = 5000;
+                const CaptiveResult b = cw.captiveAct(CaptiveAct::Bribe, facts);
+                check(b.ended && b.how == CaptivityEnd::Bribed && b.goldTaken > 0 && b.goldTaken < 5000, "a bribe buys a quiet way out");
+                check(cw.captivityAftermath().waiting.empty() && cw.captivityAftermath().quiet, "...quietly");
+            }
+            // A follower who comes: at the camp, then (whatever the game managed) out with him, and the bond rises.
+            {
+                WorldData rd = cd;
+                rd.defeat.captive.rescueBase = rd.defeat.captive.rescueMax = 1.0f;
+                World rw(31, rd);
+                rw.genesis(start);
+                Person* f = soldierOf(rw, "forsworn");
+                if (f) {
+                    DefeatContext c = byPerson(f, pack());
+                    c.hold = "Reach";
+                    c.followers = { 0xCC000031 };
+                    rw.playerDefeated(c);
+                    check(rw.captivity().rescueAt > 0 && rw.captivity().rescuers.size() == 1, "a sure rescue is coming");
+                    const auto at = rw.captivity().rescueAt;
+                    advance(rw, static_cast<int>(at - rw.now()) + 1);
+                    check(rw.captivity().active && rw.captivity().rescueArrived && rw.captivity().note.find("coming") != std::string::npos,
+                          "the follower reaches the camp: the game is told to bring them in");
+                    advance(rw, static_cast<int>(rd.defeat.captive.rescueWaitHours) + 1);
+                    check(!rw.captivity().active && rw.captivityAftermath().how == CaptivityEnd::Rescued && rw.captivityAftermath().rescuers.size() == 1,
+                          "...and by the deadline he is out, the follower with him");
+                    ++taken;
+                }
+            }
+            check(taken == 4, std::format("the captivity checks ran: {} of 4 captures", taken));
         }
 
         // Through the seam: a stranger who beat the player gets a name; killing him brings the loot back.

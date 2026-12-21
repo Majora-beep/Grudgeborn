@@ -1108,8 +1108,13 @@ PlayerPage playerPage(const World& w) {
     if (const Captivity& c = w.captivity(); c.active) {
         pg.captive = std::format("Held by {} at {} since {}{}", outfitName(w, c.captor), c.camp.empty() ? std::string("their camp") : c.camp, formatDate(c.since),
                                  c.ransom > 0 ? std::format("; they want {} septims", c.ransom) : std::string{});
-        if (c.rescuer != kNoPerson)
-            if (const Person* r = w.person(c.rescuer)) pg.captive += std::format(". {} is coming for you", r->displayName());
+        if (c.bound) pg.captive += c.struggling ? std::format(". Your hands are bound; the ropes are {} worked loose", c.loosened >= 0.66f ? "nearly" : c.loosened >= 0.33f ? "half" : "barely")
+                                                : ". Your hands are bound";
+        if (c.watchedUntil > w.now()) pg.captive += ". They are watching you closely";
+        if (c.rescueArrived) pg.captive += ". Help has reached the camp";
+        else if (!c.sawIt.empty()) pg.captive += c.sawIt.size() > 1 ? ". Your companions saw them take you" : ". Your companion saw them take you";
+        else if (c.rescuer != kNoPerson)
+            if (const Person* r = w.person(c.rescuer)) pg.captive += std::format(". {} saw them take you", r->displayName());
     }
     // The title of the one who beat the Dragonborn (world_title.cpp).
     {

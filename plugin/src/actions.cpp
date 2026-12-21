@@ -666,6 +666,12 @@ void ReadIni() {
 
 }  // namespace
 
+bool Patrol(RE::Actor* a, RE::TESObjectREFR* at) { return a && at && Assign(a, Mode::Sandbox, at, at); }
+
+void Free(RE::Actor* a) {
+    if (a) Release(a);
+}
+
 void Install() {
     ReadIni();
 }

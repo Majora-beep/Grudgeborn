@@ -376,6 +376,8 @@ namespace actions {
 void Install();                                  // Grudgeborn.ini [Actions]
 void Reset();                                    // new game / load
 void Tick(const gb::PlayerState& st, float dtHours);
+bool Patrol(RE::Actor* a, RE::TESObjectREFR* at);  // he walks about near `at` (GB_ActSandbox) until Free: a captive's jailer
+void Free(RE::Actor* a);                            // back to his own AI
 }
 
 // jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.

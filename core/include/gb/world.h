@@ -548,6 +548,13 @@ public:
     DefeatPlan playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit = kNoOutfit);
     const Captivity& captivity() const { return captivity_; }
     void endCaptivity(CaptivityEnd how);
+    // Held: what the player tries (gb/defeat.h CaptiveAct), and what the game set up (the jailer, the followers left
+    // waiting where he fell).
+    CaptiveResult captiveAct(CaptiveAct act, const CaptiveFacts& facts);
+    void captivityStaged(std::uint32_t jailerRef, const std::vector<std::uint32_t>& waiting);
+    // Ended: what the game still has to undo (the captors' factions, the waiting followers), until it says it did.
+    const CaptivityAftermath& captivityAftermath() const { return aftermath_; }
+    void captivityAftermathDone() { aftermath_ = {}; }
     // The robber died at the player's hand: what he held comes back. Returns the items not already on corpseRef.
     std::vector<HeldItem> reclaimHeld(PersonId robber, std::uint32_t corpseRef);
     // He was placed in the game again as ref: what he holds that isn't on that reference yet (now marked as on it).
@@ -1524,6 +1531,9 @@ private:
     void swearVengeance(Person& p, const Outfit& o);
     // world_defeat.cpp
     void captivityHourly();
+    void captiveNote(std::string text, float beating = 0);  // the latest thing that happened to the captive
+    void captiveCaught(std::string text);                    // caught at it: a beating, a closer watch
+    float captiveTalkScale() const;                          // the captors' reason: zealots don't sell
     void victorWins(Person& v, DefeatPlan& plan, const DefeatContext& ctx);
     bool pickCamp(OutfitId captor, const DefeatRule* rule, const std::string& nearHold, std::string* camp, std::string* location);
     void defeatToJson(nlohmann::json& root) const;
@@ -1733,6 +1743,8 @@ private:
     std::map<OutfitId, std::pair<int, std::int64_t>> playerHits_;  // the player's kills per outfit lately: count, last hour
     std::vector<DefeatRecord> defeats_;
     Captivity captivity_;
+    CaptivityAftermath aftermath_;
+    Rng captiveRng_{ 0x63617074ULL };                         // captivity's own rolls (saved), so the world's draws stay as they were
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;
     TitleState title_;

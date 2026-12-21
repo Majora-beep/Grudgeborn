@@ -25,6 +25,7 @@
 #include "state.h"
 
 #include "gb/calendar.h"
+#include "plugin_forms.h"
 
 #include <deque>
 #include <fstream>
@@ -257,6 +258,42 @@ std::atomic<bool> g_captive{ false };
 std::atomic<bool> g_escapeHit{ false };
 std::atomic<RE::FormID> g_gearChest{ 0 };
 std::atomic<bool> g_gearTaken{ false };
+std::atomic<bool> g_keyLifted{ false };      // the captor's key came into his pack from someone (the jailer's pocket)
+std::atomic<RE::FormID> g_keyForm{ 0 };       // GB_CaptorKey, once the data is loaded
+
+constexpr RE::FormID kLockpick = 0xA, kGold = 0xF;
+constexpr float kLeash = 1500.0f;          // this far from his spot, a captor who sees him raises the alarm
+constexpr float kRescueReach = 400.0f;     // a rescuer this close has him out
+constexpr auto kRescueWarp = 60s;          // a rescuer not with him by then is put beside him
+
+struct Held {
+    RE::FormID spot = 0;            // where he woke (the camp's CaptiveMarker)
+    RE::FormID jailer = 0;
+    bool bound = false;             // the bonds applied in the game
+    Clock::time_point boundCheck{};
+    bool chestSetup = true;         // false: lock the chest (right after the capture)
+    int chestTries = 0;
+    bool lockpickPlanted = true;    // false: leave one in the camp (right after the capture)
+    std::uint32_t seenSerial = 0;
+    bool serialKnown = false;
+    bool rescueStaged = false;
+    Clock::time_point rescueSince{};
+    int seenTicks = 0;              // ticks in a row a captor saw him past the leash
+    Clock::time_point calmUntil{};  // just dragged back: the watch looks away while the camp settles
+    bool boxOpen = false;
+    bool endedByAct = false;        // the end came from his own doing (the box or the watch): its text is shown already
+    bool afterHandled = false;
+} g_held;
+std::atomic<bool> g_activated{ false };     // Activate pressed while held (input thread); the box is chosen on the tick
+std::atomic<RE::FormID> g_activatedOn{ 0 };
+Clock::time_point g_outsideSince{};
+
+void LetWait(RE::Actor* a, bool wait) {
+    if (!a || a->IsDead()) return;
+    a->AsActorValueOwner()->SetActorValue(RE::ActorValue::kWaitingForPlayer, wait ? 1.0f : 0.0f);
+    a->EvaluatePackage(true, false);
+}
+
 
 void OnBleedout();
 void Begin(RE::Actor* killer, const gb::DefeatContext& ctx);
@@ -287,6 +324,8 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override {
         const RE::FormID chest = g_gearChest;
         if (e && chest && e->oldContainer == chest && e->newContainer == 0x14) g_gearTaken = true;  // into the player's pack
+        if (e && g_captive && e->newContainer == 0x14 && e->oldContainer != 0 && e->oldContainer != chest && g_keyForm && e->baseObj == g_keyForm)
+            g_keyLifted = true;  // picked from the jailer's pocket (or his body)
         return RE::BSEventNotifyControl::kContinue;
     }
 };
@@ -506,6 +545,19 @@ void Apply() {
         if (auto* r = PlaceIn(plan.safeLocation, { kLocationCenter })) player->MoveTo(r);
         break;
     case gb::DefeatOutcome::Captured: {
+        // His followers wait where he fell; one who saw it may come for him (the sim rolls it).
+        std::vector<std::uint32_t> waiting;
+        if (auto* pl = RE::ProcessLists::GetSingleton())
+            pl->ForEachHighActor([&](RE::Actor* a) {
+                if (a && !a->IsDead() && a->IsPlayerTeammate()) {
+                    LetWait(a, true);
+                    waiting.push_back(a->GetFormID());
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        g_held = {};
+        g_held.chestSetup = false;       // locked to the jailer's key once its cell is there
+        g_held.lockpickPlanted = false;  // and someone careless leaves a lockpick about
         auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(plan.campLocation);
         auto* chest = SpecialRef(loc, kBossContainer);
         // Stripped: everything but quest items goes into the camp's chest.
@@ -521,6 +573,8 @@ void Apply() {
         auto* where = PlaceIn(plan.campLocation, { kCaptiveMarker, kLocationCenter });
         if (where) player->MoveTo(where);
         JoinCaptors(plan.captorFactions);
+        if (where) g_held.spot = where->GetFormID();
+        S().sim->captivityStaged(0, waiting);
         // Others the captors keep here (a Falmer hive): the ones met in the game stand chained beside him.
         for (const auto& f : plan.fellows) {
             auto* base = f.gameBase && where ? RE::TESForm::LookupByID<RE::TESBoundObject>(f.gameBase) : nullptr;
@@ -815,47 +869,495 @@ void WatchHives() {
 }
 
 // ---- a captive in progress -------------------------------------------------------------------------------------------------
+//
+// Held (gb/defeat.h Captivity; docs/DESIGN.md "Captivity: rescue and escape"). He is bound (the fighting controls off, the
+// bound-hands offset), the gear chest is locked to GB_CaptorKey, the key is on a jailer who walks about the captive's spot
+// (actions::Patrol), and a lockpick lies in some container of the camp. The sim decides; this watches and stages:
+//   * the key lifted from the jailer's pocket (the container event);
+//   * a captor turning on him (a pocket picked badly): bound, dragged back and beaten (Caught); hands free, the break-out;
+//   * past kLeash from his spot while a captor sees him: the same;
+//   * out of the camp's Location for 10 s, unseen: Slipped;
+//   * Activate on a captor (not sneaking): the ransom, a bribe, talk, a threat; on nothing while bound: the ropes, a pick;
+//   * a follower coming for him (Captivity::rescueArrived): put at the camp's way in, walks to him, cuts him loose.
+// When it ends (CaptivityAftermath) the bonds come off, the chest opens, the waiting followers are let go, and if they let
+// him go he wears their colours until he is out of their camp.
 
-Clock::time_point g_outsideSince{};
+RE::TESKey* CaptorKey() {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    return dh ? dh->LookupForm<RE::TESKey>(forms::GB_CaptorKey, forms::kPlugin) : nullptr;
+}
+
+int CountOf(RE::TESObjectREFR* ref, RE::TESBoundObject* obj) {
+    if (!ref || !obj) return 0;
+    const auto counts = ref->GetInventoryCounts();
+    const auto it = counts.find(obj);
+    return it == counts.end() ? 0 : it->second;
+}
+
+RE::TESObjectREFR* GearChest() { return g_gearChest ? RE::TESForm::LookupByID<RE::TESObjectREFR>(g_gearChest) : nullptr; }
+
+bool IsCaptor(RE::Actor* a) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!a || a == player || a->IsDead() || a->IsPlayerTeammate()) return false;
+    for (auto* f : g_captorFactions)
+        if (a->IsInFaction(f)) return true;
+    return false;
+}
+
+template <class F>
+void ForCaptors(F&& fn) {
+    if (auto* pl = RE::ProcessLists::GetSingleton())
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (IsCaptor(a)) fn(a);
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+}
+
+// Hands tied: no fighting, no spells; the bound-hands offset the Helgen cart uses.
+void Bind(bool on) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (on) {
+        CallStatic("Game", "DisablePlayerControls", RE::MakeFunctionArguments(false, true, false, false, false, false, false, false, 0));
+        player->NotifyAnimationGraph("OffsetBoundStandingStart");
+    } else {
+        CallStatic("Game", "EnablePlayerControls", RE::MakeFunctionArguments(false, true, false, false, false, false, false, false, 0));
+        player->NotifyAnimationGraph("OffsetStop");
+    }
+    g_held.bound = on;
+    g_held.boundCheck = Clock::now() + 2s;
+    spdlog::info("defeat: bonds {}", on ? "on" : "off");
+}
+
+void Beat(float share) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* av = player ? player->AsActorValueOwner() : nullptr;
+    if (!av || share <= 0) return;
+    const float cur = av->GetActorValue(RE::ActorValue::kHealth), max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    av->DamageActorValue(RE::ActorValue::kHealth, std::min(max * share, std::max(0.0f, cur - 1.0f)));  // hurt, never killed
+}
+
+void TakeGold(int amount) {
+    auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(kGold);
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!gold || amount <= 0) return;
+    if (auto* chest = GearChest()) {  // from his things in the chest first
+        const int fromChest = std::min(amount, CountOf(chest, gold));
+        if (fromChest > 0) chest->RemoveItem(gold, fromChest, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        amount -= fromChest;
+    }
+    if (amount > 0) player->RemoveItem(gold, std::min(amount, CountOf(player, gold)), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+}
+
+void OpenChest() {
+    if (auto* chest = GearChest())
+        if (auto* lock = chest->GetLock(); lock && lock->IsLocked()) lock->SetLocked(false);
+}
+
+// Right after the capture, once the chest's cell is there: locked to the captor's key.
+void SetUpChest() {
+    if (g_held.chestSetup) return;
+    auto* chest = GearChest();
+    if (!chest) {
+        g_held.chestSetup = true;
+        return;
+    }
+    if (auto* lock = chest->GetLock()) {
+        lock->baseLevel = static_cast<std::int8_t>(std::clamp(S().data.defeat.captive.lockLevel, 0, 100));
+        lock->key = CaptorKey();
+        lock->flags.reset(RE::REFR_LOCK::Flag::kLeveled);
+        lock->SetLocked(true);
+        g_held.chestSetup = true;
+        spdlog::info("defeat: gear chest {:08X} locked (level {}) to the captor's key", chest->GetFormID(), lock->baseLevel);
+    } else if (g_held.chestTries++ < 10) {
+        CallMethod(chest, "ObjectReference", "Lock", RE::MakeFunctionArguments(true, false));  // makes the lock; set up next tick
+    } else {
+        g_held.chestSetup = true;
+        spdlog::warn("defeat: gear chest {:08X} takes no lock", chest->GetFormID());
+    }
+}
+
+// Someone was careless: one lockpick in a container of the camp, not the gear chest, not right by him.
+void PlantLockpick(RE::TESObjectREFR* spot) {
+    if (g_held.lockpickPlanted || !spot) return;
+    auto* cell = spot->GetParentCell();
+    if (!cell || !cell->IsAttached()) return;
+    std::vector<RE::TESObjectREFR*> pool;
+    cell->ForEachReference([&](RE::TESObjectREFR* r) {
+        auto* base = r ? r->GetBaseObject() : nullptr;
+        if (base && base->Is(RE::FormType::Container) && r->GetFormID() != g_gearChest && !r->IsDisabled() && !r->IsLocked()) {
+            const float d = r->GetPosition().GetDistance(spot->GetPosition());
+            if (d > 300.0f && d < 3000.0f) pool.push_back(r);
+        }
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    g_held.lockpickPlanted = true;
+    auto* pick = RE::TESForm::LookupByID<RE::TESBoundObject>(kLockpick);
+    if (pool.empty() || !pick) {
+        spdlog::info("defeat: no container near the captive for a lockpick");
+        return;
+    }
+    auto* into = pool[static_cast<std::size_t>(Clock::now().time_since_epoch().count()) % pool.size()];
+    into->AddObjectToContainer(pick, nullptr, 1, nullptr);
+    spdlog::info("defeat: a lockpick left in {:08X} ({})", into->GetFormID(), into->GetName());
+    ui::Notice("captivity", "One of them was careless: somewhere in this camp lies a lockpick.");
+}
+
+// The jailer: the captor the sim named, else the one nearest the captive's spot. He carries the key and walks about it.
+void SetUpJailer(const gb::Captivity& cap, RE::TESObjectREFR* spot) {
+    if (g_held.jailer || !spot) return;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    RE::Actor* jailer = cap.jailerRef ? RE::TESForm::LookupByID<RE::Actor>(cap.jailerRef) : nullptr;
+    if (jailer && (!IsCaptor(jailer) || !jailer->Is3DLoaded())) jailer = nullptr;
+    if (!jailer) {
+        float best = 4000.0f;
+        ForCaptors([&](RE::Actor* a) {
+            if (!a->Is3DLoaded() || a->HasKeywordString("ActorTypeAnimal") || a->HasKeywordString("ActorTypeCreature")) return;
+            const float d = a->GetPosition().GetDistance(spot->GetPosition());
+            if (d < best) best = d, jailer = a;
+        });
+    }
+    if (!jailer) return;  // nobody loaded yet: next tick
+    g_held.jailer = jailer->GetFormID();
+    if (auto* key = CaptorKey(); key && !cap.keyTaken && CountOf(jailer, key) == 0 && CountOf(player, key) == 0)
+        jailer->AddObjectToContainer(key, nullptr, 1, nullptr);
+    actions::Patrol(jailer, spot);
+    S().sim->captivityStaged(jailer->GetFormID(), {});
+    spdlog::info("defeat: {} ({:08X}) is the jailer", jailer->GetName(), jailer->GetFormID());
+}
+
+// ---- his choices ------------------------------------------------------------------------------------------------------------
+
+class Box final : public RE::IMessageBoxCallback {
+public:
+    explicit Box(std::function<void(int)> fn) : fn_(std::move(fn)) {}
+    void Run(std::uint8_t button) override {
+        auto fn = fn_;
+        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([fn, button] { fn(button); });
+    }
+
+private:
+    std::function<void(int)> fn_;
+};
+
+void ShowBox(const std::string& body, const std::vector<std::string>& buttons, std::function<void(int)> fn) {
+    g_held.boxOpen = true;
+    RE::BSTArray<RE::BSString> bs;
+    for (const auto& b : buttons) bs.push_back(RE::BSString(b.c_str()));
+    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new Box([fn = std::move(fn)](int b) {
+        g_held.boxOpen = false;
+        fn(b);
+    }));
+    RE::BSString msg(body.c_str());
+    RE::MessageBoxMenu::Create(msg, cb, 0, 25, 4, bs);
+}
+
+gb::CaptiveFacts Facts(RE::Actor* with) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* av = player->AsActorValueOwner();
+    gb::CaptiveFacts f;
+    f.lockpicking = static_cast<int>(av->GetActorValue(RE::ActorValue::kLockpicking));
+    f.pickpocket = static_cast<int>(av->GetActorValue(RE::ActorValue::kPickpocket));
+    f.sneak = static_cast<int>(av->GetActorValue(RE::ActorValue::kSneak));
+    f.speech = static_cast<int>(av->GetActorValue(RE::ActorValue::kSpeech));
+    auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(kGold);
+    f.gold = CountOf(player, gold) + CountOf(GearChest(), gold);
+    f.lockpick = CountOf(player, RE::TESForm::LookupByID<RE::TESBoundObject>(kLockpick)) > 0;
+    if (auto* mq = RE::TESForm::LookupByEditorID<RE::TESQuest>("MQ104")) f.dragonborn = mq->IsCompleted();
+    f.jailerRef = with ? with->GetFormID() : 0;
+    return f;
+}
+
+void Act(gb::CaptiveAct act, RE::Actor* with) {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!s.sim || !s.sim->captivity()) return;
+    const gb::CaptiveResult r = s.sim->captiveAct(act, Facts(with));
+    if (r.goldTaken > 0) TakeGold(r.goldTaken);
+    if (r.pickBroken)
+        if (auto* pick = RE::TESForm::LookupByID<RE::TESBoundObject>(kLockpick)) player->RemoveItem(pick, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+    if (r.beating > 0) Beat(r.beating);
+    if (r.bondsOff && g_held.bound) Bind(false);
+    if (r.ended) g_held.endedByAct = true;
+    if (auto cap = s.sim->captivity()) g_held.seenSerial = cap->noteSerial;  // what this did is told here, not again by the note
+    spdlog::info("defeat: captive {} -> {}{}", gb::toString(act), r.ok ? "worked" : "no", r.ended ? std::format(" ({})", gb::toString(r.how)) : std::string{});
+    if (!r.text.empty()) RE::DebugMessageBox(r.text.c_str());
+}
+
+void AskSelf() {
+    auto cap = S().sim->captivity();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!cap || !cap->bound) return;
+    std::vector<std::string> buttons;
+    std::vector<gb::CaptiveAct> acts;
+    buttons.push_back(cap->struggling ? "Stop working at the ropes" : "Work at the ropes");
+    acts.push_back(cap->struggling ? gb::CaptiveAct::StopStruggle : gb::CaptiveAct::Struggle);
+    if (CountOf(player, RE::TESForm::LookupByID<RE::TESBoundObject>(kLockpick)) > 0) {
+        buttons.push_back("Pick the lock of your shackles");
+        acts.push_back(gb::CaptiveAct::PickBonds);
+    }
+    buttons.push_back("Not now");
+    std::string body = "Your hands are bound.";
+    if (cap->struggling)
+        body += cap->loosened >= 0.66f ? " The ropes are nearly worked loose." : cap->loosened >= 0.33f ? " The ropes are half worked loose." : " You are working at the ropes.";
+    if (cap->struggling) body += " Wait or sleep: the hours do the work.";
+    ShowBox(body, buttons, [acts](int b) {
+        if (b >= 0 && static_cast<std::size_t>(b) < acts.size()) Act(acts[static_cast<std::size_t>(b)], nullptr);
+    });
+}
+
+void AskCaptor(RE::Actor* a) {
+    auto cap = S().sim->captivity();
+    if (!cap || !a) return;
+    const gb::CaptiveFacts f = Facts(a);
+    std::vector<std::string> buttons;
+    std::vector<gb::CaptiveAct> acts;
+    buttons.push_back(std::format("Pay the ransom ({} gold)", cap->ransom));
+    acts.push_back(gb::CaptiveAct::Pay);
+    buttons.push_back("Offer a bribe");
+    acts.push_back(gb::CaptiveAct::Bribe);
+    if (!cap->talked) {
+        buttons.push_back("Talk your way out");
+        acts.push_back(gb::CaptiveAct::Persuade);
+    }
+    if (!cap->threatened) {
+        buttons.push_back("Threaten");
+        acts.push_back(gb::CaptiveAct::Intimidate);
+    }
+    buttons.push_back("Leave it");
+    const char* name = a->GetName();
+    const std::string body = std::format("{} watches you.\n\nThey want {} gold for you. With what lies in the chest you have {}.", name && *name ? name : "Your captor",
+                                         cap->ransom, f.gold);
+    const RE::ActorHandle h = a->GetHandle();
+    ShowBox(body, buttons, [acts, h](int b) {
+        if (b >= 0 && static_cast<std::size_t>(b) < acts.size()) Act(acts[static_cast<std::size_t>(b)], h.get().get());
+    });
+}
+
+struct InputSink : RE::BSTEventSink<RE::InputEvent*> {
+    RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
+        if (!events || !g_captive) return RE::BSEventNotifyControl::kContinue;
+        auto* ui = RE::UI::GetSingleton();
+        if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsItemMenuOpen()) return RE::BSEventNotifyControl::kContinue;
+        for (auto* e = *events; e; e = e->next) {
+            auto* button = e->AsButtonEvent();
+            if (!button || !button->IsDown() || button->QUserEvent() != RE::UserEvents::GetSingleton()->activate) continue;
+            RE::FormID on = 0;
+            if (auto* cross = RE::CrosshairPickData::GetSingleton())
+                if (auto ref = cross->GetActiveTarget().get()) on = ref->GetFormID();
+            g_activatedOn = on;
+            g_activated = true;
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+// ---- the watch ----------------------------------------------------------------------------------------------------------------
+
+std::string NamesOf(const std::vector<std::uint32_t>& refs) {
+    std::vector<std::string> names;
+    for (const auto ref : refs)
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref))
+            if (const char* n = a->GetName(); n && *n) names.push_back(n);
+    if (names.empty()) return refs.size() > 1 ? "Your companions" : "Your companion";
+    std::string out;
+    for (std::size_t i = 0; i < names.size(); ++i) out += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+    return out;
+}
+
+// A follower who saw it comes: put at the camp's way in, he walks to the player (a teammate follows him).
+void StageRescue(const gb::Captivity& cap) {
+    g_held.rescueStaged = true;
+    g_held.rescueSince = Clock::now();
+    auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap.location);
+    RE::TESObjectREFR* in = SpecialRef(loc, kInsideEntrance);
+    if (!in && loc) in = loc->worldLocMarker.get().get();
+    for (const auto ref : cap.rescuers) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+        if (!a || a->IsDead()) continue;
+        LetWait(a, false);
+        if (in) a->MoveTo(in);
+        spdlog::info("defeat: rescuer {} brought to {}", a->GetName(), cap.camp);
+    }
+}
+
+void WatchRescue(const gb::Captivity& cap, RE::PlayerCharacter* player) {
+    if (!cap.rescueArrived) return;
+    if (!g_held.rescueStaged) StageRescue(cap);
+    bool reached = false, any = false;
+    for (const auto ref : cap.rescuers) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+        if (!a || a->IsDead()) continue;
+        any = true;
+        if (a->GetParentCell() == player->GetParentCell() && a->GetPosition().GetDistance(player->GetPosition()) < kRescueReach) reached = true;
+        else if (Clock::now() - g_held.rescueSince > kRescueWarp) a->MoveTo(player);  // lost on the way in
+    }
+    if (reached) {
+        g_held.endedByAct = false;
+        S().sim->endCaptivity(gb::CaptivityEnd::Rescued);
+    } else if (!any) {
+        g_held.rescueStaged = true;  // nobody to bring: the sim's own deadline frees him
+    }
+}
+
+// Seen out of line: still bound, dragged back and beaten; hands free, the break-out.
+void Seen(const gb::Captivity& cap, RE::PlayerCharacter* player, RE::TESObjectREFR* spot, const char* how) {
+    g_held.seenTicks = 0;
+    if (cap.bound) {
+        ForCaptors([](RE::Actor* a) {
+            if (a->IsInCombat()) a->StopCombat();
+        });
+        player->StopCombat();
+        g_held.calmUntil = Clock::now() + 15s;
+        if (spot) player->MoveTo(spot);
+        spdlog::info("defeat: captive caught ({})", how);
+        Act(gb::CaptiveAct::Caught, nullptr);
+        return;
+    }
+    spdlog::info("defeat: captive breaks out ({})", how);
+    g_held.endedByAct = true;
+    S().sim->endCaptivity(gb::CaptivityEnd::Escaped);
+    ui::Notice("captivity", "They've seen you! Fight, or run.");
+}
+
+void WatchAftermath() {
+    auto& s = S();
+    auto am = s.sim->captivityAftermath();
+    if (!am) return;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!g_held.afterHandled) {
+        g_held.afterHandled = true;
+        if (g_held.bound) Bind(false);
+        OpenChest();
+        if (auto* j = g_held.jailer ? RE::TESForm::LookupByID<RE::Actor>(g_held.jailer) : nullptr) actions::Free(j);
+        for (const auto ref : am->waiting)
+            if (std::ranges::find(am->rescuers, ref) == am->rescuers.end()) LetWait(RE::TESForm::LookupByID<RE::Actor>(ref), false);
+        if (!g_held.endedByAct) {
+            if (am->how == gb::CaptivityEnd::Rescued)
+                RE::DebugMessageBox(std::format("{} cut your bonds. Your gear is in the chest: take it, and go.", NamesOf(am->rescuers)).c_str());
+            else if (am->how == gb::CaptivityEnd::Released)
+                RE::DebugMessageBox("They tire of you. Someone cuts your ropes and leaves the way out open. Take your things and go.");
+        }
+        spdlog::info("defeat: captivity over ({}), {}", gb::toString(am->how), am->quiet ? "they let him walk out" : "they turn on him");
+        if (!am->quiet) {
+            LeaveCaptors();
+            s.sim->captivityAftermathDone();
+            g_held = {};
+            return;
+        }
+        g_outsideSince = {};
+    }
+    // Let go: he wears their colours until he is out of their camp (or strikes one of them).
+    auto* camp = RE::TESForm::LookupByEditorID<RE::BGSLocation>(am->location);
+    auto* here = player->GetCurrentLocation();
+    const bool inside = camp && here && (here == camp || here->IsParent(camp));
+    if (inside) g_outsideSince = {};
+    else if (g_outsideSince == Clock::time_point{}) g_outsideSince = Clock::now();
+    if (g_escapeHit.exchange(false) || !camp || (!inside && Clock::now() - g_outsideSince > 5s)) {
+        LeaveCaptors();
+        s.sim->captivityAftermathDone();
+        g_held = {};
+        spdlog::info("defeat: out of the captors' camp, their factions left");
+    }
+}
 
 void WatchCaptivity() {
     auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
     auto cap = s.sim->captivity();
     if (!cap) {
-        if (g_captive) LeaveCaptors();  // rescued or released by the world
+        if (s.sim->captivityAftermath()) WatchAftermath();
+        else if (g_captive) LeaveCaptors();  // ended where nothing is left to undo
         return;
     }
-    if (!g_captive) return;  // a save loaded mid-captivity: nothing staged in this session
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    if (g_escapeHit.exchange(false)) {
+    g_held.afterHandled = false;
+    if (!g_captive) return;  // a save loaded mid-captivity is picked up in OnGameLoaded
+    auto* ui = RE::UI::GetSingleton();
+    if (!g_held.spot)
+        if (auto* r = PlaceIn(cap->location, { kCaptiveMarker, kLocationCenter })) g_held.spot = r->GetFormID();
+    auto* spot = g_held.spot ? RE::TESForm::LookupByID<RE::TESObjectREFR>(g_held.spot) : nullptr;
+
+    // the bonds, as the sim has them (and kept on: other mods turn the controls back on)
+    if (cap->bound != g_held.bound && player->Is3DLoaded()) Bind(cap->bound);
+    else if (g_held.bound && Clock::now() > g_held.boundCheck) {
+        g_held.boundCheck = Clock::now() + 2s;
+        if (auto* cm = RE::ControlMap::GetSingleton(); cm && cm->IsFightingControlsEnabled())
+            CallStatic("Game", "DisablePlayerControls", RE::MakeFunctionArguments(false, true, false, false, false, false, false, false, 0));
+    }
+    SetUpChest();
+    SetUpJailer(*cap, spot);
+    PlantLockpick(spot);
+
+    // what the hours did (the ropes, a guard who caught him at it, help at the camp)
+    if (!g_held.serialKnown) {
+        g_held.serialKnown = true;
+        g_held.seenSerial = cap->noteSerial;
+    } else if (cap->noteSerial != g_held.seenSerial) {
+        g_held.seenSerial = cap->noteSerial;
+        if (cap->beating > 0) Beat(cap->beating);
+        if (!cap->note.empty()) ui::Notice("captivity", cap->note);
+    }
+
+    if (g_keyLifted.exchange(false)) {
+        Act(gb::CaptiveAct::KeyTaken, nullptr);
+        return;
+    }
+    WatchRescue(*cap, player);
+    if (!s.sim->captivity()) return;
+
+    if (g_escapeHit.exchange(false) && !cap->bound) {  // he struck one of them
+        g_held.endedByAct = true;
         s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
-        LeaveCaptors();
         return;
     }
-    if (g_gearTaken.exchange(false)) {
-        // Taking his gear back: with the ransom in hand they let him walk; without it, it's a break-out.
-        auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
-        const auto counts = player->GetInventoryCounts();
-        const auto it = gold ? counts.find(gold) : counts.end();
-        const int have = it != counts.end() ? it->second : 0;
-        if (gold && have >= cap->ransom) {
-            player->RemoveItem(gold, cap->ransom, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-            s.sim->endCaptivity(gb::CaptivityEnd::Ransomed);
-        } else {
-            s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
+    const bool calm = Clock::now() < g_held.calmUntil;
+    bool hunted = false;
+    if (!calm) ForCaptors([&](RE::Actor* a) {
+        if (a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) hunted = true;
+    });
+    if (hunted) {
+        Seen(*cap, player, spot, "a captor turned on him");
+        return;
+    }
+
+    // out of line: past the leash, seen
+    const bool sameCell = spot && spot->GetParentCell() == player->GetParentCell();
+    const bool away = spot && (!sameCell ? (player->GetParentCell() && player->GetParentCell()->IsInteriorCell()) || (spot->GetParentCell() && spot->GetParentCell()->IsInteriorCell())
+                                         : player->GetPosition().GetDistance(spot->GetPosition()) > kLeash);
+    if (away && !calm) {
+        bool seen = false;
+        ForCaptors([&](RE::Actor* a) {
+            if (!seen && a->Is3DLoaded() && a->GetPosition().GetDistance(player->GetPosition()) < 4000.0f && a->RequestDetectionLevel(player) > 0) seen = true;
+        });
+        g_held.seenTicks = seen ? g_held.seenTicks + 1 : 0;
+        if (g_held.seenTicks >= 2) {
+            Seen(*cap, player, spot, "seen leaving");
+            return;
         }
-        LeaveCaptors();
-        return;
+    } else {
+        g_held.seenTicks = 0;
     }
-    // Walked out of the camp.
+
+    // out of the camp, unseen
     auto* camp = RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location);
     auto* here = player->GetCurrentLocation();
     const bool inside = camp && here && (here == camp || here->IsParent(camp));
     if (inside) g_outsideSince = {};
     else if (g_outsideSince == Clock::time_point{}) g_outsideSince = Clock::now();
     else if (Clock::now() - g_outsideSince > 10s) {
-        s.sim->endCaptivity(gb::CaptivityEnd::Escaped);
-        LeaveCaptors();
+        g_held.endedByAct = true;
+        s.sim->endCaptivity(gb::CaptivityEnd::Slipped);
+        ui::Notice("captivity", cap->bound ? "You got away unseen. A sharp rock saws through the ropes." : "You got away unseen.");
+        return;
+    }
+
+    // his choices: Activate on a captor (not sneaking: that is a pocket), or on nothing while bound
+    if (g_activated && !g_held.boxOpen && ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) &&
+        !ui->IsItemMenuOpen()) {
+        g_activated = false;
+        const RE::FormID on = g_activatedOn;
+        auto* a = on ? RE::TESForm::LookupByID<RE::Actor>(on) : nullptr;
+        if (a && IsCaptor(a) && !player->IsSneaking()) AskCaptor(a);
+        else if (!on && cap->bound) AskSelf();
     }
 }
 
@@ -873,6 +1375,8 @@ void Install() {
     events->AddEventSink<RE::TESHitEvent>(&hit);
     events->AddEventSink<RE::TESEnterBleedoutEvent>(&bleed);
     events->AddEventSink<RE::TESContainerChangedEvent>(&container);
+    static InputSink input;
+    if (auto* devices = RE::BSInputDeviceManager::GetSingleton()) devices->AddEventSink(&input);  // Activate while held: the choices
     spdlog::info("defeat: bleedout, hit and container sinks installed");
     if (g_others.trickDeath)
         if (auto* mods = SKSE::GetModCallbackEventSource()) {
@@ -889,6 +1393,11 @@ void OnGameLoaded() {
     g_gearChest = 0;
     g_gearTaken = false;
     g_escapeHit = false;
+    g_keyLifted = false;
+    g_activated = false;
+    g_held = {};
+    g_outsideSince = {};
+    if (auto* key = CaptorKey()) g_keyForm = key->GetFormID();
     // A save made mid-captivity: the faction membership rode in the save; pick the watch up again.
     auto& s = S();
     if (auto cap = s.sim ? s.sim->captivity() : std::nullopt; cap && cap->captor < s.data.outfits.size()) {
@@ -896,7 +1405,13 @@ void OnGameLoaded() {
             if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(k)) g_captorFactions.push_back(f);
         if (auto* chest = SpecialRef(RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location), kBossContainer)) g_gearChest = chest->GetFormID();
         g_captive = true;
-        spdlog::info("defeat: still a captive of {} at {}", s.data.outfits[cap->captor].outfit.key, cap->camp);
+        spdlog::info("defeat: still a captive of {} at {}{}", s.data.outfits[cap->captor].outfit.key, cap->camp, cap->bound ? ", bound" : "");
+    } else if (auto am = s.sim ? s.sim->captivityAftermath() : std::nullopt; am && am->captor < s.data.outfits.size()) {
+        // Let go, but not yet out of their camp when he saved: still one of them until he is.
+        for (const auto& k : s.data.outfits[am->captor].outfit.gameFactions)
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(k)) g_captorFactions.push_back(f);
+        g_captive = true;
+        g_held.afterHandled = true;  // the bonds, the chest and the followers were seen to before the save
     }
     g_renownSent.reset();  // the new save's world hears the renown again at the next poll (old saves get the gate this way)
     g_renownPoll = 1000;
