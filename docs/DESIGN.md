@@ -1206,7 +1206,12 @@ later and hurt, or the **real death**.
   PlayerRef alias is emptied while it lasts, filled again on 0 / 2); 2 only deaths to Grudgeborn's outfits and nemeses.
   In mode 2 both mods see the bleedout: Respawn waits `fRespawndelays` (LoreRim: 10 s) and acts only if the player is
   still down; Grudgeborn has him up within 2 s for its own deaths, and does nothing for the rest. With Trick Death
-  loaded Grudgeborn stays out (DefeatMode forced to 0). LoreRim's load order is never touched.
+  loaded (2026-12-21) its Game Over menu is "Load Last Save" or "Continue": its other respawns are blocked
+  (`TrickDeathNative.SetRespawnPolicy`, `TrickDeathBlock`), the context is read where he fell (its `TrickDeathStarted`
+  animation event), and a picked respawn (`TrickDeath_RespawnSelected`, `TrickDeathOptions`) stages Grudgeborn's defeat
+  once Trick Death has him up; the real death turns Trick Death off for that death (policy bit 16). A mod that revives
+  him itself sends the mod event `Grudgeborn_SpareDefeat` while he is down (the OoT bridge's bottled fairy). DefeatMode
+  auto is 1 with Trick Death. LoreRim's load order is never touched.
 - **Choosing the outcome** (`core/src/world_defeat.cpp`, table in `data/defeat.json`, numbers in
   `core/src/rules_defeat.h`):
   - By the victor's outfit: its own rule (Forsworn captive, Thalmor interrogation at Northwatch Keep or the Embassy,

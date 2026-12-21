@@ -12,7 +12,15 @@
 //    acts only if he is still bleeding out. DefeatMode 1: its PlayerRef alias is emptied while Grudgeborn has deaths
 //    (refilled when DefeatMode goes back to 0 or 2). DefeatMode 2: it keeps running; Grudgeborn takes the deaths to its
 //    own people and gets the player up within two seconds, so Respawn's check finds him standing and steps aside.
-//  - Trick Death (TrickDeath.dll, the OoT bridge profiles' Game Over): owns the bleedout itself; Grudgeborn stays out.
+//  - Trick Death (TrickDeath.dll, the OoT bridge profiles' Game Over): owns the bleedout and shows its Game Over menu.
+//    Grudgeborn makes that menu "Load Last Save" or "Continue" (user, 2026-12-21: "the only options should be to reload
+//    the save, or continue which would activate grudgeborns death mechanics"): at each load its other respawns are
+//    blocked (TrickDeathNative.SetRespawnPolicy, [Defeat] TrickDeathBlock), the context is read where he fell (its
+//    TrickDeathStarted animation event: the last one to hit him, the place, who is near, what he carries), and when a
+//    respawn option is picked (TrickDeath_RespawnSelected, [Defeat] TrickDeathOptions) and Trick Death has him up
+//    (TrickDeath_RespawnCompleted / TrickDeathRespawn), Grudgeborn's defeat is staged as for a bleedout. The real death
+//    turns Trick Death off for that one death (policy bit 16) and kills him. Another mod that revives him itself (the
+//    OoT bridge's bottled fairy) sends the mod event Grudgeborn_SpareDefeat while he is down.
 //  - Requiem - ST - Essential Stay Down (GMSTs only: essential actors stay down longer): helps, nothing to do.
 #include "state.h"
 
@@ -31,6 +39,8 @@ using Clock = std::chrono::steady_clock;
 
 int g_modeIni = -1;  // -1 auto, 0 off, 1 every death, 2 only Grudgeborn's
 int g_mode = 0;      // in effect, after looking at the other death mods
+int g_tdOptions = 1 | 2 | 4;  // Trick Death's respawn options that bring Grudgeborn's defeat (1 here, 2 bed, 4 checkpoint)
+int g_tdBlock = 2 | 4;        // ...and the ones its Game Over no longer offers (8 = Load Last Save is never blocked)
 
 std::string Trim(std::string s) {
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
@@ -58,6 +68,8 @@ void ReadIni(gb::DefeatData& data) {
             else if (key == "SituationalDeath") data.situationalDeath = std::stoi(value) != 0;
             else if (key == "MaxDefeats") data.repeatMax = std::max(0, std::stoi(value));
             else if (key == "DefeatWindowHours") data.repeatWindowHours = std::max(1, std::stoi(value));
+            else if (key == "TrickDeathOptions") g_tdOptions = std::clamp(std::stoi(value), 0, 7);
+            else if (key == "TrickDeathBlock") g_tdBlock = std::clamp(std::stoi(value), 0, 7);
         } catch (...) {
             spdlog::warn("defeat: bad value in Grudgeborn.ini: {}", line);
         }
@@ -96,6 +108,39 @@ void Controls(bool on) {
 
 // Game.FadeOutGame(abFadingOut, abBlackFade, afSecsBeforeFade, afFadeDuration)
 void Fade(bool out, float secs) { CallStatic("Game", "FadeOutGame", RE::MakeFunctionArguments(bool(out), true, 0.0f, float(secs))); }
+
+// ---- Trick Death's respawn policy (TrickDeathNative.psc: RespawnHere 1, LastSleep 2, LastCheckpoint 4, ReloadSave 8,
+// DisableTrickDeath 16; any blocking policy wins). Grudgeborn's policy is owned by the player's ref, global (no area),
+// not kept in Trick Death's co-save: set again at every load. --------------------------------------------------------------
+
+namespace td {
+constexpr int kOff = 16;
+
+void Policy(int blocked) {
+    auto* owner = static_cast<RE::TESForm*>(RE::PlayerCharacter::GetSingleton());
+    if (!owner) return;
+    if (blocked)
+        CallStatic("TrickDeathNative", "SetRespawnPolicy",
+                   RE::MakeFunctionArguments(std::move(owner), static_cast<RE::TESForm*>(nullptr), static_cast<std::int32_t>(blocked), false));
+    else
+        CallStatic("TrickDeathNative", "ClearRespawnPolicies", RE::MakeFunctionArguments(std::move(owner)));
+}
+
+// The real death under Trick Death: it would catch this death too and show its Game Over again. So it is turned off
+// first, and the death comes half a second later (td::Tick), after the policy call has run.
+struct Kill {
+    bool pending = false;
+    Clock::time_point at{};
+    RE::ActorHandle killer;
+    std::string why;
+} g_kill;
+
+void Off(RE::Actor* killer, std::string why) {
+    Policy(g_tdBlock | kOff);
+    g_kill = { true, Clock::now() + 500ms, killer ? killer->GetHandle() : RE::ActorHandle{}, std::move(why) };
+    spdlog::info("defeat: Trick Death turned off for the real death");
+}
+}  // namespace td
 
 // ---- other death mods --------------------------------------------------------------------------------------------------
 
@@ -168,12 +213,12 @@ void Detect() {
                 low.find("bleedout") != std::string::npos)
                 g_others.maybe.push_back(n);
         }
-    const bool other = g_others.respawn || g_others.trickDeath;
-    g_mode = g_modeIni >= 0 ? g_modeIni : (other ? 2 : 1);
-    if (g_others.trickDeath && g_mode != 0) {
-        spdlog::info("defeat: Trick Death (TrickDeath.dll) owns the player's death in this profile - Grudgeborn stays out (DefeatMode {} -> 0)", g_mode);
-        g_mode = 0;
-    }
+    // Trick Death: its Game Over's Continue is Grudgeborn's (every death, auto); Respawn alone: only Grudgeborn's own.
+    g_mode = g_modeIni >= 0 ? g_modeIni : g_others.trickDeath ? 1 : g_others.respawn ? 2 : 1;
+    if (g_others.trickDeath)
+        spdlog::info("defeat: Trick Death (TrickDeath.dll) has the bleedout and its Game Over menu - {}", g_mode == 0
+                         ? "Grudgeborn stays out (DefeatMode 0)"
+                         : fmt::format("Grudgeborn's defeat runs on its Continue (options {}, blocked {})", g_tdOptions, g_tdBlock));
     spdlog::info("defeat: other death mods - Respawn - Soulslike Edition {}, Save our Souls (its LoreRim patch) {}, Trick Death {}, Essential Stay Down {}, "
                  "Requiem knockdown {}",
                  g_others.respawn ? "LOADED" : "no", g_others.saveOurSouls ? "LOADED" : "no", g_others.trickDeath ? "LOADED" : "no",
@@ -214,6 +259,7 @@ std::atomic<RE::FormID> g_gearChest{ 0 };
 std::atomic<bool> g_gearTaken{ false };
 
 void OnBleedout();
+void Begin(RE::Actor* killer, const gb::DefeatContext& ctx);
 
 struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override {
@@ -517,20 +563,30 @@ void Finish() {
 void OnBleedout() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0) return;
+    if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0 || g_others.trickDeath) return;
     if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); brawl && brawl->IsRunning()) return;  // a brawl ends itself
     RE::Actor* killer = nullptr;
     if (NowMs() - g_lastHitAt.load() < 6000)
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(g_lastHitBy.load()); a && a != player) killer = a;
-    const gb::DefeatContext ctx = Describe(killer);
+    Begin(killer, Describe(killer));
+}
+
+// The defeat from a context: asking the simulation, then the real death or the staging (fade out, Apply, fade in).
+void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
     gb::DefeatPlan plan = s.sim->playerDefeated(ctx);
     spdlog::info("defeat: {} ({}) by {} in {} [{}]", gb::toString(plan.outcome), plan.why, killer ? ctx.killerName : std::string(gb::toString(ctx.kind)), ctx.hold,
                  ctx.location);
     switch (plan.outcome) {
     case gb::DefeatOutcome::PassOn:
+        if (g_others.trickDeath) return;  // not Grudgeborn's (DefeatMode 2): Trick Death's continue as it comes
         if (!g_others.respawn) RealDeath(killer, "not Grudgeborn's and no other death mod");
         return;  // Respawn - Soulslike Edition takes it after its delay
-    case gb::DefeatOutcome::RealDeath: RealDeath(killer, plan.why); return;
+    case gb::DefeatOutcome::RealDeath:
+        if (g_others.trickDeath) td::Off(killer, plan.why);  // or Trick Death catches this death too: its Game Over again
+        else RealDeath(killer, plan.why);
+        return;
     default: break;
     }
     if (g_captive && plan.outcome != gb::DefeatOutcome::Captured) LeaveCaptors();
@@ -548,6 +604,104 @@ void OnBleedout() {
     player->StopCombat();
     Fade(true, 1.5f);
 }
+
+// ---- Trick Death: down where he fell, Continue picked, up again -> Grudgeborn's defeat ---------------------------------------
+
+namespace td {
+std::atomic<bool> g_picked{ false }, g_up{ false }, g_spared{ false };
+std::atomic<std::int64_t> g_upAt{ 0 };
+// read on the main thread only (SKSE tasks and Tick)
+bool g_have = false;
+gb::DefeatContext g_ctx;
+RE::ActorHandle g_killer;
+
+// Where he fell, before Trick Death moves him anywhere: the same description a bleedout gets.
+void Fell() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || g_mode == 0) return;
+    RE::Actor* killer = nullptr;
+    if (NowMs() - g_lastHitAt.load() < 6000)
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(g_lastHitBy.load()); a && a != player) killer = a;
+    g_ctx = Describe(killer);
+    g_killer = killer ? killer->GetHandle() : RE::ActorHandle{};
+    g_have = true;
+    spdlog::info("defeat: Trick Death has him down (by {} in {}) - Grudgeborn's defeat if Continue is picked",
+                 killer ? g_ctx.killerName : std::string(gb::toString(g_ctx.kind)), g_ctx.location);
+}
+
+struct AnimSink : RE::BSTEventSink<RE::BSAnimationGraphEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::BSAnimationGraphEvent* e, RE::BSTEventSource<RE::BSAnimationGraphEvent>*) override {
+        if (!e || !e->tag.c_str()) return RE::BSEventNotifyControl::kContinue;
+        const std::string_view tag(e->tag.c_str());
+        if (tag == "TrickDeathStarted") {
+            g_picked = false;
+            g_up = false;
+            g_spared = false;
+            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] { Fell(); });
+        } else if (tag == "TrickDeathRespawn" && !g_up.exchange(true)) {
+            g_upAt = NowMs();
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+} g_anim;
+
+struct ModSink : RE::BSTEventSink<SKSE::ModCallbackEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const SKSE::ModCallbackEvent* e, RE::BSTEventSource<SKSE::ModCallbackEvent>*) override {
+        if (!e || !e->eventName.c_str()) return RE::BSEventNotifyControl::kContinue;
+        const std::string_view name(e->eventName.c_str());
+        if (name == "TrickDeath_RespawnSelected") {
+            const int bit = static_cast<int>(e->numArg + 0.5f);
+            g_picked = (bit & g_tdOptions) != 0;
+            spdlog::info("defeat: Trick Death's option {} picked{}", bit, g_picked ? " - Grudgeborn's defeat once he is up" : "");
+        } else if (name == "TrickDeath_RespawnCompleted" && !g_up.exchange(true)) {
+            g_upAt = NowMs();
+        } else if (name == "Grudgeborn_SpareDefeat") {
+            g_spared = true;
+            spdlog::info("defeat: another mod revives him itself ({}) - no defeat this time", e->strArg.c_str() ? e->strArg.c_str() : "");
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+} g_mods;
+
+void Reset() {
+    g_kill = {};
+    g_picked = g_up = g_spared = false;
+    g_have = false;
+    g_killer = {};
+}
+
+void OnGameLoaded() {
+    Reset();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player) return;
+    player->RemoveAnimationGraphEventSink(&g_anim);
+    const bool watched = player->AddAnimationGraphEventSink(&g_anim);
+    Policy(g_mode != 0 ? g_tdBlock : 0);  // also takes back a real death's "off" from before the load
+    spdlog::info("defeat: Trick Death - its animation events {}, its Game Over without options {}", watched ? "watched" : "NOT watched",
+                 g_mode != 0 ? g_tdBlock : 0);
+}
+
+// After Trick Death's own respawn (and the 1.2 s other mods take to settle him: the OoT bridge's continue hearts).
+void Tick() {
+    if (g_kill.pending && Clock::now() >= g_kill.at) {
+        g_kill.pending = false;
+        RealDeath(g_kill.killer.get().get(), g_kill.why);
+    }
+    if (!g_up) return;
+    if (!g_picked) {  // up without a continue: Load Last Save on its way, or an ally saved him (Borrowed Time)
+        g_up = false;
+        return;
+    }
+    if (NowMs() - g_upAt.load() < 1200 || g_stage.step != Step::Idle) return;
+    g_up = g_picked = false;
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (g_spared.exchange(false)) spdlog::info("defeat: Trick Death's continue - spared");
+    else if (!g_have) spdlog::warn("defeat: Trick Death's continue, but where he fell was never read - no defeat");
+    else if (g_mode != 0 && s.worldReady && s.sim && player && !player->IsDead()) Begin(g_killer.get().get(), g_ctx);
+    g_have = false;
+}
+}  // namespace td
 
 // ---- the player's renown: the quest poll and Game.QueryStat --------------------------------------------------------------
 
@@ -720,6 +874,11 @@ void Install() {
     events->AddEventSink<RE::TESEnterBleedoutEvent>(&bleed);
     events->AddEventSink<RE::TESContainerChangedEvent>(&container);
     spdlog::info("defeat: bleedout, hit and container sinks installed");
+    if (g_others.trickDeath)
+        if (auto* mods = SKSE::GetModCallbackEventSource()) {
+            mods->AddEventSink(&td::g_mods);
+            spdlog::info("defeat: Trick Death's mod events watched");
+        }
 }
 
 void OnGameLoaded() {
@@ -747,9 +906,10 @@ void OnGameLoaded() {
     }
     g_heights.clear();
     g_heardIn.clear();
-    if (g_mode != 0) SetEssential(true);
+    if (g_mode != 0 && !g_others.trickDeath) SetEssential(true);  // Trick Death catches the death itself
     else if (!g_others.respawn && !g_others.trickDeath) SetEssential(false);  // nobody else wants it: a mortal again
     if (g_others.respawn && !g_others.trickDeath) rs::Keep(g_mode);
+    if (g_others.trickDeath) td::OnGameLoaded();
 }
 
 void Tick() {
@@ -761,6 +921,7 @@ void Tick() {
         Finish();
     }
     SampleHeight();
+    if (g_others.trickDeath) td::Tick();
     if (g_stage.step == Step::Idle && S().worldReady && S().sim) {
         WatchCaptivity();
         if (++g_renownPoll >= 10) {  // every 5 s
