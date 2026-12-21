@@ -68,9 +68,14 @@ Changelog entry for 0.1.0-alpha: "First public alpha."
 
 ## Images
 
-`Z:\Grudgeborn\dist\nexus\images`, 10 PNGs at 1920×1080, the mod's own menu pages rendered outside the game. Use
-`01_hierarchy.png` as the main image. In-game screenshots (a nemesis's title card, a dragon on the road, a downed man
-begging) would sell it better than menus once you have some.
+All in `Z:\Grudgeborn\dist\nexus\images`:
+
+- **Main image:** `box_leather_blood_wide.png` (1920×1080), the black leather cover with the blood splatter.
+- `box_leather_blood.png` (1200×1600), the same cover upright, as the first gallery image.
+- `01_hierarchy.png` to `10_settings.png`, the mod's own menu pages rendered outside the game (1920×1080).
+
+Covers are made by `tools/box_art.py` (`--looks leather_blood`, `--size 1920x1080` for the wide one). In-game
+screenshots (a nemesis's title card, a dragon on the road, a downed man begging) would help once you have some.
 
 ## Before pressing Publish
 
