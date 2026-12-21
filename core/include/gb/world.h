@@ -984,6 +984,9 @@ public:
     bool answerJob(JobId id, bool accept);
     std::vector<JobView> jobViews() const;                  // the player's offered and active jobs
     std::vector<JobWatch> jobWatches() const;               // what the game must watch for them
+    // The journal: every job that holds a journal quest (active ones, and ended ones until the quest is reused), by
+    // slot. Active jobs without a quest get one first (a free slot, else the oldest ended job's).
+    std::vector<JobView> jobJournal();
     void jobMet(PersonId who);                              // the player spoke with someone
     void locationCleared(const std::string& location);      // the game says a Location was cleared
     std::vector<JobPayout> takeJobPayouts();
@@ -1346,6 +1349,7 @@ private:
     void peopleCommissions();
     void contractsOnPlayer();
     void playerJobsDaily();
+    void jobsHourly();                                  // missed deadlines fail on the hour
     void resolveContract(Contract& c, std::optional<bool> forced = std::nullopt);  // forced: it played out in front of the player
     bool pickTarget(Contract& c, const JobType& t, bool forPlayer);
     float outfitStrength(OutfitId id) const;
@@ -1362,6 +1366,7 @@ private:
     std::string jobBoss(const PlayerJob& j) const;      // who the job is for
     std::string jobText(const PlayerJob& j) const;
     std::string jobDestName(const PlayerJob& j) const;
+    std::string holdTownForm(const std::string& hold) const;  // the Location of a hold's town (politics.json), "" if none
     std::optional<EncounterRequest> jobEncounter(const PlayerContext& ctx, float dtHours);
     std::string jobTargetName(const Contract& c) const;
     void jobsToJson(nlohmann::json& root) const;

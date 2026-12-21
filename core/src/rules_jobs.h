@@ -28,6 +28,7 @@ constexpr int kOfferCooldownDays = 4;
 constexpr int kOfferLifetimeDays = 3;             // an offer nobody put in front of the player lapses
 constexpr int kJobDeadlineDays = 10;
 constexpr int kMaxActivePlayerJobs = 2;
+constexpr int kJournalSlots = 8;                 // job quests in the plugin's pool (GB_Job00..07)
 constexpr float kNeutralHeat = 10;                // heat below this counts as neutral
 constexpr int kNeutralMinMoney = 400;             // ...and the outfit must be paying
 constexpr float kFriendlyStanding = 30;           // the ledger's standing (hook) that makes an outfit offer work

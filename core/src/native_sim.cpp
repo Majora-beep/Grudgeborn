@@ -1346,6 +1346,7 @@ private:
     bool answerJob(std::uint32_t id, bool accept) override { return world_ && world_->answerJob(id, accept); }
     std::vector<JobView> jobs() const override { return world_ ? world_->jobViews() : std::vector<JobView>{}; }
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
+    std::vector<JobView> jobJournal() override { return world_ ? world_->jobJournal() : std::vector<JobView>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
     std::vector<QuestGate> jobGates() const override {
         auto gates = data_.jobs.gates();

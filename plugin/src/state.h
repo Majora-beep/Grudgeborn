@@ -387,6 +387,12 @@ void Reset();
 void Tick(const gb::PlayerState& st);
 }
 
+// The player's jobs in the journal: one quest of GB_Job00..07 per job (job_journal.cpp).
+namespace job_journal {
+void Reset();  // new game / load: take the quests as the save has them
+void Tick();   // every ticker pass (does its work every 2 s)
+}
+
 // phantasm.cpp: optional live 3D views and portrait stills of actors from Phantasm.dll (Nexus 197470), for the menu.
 // Everything here is a no-op returning false when Phantasm is absent, too old or off ([Phantasm] bEnabled=0).
 // Game thread only. Grudgeborn opens no view by itself: whoever opens one closes it before its page goes away.

@@ -1,6 +1,6 @@
 {
  "_comment": "Grudgeborn.esp FormIDs (light range 0x800-0xFFF), kept by tools/build_plugin.py: a record never changes its ID; removed records are retired, not reused.",
- "next": "0xB32",
+ "next": "0xB42",
  "ids": {
   "GB_LinkTarget": "0x800",
   "GB_LinkHome": "0x801",
@@ -349,7 +349,23 @@
   "GB_TownsfolkKhajiitM": "0xB2E",
   "GB_TownFacesArgonianM": "0xB2F",
   "GB_TownsfolkArgonianM": "0xB30",
-  "GB_CaptorKey": "0xB31",
+  "GB_Job00Until": "0xB31",
+  "GB_Job00": "0xB32",
+  "GB_Job01Until": "0xB33",
+  "GB_Job01": "0xB34",
+  "GB_Job02Until": "0xB35",
+  "GB_Job02": "0xB36",
+  "GB_Job03Until": "0xB37",
+  "GB_Job03": "0xB38",
+  "GB_Job04Until": "0xB39",
+  "GB_Job04": "0xB3A",
+  "GB_Job05Until": "0xB3B",
+  "GB_Job05": "0xB3C",
+  "GB_Job06Until": "0xB3D",
+  "GB_Job06": "0xB3E",
+  "GB_Job07Until": "0xB3F",
+  "GB_Job07": "0xB40",
+  "GB_CaptorKey": "0xB41",
   "GB_PeopleQuest": "0xF00"
  },
  "retired": {}

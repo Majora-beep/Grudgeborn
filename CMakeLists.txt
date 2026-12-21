@@ -165,6 +165,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
+            plugin/src/job_journal.cpp
             plugin/src/actions.cpp
             plugin/src/witness.cpp
             plugin/src/travel.cpp

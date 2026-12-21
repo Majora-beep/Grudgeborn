@@ -185,6 +185,7 @@ void Tick() {
     if (dt > 0 && dt < 2.0f) s.sim->tickPlayer(st, dt);  // waits and fast travel don't spawn ambushes on arrival
     camps::Tick(st);
     jobs::Tick(st);
+    job_journal::Tick();
     actions::Tick(st, dt);
     witness::Tick(st);
     portraits::Tick();
@@ -214,6 +215,7 @@ void ResetClock() {
     g_followers.clear();
     g_mqSent.clear();
     jobs::Reset();
+    job_journal::Reset();
     actions::Reset();
     planned::Reset();
     vampires::Reset();
