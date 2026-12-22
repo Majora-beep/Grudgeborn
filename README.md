@@ -7,7 +7,7 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.2-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.3-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements

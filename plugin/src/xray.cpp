@@ -18,6 +18,7 @@
 #include "gb/xray.h"
 
 #include <fstream>
+#include <unordered_set>
 
 namespace grudge::xray {
 namespace {
@@ -78,12 +79,14 @@ float Health(RE::Actor* a) { return a->AsActorValueOwner()->GetActorValue(RE::Ac
 struct Snapshot {
     gb::xray::Skeleton skel;
     std::unordered_map<const RE::NiAVObject*, int> index;
+    std::unordered_set<const RE::NiAVObject*> nodes;  // every node walked: BoneOf only reads these
 };
 
 void Walk(RE::NiAVObject* obj, int parent, Snapshot& out, int depth) {
     if (!obj || depth > 64 || out.skel.bones.size() >= 160) return;
     auto* node = obj->AsNode();
     if (!node) return;
+    out.nodes.insert(node);
     int me = parent;
     const char* name = node->name.c_str();
     if (name && *name && gb::xray::classifyBone(name).tag != gb::xray::BoneTag::Ignore) {
@@ -106,8 +109,10 @@ bool Capture(RE::Actor* a, Snapshot& out) {
     return out.skel.bones.size() >= 3;
 }
 
+// The node comes from a projectile's ImpactData, which can point at anything (a cone spell's impacts, a body freed
+// since): only nodes found in the target's own 3D are read, never a stray pointer's parent.
 int BoneOf(const Snapshot& s, const RE::NiAVObject* node) {
-    for (int guard = 0; node && guard < 64; ++guard, node = node->parent) {
+    for (int guard = 0; node && guard < 64 && s.nodes.contains(node); ++guard, node = node->parent) {
         if (auto it = s.index.find(node); it != s.index.end()) return it->second;
     }
     return -1;
@@ -170,6 +175,15 @@ bool FromImpact(RE::Actor* target, RE::Actor* cause, RE::FormID projBase, const 
             auto ptr = h.get();
             auto* proj = ptr.get();
             if (!proj) continue;
+            // Cones, flames, beams and barriers sweep an area: no single impact point, and their impact data is not
+            // safe to follow (For Honor's cone spells crashed here).
+            switch (proj->GetFormType()) {
+            case RE::FormType::ProjectileCone:
+            case RE::FormType::ProjectileFlame:
+            case RE::FormType::ProjectileBeam:
+            case RE::FormType::ProjectileBarrier: continue;
+            default: break;
+            }
             auto& rd = proj->GetProjectileRuntimeData();
             const auto* base = proj->GetProjectileBase();
             if (!base || base->GetFormID() != projBase || rd.shooter.get().get() != cause) continue;
