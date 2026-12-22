@@ -13,6 +13,7 @@ before you install it. Bug reports are welcome; the log is `Documents\My Games\S
 ## Requirements
 
 - Skyrim Anniversary Edition 1.6.1170 (the DLL is built for this runtime only), SKSE and Address Library.
+  Skyrim SE 1.5.97 has its own test build, a separate archive (`-DGB_SKYRIM_SE=ON`); see `docs/README-1.5.97-TEST.txt`.
 - **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
   `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
   opens in the game's Book Menu.

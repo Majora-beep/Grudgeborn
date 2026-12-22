@@ -24,6 +24,9 @@ Set-Location $root
 $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Grudgeborn VERSION ([0-9.]+)').Matches[0].Groups[1].Value
 if (-not $version) { throw 'No project(Grudgeborn VERSION x.y.z) in CMakeLists.txt' }
 if ($Tag) { $version = "$version-$Tag" }
+# A build configured with GB_SKYRIM_SE=ON is the 1.5.97 test version: its archive always says so.
+$se = (Test-Path build\CMakeCache.txt) -and (Select-String -Path build\CMakeCache.txt -Pattern '^GB_SKYRIM_SE:BOOL=ON' -Quiet)
+if ($se) { $version = "$version-SE-1.5.97-test" }
 
 if (-not $NoBuild) {
     $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
@@ -56,6 +59,7 @@ $pages = New-Item -ItemType Directory -Force (Join-Path $stage 'Magelight')
 Copy-Item 'ui\Magelight\Grudgeborn' $pages -Recurse
 $docs = New-Item -ItemType Directory -Force (Join-Path $stage 'Docs\Grudgeborn')
 Copy-Item README.txt, README.md, LICENSE.txt $docs
+if ($se) { Copy-Item docs\README-1.5.97-TEST.txt $docs }
 
 # Written by hand, not Compress-Archive: Windows PowerShell 5.1's Compress-Archive stores '\' in entry names, which
 # some mod managers and every non-Windows unzip read as part of the file name.

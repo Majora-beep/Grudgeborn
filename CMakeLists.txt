@@ -126,12 +126,14 @@ else ()
 endif ()
 
 # ---------------------------------------------------------------------------
-# plugin: the SKSE side (Skyrim AE 1.6.1170, LoreRim).
+# plugin: the SKSE side (Skyrim AE 1.6.1170, LoreRim). GB_SKYRIM_SE=ON makes the separate 1.5.97 test build: one DLL
+# with both runtimes' addresses, picked at load.
 # ---------------------------------------------------------------------------
 option(GB_BUILD_PLUGIN "Build the SKSE plugin (needs CommonLibSSE-NG)" ON)
+option(GB_SKYRIM_SE "Also support Skyrim SE 1.5.97 (test build)" OFF)
 if (GB_BUILD_PLUGIN)
     set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(ENABLE_SKYRIM_SE OFF CACHE BOOL "" FORCE)
+    set(ENABLE_SKYRIM_SE ${GB_SKYRIM_SE} CACHE BOOL "" FORCE)
     set(ENABLE_SKYRIM_AE ON CACHE BOOL "" FORCE)
     set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
     add_subdirectory(lib/commonlibsse-ng CommonLibSSE EXCLUDE_FROM_ALL)
