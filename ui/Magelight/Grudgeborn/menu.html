@@ -7,7 +7,7 @@
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad or stick, A, B, LB/RB tabs, LT/RT strip,
-     View). Its look is a theme (themes/themes.js): Norden by default, dark fantasy, or classic.
+     View). Its look is a theme (themes/themes.js): Norden by default, Edge, Nordic, Oathvein, Vel'dun, dark fantasy, or classic.
      Input: keys and the mouse from Magelight (the page captures Escape: back a page, or close). The pad: the plugin
      reads it from XInput and sends gbPad / gbStick (Magelight's own gamepad layer stays off for this page). -->
 <html lang="en">
@@ -877,7 +877,7 @@ function settings() {
       <h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
       &nbsp;<span style="color:var(--dim)">${capturing ? "Esc cancels" : "select to change"}</span></div>
       ${opt("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
-      <h3>Look</h3>${seg("theme", GB_THEMES.map((t) => [t.id, esc(t.label)]))}
+      <h3>Theme</h3>${seg("theme", GB_THEMES.map((t) => [t.id, esc(t.label)]))}
       <p style="color:var(--dim);margin-top:2vh">Hold time and spacing between notices: Grudgeborn.ini [UI]; everything here also in [Notices].</p></div>
     <div><h3>Notices</h3>
       <div class="lbl" style="color:var(--dim)">Show</div>${seg("noticeShow", [["all", "Everything"], ["important", "Important only"], ["off", "Nothing"]])}

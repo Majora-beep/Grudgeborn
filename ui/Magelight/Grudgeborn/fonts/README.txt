@@ -13,4 +13,8 @@ Taken from the Google Fonts repository (github.com/google/fonts, ofl/).
   NotoSansRunic-Regular.ttf    Noto Sans Runic, The Noto Project Authors. Unmodified. Elder Futhark ornaments.
   Jost-Light.ttf               Jost, The Jost Project Authors (indestructible-type). Unmodified static
   Jost-Regular.ttf             instances (300, 400, 600), as Community Shaders ships them. The Norden
-  Jost-SemiBold.ttf            theme's only face, as in Norden UI.
+  Jost-SemiBold.ttf            theme's only face, as in Norden UI; also the Edge and Oathvein themes'.
+  Federo-Regular.ttf           Federo, Cyreal. Unmodified (Reserved Font Name "Federo"). The Nordic theme.
+  Lato-Light.ttf               Lato, Lukasz Dziedzic (tyPoland). Unmodified (Reserved Font Name "Lato").
+  Lato-Regular.ttf             The Vel'dun theme, as in Vel'dun UI.
+  Lato-Bold.ttf

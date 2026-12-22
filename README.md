@@ -7,7 +7,7 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.3-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.4-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements
@@ -53,8 +53,8 @@ files**: it is written from scratch from that mod's public feature description.
 | `plugin/` | The SKSE plugin: events, co-save, ticker, spawning. Talks only to `Simulation`. |
 | `data/` | Outfits, camps, names, holds (JSON, comments allowed). Deployed to `Data/SKSE/Plugins/Grudgeborn/`. |
 | `ui/Magelight/Grudgeborn/` | The HUD and menu pages (HTML/CSS). Deployed to `Data/Magelight/Grudgeborn/`. |
-| `ui/Magelight/Grudgeborn/themes/` | The pages' looks, one folder each (`norden`, the default, after Norden UI; `dark`; `classic`); `themes.js` lists them. Picked in the menu's Settings tab or `[UI] sTheme`. |
-| `ui/Magelight/Grudgeborn/fonts/` | The pages' fonts, bundled (the game's UI can't load web fonts): Pirata One, IM Fell English SC, EB Garamond, Fondamento, Noto Sans Runic, all SIL OFL 1.1, each licence beside it. |
+| `ui/Magelight/Grudgeborn/themes/` | The pages' looks, one folder each (`norden`, the default, after Norden UI; `edge`, `nordic`, `oathvein` and `veldun`, after Edge UI, Nordic UI Remade, Oathvein UI and Vel'dun UI, drawn anew with none of their files; `dark`; `classic`); `themes.js` lists them. Picked in the menu's Settings tab or `[UI] sTheme`. |
+| `ui/Magelight/Grudgeborn/fonts/` | The pages' fonts, bundled (the game's UI can't load web fonts): Pirata One, IM Fell English SC, EB Garamond, Fondamento, Jost, Federo, Lato, Noto Sans Runic, all SIL OFL 1.1, each licence beside it. |
 | `tests/sim_test.cpp` | A headless run: genesis, a scripted player, the save round trip, invariants. |
 | `docs/DESIGN.md` | The design, and what is done and still to do. |
 
@@ -86,8 +86,10 @@ git -C lib/commonlibsse-ng checkout f0ed2fb03274e3a0f0b9d63160820b53ae4b56a4
   direction and testing. The optional voice pack is AI voice cloning (below).
 - Built on [SKSE](https://skse.silverlock.org/), Address Library for SKSE Plugins and
   [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) (GPL-3.0-or-later); HUD and menu on Magelight UI by Severause.
-- Fonts: Pirata One, IM Fell English SC, EB Garamond, Fondamento, Jost and Noto Sans Runic, all SIL Open Font License
-  1.1 (licences in `Magelight/Grudgeborn/fonts`).
+- Fonts: Pirata One, IM Fell English SC, EB Garamond, Fondamento, Jost, Federo, Lato and Noto Sans Runic, all SIL Open
+  Font License 1.1 (licences in `Magelight/Grudgeborn/fonts`).
+- Five themes follow the look of well-known UI mods, drawn anew with none of their files: Norden UI, Edge UI (EugeneUI),
+  NORDIC UI Remade (ChildofDragons), Oathvein UI and Vel'dun UI (Nithog). They are not made or endorsed by those authors.
 - Inspired by enRAGE by nicklovin99 (see Inspiration).
 
 - Voices (optional voice pack, `tools/voice_lines.py`): built with [VoiceStudio](https://github.com/debpalash/VoiceStudio)

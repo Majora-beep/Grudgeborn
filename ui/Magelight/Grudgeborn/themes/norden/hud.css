@@ -5,15 +5,17 @@
 @font-face { font-family:"Jost"; src:url("../../fonts/Jost-Regular.ttf") format("truetype"); font-weight:400; }
 @font-face { font-family:"Jost"; src:url("../../fonts/Jost-SemiBold.ttf") format("truetype"); font-weight:600; }
 :root {
+  /* the r,g,b behind the see-through shades; a theme built on this one (@import) changes the look through these */
+  --redc:238,93,93; --steelc:155,182,198; --edgec:235,235,235; --hic:255,255,255; --panelc:25,25,25;
   --ink: #ebebeb;
   --text: #c4c4c4;
   --dim: #9a9a9a;
   --bone: #ffffff;
   --bright: #ee5d5d;
-  --edge: rgba(235,235,235,.32);
+  --edge: rgba(var(--edgec),.32);
   --sans: "Jost", "Futura", "Century Gothic", "Segoe UI", sans-serif;
   --black: var(--sans); --sc: var(--sans); --serif: var(--sans); --head: var(--sans);
-  --plate: rgba(25,25,25,.9);
+  --plate: rgba(var(--panelc),.9);
 }
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; }
 body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,0,0,.8), 0 1px 2px #000; }
@@ -44,7 +46,7 @@ body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,
 .nt.prompt { box-shadow:inset 3px 0 0 0 var(--acc), 0 .4vh 1.4vh rgba(0,0,0,.45); animation:pulse 1.6s ease-in-out infinite; }
 #notices[data-pos$="right"] .nt.prompt { box-shadow:inset -3px 0 0 0 var(--acc), 0 .4vh 1.4vh rgba(0,0,0,.45); }
 .nt.prompt .ln { font-size:1.75vh; }
-@keyframes pulse { 50% { border-color:rgba(235,235,235,.7); } }
+@keyframes pulse { 50% { border-color:rgba(var(--edgec),.7); } }
 @media (prefers-reduced-motion:reduce) { .nt.prompt { animation:none; } }
 
 /* a major notice: a banner up top, like a quest update; the title in wide capitals between hairlines */
@@ -56,7 +58,7 @@ body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,
               display:flex; align-items:center; justify-content:center; }
 #banner .ic svg { width:2vh; height:2vh; transform:rotate(-45deg); stroke:var(--acc); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 #banner .tl { font-size:2.9vh; font-weight:400; letter-spacing:.18em; text-transform:uppercase; line-height:1.2; color:var(--bone); }
-#banner .rule { position:relative; height:1px; margin:.8vh auto .7vh; width:56%; background:linear-gradient(90deg, transparent, rgba(235,235,235,.55), transparent); }
+#banner .rule { position:relative; height:1px; margin:.8vh auto .7vh; width:56%; background:linear-gradient(90deg, transparent, rgba(var(--edgec),.55), transparent); }
 #banner .rule::after { content:""; position:absolute; left:calc(50% - .4vh); top:-.4vh; width:.8vh; height:.8vh; transform:rotate(45deg); border:1px solid var(--acc); background:#151515; }
 #banner .ln { font-size:1.85vh; color:var(--ink); }
 #banner .mo { font-size:1.4vh; color:var(--dim); margin-top:.2vh; }
@@ -89,12 +91,12 @@ body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,
 }
 #title.on { opacity: 1; }
 #title .sub { display: flex; align-items: center; justify-content: center; gap: 1.2vw; font-size: 1.5vh; letter-spacing: .22em; text-transform: uppercase; color: var(--bright); }
-#title .sub::before, #title .sub::after { content: ""; height: 1px; width: 7vw; background: linear-gradient(90deg, transparent, rgba(238,93,93,.8)); }
+#title .sub::before, #title .sub::after { content: ""; height: 1px; width: 7vw; background: linear-gradient(90deg, transparent, rgba(var(--redc),.8)); }
 #title .sub::after { transform: scaleX(-1); }
 #title .sub + .rule { display: none; }  /* one rule, under the name */
 #title .name { font-size: 5.4vh; font-weight: 300; letter-spacing: .14em; text-transform: uppercase; line-height: 1.15; margin: 0.6vh 0 .2vh; color: var(--bone);
                text-shadow: 0 .2vh 1.4vh rgba(0,0,0,.9); }
-#title .rule { position: relative; height: 1px; margin: 0.7vh auto; width: 36%; background: linear-gradient(90deg, transparent, rgba(235,235,235,.6), transparent); }
+#title .rule { position: relative; height: 1px; margin: 0.7vh auto; width: 36%; background: linear-gradient(90deg, transparent, rgba(var(--edgec),.6), transparent); }
 #title .rule::after { content: ""; position: absolute; left: calc(50% - .45vh); top: -.45vh; width: .9vh; height: .9vh; transform: rotate(45deg);
                       border: 1px solid var(--bright); background: #141414; }
 #title .line { font-size: 1.9vh; color: var(--ink); margin-top: 1vh; text-shadow: 0 1px 6px #000, 0 0 3px #000; }
@@ -107,7 +109,7 @@ body { font-family: var(--sans); color: var(--ink); text-shadow: 0 0 3px rgba(0,
   text-align: center; opacity: 0; transition: opacity 0.5s ease;
 }
 #remark::after { content: ""; position: absolute; left: 50%; bottom: -1vh; margin-left: -0.8vh; border: 0.8vh solid transparent;
-  border-top-color: rgba(235,235,235,.32); border-bottom: 0; }
+  border-top-color: rgba(var(--edgec),.32); border-bottom: 0; }
 #remark.on { opacity: 1; }
 #remark .who { font-size: 1.15vh; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 #remark .say { font-size: 1.85vh; color: var(--ink); margin-top: 0.3vh; }

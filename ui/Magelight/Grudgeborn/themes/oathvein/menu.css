@@ -1,0 +1,75 @@
+/* Grudgeborn's Oathvein look, after Nithog's Oathvein UI (Nexus 160916): grim charcoal sheets with torn edges, broken
+   hairlines, blade scratches in the corners and a band of dried blood behind whatever matters. The layout is the Norden
+   theme's (imported); this file changes the colours and the frames. From Oathvein's own files: panels #1B1B1B with a #232323
+   band, windows rgb(16,16,16) at 92%, separators #2A2A2A, names and bands #712E26, text #EBEBEB, a topic already heard
+   #808080, Jost for everything (bundled). The scratches, tears and staves are drawn for Grudgeborn, none is Oathvein's. */
+@import url("../norden/menu.css");
+:root { --redc:176,62,48; --steelc:150,170,182; --edgec:200,200,200; --hic:235,228,226; --panelc:22,21,21;
+        --bg:#0e0d0d; --panel:rgba(24,23,23,.95); --panel2:rgba(34,32,32,.95); --sep:#2a2a2a; --tabon:#2a1b19;
+        --edge:rgba(200,200,200,.22); --edge2:rgba(214,206,204,.55); --hi:rgba(113,46,38,.32); --act:rgba(113,46,38,.62);
+        --ink:#ebebeb; --text:#bdbab9; --dim:#868282; --faint:#4c4847; --bone:#ffffff; --line:rgba(200,196,194,.28);
+        --bright:#cf4a38; --blood:#712e26; --steel:#96aab6; --blued:#56666f; --gold:#d8b65a; --green:#7fae6a; --focus:#e9e2e0;
+        --red:#cf4a38; --redb:#712e26; --tan:#d9b9a4; --blue:#96aab6; --r:0; --rs:0; }
+body { background:transparent; }  /* lets the backdrop below show */
+body::before { background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='150' viewBox='0 0 300 150'><g stroke='%23b9b4b0' stroke-width='1.1' fill='none' opacity='.16'><path d='M70 4L150 84L230 4M150 0V146M100 34L150 84L200 34M112 118L188 50M188 118L112 50M126 8L150 32L174 8M88 22L104 6M212 22L196 6'/><path d='M60 140Q150 108 240 140' opacity='.6'/></g></svg>") center 6.5vh / 22vh 11vh no-repeat,
+    radial-gradient(ellipse 62% 34% at 50% 104%, rgba(113,46,38,.42), transparent 78%),
+    radial-gradient(ellipse 70% 55% at 50% 36%, rgba(62,58,58,.36), transparent 75%),
+    radial-gradient(ellipse 120% 95% at 50% 50%, transparent 48%, rgba(0,0,0,.84) 100%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"), var(--bg);
+  background-size:22vh 11vh, 100vw 100vh, 100vw 100vh, 100vw 100vh, 240px 240px, auto; }
+
+/* a torn sheet: broken hairlines, scratches in the corners */
+:root .card, :root .tile, :root .box, :root .hb, :root .list, :root .grid {
+  --fl:#8f8b8a; --tint:linear-gradient(transparent, transparent); --tl:linear-gradient(transparent, transparent); --x:linear-gradient(transparent, transparent);
+  border-color:transparent; box-shadow:none;
+  background:var(--tl) 0 0 / 1.9vh 1.9vh no-repeat, var(--x) right bottom / 2vh 2vh no-repeat,
+             linear-gradient(90deg, var(--fl), var(--fl) 58%, transparent 64%, transparent 68%, var(--fl) 72%, transparent) left top / 100% 1px no-repeat,
+             linear-gradient(90deg, transparent, var(--fl) 12%, var(--fl) 30%, transparent 34%, transparent 38%, var(--fl) 43%) left bottom / 100% 1px no-repeat,
+             linear-gradient(180deg, var(--fl), var(--fl) 40%, transparent 78%) left top / 1px 100% no-repeat,
+             linear-gradient(180deg, transparent 30%, var(--fl) 66%, var(--fl)) right top / 1px 100% no-repeat,
+             var(--tint), url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='8' viewBox='0 0 260 8'><path d='M0 0L0 2.6L5 2.0L12 2.0L19 2.6L22 1.4L25 6.8L27 2.0L32 2.6L35 2.0L42 0.5L45 2.6L47 1.4L52 1.0L59 1.4L64 0.5L69 2.0L76 2.0L78 1.4L81 0.5L83 0.5L88 1.4L93 0.5L95 0.5L100 3.4L105 2.6L108 1.4L112 1.4L114 2.0L116 3.4L118 2.0L123 2.6L126 1.0L129 2.0L131 1.0L133 2.0L140 0.5L143 2.0L150 0.5L152 1.0L157 2.0L164 1.4L169 0.5L172 1.0L174 1.4L181 2.6L186 1.0L191 1.0L195 2.0L202 1.0L205 2.6L208 2.0L213 2.0L215 0.5L222 1.0L227 2.0L234 2.6L237 0.5L240 2.6L247 1.4L250 1.0L252 2.0L257 0.5L260 2.6L260 0Z' fill='%23131212'/></svg>") left top / 26vh .8vh repeat-x, url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='8' viewBox='0 0 300 8'><g transform='rotate(180 150.0 4.0)'><path d='M0 0L0 2.6L7 0.5L11 2.0L15 3.4L22 1.0L29 0.5L34 3.4L38 0.5L45 2.0L47 1.4L50 0.5L55 3.4L57 3.4L60 1.4L64 2.0L66 2.0L68 2.6L70 2.0L75 2.6L77 3.4L79 2.0L83 3.4L90 2.0L97 6.8L104 2.6L106 1.0L108 2.6L113 0.5L117 3.4L124 1.0L128 2.0L133 1.4L138 1.0L143 2.0L146 2.0L149 1.4L152 2.0L156 2.0L158 1.4L161 2.0L165 2.0L170 2.6L175 3.4L182 0.5L184 2.6L186 1.4L193 3.4L200 1.0L205 0.5L209 1.0L211 0.5L216 2.6L220 3.4L223 2.0L227 0.5L232 0.5L235 2.0L239 2.6L246 2.0L249 2.0L252 3.4L257 2.0L260 0.5L265 3.4L272 1.4L277 1.0L279 2.0L281 2.0L283 2.6L287 3.4L289 0.5L291 2.6L296 2.0L298 2.0L300 2.6L300 0Z' fill='%23131212'/></g></svg>") left bottom / 30vh .8vh repeat-x, linear-gradient(180deg, #1f1e1e, #181717);
+  background-origin:border-box; }
+:root .card.lead, :root .list, :root .grid, :root .hb:not(.lore), :root .box { --tl:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23c9c9c9'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>"); --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23c9c9c9'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); }
+:root .card.lead, :root .hb:not(.lore) { --tint:linear-gradient(90deg, transparent, rgba(113,46,38,.8) 14%, rgba(113,46,38,.8) 78%, transparent) left .7vh / 100% 4vh no-repeat; }
+:root .hb:not(.lore) { --tint:linear-gradient(90deg, rgba(113,46,38,.6), rgba(113,46,38,.12) 70%, transparent); }
+:root .card.hate, :root .card.nemesis { --fl:#b0402f; --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23d4675a'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); --tint:linear-gradient(90deg, rgba(113,46,38,.75), transparent 88%); }
+:root .card.nemesis { --fl:#e05a46; box-shadow:0 0 1.5vh rgba(176,62,48,.38); }
+:root .card.owes { --fl:#7f949f; }
+:root .card.dead { --fl:#3b3938; opacity:.85; }
+:root .card.vacant { border-color:#353231; background:rgba(24,23,23,.4); }
+:root .card.sel { --fl:#f3eeec; --tl:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23c9c9c9'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>"); --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23c9c9c9'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); --tint:linear-gradient(90deg, rgba(128,50,41,.95), rgba(113,46,38,.3) 88%, transparent); }
+:root .card.hate.sel, :root .card.nemesis.sel { --fl:#ffb9ac; }
+.card.lead .stars { right:1.35vw; } .stars { color:#454140; } .stars b { color:#ddd8d6; } .card.sel .cs, .card.sel .ce { color:#d8cfcc; }
+.card.hate .cs, .card.dead .cs { color:#e0624f; }
+:root .box { --fl:#8a4237; --tl:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23d4675a'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>"); --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23d4675a'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); --tint:linear-gradient(90deg, rgba(113,46,38,.72), transparent 68%); }
+:root .box.blue { --fl:#6b7d87; --tl:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23c9c9c9'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>"); --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23c9c9c9'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); --tint:linear-gradient(90deg, rgba(86,102,111,.36), transparent 65%); }
+:root .box.grey { --fl:#6f6b6a; --tl:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23c9c9c9'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>"); --x:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23c9c9c9'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>"); --tint:linear-gradient(transparent, transparent); }
+:root .box.title { --fl:#d6cecc; --tint:linear-gradient(90deg, rgba(113,46,38,.95), rgba(113,46,38,.15) 80%, transparent); }
+.box .big, .box .lbl2 { color:#e7705d; } :root .box.sel, :root .hb.sel { --fl:#f3eeec; }
+
+/* blood behind the chosen one, a hairline over and under it */
+.li { border:0; padding-top:calc(.75vh + 1px); padding-bottom:calc(.8vh + 1px); }
+.li.sel, .opt.sel, .cr.sel, .nrow.sel { border-color:transparent; box-shadow:none;
+  background:linear-gradient(90deg, #cfc8c6, transparent 80%) left top / 100% 1px no-repeat, linear-gradient(90deg, #cfc8c6 20%, transparent 62%) left bottom / 100% 1px no-repeat,
+             linear-gradient(90deg, rgba(128,50,41,.95), rgba(113,46,38,.5) 60%, transparent) no-repeat; }
+.li.sel { color:var(--bone); } .li.sel .s, .cr.sel .cd { color:#cfc3c0; } .li::before { transform:none; width:.35vh; height:1.1vh; margin-top:-.55vh; border:0; background:#5a5655; } .li.red::before { background:var(--bright); }
+.sec { border-bottom:0; padding:.5vh .5vw calc(.55vh + 1px); } .nav { gap:calc(.85vw * var(--fit)); }
+.sec.on { background:linear-gradient(90deg, transparent, #cfc8c6 20%, #cfc8c6 64%, transparent) center bottom / 100% 1px no-repeat, url("data:image/svg+xml;utf8,<svg preserveAspectRatio='none' xmlns='http://www.w3.org/2000/svg' width='400' height='30' viewBox='0 0 400 30'><path d='M0 5C40 2 70 6 120 3S220 5 280 2S360 5 400 4V24C370 27 330 23 280 27S180 24 120 27S40 24 0 26Z' fill='%23712e26' opacity='.9'/><path d='M20 9H240M90 21H380M10 17H70' stroke='%238f4035' stroke-width='1' opacity='.5'/></svg>") center / 100% 78% no-repeat; }
+#strip .it.on { border-bottom-color:var(--bright); }
+.bigname { background:linear-gradient(90deg, #cfc8c6, transparent 70%) left top / 100% 1px no-repeat, linear-gradient(90deg, #8f8b8a, transparent 50%) left bottom / 100% 1px no-repeat, linear-gradient(90deg, rgba(128,50,41,.95), rgba(113,46,38,.4) 60%, transparent); }
+.hr.orn::after { width:2.2vh; height:2.2vh; left:calc(50% - 1.1vh); top:-1.1vh; transform:none; border:0; background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><g fill='%23c9c9c9'><path d='M2 33L32 3.2L33 4.2Z'/><path d='M12 34L33 12.4L33.6 13Z' opacity='.6'/><path d='M7 6L31.2 31L30.4 31.8Z'/></g></svg>") center / contain no-repeat; }
+.hr { background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 38%, transparent 40%, var(--line) 43%, var(--line) 72%, transparent 74%, var(--line) 76%, transparent); }
+h3 { color:var(--bone); } h3::before { transform:none; border:0; width:1.5vh; height:1.5vh; background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'><g fill='%23d4675a'><path d='M1 19L18 1.2L18.6 1.8Z'/><path d='M6 21L20 6.4L20.5 7Z' opacity='.75'/></g></svg>") center / contain no-repeat; }
+.word { color:#e0624f; } .meter i { background:linear-gradient(90deg, #451a15, #a33c2f); } .meter.small i { background:linear-gradient(90deg, #3c1713, #84352b); } .meter, .abar { border-radius:0; background:#0d0c0c; } .meter i { border-radius:0; }
+.btn { background:linear-gradient(180deg, #221f1f, #181717); } .btn:hover { background:#3a211e; } .btn.sel { background:linear-gradient(90deg, #5a251f, #712e26 50%, #5a251f); }
+.seg span.on, .holds span.on { background:#5a251f; box-shadow:inset 0 -1px 0 0 #cfc8c6; } .holds span.on { border-color:#8f4a40; } .holds span.on i { color:#cbbcb8; }
+.chip, .keycap, .glyph { background:#1b1a1a; border-color:rgba(200,200,200,.3); }
+.badge, .ni { background:rgba(16,16,16,.95); } .hb .hd { background:#e7705d; }
+.face, .slot, #astage .slot { background-color:#111010; }
+.gauge .tube { border-radius:0; background:linear-gradient(180deg, #e2e8ec 0%, #96aab6 22%, #56666f 40%, #2f2b2a 52%, #55221c 66%, #8a382c 84%, #cf4a38 100%); }
+.fact, .aout { border-left-color:#712e26; background:linear-gradient(90deg, rgba(113,46,38,.34), transparent 70%); } .fact.strong { border-left-color:#e9e2e0; }
+main, .list, .panel { scrollbar-color:#712e26 transparent; }
+.letter { background:linear-gradient(170deg, #cfc7be, #b2a89d); }
+.paper { --np-paper:linear-gradient(175deg, #d6cfc6, #b9b0a5 80%, #a0968a); --np-ink:#1c1716; --np-dim:rgba(28,23,22,.7); --np-rule:rgba(60,28,24,.7); --np-hair:rgba(60,28,24,.32); --np-accent:#5e1f18; --np-red:#7a2a20;
+         --np-box:rgba(94,31,24,.07); --np-mast-weight:400; }

@@ -762,7 +762,9 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   then three columns balanced by measured height in reading order: the other headlines, the Stranger on the Roads,
   From the Fronts, Overheard in the Taverns, wanted posters (a nemesis's in red) and black-ruled notices of the dead.
   `paper.css` lays it out; each theme dresses it through `--np-*` variables (Norden plain paper and Jost capitals,
-  dark fantasy stained vellum and blackletter, classic parchment and the Sovngarde capitals). The content is the
+  dark fantasy stained vellum and blackletter, classic parchment and the Sovngarde capitals;
+  the Edge, Nordic, Oathvein and Vel'dun themes, 2026-12-22, build on Norden's sheets by `@import` and give their own
+  paper, ink and capitals). The content is the
   book's: `news.h issueJson` builds the page's JSON from the same issue, and the wanted and funeral lines are worded
   by the same functions. A courier hawks it ("fresh off the press"); once bought, a notice says who handed it over
   and that it is kept with the letters: the menu's Letters section lists the bought issues the desk still keeps

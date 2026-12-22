@@ -1,0 +1,16 @@
+/* Grudgeborn's Edge look on the HUD, after EugeneUI's Edge UI: a notice is a bar and a fading olive-gold band, as Edge
+   shows an item received. Built on the Norden theme's hud.css (imported); colours as in menu.css. */
+@import url("../norden/hud.css");
+:root { --redc:224,101,76; --steelc:157,185,187; --edgec:190,167,108; --hic:226,206,146; --panelc:34,33,28;
+        --ink:#f1ead0; --text:#cdc9bc; --dim:#aaa592; --bone:#f6db85; --bright:#e8705a; --edge:rgba(190,167,108,.45); --plate:rgba(33,32,27,.93); }
+.nt, #notices[data-pos="top"] .nt { border:0; border-radius:0; padding:calc(.8vh + 1px) 1vw calc(.85vh + 1px) .9vw;
+  background:linear-gradient(90deg, rgba(92,82,52,.94), rgba(52,47,33,.88) 48%, rgba(28,26,20,.5) 82%, rgba(28,26,20,0)); box-shadow:inset 3px 0 0 0 var(--acc); }
+#notices[data-pos$="right"] .nt { background:linear-gradient(270deg, rgba(92,82,52,.94), rgba(52,47,33,.88) 48%, rgba(28,26,20,.5) 82%, rgba(28,26,20,0)); box-shadow:inset -3px 0 0 0 var(--acc); }
+#notices[data-pos="top"] .nt { background:linear-gradient(90deg, rgba(28,26,20,0), rgba(72,65,42,.92) 22%, rgba(72,65,42,.92) 78%, rgba(28,26,20,0)); box-shadow:none; }
+.nt .ic, #banner .ic { background:rgba(24,22,17,.95); }
+.nt .ln { color:#f1ead0; } .nt.prompt { animation:none; }
+#banner { background:linear-gradient(90deg, rgba(40,36,25,0), rgba(74,67,43,.86) 26%, rgba(74,67,43,.86) 74%, rgba(40,36,25,0)); }
+#banner .rule, #title .rule { background:linear-gradient(90deg, transparent, rgba(246,219,133,.75), transparent); } #banner .rule::after, #title .rule::after { background:#2b2718; border-color:var(--bone); }
+#title .name { text-shadow:0 0 2.4vh rgba(246,219,133,.3), 0 .2vh 1.4vh #000; }
+#remark { border-color:#a08c57; border-bottom-color:#5f5539; background:linear-gradient(135deg, rgba(48,45,35,.95), rgba(27,27,26,.95)); border-radius:.3vh; }
+#remark::after { border-top-color:#5f5539; } #remark .who, #say .who { color:var(--bone); }

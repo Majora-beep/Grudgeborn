@@ -305,7 +305,7 @@ struct Settings {
     std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
     bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
     float holdSeconds = 0.5f;
-    std::string theme = "norden";    // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (norden, dark, classic)
+    std::string theme = "norden";    // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (norden, edge, nordic, oathvein, veldun, dark, classic)
     bool shows(Notice n) const { return n == Notice::Prompt || (noticeShow != NoticeShow::Off && !quiet && n != Notice::Minor); }
     bool shows(const NoticeCategory& c, Notice n) const;  // notices.cpp: the category on, and loud enough for sShow
     bool showsNameCard() const { return nameCard && !quiet; }
