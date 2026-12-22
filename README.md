@@ -105,10 +105,8 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE.txt](LICENSE.t
 
 - The plugin links [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), which is GPL-3.0-or-later, so
   Grudgeborn as distributed (DLL, plugin, data, pages) is GPL-3.0-or-later.
-- Grudgeborn's own source files are also yours under the MIT licence ([LICENSE-MIT.txt](LICENSE-MIT.txt)): fork it,
-  patch it, port it. Code that doesn't link CommonLibSSE-NG, such as the headless core in `core/`, can be reused under
-  MIT alone.
-- One file is under neither: `ui/Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The
+- Fork it, patch it, port it: keep the licence and offer your source.
+- One file is not covered: `ui/Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The
   Elder Scrolls V: Skyrim, is Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
 - Fonts: SIL Open Font License 1.1. Magelight UI and Phantasm API declarations: MIT (Severause). Combat Scars API
   header: MIT (nozarashi001).

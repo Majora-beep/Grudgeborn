@@ -13,7 +13,7 @@ politics scenes, hunts and checkpoints play out in front of the player, and thos
 layer that would let a war battle play out live with hundreds per side. Grudgeborn keeps the say over who fights,
 where and why; Crowd Engine keeps the game running and the fight sensible.
 
-**Licence.** Grudgeborn is MIT and Crowd Engine is GPL-3, so we read its source to stay compatible and never copy
+**Licence.** Crowd Engine is its author's own work, so we read its source to stay compatible and never copy
 any of it. Everything below describes its behaviour, with file:line pointers into the 2.3.6 source zip for checking.
 
 ## What Crowd Engine does to Grudgeborn's actors (read from source 2.3.6)

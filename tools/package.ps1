@@ -15,7 +15,7 @@
 #   Grudgeborn.esp                                      if built (build\plugin\, from data\plugin\*.json)
 #   Seq\Grudgeborn.seq                                  with it (the Start Game Enabled quests that own dialogue)
 #   Magelight\Grudgeborn\*                             the pages (ui\Magelight\Grudgeborn), for Magelight UI
-#   Docs\Grudgeborn\README.txt, README.md, LICENSE.txt (GPL-3.0), LICENSE-MIT.txt
+#   Docs\Grudgeborn\README.txt, README.md, LICENSE.txt (GPL-3.0)
 param([switch]$NoBuild, [string]$Tag = '', [string]$Voices = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -55,7 +55,7 @@ if (-not (Test-Path 'ui\Magelight\Grudgeborn\menu.html')) { throw 'ui\Magelight\
 $pages = New-Item -ItemType Directory -Force (Join-Path $stage 'Magelight')
 Copy-Item 'ui\Magelight\Grudgeborn' $pages -Recurse
 $docs = New-Item -ItemType Directory -Force (Join-Path $stage 'Docs\Grudgeborn')
-Copy-Item README.txt, README.md, LICENSE.txt, LICENSE-MIT.txt $docs
+Copy-Item README.txt, README.md, LICENSE.txt $docs
 
 # Written by hand, not Compress-Archive: Windows PowerShell 5.1's Compress-Archive stores '\' in entry names, which
 # some mod managers and every non-Windows unzip read as part of the file name.
