@@ -28,6 +28,7 @@ struct StoryRule {
     std::string cell;                   // an interior cell (editor ID, for the reader) the player owns ...
     std::uint32_t cellForm = 0;         // ... found by its local FormID in plugin (cells may not keep editor IDs in game)
     std::vector<std::string> needs, needsAny, unless;  // the json keys "requires", "requiresAny", "unless"
+    std::vector<std::string> met;       // the game's own leaders and officers this step brings the player face to face with
     // "history": the rule is also a canon event in Skyrim's history (the World tab's banners), told in the world's voice.
     std::string historyTitle, historyText, historyHold;
     bool history() const { return !historyText.empty(); }

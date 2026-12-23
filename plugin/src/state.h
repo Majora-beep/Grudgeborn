@@ -36,6 +36,9 @@ gb::ActorInfo Describe(RE::Actor* a);
 // One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
 // "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
 bool IsNamed(RE::Actor* a);
+// Made by a mod: neither his reference nor his base comes from the game's own masters. A mod that changes one of the
+// game's people leaves him the game's.
+bool ModAdded(RE::Actor* a);
 bool GaveUp(RE::Actor* a);   // he yielded for good (Combat Scars): out of the fight, though he stands
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
 bool IsFollower(RE::Actor* a);

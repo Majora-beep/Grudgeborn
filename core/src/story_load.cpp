@@ -40,6 +40,7 @@ StoryData loadStoryData(const std::string& file) {
         s.needs = r.value("requires", std::vector<std::string>{});
         s.needsAny = r.value("requiresAny", std::vector<std::string>{});
         s.unless = r.value("unless", std::vector<std::string>{});
+        s.met = r.value("met", std::vector<std::string>{});
         if (auto h = r.find("history"); h != r.end()) {
             s.historyTitle = h->value("title", "");
             s.historyText = h->at("text").get<std::string>();

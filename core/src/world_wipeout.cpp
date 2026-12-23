@@ -150,6 +150,13 @@ Person* World::loreLeaderNamed(std::string_view gameName) {
     return nullptr;
 }
 
+void World::disownLore(std::uint32_t gameRef) {
+    Person* p = gameRef ? personByGameRef(gameRef) : nullptr;
+    if (!p || !isLore(*p)) return;
+    p->gameRef = 0;
+    p->metPlayer = false;
+}
+
 // ---- the last stand ----------------------------------------------------------------------------------
 
 void World::enterLastStand(Outfit& o, const std::string& why) {

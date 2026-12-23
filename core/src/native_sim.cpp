@@ -118,9 +118,12 @@ public:
             recordShot(ev);
             return;
         }
+        // A mod's own NPC (a companion called Astrid) is not the game's leader of that name. Placed ones only: a body of
+        // ours (0xFF...) may be made from a mod's record.
+        if (ev.actor.unique && ev.actor.modAdded && ev.actor.gameRef < 0xFF000000) world_->disownLore(ev.actor.gameRef);
         if (ev.kind == GameEvent::Kind::Talked) {  // any conversation: his outfit is known (world_discovery.cpp)
             Person* p = world_->personByGameRef(ev.actor.gameRef);
-            if (!p && ev.actor.unique) p = world_->loreLeaderNamed(ev.actor.gameName);
+            if (!p) p = loreLeaderOf(ev.actor);
             const OutfitId o = p && p->outfit != kNoOutfit ? p->outfit : outfitFor(ev.actor);
             world_->talkedTo(o, p ? p->id : kNoPerson);
             return;
@@ -144,14 +147,14 @@ public:
         if (ev.actor.unique && ev.kind == GameEvent::Kind::Met) {  // named game NPCs keep their own lives
             // ...but the game's own leaders and officers (Galmar, Brynjolf) are known once the player has met them.
             // No gameRef: his body stays the game's, never one the sim sends (bodies.cpp).
-            if (Person* lp = world_->loreLeaderNamed(ev.actor.gameName)) lp->metPlayer = true;
+            if (Person* lp = loreLeaderOf(ev.actor)) lp->metPlayer = true;
             return;
         }
         Person* p = world_->personByGameRef(ev.actor.gameRef);
         if (!p && ev.kind == GameEvent::Kind::Killed && ev.byPlayer) {
             // Someone the sim never met, killed by the player or a follower. The game's own leader of an outfit (Madanach,
             // Elenwen, Harkon) is a Person here by name; anyone else in an outfit's factions is one of its men.
-            if (ev.actor.unique) p = world_->loreLeaderNamed(ev.actor.gameName);
+            p = loreLeaderOf(ev.actor);
             if (!p) {
                 world_->recordUnnamedKill(outfitFor(ev.actor), ev.actor.hold, sightOf(ev));  // counted once his people know
                 return;
@@ -1863,6 +1866,9 @@ private:
 
     // Several outfits can share a game faction (bandit gangs): a name hint wins ("Reaver"), then the outfit holding
     // the actor's hold, then the first member outfit. Remnants of a wiped outfit belong to none.
+    // The game's own leader or officer this actor is, by name: never a mod's NPC who only shares it.
+    Person* loreLeaderOf(const ActorInfo& a) { return a.unique && !a.modAdded ? world_->loreLeaderNamed(a.gameName) : nullptr; }
+
     OutfitId outfitFor(const ActorInfo& a) const {
         if (remnantOf(a) != kNoOutfit) return kNoOutfit;
         OutfitId byHold = kNoOutfit, any = kNoOutfit;

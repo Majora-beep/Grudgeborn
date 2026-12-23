@@ -22,6 +22,13 @@ void World::storyReport(const StoryReport& r) {
     // A step of an outfit's quest line makes it known (world_discovery.cpp), story on or off; quietly when found done.
     for (const StoryRule& rule : data_.story.rules)
         if (now.contains(rule.key) && !storySeen_.contains(rule.key)) discoverByLine(rule.line, r.catchUp);
+    // Those the step brought him face to face with, he has met: also what he did before Grudgeborn came, so looked at again
+    // on the first look after every load.
+    for (const StoryRule& rule : data_.story.rules) {
+        if (rule.met.empty() || !now.contains(rule.key) || (!r.catchUp && storySeen_.contains(rule.key))) continue;
+        for (auto& [id, p] : people_)
+            if (!p.metPlayer && isLore(p) && std::ranges::find(rule.met, p.first) != rule.met.end()) p.metPlayer = true;
+    }
     // Skyrim's history: canon events the game's own quests say have happened, written once, story on or off.
     for (const StoryRule& rule : data_.story.rules) {
         if (!rule.history() || !now.contains(rule.key)) continue;

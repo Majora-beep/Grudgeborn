@@ -12085,6 +12085,86 @@ int main(int argc, char** argv) {
             return !r.text.empty() && !contains(r.text, "you") && !contains(r.text, "You");
         });
         check(keysOk, "every story rule names known keys and speaks of the player, not to them");
+        for (const auto& r : data.story.rules)
+            for (const auto& who : r.met)
+                check(std::ranges::any_of(data.outfits, [&](const auto& d) {
+                          return d.outfit.loreLeader == who || std::ranges::any_of(d.outfit.loreRanks, [&](const LoreRank& l) { return l.name == who; });
+                      }), std::format("story rule {} meets {}, one of the game's own", r.key, who));
+
+        // Who the game's quests already brought him face to face with is met (a comment, 2026-12-23: joined Harkon before
+        // Grudgeborn was installed, and the menu said he never met him).
+        {
+            auto metOf = [](const World& w, const char* name) {
+                for (const auto& [id, p] : w.people())
+                    if (p.first == name && w.isLore(p)) return p.metPlayer;
+                return false;
+            };
+            World mw(4250, data);
+            mw.genesis(start);
+            check(!metOf(mw, "Harkon"), "Harkon is unmet in a new world");
+            StoryReport r;
+            r.hour = start + 5;
+            r.done = { "dg_serana" };
+            r.catchUp = true;
+            mw.storyReport(r);
+            check(!metOf(mw, "Harkon"), "waking Serana alone does not meet Harkon");
+            r.done = { "dg_serana", "dg_vampirelord" };
+            mw.storyReport(r);
+            check(metOf(mw, "Harkon") && !metOf(mw, "Isran"), "taking Harkon's blood before the mod came: Harkon is met, Isran is not");
+            // A world from an earlier version has the step noted already, but not the man: mended on its first look.
+            auto js = mw.toJson();
+            for (auto& pj : js["people"])
+                if (pj.value("first", "") == "Harkon") pj["met"] = false;
+            World old = World::fromJson(js, data);
+            check(!metOf(old, "Harkon"), "an older world does not know him");
+            r.catchUp = false;
+            old.storyReport(r);
+            check(!metOf(old, "Harkon"), "a step long noted is not looked at on every poll");
+            r.catchUp = true;
+            old.storyReport(r);
+            check(metOf(old, "Harkon"), "the first look after a load mends it");
+        }
+
+        // A mod's NPC with a leader's name is not the leader (the same comment: a companion mod's Astrid).
+        {
+            FakeGame ag;
+            auto as = makeNativeSimulation(ag, data, settings);
+            as->newWorld(4251, start);
+            auto astrid = [&] {
+                for (const auto& pj : nlohmann::json::parse(as->save())["people"])
+                    if (pj.value("first", "") == "Astrid" && pj.value("lore", false)) return pj;
+                for (const auto& pj : nlohmann::json::parse(as->save())["people"])
+                    if (pj.value("first", "") == "Astrid") return pj;
+                return nlohmann::json{};
+            };
+            auto brotherhoodKnown = [&] {
+                for (const auto& oj : nlohmann::json::parse(as->save())["outfits"])
+                    if (oj["key"] == "darkbrotherhood") return oj.value("known", false);
+                return false;
+            };
+            ActorInfo mod;
+            mod.gameName = "Astrid";
+            mod.unique = mod.modAdded = true;
+            mod.female = true;
+            mod.gameRef = 0x5E000D62;
+            for (auto k : { GameEvent::Kind::Met, GameEvent::Kind::Talked }) as->handle({ k, mod });
+            check(!astrid().is_null() && !astrid().value("met", false) && !brotherhoodKnown(), "a companion called Astrid is not the Dark Brotherhood's");
+            check(!as->nameFor(mod.gameRef), "...and has no part in the world");
+            // What an earlier version did: she was tied to the real one. Talking to her again undoes it.
+            as->membershipPrompt(mod.gameRef, "Astrid");
+            check(as->nameFor(mod.gameRef).has_value(), "tied by name, as before the fix");
+            as->handle({ GameEvent::Kind::Talked, mod });
+            check(!as->nameFor(mod.gameRef) && !astrid().value("met", false), "she is let go on the next word with her");
+            GameEvent dies{ GameEvent::Kind::Killed, mod };
+            dies.byPlayer = true;
+            as->handle(dies);
+            check(astrid().value("alive", true), "her death is not the real Astrid's");
+            ActorInfo real = mod;
+            real.modAdded = false;
+            real.gameRef = 0x0001BDB1;
+            as->handle({ GameEvent::Kind::Talked, real });
+            check(astrid().value("met", false) && brotherhoodKnown(), "the game's own Astrid is still known by a word with her");
+        }
         check(formatDay(start) == "17th of Last Seed, 4E 201", "a story date is the day in Skyrim's calendar: " + formatDay(start));
         check(lifeDate(201, 0) == "4E 201" && lifeDate(201, start + 30) == formatDay(start + 30), "an NPC's life entry carries its full date when it has one");
 

@@ -522,6 +522,9 @@ public:
     // The game's own leader or officer (a unique actor the sim knows only by name): his living Person, if any.
     // "Chief Yamarz" in the game finds the leader "Yamarz" of the data.
     Person* loreLeaderNamed(std::string_view gameName);
+    // A mod's NPC was taken for one of the game's own by his name (before 0.1.5: a companion called Astrid): he is let go,
+    // and the real one is unmet again. The game's people are never disowned.
+    void disownLore(std::uint32_t gameRef);
 
     // ---- the game's own officers (world_lore.cpp) ----
     // Galmar under Ulfric, Brynjolf under Mercer: outfits.json "loreRanks", seated before any invented officer.

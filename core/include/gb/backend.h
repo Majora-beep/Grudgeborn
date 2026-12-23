@@ -58,6 +58,7 @@ struct ActorInfo {
     Race race = Race::Nord;
     bool female = false;
     bool unique = false;              // a named game NPC: never renamed or given a story
+    bool modAdded = false;            // his own record comes from a mod, not the game: never one of the game's leaders, whatever his name
     std::string hold;
 };
 

@@ -3,9 +3,13 @@
 
 #include "gb/names.h"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <functional>
 #include <random>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace grudge::people {
@@ -118,8 +122,24 @@ gb::ActorInfo Describe(RE::Actor* a) {
     // A named NPC keeps his name and his own life: the unique flag, or a name of his own that is not a role (a mod's
     // townsfolk are often not flagged unique). A sim person is never described as one, so what we gave him stays ours.
     info.unique = IsNamed(a);
+    info.modAdded = ModAdded(a);
     info.hold = HoldOf(a);
     return info;
+}
+
+bool ModAdded(RE::Actor* a) {
+    static constexpr std::array<std::string_view, 5> kMasters{ "skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm" };
+    // 1 the game's, 0 a mod's, -1 made while playing (no file)
+    const auto from = [](const RE::TESForm* f) {
+        const auto* file = f ? f->GetFile(0) : nullptr;  // where it was first made, not who changed it last
+        if (!file) return -1;
+        std::string name(file->GetFilename());
+        std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return std::ranges::find(kMasters, name) != kMasters.end() ? 1 : 0;
+    };
+    if (!a) return false;
+    const int ref = from(a), base = from(RE::TESForm::LookupByID(SpawnBaseOf(a)));
+    return ref != 1 && base != 1 && (ref == 0 || base == 0);
 }
 
 bool IsNamed(RE::Actor* a) {
