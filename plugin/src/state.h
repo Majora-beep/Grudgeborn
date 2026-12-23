@@ -36,6 +36,7 @@ gb::ActorInfo Describe(RE::Actor* a);
 // One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
 // "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
 bool IsNamed(RE::Actor* a);
+bool GaveUp(RE::Actor* a);   // he yielded for good (Combat Scars): out of the fight, though he stands
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
 bool IsFollower(RE::Actor* a);
 gb::FollowerInfo DescribeFollower(RE::Actor* a);
@@ -69,6 +70,7 @@ Taken Take(gb::PersonId person, std::uint32_t knownRef, const std::string& name,
 bool Release(RE::Actor* a);  // a kept body: hidden once out of sight (true); false: not kept here
 void Dismiss(RE::Actor* a);  // where a spawner used to delete a body: a kept one is released, any other deleted
 bool Kept(RE::Actor* a);
+bool Has(RE::Actor* a);      // anyone's body here, the game's own NPCs we dress included
 bool Made(RE::Actor* a, RE::ActorValue av, float& value);  // a kept body's stat as it was made (before anything of ours)
 void Tick();  // hides bodies left behind, removes those of the dead
 void Save(SKSE::SerializationInterface* s);
@@ -81,6 +83,8 @@ namespace scars {
 constexpr std::uint32_t kRecord = 'SCAR';  // co-save record: which injuries each body already wears
 void Connect();                                       // kDataLoaded; nothing happens later without the mod
 void Dress(RE::Actor* a, std::uint32_t injuries);     // a named body as he comes (main thread)
+void Forget(RE::Actor* a);                            // his body is about to be removed
+void Tick();                                          // every 2 s: nemeses near are kept, bodies no longer anyone's let go
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
 void Revert();

@@ -127,6 +127,16 @@ bool IsNamed(RE::Actor* a) {
     return base && (base->IsUnique() || HasOwnName(base));
 }
 
+// Combat Scars (0.9.45+) makes a badly wounded man yield: both his aggression and his confidence are taken down to nothing
+// by a temporary modifier, for three days, and he puts his weapon away. A townsman is peaceful by his base values, so he
+// never counts; nor does a man who only runs, who may turn and fight again.
+bool GaveUp(RE::Actor* a) {
+    auto* av = a && !a->IsDead() && !a->IsInCombat() ? a->AsActorValueOwner() : nullptr;
+    if (!av) return false;
+    const auto taken = [&](RE::ActorValue v) { return av->GetBaseActorValue(v) >= 1.0f && av->GetActorValue(v) < 0.5f; };
+    return taken(RE::ActorValue::kAggression) && taken(RE::ActorValue::kConfidence);
+}
+
 bool IsFollower(RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!a || a == player || a->IsDead() || a->IsSummoned() || a->IsCommandedActor()) return false;

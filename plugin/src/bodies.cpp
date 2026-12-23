@@ -95,6 +95,7 @@ RE::Actor* Existing(const gb::SpawnRequest& req) {
 }
 
 void Delete(RE::Actor* a) {
+    scars::Forget(a);
     a->Disable();
     a->SetDelete(true);
 }
@@ -248,6 +249,8 @@ bool Kept(RE::Actor* a) {
     const auto it = a ? g_bodies.find(a->GetFormID()) : g_bodies.end();
     return it != g_bodies.end() && it->second.own;
 }
+
+bool Has(RE::Actor* a) { return a && g_bodies.contains(a->GetFormID()); }
 
 void Tick() {
     auto* pc = Player();

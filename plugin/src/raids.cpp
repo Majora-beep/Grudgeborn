@@ -307,7 +307,7 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
     int raidersUp = 0, defendersUp = 0;
     bool close = false;
     for (auto& h : g_scene.raiders)
-        if (auto a = h.get(); a && !a->IsDead()) {
+        if (auto a = h.get(); a && !a->IsDead() && !people::GaveUp(a.get())) {
             ++raidersUp;
             // Same cell, or both out in the open world (men 35 m off are often in the next exterior cell).
             const auto* cell = a->GetParentCell();
@@ -316,7 +316,7 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
             if (a->GetPosition().GetDistance(player->GetPosition()) < 6000.0f && sameSpace) close = true;
         }
     for (auto& h : g_scene.defenders)
-        if (auto a = h.get(); a && !a->IsDead()) ++defendersUp;
+        if (auto a = h.get(); a && !a->IsDead() && !people::GaveUp(a.get())) ++defendersUp;
     if (raidersUp == 0 && !coming) return Finish(r);
     if (!close || (!g_scene.st.hold.empty() && ctx.hold != g_scene.st.hold)) {
         r.playerLeft = true;
