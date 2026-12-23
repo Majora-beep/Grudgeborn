@@ -127,6 +127,7 @@ void Tick() {
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
     mercy::Tick();
+    severed::Tick();
     voice::Tick();
     favors::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
@@ -209,6 +210,7 @@ void Tick() {
 
 void ResetClock() {
     gear::Reset();
+    severed::Reset();
     alife::Reset();
     g_lastHours = -1;
     witness::Reset();

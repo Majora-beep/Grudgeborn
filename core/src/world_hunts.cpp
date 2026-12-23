@@ -294,7 +294,7 @@ void World::huntsDaily() {
             std::vector<PersonId> dead;
             for (PersonId id : sortedIds(people_)) {  // id order: a loaded world walks it the same (world.h)
                 const auto& p = people_.at(id);
-                if (p.outfit == fs->id && !p.alive && p.deathHour >= 0 && now_ - p.deathHour <= std::int64_t{ H::kRiteWindowDays } * kDay) dead.push_back(id);
+                if (p.outfit == fs->id && !p.alive && !p.headless && p.deathHour >= 0 && now_ - p.deathHour <= std::int64_t{ H::kRiteWindowDays } * kDay) dead.push_back(id);
             }
             std::ranges::sort(dead);
             for (PersonId id : dead) {

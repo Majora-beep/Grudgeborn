@@ -610,6 +610,11 @@ public:
     // The game saw how he died: his soul went into the player's gem, or he burned. Such a death is sure: he will not
     // crawl away from it. Call before recordDeath; it applies to that one death.
     void deathConfirmed(PersonId who, bool soulTrapped, bool burned);
+    // Beheadings and lost limbs. A head can come off after the death is recorded (a moment later, or a blow on the
+    // corpse), so the game looks at these bodies (reference FormIDs) and says what it found missing (LostPart flags).
+    // No head: he is dead for good, even if he was going to crawl away. An arm or a leg: he comes back maimed there.
+    std::vector<std::uint32_t> bodiesToCheck() const;
+    void bodySevered(std::uint32_t gameRef, std::uint32_t lost);
 
     // ---- combat traits (world_traits.cpp): read from his record, applied by the game ----
     std::vector<CombatTrait> combatTraits(const Person& p) const;
@@ -1286,7 +1291,7 @@ private:
     void mortalDeed(PersonId who, EventKind kind);
     void kinHearOfDeath(const Person& dead, bool byPlayer, float certainty = 1);  // certainty: how sure they are it was the player
     // world_witness.cpp
-    KillCase& openCase(Person& victim, const Blame& truth, const std::string& hold, const KillSight& sight, bool nemesisKill);
+    KillCase& openCase(Person& victim, const Blame& truth, const std::string& hold, const KillSight& sight, bool nemesisKill, bool kinTold = false);
     KillCase* caseById(KillCaseId id);
     void casesHourly();
     void unnamedHourly();
@@ -1308,6 +1313,10 @@ private:
     void comesBack(Person& p);  // he turns up again: how he came back (world_comeback.cpp)
     float comebackRoll(const Person& p) const;  // its own dice, not the world's stream
     int injure(Person& p, BeatenBy by);
+    void headOff(Person& p);                     // beheaded: marked, and a closing line for a nemesis
+    void takeInjury(Person& p, int i);           // injury i (bit order), its cost and epithet
+    std::vector<int> maim(Person& p, std::uint32_t lost);  // the injuries that fit lost limbs, those he hadn't yet
+    void playerKillSettled(Person& p, const std::string& hold, const KillSight& sight, bool kinTold);  // what follows a death at the player's hand
     // world_favors.cpp
     void favoursDaily();                       // fading, ingrates, oath pressure, heat, relations, war allies, off-screen rescues
     void onPlayerDeed(Person& p, Offense what);  // a kindness repays the player's debt to him; a wrong voids his debts and makes an ingrate
@@ -1765,8 +1774,23 @@ private:
     TitleState title_;
     struct SureDeath {
         PersonId who = kNoPerson;
-        bool soul = false, fire = false, executed = false;
+        bool soul = false, fire = false, executed = false, head = false;
     } sureDeath_;  // not saved: it lives from the death event to recordDeath
+    struct FreshBody {  // someone the player just killed, or thinks he did; as he was before (cheatsDeath changes him)
+        PersonId who = kNoPerson;
+        std::uint32_t gameRef = 0;
+        std::int64_t hour = 0;
+        std::string hold;
+        KillSight sight;
+        Tier tier = Tier::None;
+        bool nemesis = false;
+        std::uint32_t injuries = 0;
+        int might = 0;
+        std::size_t story = 0;     // lines in his story before
+        std::string epithet;
+        std::uint32_t lost = 0;    // LostPart already dealt with
+    };
+    std::vector<FreshBody> freshBodies_;  // not saved: the game looks within moments
     std::map<PersonId, float> fame_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;

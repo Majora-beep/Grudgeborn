@@ -469,6 +469,10 @@ public:
     // His actor's real level and skills, before anything of ours (growth, might, injuries, traits) is added: they become
     // where he started, with what he gained in the world kept on top (gb/levels.h). person 0: look him up by gameRef.
     virtual void actorStatsSeen(std::uint32_t person, std::uint32_t gameRef, const ActorStats& s) { (void)person, (void)gameRef, (void)s; }
+    // Beheadings and lost limbs (World::bodySevered): the fresh bodies the game should look at, and what it found
+    // missing on one (LostPart flags).
+    virtual std::vector<std::uint32_t> bodiesToCheck() const { return {}; }
+    virtual void bodySevered(std::uint32_t gameRef, std::uint32_t lost) { (void)gameRef, (void)lost; }
     // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
     virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
 

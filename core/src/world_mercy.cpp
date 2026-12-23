@@ -169,10 +169,15 @@ int World::injure(Person& p, BeatenBy by) {
     for (int i = 0; i < kInjuryKinds; ++i) w[static_cast<std::size_t>(i)] = (p.injuries & (1u << i)) ? 0.0f : kInjuryWeights[static_cast<std::size_t>(by)][i];
     if (std::ranges::none_of(w, [](float x) { return x > 0; })) return -1;
     const int i = static_cast<int>(rng_.weighted(w));
+    takeInjury(p, i);
+    return i;
+}
+
+void World::takeInjury(Person& p, int i) {
+    using namespace rules;
     p.injuries |= 1u << i;
     p.might = std::clamp(p.might + kInjuryMight[static_cast<std::size_t>(i)], kMightMin, kMightMax);
     if (p.epithet.empty()) p.epithet = injuryEpithet(rng_, data_, i);  // "One-Eye", or a variant ("Patch-Eye")
-    return i;
 }
 
 bool World::goesDown(std::uint32_t gameRef, const DownContext& c) const {
@@ -220,7 +225,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
             ac.victim = p->id;
             alignmentDeed("killed_beaten", ac);
         }
-        sureDeath_ = { p->id, false, false, true };  // finished where he lay: only plain luck saves him now
+        sureDeath_ = { p->id, false, false, true, (r.severed & LostHead) != 0 };  // finished where he lay: only plain luck saves him now
         recordDeath(p->id, true, p->lastSeenHold);
         return MercyOutcome::Killed;
     }
@@ -259,8 +264,11 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     // ---- marked for life?
     std::string marks;  // appended to the chronicle line
     bool injured = false;
-    if (rng_.chance(injuryChance(p->defeats, r))) {
-        if (const int i = injure(*p, r.beatenBy); i >= 0) {
+    std::vector<int> wounds = maim(*p, r.severed);  // the limb the player cut off him, for certain
+    if (wounds.empty() && rng_.chance(injuryChance(p->defeats, r)))
+        if (const int i = injure(*p, r.beatenBy); i >= 0) wounds.push_back(i);
+    {
+        for (const int i : wounds) {
             p->grudge = std::clamp(p->grudge + kInjuryGrudge[t] * settings_.grudgeScale, 0.0f, 200.0f);
             p->story.push_back({ year, std::format("Carries {} from the day the player beat him and let him live.", kInjuryWhat[i]), now_ });
             marks += std::format(" {} will carry {} for the rest of {} life.", He(*p), kInjuryWhat[i], his(*p));
@@ -401,6 +409,10 @@ bool World::cheatsDeath(Person& p) {
     using namespace rules;
     const SureDeath sure = sureDeath_.who == p.id ? sureDeath_ : SureDeath{};
     sureDeath_ = {};
+    if (sure.head) {
+        headOff(p);
+        return false;
+    }
     if (p.presumedDead || untouchable(p) || !mayGoDown(p, DownContext{ true, p.grudge - (inFight(p) ? p.fightGrudge : 0.0f), 1 })) return false;  // what this fight gave him doesn't count
     if (sure.soul || sure.fire) {  // a sure death (world_comeback.cpp): no crawling away from this one
         if (p.nemesis || p.returns > 0)

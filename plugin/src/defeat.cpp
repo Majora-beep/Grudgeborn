@@ -25,6 +25,7 @@
 #include "state.h"
 
 #include "gb/calendar.h"
+#include "gb/fall_watch.h"
 #include "plugin_forms.h"
 
 #include <deque>
@@ -235,17 +236,48 @@ void Detect() {
 
 // ---- essential: the catch ----------------------------------------------------------------------------------------------
 
+bool g_essential = false;  // ours at the moment
+
+// Only with a world to take the fall: until then (a save still being adapted, data that didn't load) a death is a death.
+bool CanCatch() { return g_mode != 0 && !g_others.trickDeath && S().worldReady && S().sim; }
+
 void SetEssential(bool on) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* base = player ? player->GetActorBase() : nullptr;
     if (!base) return;
+    g_essential = on;
     if (on) base->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
     else base->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
 }
 
+// While a defeat is told and for a moment after he wakes, nothing hurts him: a second fall in the middle of the first
+// would go unheard, and a horde is still standing over him.
+bool g_shielded = false;
+int g_shieldTicks = -1;  // counts down once he is up; -1 = until told otherwise
+constexpr int kShieldAfter = 8;  // 4 s
+
+void Shield(bool on) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* base = player ? player->GetActorBase() : nullptr;
+    if (!base) return;
+    auto& flags = base->actorData.actorBaseFlags;
+    if (on && !g_shielded && !flags.any(RE::ACTOR_BASE_DATA::Flag::kInvulnerable)) {
+        flags.set(RE::ACTOR_BASE_DATA::Flag::kInvulnerable);
+        g_shielded = true;
+    } else if (!on && g_shielded) {
+        flags.reset(RE::ACTOR_BASE_DATA::Flag::kInvulnerable);
+        g_shielded = false;
+    }
+    g_shieldTicks = -1;
+}
+
+gb::FallWatch g_fall;
+
 // The real death: what the plan says, or what the game would have done.
 void RealDeath(RE::Actor* killer, const std::string& why) {
     auto* player = RE::PlayerCharacter::GetSingleton();
+    g_fall.did(gb::FallWatch::Did::Killed);
+    Shield(false);
     spdlog::info("defeat: the real death ({})", why);
     SetEssential(false);
     CallMethod(player, "Actor", "KillEssential", RE::MakeFunctionArguments(static_cast<RE::Actor*>(killer)));
@@ -300,6 +332,7 @@ void LetWait(RE::Actor* a, bool wait) {
 
 
 void OnBleedout();
+void OnFall();
 void Begin(RE::Actor* killer, const gb::DefeatContext& ctx);
 
 struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
@@ -496,10 +529,28 @@ RE::TESObjectREFR* SpecialRef(RE::BGSLocation* loc, RE::FormID type) {
     return nullptr;
 }
 
+// A Location by editor ID, or by the form ID our data has for it: the game keeps no Location editor IDs of its own
+// (powerofthree's Tweaks does).
+RE::BGSLocation* FindPlace(const std::string& edid) {
+    if (edid.empty()) return nullptr;
+    if (auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(edid)) return loc;
+    const auto& data = S().data;
+    std::string form;
+    for (const auto& c : data.camps)
+        if (c.location == edid) form = c.form;
+    for (const auto& [hold, places] : data.defeat.safePlaces)
+        for (const auto& p : places)
+            if (p.location == edid) form = p.form;
+    const auto colon = form.rfind(':');  // "Plugin.esm:LocalId"
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    if (colon == std::string::npos || !dh) return nullptr;
+    return dh->LookupForm<RE::BGSLocation>(static_cast<RE::FormID>(std::strtoul(form.c_str() + colon + 1, nullptr, 16)), form.substr(0, colon));
+}
+
 RE::TESObjectREFR* PlaceIn(const std::string& edid, std::initializer_list<RE::FormID> prefer) {
-    auto* loc = edid.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::BGSLocation>(edid);
+    auto* loc = edid.empty() ? nullptr : FindPlace(edid);
     if (!loc) {
-        spdlog::warn("defeat: Location {} not found (editor IDs need powerofthree's Tweaks)", edid);
+        spdlog::warn("defeat: Location {} not found, by editor ID or by form - he stays where he is", edid);
         return nullptr;
     }
     for (RE::FormID t : prefer)
@@ -864,7 +915,7 @@ void Apply() {
         g_held = {};
         g_held.chestSetup = false;       // locked to the jailer's key once its cell is there
         g_held.lockpickPlanted = false;  // and someone careless leaves a lockpick about
-        auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(plan.campLocation);
+        auto* loc = FindPlace(plan.campLocation);
         auto* chest = SpecialRef(loc, kBossContainer);
         // Stripped: everything but quest items goes into the camp's chest.
         if (chest) {
@@ -904,6 +955,17 @@ void Apply() {
     else PassHours(plan.hours);
 }
 
+// Whoever is fighting him lets go.
+void CalmFoes() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (auto* pl = RE::ProcessLists::GetSingleton())
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (a && a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) a->StopCombat();
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    if (player) player->StopCombat();
+}
+
 void Finish(bool clear = false) {  // clear: the screen already is
     auto& plan = g_stage.plan;
     plan.text += g_stage.where;
@@ -923,6 +985,9 @@ void Finish(bool clear = false) {  // clear: the screen already is
     } else {
         RE::DebugMessageBox(plan.text.c_str());
     }
+    CalmFoes();  // those who came running meanwhile
+    g_shieldTicks = kShieldAfter;
+    g_fall.did(gb::FallWatch::Did::Staged);
     g_stage = {};
 }
 
@@ -931,6 +996,11 @@ void OnBleedout() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0 || g_others.trickDeath) return;
     if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); brawl && brawl->IsRunning()) return;  // a brawl ends itself
+    OnFall();
+}
+
+void OnFall() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
     RE::Actor* killer = nullptr;
     if (NowMs() - g_lastHitAt.load() < 6000)
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(g_lastHitBy.load()); a && a != player) killer = a;
@@ -948,6 +1018,7 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     case gb::DefeatOutcome::PassOn:
         if (g_others.trickDeath) return;  // not Grudgeborn's (DefeatMode 2): Trick Death's continue as it comes
         if (!g_others.respawn) RealDeath(killer, "not Grudgeborn's and no other death mod");
+        else g_fall.did(gb::FallWatch::Did::LeftToOther);
         return;  // Respawn - Soulslike Edition takes it after its delay
     case gb::DefeatOutcome::RealDeath:
         if (g_others.trickDeath) td::Off(killer, plan.why);  // or Trick Death catches this death too: its Game Over again
@@ -962,14 +1033,56 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     g_stage.at = Clock::now() + 1600ms;
     NoteWhoIsThere(killer);  // before the fight is stopped: who was in it
     Controls(false);
-    if (auto* pl = RE::ProcessLists::GetSingleton()) {
-        pl->ForEachHighActor([&](RE::Actor* a) {
-            if (a && a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) a->StopCombat();
-            return RE::BSContainer::ForEachResult::kContinue;
-        });
-    }
-    player->StopCombat();
+    Shield(true);
+    CalmFoes();
     Fade(true, 1.5f);
+}
+
+bool OnHisKnees(RE::Actor* a) {
+    const auto state = a->AsActorState()->GetLifeState();
+    return state == RE::ACTOR_LIFE_STATE::kEssentialDown || state == RE::ACTOR_LIFE_STATE::kBleedout;
+}
+
+void StandUp(RE::Actor* player) {
+    player->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+    auto* av = player->AsActorValueOwner();
+    const float low = av->GetPermanentActorValue(RE::ActorValue::kHealth) * 0.3f, cur = av->GetActorValue(RE::ActorValue::kHealth);
+    if (cur < low) av->RestoreActorValue(RE::ActorValue::kHealth, low - cur);
+    player->SetLifeState(RE::ACTOR_LIFE_STATE::kAlive);
+    player->NotifyAnimationGraph("BleedoutStop");
+}
+
+// Twice a second: a fall nobody took is taken now, and one that was taken really ends (gb/fall_watch.h).
+void WatchFall() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* ui = RE::UI::GetSingleton();
+    if (!player || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
+    if (g_shieldTicks > 0 && --g_shieldTicks == 0) Shield(false);  // first: a defeat told on Trick Death's Continue has it too
+    if (player->IsDead() || g_mode == 0 || g_others.trickDeath || g_stage.step != Step::Idle) return;
+    const bool down = OnHisKnees(player);
+    if (!down && !g_essential && CanCatch()) SetEssential(true);  // the world is ready (a save just adapted), or he outlived a death
+    auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest");
+    switch (g_fall.tick(down, brawl && brawl->IsRunning())) {
+    case gb::FallWatch::Do::Nothing: break;
+    case gb::FallWatch::Do::TakeIt:
+        if (CanCatch()) {
+            spdlog::warn("defeat: he is down and nobody took it - taking it now");
+            OnFall();
+        } else if (g_essential) {
+            RealDeath(nullptr, "down, and no world yet to take it");
+        }
+        break;
+    case gb::FallWatch::Do::Kill: RealDeath(nullptr, "still down long after it was dealt with"); break;
+    case gb::FallWatch::Do::KillOutright:
+        spdlog::warn("defeat: the real death didn't take - again");
+        SetEssential(false);
+        player->KillImmediate();
+        break;
+    case gb::FallWatch::Do::StandUp:
+        spdlog::warn("defeat: still on his knees - back on his feet");
+        StandUp(player);
+        break;
+    }
 }
 
 // ---- Trick Death: down where he fell, Continue picked, up again -> Grudgeborn's defeat ---------------------------------------
@@ -1481,7 +1594,7 @@ std::string NamesOf(const std::vector<std::uint32_t>& refs) {
 void StageRescue(const gb::Captivity& cap) {
     g_held.rescueStaged = true;
     g_held.rescueSince = Clock::now();
-    auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap.location);
+    auto* loc = FindPlace(cap.location);
     RE::TESObjectREFR* in = SpecialRef(loc, kInsideEntrance);
     if (!in && loc) in = loc->worldLocMarker.get().get();
     for (const auto ref : cap.rescuers) {
@@ -1560,7 +1673,7 @@ void WatchAftermath() {
         g_outsideSince = {};
     }
     // Let go: he wears their colours until he is out of their camp (or strikes one of them).
-    auto* camp = RE::TESForm::LookupByEditorID<RE::BGSLocation>(am->location);
+    auto* camp = FindPlace(am->location);
     auto* here = player->GetCurrentLocation();
     const bool inside = camp && here && (here == camp || here->IsParent(camp));
     if (inside) g_outsideSince = {};
@@ -1651,7 +1764,7 @@ void WatchCaptivity() {
     }
 
     // out of the camp, unseen
-    auto* camp = RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location);
+    auto* camp = FindPlace(cap->location);
     auto* here = player->GetCurrentLocation();
     const bool inside = camp && here && (here == camp || here->IsParent(camp));
     if (inside) g_outsideSince = {};
@@ -1700,7 +1813,10 @@ void Install() {
 
 void OnGameLoaded() {
     skyshot::End();
+    if (g_stage.step != Step::Idle) Controls(true);  // loaded in the middle of a defeat
     g_stage = {};
+    g_fall = {};
+    Shield(false);
     // This session's captive state belongs to the save just left: forget it without touching the new one.
     g_captorFactions.clear();
     g_captive = false;
@@ -1717,7 +1833,7 @@ void OnGameLoaded() {
     if (auto cap = s.sim ? s.sim->captivity() : std::nullopt; cap && cap->captor < s.data.outfits.size()) {
         for (const auto& k : s.data.outfits[cap->captor].outfit.gameFactions)
             if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(k)) g_captorFactions.push_back(f);
-        if (auto* chest = SpecialRef(RE::TESForm::LookupByEditorID<RE::BGSLocation>(cap->location), kBossContainer)) g_gearChest = chest->GetFormID();
+        if (auto* chest = SpecialRef(FindPlace(cap->location), kBossContainer)) g_gearChest = chest->GetFormID();
         g_captive = true;
         spdlog::info("defeat: still a captive of {} at {}{}", s.data.outfits[cap->captor].outfit.key, cap->camp, cap->bound ? ", bound" : "");
     } else if (auto am = s.sim ? s.sim->captivityAftermath() : std::nullopt; am && am->captor < s.data.outfits.size()) {
@@ -1735,7 +1851,7 @@ void OnGameLoaded() {
     }
     g_heights.clear();
     g_heardIn.clear();
-    if (g_mode != 0 && !g_others.trickDeath) SetEssential(true);  // Trick Death catches the death itself
+    if (CanCatch()) SetEssential(true);  // Trick Death catches the death itself; without a world yet, WatchFall sees to it later
     else if (!g_others.respawn && !g_others.trickDeath) SetEssential(false);  // nobody else wants it: a mortal again
     if (g_others.respawn && !g_others.trickDeath) rs::Keep(g_mode);
     if (g_others.trickDeath) td::OnGameLoaded();
@@ -1759,6 +1875,7 @@ void Tick() {
         Finish(true);
     }
     SampleHeight();
+    WatchFall();
     if (g_others.trickDeath) td::Tick();
     if (g_stage.step == Step::Idle && S().worldReady && S().sim) {
         WatchCaptivity();

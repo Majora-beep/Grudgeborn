@@ -488,6 +488,10 @@ public:
         return out;
     }
     void loreDead(std::uint32_t person) override { world_->loreDied(person); }
+    std::vector<std::uint32_t> bodiesToCheck() const override { return world_ ? world_->bodiesToCheck() : std::vector<std::uint32_t>{}; }
+    void bodySevered(std::uint32_t gameRef, std::uint32_t lost) override {
+        if (world_) world_->bodySevered(gameRef, lost);
+    }
     void onSpawned(std::uint32_t requestId, std::uint32_t gameRef) override {
         auto it = pending_.find(requestId);
         if (it == pending_.end() || !world_) return;

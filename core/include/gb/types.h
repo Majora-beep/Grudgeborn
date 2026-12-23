@@ -97,6 +97,9 @@ enum Injury : std::uint32_t {
 };
 constexpr int kInjuryKinds = 6;
 
+// What a body has lost for good, seen by the game (dismemberment mods, the engine's own beheadings). Bit flags.
+enum LostPart : std::uint32_t { LostHead = 1u << 0, LostArm = 1u << 1, LostLeg = 1u << 2 };
+
 // Everything the player did while he lay beaten. One report per defeat.
 struct MercyReport {
     bool killed = false;       // finished off where he lay
@@ -105,6 +108,7 @@ struct MercyReport {
     int robbedValue = 0;       // septims' worth taken
     bool tookWeapon = false;   // took his weapon
     int strikes = 0;           // hit again without killing him (a kick, a punch)
+    std::uint32_t severed = 0; // LostPart flags: what the player's blow cut off him
     bool witnessed = false;    // his own people saw it
     // how the fight went
     BeatenBy beatenBy = BeatenBy::Blade;  // what put him down

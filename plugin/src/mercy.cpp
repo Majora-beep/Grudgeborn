@@ -19,6 +19,7 @@
 //       - heal him: a restoring spell on him, or a potion given from the choice box
 //       - rob him: anything taken from his inventory (pickpocket, or "Search him" in the choice box)
 //     Activate while looking at him opens the choice box.
+//   * A limb the blow took (severed.cpp) marks him for life if he is spared; without a head he is dead at once.
 //   * The verdict goes to the simulation as GameEvent::MercyResolved; it remembers.
 //
 // Everything here runs on the main thread: the ticker is an SKSE task, and the event sinks, input sink and message box
@@ -626,6 +627,14 @@ void Tick() {
             continue;
         }
         PinHealth(a);  // held at 1 while he lies there
+        // The blow that put him down may have cut something off him: a dismemberment mod takes it for a killing blow.
+        it->second.report.severed |= severed::Of(a);
+        if (it->second.report.severed & gb::LostHead) {
+            spdlog::info("mercy: {} is on his knees without a head - dead", NameOf(a));
+            Kill(it->second, a);
+            it = g_down.erase(it);
+            continue;
+        }
         if (!choosing && (a->GetPosition().GetDistance(player->GetPosition()) > kWalkAwayUnits || now - it->second.since > kWindow)) {
             spdlog::info("mercy: {} spared ({}{})", NameOf(a), it->second.report.robbed ? "robbed" : "untouched", it->second.report.strikes ? ", kicked" : "");
             Spare(it->second, a);

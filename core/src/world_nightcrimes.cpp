@@ -745,7 +745,7 @@ void World::resolveNight(PlannedEvent& e, const PlannedReport* r) {
                 t ? std::vector<PersonId>{ t->id } : std::vector<PersonId>{}, o->id, kNoOutfit, hold);
             nightFrighten(fearAt, rn::kFearGrave);
         }
-        if (t && !t->alive && settings_.night.thralls) {
+        if (t && !t->alive && !t->headless && settings_.night.thralls) {
             const bool playerKill = t->nemesis || killedByPlayer(chronicle_, t->id);
             const bool leads = std::ranges::any_of(outfits_, [&](const Outfit& x) { return x.leader == t->id; });
             if (!leads && !untouchable(*t) && rng_.chance(playerKill ? rn::kRaiseKilledByPlayer : rn::kRaiseOther)) {

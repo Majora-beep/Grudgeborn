@@ -110,6 +110,7 @@ struct KillCase {
     bool applied = false;               // the consequences have landed
     bool townKnows = false;             // the town where he died has heard it was the player (its standing moved)
     bool nemesisKill = false;           // a follower killed his own nemesis (his fame, once known)
+    bool kinTold = false;               // his kin already heard and took it up (World::cheatsDeath, before his head was off)
 };
 
 // One of an outfit's unnamed men killed by the player (World::recordUnnamedKill with sight). Counted toward its losses

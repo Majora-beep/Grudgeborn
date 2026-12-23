@@ -616,15 +616,17 @@ void World::lettersDaily() {
             auto& p = people_.at(id);
             if (!p.nemesis || !p.active() || p.hate < Hate::Vengeful || !p.civilized() || !rng_.chance(L::kTauntChancePerDay)) continue;
             const std::string what = grievance(p);
+            std::string What = what;  // at the head of a sentence
+            if (!What.empty() && What[0] >= 'a' && What[0] <= 'z') What[0] = static_cast<char>(What[0] - 'a' + 'A');
             const auto towns = data_.holdTowns.find(personHold(p));
             const std::string town = towns != data_.holdTowns.end() && !towns->second.empty() ? rng_.pick(towns->second) : personHold(p);
             static const std::array<const char*, 4> lines{
                 "I haven't forgotten {0}. Every morning I wake and think of you. Sleep lightly.",
-                "They tell me you've been seen on the roads. Good. Keep travelling. I'm not far behind. {0} will be paid for.",
+                "They tell me you've been seen on the roads. Good. Keep travelling. I'm not far behind. {1} will be paid for.",
                 "I'm told I should let {0} go. I tried. I can't. So I'm coming instead.",
                 "You'll know me when you see me. I'll be the last face you see. For {0}.",
             };
-            const std::string body = std::vformat(lines[static_cast<std::size_t>(rng_.range(0, 3))], std::make_format_args(what));
+            const std::string body = std::vformat(lines[static_cast<std::size_t>(rng_.range(0, 3))], std::make_format_args(what, What));
             post(LetterKind::Taunt, id, std::format("A letter from {}", p.displayName()),
                  std::format("{}.\n\n{}\n\n{}\nWritten at {}, {}", playerName_, body, p.displayName(), town, formatDate(now_)));
             lastTaunt_ = now_;

@@ -122,6 +122,14 @@ void Tick();
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
 }
 
+// severed.cpp: heads and limbs cut off (Next-Gen Decapitations, Dismembering Framework, the engine's own beheadings).
+namespace severed {
+void Connect();                    // kDataLoaded
+std::uint32_t Of(RE::Actor* a);    // gb::LostPart flags known so far; the mods' answers come a moment later: ask again
+void Tick();                       // the bodies the sim wants looked at
+void Reset();                      // new game / load
+}
+
 // favors.cpp: rescues, inns, arrests, near death; allies brought in by a debt.
 namespace favors {
 void Install();
