@@ -256,10 +256,11 @@ void Place(const gb::CheckpointView& v, RE::PlayerCharacter* player) {
     g_placed[v.id] = std::move(p);
 }
 
+// Still holding the post: a man who gave up (Combat Scars) no longer does.
 int Alive(const std::vector<RE::ActorHandle>& men) {
     int n = 0;
     for (const auto& h : men)
-        if (auto a = h.get(); a && !a->IsDead() && !a->IsDisabled()) ++n;
+        if (auto a = h.get(); a && !a->IsDead() && !a->IsDisabled() && !people::GaveUp(a.get())) ++n;
     return n;
 }
 
@@ -474,7 +475,7 @@ void Tick(const gb::PlayerState& st) {
             continue;
         }
         Placed& p = pit->second;
-        // Overrun in the game: every man of the garrison dead.
+        // Overrun in the game: every man of the garrison dead, or given up.
         if (!p.overrun && !p.men.empty() && Alive(p.men) == 0) {
             p.overrun = true;
             const bool byPlayer = !p.raid || p.hostile;

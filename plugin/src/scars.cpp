@@ -7,11 +7,18 @@
 // off-screen is added here: each injury he carries for life (a scarred face, an eye lost, a limp, a maimed hand, a broken
 // jaw, burns) becomes one healed wound on his body, once. A wound that finds no bare skin (a helmet over the face) is
 // tried again the next time he comes.
+//
+// Kept also means left to us: from 0.9.45 on Combat Scars makes a badly wounded enemy yield or run, but never one who is
+// kept. So a nemesis is kept as soon as he is one, in whatever body the game gave him (Tick): how he ends is mercy.cpp's
+// to say. Ordinary men stay as Combat Scars has them, and those who gave up are out of a fight (people::GaveUp).
+// A body that is removed, or is no longer anyone's, is let go again (Forget): the game uses form ids again, and a
+// stranger would come with a dead man's scars.
 #include "state.h"
 
 #include "../../third_party/CombatScarsAPI/CombatScarsAPI.h"
 
 #include <unordered_map>
+#include <vector>
 
 namespace grudge::scars {
 namespace {
@@ -21,10 +28,13 @@ using Kind = CombatScarsAPI::Kind;
 using Place = CombatScarsAPI::Place;
 
 constexpr std::uint32_t kRecordVersion = 1;
+constexpr int kTickEvery = 4;     // ticker passes (every 2 s)
 constexpr float kHealed = 2.5f;  // between pink and healed: an old wound, still plain to see
 
 API* g_api = nullptr;
-std::unordered_map<RE::FormID, std::uint32_t> g_given;  // injuries already put on that body (Injury bits); main thread only
+// Everyone kept for us, and the injuries already put on that body (Injury bits); main thread only.
+std::unordered_map<RE::FormID, std::uint32_t> g_given;
+int g_tick = 0;
 
 struct Mark {
     std::uint32_t injury;
@@ -42,6 +52,12 @@ constexpr Mark kMarks[] = {
     { gb::IBurned, Kind::kBurn, Place::kFace, "burns" },
 };
 
+void Keep(RE::Actor* a) {
+    if (g_api->IsKept(a)) return;
+    g_api->Keep(a, true);
+    spdlog::info("scars: {:08X} kept", a->GetFormID());
+}
+
 }  // namespace
 
 void Connect() {
@@ -57,10 +73,7 @@ void Connect() {
 void Dress(RE::Actor* a, std::uint32_t injuries) {
     if (!g_api || !a) return;
     const RE::FormID id = a->GetFormID();
-    if (!g_api->IsKept(a)) {
-        g_api->Keep(a, true);
-        spdlog::info("scars: {:08X} kept", id);
-    }
+    Keep(a);
     auto& given = g_given[id];
     for (const auto& m : kMarks) {
         if (!(injuries & m.injury) || (given & m.injury)) continue;
@@ -71,6 +84,33 @@ void Dress(RE::Actor* a, std::uint32_t injuries) {
             spdlog::info("scars: {:08X} {} - no bare skin there now (or scars are off for people), next time", id, m.what);
         }
     }
+}
+
+void Forget(RE::Actor* a) {
+    if (!a || !g_given.erase(a->GetFormID()) || !g_api) return;  // only those we asked it to keep
+    g_api->Keep(a, false);
+    spdlog::info("scars: {:08X} no longer kept", a->GetFormID());
+}
+
+void Tick() {
+    auto* sim = S().sim.get();
+    if (!g_api || !sim || ++g_tick < kTickEvery) return;
+    g_tick = 0;
+    if (auto* lists = RE::ProcessLists::GetSingleton())
+        for (auto& h : lists->highActorHandles) {
+            auto a = h.get();
+            if (!a || a->IsDead() || g_api->IsKept(a.get()) || !sim->isNemesis(a->GetFormID())) continue;
+            Keep(a.get());
+            g_given.try_emplace(a->GetFormID(), 0u);
+        }
+    std::vector<RE::Actor*> gone;
+    for (const auto& [id, bits] : g_given) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+        if (!a || bodies::Has(a) || sim->portraitKey(id)) continue;  // his body, or a living person the world knows by this one
+        if (a->IsDead() && a->Is3DLoaded()) continue;                // lying there: his scars show until he is out of sight
+        gone.push_back(a);
+    }
+    for (auto* a : gone) Forget(a);
 }
 
 void Save(SKSE::SerializationInterface* s) {

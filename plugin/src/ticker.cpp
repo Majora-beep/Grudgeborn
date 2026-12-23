@@ -133,6 +133,7 @@ void Tick() {
     people::TickRescues();
     travel::Tick();
     bodies::Tick();
+    scars::Tick();
     if (++g_questPoll >= 4) {  // every 2 s
         g_questPoll = 0;
         PollQuests();

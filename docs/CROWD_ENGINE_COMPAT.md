@@ -78,6 +78,14 @@ None of its engine patches collide with Grudgeborn's single engine hook (the vfu
    diagnostics on (Right Ctrl+Numpad 2). Check: no named body is merged (`CrowdEngine.log` BODYDISABLE lines), a kept
    body survives a reload, raid results match the sim, frame rate with ~300 fighting.
 
+## Crowd Engine 2.3.7 (checked 2026-12-23)
+
+2.3.7 is installed and loads cleanly beside Grudgeborn on 1.6.1170. Compared with 2.3.6 by its README and INI (its source
+was not read): two new Havok crash guards, dragons, riders and kill moves never slowed or hidden, and compatibility with
+Fluid Motion NPC, DCMF and Death Drop Overhaul. What its README says about merging bodies, targets and quest orders is
+unchanged, so nothing here needs changing. Still no API. `[Actors] sNeverSlowed` lists NPCs to leave at full rate by
+form id from its INI; our people are made in game (0xFF ids that differ per save), so it is no use for a nemesis.
+
 ## Install note
 
 Crowd Engine 2.3.6 is installed in LoreRim (OOT BRIDGE ULTRA, 2026-12-19). Load-order position
