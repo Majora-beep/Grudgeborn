@@ -24,6 +24,7 @@ State& S();
 namespace factions {
 void Resolve(const gb::WorldData& data);
 std::vector<std::string> KeysOf(RE::Actor* a);
+std::vector<std::string> WaysOf(RE::Actor* a);  // villains' and jobs' factions (data/minds.json)
 }
 
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
@@ -196,6 +197,7 @@ constexpr std::uint32_t kRecord = 'CART';  // co-save record: the cart in the ga
 struct Ini { bool on = true, attacks = true; };
 Ini& Settings();                           // Grudgeborn.ini [Camps] bCaravans, bCartAttacks (camps.cpp reads them)
 void Tick(const gb::PlayerState& st);      // ticker, twice a second
+bool Has(RE::Actor* a);                    // he walks with the cart that is out, or fell on it
 void Taken(RE::FormID from, RE::FormID to, RE::FormID base, int count);  // something left a container (camps.cpp's sink)
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
@@ -411,6 +413,7 @@ int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out (evide
 // townsfolk.cpp: more people in the towns' streets (docs/DESIGN.md "Townsfolk")
 namespace townsfolk {
 void Tick();
+void Resume(RE::Actor* a);  // back to what he was about, if he is one of the townsfolk (after actions.cpp had him)
 void Reset();
 }
 
@@ -428,6 +431,23 @@ void Tick(const gb::PlayerState& st, float dtHours);
 bool Patrol(RE::Actor* a, RE::TESObjectREFR* at);  // he walks about near `at` (GB_ActSandbox) until Free: a captive's jailer
 void Free(RE::Actor* a);                            // back to his own AI (only from a Patrol)
 RE::TESObjectREFR* CampSpot(const std::string& campName);  // a camp's map marker
+// For a few seconds (minds.cpp): sent to `to`, or standing where he is; then given back. Nobody already doing an action.
+bool Busy(RE::Actor* a);
+bool Send(RE::Actor* a, RE::TESObjectREFR* to, bool run);
+bool Stay(RE::Actor* a);
+void Done(RE::Actor* a, RE::FormID to);             // to: where he was sent, 0 = he was told to stay; not if something else took him since
+bool Idle(RE::Actor* a, const std::string& form);   // one of the game's animations ("Skyrim.esm:03EA32")
+}
+
+// minds.cpp: everyone the player meets has a mind (gb/minds.h): who is near him -> the sim -> what they do about it.
+namespace minds {
+constexpr std::uint32_t kRecord = 'MIND';  // co-save record: who was sent where when the save was made
+void LoadSettings(gb::MindRules& r);       // Grudgeborn.ini [Minds], before the simulation is made
+void Tick(const gb::PlayerState& st);
+void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
 }
 
 // jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.

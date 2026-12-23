@@ -105,7 +105,9 @@ public:
             world_->mainQuestProgress(ev.quest, ev.stage, ev.with);
             return;
         }
-        if (handleReputation(ev)) return;
+        const bool reputation = handleReputation(ev);
+        mindEvent(ev);  // after it: whoever it made one of the world's people has the wrong weighed there already
+        if (reputation) return;
         // A follower concerned: register him (or refresh), and know who is to blame.
         Follower* fol = nullptr;
         if (ev.follower.gameRef) fol = &world_->follower(ev.follower.gameRef, ev.follower.gameBase, ev.follower.name, ev.follower.female);
@@ -127,6 +129,8 @@ public:
             if (!p) p = loreLeaderOf(ev.actor);
             const OutfitId o = p && p->outfit != kNoOutfit ? p->outfit : outfitFor(ev.actor);
             world_->talkedTo(o, p ? p->id : kNoPerson);
+            if (const auto name = world_->mindTalked(mindSeen(ev.actor)); !name.empty() && !world_->personByGameRef(ev.actor.gameRef)) api_.setDisplayName(ev.actor.gameRef, name);
+            else if (const Person* made = world_->personByGameRef(ev.actor.gameRef); made && !name.empty()) api_.setDisplayName(ev.actor.gameRef, made->displayName());
             return;
         }
         if (ev.kind == GameEvent::Kind::LocationCleared) {
@@ -181,7 +185,10 @@ public:
         }
         switch (ev.kind) {
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
-        case GameEvent::Kind::Offense: world_->recordOffense(p->id, blame, ev.offense, ev.ctx); break;
+        case GameEvent::Kind::Offense:
+            world_->recordOffense(p->id, blame, ev.offense, ev.ctx);
+            if (blame.player && !ev.ctx.lethal) world_->mindFelt(ev.actor.gameRef, Saw::StruckMe);
+            break;
         case GameEvent::Kind::Killed: {
             if (ev.byPlayer) {
                 world_->noteKillContext(p->id, ev.ctx);  // masked or seen, witnessed: for job agents
@@ -219,6 +226,116 @@ public:
         default: break;
         }
     }
+
+    // As the minds see it (world_minds.cpp). His name in the game may be one we gave him: his mind knows what he is.
+    MindSeen mindSeen(const ActorInfo& a) const {
+        MindSeen s;
+        s.ref = a.gameRef;
+        s.base = a.gameBase;
+        s.name = a.gameName;
+        s.hold = a.hold;
+        s.factions = a.ways;
+        s.race = a.race;
+        s.named = a.unique;
+        s.female = a.female;
+        s.modAdded = a.modAdded;
+        const Person* p = world_->personByGameRef(a.gameRef);
+        const OutfitId o = p ? p->outfit : outfitFor(a);
+        if (const Outfit* of = world_->outfit(o)) s.outfit = of->key;
+        return s;
+    }
+    void mindEvent(const GameEvent& ev) {
+        using K = GameEvent::Kind;
+        if (!mindsOn()) return;
+        const std::uint32_t ref = ev.actor.gameRef;
+        const bool his = !ev.follower.gameRef || ev.alsoPlayer;  // the player's own doing, not a follower's alone
+        switch (ev.kind) {
+        case K::Offense:
+        case K::Killed: {
+            const bool killed = ev.kind == K::Killed;
+            if (killed ? ev.byPlayer && his : his) {
+                const MindSeen v = mindSeen(ev.actor);
+                const Mind* m = world_->mindByRef(ref);
+                const bool own = ev.actor.unique || (m && !m->name.empty()) || world_->personByGameRef(ref);
+                if (!killed && !ev.ctx.lethal && ev.actor.unique) world_->mindFelt(ref, Saw::StruckMe);  // anyone else: once he is a Person, below
+                const std::string name = own && m ? m->displayName() : v.name;
+                // For the world's own people the case of the kill decides who learns of it (applyKnown).
+                if (killed && !world_->personByGameRef(ref)) world_->mindsKilled(v, name, ev.ctx.witnessed && ev.ctx.faceSeen);
+                world_->mindsWitness(v, name, own, killed, ev.ctx.faceSeen);
+            }
+            if (killed) world_->mindGone(ref);
+            break;
+        }
+        case K::Witnessed:
+            if (ev.crime != Crime::Assault && ev.crime != Crime::Murder) world_->mindsSaw(Saw::Stole, 0, ref);  // one event for each who saw
+            break;
+        case K::Intimidated: world_->mindFelt(ref, Saw::Threat); break;
+        case K::Bribed: world_->mindFelt(ref, Saw::Bribe); break;
+        case K::GoodDeed:
+            if (ev.deed == Deed::Rescue) world_->mindFelt(ref, Saw::Rescue);
+            else if (ev.deed == Deed::Healed) world_->mindFelt(ref, Saw::Healed);
+            else if (ev.deed == Deed::Charity) world_->mindFelt(ref, Saw::Coin), world_->mindsSaw(Saw::Alms, ref);
+            break;
+        case K::Kindness:
+            world_->mindFelt(ref, ev.offense == Offense::Drink ? Saw::Drink : ev.offense == Offense::Coin ? Saw::Coin : Saw::Gift);
+            break;
+        case K::CorpseLooted: world_->mindsSaw(Saw::Looted); break;
+        case K::MercyResolved:
+            if (!ev.mercy.killed) world_->mindFelt(ref, Saw::Spared);
+            break;
+        default: break;
+        }
+    }
+
+    bool mindsOn() const override { return world_ && settings_.minds.enabled && data_.minds.loaded; }
+    std::vector<MindAct> mindsTick(const MindScene& scene) override {
+        if (!mindsOn()) return {};
+        MindScene s = scene;
+        for (auto& x : s.around) {
+            const Mind* m = world_->mindByRef(x.ref);
+            if (m && m->base == x.base) {  // already known: his outfit doesn't change by being looked at
+                x.outfit = m->outfit;
+                continue;
+            }
+            ActorInfo a;
+            a.gameRef = x.ref;
+            a.gameBase = x.base;
+            a.gameName = x.name;
+            a.hold = x.hold;
+            a.factions = x.outfitFactions;
+            a.race = x.race;
+            a.unique = x.named;
+            a.female = x.female;
+            a.modAdded = x.modAdded;
+            x.outfit = mindSeen(a).outfit;
+        }
+        auto acts = world_->mindsTick(s);
+        for (const auto& a : acts) {
+            if (const Person* p = world_->personByGameRef(a.ref); p && !p->lore) api_.log(std::format("minds: {} is one of the world's people", p->displayName()));
+        }
+        return acts;
+    }
+    const MindGesture* mindGesture(const std::string& key) const override {
+        const auto it = data_.minds.gestures.find(key);
+        return it == data_.minds.gestures.end() ? nullptr : &it->second;
+    }
+    std::vector<TownFight> townFights(const std::string& town) override {
+        if (!world_) return {};
+        auto fights = world_->townFights(town);
+        for (auto& f : fights) {
+            f.aLine = world_->townFightLine(true, f.blades);
+            f.bLine = world_->townFightLine(false, f.blades);
+        }
+        return fights;
+    }
+    void townFightBegan(std::uint32_t id) override {
+        if (world_) world_->townFightBegan(id);
+    }
+    void townFightEnded(std::uint32_t id, std::uint32_t winnerRef, bool killed) override {
+        if (world_) world_->townFightEnded(id, winnerRef, killed);
+    }
+    std::vector<ui::TalkRow> townTalk() const override { return world_ ? ui::talkRows(*world_) : std::vector<ui::TalkRow>{}; }
+    std::vector<ui::MetRow> metRows() const override { return world_ ? ui::metRows(*world_) : std::vector<ui::MetRow>{}; }
 
     // Witnesses, intimidation, bribes, good deeds and kindness (world_reputation.cpp). True if handled.
     bool handleReputation(const GameEvent& ev) {
@@ -708,6 +825,10 @@ public:
             const Follower* f = std::as_const(*world_).followerById(static_cast<FollowerId>(person & ~kFollowerFigure));
             return f ? f->gameRef : 0;
         }
+        if (person & kMindFigure) {
+            const Mind* m = world_->mind(person & ~kMindFigure);
+            return m ? m->ref : 0;
+        }
         const auto& people = world_->people();
         const auto it = people.find(person);
         return it != people.end() && it->second.alive ? it->second.gameRef : 0;
@@ -821,7 +942,12 @@ public:
     std::vector<ui::FollowerRow> followerRows() const override { return world_ ? ui::followerRows(*world_) : std::vector<ui::FollowerRow>{}; }
     ui::PlayerPage playerPage() const override { return world_ ? ui::playerPage(*world_) : ui::PlayerPage{}; }
     std::uint32_t alignmentDeed(const std::string& key, const AlignContext& ctx) override { return world_ ? world_->alignmentDeed(key, ctx) : 0; }
-    Reaction reactionTo(const Nature& n, RemarkKind kind) override { return world_ ? world_->reaction(n, kind) : Reaction{}; }
+    Reaction reactionTo(const Nature& n, RemarkKind kind) override {
+        if (!world_) return {};
+        Reaction r = world_->reaction(n, kind);
+        if (n.ref && world_->alignmentOn()) world_->mindShapes(n.ref, kind, r);
+        return r;
+    }
     std::optional<Nature> natureOfRef(std::uint32_t gameRef) const override {
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
         if (!p) return std::nullopt;

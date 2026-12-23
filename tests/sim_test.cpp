@@ -13378,6 +13378,509 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- Everyone you meet has a mind (world_minds.cpp) ----
+    // ---- lives, wrongs and good turns (world_lives.cpp, world_feuds.cpp) --------------------------------------------
+    if (want("lives")) {
+        std::cout << "\n-- lives, wrongs and good turns --\n";
+        for (int i = 0; i < static_cast<int>(Doing::Count); ++i)
+            if (const auto d = static_cast<Doing>(i); d != Doing::Home) check(data.minds.lines.contains("life." + std::string(toString(d))), std::format("lives: there are words for {}", toString(d)));
+        for (const char* k : { "friends", "friends.reply", "quarrel", "quarrel.reply", "town", "town.reply", "life.ask_work.reply", "life.paid.reply", "life.meet.reply", "life.ask_work.alone", "life.errand.alone",
+                               "life.paid.alone", "life.meet.alone", "life.report.alone", "fight.call", "fight.answer", "fight.call.blades", "fight.answer.blades", "shock.friend" })
+            check(data.minds.lines.contains(k), std::format("lives: there are words for {}", k));
+        World w(515, data);
+        w.genesis(start);
+        w.advanceTo((w.now() / 24 + 1) * 24 + 1);
+        const std::string young = w.toJson();
+        // A working man's day: at work by day, his evening after it; and no two people live alike.
+        std::map<Livelihood, int> work;
+        std::map<Evening, int> evening;
+        int hoursBad = 0, clockwork = 0, whims = 0;
+        for (const auto& t : data.townsfolk.towns)
+            for (PersonId id : w.townsfolkOf(t.town)) {
+                const Person& p = *w.person(id);
+                const Life l = w.lifeOf(p, t);
+                ++work[l.work];
+                ++evening[l.evening];
+                (l.whim < 0.1f ? clockwork : whims) += 1;
+                for (int d = 0; d < 7; ++d) {
+                    int last = 0;
+                    for (const auto& s : w.stopsFor(p, t, w.now() / 24 + d)) {
+                        hoursBad += s.from < last || s.to <= s.from || s.to > 24 || s.spot < 0 || s.spot >= static_cast<int>(t.spots.size());
+                        last = s.to;
+                    }
+                }
+            }
+        std::cout << std::format("lives: {} with work, {} by odd jobs, {} without, {} on the road; evenings home {}, tavern {}, temple {}, a walk {}\n", work[Livelihood::Job], work[Livelihood::OddJobs],
+                                 work[Livelihood::Idle], work[Livelihood::Road], evening[Evening::Home], evening[Evening::Tavern], evening[Evening::Temple], evening[Evening::Stroll]);
+        check(hoursBad == 0, "lives: nobody is in two places at once, all week");
+        check(work.size() == 4 && work[Livelihood::Job] > work[Livelihood::Idle] && evening.size() == 4, "lives: some work, some live by odd jobs, some do nothing, some wander; and their evenings differ");
+        check(clockwork > 0 && whims > 0, "lives: some keep to the clock, some are never the same two days");
+        // Someone asks for work, does it and is paid; both of them are there for it.
+        int errands = 0, met = 0;
+        for (int d = 0; d < 7; ++d)
+            for (const auto& t : data.townsfolk.towns)
+                for (const auto& e : w.errandsOn(t, w.now() / 24 + d)) {
+                    ++errands;
+                    for (const auto& s : w.stopsFor(*w.person(e.giver), t, w.now() / 24 + d)) met += s.spot == e.at && s.from <= e.hour && s.to > e.hour;
+                }
+        std::cout << std::format("lives: {} odd jobs in a week, the giver there for {}\n", errands, met);
+        check(errands > 10 && met * 10 >= errands * 6, "lives: odd jobs are asked for where the one who gives them is");
+
+        // Half a year of it.
+        std::map<Wrong, int> wrongs;
+        std::set<std::uint32_t> seenAffairs;
+        int fights = 0, duels = 0, reported = 0, bothThere = 0, cellsMost = 0;
+        const std::size_t peopleBefore = w.people().size();
+        for (int h = 0; h < 180 * 24; ++h) {
+            w.advanceTo(w.now() + 1);
+            int cells = 0;
+            for (const auto& a : w.townAffairs()) {
+                if (a.stage == AffairStage::Fight && a.due == w.now()) {
+                    ++fights;
+                    duels += a.blades;
+                    const auto x = w.stopNow(*w.person(a.doer)), y = w.stopNow(*w.person(a.victim));
+                    bothThere += x && y && x->spot == y->spot && x->doing == Doing::Fight;
+                }
+                if (!seenAffairs.insert(a.id).second) continue;
+                ++wrongs[a.wrong];
+                reported += a.stage == AffairStage::Reported;
+            }
+            if (h % 24 == 0) {
+                for (const auto& [id, p] : w.people()) cells += p.townlife.cell && p.jailed;
+                cellsMost = std::max(cellsMost, cells);
+            }
+        }
+        int friends = 0, rivals = 0, couples = 0, courting = 0, broke = 0, folk = 0, overdue = 0;
+        for (const auto& [id, p] : w.people()) {
+            if (!p.townlife.resident() || !p.alive) continue;
+            ++folk;
+            for (const auto& b : p.bonds) friends += b.kind == BondKind::Friend, rivals += b.kind == BondKind::Rival, couples += b.kind == BondKind::Spouse;
+            courting += p.townlife.sweet != kNoPerson;
+            broke += p.townlife.coin == 0;
+            overdue += p.townlife.cell && p.townlife.cell + 24 < w.now();
+        }
+        std::string kinds;
+        for (const auto& [k, n] : wrongs) kinds += std::format(" {} {}", toString(k), n);
+        std::cout << std::format("lives: after half a year {} townsfolk: {} friendships, {} rivalries, {} married, {} courting, {} without a septim\n", folk, friends / 2, rivals / 2, couples / 2, courting / 2, broke);
+        std::cout << std::format("lives: wrongs:{}; {} fights ({} with blades), {} went to the guard at once, at most {} in the cells\n", kinds, fights, duels, reported, cellsMost);
+        std::cout << std::format("lives: {} people before, {} after\n", peopleBefore, w.people().size());
+        for (std::size_t i = w.townTalk().size() > 8 ? w.townTalk().size() - 8 : 0; i < w.townTalk().size(); ++i) std::cout << "  " << w.townTalk()[i].town << ": " << w.townTalk()[i].text << "\n";
+        check(friends > 0 && rivals > 0 && friends < folk * 8 && rivals < folk * 8, "lives: friendships and rivalries form, not between everyone");
+        check(couples + courting > 0, "lives: some court, some marry");
+        check(wrongs[Wrong::Insult] > 0 && wrongs[Wrong::Theft] > 0 && wrongs[Wrong::Murder] <= 6 && wrongs.size() >= 5, "lives: they wrong each other in all sorts of ways; murder is rare");
+        check(fights > 3 && duels < fights && bothThere * 10 >= fights * 9, std::format("lives: who is called out comes to it ({} of {})", bothThere, fights));
+        check(cellsMost > 0 && overdue == 0, "lives: the guard locks some up, and lets them out when their time is done");
+        check(broke * 4 < folk * 3, "lives: most have a septim to their name");
+        const std::string blob = w.toJson();
+        const auto w2 = World::fromJson(blob, data);
+        check(w2 && w2->toJson() == blob && w2->townAffairs().size() == w.townAffairs().size() && w2->townTalk().size() == w.townTalk().size(), "lives: all of it survives a save");
+        bool words = false;
+        for (PersonId id : w.townsfolkOf("Whiterun")) {
+            const auto l = w.lifeWords(*w.person(id));
+            if (!words) for (const auto& x : l) std::cout << "  " << x << "\n";
+            words = words || l.size() >= 3;
+        }
+        check(words, "lives: the menu can tell how someone lives");
+
+        // A fight the game plays: whoever wins there has won it.
+        {
+            const auto g_ = World::fromJson(young, data);
+            World& g = *g_;
+            bool played = false;
+            for (int h = 0; h < 200 * 24 && !played; ++h) {
+                g.advanceTo(g.now() + 1);
+                for (const auto& a : g.townAffairs()) {
+                    if (a.stage != AffairStage::Fight || a.due != g.now()) continue;
+                    g.person(a.doer)->gameRef = 0xF01;
+                    g.person(a.victim)->gameRef = 0xF02;
+                    const PersonId loser = a.victim;
+                    const auto fs = g.townFights(a.town);
+                    const auto it = std::ranges::find_if(fs, [&](const TownFight& f) { return f.id == a.id; });
+                    check(it != fs.end() && it->a == 0xF02 && it->b == 0xF01, "lives: the game is told of the fight, and who is in it");
+                    const std::uint32_t id = a.id;
+                    g.townFightBegan(id);
+                    check(g.townFights(a.town).size() + 1 == fs.size(), "lives: ...once");
+                    g.townFightEnded(id, 0xF01, false);
+                    const auto& diary = g.person(loser)->townlife.diary;
+                    check(std::ranges::any_of(diary, [](const auto& e) { return e.second.starts_with("Lost a "); }), "lives: he who lost in front of the player has lost");
+                    played = true;
+                    break;
+                }
+            }
+            check(played, "lives: a fight came up to play");
+        }
+        // In the street: they speak of what they are about, ask each other for work, and tell the town's news.
+        {
+            const auto g_ = World::fromJson(young, data);
+            World& g = *g_;
+            g.advanceTo((g.now() / 24 + 30) * 24 + 7);
+            std::map<std::string, int> said;
+            std::uint32_t next = 0xF100;
+            int visits = 0;
+            double sec = 0;
+            std::string where = "Whiterun";  // the town with the most odd jobs to be had these days
+            std::size_t most = 0;
+            for (const auto& t : data.townsfolk.towns) {
+                std::size_t n = 0;
+                for (int d = 0; d < 5; ++d) n += g.errandsOn(t, g.now() / 24 + d).size();
+                if (n > most) most = n, where = t.town;
+            }
+            for (int h = 0; h < 5 * 24; ++h) {
+                g.advanceTo(g.now() + 1);
+                const auto out = g.townsfolkOut(where);
+                MindScene sc;
+                sc.place = where;
+                sc.settled = true;
+                for (const auto& tp : out) {
+                    if (tp.inside || sc.around.size() >= 12) continue;
+                    if (!tp.gameRef) g.townsfolkPlaced(tp.person, ++next);
+                    MindSeen s;
+                    s.ref = g.person(tp.person)->gameRef; s.base = 0x99; s.name = "Citizen"; s.hold = "Whiterun"; s.metres = 3.0f + static_cast<float>(sc.around.size());
+                    s.sees = s.free = s.movable = true;
+                    sc.around.push_back(s);
+                }
+                for (int t = 0; t < 60; ++t) {
+                    sc.seconds = sec += 2;
+                    for (const auto& a : g.mindsTick(sc)) {
+                        visits += a.kind == MindActKind::Visit;
+                        for (const auto& [k, ls] : data.minds.lines)
+                            if ((k.starts_with("life.") || k == "town") && std::ranges::any_of(ls, [&](const std::string& l) { return !l.empty() && a.line.starts_with(l); })) {
+                                if (!said[k]++ && said.size() <= 12) std::cout << std::format("  lives: {} \"{}\"{}\n", a.who, a.line, a.reply.empty() ? "" : " / " + a.otherWho + " \"" + a.reply + "\"");
+                            }
+                    }
+                }
+            }
+            check(said.size() >= 5 && said.contains("town") && (said.contains("life.ask_work") || said.contains("life.ask_work.alone")) && visits > 0, std::format("lives: in the street they talk of their work, their evenings and the town's news ({} kinds)", said.size()));
+        }
+        // Switched off: no wrongs, no cells; and the rest of the world rolls on as it did.
+        {
+            WorldSettings off;
+            off.townsfolk.feuds = false;
+            const auto o_ = World::fromJson(young, data, off);
+            World& o = *o_;
+            const std::size_t had = o.townAffairs().size();  // from the day before
+            o.advanceTo(o.now() + 40 * 24);
+            check(o.townAffairs().size() == had, "lives: with feuds off nobody wrongs anybody");
+        }
+    }
+
+    if (want("minds")) {
+        const auto& md = data.minds;
+        check(md.loaded && !md.lines.empty(), "minds: data/minds.json is read");
+        // Every line the code can ask for exists, and every gesture it makes.
+        for (const char* k : { "greet.new", "greet.again", "greet.warm", "greet.friend", "greet.wary", "greet.hate", "fear.afraid", "fear.terrified", "now.blade", "now.beast", "now.hurt",
+                               "now.sneak", "shock.good.brave", "shock.good.afraid", "shock.bad.brave", "shock.bad.afraid", "shock.stole", "tell.reply.good", "tell.reply.bad", "chat", "chat.reply",
+                               "need.drink", "need.company", "need.worship", "need.coin", "need.violence", "need.stress", "gift" })
+            check(md.lines.contains(k), std::format("minds: there are words for {}", k));
+        for (int s = static_cast<int>(Saw::Blade); s < static_cast<int>(Saw::Count); ++s) check(md.lines.contains("saw." + std::string(toString(static_cast<Saw>(s)))), std::format("minds: there are words for saw.{}", toString(static_cast<Saw>(s))));
+        for (const char* k : { "beast", "killed_foe", "killed_innocent", "killed_friend", "dragon", "struck", "struck_me", "stole", "threat", "healed", "rescue", "alms" })
+            check(md.lines.contains(std::string("heard.") + k) && md.lines.contains(std::string("tell.") + k), std::format("minds: {} can be told and heard of", k));
+        for (const char* k : { "wave", "salute", "applaud", "point", "nervous", "cower", "give", "drink", "pray", "restless", "weary" }) check(md.gestures.contains(k), std::format("minds: the gesture {} exists", k));
+        for (const auto& [k, ls] : md.lines) {
+            check(!ls.empty(), std::format("minds: {} has a line", k));
+            for (auto l : ls) {
+                for (const char* p : { "{who}", "{place}", "{from}" })
+                    for (auto at = l.find(p); at != std::string::npos; at = l.find(p)) l.erase(at, std::strlen(p));
+                check(l.find_first_of("{}") == std::string::npos, std::format("minds: {} names only what is filled in: {}", k, l));
+                check(l.find("\xE2\x80\x94") == std::string::npos, std::format("minds: no long dashes in {}", k));
+            }
+        }
+
+        const auto someone = [](std::uint32_t ref, const char* name, float metres = 4) {
+            MindSeen s;
+            s.ref = ref; s.base = 0x1000 + ref; s.name = name; s.hold = "Whiterun"; s.metres = metres; s.moral = 0.4f; s.courage = 0.5f;
+            s.sees = s.free = s.movable = true;
+            return s;
+        };
+        const auto dead = [](std::uint32_t ref, std::vector<std::string> ways) {
+            MindSeen s;
+            s.ref = ref; s.base = 0x1000 + ref; s.factions = std::move(ways);
+            return s;
+        };
+        const auto scene = [](double sec, std::vector<MindSeen> near) {
+            MindScene c;
+            c.seconds = sec; c.place = "Whiterun"; c.settled = true; c.around = std::move(near);
+            return c;
+        };
+
+        // The world does not know they are there: the same world with and without a crowd met.
+        {
+            World a(31, data), b(31, data);
+            a.genesis(start);
+            b.genesis(start);
+            double sec = 0;
+            for (int d = 0; d < 20; ++d) {
+                std::vector<MindSeen> crowd;
+                for (std::uint32_t i = 0; i < 10; ++i) crowd.push_back(someone(0x500 + i, "Farmer", 3.0f + i));
+                for (int t = 0; t < 20; ++t) b.mindsTick(scene(sec += 2, crowd));
+                a.advanceTo(start + (d + 1) * kHoursPerDay);
+                b.advanceTo(start + (d + 1) * kHoursPerDay);
+            }
+            auto ja = nlohmann::json::parse(a.toJson()), jb = nlohmann::json::parse(b.toJson());
+            check(!ja.contains("minds") && jb.contains("minds") && jb["minds"]["list"].size() == 10, "minds: ten people met, ten minds");
+            jb.erase("minds");
+            check(ja == jb, "minds: meeting a crowd changes nothing else in the world");
+        }
+
+        World w(77, data);
+        w.genesis(start);
+        // The same man has the same nature in the same playthrough.
+        {
+            World v(77, data);
+            v.genesis(start);
+            v.mindsTick(scene(1, { someone(0x610, "Farmer") }));
+            w.mindsTick(scene(1, { someone(0x611, "Farmer"), someone(0x610, "Farmer") }));
+            const Mind *x = v.mindByRef(0x610), *y = w.mindByRef(0x610);
+            check(x && y && x->temper == y->temper && x->traits.warmth == y->traits.warmth && x->moral == y->moral, "minds: a man's nature is his own, whoever was met first");
+            std::set<int> tempers;
+            for (std::uint32_t i = 0; i < 40; ++i) {
+                v.mindsTick(scene(10 + i, { someone(0x700 + i, "Farmer") }));
+                tempers.insert(static_cast<int>(v.mindByRef(0x700 + i)->temper));
+            }
+            check(tempers.size() >= 4, std::format("minds: forty strangers are of {} tempers", tempers.size()));
+        }
+
+        // What they see: a bandit cut down who came at the player, an innocent murdered, one of their own.
+        {
+            World k(5, data);
+            k.genesis(start);
+            auto brave = someone(0x801, "Farmer"), guard = someone(0x802, "Whiterun Guard", 6), child = someone(0x803, "Boy", 5), blind = someone(0x804, "Farmer", 6);
+            brave.courage = 0.9f;
+            child.child = true;
+            child.movable = false;
+            blind.sees = false;
+            guard.guard = true;
+            guard.outfit = "whiterun_guard_test";
+            auto sc = scene(1, { brave, guard, child, blind });
+            k.mindsTick(scene(0.5, { someone(0x804, "Farmer", 6) }));
+            sc.foes = { 0x900 };
+            k.mindsTick(sc);
+            const float before = k.mindOpinion(*k.mindByRef(0x801));
+            k.mindsWitness(dead(0x900, { "BanditFaction" }), "Bandit Marauder", false, true);
+            const Mind* m = k.mindByRef(0x801);
+            check(k.mindOpinion(*m) > before && m->memories.back().what == Saw::KilledFoe && m->memories.back().who == "a bandit marauder", "minds: a bandit's death is welcome: " + mindClause(*m, m->memories.back()));
+            check(std::ranges::none_of(k.mindByRef(0x804)->memories, [](const MindMemory& x) { return x.what == Saw::KilledFoe; }), "minds: who did not see it does not know it");
+            const auto acts = k.mindsTick(scene(3, { brave, guard, child }));
+            check(!acts.empty() && acts.size() <= 3 && std::ranges::all_of(acts, [](const MindAct& a) { return a.urgent; }) && std::ranges::any_of(acts, [](const MindAct& a) { return !a.line.empty(); }),
+                  "minds: ...and it shows at once");
+            k.mindsWitness(dead(0x901, {}), "Farmer", false, true);
+            m = k.mindByRef(0x801);
+            check(m->memories.back().what == Saw::KilledInnocent && k.mindOpinion(*m) < -15 && m->fear > 10, std::format("minds: a farmer's murder is not ({:.0f}, fear {:.0f})", k.mindOpinion(*m), m->fear));
+            check(k.mindByRef(0x803)->fear > m->fear, "minds: a child is more afraid than a brave man");
+            check(!k.mindsTick(scene(5, { child })).empty(), "minds: the child reacts too");
+            k.mindGone(0x801);
+            check(!k.mindByRef(0x801), "minds: the dead are forgotten by the mind list");
+        }
+
+        // Talk: he gives his name once, never a named character's or a child's. Coming back makes a friend, and a friend is a Person.
+        {
+            auto s = someone(0xA01, "Farmer");
+            const std::string name = w.mindTalked(s);
+            check(!name.empty() && w.mindByRef(0xA01)->displayName() == name && w.mindByRef(0xA01)->role == "Farmer", "minds: a farmer gives his name: " + name);
+            check(w.mindTalked(s).empty(), "minds: ...once");
+            auto n = someone(0xA02, "Belethor"), c = someone(0xA03, "Girl");
+            n.named = true;
+            c.child = true;
+            check(w.mindTalked(n).empty() && w.mindTalked(c).empty() && w.mindByRef(0xA02)->displayName() == "Belethor", "minds: the game's named people and children keep theirs");
+            const Temper t = w.mindByRef(0xA01)->temper;
+            const std::size_t people = w.people().size();
+            for (int i = 0; i < 6 && !w.personByGameRef(0xA01); ++i) {
+                w.advanceTo(w.now() + 30);
+                w.mindFelt(0xA01, Saw::Drink);
+                w.mindTalked(s);
+            }
+            const Person* p = w.personByGameRef(0xA01);
+            check(p && w.people().size() >= people + 1 && p->displayName().starts_with(name) && p->temper == t && p->regard > 10, "minds: he who is made a friend lives on in the world, the same man");
+            check(p && w.mindByRef(0xA01)->person == p->id && std::abs(w.mindOpinion(*w.mindByRef(0xA01)) - (p->regard - p->grudge)) < 0.5f, "minds: ...and his opinion is counted once");
+            for (int i = 0; i < 6; ++i) w.mindFelt(0xA02, Saw::Gift), w.mindTalked(n);
+            check(!w.personByGameRef(0xA02), "minds: a named character is never made into someone else");
+        }
+
+        // Acts: one at a time, with time between; named people are never sent anywhere; talk and combat are left alone.
+        {
+            World q(9, data);
+            q.genesis(start);
+            std::vector<MindSeen> crowd;
+            for (std::uint32_t i = 0; i < 8; ++i) crowd.push_back(someone(0xB00 + i, i < 3 ? "Named One" : "Farmer", 2.5f + i));
+            for (int i = 0; i < 3; ++i) crowd[i].named = true, crowd[i].movable = false;
+            int acts = 0, visits = 0, spoken = 0, namedMoved = 0;
+            double last = -100, least = 1e9;
+            for (int t = 0; t < 1800; ++t) {  // an hour of play, a day of the world
+                if (t % 75 == 0) q.advanceTo(q.now() + 1);
+                const double sec = 10 + t * 2.0;
+                for (const auto& a : q.mindsTick(scene(sec, crowd))) {
+                    ++acts;
+                    spoken += !a.line.empty();
+                    visits += a.kind == MindActKind::Visit;
+                    namedMoved += a.kind != MindActKind::Speak && a.ref < 0xB03;
+                    if (a.urgent) continue;
+                    least = std::min(least, sec - last);
+                    last = sec;
+                    if (acts <= 10) std::cout << std::format("  minds: {} {}{}{}\n", a.who, a.gesture, a.line.empty() ? "" : " \"" + a.line + "\"", a.reply.empty() ? "" : " / \"" + a.reply + "\"");
+                }
+            }
+            std::cout << std::format("  minds: {} acts in an hour among eight, {} with words, {} visits\n", acts, spoken, visits);
+            check(acts >= 20 && acts <= 260, "minds: a street has some life in it, not a circus");
+            check(least >= 8, std::format("minds: at least some seconds between them ({:.0f})", least));
+            check(visits > 0 && namedMoved == 0, "minds: the nameless go and talk to each other; the named are never sent about");
+            auto busy = scene(9000, crowd);
+            busy.talking = true;
+            check(q.mindsTick(busy).empty(), "minds: nobody butts in on a conversation");
+            busy.talking = false;
+            busy.combat = true;
+            busy.seconds += 60;
+            check(q.mindsTick(busy).empty(), "minds: nor in a fight");
+        }
+
+        // Whom they love: a named woman and her husband, by the game's own records; and what killing him brings.
+        {
+            const auto wife = [&](std::uint32_t ref, float tie) {
+                auto s = someone(ref, "Ysolda");
+                s.named = true;
+                s.movable = false;
+                s.ties = { MindTie{ .base = 0x5555, .value = tie, .word = tie > 0 ? "husband" : "foe", .name = "Mikael" } };
+                return s;
+            };
+            MindSeen victim = dead(0xE50, {});
+            victim.base = 0x5555;
+            const auto knows = [](const World& x, std::uint32_t ref, Saw what) {
+                const Mind* m = x.mindByRef(ref);
+                return m && std::ranges::any_of(m->memories, [&](const MindMemory& y) { return y.what == what; });
+            };
+            World first(21, data);
+            first.genesis(start);
+            const std::string young = first.toJson();  // a world takes long to make: the rest start from this one
+            const auto again = [&](const WorldSettings& s = {}) { return World::fromJson(young, data, s); };
+            const auto v_ = again();
+            World& v = *v_;
+            v.mindsTick(scene(1, { wife(0xE01, 90), wife(0xE02, -60), someone(0xE03, "Farmer") }));
+            v.mindsWitness(victim, "Mikael", true, true);
+            check(knows(v, 0xE01, Saw::KilledFriend) && knows(v, 0xE02, Saw::KilledFoe) && knows(v, 0xE03, Saw::KilledInnocent), "minds: his wife, his enemy and a passer-by see the same death differently");
+            check(v.mindOpinion(*v.mindByRef(0xE01)) < v.mindOpinion(*v.mindByRef(0xE03)) && v.mindOpinion(*v.mindByRef(0xE02)) > 0, "minds: ...and think of the player accordingly");
+
+            // Masked: nobody can say who it was.
+            const auto m_ = again();
+            World& m = *m_;
+            m.mindsTick(scene(1, { wife(0xE01, 90), someone(0xE03, "Farmer") }));
+            m.mindsWitness(victim, "Mikael", true, true, false);
+            check(!knows(m, 0xE01, Saw::KilledFriend) && !knows(m, 0xE03, Saw::KilledInnocent), "minds: a masked man's murder is not laid at the player's door");
+
+            // Not there: she learns of it if there were witnesses, in a day; without any, mostly never.
+            int learned = 0, late = 0, paid = 0;
+            {
+                const auto q_ = again();
+            World& q = *q_;
+                for (std::uint32_t i = 0; i < 40; ++i) {  // forty widows, each with a husband of her own
+                    auto w = wife(0xE100 + i, 90);
+                    w.ties.front().base = 0x6000 + i;
+                    q.mindsTick(scene(1 + i, { w }));
+                    MindSeen dead_ = dead(0xE200 + i, {});
+                    dead_.base = 0x6000 + i;
+                    q.mindsKilled(dead_, std::format("Mikael {}", i), i < 10);
+                }
+                q.advanceTo(q.now() + 1);
+                bool early = false;
+                for (std::uint32_t i = 0; i < 40; ++i) early |= knows(q, 0xE100 + i, Saw::KilledFriend);
+                check(!early, "minds: they do not know it the same hour");
+                const auto blob = q.toJson();
+                auto q2 = World::fromJson(blob, data);
+                check(q2 && q2->toJson() == blob, "minds: deaths not yet found out survive a save");
+                q.advanceTo(q.now() + 26);
+                for (std::uint32_t i = 0; i < 10; ++i) learned += knows(q, 0xE100 + i, Saw::KilledFriend);
+                q.advanceTo(q.now() + 14 * 24);
+                for (std::uint32_t i = 10; i < 40; ++i) late += knows(q, 0xE100 + i, Saw::KilledFriend);
+                for (const auto& e : q.chronicle()) paid += e.text.find("to see you dead") != std::string::npos;
+            }
+            check(learned == 10 && late > 0 && late < 20, std::format("minds: a killing seen comes out ({} of 10), one unseen seldom ({} of 30)", learned, late));
+            check(paid > 0 && paid < 20, std::format("minds: some widows pay for revenge ({})", paid));
+
+            // A nameless friend takes it up himself.
+            const auto f_ = again();
+            World& f = *f_;
+            auto friendly = someone(0xE10, "Farmer");
+            friendly.ties = { MindTie{ .base = 0x5555, .value = 80, .word = "friend", .name = "Mikael" } };
+            f.mindsTick(scene(1, { friendly }));
+            f.mindsLearn(0xE50, 0x5555, "Mikael", "Whiterun", "the guard");
+            const Person* p = f.personByGameRef(0xE10);
+            check(p && p->grudge > 20, std::format("minds: his nameless friend lives on, with a grudge ({:.0f})", p ? p->grudge : 0.0f));
+            WorldSettings calm;
+            calm.minds.avenge = false;
+            const auto o_ = again(calm);
+            World& o = *o_;
+            o.mindsTick(scene(1, { friendly }));
+            o.mindsLearn(0xE50, 0x5555, "Mikael", "Whiterun", "the guard");
+            check(!o.personByGameRef(0xE10), "minds: switched off, nobody avenges anyone");
+        }
+
+        // Gossip carries it; time wears it away; the unremarkable are forgotten.
+        {
+            WorldSettings gs;
+            World g(13, data, gs);
+            g.genesis(start);
+            std::vector<MindSeen> town;
+            for (std::uint32_t i = 0; i < 6; ++i) town.push_back(someone(0xC00 + i, "Farmer", 4.0f + i));
+            for (std::uint32_t i = 1; i < 6; ++i) town[i].sees = true;
+            g.mindsTick(scene(1, town));
+            auto only = town;
+            for (std::uint32_t i = 1; i < 6; ++i) only[i].sees = false;
+            g.mindsTick(scene(3, only));
+            g.mindsWitness(dead(0x950, {}), "Farmer", false, true);
+            int heard = 0;
+            for (int d = 0; d < 8; ++d) g.advanceTo(g.now() + kHoursPerDay);
+            for (std::uint32_t i = 1; i < 6; ++i)
+                if (const Mind* m = g.mindByRef(0xC00 + i)) heard += std::ranges::any_of(m->memories, [](const MindMemory& x) { return x.what == Saw::KilledInnocent && !x.from.empty(); });
+            check(heard > 0, std::format("minds: word of a murder reached {} of five who were not there", heard));
+            const std::string blob = g.toJson();
+            auto g2 = World::fromJson(blob, data);
+            check(g2 && g2->toJson() == blob && g2->minds().size() == g.minds().size(), "minds: they survive a save as they were");
+            g.advanceTo(g.now() + 400 * kHoursPerDay);
+            check(g.minds().empty(), std::format("minds: a year later none of them remembers ({} do)", g.minds().size()));
+            // A crowd too large is thinned, the ones who care last.
+            for (std::uint32_t i = 0; i < 700; ++i) g.mindsTick(scene(100 + i, { someone(0x2000 + i, "Farmer") }));
+            g.mindFelt(0x2000, Saw::Rescue);
+            g.advanceTo(g.now() + kHoursPerDay);
+            check(g.minds().size() <= 500 && g.mindByRef(0x2000), "minds: at most five hundred, and who was saved is among them");
+        }
+
+        // Through the seam: events reach them, prices follow, the menu and the name over his head show it.
+        {
+            FakeGame mg;
+            auto ms = makeNativeSimulation(mg, data, settings);
+            ms->newWorld(5, start);
+            check(ms->mindsOn(), "minds: on by default");
+            const auto a = someone(0xD01, "Farmer"), b = someone(0xD02, "Farmer", 6);
+            ms->mindsTick(scene(1, { a, b }));
+            GameEvent talk{ GameEvent::Kind::Talked, ActorInfo{ 0xD01, a.base, "Farmer", {}, Race::Nord, false, false, "Whiterun" } };
+            ms->handle(talk);
+            check(mg.renames == 1, "minds: his name shows over his head once he gave it");
+            const auto card = ms->nameCard(0xD01);
+            check(card && card->rank == "Farmer" && card->name != "Farmer", "minds: ...and on his card");
+            Nature n;
+            n.ref = 0xD02;
+            n.hold = "Whiterun";
+            const float price = ms->reactionTo(n, RemarkKind::Barter).price;
+            GameEvent threat{ GameEvent::Kind::Intimidated, ActorInfo{ 0xD02, b.base, "Farmer", {}, Race::Nord, false, false, "Whiterun" } };
+            ms->handle(threat);
+            const auto rows = ms->metRows();
+            const auto it = std::ranges::find_if(rows, [](const ui::MetRow& r) { return !r.memories.empty() && r.memories.front().text.find("threatened") != std::string::npos; });
+            check(rows.size() == 2 && it != rows.end() && it->opinion < 0 && it->fear > 0, "minds: the menu shows whom he threatened and what they make of it");
+            check(ms->reactionTo(n, RemarkKind::Barter).price > price || !data.align.loaded, "minds: he who dislikes the player asks more");
+            check(ms->gameRefOf(it->figure) == 0xD02 || it->person, "minds: the menu can find him for his figure");
+            check(nlohmann::json::parse(ui::menuJson(*ms, ui::Settings{}))["met"].size() == 2, "minds: the page gets them");
+            for (const auto& r : rows) std::cout << std::format("  minds: {} ({}) {}; {}; {}\n", r.name, r.role, r.feeling, r.mood, r.memories.empty() ? "" : r.memories.front().text);
+            GameEvent dead{ GameEvent::Kind::Killed, talk.actor };
+            ms->handle(dead);
+            check(ms->metRows().size() == 1, "minds: the dead are off the list");
+            WorldSettings off;
+            off.minds.enabled = false;
+            FakeGame og;
+            auto os = makeNativeSimulation(og, data, off);
+            os->newWorld(5, start);
+            os->handle(talk);
+            check(!os->mindsOn() && os->mindsTick(scene(1, { a })).empty() && os->metRows().empty() && og.renames == 0, "minds: switched off, there are none");
+        }
+    }
+
     // ---- A-Life: squads on the road graph (world_alife.cpp) ----
     if (want("alife")) alifeChecks(data, start);
 

@@ -43,7 +43,7 @@
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["Followers", "You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
-let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", fo = 0, person = null, from = null, pad = false, capturing = false, cur = null;
+let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", fo = 0, metAt = 0, person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 let paper = null, paperAlone = false, paperAt = -1;  // the broadsheet being read: handed over (alone) or D.papers[paperAt]
@@ -399,13 +399,14 @@ function nemeses() {
 let chronHold = "*", chronOpen = new Set(), logHold = "*", logHeard = false;  // "*" every hold ("" is news with no one place)
 const chronKey = (r) => r.hour + "|" + r.text;
 function world() {
-  const parts = ["World log", "History", "Camps"];
+  const parts = ["World log", ...((D.talk || []).length ? ["Town talk"] : []), "History", "Camps"];
   const sub = { "World log": logHeard ? "The news that has reached you, from the holds you have been to" : "Everything that has happened since you came, everywhere",
-                History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
+                "Town talk": "Who fell out, who made up, and who sits in the cells", History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
   if (!parts.includes(worldPart)) worldPart = "World log";
   frame("World", sub[worldPart]);
   strip(parts, parts.indexOf(worldPart), (i) => { worldPart = parts[i]; render(); });
   if (worldPart === "World log") { if (logHeard) chronicle(); else worldLog(); logMode(); }
+  else if (worldPart === "Town talk") townTalk();
   else if (worldPart === "History") historyPage();
   else {
     const cs = D.camps || [];
@@ -448,6 +449,17 @@ function chronicle() {
     again(`[data-cr="${e.dataset.cr}"]`);
   });
   footer([["nav", "Navigate"], ["a", "Hold / open"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
+}
+// What the towns say of their own people: quarrels, thefts, duels, the guard (gb/feuds.h).
+let talkTown = "*";
+function townTalk() {
+  const rows = D.talk || [], towns = [...new Set(rows.map((r) => r.town))].sort();
+  if (talkTown !== "*" && !towns.includes(talkTown)) talkTown = "*";
+  const chips = towns.length > 1 ? `<div class="holds">${["*", ...towns].map((t) => `<span class="${t === talkTown ? "on" : ""}" data-nav data-town="${esc(t)}">${esc(t === "*" ? "Everywhere" : t)}<i>${t === "*" ? rows.length : rows.filter((r) => r.town === t).length}</i></span>`).join("")}</div>` : "";
+  $("body").innerHTML = `<div class="chron">${chips}${rows.filter((r) => talkTown === "*" || r.town === talkTown).map((r) => `<div class="cr lg" data-nav><span class="ci">${gbIcon("ear")}</span><span>${esc(r.text)}</span>
+    <span class="wh">${esc(r.town)}</span><span class="cd">${esc(String(r.date).replace(/, 4E \d+$/, "").replace(/^\w+, /, ""))}</span></div>`).join("")}</div>`;
+  $("body").querySelectorAll("[data-town]").forEach((e) => e.onclick = () => { talkTown = e.dataset.town; render(); const x = document.querySelector(`[data-town="${CSS.escape(talkTown)}"]`); if (x) focusEl(x, true); });
+  footer([["nav", "Navigate"], ["a", "Town"], ["lr", "Section part"], ["view", "Section"], ["b", "Close"]]);
 }
 function worldLog() {
   const rows = D.log || [], holds = [];
@@ -751,12 +763,44 @@ function xray() {
   footer([["view", "Section"], ["b", "Close"]]);
 }
 
-// The You section has two parts on the strip: his deeds and debts, and Reputation (KOTOR's sheet beside them).
+// The You section's parts on the strip: his deeds and debts, Reputation (KOTOR's sheet beside them), and everyone he met.
+const kMet = "People you've met";
 function youPage() {
-  const parts = (D.player.align || {}).on ? ["Your deeds", "Reputation"] : ["Your deeds"];
+  const parts = ["Your deeds"].concat((D.player.align || {}).on ? ["Reputation"] : [], (D.met || []).length ? [kMet] : []);
   if (!parts.includes(youPart)) youPart = parts[0];
   strip(parts, parts.indexOf(youPart), (i) => { youPart = parts[i]; render(); });
-  (youPart === "Reputation" ? reputationPage : you)();
+  (youPart === "Reputation" ? reputationPage : youPart === kMet ? metPage : you)();
+}
+// Everyone he met has a mind (ui_views.cpp metRows): what they make of him, how they are, and what they saw or heard him do.
+function metPage() {
+  const ms = D.met;
+  metAt = Math.max(0, Math.min(metAt, ms.length - 1));
+  const m = ms[metAt], he = m.female ? "she" : "he", him = m.female ? "her" : "him";
+  const like = ms.filter((x) => x.tone === "good").length;
+  frame("You", `${ms.length} remember you${like ? `, ${like} gladly` : ""}`);
+  const day = (d) => String(d || "").replace(/, 4E \d+$/, "");
+  const red = (x) => x.tone === "bad" || x.tone === "fear";
+  const kv = [["What " + he + " is", m.role], ["Temper", cap(m.temper)], ["Just now", cap(m.mood)], ["Last seen", [day(m.seen), m.place].filter(Boolean).join(", ")],
+              ["Met", `${m.meetings} time${m.meetings === 1 ? "" : "s"}${m.talks ? `, talked ${m.talks === 1 ? "once" : m.talks + " times"}` : ""}`]].filter(([, v]) => v);
+  const at = $("metl") ? $("metl").scrollTop : 0;
+  $("body").innerHTML = `<div class="split"><div class="list" id="metl">${ms.map((x, i) => `<div class="li ${red(x) ? "red" : ""} ${i === metAt ? "lead" : ""}" data-nav data-i="${i}">${esc(x.name)}
+      <div class="s">${esc([x.role, x.feeling].filter(Boolean).join(" - "))}</div></div>`).join("")}</div>
+    <div class="panel">${figuresOn ? `<div class="pwrap">` : ""}<div>
+      <h3>${esc(m.name)}</h3><p><span class="tag ${red(m) ? "red" : m.tone ? "tan" : ""}">${esc(cap(m.feeling))}</span></p>
+      <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
+      <h3>What ${he} knows of you</h3>${m.memories.map((n) => `<div class="story"><span class="tag">${esc(day(n.date).replace(/^\w+, /, ""))}</span><span>${esc(cap(n.text))}.</span><span></span></div>`).join("")
+        || `<p class="empty">Your face, and nothing more.</p>`}
+      ${(m.life || []).length ? `<h3>How ${he} lives</h3>${m.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
+      ${(m.ties || []).length ? `<h3>Whom ${he} knows</h3>${m.ties.map((n) => `<div class="tie ${n.date === "can't stand" ? "foe" : ""}"><span class="tag ${n.date === "can't stand" ? "red" : ""}">${esc(cap(n.date))}</span><span>${esc(n.text)}</span></div>`).join("")}` : ""}
+      ${(m.diary || []).length ? `<h3>Lately</h3>${m.diary.map((n) => `<div class="story"><span class="tag">${esc(day(n.date).replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
+      ${m.person ? `<p><span class="btn" data-nav id="metp">${cap(him === "her" ? "her" : "his")} page</span></p>` : ""}
+    </div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${m.figure}" data-known="1"><div class="fig"></div>
+      <div class="hint">${figHint()}</div></div></div></div>` : ""}</div></div>`;
+  $("metl").scrollTop = at;
+  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => { metAt = +e.dataset.i; render(); });
+  if ($("metp")) $("metp").onclick = () => openPerson(m.person);
+  footer([["nav", "Navigate"], ["a", "Look closer"], ["view", "Section"], ["b", "Close"]]);
 }
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
@@ -1036,6 +1080,8 @@ function personScreen(p) {
         <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
           <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}
       ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
+      ${(p.life || []).length ? `<h3>How he lives</h3>${p.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
+      ${(p.diary || []).length ? `<h3>Lately</h3>${p.diary.map((n) => `<div class="story"><span class="tag">${esc(String(n.date).replace(/, 4E \d+$/, "").replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
       ${story ? `<h3>His story</h3>${story}` : ""}
     </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
       <div class="hint">${figHint()}</div></div></div></div>` : ""}`;

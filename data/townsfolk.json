@@ -12,7 +12,8 @@
   //   races: who lives there, as weights (a name repeated). Khajiit are kept out of the walled cities, as in the game.
   // trades: weight (how common), tags (the spots their day goes to, best first), outfits (vanilla OTFT editor IDs, one
   //   picked per person), home (false: wanders between towns), night (also out after dark, a few), female/male (only
-  //   that sex), cities (only in cities).
+  //   that sex), cities (only in cities), hours (when he works, [from, to); [0, 0] = no work to go to), indoors (works
+  //   inside the inn). What each does with the rest of his day is his own: core/src/world_lives.cpp.
   // menOnly: races Skyrim has no generic women of, so no face to give one (tools/resolve_townsfolk.py lists the faces).
   "menOnly": [ "Khajiit", "Argonian" ],
   "residents": 1.6,
@@ -116,35 +117,40 @@
       "spots": [ { "name": "the Four Shields Tavern", "door": "Skyrim.esm:01775D", "tags": [ "inn", "market" ] } ] }
   ],
 
+  // errands: the odd jobs those without steady work do for the others ("was paid 9 septims by Hrolf to ...").
+  "errands": [
+    "carry a crate of ale", "take a message", "sweep the yard", "chop firewood", "fetch water", "shift some sacks of flour", "hold a mule", "scrub the floor",
+    "run a parcel across town", "mind the goods", "mend a fence", "catch rats in the cellar", "carry stone", "bring in the washing", "ask after an old debt", "fetch a healer's herbs"
+  ],
   "trades": [
-    { "key": "labourer", "weight": 6, "tags": [ "market", "gate", "docks", "smithy", "square" ],
+    { "key": "labourer", "weight": 6, "tags": [ "market", "gate", "docks", "smithy", "square" ], "hours": [ 7, 16 ],
       "outfits": [ "FarmClothesOutfit02", "FarmClothesOutfit03", "FarmClothesOutfit04", "FarmClothesOutfit02Variant", "FarmClothesOutfit03Variant" ] },
-    { "key": "porter", "weight": 3, "tags": [ "market", "docks", "gate", "inn" ],
+    { "key": "porter", "weight": 3, "tags": [ "market", "docks", "gate", "inn" ], "hours": [ 7, 17 ],
       "outfits": [ "FarmClothesOutfit01", "FarmClothesOutfit04Variant", "FarmClothesRandom" ] },
-    { "key": "dockhand", "weight": 3, "tags": [ "docks", "inn", "market" ], "needs": "docks",
+    { "key": "dockhand", "weight": 3, "tags": [ "docks", "inn", "market" ], "hours": [ 6, 15 ], "needs": "docks",
       "outfits": [ "SailorClothesRND" ] },
-    { "key": "miner", "weight": 3, "tags": [ "mine", "inn", "market" ], "needs": "mine",
+    { "key": "miner", "weight": 3, "tags": [ "mine", "inn", "market" ], "hours": [ 7, 17 ], "needs": "mine",
       "outfits": [ "MinerClothesOutfit01", "MinerClothesOutfit02", "MinerClothesOutfit03" ] },
-    { "key": "smith's hand", "weight": 2, "tags": [ "smithy", "market" ], "needs": "smithy",
+    { "key": "smith's hand", "weight": 2, "tags": [ "smithy", "market" ], "hours": [ 8, 18 ], "needs": "smithy",
       "outfits": [ "BlacksmithOutfit01", "BlacksmithOutfit02" ] },
-    { "key": "stallkeeper", "weight": 3, "tags": [ "market", "inn" ],
+    { "key": "stallkeeper", "weight": 3, "tags": [ "market", "inn" ], "hours": [ 8, 18 ],
       "outfits": [ "MerchantClothesOutfit01", "MerchantClothesOutfit01NoHat", "MerchantClothesOutfit02", "MerchantClothesOutfit02NoHat" ] },
-    { "key": "cook", "weight": 1, "tags": [ "inn", "market" ],
+    { "key": "cook", "weight": 1, "tags": [ "inn", "market" ], "hours": [ 10, 21 ], "indoors": true,
       "outfits": [ "ChefOutfit" ] },
-    { "key": "serving girl", "weight": 2, "tags": [ "inn", "market", "keep" ], "female": true,
+    { "key": "serving girl", "weight": 2, "tags": [ "inn", "market", "keep" ], "hours": [ 12, 23 ], "indoors": true, "female": true,
       "outfits": [ "ClothesTavernWenchOutfit", "BarkeepClothes01", "BarkeepClothes02" ] },
-    { "key": "servant", "weight": 2, "tags": [ "keep", "market", "temple" ], "cities": true,
+    { "key": "servant", "weight": 2, "tags": [ "keep", "market", "temple" ], "hours": [ 7, 18 ], "cities": true,
       "outfits": [ "FarmClothesOutfit02WithHat", "FarmClothesOutfit03withHat", "FarmClothesRandom" ] },
-    { "key": "hunter", "weight": 2, "tags": [ "market", "gate", "inn" ],
+    { "key": "hunter", "weight": 2, "tags": [ "market", "gate", "inn" ], "hours": [ 9, 16 ],
       "outfits": [ "HunterOutfit01", "HunterOutfit02", "HunterOutfit03", "HunterOutfit04" ] },
-    { "key": "scholar", "weight": 1, "tags": [ "temple", "keep", "square" ], "cities": true,
+    { "key": "scholar", "weight": 1, "tags": [ "temple", "keep", "square" ], "hours": [ 9, 16 ], "cities": true,
       "outfits": [ "WisemanOutfit01", "WisemanOutfit02", "WisemanOutfit03" ] },
-    { "key": "gentry", "weight": 2, "tags": [ "keep", "temple", "market", "square" ], "cities": true,
+    { "key": "gentry", "weight": 2, "tags": [ "keep", "temple", "market", "square" ], "hours": [ 0, 0 ], "cities": true,
       "outfits": [ "FineClothesOutfit01", "FineClothesOutfit02", "FineClothesOutfit01WithHat", "FineClothesOutfit02WithHat",
                    "FineClothesOutfit01Variant", "FineClothesOutfit02Variant" ] },
-    { "key": "out of work", "weight": 4, "tags": [ "market", "square", "inn", "gate" ],
+    { "key": "out of work", "weight": 7, "tags": [ "market", "square", "inn", "gate" ], "hours": [ 0, 0 ],
       "outfits": [ "FarmClothesRandom", "FarmClothesOutfit01", "FarmClothesOutfit02" ] },
-    { "key": "beggar", "weight": 2, "tags": [ "temple", "market", "gate" ], "night": true,
+    { "key": "beggar", "weight": 2, "tags": [ "temple", "market", "gate" ], "hours": [ 0, 0 ], "night": true,
       "outfits": [ "BeggarOutfit", "BeggarNoShoesOutfit", "BeggarWithHatOutfit" ] },
     { "key": "pilgrim", "weight": 1, "tags": [ "temple", "inn", "square" ], "home": false,
       "outfits": [ "MonkOutfitNoHood" ] },

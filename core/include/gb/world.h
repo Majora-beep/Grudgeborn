@@ -2,6 +2,7 @@
 #include "gb/alife.h"
 #include "gb/alliance.h"
 #include "gb/data.h"
+#include "gb/feuds.h"
 #include "gb/follower.h"
 #include "gb/inns.h"
 #include "gb/reputation.h"
@@ -198,6 +199,7 @@ struct WorldSettings {
     bool lockLoreLeaders = true;
     NightRules night;                   // INI [NightCrimes] (world_nightcrimes.cpp)
     RaidRules raids;                    // INI [Raids] (world_raids.cpp)
+    MindRules minds;                    // INI [Minds] (world_minds.cpp)
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
@@ -297,8 +299,21 @@ public:
     std::vector<PersonId> townsfolkOf(const std::string& town) const;
     void townsfolkPlaced(PersonId id, std::uint32_t gameRef);
     bool townsfolkGone(PersonId id);  // false: he is no longer only one of the townsfolk (an outfit's, dead): leave him be
-    struct TownStop { int spot = 0; int from = 0, to = 0; };  // hours of the day, [from, to)
+    struct TownStop { int spot = 0; int from = 0, to = 0; Doing doing = Doing::Stroll; PersonId with = kNoPerson; };  // hours of the day, [from, to)
     std::vector<TownStop> stopsFor(const Person& p, const TownDef& t, std::int64_t day) const;
+    // Lives of their own (world_lives.cpp): how he lives, the odd jobs of a day, and what he is about right now.
+    Life lifeOf(const Person& p, const TownDef& t) const;
+    std::vector<TownErrand> errandsOn(const TownDef& t, std::int64_t day) const;
+    std::optional<TownStop> stopNow(const Person& p) const;  // none: at home
+    float howClose(PersonId a, PersonId b) const;           // -100 can't stand each other .. 100
+    // Wrongs and good turns (world_feuds.cpp): what the town says, and fights called for this hour, for the game to play.
+    const std::vector<TownTalk>& townTalk() const { return townTalk_; }
+    const std::vector<TownAffair>& townAffairs() const { return affairs_; }
+    std::vector<TownFight> townFights(const std::string& town) const;
+    std::string townFightLine(bool first, bool blades);     // what he says as it begins
+    void townFightBegan(std::uint32_t id);
+    void townFightEnded(std::uint32_t id, std::uint32_t winnerRef, bool killed);
+    std::vector<std::string> lifeWords(const Person& p) const;  // for the menu: his work, his evenings, whom he keeps with, just now
 
     // ---- the player ----
     void recordOffense(PersonId victim, Offense what, const OffenseContext& ctx);
@@ -802,6 +817,26 @@ public:
     void cartEvent(const CartEvent& ev);
     std::vector<ItemCount> cartItems(const Caravan& k) const;   // what lies in its chest (the same every time it is asked)
     std::vector<CartView> cartViews(double hours) const;
+
+    // ---- everyone the player meets has a mind (world_minds.cpp, gb/minds.h) ----
+    // Those near the player now: they are met, see what he does, think, and some of them act.
+    std::vector<MindAct> mindsTick(const MindScene& scene);
+    // Something happened to `ref` (or was done by him) at the player's hand: he, and those near who see it, take it in.
+    std::string mindTalked(const MindSeen& who);                   // the player spoke with him: the name he gives, if he just did
+    void mindFelt(std::uint32_t ref, Saw what);                    // done to him
+    void mindsWitness(const MindSeen& victim, const std::string& name, bool ownName, bool killed, bool faceSeen = true);  // struck or killed in front of whoever is near
+    // The player killed someone: who was close to him learns it was him, or doesn't. mindsKilled: for those the world keeps
+    // no book on (for its own people the kill's case decides: world_witness.cpp applyKnown). witnessed: word is on its way.
+    void mindsKilled(const MindSeen& victim, const std::string& name, bool witnessed);
+    void mindsLearn(std::uint32_t ref, std::uint32_t base, const std::string& name, const std::string& place, const std::string& from);
+    float mindTie(const Mind& m, std::uint32_t ref, std::uint32_t base) const;
+    void mindsSaw(Saw what, std::uint32_t except = 0, std::uint32_t only = 0);  // anything else done in front of them (only: one of them)
+    void mindGone(std::uint32_t ref);                              // he is dead
+    const Mind* mindByRef(std::uint32_t ref) const;
+    const Mind* mind(MindId id) const;
+    const std::map<MindId, Mind>& minds() const { return minds_; }
+    float mindOpinion(const Mind& m) const;                        // -100..100: his regard, and as a Person his grudge
+    void mindShapes(std::uint32_t ref, RemarkKind kind, Reaction& r);  // what he thinks of the player, on top of what his town does
     GraphPoint cartAt(const Caravan& k, float along, float* heading = nullptr) const;
     float cartAlong(const Caravan& k, double hours) const;
     const std::vector<Caravan>& caravans() const { return caravans_; }
@@ -1478,6 +1513,20 @@ private:
     void lawfulRaids();
     void caravansDaily();
     void caravansHourly();
+    void mindsDaily();
+    void mindAvenges(Mind& m, float tie, const std::string& name);
+    void mindHears(Mind& ear, const MindMemory& told, const std::string& from);  // gossip: what it means to him, not to the teller
+    void mindsGrow(Mind& a, Mind& b);  // the two have talked: they like each other better for it, or worse
+    void mindDeathsHourly();
+    Mind* mindFor(std::uint32_t ref);
+    Mind& meetMind(const MindSeen& s);
+    void think(Mind& m);                                           // his needs since he last thought
+    void feel(Mind& m, Saw what, const std::string& who = {}, const std::string& from = {}, float share = 1.0f);
+    void adoptMind(Person& p);                                     // the one he met is a Person now: the same man
+    Person* mindMatters(Mind& m);                                  // made a Person of the world
+    std::string mindLine(const std::string& key, const Mind& m, const MindMemory* about = nullptr);
+    void mindsToJson(nlohmann::json& root) const;
+    void mindsFromJson(const nlohmann::json& root);
     struct CartStop {
         std::string camp, town, hold;
         int world = -1;
@@ -1628,6 +1677,23 @@ private:
     // world_townsfolk.cpp
     bool townsfolkOn() const;
     void townsfolkDaily();
+    void livesDaily();  // world_lives.cpp
+    void befell(Person& p, const std::string& text);
+    float getAlong(const Person& a, const Person& b) const;
+    // world_feuds.cpp
+    std::string wrongWords(const TownAffair& a) const;
+    void townSays(const std::string& town, const std::string& text);
+    const TownAffair* openFight(PersonId p) const;
+    void doWrong(Person& doer, Person& victim, Wrong w, int spot, Rng& r);
+    void answerWrong(TownAffair& a, Rng& r);
+    void guardDecides(TownAffair& a, Rng& r);
+    void settleFight(TownAffair& a, PersonId winner, bool killed, Rng& r);
+    void feudsDaily(const TownDef& t, const std::vector<PersonId>& ids);
+    void feudsHourly();
+    void cellsDaily();
+    void livesToJson(nlohmann::json& root) const;
+    void livesFromJson(const nlohmann::json& root);
+    void growClose(Person& a, Person& b, float delta, const std::string& where);
     const TradeDef* pickTrade(const TownDef& t, bool female, std::uint64_t h) const;
     Person& addTownsperson(const TownDef& t, std::uint64_t h, bool arriving);
     // world_hunts.cpp
@@ -1772,6 +1838,21 @@ private:
     std::vector<Caravan> caravans_;
     std::uint32_t nextCaravanId_ = 1;
     Rng cartRng_{ 0x6361727473ULL };                          // the carts' own rolls (saved)
+    // minds (world_minds.cpp)
+    std::map<MindId, Mind> minds_;                            // saved
+    std::unordered_map<std::uint32_t, MindId> mindRefs_;
+    MindId nextMind_ = 1;
+    Rng mindRng_{ 0x6d696e6473ULL };                          // their own rolls (saved)
+    struct MindNear { MindId id = 0; float metres = 0; bool sees = false, free = false, movable = false, sitting = false; };
+    std::vector<MindDeath> mindDeaths_;                       // saved with the minds
+    std::vector<MindNear> mindNear_;                          // the last look around the player (not saved, like all below)
+    std::string mindPlace_;
+    std::vector<std::uint32_t> mindFoes_;
+    std::set<std::uint32_t> mindStruck_;                      // whom the player struck first
+    std::vector<MindAct> mindUrgent_;
+    std::map<MindId, double> mindQuiet_;                      // real seconds: he does nothing before
+    double mindNext_ = 0, mindSeconds_ = 0;
+    std::vector<std::string> mindSaid_;                       // the last lines said, not said again at once
     double cartNext_ = 0;                                     // no other cart before the player until this hour
     std::map<std::tuple<int, std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> cartRoads_;  // roads found before (not saved)
     std::map<PersonId, float> suspicion_;
@@ -1961,6 +2042,10 @@ private:
     std::vector<Trophy> trophies_;
     std::int64_t lastRite_ = -100000;
     bool beastBloodSeeded_ = false;
+    std::map<std::pair<PersonId, PersonId>, float> closeness_;  // world_lives.cpp: how two people get on (lower id first)
+    std::vector<TownAffair> affairs_;   // world_feuds.cpp
+    std::vector<TownTalk> townTalk_;
+    std::uint32_t nextAffair_ = 1;
     bool townsSeeded_ = false;          // world_townsfolk.cpp: the towns were filled once (saved in "townsfolk")
     std::optional<bool> forceContract_;                   // a contract's outcome decided by a live event (world_jobs.cpp reads it)
     // interrogation and leads (world_intel.cpp)

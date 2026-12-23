@@ -26,9 +26,6 @@ bool townHas(const TownDef& t, const std::string& tag) {
     return std::ranges::any_of(t.spots, [&](const TownSpot& s) { return hasTag(s, tag); });
 }
 
-constexpr int kDayStart = 7, kDayEnd = 20;   // the streets by day
-constexpr int kNightFrom = 21, kNightTo = 24; // a few still about after dark (beggars, drunks, wanderers)
-
 }  // namespace
 
 bool World::townsfolkOn() const { return settings_.townsfolk.enabled && data_.townsfolk.loaded; }
@@ -114,53 +111,7 @@ void World::townsfolkDaily() {
         }
     }
     townsSeeded_ = true;
-}
-
-// A person's stops on one day: two to four by day, chosen by trade (most of them at the spots his trade goes to, the
-// rest anywhere in town, never the same spot twice running), each an hour to three; one in seven days he keeps
-// indoors (not the out-of-work, wanderers or beggars). Some trades keep one late stop after dark now and then.
-std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, std::int64_t day) const {
-    std::vector<TownStop> out;
-    const TradeDef* trade = data_.townsfolk.trade(p.trade);
-    const std::uint64_t h = mix(seed_ ^ mix(0x5709ULL + p.id) ^ mix(static_cast<std::uint64_t>(day)));
-    const bool restless = !trade || !trade->home || trade->night || p.trade == "out of work";
-    const int n = static_cast<int>(t.spots.size());
-    auto pick = [&](std::uint64_t k, int previous, const std::vector<std::string>* tags) {
-        std::vector<int> fit;
-        if (tags)
-            for (std::size_t ti = 0; ti < tags->size() && fit.empty(); ++ti)  // the first of his tags this town has
-                for (int s = 0; s < n; ++s)
-                    if (s != previous && hasTag(t.spots[static_cast<std::size_t>(s)], (*tags)[ti])) fit.push_back(s);
-        if (fit.empty())
-            for (int s = 0; s < n; ++s)
-                if (s != previous || n == 1) fit.push_back(s);
-        return fit[mix(k) % fit.size()];
-    };
-    if (restless || h % 7 != 0) {
-        const int stops = 2 + static_cast<int>(mix(h ^ 1) % 3);
-        int hour = kDayStart + static_cast<int>(mix(h ^ 2) % 4);
-        int previous = -1;
-        for (int i = 0; i < stops && hour < kDayEnd; ++i) {
-            const std::uint64_t k = mix(h ^ (0x100ULL + static_cast<std::uint64_t>(i)));
-            // A third of his stops go anywhere in town; the rest by trade, his first tag most often.
-            std::vector<std::string> tags;
-            if (trade && !trade->tags.empty() && k % 3 != 0) {
-                const std::size_t first = (k >> 8) % 4 == 0 && trade->tags.size() > 1 ? 1 + (k >> 12) % (trade->tags.size() - 1) : 0;
-                tags.assign(trade->tags.begin() + static_cast<std::ptrdiff_t>(first), trade->tags.end());
-            }
-            const int spot = pick(k >> 16, previous, tags.empty() ? nullptr : &tags);
-            const int len = 1 + static_cast<int>((k >> 24) % 3);
-            out.push_back({ spot, hour, std::min(kDayEnd, hour + len) });
-            previous = spot;
-            hour += len;
-        }
-    }
-    if (trade && trade->night && mix(h ^ 3) % 10 < 3) {
-        static const std::vector<std::string> kNightTags{ "inn", "temple", "market" };
-        const int from = kNightFrom + static_cast<int>(mix(h ^ 4) % 2);
-        out.push_back({ pick(mix(h ^ 5), -1, &kNightTags), from, kNightTo });
-    }
-    return out;
+    livesDaily();
 }
 
 // Who is out in the town's streets this hour, and at which spot: at most as many as the town's density allows (the
@@ -186,6 +137,10 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
                 tp.outfit = tr->outfits[p.townlife.look % tr->outfits.size()];
             tp.spot = s.spot;
             tp.door = t->spots[static_cast<std::size_t>(s.spot)].door;
+            tp.doing = s.doing;
+            const TradeDef* its = data_.townsfolk.trade(p.trade);
+            const bool outdoors = s.doing == Doing::AskWork || s.doing == Doing::Errand || s.doing == Doing::Paid || s.doing == Doing::Fight || s.doing == Doing::Report || (s.doing == Doing::Work && !(its && its->indoors));
+            tp.inside = hasTag(t->spots[static_cast<std::size_t>(s.spot)], "inn") && !outdoors;
             tp.hold = t->hold;
             tp.gameRef = p.gameRef;
             cand.emplace_back(mix(seed_ ^ mix(0xb0bULL + id) ^ static_cast<std::uint64_t>(now_)), std::move(tp));
@@ -195,6 +150,8 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
     // Who already stands in the street stays there; the rest by lot.
     std::ranges::sort(cand, [](const auto& a, const auto& b) {
         if ((a.second.gameRef != 0) != (b.second.gameRef != 0)) return a.second.gameRef != 0;
+        const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Fight || t.doing == Doing::Report; };
+        if (business(a.second) != business(b.second)) return business(a.second);  // whoever has something to do with another
         return a.first < b.first;
     });
     const auto cap = static_cast<std::size_t>(data_.townsfolk.outAtOnce(*t, settings_.townsfolk.density));

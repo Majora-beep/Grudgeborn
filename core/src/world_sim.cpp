@@ -29,6 +29,8 @@ void World::hourly() {
     raidsHourly();    // world_raids.cpp
     alifeHourly();    // world_alife.cpp: squads walk the roads, meet and fight
     kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
+    mindDeathsHourly();  // world_minds.cpp: who was close to the dead learns who did it
+    feudsHourly();    // world_feuds.cpp: fights called, the guard's verdicts (no rolls from the world's stream)
     jobsHourly();     // world_jobs.cpp: the player's jobs past their deadline fail
 }
 
@@ -97,6 +99,7 @@ void World::daily() {
     nightDaily();  // world_nightcrimes.cpp
     huntsDaily();  // Great Hunts, the Silver Hand, the Companions' contracts and the Circle, Briarhearts and raids
     leadInformantsDaily();  // world_intel.cpp
+    mindsDaily();  // world_minds.cpp: they forget, and talk among themselves (no rolls from the world's stream)
     ensureKits();  // and those who came today (recruits, the taken, farmhands): kitted today, after their trade is set (no shared rolls)
 }
 

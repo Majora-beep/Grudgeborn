@@ -189,6 +189,7 @@ gb::Nature NatureOf(RE::Actor* a) {
         if (!n.outfitKey.empty())
             if (auto it = s.data.align.leaning.find(n.outfitKey); it != s.data.align.leaning.end()) n.moral = std::clamp(0.6f * n.moral + 0.4f * it->second, -1.0f, 1.0f);
     }
+    n.ref = a->GetFormID();
     n.guard = InFaction(a, "IsGuardFaction");
     n.merchant = InFaction(a, "JobMerchantFaction") || InFaction(a, "JobBlacksmithFaction") || InFaction(a, "JobApothecaryFaction") ||
                  InFaction(a, "JobInnkeeperFaction") || InFaction(a, "JobStreetVendorFaction");

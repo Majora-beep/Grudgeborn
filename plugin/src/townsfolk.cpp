@@ -8,6 +8,10 @@
 // the exception: whoever stops at an inn walks to its door and goes in, and while the player is inside the inn those
 // whose stop it is are in there too, milling about its hall (sitting, drinking), and leave by its door.
 //
+// What each is about decides whether he is inside an inn or at its door (TownPresence::inside: at his supper, or asking
+// the innkeeper for work). When one of them has called another out (gb/feuds.h) the two meet at a spot in the street and
+// fight there if the player is near: fists, and nobody dies of it, or blades. The sim is told who won.
+//
 // They take none of GB_ActionsQuest's 16 action slots: their packages sit on their own base and their rank picks one.
 #include "state.h"
 
@@ -37,6 +41,7 @@ struct Out {
     RE::ObjectRefHandle door;  // where he walks to: his stop's spot in the street, or the door he goes in by
     RE::ObjectRefHandle entrance;  // his stop's door: he goes in by it when his day is done
     bool leaving = false;
+    bool goesIn = false;       // his stop is inside the inn there
     bool inside = false;       // in the streets' view: gone into his inn, no actor out here
     Clock::time_point leaveSince{};
 };
@@ -98,10 +103,10 @@ void SetRank(RE::Actor* a, std::int8_t rank) {
     a->AddToFaction(f, rank);
 }
 
-// An inn's spot: whoever stops there goes in (nobody waits about an inn's door).
+// His stop is inside the inn there, not out at its door.
 bool GoesIn(const gb::TownPresence& tp, const std::string& town) {
     const auto* def = S().data.townsfolk.town(town);
-    if (!def || tp.spot < 0 || tp.spot >= static_cast<int>(def->spots.size())) return false;
+    if (!tp.inside || !def || tp.spot < 0 || tp.spot >= static_cast<int>(def->spots.size())) return false;
     const auto& tags = def->spots[static_cast<std::size_t>(tp.spot)].tags;
     return std::ranges::find(tags, std::string("inn")) != tags.end();
 }
@@ -159,6 +164,119 @@ float Distance(RE::TESObjectREFR* a, RE::TESObjectREFR* b) { return a && b ? a->
 
 bool Usable(RE::Actor* a) { return a && !a->IsDeleted() && !a->IsDisabled() && !a->IsDead(); }
 
+// ---- two who have called each other out -------------------------------------------------------------------------------
+
+struct Fighting {
+    std::uint32_t id = 0;
+    RE::ActorHandle a, b;
+    std::string aName, bName, aLine, bLine;
+    bool blades = false, fought = false;
+    Clock::time_point since{};
+};
+std::vector<Fighting> g_fights;
+
+constexpr float kMeet = 1000.0f, kFightSeen = 4500.0f;  // this near each other they start; this near the player it is played
+constexpr auto kFightLasts = 75s;
+constexpr float kGivesUp = 0.3f;
+
+void SetBrawling(RE::Actor* a, bool on) {
+    // The game's own brawls: this faction keeps the guard and passers-by out of it.
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto* f = dh ? dh->LookupForm<RE::TESFaction>(0x04CFA6, "Skyrim.esm") : nullptr;  // DGIntimidateFaction
+    if (!a || !f) return;
+    if (auto* changes = a->extraList.GetByType<RE::ExtraFactionChanges>())
+        for (auto& fr : changes->factionChanges)
+            if (fr.faction == f) {
+                fr.rank = on ? 0 : -1;
+                return;
+            }
+    if (on) a->AddToFaction(f, 0);
+}
+
+void Calm(RE::Actor* a) {
+    if (!a) return;
+    a->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kEssential);
+    SetBrawling(a, false);
+}
+
+void PutAway(RE::Actor* a) {  // fists
+    auto* em = RE::ActorEquipManager::GetSingleton();
+    for (const bool left : { false, true })
+        if (auto* f = a->GetEquippedObject(left); em && f && f->IsBoundObject()) em->UnequipObject(a, static_cast<RE::TESBoundObject*>(f));
+}
+
+float HealthOf(RE::Actor* a) {
+    auto* av = a->AsActorValueOwner();
+    const float full = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+    return full > 0 ? av->GetActorValue(RE::ActorValue::kHealth) / full : 0.0f;
+}
+
+bool InFight(RE::Actor* a) {
+    return std::ranges::any_of(g_fights, [&](const Fighting& f) { return f.a.get().get() == a || f.b.get().get() == a; });
+}
+
+void SayIt(RE::Actor* a, const std::string& who, const std::string& line) {
+    if (!a || line.empty()) return;
+    if (!voice::Say(a, line) || voice::ShowText(true)) ui::Remark(who, line);
+}
+
+void StartFights(const std::string& town, RE::PlayerCharacter* player) {
+    for (auto& f : S().sim->townFights(town)) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(f.a);
+        auto* b = RE::TESForm::LookupByID<RE::Actor>(f.b);
+        if (!Usable(a) || !Usable(b) || !a->Is3DLoaded() || !b->Is3DLoaded() || a->IsInCombat() || b->IsInCombat() || actions::Busy(a) || actions::Busy(b)) continue;
+        if (Distance(a, b) > kMeet || Distance(a, player) > kFightSeen) continue;
+        S().sim->townFightBegan(f.id);
+        spdlog::info("townsfolk: {} and {} fight ({})", f.aName, f.bName, f.blades ? "blades" : "fists");
+        for (auto* x : { a, b }) {
+            SetBrawling(x, true);
+            if (!f.blades) {
+                x->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kEssential);  // nobody dies of it
+                PutAway(x);
+            }
+        }
+        SayIt(a, f.aName, f.aLine);
+        g_fights.push_back({ f.id, a->GetHandle(), b->GetHandle(), f.aName, f.bName, f.aLine, f.bLine, f.blades, false, Clock::now() });
+    }
+}
+
+// Every pass: until one of them has had enough, or it has gone on too long, or the player took a hand in it.
+void WatchFights() {
+    std::erase_if(g_fights, [](Fighting& f) {
+        auto a = f.a.get(), b = f.b.get();
+        const auto end = [&](RE::Actor* winner, bool killed) {
+            for (auto* x : { a.get(), b.get() })
+                if (x) {
+                    if (!x->IsDead()) x->StopCombat();
+                    Calm(x);
+                    x->EvaluatePackage(true, false);
+                }
+            S().sim->townFightEnded(f.id, winner ? winner->GetFormID() : 0, killed);
+            spdlog::info("townsfolk: the fight is over, {} won", winner == a.get() && winner ? f.aName : winner ? f.bName : std::string("nobody"));
+            return true;
+        };
+        if (!a || !b || a->IsDeleted() || b->IsDeleted() || !a->Is3DLoaded() || !b->Is3DLoaded()) return end(nullptr, false);
+        const auto took = Clock::now() - f.since;
+        if (took < 3s) return false;  // the words come first
+        if (!f.fought) {
+            SayIt(b.get(), f.bName, f.bLine);
+            f.fought = true;
+        }
+        if (a->IsDead() || b->IsDead()) {
+            auto* dead = a->IsDead() ? a.get() : b.get();
+            auto* other = a->IsDead() ? b.get() : a.get();
+            const auto killer = dead->GetActorRuntimeData().myKiller.get();
+            return end(killer.get() == other && !other->IsDead() ? other : nullptr, true);
+        }
+        const float ha = HealthOf(a.get()), hb = HealthOf(b.get());
+        if (std::min(ha, hb) < kGivesUp || a->AsActorState()->IsBleedingOut() || b->AsActorState()->IsBleedingOut()) return end(ha < hb ? b.get() : a.get(), false);
+        if (took > kFightLasts) return end(std::abs(ha - hb) < 0.05f ? nullptr : ha < hb ? b.get() : a.get(), false);
+        if (!a->IsInCombat()) a->StartCombat(b.get());  // (it may take a pass or two to stick)
+        if (!b->IsInCombat()) b->StartCombat(a.get());
+        return false;
+    });
+}
+
 // Gone in: taken away, and the sim told (it says whether he is still only one of the townsfolk; if he has become
 // someone's, a follower or an outfit's man, he is left where he is).
 bool TakeAway(gb::PersonId person, Out& o) {
@@ -182,6 +300,7 @@ RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
     RE::Actor* actor = nullptr;
     if (tp.gameRef)  // the save kept him: take him up again
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(tp.gameRef); Usable(a) && a->IsInFaction(Faction())) actor = a;
+    if (actor) Calm(actor);  // a save made in the middle of a fight
     if (actor && actor->GetParentCell() != at->GetParentCell()) actor->MoveTo(at);
     if (!actor) {
         auto* base = BaseFor(tp.race, tp.female);
@@ -212,7 +331,7 @@ void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
     if (GoesIn(tp, g_town)) {  // already at his inn: inside it, not out here
         Out o;
         o.spot = tp.spot;
-        o.inside = true;
+        o.inside = o.goesIn = true;
         g_out[tp.person] = o;
         return;
     }
@@ -227,6 +346,7 @@ void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
     o.spot = tp.spot;
     o.door = spot->GetHandle();
     o.entrance = doorRef->GetHandle();
+    o.goesIn = false;
     Send(actor, spot, Distance(actor, spot) < kArrived ? kMill : kWalk);
     g_out[tp.person] = o;
     (void)player;
@@ -235,7 +355,7 @@ void Place(const gb::TownPresence& tp, RE::PlayerCharacter* player) {
 // Out and wanted: on to his next stop when it changes, milling about once he is there; into his inn at its door.
 void Keep(gb::PersonId person, Out& o, const gb::TownPresence& tp) {
     if (o.inside) {
-        if (o.spot == tp.spot) return;
+        if (o.spot == tp.spot && tp.inside) return;
         // His next stop: out of the inn's door and on his way.
         const auto* def = S().data.townsfolk.town(g_town);
         auto* inn = def && o.spot >= 0 && o.spot < static_cast<int>(def->spots.size()) ? LookupFormString(def->spots[static_cast<std::size_t>(o.spot)].door) : nullptr;
@@ -251,6 +371,7 @@ void Keep(gb::PersonId person, Out& o, const gb::TownPresence& tp) {
         auto* to = GoesIn(tp, g_town) ? doorRef : MillAt(doorRef);
         o.actor = a->GetHandle();
         o.inside = false;
+        o.goesIn = tp.inside;
         o.leaving = false;
         o.spot = tp.spot;
         o.door = to->GetHandle();
@@ -259,13 +380,14 @@ void Keep(gb::PersonId person, Out& o, const gb::TownPresence& tp) {
         return;
     }
     auto a = o.actor.get();
-    if (!a || a->IsInCombat()) return;
-    if (o.spot != tp.spot || o.leaving) {
+    if (!a || a->IsInCombat() || actions::Busy(a.get())) return;  // talking with someone (minds.cpp): he goes on after
+    if (o.spot != tp.spot || o.goesIn != tp.inside || o.leaving) {
         auto* door = LookupFormString(tp.door);
         auto* doorRef = door ? door->As<RE::TESObjectREFR>() : nullptr;
         if (!doorRef) return;
         auto* to = GoesIn(tp, g_town) || !doorRef->Is3DLoaded() ? doorRef : MillAt(doorRef);
         o.spot = tp.spot;
+        o.goesIn = tp.inside;
         o.door = to->GetHandle();
         o.entrance = doorRef->GetHandle();
         o.leaving = false;
@@ -293,6 +415,7 @@ bool GoIn(gb::PersonId person, Out& o, RE::PlayerCharacter* player, Clock::time_
     }
     auto a = o.actor.get();
     auto door = o.entrance.get() ? o.entrance.get() : o.door.get();
+    if (!o.leaving && a && actions::Busy(a.get())) return false;
     if (!o.leaving) {
         o.leaving = true;
         o.leaveSince = now;
@@ -410,6 +533,7 @@ void TickInside(const Inn& inn, RE::PlayerCharacter* player, Clock::time_point n
         Out o;
         o.actor = a->GetHandle();
         o.spot = tp.spot;
+        o.goesIn = true;
         o.door = inn.door->GetHandle();
         o.entrance = o.door;
         Send(a, inn.door, kMill);
@@ -431,7 +555,9 @@ void TickInside(const Inn& inn, RE::PlayerCharacter* player, Clock::time_point n
 void Tick() {
     auto& s = S();
     const auto now = Clock::now();
-    if (!s.sim || now < g_next) return;
+    if (!s.sim) return;
+    WatchFights();
+    if (now < g_next) return;
     g_next = now + kEvery;
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player || !Faction()) return;
@@ -469,16 +595,30 @@ void Tick() {
             it = g_out.erase(it);
             continue;
         }
-        if (!wanted.contains(it->first) && GoIn(it->first, it->second, player, now)) it = g_out.erase(it);
+        if (!wanted.contains(it->first) && !(a && InFight(a.get())) && GoIn(it->first, it->second, player, now)) it = g_out.erase(it);
         else ++it;
     }
+    StartFights(town, player);
     if (g_sweep) {
         Sweep(player);
         g_sweep = false;
     }
 }
 
+// Someone else had him do something (a word with a passer-by: actions.cpp): on with his own day. Both ways of sending a
+// man about link him to where he goes by the same keyword, so his has to be set again.
+void Resume(RE::Actor* a) {
+    if (!a || g_out.empty() || !Usable(a)) return;
+    for (auto& [person, o] : g_out) {
+        if (o.inside || o.actor.get().get() != a) continue;
+        auto to = o.leaving && o.entrance.get() ? o.entrance.get() : o.door.get();
+        if (to) Send(a, to.get(), !o.leaving && Distance(a, to.get()) < kArrived ? kMill : kWalk);
+        return;
+    }
+}
+
 void Reset() {
+    g_fights.clear();
     g_out.clear();  // the handles of the old game are gone with it
     g_spots.clear();
     g_town.clear();

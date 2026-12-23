@@ -2,6 +2,7 @@
 // Static data the world is seeded from (data/*.json). Mod-editable.
 #include "gb/alife.h"
 #include "gb/carts.h"
+#include "gb/minds.h"
 #include "gb/alliance.h"
 #include "gb/checkpoint.h"
 #include "gb/alignment.h"
@@ -113,6 +114,7 @@ struct WorldData {
     MembershipData membership;          // membership.json (optional): outfits the player can join
     StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)
     TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
+    MindData minds;                     // minds.json (optional): what the people you meet say and do (gb/minds.h)
     CartData carts;                     // carts.json (optional): who sends carts, and with what (gb/carts.h)
     AlifeData alife;                    // alife.json + alife_graph.json (optional: either missing, no A-Life)
     KidnapData kidnap;                  // kidnap.json (optional): bandit lairs, items an ultimatum asks for (world_kidnap.cpp)

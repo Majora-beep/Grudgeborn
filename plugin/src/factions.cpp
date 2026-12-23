@@ -7,7 +7,7 @@
 
 namespace grudge::factions {
 namespace {
-std::unordered_map<RE::FormID, std::string> g_keys;
+std::unordered_map<RE::FormID, std::string> g_keys, g_ways;
 }
 
 void Resolve(const gb::WorldData& data) {
@@ -29,18 +29,29 @@ void Resolve(const gb::WorldData& data) {
         }
     }
     spdlog::info("factions: {} resolved, {} missing", found, missing);
+    // What else they say of a man: that he robs people, that he keeps an inn (data/minds.json).
+    g_ways.clear();
+    const auto way = [](const std::string& key) {
+        if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) g_ways[f->GetFormID()] = key;
+        else spdlog::info("factions: {} not found", key);
+    };
+    for (const auto& v : data.minds.villains) way(v);
+    for (const auto& [job, words] : data.minds.jobs) way(job);
 }
 
-std::vector<std::string> KeysOf(RE::Actor* a) {
+static std::vector<std::string> In(RE::Actor* a, const std::unordered_map<RE::FormID, std::string>& keys) {
     std::vector<std::string> out;
     if (!a) return out;
     a->VisitFactions([&](RE::TESFaction* f, std::int8_t rank) {
         if (f && rank >= 0) {
-            if (auto it = g_keys.find(f->GetFormID()); it != g_keys.end()) out.push_back(it->second);
+            if (auto it = keys.find(f->GetFormID()); it != keys.end()) out.push_back(it->second);
         }
         return false;  // keep visiting
     });
     return out;
 }
+
+std::vector<std::string> KeysOf(RE::Actor* a) { return In(a, g_keys); }
+std::vector<std::string> WaysOf(RE::Actor* a) { return In(a, g_ways); }
 
 }  // namespace grudge::factions

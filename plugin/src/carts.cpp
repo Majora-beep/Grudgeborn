@@ -668,6 +668,11 @@ void Save(SKSE::SerializationInterface* s) {
     }
 }
 
+bool Has(RE::Actor* a) {
+    const RE::FormID id = a ? a->GetFormID() : 0;
+    return id && (std::ranges::find(g.riders, id) != g.riders.end() || std::ranges::find(g.foes, id) != g.foes.end());
+}
+
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
     if (type != kRecord) return false;
     if (version != 1) return true;

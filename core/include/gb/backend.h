@@ -14,6 +14,8 @@
 #include "gb/reputation.h"
 #include "gb/alife.h"
 #include "gb/carts.h"
+#include "gb/minds.h"
+#include "gb/feuds.h"
 #include "gb/checkpoint.h"
 #include "gb/alignment.h"
 #include "gb/defeat.h"
@@ -61,6 +63,7 @@ struct ActorInfo {
     bool unique = false;              // a named game NPC: never renamed or given a story
     std::string hold;
     bool modAdded = false;            // his own record comes from a mod, not the game: never one of the game's leaders, whatever his name
+    std::vector<std::string> ways;    // what else his factions say of him: a bandit, an innkeeper (MindData villains and jobs)
 };
 
 // One of the player's followers, as the game describes him.
@@ -551,6 +554,16 @@ public:
     virtual CartStep cartStep(std::uint32_t caravan, const GraphPoint& horse, double hours) { (void)caravan; (void)horse; (void)hours; return {}; }
     virtual std::optional<CartAttack> cartAttack(std::uint32_t caravan) { (void)caravan; return std::nullopt; }
     virtual void cartEvent(const CartEvent& ev) { (void)ev; }
+    // Everyone the player meets has a mind (gb/minds.h): who is near him now -> what some of them do about it.
+    virtual bool mindsOn() const { return false; }
+    virtual std::vector<MindAct> mindsTick(const MindScene& scene) { (void)scene; return {}; }
+    // Two townsfolk who are to fight this hour, both in the street (gb/feuds.h); and how it went in front of the player.
+    virtual std::vector<TownFight> townFights(const std::string& town) { (void)town; return {}; }
+    virtual void townFightBegan(std::uint32_t id) { (void)id; }
+    virtual void townFightEnded(std::uint32_t id, std::uint32_t winnerRef, bool killed) { (void)id, (void)winnerRef, (void)killed; }
+    virtual std::vector<ui::TalkRow> townTalk() const { return {}; }    // the menu: what the towns say, newest first
+    virtual const MindGesture* mindGesture(const std::string& key) const { (void)key; return nullptr; }
+    virtual std::vector<ui::MetRow> metRows() const { return {}; }       // the menu: who he met, strongest feelings first
     virtual std::vector<CartView> carts(double hours) const { (void)hours; return {}; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
     // Checkpoints (gb/checkpoint.h): the manned posts, a guard stopping the player and his answer, what happened there,

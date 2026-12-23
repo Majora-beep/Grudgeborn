@@ -717,6 +717,7 @@ void World::applyKnown(KillCase& c) {
             if (v->tier == Tier::Leader) alliesMournLeader(*v, *o);  // allies may swear an avenger
         }
         if (!c.kinTold) kinHearOfDeath(*v, true, c.confidence);
+        if (c.confidence >= 0.5f) mindsLearn(v->gameRef, 0, v->displayName(), v->townlife.town.empty() ? c.hold : v->townlife.town, {});  // world_minds.cpp
     } else {
         followerKillKnown(*v, c.truth, c.hold, c.nemesisKill, c.confidence);  // world_followers.cpp
     }

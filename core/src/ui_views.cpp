@@ -397,9 +397,38 @@ std::string why(const World& w, const Person& p) {
     return best ? memoryClause(p, best->what) : std::string{};
 }
 
+namespace {
+
+// What he makes of the player, and its colour in the menu.
+std::pair<std::string, std::string> mindFeeling(const World& w, const Mind& m) {
+    const float o = w.mindOpinion(m);
+    if (m.fear >= 60) return { "is terrified of you", "fear" };
+    if (o <= -60) return { "hates you", "bad" };
+    if (m.fear >= 35) return { "is afraid of you", "fear" };
+    if (o <= -30) return { "dislikes you", "bad" };
+    if (o <= -12) return { "is wary of you", "bad" };
+    if (o >= 60) return { "is your friend", "good" };
+    if (o >= 30) return { "likes you", "good" };
+    if (o >= 12) return { "is warming to you", "good" };
+    return { m.talks ? "has no strong opinion of you" : "knows you by sight", "" };
+}
+
+}  // namespace
+
 std::optional<NameCard> nameCard(const World& w, std::uint32_t gameRef) {
     const Person* p = gameRef ? w.personByGameRefConst(gameRef) : nullptr;
-    if (!p || !p->alive) return std::nullopt;
+    if (!p) {  // someone he only met: his name once he gave it, and what he makes of the player
+        const Mind* m = gameRef ? w.mindByRef(gameRef) : nullptr;
+        if (!m || (m->name.empty() && !m->named)) return std::nullopt;
+        const auto [feeling, tone] = mindFeeling(w, *m);
+        if (m->named && tone.empty()) return std::nullopt;
+        NameCard c;
+        c.name = m->displayName();
+        if (!m->named) c.rank = m->role;
+        if (!tone.empty()) c.line = feeling;
+        return c;
+    }
+    if (!p->alive) return std::nullopt;
     NameCard c;
     c.name = p->displayName();
     c.outfit = outfitName(w, p->outfit);
@@ -590,6 +619,10 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     if (!w.knowsFact(*p, Fact::Temper)) pg.temper.clear();
     if (!w.knowsFact(*p, Fact::Faith)) pg.faith.clear(), pg.patron.clear();
     if (!w.knowsFact(*p, Fact::Kin)) pg.kin.clear();
+    if (pg.met || pg.known) {  // one of the townsfolk: how he lives, and what befell him lately
+        pg.life = w.lifeWords(*p);
+        for (auto it = p->townlife.diary.rbegin(); it != p->townlife.diary.rend(); ++it) pg.diary.emplace_back(formatDay(it->first), it->second);
+    }
     if (!w.knowsFact(*p, Fact::Haunt)) pg.home.clear();
     if (p->metPlayer) pg.why = why(w, *p);
     return pg;
@@ -1120,6 +1153,64 @@ std::vector<FollowerRow> followerRows(const World& w) {
         out.push_back(std::move(r));
     }
     std::ranges::stable_sort(out, [](const FollowerRow& a, const FollowerRow& b) { return a.withPlayer != b.withPlayer ? a.withPlayer : a.days > b.days; });
+    return out;
+}
+
+std::vector<TalkRow> talkRows(const World& w) {
+    std::vector<TalkRow> out;
+    for (auto it = w.townTalk().rbegin(); it != w.townTalk().rend(); ++it) out.push_back({ formatDay(it->hour), it->town, it->text });
+    return out;
+}
+
+std::vector<MetRow> metRows(const World& w) {
+    static constexpr const char* kTemper[]{ "hot-headed", "proud", "cold", "timid", "greedy", "loyal", "restless" };
+    std::vector<std::pair<float, MetRow>> rows;
+    for (const auto& [id, m] : w.minds()) {
+        if (m.meetings == 0) continue;
+        const Person* p = w.person(m.person);
+        MetRow r;
+        r.person = p ? p->id : 0;
+        r.figure = p ? p->id : kMindFigure | id;
+        r.name = p ? p->displayName() : m.displayName();
+        if (!m.named && r.name != m.role) r.role = m.role;
+        r.place = holdName(m.place.empty() ? m.hold : m.place);
+        r.seen = formatDay(m.lastSeen);
+        std::tie(r.feeling, r.tone) = mindFeeling(w, m);
+        r.temper = kTemper[static_cast<int>(m.temper)];
+        const std::pair<float, const char*> moods[]{ { m.needs.drink, "wants a drink" }, { m.needs.company, "is lonely" }, { m.needs.worship, "has prayers owing" },
+                                                     { m.needs.coin, "is short of coin" }, { m.needs.violence, "is itching for a fight" }, { m.stress, "is on edge" } };
+        const auto top = *std::ranges::max_element(moods, {}, &std::pair<float, const char*>::first);
+        r.mood = top.first >= 0.65f ? top.second : "is content";
+        r.opinion = static_cast<int>(std::lround(w.mindOpinion(m)));
+        r.fear = static_cast<int>(std::lround(m.fear));
+        r.meetings = m.meetings;
+        r.talks = m.talks;
+        r.female = m.female;
+        r.named = m.named;
+        auto mem = m.memories;
+        std::ranges::stable_sort(mem, std::ranges::greater{}, &MindMemory::weight);
+        for (const auto& x : mem)
+            if (x.what != Saw::Met) r.memories.push_back({ formatDay(x.hour), mindClause(m, x) });
+        if (!m.work.empty()) r.life.push_back(std::format("{} {}.", m.female ? "She" : "He", m.work));
+        if (p) {
+            for (auto& l : w.lifeWords(*p)) r.life.push_back(std::move(l));
+            for (auto it = p->townlife.diary.rbegin(); it != p->townlife.diary.rend(); ++it) r.diary.push_back({ formatDay(it->first), it->second });
+            for (const auto& b : p->bonds)
+                if (const Person* q = w.person(b.other)) {
+                    static constexpr const char* kWord[][2]{ { "brother", "sister" }, { "father", "mother" }, { "son", "daughter" }, { "cousin", "cousin" }, { "husband", "wife" },
+                                                             { "friend", "friend" }, { "can't stand", "can't stand" }, { "shield-brother", "shield-sister" } };
+                    r.ties.push_back({ kWord[static_cast<int>(b.kind)][q->female ? 1 : 0], q->displayName() + (q->alive ? "" : " (dead)") });
+                }
+        }
+        for (const auto& t : m.ties)
+            if (std::abs(t.value) >= 40 && !t.name.empty() && std::ranges::none_of(r.ties, [&](const MetRow::Note& n) { return n.text.starts_with(t.name); }))
+                r.ties.push_back({ t.value < 0 ? "can't stand" : t.word.empty() ? "friend" : t.word, t.name });
+        const float days = static_cast<float>(w.now() - m.lastSeen) / static_cast<float>(kHoursPerDay);
+        rows.push_back({ static_cast<float>(std::abs(r.opinion) + r.fear + 6 * std::min(m.talks, 5)) - days, std::move(r) });
+    }
+    std::ranges::stable_sort(rows, std::ranges::greater{}, &std::pair<float, MetRow>::first);
+    std::vector<MetRow> out;
+    for (std::size_t i = 0; i < rows.size() && i < 120; ++i) out.push_back(std::move(rows[i].second));
     return out;
 }
 

@@ -138,6 +138,7 @@ void Release(RE::Actor* a) {
     Link(a, f.target, nullptr);
     Link(a, f.leader, nullptr);
     a->EvaluatePackage(true, false);
+    townsfolk::Resume(a);
 }
 
 float Distance(RE::TESObjectREFR* a, RE::TESObjectREFR* b) {
@@ -667,6 +668,21 @@ void ReadIni() {
 }  // namespace
 
 bool Patrol(RE::Actor* a, RE::TESObjectREFR* at) { return a && at && Assign(a, Mode::Sandbox, at, at); }
+
+bool Busy(RE::Actor* a) { return a && F().ok && a->GetFactionRank(F().mode, false) > 0; }
+bool Send(RE::Actor* a, RE::TESObjectREFR* to, bool run) { return a && to && !Busy(a) && Assign(a, run ? Mode::Run : Mode::Walk, to); }
+bool Stay(RE::Actor* a) { return a && !Busy(a) && Assign(a, Mode::Hold, nullptr); }
+void Done(RE::Actor* a, RE::FormID to) {
+    if (!a || !F().ok) return;
+    const int mode = a->GetFactionRank(F().mode, false);
+    if (!to) {
+        if (mode == static_cast<int>(Mode::Hold)) Release(a);
+        return;
+    }
+    auto* at = a->GetLinkedRef(F().target);
+    if ((mode == static_cast<int>(Mode::Walk) || mode == static_cast<int>(Mode::Run)) && (!at || at->GetFormID() == to || to == 0xFFFFFFFF)) Release(a);
+}
+bool Idle(RE::Actor* a, const std::string& form) { return PlayIdle(a, form, nullptr); }
 
 void Free(RE::Actor* a) {  // not if a planned event has since given him something else to do
     if (a && F().ok && a->GetFactionRank(F().mode, false) == static_cast<int>(Mode::Sandbox)) Release(a);

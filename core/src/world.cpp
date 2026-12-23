@@ -106,6 +106,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     kidnapRng_ = Rng(seed ^ 0x6b69646e6170ULL, 0x6b69646e61707321ULL);  // world_kidnap.cpp: its own stream
     captiveRng_ = Rng(seed ^ 0x63617074ULL, 0x6361707469766521ULL);    // world_defeat.cpp: a captive's rescue and escapes
     cartRng_ = Rng(seed ^ 0x6361727473ULL, 0x6361727473726f61ULL);     // world_carts.cpp: the carts on the roads
+    mindRng_ = Rng(seed ^ 0x6d696e6473ULL, 0x6d696e6473736565ULL);     // world_minds.cpp
     registerBuiltinBehaviours();  // world_plans.cpp
     registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
     registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
@@ -238,6 +239,7 @@ Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std
     p.gameRef = gameRef;
     p.gameBase = gameBase;
     p.metPlayer = true;
+    adoptMind(p);  // world_minds.cpp: someone he knew by sight is who he was
     ensureKit(p);
     return p;
 }

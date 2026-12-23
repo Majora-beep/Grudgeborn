@@ -201,6 +201,7 @@ void Tick() {
     checkpoints::Tick(st);
     alife::Tick();
     carts::Tick(st);
+    minds::Tick(st);
     intel::Tick(st);
     kidnap::Tick();
     recruit::Tick();
@@ -228,6 +229,7 @@ void ResetClock() {
     raids::Reset();
     hunts::Reset();
     townsfolk::Reset();
+    minds::Reset();
     checkpoints::Reset();
     intel::Reset();
     kidnap::Reset();

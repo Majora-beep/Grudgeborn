@@ -69,6 +69,11 @@ json personToJson(const Person& p) {
     if (!p.leads.empty()) out["leads"] = p.leads;
     if (p.horseRank >= 0) out["horse"] = { p.horse, p.horseRank };  // world_travel.cpp; older saves lack it
     if (p.townlife.resident()) out["town"] = { p.townlife.town, p.townlife.wanders, p.townlife.movesAt, p.townlife.look };  // townsfolk
+    if (p.townlife.resident() && p.townlife.coin >= 0) {  // world_lives.cpp
+        json diary = json::array();
+        for (const auto& [h, t] : p.townlife.diary) diary.push_back({ h, t });
+        out["life"] = { p.townlife.coin, p.townlife.odd, p.townlife.sweet, p.townlife.courting, diary, p.townlife.cell };
+    }
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
         for (const auto& [fid, g] : p.followerGrudges) fg.push_back({ fid, g.grudge, static_cast<int>(g.hate), g.nemesis, g.encounters });
@@ -160,6 +165,14 @@ Person personFromJson(const json& j) {
         p.townlife.wanders = (*t)[1].get<bool>();
         p.townlife.movesAt = (*t)[2].get<std::int64_t>();
         p.townlife.look = (*t)[3].get<std::uint8_t>();
+        if (auto l = j.find("life"); l != j.end() && l->is_array() && l->size() >= 5) {
+            p.townlife.coin = (*l)[0].get<int>();
+            p.townlife.odd = (*l)[1].get<int>();
+            p.townlife.sweet = (*l)[2].get<PersonId>();
+            p.townlife.courting = (*l)[3].get<int>();
+            if (l->size() > 5) p.townlife.cell = (*l)[5].get<std::int64_t>();
+            for (const auto& e : (*l)[4]) p.townlife.diary.emplace_back(e[0].get<std::int64_t>(), e[1].get<std::string>());
+        }
     }
     p.faith = j.value("faith", "");
     p.temper = static_cast<Temper>(j.value("temper", 6));
@@ -362,12 +375,14 @@ std::string World::toJson() const {
     raidsToJson(root);    // world_raids.cpp
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     alifeToJson(root);   // world_alife.cpp: squads, their remains, the bandit camps' garrisons
+    livesToJson(root);
     root["townsfolk"] = { { "seeded", townsSeeded_ } };  // world_townsfolk.cpp
     intelToJson(root);  // world_intel.cpp
     alignToJson(&root);  // the player's reputation (world_alignment.cpp)
     recruitToJson(root);  // world_recruit.cpp
     membershipToJson(root);  // world_membership.cpp
     storyToJson(root);  // world_story.cpp
+    mindsToJson(root);   // world_minds.cpp
     kidnapToJson(root);  // world_kidnap.cpp (only once there was one)
     return root.dump();
 }
@@ -551,6 +566,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     w->plansFromJson(root, remap);  // world_plans.cpp; absent in older saves
     w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves
+    w->livesFromJson(root);
     if (auto tf = root.find("townsfolk"); tf != root.end()) w->townsSeeded_ = tf->value("seeded", false);  // older saves: filled next day
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {
@@ -582,6 +598,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->membershipFromJson(root);      // world_membership.cpp; by outfit key; absent in old saves
     w->adoptLoreRanks();  // world_lore.cpp: the game's own officers, in older saves too (invented ones step down)
     w->kidnapFromJson(root, remap);  // world_kidnap.cpp; absent in older saves
+    w->mindsFromJson(root);  // world_minds.cpp; absent in older saves
     w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
     if (olderThanDiscovery) w->discoverySweep(true);
     else if (root.value("discovery", 1) < 2) w->forgetFameOnly();  // world_discovery.cpp: fame alone no longer makes them known

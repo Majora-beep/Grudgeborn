@@ -116,6 +116,7 @@ gb::ActorInfo Describe(RE::Actor* a) {
     info.gameBase = SpawnBaseOf(a);
     if (const char* n = a->GetDisplayFullName()) info.gameName = n;
     info.factions = factions::KeysOf(a);
+    info.ways = factions::WaysOf(a);
     info.race = RaceOf(a);
     auto* base = a->GetActorBase();
     info.female = base && base->GetSex() == RE::SEX::kFemale;

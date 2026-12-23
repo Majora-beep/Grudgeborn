@@ -87,6 +87,7 @@ TownsfolkData loadTownsfolkData(const std::filesystem::path& folder) {
             if (t.spots.empty()) throw std::runtime_error(t.town + " has no spots");
             d.towns.push_back(std::move(t));
         }
+        d.errands = root.value("errands", std::vector<std::string>{});
         for (const auto& rj : root.at("trades")) {
             TradeDef t;
             t.key = rj.at("key").get<std::string>();
@@ -99,6 +100,11 @@ TownsfolkData loadTownsfolkData(const std::filesystem::path& folder) {
             t.female = rj.value("female", false);
             t.male = rj.value("male", false);
             t.cities = rj.value("cities", false);
+            t.indoors = rj.value("indoors", false);
+            if (auto hours = rj.find("hours"); hours != rj.end()) {
+                t.from = std::clamp(hours->at(0).get<int>(), 0, 24);
+                t.to = std::clamp(hours->at(1).get<int>(), t.from, 24);
+            }
             d.trades.push_back(std::move(t));
         }
     } catch (const std::exception& e) {

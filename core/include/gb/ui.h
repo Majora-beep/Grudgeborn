@@ -111,6 +111,8 @@ struct PersonPage {
     float levelProgress = 0;          // 0..1 toward the next
     std::vector<std::pair<std::string, int>> skills;  // his best skills, best first
     std::string trains;               // what his kit trains: "One-Handed, Block, Heavy Armor"
+    std::vector<std::string> life;    // one of the townsfolk: his work, his evenings, just now (world_lives.cpp)
+    std::vector<std::pair<std::string, std::string>> diary;  // what befell him lately: date, text (newest first)
 };
 
 // One outfit that knows the player.
@@ -205,6 +207,24 @@ struct LedgerRow {
     std::string due;                  // loans: date
     bool playerOwes = false, resented = false;
 };
+
+// Someone the player met (world_minds.cpp).
+struct MetRow {
+    std::uint32_t figure = 0;         // kMindFigure | MindId, or his PersonId
+    std::uint32_t person = 0;         // his page, if the world knows him
+    std::string name, role, place, seen;   // seen: the day he last saw the player
+    std::string feeling, tone;        // "likes you"; "good", "bad", "fear" or ""
+    std::string temper, mood;         // "hot-headed"; "wants a drink"
+    int opinion = 0, fear = 0, meetings = 0, talks = 0;
+    bool female = false, named = false;
+    struct Note { std::string date, text; };
+    std::vector<Note> memories;       // what he knows of the player, strongest first
+    std::vector<std::string> life;    // his work, his evenings, just now (world_lives.cpp)
+    std::vector<Note> diary;          // what befell him lately
+    std::vector<Note> ties;           // date: "friend", "wife", "can't stand"; text: who
+};
+
+struct TalkRow { std::string date, town, text; };  // what a town says (world_feuds.cpp)
 
 struct FollowerRow {
     std::string name, title, display; // display: "Lydia Dragonbane"

@@ -118,6 +118,7 @@ void LoadIni(gb::WorldSettings& st) {
             }
             if (section == "Townsfolk") {  // more people in the towns (docs/DESIGN.md, "Townsfolk")
                 if (key == "Enabled") st.townsfolk.enabled = std::stoi(value) != 0;
+                else if (key == "Feuds") st.townsfolk.feuds = std::stoi(value) != 0;
                 else if (key == "Density") st.townsfolk.density = gb::densityNamed(value);  // light / normal / busy
                 continue;
             }
@@ -425,6 +426,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::nightcrimes::LoadSettings(s.settings.night);
     grudge::raids::LoadSettings(s.settings.raids);
     grudge::kidnap::LoadSettings(s.settings.kidnap);
+    grudge::minds::LoadSettings(s.settings.minds);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

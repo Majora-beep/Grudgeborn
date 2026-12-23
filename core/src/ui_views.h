@@ -15,6 +15,8 @@ std::vector<ChronicleRow> logRows(const World& w, std::size_t max);  // everythi
 std::vector<HistoryRow> historyRows(const World& w);
 std::vector<LedgerRow> ledgerRows(const World& w);
 std::vector<FollowerRow> followerRows(const World& w);
+std::vector<TalkRow> talkRows(const World& w);
+std::vector<MetRow> metRows(const World& w);  // the You tab's "People you've met"
 PlayerPage playerPage(const World& w);
 AlignPage alignPage(const World& w);
 

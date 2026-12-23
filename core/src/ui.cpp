@@ -124,6 +124,19 @@ json rowJson(const FollowerRow& r) {
              { "days", r.days },       { "downs", r.downs } };
 }
 
+json rowJson(const MetRow& r) {
+    const auto notes = [](const std::vector<MetRow::Note>& v) {
+        json out = json::array();
+        for (const auto& n : v) out.push_back({ { "date", n.date }, { "text", n.text } });
+        return out;
+    };
+    return { { "figure", r.figure }, { "person", r.person }, { "name", r.name }, { "role", r.role }, { "place", r.place }, { "seen", r.seen }, { "feeling", r.feeling },
+             { "tone", r.tone }, { "temper", r.temper }, { "mood", r.mood }, { "opinion", r.opinion }, { "fear", r.fear }, { "meetings", r.meetings }, { "talks", r.talks },
+             { "female", r.female }, { "named", r.named }, { "memories", notes(r.memories) }, { "life", r.life }, { "diary", notes(r.diary) }, { "ties", notes(r.ties) } };
+}
+
+json rowJson(const TalkRow& r) { return { { "date", r.date }, { "town", r.town }, { "text", r.text } }; }
+
 json rowJson(const LetterView& v) {
     json j = { { "id", v.id },         { "kind", v.kind },   { "fromPlayer", v.fromPlayer }, { "correspondent", v.correspondent },
                { "subject", v.subject }, { "body", v.body }, { "gold", v.gold },             { "sentOn", v.sentOn },
@@ -205,6 +218,8 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "standings", list(sim.standings()) },
         { "ledger", list(sim.ledgerRows()) },
         { "followers", list(sim.followerRows()) },
+        { "met", list(sim.metRows()) },
+        { "talk", list(sim.townTalk()) },
         { "player",
           { { "jobs", jobsJson(pp.jobs) },
             { "bounties", pp.bounties },
@@ -241,6 +256,9 @@ std::string pageJson(const PersonPage& p) {
                   { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame },
                   { "level", p.level }, { "levelGained", p.levelGained }, { "levelProgress", p.levelProgress }, { "trains", p.trains } };
     json jj = j;
+    jj["life"] = p.life;
+    jj["diary"] = json::array();
+    for (const auto& [date, text] : p.diary) jj["diary"].push_back({ { "date", date }, { "text", text } });
     jj["skills"] = json::array();
     for (const auto& [name, value] : p.skills) jj["skills"].push_back({ { "name", name }, { "value", value } });
     jj["facts"] = json::array();

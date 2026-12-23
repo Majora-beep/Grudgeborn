@@ -125,6 +125,7 @@ struct Nature {
     std::string outfitKey;     // "" none
     bool guard = false, merchant = false, fence = false, child = false;
     std::string hold;          // where he is
+    std::uint32_t ref = 0;     // his reference: what he himself thinks of the player counts too (gb/minds.h)
 };
 
 struct Reaction {

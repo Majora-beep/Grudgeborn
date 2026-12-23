@@ -5164,3 +5164,96 @@ in the world JSON; the cart in the game in the co-save record `CART`, taken up a
 
 Not yet seen in the game: how smoothly the wagon follows on slopes and bends, jumping onto it and opening the chest,
 the horse keeping to the road, collision coming back when it stops, and all of it after a load.
+
+## Everyone you meet has a mind (2026-12-23)
+
+Asked for by the user after RDR2's enRAGE, whose people each have a "brain". Ours is our own design; nothing of theirs is
+used. Core: `gb/minds.h`, `core/src/world_minds.cpp`, words in `data/minds.json`. Game: `plugin/src/minds.cpp`.
+Settings: `[Minds]` in Grudgeborn.ini.
+
+**What a mind is.** Anyone who sees the player within 12 m gets one: the game's named people too. It holds a temper, traits
+and needs (from his reference and the playthrough's seed, so the same man is always the same man; his AI data has a say in
+how brave and honest he is), what he makes of the player (regard -100..100, fear 0..100), and up to eight memories of what
+he saw the player do or was told of, with the place, the victim and the teller.
+
+**It stands apart from the world.** Minds are not Persons: no roster, no deaths, and their own random stream, so meeting a
+crowd changes nothing else in the world (tested). Whoever comes to matter does become a Person (someone fond of the player after three talks,
+or someone who hates the player), with the same name, temper and opinion (`adoptMind`). From then on his grudge and regard
+are the Person's; the mind keeps only what the world does not weigh. Named people and children are never made Persons here.
+
+**How the same deed looks different.** A killing is judged by each who saw it: one of his own (same outfit), a villain or an
+enemy's man, someone who was attacking the player (unless the player struck first), else a murder. The wicked shrug at
+crimes, the brave are not easily frightened, and the same thing again within a day is one memory, told louder.
+
+**Time.** Needs rise as Persons' do. Regard, fear and memories fade; memories are told on in the town, at half strength and
+with the teller's name. The unremarkable are forgotten after days, who cares most after months; at most 500 are kept.
+
+**What shows.** Every two seconds the plugin tells the sim who is near and what the player is doing; one of them at most
+does something about every 14 s (`fChatter`), and each keeps quiet for a while afterwards. What just happened in front of
+them (a death, a theft, a beast) goes first and may be up to three at once.
+- Speaks: greetings by opinion, what he remembers, what he needs. A line is a speech balloon, or his voice if a recording
+  exists in the voice pack.
+- Gestures: vanilla animations by FormID (checked against Skyrim.esm), stopped with `IdleStop`.
+- Moves: up to the player, away from him, running, or to somebody else for a talk (where gossip passes). By the action
+  toolkit's packages for seconds at a time, then given back. **Only nameless people** who are on their feet, in no scene and
+  wanted by no running quest's packages; at most three at once. A save made meanwhile keeps who was sent (co-save 'MIND').
+- Dialogue: prices, persuasion and intimidation shift with his own opinion and fear, on top of reputation. With
+  `[Alignment]` off these stay as they were.
+- A nameless man the player talks to gives his name.
+- The menu: You, "People you've met"; the name card under the crosshair.
+
+Not proven without the game: that each gesture plays on every body and in every pose, how the walks look, and whether the
+default pace feels right.
+
+**Whom they are close to.** A mind has ties: the game's named people bring theirs from the game's own relationship records
+(husband, sister, foe, with a strength), and talks between any two make them like each other more or less, by temper and a
+constant of the pair. With someone they like they talk warmly, with someone they can't stand they quarrel. What they do for a
+living comes from their job factions ("keeps an inn").
+
+**Kill someone's friend** (`bAvenge`). Seen with his face bare, the player is known at once to those who loved the dead man,
+in 3-24 h if others saw it, and otherwise in one case of four after 3-14 days ("someone puts two and two together"). Behind a
+mask he frightens people, but nobody can name him. The world's own people learn it from the kill's case
+(`world_witness.cpp`), as before. A nameless friend then becomes a Person with a grudge. A named one keeps to his own life,
+but may once pay a gang to see the player dead (that outfit's heat rises). The dead man's enemies are glad of it.
+
+## Lives of their own (2026-12-23)
+
+Asked for by the user: people go to work if they have any, to the tavern after it or straight home, hang about, or live by
+odd jobs for others; for some it is never quite the same. For the townsfolk (they are ours; the game's named people keep the
+routines Bethesda gave them). Core: `core/src/world_lives.cpp`; hours, trades and odd jobs in `data/townsfolk.json`.
+
+- **Work** (`Livelihood`): a trade with its hours and place, odd jobs, nothing at all, or the road. One day in seven is his own.
+- **Evening**: home, his tavern, the temple, a walk. By temper, faith and vices.
+- **Whim** (0..0.6): how often his day is unlike the others. 0 is clockwork.
+- **Odd jobs**: he asks at someone's workplace, does it across town, comes back for his pay; some givers cheat him. After
+  enough of them he may be taken on for good; a drunk or a hothead may lose his place.
+- **Money** is put by and spent; with none left he does not drink.
+- **Company**: hours spent in the same place make friends or rivals (`howClose`, `growClose`: Friend and Rival bonds form at
+  a point and can end again). Friends court, marry or part.
+
+Nothing of a day is stored: it is worked out from the person, the day and the seed when asked for, so a save stays small and
+the world's random stream is untouched. Stored are only money, closeness, courtship and the last six things that befell him.
+
+## Wrongs and good turns (2026-12-23)
+
+Also the user's: they sour each other, up to a duel; commit crimes against each other by nature and by how they get on; the
+victim can go to the guard. Core: `gb/feuds.h`, `core/src/world_feuds.cpp`. `[Townsfolk] Feuds`.
+
+- **A wrong**: insult, lies, cheating at cards, theft, eyes for someone's sweetheart, a beating, things smashed, and (only a
+  violent man who hates him, and rarely) murder. Who does it: by temper, vices, stress and an empty purse. To whom: whoever
+  he likes least, usually.
+- **Who did it?** An insult is plain to see; a theft may stay a secret, and come out within twelve days or never.
+- **The answer**, by the victim's temper: forgives, says nothing, waits his chance and pays it back, calls him out, or goes
+  to the guard (crimes only).
+- **Called out**: a place and an hour the next day, and the town knows. Fists, or blades where there is real hate. Both
+  go there. With the player near it is fought in front of him (`townsfolk.cpp`: fists cannot kill, and it stops when one has
+  had enough); otherwise skill, might and luck decide. A coward may not come. Some shake hands over it.
+- **The guard** decides next day: no proof (and now the other knows who talked), a fine, or the cells for some days. Back
+  out, he may have lost his work, and may be sorry or worse than before.
+- **Good turns**: a loan, soup for the sick, a word in someone's defence.
+- **Town talk**: what the town knows of all this. People tell each other, and the menu lists it (World, "Town talk"). The world
+  log only gets deaths and murders, so it is not flooded.
+
+It has its own random numbers (seed, town, day), so with `Feuds = 0` the rest of the world is the same but for what follows
+from them. Not proven without the game: how the fights look, whether the guard keeps out of them (both men are put in the
+game's own brawl faction for it), and how it is to walk in on one.
