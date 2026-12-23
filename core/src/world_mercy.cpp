@@ -129,14 +129,30 @@ DownRules World::downRules() const {
     r.maxHostiles = settings_.downedMaxHostiles > 0 ? settings_.downedMaxHostiles : kDownedMaxHostiles;
     r.cooldownSeconds = (settings_.downedCooldownMinutes >= 0 ? settings_.downedCooldownMinutes : kDownedCooldownMinutes) * 60.0f;
     r.atOnce = kDownedAtOnce;
+    r.nemesisChance = std::clamp(settings_.downedNemesisChance, 0.0f, 1.0f);
+    r.grudgeChance = std::clamp(settings_.downedGrudgeChance, 0.0f, 1.0f);
     r.againSeconds = kDownedAgainMinutes * 60.0f;
     return r;
 }
 
+// One roll for one fight (no flicker between ticks), afresh after each defeat; each question has its own (salt).
+static float downRoll(const Person& p, std::uint32_t salt) {
+    const std::uint32_t h = ((static_cast<std::uint32_t>(p.id) + salt) * 2654435761u) ^ (static_cast<std::uint32_t>(p.defeats + 1) * 40503u);
+    return static_cast<float>((h >> 8) % 10000) / 10000.0f;
+}
+
 bool World::goesDown(const Person& p, const DownContext& c) const {
+    if (!mayGoDown(p, c)) return false;
+    const DownRules r = downRules();
+    if (p.nemesis && c.nemesisAtStart) return downRoll(p, 7919) < r.nemesisChance;
+    if (biding(p) || c.grudgeAtStart >= rules::breakingPoint(p.temper) * rules::kDownedGrudgeShare) return downRoll(p, 7919) < r.grudgeChance;
+    return true;  // a rare yield: mayGoDown rolled it
+}
+
+bool World::mayGoDown(const Person& p, const DownContext& c) const {
     const DownRules r = downRules();
     if (r.mode == DownedOff || !p.alive || p.quit || untouchable(p) || !p.civilized()) return false;
-    if (p.nemesis) return true;
+    if (p.nemesis && c.nemesisAtStart) return true;  // made one in this very fight: a stranger still
     if (r.mode == DownedNemeses || c.hostiles > r.maxHostiles) return false;
     if (biding(p)) return true;
     // A grudge that was already strong when this fight began: blows in this fight don't count.
@@ -144,8 +160,7 @@ bool World::goesDown(const Person& p, const DownContext& c) const {
     // Rarely, a man the player met before yields when beaten, by temper. Never on a first meeting. Stable for one
     // fight (no flicker between ticks), rolled afresh after each defeat.
     if (r.mode < DownedYields || !c.metBefore || !p.metPlayer) return false;
-    const std::uint32_t h = (static_cast<std::uint32_t>(p.id) * 2654435761u) ^ (static_cast<std::uint32_t>(p.defeats + 1) * 40503u);
-    return static_cast<float>((h >> 8) % 10000) / 10000.0f < rules::kYieldChance[rules::ti(p.temper)] * r.yieldScale;
+    return downRoll(p, 0) < rules::kYieldChance[rules::ti(p.temper)] * r.yieldScale;
 }
 
 int World::injure(Person& p, BeatenBy by) {
@@ -183,6 +198,7 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     Person* p = person(victim);
     if (!p || !p->alive) return MercyOutcome::Killed;
     using namespace rules;
+    if (!r.killed) p->fightAt = -1;  // spared: he lived through it, and hates (or not) from here
     const std::size_t t = ti(p->temper);
     const float brk = breakingPoint(p->temper);
     const Hate h0 = p->hate;
@@ -385,7 +401,7 @@ bool World::cheatsDeath(Person& p) {
     using namespace rules;
     const SureDeath sure = sureDeath_.who == p.id ? sureDeath_ : SureDeath{};
     sureDeath_ = {};
-    if (p.presumedDead || untouchable(p) || !goesDown(p, DownContext{ true, p.grudge, 1 })) return false;
+    if (p.presumedDead || untouchable(p) || !mayGoDown(p, DownContext{ true, p.grudge - (inFight(p) ? p.fightGrudge : 0.0f), 1 })) return false;  // what this fight gave him doesn't count
     if (sure.soul || sure.fire) {  // a sure death (world_comeback.cpp): no crawling away from this one
         if (p.nemesis || p.returns > 0)
             log(EventKind::Nemesis, sure.soul ? std::format("{}'s soul is in your gem. {} will not be back.", p.displayName(), He(p))

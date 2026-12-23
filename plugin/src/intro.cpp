@@ -109,10 +109,8 @@ RE::NiPoint3 HoldPoint(RE::Actor* a) {
 void Aim(RE::FreeCameraState* cam, const RE::NiPoint3& at, const RE::NiPoint3& target) {
     const RE::NiPoint3 d = target - at;
     const float yaw = std::atan2(d.x, d.y);
-    float pitch = std::atan2(-d.z, std::sqrt(d.x * d.x + d.y * d.y));  // positive looks down, as an actor's angle X
-    if (g_set.invertPitch) pitch = -pitch;
-    if (g_set.swapRotation) cam->rotation = { yaw, pitch };
-    else cam->rotation = { pitch, yaw };
+    const float pitch = std::atan2(-d.z, std::sqrt(d.x * d.x + d.y * d.y));  // positive looks down, as an actor's angle X
+    AimFreeCam(cam, pitch, yaw);
 }
 
 void EndShot();
@@ -121,6 +119,7 @@ void EndShot();
 struct FreeCamHook {
     static void Update(RE::FreeCameraState* self, RE::BSTSmartPointer<RE::TESCameraState>& next) {
         update(self, next);
+        if (skyshot::Frame(self)) return;
         if (g_shot.phase == Phase::None || !g_shot.camOwned) return;
         auto a = g_shot.actor.get();
         if (!a) {
@@ -153,10 +152,12 @@ struct FreeCamHook {
                                                   : head);
     }
     static inline REL::Relocation<decltype(Update)> update;
+    static inline bool installed = false;
 
     static void Install() {
         REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_FreeCameraState[0] };
         update = vtbl.write_vfunc(0x3, Update);
+        installed = true;
         spdlog::info("intro: FreeCameraState::Update hooked");
     }
 };
@@ -257,7 +258,15 @@ void LoadSettings() {
 }
 
 void Install() {
-    if (g_set.enabled && g_set.cinematic) FreeCamHook::Install();
+    FreeCamHook::Install();  // also the sky after a defeat (skyshot.cpp)
+}
+
+bool FreeCamReady() { return FreeCamHook::installed; }
+
+void AimFreeCam(RE::FreeCameraState* cam, float pitch, float yaw) {
+    if (g_set.invertPitch) pitch = -pitch;
+    if (g_set.swapRotation) cam->rotation = { yaw, pitch };
+    else cam->rotation = { pitch, yaw };
 }
 
 bool Begin(RE::Actor* a, const gb::ui::TitleCard& card) {

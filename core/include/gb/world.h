@@ -205,6 +205,7 @@ struct WorldSettings {
     float yieldChanceScale = 1.0f;
     int downedMaxHostiles = 0;
     float downedCooldownMinutes = -1;
+    float downedNemesisChance = 0.5f, downedGrudgeChance = 0.25f;
     // Patrol aid (INI [Aid]): on/off, the allied range in metres (others scale with it), sim patrol chance per check.
     bool aidEnabled = true;
     float aidRangeMetres = 0;           // 0: rules.h
@@ -328,6 +329,9 @@ public:
     // Does he drop to his knees instead of dying? Rare: nemeses; a grudge already strong when the fight began; men
     // mending or honour-bound; and (DownedYields) a few men the player met before, by temper.
     bool goesDown(const Person& p, const DownContext& c = {}) const;
+    bool mayGoDown(const Person& p, const DownContext& c = {}) const;  // the kind who can: goesDown without its dice
+    bool inFight(const Person& p) const { return p.fightAt >= 0 && now_ - p.fightAt <= 1; }  // blows traded with the player lately
+    void fightsOver();  // hourly: who lived through a fight with the player hates him for it now
     bool goesDown(std::uint32_t gameRef, const DownContext& c) const;
     DownRules downRules() const;  // rules.h, with the INI's overrides
     void recordDefeat(PersonId victim);                                   // he went down at the player's hand
@@ -555,6 +559,11 @@ public:
     // Ended: what the game still has to undo (the captors' factions, the waiting followers), until it says it did.
     const CaptivityAftermath& captivityAftermath() const { return aftermath_; }
     void captivityAftermathDone() { aftermath_ = {}; }
+    // The game moved the ones who beat him off (DefeatPlan::foesLeave): they keep away until foesSent().until,
+    // counted from when he wakes (hoursOut: how long he lies there, not yet passed).
+    void foesSent(const std::vector<std::uint32_t>& refs, float hoursOut);
+    const FoesSent& foesSent() const { return foesSent_; }
+    void foesSentDone() { foesSent_ = {}; }
     // The robber died at the player's hand: what he held comes back. Returns the items not already on corpseRef.
     std::vector<HeldItem> reclaimHeld(PersonId robber, std::uint32_t corpseRef);
     // He was placed in the game again as ref: what he holds that isn't on that reference yet (now marked as on it).
@@ -1749,6 +1758,7 @@ private:
     std::vector<DefeatRecord> defeats_;
     Captivity captivity_;
     CaptivityAftermath aftermath_;
+    FoesSent foesSent_;
     Rng captiveRng_{ 0x63617074ULL };                         // captivity's own rolls (saved), so the world's draws stay as they were
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;

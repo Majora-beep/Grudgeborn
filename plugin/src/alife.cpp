@@ -584,6 +584,13 @@ void Reset() {
     g_tick = 0;
 }
 
+bool Marches(RE::Actor* a) {
+    for (const auto& l : g_live)
+        for (std::size_t i = 0; i < l.men.size(); ++i)
+            if (a && Man(l, i) == a) return true;
+    return false;
+}
+
 bool SettledByAlife(RE::BGSLocation* loc) { return loc && g_settled.contains(loc->GetFormID()); }
 
 void Save(SKSE::SerializationInterface* s) {

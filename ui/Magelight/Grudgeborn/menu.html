@@ -15,6 +15,16 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="paper.css">
 <link id="gbThemeCss" rel="stylesheet" data-page="menu" data-on="norden" href="themes/norden/menu.css">
+<style>
+/* The selection for a pad or the keys: a thick frame in the theme's own accent (--pick, themes/<id>/menu.css) with a dark
+   edge on both sides (it reads on any card) and a wash of the same colour over what is picked. It jumps: a glide lags
+   behind the pick when the page draws slowly. The mouse keeps the theme's own quieter highlight. placeCursor() puts it there. */
+#cursor { position:fixed; left:0; top:0; width:0; height:0; z-index:60; pointer-events:none; display:none; }
+#cursor.on { display:block; }
+#cursor .wash, #cursor .edge { position:absolute; left:0; top:0; right:0; bottom:0; }
+#cursor .wash { background:var(--pick, var(--gold)); opacity:.16; }
+#cursor .edge { border:.36vh solid var(--pick, var(--gold)); box-shadow:0 0 0 .22vh rgba(0,0,0,.85), inset 0 0 0 .16vh rgba(0,0,0,.7), 0 0 2.2vh .3vh rgba(0,0,0,.6); }
+</style>
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
 </head>
@@ -29,6 +39,7 @@
   <div class="hr"></div>
   <footer id="foot"></footer>
 </div>
+<div id="cursor" aria-hidden="true"><div class="wash"></div><div class="edge"></div></div>
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
@@ -1008,17 +1019,41 @@ function navItems() { return [...document.querySelectorAll("[data-nav]")].filter
 function focusEl(e, quiet) {
   if (cur) cur.classList.remove("sel");
   cur = e || null;
-  if (!cur) { showBlurb(null); return; }
+  if (!cur) { showBlurb(null); placeCursor(); return; }
   cur.classList.add("sel");
   if (!quiet) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+  placeCursor();
   showBlurb(cur);
   if (sec === "Nemeses" && !person && cur.classList.contains("li") && nemesisShow) nemesisShow(+cur.dataset.i);
 }
+// The pad's and the keys' cursor over what is picked (#cursor). Placed when something moves, never on a timer that runs on.
+let byKeys = false, cursorLate = 0, mouseAt = null;
+function setByKeys(on) { if (byKeys !== on) { byKeys = on; placeCursor(); } }
+function placeCursor(late) {
+  const c = $("cursor");
+  if (!late) { clearTimeout(cursorLate); cursorLate = setTimeout(() => placeCursor(true), 90); }  // once more when the page has settled
+  const r = byKeys && cur && cur.isConnected ? cur.getBoundingClientRect() : null, box = $("body").getBoundingClientRect();
+  const mid = r ? r.top + r.height / 2 : 0;
+  if (!r || !r.width || ($("body").contains(cur) && (mid < box.top || mid > box.bottom))) { c.className = ""; return; }
+  const tall = r.height > window.innerHeight * .3, gap = tall ? 0 : window.innerHeight * .004;
+  c.className = "on";
+  c.style.left = `${r.left - gap}px`; c.style.top = `${r.top - gap}px`;
+  c.style.width = `${r.width + gap * 2}px`; c.style.height = `${r.height + gap * 2}px`;
+}
+document.addEventListener("scroll", () => placeCursor(), true);
+window.addEventListener("resize", () => placeCursor());
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => placeCursor());  // a font come late moves the rows
+document.addEventListener("mousemove", (e) => {  // a mouse really moved, not the page under it
+  if (mouseAt && Math.hypot(e.screenX - mouseAt[0], e.screenY - mouseAt[1]) > 3) setByKeys(false);
+  mouseAt = [e.screenX, e.screenY];
+});
+
 function focusFirst() {
   const items = navItems();
   focusEl(items.find((e) => e.classList.contains("lead")) || items[0], true);
 }
 function move(dx, dy) {
+  setByKeys(true);
   if (paper) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
   const items = navItems();
   if (!cur || !items.includes(cur)) return focusEl(items[0]);
@@ -1098,6 +1133,7 @@ window.gbPad = (n) => {
   if (twice(b === 0 ? "a" : b === 1 ? "b" : null, "pad")) return;
   if (capturing) { if (b === 1) { capturing = false; render(); } return; }
   setPad(true);
+  setByKeys(true);
   if (b === 0) { if (cur) cur.click(); }
   else if (b === 1) cancel();
   else if (b === 4) cycleSection(-1);   // LB / RB: the tabs
@@ -1143,7 +1179,7 @@ window.gbPortrait = (s) => {
 };
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
-window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = !!f.pad; };
+window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = byKeys = !!f.pad; mouseAt = null; };
 window.gbOpen = (s) => { paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 // A broadsheet handed over (the plugin opens the menu for it): the sheet alone, and Back closes the menu.
 window.gbPaper = (s) => { let p; try { p = JSON.parse(s); } catch (e) { return; } paper = p; paperAlone = true; paperAt = -1; person = null; render(); };

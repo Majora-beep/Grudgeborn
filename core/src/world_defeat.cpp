@@ -443,7 +443,6 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     default: {  // Wake
         plan.hours = rng_.range(d.wakeHoursMin, d.wakeHoursMax);
         plan.health = d.wakeHealth;
-        plan.toEntrance = ctx.inDungeon && rng_.chance(d.entranceChance);
         plan.injured = ctx.kind == KillerKind::Fall || rng_.chance(d.injuryChance);  // a fall he lived through always breaks something
         if (auto it = d.diseases.find(ctx.kind); it != d.diseases.end() && !it->second.empty() && rng_.chance(d.diseaseChance)) plan.disease = rng_.pick(it->second);
         if (rng_.chance(d.scavengeChance)) {  // a scavenger took something small
@@ -456,6 +455,15 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         }
         break;
     }
+    }
+
+    // Robbed or left for dead, he never comes to among them: thrown out of a place that is theirs (or he crawled out),
+    // anywhere else they have moved on by the time he wakes. A dragon goes nowhere: he drags himself clear of it.
+    if (out == DefeatOutcome::Robbed || out == DefeatOutcome::Wake) {
+        if (ctx.inDungeon || ctx.theirGround) plan.thrownOut = true;
+        else if (ctx.kind == KillerKind::Dragon) plan.dragsClear = true;
+        else plan.foesLeave = true;
+        plan.band = oid;
     }
 
     // ---- the world remembers ----
@@ -474,7 +482,10 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     case DefeatOutcome::Robbed:
         plan.text = rule && !rule->text.empty() ? rule->text
                     : plan.taken.empty()        ? std::format("{} went through your pack and found nothing worth taking.", who)
-                                                : std::format("{} took {} and left you in the dirt.", who, listOf(plan.taken));
+                                                : std::format("{} took {} and {}.", who, listOf(plan.taken),
+                                                              plan.thrownOut ? "threw you out" : "left you in the dirt");
+        if (plan.thrownOut && plan.taken.empty()) plan.text += " They threw you out.";
+        if (plan.foesLeave) plan.text += " They were gone when you came round.";
         line = std::format("{} robbed {} {} and left them in the dirt.", capitalized(who), title, wherePhrase(ctx.hold));
         break;
     case DefeatOutcome::Captured: {
@@ -511,8 +522,12 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
         break;
     }
     default: {
-        std::string t = rule && !rule->text.empty() ? rule->text : std::format("You wake where you fell, {} hours later.", static_cast<int>(plan.hours));
-        if (plan.toEntrance) t += " You crawled back toward the way in before you passed out.";
+        const int hours = static_cast<int>(plan.hours);
+        std::string t = rule && !rule->text.empty() ? rule->text
+                        : plan.thrownOut            ? std::format("You dragged yourself out before you passed out. {} hours have gone by.", hours)
+                        : plan.dragsClear           ? std::format("You dragged yourself clear before you passed out. {} hours have gone by.", hours)
+                                                    : std::format("You wake where you fell, {} hours later.", hours);
+        if (plan.foesLeave && ctx.hasKiller && !(rule && !rule->text.empty())) t += " Whatever did this has moved on.";
         if (plan.injured) t += " Something is broken.";
         if (!plan.disease.empty()) t += " The wounds burn: you have caught something.";
         if (!plan.taken.empty()) t += std::format(" A scavenger took your {}.", plan.taken.front().name);
@@ -536,6 +551,15 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     if ((out == DefeatOutcome::Safety || out == DefeatOutcome::Jailed) && defeatHooks_.townStanding)
         defeatHooks_.townStanding(ctx.hold, rules::kTownRepLoss, rules::kTownFearLoss);
     return plan;
+}
+
+// ---- the ones who beat him, gone off ----------------------------------------------------------------------------------
+
+// Beaten again before the last ones were let go: all of them keep away, counted from this time.
+void World::foesSent(const std::vector<std::uint32_t>& refs, float hoursOut) {
+    for (const auto r : refs)
+        if (r && std::ranges::find(foesSent_.refs, r) == foesSent_.refs.end()) foesSent_.refs.push_back(r);
+    if (!foesSent_.refs.empty()) foesSent_.until = now_ + static_cast<std::int64_t>(hoursOut) + std::max(1, data_.defeat.foesAwayHours);
 }
 
 // ---- captivity --------------------------------------------------------------------------------------------------------
@@ -888,6 +912,7 @@ void World::defeatToJson(json& root) const {
                   { "rescuers", a.rescuers } };
     }
     root["defeat"] = { { "records", records }, { "people", people }, { "outfits", outfits }, { "captivity", cap }, { "aftermath", after },
+                       { "foesSent", { { "refs", foesSent_.refs }, { "until", foesSent_.until } } },
                        { "captiveRng", { captiveRng_.state(), captiveRng_.inc() } } };
     titleToJson(root["defeat"]);  // world_title.cpp: renown, title, fame, alliances, hive captives
 }
@@ -956,6 +981,10 @@ void World::defeatFromJson(const json& root, const std::vector<OutfitId>& remap)
         aftermath_.quiet = a->value("quiet", false);
         aftermath_.waiting = a->value("waiting", Refs{});
         aftermath_.rescuers = a->value("rescuers", Refs{});
+    }
+    if (const auto f = j.find("foesSent"); f != j.end() && f->is_object()) {
+        foesSent_.refs = f->value("refs", std::vector<std::uint32_t>{});
+        foesSent_.until = f->value("until", std::int64_t{ 0 });
     }
     if (auto r = j.find("captiveRng"); r != j.end() && r->is_array() && r->size() == 2)
         captiveRng_.restore((*r)[0].get<std::uint64_t>(), (*r)[1].get<std::uint64_t>());

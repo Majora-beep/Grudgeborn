@@ -668,9 +668,11 @@ void ReadIni() {
 
 bool Patrol(RE::Actor* a, RE::TESObjectREFR* at) { return a && at && Assign(a, Mode::Sandbox, at, at); }
 
-void Free(RE::Actor* a) {
-    if (a) Release(a);
+void Free(RE::Actor* a) {  // not if a planned event has since given him something else to do
+    if (a && F().ok && a->GetFactionRank(F().mode, false) == static_cast<int>(Mode::Sandbox)) Release(a);
 }
+
+RE::TESObjectREFR* CampSpot(const std::string& campName) { return CampMarker(campName); }
 
 void Install() {
     ReadIni();

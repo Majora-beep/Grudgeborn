@@ -3913,6 +3913,64 @@ int main(int argc, char** argv) {
 
     // ---- 3d. the player's defeat ----------------------------------------------------
     if (want("defeat")) {
+        // Robbed or left for dead he never wakes among the ones who beat him: thrown out of a dungeon or a camp, gone from
+        // anywhere else, and himself dragged clear of a dragon; nobody is moved for the other outcomes.
+        {
+            WorldData wd = data;
+            wd.defeat.situationalDeath = false;
+            wd.defeat.repeatMax = 0;
+            World ww(37, wd);
+            ww.genesis(start);
+            auto fell = [&](KillerKind k, bool bandit, bool dungeon, bool camp) {
+                DefeatContext c;
+                c.kind = k;
+                c.hold = "Falkreath";
+                c.gold = 100;
+                c.hasKiller = k != KillerKind::Fall;
+                c.killerRef = 0xBB000001;
+                c.killerName = "Someone";
+                c.killerIsBandit = bandit;
+                c.inDungeon = dungeon;
+                c.theirGround = camp;
+                return ww.playerDefeated(c);
+            };
+            int out = 0, gone = 0, clear = 0, bad = 0;
+            for (const auto k : { KillerKind::Person, KillerKind::Animal, KillerKind::Undead, KillerKind::Dragon, KillerKind::Fall })
+                for (const bool dungeon : { false, true })
+                    for (const bool camp : { false, true })
+                        for (int i = 0; i < 10; ++i) {  // every time, not by the dice
+                            const DefeatPlan p = fell(k, k == KillerKind::Person, dungeon, camp);
+                            const bool left = p.outcome == DefeatOutcome::Robbed || p.outcome == DefeatOutcome::Wake;
+                            const int ways = p.thrownOut + p.foesLeave + p.dragsClear;
+                            if (ways != (left ? 1 : 0)) ++bad;
+                            if (left && p.thrownOut != (dungeon || camp)) ++bad;
+                            if (left && p.dragsClear != (k == KillerKind::Dragon && !dungeon && !camp)) ++bad;
+                            out += p.thrownOut, gone += p.foesLeave, clear += p.dragsClear;
+                        }
+            check(bad == 0 && out == 150 && gone == 40 && clear == 10, std::format("he never wakes among them: {} thrown out, {} times they had gone, {} dragged clear, {} wrong", out, gone, clear, bad));
+            check(contains(fell(KillerKind::Person, true, true, false).text, "threw you out"), "robbed in a dungeon: he is told he was thrown out");
+            check(!contains(fell(KillerKind::Animal, false, true, false).text, "where you fell"), "left for dead in a dungeon: not where he fell");
+            check(contains(fell(KillerKind::Animal, false, false, false).text, "has moved on"), "a beast on the road has moved on");
+            DefeatContext jail;
+            jail.kind = KillerKind::Person;
+            jail.hasKiller = jail.killerIsGuard = true;
+            jail.hold = "Whiterun";
+            const DefeatPlan jp = ww.playerDefeated(jail);
+            check(jp.outcome == DefeatOutcome::Jailed && !jp.foesLeave && !jp.thrownOut, "jailed: nobody is moved");
+
+            // Who went off is kept, counted from when he wakes, and through a save.
+            const std::int64_t now = ww.now();
+            ww.foesSent({ 0xBB000001, 0xBB000002 }, 7.5f);
+            check(std::as_const(ww).foesSent().until == now + 7 + wd.defeat.foesAwayHours, "they keep away from when he wakes");
+            ww.foesSent({ 0xBB000002, 0xBB000003 }, 5);
+            check(std::as_const(ww).foesSent().refs.size() == 3, "beaten again: all of them, each once");
+            auto again = World::fromJson(ww.toJson(), wd);
+            check(again && std::as_const(*again).foesSent().refs == std::as_const(ww).foesSent().refs &&
+                      std::as_const(*again).foesSent().until == std::as_const(ww).foesSent().until,
+                  "who went off survives a save");
+            ww.foesSentDone();
+            check(std::as_const(ww).foesSent().refs.empty(), "...and is forgotten once they are let go");
+        }
         WorldData dd = data;
         dd.defeat.followerChance = 1.0f;   // a follower always drags him out (the dice are tested elsewhere)
         dd.defeat.captive.rescueBase = dd.defeat.captive.rescueMax = 1.0f;  // ...and always comes for him when he is taken
@@ -3968,6 +4026,8 @@ int main(int argc, char** argv) {
         check(robbed.goldTaken >= 400 && robbed.goldTaken <= 800, std::format("he takes some of the gold ({})", robbed.goldTaken));
         check(std::ranges::none_of(robbed.taken, [](const HeldItem& h) { return h.form == 0x1003; }), "never a quest item");
         check(std::ranges::any_of(robbed.taken, [](const HeldItem& h) { return h.form == 0x1001; }), "valuables first");
+        check(robbed.foesLeave && !robbed.thrownOut && !robbed.dragsClear && contains(robbed.text, "gone when you came round"),
+              "on the road he wakes where he fell, and they have gone: " + robbed.text);
         const Person* robber = dw.person(bandit->id);
         int heldGold = 0;
         for (const auto& h : robber->held) heldGold += h.form == 0xF ? h.count : 0;
@@ -7357,7 +7417,7 @@ int main(int argc, char** argv) {
                                  proudYield);
         check(cowardsYield > proudYield && cowardsYield > 20 && cowardsYield < 100 && proudYield < 25, "yielding is rare: cowards ~6%, the proud ~1%");
         Person& doomed = make(Temper::Proud, 150);
-        check(m.goesDown(doomed), "a nemesis goes down instead of dying");
+        check(m.mayGoDown(doomed), "a nemesis may go down instead of dying");
         MercyReport kill;
         kill.killed = true;
         check(m.resolveMercy(doomed.id, kill) == MercyOutcome::Killed && (!doomed.alive || doomed.presumedDead),
@@ -7371,7 +7431,7 @@ int main(int argc, char** argv) {
         closeRob.fightSeconds = 90;
         const MercyOutcome out = m.resolveMercy(hot.id, closeRob);
         check(out == MercyOutcome::Enraged && hot.grudge > before, std::format("spared and robbed, he is enraged (got {})", toString(out)));
-        check(!hot.nemesis && m.biding(hot) && m.goesDown(hot), "a spared nemesis goes off to mend before coming again");
+        check(!hot.nemesis && m.biding(hot) && m.mayGoDown(hot), "a spared nemesis goes off to mend before coming again");
         m.advanceTo(m.now() + std::int64_t{ 12 } * 24);
         check(hot.nemesis && !m.biding(hot), "mended, he comes for the player again");
 
@@ -7476,7 +7536,7 @@ int main(int argc, char** argv) {
         // Extremely rarely, a nemesis the player killed wasn't dead.
         int cheated = 0;
         PersonId ghost = kNoPerson;
-        for (int i = 0; i < 400; ++i) {
+        for (int i = 0; i < 2000; ++i) {
             Person& p = make(Temper::Proud, 130);
             m.resolveMercy(p.id, kill);
             if (p.alive) {
@@ -7485,8 +7545,8 @@ int main(int argc, char** argv) {
                 check(p.presumedDead && !p.nemesis && p.gameRef == 0, "the one who cheated death lies low first");
             }
         }
-        std::cout << std::format("  400 nemeses killed: {} weren't quite dead\n", cheated);
-        check(cheated > 0 && cheated < 30, "cheating death is extremely rare, but happens");
+        std::cout << std::format("  2000 nemeses finished on their knees: {} weren't quite dead\n", cheated);
+        check(cheated > 0 && cheated < 20, "cheating death is extremely rare, but happens");
         if (Person* g = m.person(ghost)) {
             m.advanceTo(m.now() + std::int64_t{ 50 } * 24);
             check(g->alive && !g->presumedDead && g->nemesis, "the nemesis you left for dead turns up again");
@@ -7977,14 +8037,69 @@ int main(int argc, char** argv) {
         int firsts = 0;
         for (int i = 0; i < 200; ++i) firsts += d.goesDown(someone(Temper::Coward, 150, false), DownContext{ false, -1.0f, 1 }) ? 1 : 0;
         check(firsts == 0, "a first meeting never goes down");
-        // A nemesis always does, even in a big fight.
+        // A nemesis can, even in a big fight; how often is NemesisChance.
+        WorldSettings sure = ws;
+        sure.downedNemesisChance = sure.downedGrudgeChance = 1;
+        World e(77, data, sure);
+        e.genesis(start);
         Person& nem = someone(Temper::Hothead, 150, true);
         nem.nemesis = true;
         nem.hate = Hate::Vengeful;
-        check(d.goesDown(nem, DownContext{ true, 150.0f, 9 }), "a nemesis always goes down instead of dying");
+        check(e.goesDown(nem, DownContext{ true, 150.0f, 9 }), "NemesisChance 100: a nemesis always goes down, even in a big fight");
+        check(!e.goesDown(nem, DownContext{ true, 0.0f, 2, false }), "one who became a nemesis in this very fight doesn't");
+        {
+            int nems = 0, sores = 0;
+            for (int i = 0; i < 1000; ++i) {
+                Person& a = someone(Temper::Proud, 150, true);
+                sores += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
+                a.nemesis = true;
+                nems += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
+            }
+            std::cout << std::format("  beaten: {} of 1000 nemeses go down, {} of 1000 with an old grudge\n", nems, sores);
+            check(nems > 430 && nems < 570 && sores > 190 && sores < 310, "about half the nemeses, a quarter of the old grudges");
+        }
+        // A fight is one wrong, and only one who lives through it hates for it.
+        {
+            World f(83, data);
+            f.genesis(start);
+            OffenseContext blow;
+            blow.blow = true;
+            blow.hold = "Whiterun";
+            int during = 0, killedNem = 0, after = 0, back = 0;
+            for (int i = 0; i < 70; ++i) {
+                Person& p = f.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                p.temper = all[static_cast<std::size_t>(i) % all.size()];
+                for (int b = 0; b < 12; ++b) f.recordOffense(p.id, Offense::Assault, blow);
+                during += p.nemesis;
+                if (i % 2) {
+                    OffenseContext last = blow;
+                    last.lethal = true;
+                    const float g0 = p.grudge;
+                    f.recordOffense(p.id, Offense::Assault, last);
+                    check(p.grudge == g0, "the blow that kills adds no grudge");
+                    f.recordDeath(p.id, true, "Whiterun");
+                    killedNem += p.nemesis;
+                    back += p.alive;
+                }
+            }
+            check(during == 0, std::format("twelve blows make no nemesis while the fight lasts ({})", during));
+            check(killedNem == 0 && back == 0, std::format("nor a dead one: {} nemeses, {} back from the dead", killedNem, back));
+            auto kept = World::fromJson(f.toJson(), data);
+            f.advanceTo(f.now() + 3);
+            for (const auto& [id, p] : f.people()) after += p.nemesis && p.fightAt < 0 && p.grudge > 0 && p.metPlayer;
+            std::cout << std::format("  35 strangers lived through a long fight: {} became nemeses\n", after);
+            check(after >= 1 && after <= 10, "of those who lived, only the hot-headed come for the player");
+            int loaded = 0;
+            if (kept) {
+                kept->advanceTo(kept->now() + 3);
+                for (const auto& [id, p] : kept->people()) loaded += p.nemesis && p.grudge > 0 && p.metPlayer;
+            }
+            check(kept && loaded == after, "the same after a save in the middle of it");
+        }
         // The grudge must have been there before the fight.
         Person& sore = someone(Temper::Proud, 150, true);
         WorldSettings grudgeMode;
+        grudgeMode.downedGrudgeChance = 1;
         World g(78, data, grudgeMode);
         g.genesis(start);
         Person& sore2 = g.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
@@ -8006,6 +8121,7 @@ int main(int argc, char** argv) {
         WorldSettings off, nemOnly;
         off.downedMode = DownedOff;
         nemOnly.downedMode = DownedNemeses;
+        nemOnly.downedNemesisChance = 1;
         World o(79, data, off), n(80, data, nemOnly);
         o.genesis(start);
         n.genesis(start);
@@ -8017,16 +8133,15 @@ int main(int argc, char** argv) {
         check(!n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: a strong grudge isn't enough");
         nn.nemesis = true;
         check(n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: nemeses still do");
-        // The global limits: one at a time, and a cooldown between downings (a nemesis ignores the cooldown only).
+        // The global limits: one at a time, and a cooldown between downings, nemeses included.
         const DownRules r = g.downRules();
         check(r.maxHostiles == 4 && r.cooldownSeconds == 600 && r.atOnce == 1, "the default limits: 4 enemies, 10 minutes, one at a time");
         DownGate gate(r);
-        check(gate.allows(false, 0, 0), "the first downing is allowed");
+        check(gate.allows(0, 0), "the first downing is allowed");
         gate.downed(0);
-        check(!gate.allows(false, 60, 0), "not another one a minute later");
-        check(gate.allows(true, 60, 0), "a nemesis ignores the cooldown");
-        check(!gate.allows(true, 60, 1), "but not the one-at-a-time limit");
-        check(gate.allows(false, 601, 0), "after the cooldown, another may go down");
+        check(!gate.allows(60, 0), "not another one a minute later");
+        check(!gate.allows(601, 1), "never two at once");
+        check(gate.allows(601, 0), "after the cooldown, another may go down");
         WorldSettings ini;
         ini.downedMaxHostiles = 2;
         ini.downedCooldownMinutes = 1;
@@ -12253,7 +12368,7 @@ int main(int argc, char** argv) {
         const auto [unsure, returned] = cutDown(false);
         const auto [sure, unused] = cutDown(true);
         std::cout << std::format("comebacks: {} of 300 nemeses cut down crawled away ({} back within 60 days); soul-trapped: {}\n", unsure, returned, sure);
-        check(unsure >= 6, "a nemesis cut down and left often isn't dead");
+        check(unsure >= 1 && unsure <= 14, "a nemesis cut down is very rarely not dead");
         check(returned > 0, "...and comes back changed");
         check(sure == 0, "a soul in the player's gem stays dead");
     }

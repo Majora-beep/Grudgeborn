@@ -80,6 +80,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         ev.offense = e->projectile ? gb::Offense::ShotAt : gb::Offense::Assault;
         ev.ctx.faceSeen = FaceSeen(target);
         ev.ctx.hold = ev.actor.hold;
+        ev.ctx.blow = true;
         if (byFollower) {
             ev.follower = people::DescribeFollower(cause);
             ev.alsoPlayer = PlayerHitRecently(target->GetFormID());
@@ -251,8 +252,18 @@ void Push(gb::GameEvent ev) {
 }
 
 std::vector<gb::GameEvent> Drain() {
-    std::lock_guard lock(g_mutex);
-    return std::exchange(g_queue, {});
+    std::vector<gb::GameEvent> out;
+    {
+        std::lock_guard lock(g_mutex);
+        out = std::exchange(g_queue, {});
+    }
+    for (auto& ev : out)  // the blow that killed him: known only now, his death event comes a moment later
+        if (ev.kind == gb::GameEvent::Kind::Offense && ev.ctx.blow)
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ev.actor.gameRef)) {
+                auto* av = a->AsActorValueOwner();
+                ev.ctx.lethal = a->IsDead() || (av && av->GetActorValue(RE::ActorValue::kHealth) <= 0);
+            }
+    return out;
 }
 
 void Install() {

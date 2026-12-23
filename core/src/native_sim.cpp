@@ -555,6 +555,19 @@ public:
         if (world_) world_->captivityAftermathDone();
     }
 
+    void foesSent(const std::vector<std::uint32_t>& refs, float hoursOut) override {
+        if (world_) world_->foesSent(refs, hoursOut);
+    }
+
+    std::optional<FoesSent> foesSent() const override {
+        if (!world_ || std::as_const(*world_).foesSent().refs.empty()) return std::nullopt;
+        return std::as_const(*world_).foesSent();
+    }
+
+    void foesSentDone() override {
+        if (world_) world_->foesSentDone();
+    }
+
     void playerRenown(const PlayerRenown& r) override {
         if (!world_) return;
         const bool gate = world_->titleGate();

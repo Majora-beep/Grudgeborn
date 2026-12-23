@@ -370,8 +370,15 @@ in `rules.h`, switches in `Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini` [Downed]
 - **Never**: creatures, undead, dragons, Falmer, Rieklings; the game's uniques, essentials and protected actors;
   followers; anyone in a fight with more than 4 enemies (MaxHostiles), unless a nemesis; anyone downed in the last 30
   minutes.
-- **Global limits**: one downed man at a time (a nemesis too); 10 real minutes between downings (CooldownMinutes; a
-  nemesis ignores it). When one goes down, everyone else loses the flag at once.
+- **Global limits**: one downed man at a time (a nemesis too); 10 real minutes between downings (CooldownMinutes;
+  nemeses count too). When one goes down, everyone else loses the flag at once.
+- **The dice** (2026-12-23; the user: far too many went down, and nemeses piled up). A nemesis goes down half the time
+  (NemesisChance), an old grudge a quarter (GrudgeChance), else he dies like anyone. One roll per fight.
+- **One fight, one wrong** (`OffenseContext::blow`). Every hit used to be an assault of its own (25 a blow every 4 s,
+  against a breaking point of 40-90), so a stranger was a nemesis after two to four exchanges, and nemeses always went
+  down, past the cooldown. Now a fight's first blow counts in full, the rest 15%, at most 1.5 assaults in all, and he
+  becomes a nemesis only once the fight has been over for an hour or two and he is alive (`World::fightsOver`) or he was
+  spared. The blow that kills adds nothing (`lethal`), and what the fight gave him can't help him cheat death.
 - **DownedMode**: 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus the rare yields.
 - Measured (sim_test): men met before with no grudge, mode 3: 62 of 1000 cowards and 13 of 1000 proud men yield; a
   brawl of 50 strangers met before, all hating the player by its end: 2 go down; first meetings: 0 of 200.
@@ -422,7 +429,8 @@ How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
   catches sight of him slipping away, or, if he has the nerve (`rules::gloatChance`: hate and strength embolden him,
   every beating the player gave him takes some away), he's standing beside the guard when the guard comes for the
   player, clapping, cheering or laughing (vanilla IdleApplaud2-4, IdleApplaudSarcastic, IdleCivilWarCheer, IdleLaugh).
-- **Cheating death** (about 1 in 100 kills of someone who'd have gone down): logged like any death; 20-45 days later
+- **Cheating death** (very rare since 2026-12-23: about 1 in 500 of those who could have gone down, 1 in 60 nemeses cut
+  down in the fight): no nemesis notice at the kill, ever; logged like any death; 20-45 days later
   "X, whom you left for dead, is alive", angrier, usually scarred.
 - Off-screen, the world's own fights use the same marks: a duel loser may live with an injury (the winner may grow
   stronger, and `might` tips duels), and a named man in a battle may be carried off wounded instead of killed.
@@ -1251,8 +1259,7 @@ later and hurt, or the **real death**.
     table can feed both.
   - A nemesis whose outfit holds a camp takes him alive to gloat (`nemesisCapture`).
   - Place and relations: waking near a town, with a follower near (`followerChance`) or a debtor near (hook) becomes
-    being carried to the hold's temple, else an inn (`safePlaces`, real Locations). In a dungeon he may wake at its
-    entrance. No camp with a Location: robbed instead. No hold jail: safety instead.
+    being carried to the hold's temple, else an inn (`safePlaces`, real Locations). No camp with a Location: robbed instead. No hold jail: safety instead.
   - Robbed: part of the gold, the best valuables, maybe one weapon or armour piece, never quest items. They go to the
     robber's actor and his Person record (`Person::held`); if he is placed again they go onto the new actor; when the
     player kills him they are on his corpse (`reclaimHeld`, `GameApi::giveItems`).
@@ -1279,6 +1286,42 @@ later and hurt, or the **real death**.
 - Not verified in game yet: the fade and its timing, GameHour roll-over past midnight, `SendPlayerToJail` after our
   fade, joining the captors' factions keeping a hostile camp calm, Respawn stepping aside in mode 2. Injuries are
   only told, not applied (downed-nemesis owns injuries).
+
+## The menu's selection for the pad (branch defeat-aftermath, 2026-12-23)
+
+The user: the pad's selection was hard to see (Norden's was a one-pixel outline). With the pad or the arrow keys one frame
+(`#cursor` in menu.html) lies over whatever is picked: thick, dark-edged on both sides, a wash of its colour inside. Its
+colour is the theme's accent, `--pick` in each theme's menu.css: a new theme sets its own. No arrow beside it (the user
+turned it down) and no glide (it lagged behind the pick when the page drew slowly). A moved mouse hides it.
+Bars (the same day): notoriety, favour and grudge run from pale to red in every theme, as Classic's always did; the small
+Strength bars take the theme's accent (`--pick`), red only where that is red.
+
+## Where he wakes: never among them (branch defeat-aftermath, 2026-12-23)
+
+The user, with Trick Death's Continue: beaten on a road in Falkreath he stood up on the spot with the same bandits round
+him, three times in two minutes. Robbed only moved his things and Wake moved him to a dungeon's way in half the time;
+nothing ever moved the ones who beat him. Trick Death's own part worked. Now, for Robbed and Wake alike, the core says
+which (`DefeatPlan`, no dice) and `plugin/src/defeat.cpp` ("where he comes to") does it while the screen is black:
+
+- **`thrownOut`** (in a dungeon, or out of doors in a camp, fort or lair: `DefeatContext::theirGround`, the Location's
+  LocType keywords). He is put at the Location's OutsideEntranceMarker (0130FB; 91 of Skyrim.esm's 202 dungeons have one),
+  else outside the first load door that leads out (fewest doors), else where fast travel sets one down at the place's map
+  marker.
+- **`foesLeave`** (anywhere else). Everyone against him within 6000 units is moved to a camp of the victor's outfit if one
+  is 15000-120000 units off, else to the nearest wild map marker 15000-60000 units off, never in the loaded area. Up to 8
+  of them are kept there by `actions::Patrol` (or their own AI walks them straight back) until `foesAwayHours` (12) after
+  he wakes: `World::foesSent`, saved in the "defeat" block. The robber takes the loot along; the note says which way
+  their tracks lead. Guards and people a running story quest needs (`kidnap::Needed`) are never moved.
+- **`dragsClear`** (a dragon in the open): he is the one moved, to the nearest marker with folk or a road 6000+ units off.
+- Before the fade-in, once the place he was put in has loaded: his followers are brought along, and if anyone who would go
+  for him stands within 4000 units he is moved on the same way, up to three times.
+- **The hours seen** (`plugin/src/skyshot.cpp`; the user, after the OoT bridge's Sun's Song). When he comes to out of
+  doors the camera rises from him to the sky (free camera, 8 m, 70 degrees up, toward the sun), the game's timescale is
+  raised so the hours run by in 3-6.5 s, and it comes back down to him; then the note. Saving and menus are off
+  meanwhile (a save would keep the raced timescale). A fight cuts it short and the rest passes at once. Indoors the hours
+  pass under the black as before. INI [Defeat] SkyTimelapse=0 turns it off.
+
+Not verified in game yet: the cell load under the fade, the robbers staying where they were sent, the sky shot.
 
 ## Captivity: rescue and escape (branch captivity-escapes, 2026-12-21)
 
@@ -4673,8 +4716,8 @@ From `docs/NEMESIS_IDEAS.md`, proposals 2 and 8 (`core/src/world_chain.cpp`).
 
 From `docs/NEMESIS_IDEAS.md`, proposal 5 (`core/src/world_comeback.cpp`).
 
-- **Unsure deaths.** Anyone the player kills has the old 1% luck (`kCheatDeath`, by temper). A *nemesis* the player
-  cut down in the fight and walked away from also has his grit: 8% more (`kComebackNemesis`, by temper), halved for
+- **Unsure deaths.** Anyone the player kills who could have gone down has 0.2% luck (`kCheatDeath`, by temper). A *nemesis* the player
+  cut down in the fight and walked away from also has his grit: 1.5% more (8% until 2026-12-23) (`kComebackNemesis`, by temper), halved for
   every time he has already come back (`Person::returns`). It uses its own hashed dice, so other systems' sequences
   don't change. Finishing him where he lay (the mercy choice "kill") is sure against grit: only the plain luck stays.
 - **Sure deaths.** The plugin reads the dying actor at the death event's start: a soul trap effect on him, or an

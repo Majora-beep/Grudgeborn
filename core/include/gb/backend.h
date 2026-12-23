@@ -570,6 +570,10 @@ public:
     // ended: what the game still has to undo (factions, waiting followers), until captivityAftermathDone
     virtual std::optional<CaptivityAftermath> captivityAftermath() const { return std::nullopt; }
     virtual void captivityAftermathDone() {}
+    // robbed or left for dead: the ones the game moved off, kept away from there until `until` (none = nullopt)
+    virtual void foesSent(const std::vector<std::uint32_t>& refs, float hoursOut) { (void)refs; (void)hoursOut; }
+    virtual std::optional<FoesSent> foesSent() const { return std::nullopt; }
+    virtual void foesSentDone() {}
 
     // the player's renown (gb/renown.h): the plugin's quest poll and Game.QueryStat, whenever it changes and after a load
     virtual void playerRenown(const PlayerRenown& r) { (void)r; }

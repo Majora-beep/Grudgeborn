@@ -8,7 +8,7 @@
 @font-face { font-family:"Lato"; src:url("../../fonts/Lato-Light.ttf") format("truetype"); font-weight:300; }
 @font-face { font-family:"Lato"; src:url("../../fonts/Lato-Regular.ttf") format("truetype"); font-weight:400; }
 @font-face { font-family:"Lato"; src:url("../../fonts/Lato-Bold.ttf") format("truetype"); font-weight:600 700; }
-:root { --redc:214,106,82; --steelc:143,176,182; --edgec:206,192,162; --hic:226,212,182; --panelc:32,27,24;
+:root { --pick:#ecc766; --redc:214,106,82; --steelc:143,176,182; --edgec:206,192,162; --hic:226,212,182; --panelc:32,27,24;
         --bg:#15120f; --panel:rgba(32,27,24,.96); --panel2:rgba(43,37,32,.96); --sep:#39312a; --tabon:#352d26;
         --edge:rgba(206,192,162,.36); --edge2:rgba(226,212,182,.66); --hi:rgba(206,192,162,.1); --act:rgba(206,192,162,.19);
         --ink:#ebe6da; --text:#c4bcad; --dim:#968c7b; --faint:#5b5245; --bone:#f5ecd7; --line:rgba(206,192,162,.34);
@@ -62,7 +62,7 @@ h3 { color:#d8cda9; } h3::before { width:1.5vh; height:1.5vh; transform:none; bo
 .cr.sel, .nrow.sel { border-radius:.5vh; box-shadow:inset 0 0 0 1px rgba(226,212,182,.6); background:rgba(206,192,162,.12); }
 .li.sel { color:var(--bone); }
 .bigname { font-weight:300; letter-spacing:.14em; font-size:2.7vh; background:linear-gradient(90deg, #cdbf9e, transparent 85%) left bottom / 100% 1px no-repeat, linear-gradient(90deg, rgba(206,192,162,.2), transparent 75%); }
-.word { font-size:1.6vh; } .meter, .abar { background:#0f0c0a; border-color:#4b4137; } .meter i { background:linear-gradient(90deg, #4e2015, #c0573c); } .meter.small i { background:linear-gradient(90deg, #46200f, #9a4730); }
+.word { font-size:1.6vh; } .meter, .abar { background:#0f0c0a; border-color:#4b4137; } .meter i { background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); }
 .btn { border-radius:.7vh; background:linear-gradient(180deg, #2f2822, #221d19); border-color:rgba(206,192,162,.5); } .btn:hover { background:#3d342c; } .btn.sel { background:linear-gradient(180deg, #5a4e40, #3d342b); }
 .seg, .holds span { border-radius:.7vh; } .seg span.on, .holds span.on { background:#463c32; }
 .chip, .keycap, .glyph { background:#191512; border-color:rgba(206,192,162,.45); }

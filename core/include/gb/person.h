@@ -70,6 +70,8 @@ struct Person {
     float grudge = 0;                   // the quiet score
     Hate hate = Hate::None;
     bool nemesis = false;
+    std::int64_t fightAt = -1;          // hour of the last blow in a fight with the player he is still in (-1: none)
+    float fightGrudge = 0;              // the grudge this fight gave him
     int encounters = 0;
     int defeats = 0;                    // times the player beat him and he lived to remember it
     int mercies = 0;                    // times the player spared him

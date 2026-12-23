@@ -184,6 +184,8 @@ void LoadIni(gb::WorldSettings& st) {
             }
             if (key == "DownedMode") st.downedMode = std::stoi(value);
             else if (key == "YieldChanceScale") st.yieldChanceScale = std::stof(value);
+            else if (key == "NemesisChance") st.downedNemesisChance = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
+            else if (key == "GrudgeChance") st.downedGrudgeChance = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
             else if (key == "MaxHostiles") st.downedMaxHostiles = std::stoi(value);
             else if (key == "CooldownMinutes") st.downedCooldownMinutes = std::stof(value);
         } catch (const std::exception&) {
@@ -192,6 +194,7 @@ void LoadIni(gb::WorldSettings& st) {
     }
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
+    spdlog::info("ini: a nemesis goes down {:.0f}% of the time, an old grudge {:.0f}%", st.downedNemesisChance * 100, st.downedGrudgeChance * 100);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
     spdlog::info("ini: Alliances {}, ChanceScale {}, MaxAllies {}, HeatShare {}, JointCrews {}, WarAid {}", st.alliancesEnabled, st.allianceChanceScale,
                  st.allianceMaxAllies, st.allianceHeatScale, st.allianceJointCrews, st.allianceWarAid);
@@ -355,6 +358,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
         liveview::Register();
         break;
+    case SKSE::MessagingInterface::kPreLoadGame: skyshot::End(); break;  // before the save's own timescale comes in
     case SKSE::MessagingInterface::kNewGame:
         ++g_loads;  // an old-save box still up has nothing left to ask: close it (its answer is moot now)
         if (std::exchange(g_asking, false)) {

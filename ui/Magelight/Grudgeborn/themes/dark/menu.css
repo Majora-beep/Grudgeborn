@@ -11,7 +11,7 @@
 @font-face { font-family:"EB Garamond"; src:url("../../fonts/EBGaramond-SemiBold.ttf") format("truetype"); font-weight:700; font-style:normal; }
 @font-face { font-family:"EB Garamond"; src:url("../../fonts/EBGaramond-Italic.ttf") format("truetype"); font-weight:400; font-style:italic; }
 @font-face { font-family:"Noto Sans Runic"; src:url("../../fonts/NotoSansRunic-Regular.ttf") format("truetype"); }
-:root { --bg:#060404; --bg2:#0c0505; --panel:#0e0909; --plate:#130c0c; --iron:#2c1411; --ironl:#4e1d17; --rivet:#6b3a33;
+:root { --pick:#ff4a35; --bg:#060404; --bg2:#0c0505; --panel:#0e0909; --plate:#130c0c; --iron:#2c1411; --ironl:#4e1d17; --rivet:#6b3a33;
         --ink:#e3d8c4; --dim:#a8948c; --faint:#5c403b; --bone:#f0e6d0; --line:rgba(170,40,28,.48);
         --blood:#9e2318; --bright:#d8402e; --ember:#e5843c; --steel:#a3b3b6; --pale:#e8a596;
         --focus:#f0e6d0; --focusglow:rgba(216,64,46,.6);
@@ -93,7 +93,7 @@ header { display:grid; grid-template-columns:max-content minmax(0,1fr) max-conte
 .lbl { font-family:var(--sc); letter-spacing:.03em; font-size:1.35vh; }
 .word { font-family:var(--black); color:var(--bright); font-size:2.1vh; letter-spacing:.01em; text-shadow:var(--glowt); }
 .meter { position:relative; height:.6vh; background:#050303; border:1px solid var(--iron); box-shadow:inset 0 0 .4vh #000; }
-.meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #2a100c, #7a2116 45%, var(--bright) 85%, #ff6a4a);
+.meter i { position:absolute; left:0; top:0; bottom:0; background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f);
            box-shadow:0 0 1vh rgba(216,64,46,.45); }
 .meter b { position:absolute; width:5px; height:5px; transform:translateX(-2px) rotate(45deg); top:-.55vh; background:var(--bone); box-shadow:0 0 .5vh #000; }
 .meter.small { height:.4vh; } .meter.small i { background:linear-gradient(90deg, #4a1410, var(--blood)); box-shadow:none; }

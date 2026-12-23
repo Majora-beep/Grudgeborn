@@ -5,7 +5,7 @@
    the left with a fading olive band. Edge sets its text in Futura, a commercial face; Jost is its free kin and is bundled.
    The ornaments are drawn for Grudgeborn, none is Edge's. */
 @import url("../norden/menu.css");
-:root { --redc:224,101,76; --steelc:157,185,187; --edgec:190,167,108; --hic:226,206,146; --panelc:34,33,28;
+:root { --pick:#f6db85; --redc:224,101,76; --steelc:157,185,187; --edgec:190,167,108; --hic:226,206,146; --panelc:34,33,28;
         --bg:#12110f; --panel:rgba(33,32,27,.95); --panel2:rgba(44,42,34,.95); --sep:#3b382d; --tabon:#2e2b21;
         --edge:rgba(190,167,108,.38); --edge2:rgba(222,198,132,.72); --hi:rgba(168,150,98,.15); --act:rgba(168,150,98,.3);
         --ink:#ece2b7; --text:#c6c2b6; --dim:#989384; --faint:#5a5545; --bone:#f6db85; --line:rgba(190,167,108,.32);
@@ -61,7 +61,7 @@ body::before { background:
 .hr.orn::after { background:#6d6140; border-color:var(--gold); }
 h3 { color:var(--bone); } h3::before { background:var(--gold); border-color:var(--gold); width:.5vh; height:.5vh; }
 .title h1 { text-shadow:0 0 2.4vh rgba(246,219,133,.25); }
-.meter i { background:linear-gradient(90deg, #5c241a, #d5583f); } .meter b { background:var(--gold); }
+.meter i { background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); } .meter b { background:var(--gold); }
 .btn { background:linear-gradient(180deg, #37332a, #25231c); } .btn:hover { background:#443f31; } .btn.sel { background:linear-gradient(180deg, #6a5f3f, #453f2c); }
 .chip, .keycap, .glyph { background:#1a1814; color:var(--gold); border-color:rgba(190,167,108,.5); text-shadow:0 0 .8vh rgba(246,219,133,.5); }
 .tag.red { color:#ffc0ac; } .tile .n { color:var(--bone); }

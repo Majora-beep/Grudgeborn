@@ -5,7 +5,7 @@
 //     men whose grudge was already strong when the fight began (snapshot at the first blow); men mending or
 //     honour-bound; and, in DownedMode 3, a few men the player met before (never a first meeting). Never creatures,
 //     undead, uniques, essentials, protected actors, followers; never in a fight with more than MaxHostiles enemies
-//     (a nemesis excepted); one downed man at a time, and a cooldown between downings (a nemesis ignores that one).
+//     (a nemesis excepted); one downed man at a time, and a cooldown between downings, nemeses included.
 //     Those who qualify get the
 //     engine's per-actor essential flag, so at zero health they fall into bleedout instead of dying. Unique NPCs and the
 //     game's own essentials are never touched.
@@ -46,6 +46,7 @@ struct Fight {
     gb::BeatenBy lastBlow = gb::BeatenBy::Blade;
     bool playerHit = false;
     bool metBefore = false;    // snapshot at the first blow: did the world know him?
+    bool nemesisAtStart = false;  // a nemesis then already
     float grudgeAtStart = -1;  // ...and how much did he hate the player then?
 };
 
@@ -155,6 +156,7 @@ void Touch(Fight& f, Clock::time_point now, RE::FormID id) {
         // What the world thought of him before this fight: blows from now on don't count toward going down.
         auto& s = S();
         f.metBefore = s.sim && s.sim->nameFor(id).has_value();
+        f.nemesisAtStart = s.sim && s.sim->isNemesis(id);
         f.grudgeAtStart = s.sim ? s.sim->grudgeOf(id).value_or(-1.0f) : -1.0f;
     }
     f.last = now;
@@ -596,9 +598,10 @@ void Tick() {
         if (auto f = g_fights.find(id); f != g_fights.end()) {
             ctx.metBefore = f->second.metBefore;
             ctx.grudgeAtStart = f->second.grudgeAtStart;
+            ctx.nemesisAtStart = f->second.nemesisAtStart;
         }
         const bool want = MayGoDown(a) && !g_cooldown.contains(id) && s.sim->goesDown(id, ctx) &&
-                          (IsDown(a) || g_gate.allows(s.sim->isNemesis(id), Seconds(now), static_cast<int>(g_down.size())));
+                          (IsDown(a) || g_gate.allows(Seconds(now), static_cast<int>(g_down.size())));
         if (want && !ours) {
             SetFlag(a, Flags::kEssential, true);
             g_flagged.insert(id);

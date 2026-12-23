@@ -30,6 +30,7 @@
 #include <deque>
 #include <fstream>
 #include <mutex>
+#include <set>
 
 namespace grudge::defeat {
 namespace {
@@ -48,6 +49,8 @@ std::string Trim(std::string s) {
     while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
     return s;
 }
+
+bool g_skyTimelapse = true;  // SkyTimelapse: out of doors the hours he lay there run by in the sky
 
 void ReadIni(gb::DefeatData& data) {
     std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
@@ -69,6 +72,7 @@ void ReadIni(gb::DefeatData& data) {
             else if (key == "SituationalDeath") data.situationalDeath = std::stoi(value) != 0;
             else if (key == "MaxDefeats") data.repeatMax = std::max(0, std::stoi(value));
             else if (key == "DefeatWindowHours") data.repeatWindowHours = std::max(1, std::stoi(value));
+            else if (key == "SkyTimelapse") g_skyTimelapse = std::stoi(value) != 0;
             else if (key == "TrickDeathOptions") g_tdOptions = std::clamp(std::stoi(value), 0, 7);
             else if (key == "TrickDeathBlock") g_tdBlock = std::clamp(std::stoi(value), 0, 7);
         } catch (...) {
@@ -382,6 +386,13 @@ bool LocHas(RE::BGSLocation* loc, std::initializer_list<const char*> kws) {
     return false;
 }
 
+// Out of doors, places that belong to whoever lives there: they are not the ones to leave.
+constexpr std::initializer_list<const char*> kLairs{ "LocTypeBanditCamp", "LocTypeForswornCamp", "LocTypeGiantCamp", "LocTypeMilitaryCamp",
+                                                     "LocTypeMilitaryFort", "LocTypeDragonLair", "LocTypeHagravenNest", "LocTypeWarlockLair",
+                                                     "LocTypeVampireLair", "LocTypeAnimalDen", "LocTypeDraugrCrypt", "LocTypeFalmerHive",
+                                                     "LocTypeDwarvenAutomatons", "LocTypeDragonPriestLair", "LocTypeSprigganGrove",
+                                                     "LocTypeWerewolfLair", "LocTypeOrcStronghold" };
+
 gb::ItemKind ItemKindOf(RE::TESBoundObject* obj) {
     if (obj->GetFormID() == 0xF) return gb::ItemKind::Gold;  // Gold001
     if (obj->IsWeapon() || obj->Is(RE::FormType::Ammo)) return gb::ItemKind::Weapon;
@@ -419,6 +430,7 @@ gb::DefeatContext Describe(RE::Actor* killer) {
     c.nearTown = c.inTown || LocHas(loc, { "LocTypeHabitation", "LocTypeInn", "LocTypeFarm" });
     auto* cell = player->GetParentCell();
     c.inDungeon = LocHas(loc, { "LocTypeDungeon" }) || (cell && cell->IsInteriorCell() && !c.inTown && !LocHas(loc, { "LocTypeHouse", "LocTypeInn" }));
+    if (!c.inDungeon && !c.nearTown && !(cell && cell->IsInteriorCell())) c.theirGround = LocHas(loc, kLairs);
     c.wilds = !c.inTown && !c.nearTown && !c.inDungeon && !(cell && cell->IsInteriorCell());
     if (c.kind == gb::KillerKind::Fall) c.fallHeight = RecentDrop();
     c.inQuestScene = player->GetCurrentScene() != nullptr;
@@ -456,16 +468,25 @@ gb::DefeatContext Describe(RE::Actor* killer) {
 
 // ---- staging -----------------------------------------------------------------------------------------------------------
 
-enum class Step { Idle, FadingOut, FadingIn };
+enum class Step { Idle, FadingOut, FadingIn, Sky };
 struct Stage {
     Step step = Step::Idle;
     Clock::time_point at{};
     gb::DefeatPlan plan;
     RE::ActorHandle killer;
+    // Robbed or left for dead: where he comes to.
+    std::vector<RE::ActorHandle> foes, friends;  // who was against him where he fell; his followers there
+    float hours = 0;                             // still to pass: seen in the sky, if he comes to out of doors
+    bool outdoors = false;                       // where he was put
+    bool moved = false;                          // he was put somewhere else: the fade waits until it has loaded
+    Clock::time_point movedAt{}, arrivedAt{};
+    std::optional<RE::NiPoint3> stand;           // the exact spot, once there (outside a door)
+    std::vector<RE::FormID> tried;               // map markers he was already moved to
+    std::string where;                           // told with the note
 } g_stage;
 
 // Location ref types in Skyrim.esm (tools/list_locations.py --types)
-constexpr RE::FormID kCaptiveMarker = 0x130FA, kLocationCenter = 0x1BDF1, kInsideEntrance = 0x130FC, kBossContainer = 0x130F8;
+constexpr RE::FormID kCaptiveMarker = 0x130FA, kLocationCenter = 0x1BDF1, kInsideEntrance = 0x130FC, kOutsideEntrance = 0x130FB, kBossContainer = 0x130F8;
 
 RE::TESObjectREFR* SpecialRef(RE::BGSLocation* loc, RE::FormID type) {
     if (!loc) return nullptr;
@@ -522,6 +543,292 @@ void LeaveCaptors() {
     g_escapeHit = false;
 }
 
+// ---- where he comes to: never among the ones who beat him -----------------------------------------------------------------
+//
+// Robbed or left for dead (DefeatPlan): thrown out of a dungeon or a camp of theirs (its OutsideEntranceMarker, else the
+// way out through its load doors, else its map marker); anywhere else the ones who beat him are moved off to a wild place
+// out of the loaded area and kept there some hours (World::foesSent). Whatever still stands near him that would go for
+// him once the screen clears: he is moved on to the nearest place where folk live or pass, up to three times.
+
+constexpr float kFoeReach = 6000.0f;      // against him and this near: one of them (~85 m)
+constexpr float kFoesFar = 15000.0f, kFoesFarthest = 60000.0f;
+constexpr float kCampFarthest = 120000.0f;  // their own camp may lie further off
+constexpr float kDanger = 4000.0f;        // no enemy this near when he opens his eyes
+constexpr float kCrawlMin = 6000.0f, kCrawlMax = 80000.0f;
+constexpr std::size_t kFoesKept = 8;      // action slots spent on keeping them there (GB_ActionsQuest has 16)
+
+bool AgainstHim(RE::Actor* a) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!a || a == player || a->IsDead() || a->IsDisabled() || a->IsPlayerTeammate() || people::IsFollower(a)) return false;
+    return a->IsHostileToActor(player) || a->GetActorRuntimeData().currentCombatTarget.get().get() == player;
+}
+
+void NoteWhoIsThere(RE::Actor* killer) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (killer && !killer->IsDead()) g_stage.foes.push_back(killer->GetHandle());
+    if (auto* pl = RE::ProcessLists::GetSingleton())
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (!a || a == killer || a->IsDead() || a->GetPosition().GetDistance(player->GetPosition()) > kFoeReach) return RE::BSContainer::ForEachResult::kContinue;
+            if (a->IsPlayerTeammate()) {
+                auto* av = a->AsActorValueOwner();
+                if (av && av->GetActorValue(RE::ActorValue::kWaitingForPlayer) == 0) g_stage.friends.push_back(a->GetHandle());
+            } else if (AgainstHim(a)) {
+                g_stage.foes.push_back(a->GetHandle());
+            }
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+}
+
+void MovePlayer(RE::TESObjectREFR* to) {
+    RE::PlayerCharacter::GetSingleton()->MoveTo(to);
+    g_stage.moved = true;
+    g_stage.outdoors = to->GetWorldspace() != nullptr;
+    g_stage.movedAt = Clock::now();
+    g_stage.arrivedAt = {};
+    g_stage.stand.reset();
+}
+
+const RE::MapMarkerData* MarkerData(RE::TESObjectREFR* r) {
+    auto* x = r ? r->extraList.GetByType<RE::ExtraMapMarker>() : nullptr;
+    return x ? x->mapData : nullptr;
+}
+
+std::string MarkerName(RE::TESObjectREFR* r) {
+    auto* d = MarkerData(r);
+    const char* n = d ? d->locationName.GetFullName() : nullptr;
+    return n ? n : "";
+}
+
+// Where the game sets a traveller down at a map marker: its linked heading marker.
+RE::TESObjectREFR* StandAt(RE::TESObjectREFR* marker) { return marker ? marker->GetLinkedRef(nullptr) : nullptr; }
+
+// The open country he is in: his worldspace and position, or from indoors those of the nearest map marker up his Locations.
+RE::TESWorldSpace* Country(RE::NiPoint3& at) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (auto* ws = player->GetWorldspace()) {
+        at = player->GetPosition();
+        return ws;
+    }
+    for (auto* l = player->GetCurrentLocation(); l; l = l->parentLoc)
+        if (auto m = l->worldLocMarker.get(); m && m->GetWorldspace()) {
+            at = m->GetPosition();
+            return m->GetWorldspace();
+        }
+    return nullptr;
+}
+
+float Flat(const RE::NiPoint3& a, const RE::NiPoint3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+// Places where folk live or pass, for him; wild ones, for them.
+bool FolkMarker(RE::MARKER_TYPE t) {
+    using T = RE::MARKER_TYPE;
+    switch (t) {
+    case T::kCity: case T::kTown: case T::kSettlement: case T::kFarm: case T::kWoodMill: case T::kWheatMill: case T::kStable: case T::kDocks:
+    case T::kDoomstone: case T::kShrine: case T::kLandmark: case T::kPass: case T::kDLC02RavenRock: case T::kDLC02StandingStone: return true;
+    default: return t >= T::kRiftenCapitol && t <= T::kDawnstarCapitol;  // the capitals and their keeps
+    }
+}
+
+bool WildMarker(RE::MARKER_TYPE t, bool people) {
+    using T = RE::MARKER_TYPE;
+    switch (t) {
+    case T::kCave: case T::kGrove: case T::kClearing: case T::kLandmark: case T::kPass: case T::kRock: return true;
+    case T::kCamp: case T::kShack: case T::kNordicTower: case T::kImperialTower: case T::kMine: return people;
+    default: return false;
+    }
+}
+
+// The nearest place with folk, not too near and not tried yet.
+bool CrawlAway() {
+    RE::NiPoint3 here;
+    auto* ws = Country(here);
+    RE::TESObjectREFR *best = nullptr, *stand = nullptr;
+    float bestDist = kCrawlMax;
+    for (const auto& h : travel::MapMarkers(ws)) {
+        auto r = h.get();
+        auto* d = r && !r->IsDisabled() ? MarkerData(r.get()) : nullptr;
+        auto* at = StandAt(r.get());
+        if (!d || !at || !FolkMarker(d->type.get()) || std::ranges::find(g_stage.tried, r->GetFormID()) != g_stage.tried.end()) continue;
+        const float dist = Flat(here, at->GetPosition());
+        if (dist < kCrawlMin || dist >= bestDist) continue;
+        best = r.get();
+        stand = at;
+        bestDist = dist;
+    }
+    if (!best) {
+        spdlog::warn("defeat: nowhere to move him on to");
+        return false;
+    }
+    g_stage.tried.push_back(best->GetFormID());
+    MovePlayer(stand);
+    const std::string name = MarkerName(best);
+    g_stage.where = name.empty() ? " You came to some way off." : std::format(" You came to near {}.", name);
+    spdlog::info("defeat: he is moved on to {} ({:08X}), {:.0f} units off", name, best->GetFormID(), bestDist);
+    return true;
+}
+
+// Out of the dungeon through its load doors: the first one that leads outside, by the fewest doors.
+bool OutThroughDoors() {
+    auto* cell = RE::PlayerCharacter::GetSingleton()->GetParentCell();
+    if (!cell || !cell->IsInteriorCell()) return false;
+    std::deque<RE::TESObjectCELL*> todo{ cell };
+    std::set<RE::FormID> seen{ cell->GetFormID() };
+    while (!todo.empty() && seen.size() < 60) {
+        auto* c = todo.front();
+        todo.pop_front();
+        std::vector<RE::NiPointer<RE::TESObjectREFR>> doors;  // looked at after: the cell's lock is held while listing
+        c->ForEachReference([&](RE::TESObjectREFR* r) {
+            if (r && !r->IsDisabled() && r->extraList.HasType(RE::ExtraDataType::kTeleport)) doors.emplace_back(r);
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+        for (const auto& door : doors) {
+            auto* tele = door->extraList.GetByType<RE::ExtraTeleport>();
+            auto* data = tele ? tele->teleportData : nullptr;
+            auto other = data ? data->linkedDoor.get() : RE::TESObjectREFRPtr{};
+            if (!other) continue;
+            if (other->GetWorldspace()) {
+                MovePlayer(other.get());
+                g_stage.stand = data->position;  // before the door, not in it
+                spdlog::info("defeat: thrown out by the door {:08X}, {} cells looked through", other->GetFormID(), seen.size());
+                return true;
+            }
+            auto* next = other->GetParentCell() ? other->GetParentCell() : other->GetSaveParentCell();
+            if (next && seen.insert(next->GetFormID()).second) todo.push_back(next);
+        }
+    }
+    return false;
+}
+
+bool ThrowOut() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* loc = player->GetCurrentLocation();
+    for (auto* l = loc; l; l = l->parentLoc)
+        if (auto* r = SpecialRef(l, kOutsideEntrance); r && (r->GetWorldspace() || (r->GetParentCell() && r->GetParentCell() != player->GetParentCell()))) {
+            MovePlayer(r);
+            spdlog::info("defeat: thrown out, to the outside marker {:08X}", r->GetFormID());
+            return true;
+        }
+    if (OutThroughDoors()) return true;
+    if (!player->GetWorldspace())
+        for (auto* l = loc; l; l = l->parentLoc) {
+            if (!l->HasKeywordString("LocTypeDungeon")) continue;  // a hold's own marker is a city's
+            if (auto m = l->worldLocMarker.get())
+                if (auto* at = StandAt(m.get())) {
+                    MovePlayer(at);
+                    spdlog::info("defeat: thrown out, to the place's map marker {:08X}", m->GetFormID());
+                    return true;
+                }
+        }
+    return CrawlAway();
+}
+
+// The ones who beat him, gone off with it: to a camp of their own if one lies near enough, else the nearest wild place
+// out of the loaded area. Guards and people a running quest needs stay (Settled moves him on from those).
+void SendOff() {
+    auto& s = S();
+    auto& plan = g_stage.plan;
+    auto* killer = g_stage.killer.get().get();
+    const bool people = killer && killer->HasKeywordString("ActorTypeNPC");
+    RE::NiPoint3 here;
+    auto* ws = Country(here);
+    RE::TESObjectREFR* to = nullptr;
+    std::string name;
+    float best = kCampFarthest;
+    auto consider = [&](RE::TESObjectREFR* marker, RE::TESObjectREFR* stand, const std::string& called) {
+        if (!marker || !stand || stand->GetWorldspace() != ws) return;
+        const float d = Flat(here, stand->GetPosition());
+        if (d < kFoesFar || d >= best || travel::Loaded(stand->GetPosition())) return;
+        to = stand;
+        name = called;
+        best = d;
+    };
+    if (ws && plan.band != gb::kNoOutfit && plan.band < s.data.outfits.size())
+        for (const auto& c : s.sim->camps())
+            if (c.holderKey == s.data.outfits[plan.band].outfit.key)
+                if (auto* m = actions::CampSpot(c.name)) consider(m, StandAt(m) ? StandAt(m) : m, c.name);
+    if (!to) {
+        best = kFoesFarthest;
+        for (const auto& h : travel::MapMarkers(ws)) {
+            auto r = h.get();
+            auto* d = r && !r->IsDisabled() ? MarkerData(r.get()) : nullptr;
+            if (d && WildMarker(d->type.get(), people)) consider(r.get(), StandAt(r.get()), MarkerName(r.get()));
+        }
+    }
+    if (!to) {
+        spdlog::warn("defeat: nowhere to send the ones who beat him");
+        return;
+    }
+    std::vector<std::uint32_t> kept;
+    int sent = 0;
+    for (const auto& h : g_stage.foes) {
+        auto a = h.get();
+        if (!a || a->IsDead() || a->IsGuard() || kidnap::Needed(a.get())) continue;
+        a->StopCombat();
+        a->MoveTo(to);
+        ++sent;
+        // Kept there, or his own AI walks him straight back; A-Life's squads have their own road.
+        if (kept.size() < kFoesKept && !alife::Marches(a.get()) && actions::Patrol(a.get(), to)) kept.push_back(a->GetFormID());
+    }
+    s.sim->foesSent(kept, plan.hours);
+    if (sent && people && !name.empty()) g_stage.where = std::format(" Their tracks lead off toward {}.", name);
+    spdlog::info("defeat: {} of {} who beat him gone to {} ({:08X}), {:.0f} units off, {} kept there", sent, g_stage.foes.size(), name, to->GetFormID(), best,
+                 kept.size());
+}
+
+void LeaveThem() {
+    const auto& plan = g_stage.plan;
+    for (const auto& h : g_stage.foes)
+        if (auto a = h.get(); a && !a->IsDead()) a->StopCombat();
+    if (plan.thrownOut) ThrowOut();
+    else if (plan.dragsClear) CrawlAway();
+    else if (plan.foesLeave) SendOff();
+}
+
+// Before the screen clears: he is where he was put, his followers beside him, and nobody near would go for him.
+bool Settled() {
+    const auto& plan = g_stage.plan;
+    const bool freeToGo = plan.outcome == gb::DefeatOutcome::Robbed || plan.outcome == gb::DefeatOutcome::Wake;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    const auto now = Clock::now();
+    if (g_stage.moved) {
+        auto* cell = player->GetParentCell();
+        auto* ui = RE::UI::GetSingleton();
+        const bool there = player->Is3DLoaded() && cell && cell->IsAttached() && !(ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME));
+        if (!there && now - g_stage.movedAt < 30s) return false;
+        if (g_stage.arrivedAt == Clock::time_point{}) {
+            g_stage.arrivedAt = now;
+            if (g_stage.stand && there) player->SetPosition(*g_stage.stand, true);
+            for (const auto& h : plan.outcome == gb::DefeatOutcome::Captured ? std::vector<RE::ActorHandle>{} : g_stage.friends)  // a captive's wait where he fell
+                if (auto a = h.get(); a && !a->IsDead() && (a->GetParentCell() != cell || a->GetPosition().GetDistance(player->GetPosition()) > 1500.0f)) a->MoveTo(player);
+        }
+        if (now - g_stage.arrivedAt < 1500ms) return false;  // the ones who live here load in
+    }
+    if (!freeToGo) return true;
+    RE::Actor* standing = nullptr;
+    if (auto* pl = RE::ProcessLists::GetSingleton())
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (!AgainstHim(a) || !a->Is3DLoaded() || a->GetPosition().GetDistance(player->GetPosition()) > kDanger) return RE::BSContainer::ForEachResult::kContinue;
+            standing = a;
+            return RE::BSContainer::ForEachResult::kStop;
+        });
+    if (!standing) return true;
+    const char* n = standing->GetName();
+    spdlog::info("defeat: {} ({:08X}) still stands near him", n ? n : "someone", standing->GetFormID());
+    if (g_stage.tried.size() >= 3 || !CrawlAway()) return true;
+    return false;
+}
+
+// Their hours are up: back to their own lives.
+void WatchFoesSent() {
+    auto& s = S();
+    auto f = s.sim->foesSent();
+    auto* cal = RE::Calendar::GetSingleton();
+    if (!f || !cal || gb::fromSkyrimHours(cal->GetHoursPassed()) < f->until) return;
+    for (const auto ref : f->refs) actions::Free(RE::TESForm::LookupByID<RE::Actor>(ref));
+    s.sim->foesSentDone();
+    spdlog::info("defeat: the {} who went off after beating him are their own men again", f->refs.size());
+}
+
 void Apply() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto& plan = g_stage.plan;
@@ -538,11 +845,10 @@ void Apply() {
         MoveItems(nullptr, plan.taken);  // the scavenger's
         if (!plan.disease.empty())
             if (auto* s = RE::TESForm::LookupByEditorID<RE::SpellItem>(plan.disease)) player->AddSpell(s);
-        if (plan.toEntrance)
-            if (auto* r = SpecialRef(player->GetCurrentLocation(), kInsideEntrance)) player->MoveTo(r);
         break;
     case gb::DefeatOutcome::Safety:
-        if (auto* r = PlaceIn(plan.safeLocation, { kLocationCenter })) player->MoveTo(r);
+        if (auto* r = PlaceIn(plan.safeLocation, { kLocationCenter })) MovePlayer(r);
+        else CrawlAway();  // no such place to be found: at least not at their feet
         break;
     case gb::DefeatOutcome::Captured: {
         // His followers wait where he fell; one who saw it may come for him (the sim rolls it).
@@ -571,7 +877,7 @@ void Apply() {
             spdlog::warn("defeat: {} has no boss container - the captive keeps his gear", plan.campLocation);
         }
         auto* where = PlaceIn(plan.campLocation, { kCaptiveMarker, kLocationCenter });
-        if (where) player->MoveTo(where);
+        if (where) MovePlayer(where);
         JoinCaptors(plan.captorFactions);
         if (where) g_held.spot = where->GetFormID();
         S().sim->captivityStaged(0, waiting);
@@ -590,12 +896,18 @@ void Apply() {
     }
     default: break;  // Jailed: after the fade-in, the game's own jail
     }
-    PassHours(plan.hours);
+    if (plan.outcome == gb::DefeatOutcome::Robbed || plan.outcome == gb::DefeatOutcome::Wake) LeaveThem();
+    // Indoors (and for the jail) the hours pass now, under the black: whoever is there has long gone about his day when it
+    // clears. Out of doors they are kept for the sky.
+    if (!g_stage.moved) g_stage.outdoors = player->GetWorldspace() != nullptr;
+    if (g_skyTimelapse && g_stage.outdoors && plan.outcome != gb::DefeatOutcome::Jailed) g_stage.hours = plan.hours;
+    else PassHours(plan.hours);
 }
 
-void Finish() {
+void Finish(bool clear = false) {  // clear: the screen already is
     auto& plan = g_stage.plan;
-    Fade(false, 2.0f);
+    plan.text += g_stage.where;
+    if (!clear) Fade(false, 2.0f);
     Controls(true);
     if (plan.outcome == gb::DefeatOutcome::Jailed) {
         auto* faction = plan.crimeFaction.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESFaction>(plan.crimeFaction);
@@ -648,6 +960,7 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     g_stage.killer = killer ? killer->GetHandle() : RE::ActorHandle{};
     g_stage.step = Step::FadingOut;
     g_stage.at = Clock::now() + 1600ms;
+    NoteWhoIsThere(killer);  // before the fight is stopped: who was in it
     Controls(false);
     if (auto* pl = RE::ProcessLists::GetSingleton()) {
         pl->ForEachHighActor([&](RE::Actor* a) {
@@ -1386,6 +1699,7 @@ void Install() {
 }
 
 void OnGameLoaded() {
+    skyshot::End();
     g_stage = {};
     // This session's captive state belongs to the save just left: forget it without touching the new one.
     g_captorFactions.clear();
@@ -1432,8 +1746,17 @@ void Tick() {
         Apply();
         g_stage.step = Step::FadingIn;
         g_stage.at = Clock::now() + 1000ms;
-    } else if (g_stage.step == Step::FadingIn && Clock::now() >= g_stage.at) {
-        Finish();
+    } else if (g_stage.step == Step::FadingIn && Clock::now() >= g_stage.at && Settled()) {
+        if (g_stage.hours > 0 && skyshot::Begin(g_stage.hours)) {
+            g_stage.step = Step::Sky;
+            Fade(false, 1.5f);
+        } else {
+            PassHours(g_stage.hours);
+            Finish();
+        }
+    } else if (g_stage.step == Step::Sky && !skyshot::Running()) {
+        PassHours(skyshot::End());  // none left, unless something cut it short
+        Finish(true);
     }
     SampleHeight();
     if (g_others.trickDeath) td::Tick();
@@ -1443,6 +1766,7 @@ void Tick() {
             g_renownPoll = 0;
             PollRenown();
             WatchHives();
+            WatchFoesSent();
         }
     }
 }
