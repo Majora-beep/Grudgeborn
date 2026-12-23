@@ -522,7 +522,7 @@ public:
     // The game's own leader or officer (a unique actor the sim knows only by name): his living Person, if any.
     // "Chief Yamarz" in the game finds the leader "Yamarz" of the data.
     Person* loreLeaderNamed(std::string_view gameName);
-    // A mod's NPC was taken for one of the game's own by his name (before 0.1.5: a companion called Astrid): he is let go,
+    // A mod's NPC was taken for one of the game's own by his name (before 0.1.6: a companion called Astrid): he is let go,
     // and the real one is unmet again. The game's people are never disowned.
     void disownLore(std::uint32_t gameRef);
 
@@ -794,8 +794,16 @@ public:
     int robTreasury(int camp, int coinTaken);    // the player took coin; returns the outfit money drained
     void destroySupplies(int camp, float share);  // 0..1 of the cache burned, emptied or scattered
     void raidCaravan(std::uint32_t id, bool byPlayer);
-    const Caravan* caravanThrough(const std::string& hold) const;  // underway on a road in that hold now
-    void caravanEncountered(std::uint32_t id);
+    // Carts on the roads (world_carts.cpp, gb/carts.h): one near the player, put in the game and walked down its road.
+    std::optional<CartOffer> cartPoll(const AlifeContext& ctx);
+    const Caravan* cartPlace(std::uint32_t id, float along, double hours, bool attacks);  // the game takes it; attacks: INI
+    CartStep cartStep(std::uint32_t id, const GraphPoint& at, double hours);
+    std::optional<CartAttack> cartAttack(std::uint32_t id);
+    void cartEvent(const CartEvent& ev);
+    std::vector<ItemCount> cartItems(const Caravan& k) const;   // what lies in its chest (the same every time it is asked)
+    std::vector<CartView> cartViews(double hours) const;
+    GraphPoint cartAt(const Caravan& k, float along, float* heading = nullptr) const;
+    float cartAlong(const Caravan& k, double hours) const;
     const std::vector<Caravan>& caravans() const { return caravans_; }
     std::vector<Caravan>& caravans() { return caravans_; }  // tests and other systems
     float suspicion(PersonId id) const;       // treasury lost: officers who knew where it was
@@ -1215,6 +1223,7 @@ public:
     std::vector<KidnapView> kidnapHistory() const;       // every one, newest first
     const Kidnapping* kidnapping() const;                // the one running (nullptr: none)
     bool followerHeld(FollowerId id) const;
+    std::string kidnapCaptorName(const Kidnapping& k) const;
     KidnapResult kidnapAct(KidnapId id, KidnapAct act, const KidnapFacts& f);
     // Bait: the player is (still) at the meeting place. The first time, the captor and his men are sent (the request);
     // after that it watches the fight: the captor dead or beaten is a win; the player gone while he stands, a loss.
@@ -1242,7 +1251,6 @@ private:
     std::uint32_t kidnapDeed(const Kidnapping& k);       // an unpaid job of the captor outfit's trade, Active (0: none fits)
     void kidnapWrite(Kidnapping& k, int why);            // the captor's letter (0 first, 1 hurt, 2 moved, 3 lost meeting, 4 double-cross)
     std::string kidnapDemandText(const Kidnapping& k) const;
-    std::string kidnapCaptorName(const Kidnapping& k) const;
     KidnapView kidnapViewOf(const Kidnapping& k) const;
     void kidnapToJson(nlohmann::json& root) const;
     void kidnapFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
@@ -1470,6 +1478,19 @@ private:
     void lawfulRaids();
     void caravansDaily();
     void caravansHourly();
+    struct CartStop {
+        std::string camp, town, hold;
+        int world = -1;
+        std::uint32_t node = kNoNode;
+    };
+    CartStop cartStopAt(const std::string& name, const std::string& hold) const;   // a town by its site's name
+    CartStop cartStopAt(const Camp& c) const;
+    void cartRoute(Caravan& k, const CartStop& a, const CartStop& b);
+    void sendCart(Outfit& o, const CartRule& rule);
+    void cartArrive(Caravan& k);
+    void cartRobbed(Caravan& k, bool inGame);                   // whoever waited for it took it
+    void cartWreck(const Caravan& k, OutfitId robbers, const GraphPoint& p, float heading, int bodies, const std::vector<PersonId>& named);
+    Caravan* cart(std::uint32_t id);
     void suspectsDaily();
     // world_planned.cpp
     void plannedHourly();
@@ -1750,6 +1771,9 @@ private:
     // world_camps.cpp
     std::vector<Caravan> caravans_;
     std::uint32_t nextCaravanId_ = 1;
+    Rng cartRng_{ 0x6361727473ULL };                          // the carts' own rolls (saved)
+    double cartNext_ = 0;                                     // no other cart before the player until this hour
+    std::map<std::tuple<int, std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> cartRoads_;  // roads found before (not saved)
     std::map<PersonId, float> suspicion_;
     std::map<OutfitId, std::int64_t> burnedUntil_;  // supplies burned: no stocking up past rules::kBurnedSupplyCap until then
     std::vector<Wipeout> wipeouts_;

@@ -632,6 +632,18 @@ constexpr int kBurnedSupplyCap = 20;                   // ...past this (below 25
 constexpr float kCaravanChancePerDay = 0.3f;
 constexpr int kCaravanCost = 60;
 constexpr float kCaravanAmbushChance = 0.08f;          // a rival on the road
+// Carts on the roads (world_carts.cpp)
+constexpr float kTradeAmbushChance = 0.03f;            // ...waiting for a cart of trade goods (one goes out every day)
+constexpr float kCartBanditChance = 0.05f;             // bandits without a name waiting for a cart no rival wants
+constexpr float kCartLiveAmbush = 0.3f;                // one in front of the player that nobody waited for is fallen on after all
+constexpr int kCartDepartMin = 4, kCartDepartMax = 11; // they set out in the morning (hours after midnight)
+constexpr float kCartOnline = 7000.0f;                 // on the road in the game this near the player
+constexpr float kCartMinSpawn = 3500.0f;               // never put down nearer than this
+constexpr float kCartSlackHours = 3.0f;                // early or late by up to this, to cross the player's way
+constexpr float kCartAhead = 1700.0f;                  // the horse walks to a point this far down the road
+constexpr double kCartPause = 1.5;                     // hours between one cart in front of the player and the next
+constexpr int kWreckDays = 4;                          // a robbed cart's wreck stands this long
+constexpr int kCartAttackMin = 3, kCartAttackMax = 5;
 constexpr float kCaravanRaidedHeat = 12;
 
 inline int treasuryCoin(int money) { return std::clamp(static_cast<int>(money * kTreasuryShare) / 5 * 5, 0, kTreasuryMaxCoin); }

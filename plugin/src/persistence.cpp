@@ -37,6 +37,7 @@ void OnSave(SKSE::SerializationInterface* s) {
     bodies::Save(s);
     scars::Save(s);
     alife::Save(s);
+    carts::Save(s);
     kidnap::Save(s);
 }
 
@@ -50,6 +51,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
         if (bodies::Load(s, type, version, length)) continue;
         if (scars::Load(s, type, version, length)) continue;
         if (alife::Load(s, type, version, length)) continue;
+        if (carts::Load(s, type, version, length)) continue;
         if (kidnap::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
@@ -82,6 +84,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     bodies::Revert();
     scars::Revert();
     alife::Revert();
+    carts::Revert();
     kidnap::Revert();
 }
 

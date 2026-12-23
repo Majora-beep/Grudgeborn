@@ -212,7 +212,8 @@ void Tick() {
         if (!a || a->IsPlayerRef() || a->IsDead() || !a->Is3DLoaded()) continue;
         const float d = a->GetPosition().GetDistance(player->GetPosition());
         if (d > range) continue;
-        const auto key = s.sim->portraitKey(a->GetFormID());
+        auto key = s.sim->portraitKey(a->GetFormID());
+        if (!key) key = s.sim->followerKey(a->GetFormID());  // the Followers tab: his picture when he is too far to draw live
         if (!key || !key->person) continue;
         auto& e = g_entries[key->person];
         bool los = false;

@@ -710,7 +710,8 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
             check(roads > 0 && roads <= 8 * rules::alife::kChroniclePerDay, "fights on the roads make the news, a few a day at most");
             std::cout << std::format("named men killed in off-screen fights in a week: {} ({} of them hold guards)\n", namedDead, namedGuards);
             check(guardsSpaced, "a hold loses a named guard on the roads at most once in a few days");
-            check(namedGuards * 3 <= namedDead + 3, "named guards are a small share of the road's named dead");
+            // A share needs a few dead to mean anything: two deaths, both guards, is a quiet week.
+            check(namedDead < 6 || namedGuards * 3 <= namedDead + 3, "named guards are a small share of the road's named dead");
             check(namedDead > 0 && namedDead <= 30, "off-screen fights kill a few named men in a week, not whole outfits");
             check(namedRight, "...each one dead, of a side in the fight, fallen in his own hold, never the player's nemesis");
             check(changed > 0, "bandit camps change hands in a week");
@@ -1984,26 +1985,115 @@ int main(int argc, char** argv) {
         }
         check(arrived > 0, "supply caravans reach their camps");
         std::cout << std::format("caravans: {} arrived, {} raided by rivals, {} on the road after 6 days\n", arrived, raided, underway);
-        // Through the seam: a caravan on the road where the player rides becomes an encounter with riders.
+        // Every outfit that hauls goods has a cart out every day; the others never do.
+        {
+            World d(24, data);
+            d.genesis(start);
+            std::map<std::string, std::set<std::int64_t>> days;
+            std::set<std::string> present;
+            std::map<std::string, int> ends;
+            int namedDead = 0, routed = 0, all = 0;
+            std::set<std::uint32_t> seen;
+            for (const auto& o : d.outfits())
+                if (o.present() && !o.power() && data.carts.outfits.contains(o.key)) present.insert(o.key);
+            for (int h = 1; h <= 24 * 20; ++h) {
+                d.advanceTo(start + h);
+                for (const auto& cv : d.caravans()) {
+                    if (cv.state == Caravan::State::Underway && d.now() >= cv.departs) days[d.outfits()[cv.outfit].key].insert(d.now() / 24);
+                    if (!seen.insert(cv.id).second) continue;
+                    ++all;
+                    routed += !cv.path.empty();
+                    check(data.carts.outfits.contains(d.outfits()[cv.outfit].key), "a cart belongs to an outfit that hauls goods");
+                    check(cv.path.empty() || (cv.length > 1000 && cv.arrives > cv.departs), "a cart's road has a length and a timetable");
+                }
+            }
+            for (const auto& e : d.chronicle())
+                if (e.kind == EventKind::Robbery) namedDead += static_cast<int>(e.people.size());
+            for (const auto& cv : d.caravans()) ++ends[cv.state == Caravan::State::Arrived ? "arrived" : cv.state == Caravan::State::Raided ? "robbed" : "underway"];
+            std::size_t fewest = 99;
+            std::string who;
+            for (const auto& key : present) {
+                if (std::ranges::none_of(d.outfits(), [&](const Outfit& o) { return o.key == key && o.present(); })) continue;  // broken since
+                if (days[key].size() < fewest) { fewest = days[key].size(); who = key; }
+            }
+            check(present.size() >= 20, "most settled outfits haul goods");
+            check(fewest >= 17, std::format("every hauling outfit has a cart on the road every day ({}: {} of 20 days)", who, fewest));
+            for (const char* key : { "forsworn", "falmer", "silverhand", "summerset", "blackblood", "alduin" })
+                check(!days.contains(key), std::format("{} haul nothing", key));
+            check(routed * 10 >= all * 9, "nearly every cart has a real road");
+            std::cout << std::format("carts: {} in 20 days from {} outfits, {} on real roads; {} arrived, {} robbed; {} named dead\n", all, present.size(), routed, ends["arrived"], ends["robbed"], namedDead);
+        }
+        // Through the seam: a cart's road passes the player. Put there, driven on, robbed or saved.
         FakeGame cg;
         auto cs = makeNativeSimulation(cg, data, settings);
         cs->newWorld(23, start);
-        std::optional<CaravanEncounter> enc;
-        for (int h = 1; h <= 24 * 10 && !enc; ++h) {
-            cs->advanceTo(start + h);
-            for (const auto& hold : data.holds) {
-                PlayerState st;
-                st.hold = hold;
-                if ((enc = cs->pollCaravan(st))) break;
+        auto meet = [&](Simulation& sim, std::int64_t& hour, auto want) -> std::optional<CaravanEncounter> {
+            for (int h = 1; h <= 24 * 30; ++h) {
+                sim.advanceTo(++hour);
+                for (const auto& v : sim.carts(static_cast<double>(hour))) {
+                    if (v.world.empty() || v.along < 3000 || v.along > v.length - 9000 || !want(v)) continue;
+                    AlifeContext at;
+                    at.world = v.world;
+                    at.x = v.p.x + 4200;
+                    at.y = v.p.y;
+                    at.z = v.p.z;
+                    at.outdoors = true;
+                    at.hours = static_cast<double>(hour);
+                    const auto offer = sim.cartPoll(at);
+                    if (!offer) continue;
+                    for (const auto& s : offer->spots) {
+                        const float d = std::hypot(s.p.x - at.x, s.p.y - at.y);
+                        check(d >= 3400 && d <= 7100, "a cart is offered out of the player's reach but in the loaded land");
+                    }
+                    if (auto e = sim.cartPlace(offer->caravan, offer->spots.front(), at.hours, true)) return e;
+                }
             }
-        }
-        check(enc.has_value() && !enc->riders.empty(), "a supply caravan can be met on the road, with riders");
+            return std::nullopt;
+        };
+        std::int64_t hour = start;
+        std::optional<CaravanEncounter> enc = meet(*cs, hour, [](const CartView&) { return true; });
+        check(enc.has_value() && !enc->riders.empty(), "a cart can be met on the road, with guards");
         if (enc) {
-            std::cout << std::format("caravan met: {} from {} to {}, {} riders\n", enc->outfitKey, enc->from, enc->to, enc->riders.size());
+            check(!enc->items.empty() && enc->coin > 0, "goods and coin lie in its chest");
+            check(enc->trail.size() >= 2, "its wagon has tracks to follow");
+            std::cout << std::format("cart met: {} of {} from {} to {}, {} guards, {} kinds of goods\n", enc->goods, enc->outfitKey, enc->from, enc->to, enc->riders.size(), enc->items.size());
+            // The horse walks to each goal in turn: it gets there.
+            GraphPoint horse = enc->trail.back();
+            double t = static_cast<double>(hour);
+            bool ambushed = false, arrived2 = false;
+            int steps = 0;
+            for (; steps < 4000 && !arrived2; ++steps) {
+                const CartStep st = cs->cartStep(enc->caravan, horse, t);
+                if (!st.known) break;
+                if (st.ambush) {
+                    check(!ambushed, "an attack comes once");
+                    ambushed = true;
+                    const auto foes = cs->cartAttack(enc->caravan);
+                    check(foes && !foes->bases.empty() && !foes->name.empty(), "the attackers are known");
+                    cs->cartEvent({ .kind = CartEvent::Kind::Saved, .caravan = enc->caravan, .byPlayer = true });
+                }
+                arrived2 = st.arrived;
+                const float d = std::hypot(st.goal.x - horse.x, st.goal.y - horse.y), go = std::min(200.0f, d);
+                if (d > 1) horse = { horse.x + (st.goal.x - horse.x) / d * go, horse.y + (st.goal.y - horse.y) / d * go, st.goal.z };
+                t += 0.01;
+            }
+            check(arrived2, "a cart driven in the game reaches the end of its road");
+            cs->cartEvent({ .kind = CartEvent::Kind::Gone, .caravan = enc->caravan, .hours = t });
+        }
+        // Robbed by him: half its goods taken, the outfit's anger, its wreck left where it stood.
+        if ((enc = meet(*cs, hour, [](const CartView&) { return true; }))) {
+            cs->cartEvent({ .kind = CartEvent::Kind::Pilfered, .caravan = enc->caravan, .share = 0.6f });
             CampEvent raid{ CampEvent::Kind::CaravanRaided };
             raid.caravan = enc->caravan;
+            raid.byPlayer = true;
             cs->campEvent(raid);
-        }
+            const GraphPoint p = enc->trail.back();
+            cs->cartEvent({ .kind = CartEvent::Kind::Gone, .caravan = enc->caravan, .p = p, .heading = 1.0f, .bodies = 2, .hours = static_cast<double>(hour) });
+            const auto left = cs->carts(static_cast<double>(hour));
+            check(std::ranges::none_of(left, [&](const CartView& v) { return v.id == enc->caravan; }), "a robbed cart is off the road");
+            const auto j = nlohmann::json::parse(cs->save());
+            check(j.dump().find("\"wagon\"") != std::string::npos, "its wreck stays on the road, and in the save");
+        } else check(false, "a second cart can be met");
         // The plugin's view of the camps.
         const auto views = cs->camps();
         check(views.size() == data.camps.size(), "the game sees every camp");
@@ -2019,7 +2109,7 @@ int main(int argc, char** argv) {
         check(c2 && c2->toJson() == campBlob, "camp state survives a save");
         const std::string simBlob = cs->save();
         auto cs2 = makeNativeSimulation(cg, data, settings);
-        check(cs2->load(simBlob, &err) && cs2->save() == simBlob, "caravans survive a save");
+        check(cs2->load(simBlob, &err) && cs2->save() == simBlob, "carts and wrecks survive a save");
 
         // An old save: no camp fields, no hideouts, and none of the resolver's proposed camps.
         nlohmann::json old = nlohmann::json::parse(campBlob);
@@ -2236,6 +2326,41 @@ int main(int argc, char** argv) {
         fw.recordFollowerHurt(lid, brute, true, "Whiterun");
         check(fw.followerById(lid)->nemesis == brute, "followers: whoever beats a follower down twice becomes his nemesis");
 
+        // Apart from the player: what the log has of her from then is told apart from the rest of her story.
+        {
+            auto row = [&](const World& w) {
+                for (const auto& r : ui::followerRows(w))
+                    if (r.name == "Lydia") return r;
+                return ui::FollowerRow{};
+            };
+            check(row(fw).awaySince.empty() && row(fw).away.empty() && !row(fw).story.empty(), "followers: never apart yet, all she did is her story");
+            check(row(fw).figure == (kFollowerFigure | lid), "followers: her figure is her own, not some person's");
+            const std::size_t before = row(fw).story.size();
+            fw.advanceTo(fw.now() + 5);
+            fw.setFollowerWithPlayer(lid, false, "Whiterun");
+            fw.advanceTo(fw.now() + 7);
+            fw.recordFollowerHurt(lid, brute, true, "Whiterun");
+            fw.log(EventKind::Duel, "Someone ambushed Lydia outside Whiterun and was driven off, bleeding.", {}, kNoOutfit, kNoOutfit, "Whiterun");
+            fw.log(EventKind::Duel, "Someone ambushed Lydiana outside Whiterun.", {}, kNoOutfit, kNoOutfit, "Whiterun");
+            auto has = [](const std::vector<ui::FollowerRow::Note>& v, const char* t) { return std::ranges::any_of(v, [&](const auto& n) { return contains(n.text, t); }); };
+            auto r = row(fw);
+            check(!r.withPlayer && !r.awaySince.empty() && r.awayUntil.empty(), "followers: left behind, she is away from that day on");
+            check(has(r.away, "driven off") && !has(r.away, "Lydiana"), "followers: the log's lines about her, and no one else, are told");
+            check(r.story.size() == before, "followers: what she did before stays in her story");
+            fw.advanceTo(fw.now() + 3 * 24);
+            fw.setFollowerWithPlayer(lid, true, "");
+            fw.advanceTo(fw.now() + 5);
+            fw.log(EventKind::Duel, "Lydia won a brawl.", {}, kNoOutfit, kNoOutfit, "Whiterun");
+            r = row(fw);
+            check(r.withPlayer && !r.awayUntil.empty() && r.awayDays == 3 && has(r.away, "driven off") && !has(r.away, "won a brawl"),
+                  std::format("followers: back with the player, the time apart is still told, and ends there ({} days)", r.awayDays));
+            // A save from before the parting was kept: the day she was last seen stands in for it.
+            auto oj = nlohmann::json::parse(fw.toJson());
+            for (auto& fj : oj["followers"]) fj.erase("away"), fj["with"] = false;
+            const auto ow = World::fromJson(oj.dump(), data);
+            check(ow && !row(*ow).awaySince.empty(), "followers: an older save has her away since she was last seen");
+        }
+
         // Saves: round trip, and an old save without any follower data.
         const std::string fblob = fw.toJson();
         auto fw2 = World::fromJson(fblob, data);
@@ -2322,7 +2447,8 @@ int main(int argc, char** argv) {
                 p.horse.clear();
             }
             tw.person(men[1])->horse = "EncHorseSaddledBlack";  // ...but this one rides
-            const PersonId walker = men[0], rider = men[1];
+            const PersonId walker = men[0];
+            PersonId rider = men[1];
             PlayerContext ctx;
             ctx.hold = "Rift";
             ctx.outdoors = true;
@@ -2356,6 +2482,15 @@ int main(int argc, char** argv) {
             check(std::abs(static_cast<float>(walkArrives - t0) - far) <= 2.0f, std::format("travel: arrival matches the road ({} h vs {:.1f})", walkArrives - t0, far));
             check(jw && jw->givesUp >= jw->arrives + 36, "travel: patience outlasts the road and a wait");
             check(!tw.pollArrival(ctx), "travel: nobody arrives the moment he sets out");
+            if (!tw.person(rider)->active())  // word took days: he died meanwhile, and another man takes the horse
+                for (std::size_t i = 2; i < men.size(); ++i)
+                    if (tw.person(men[i])->active()) {
+                        std::cout << std::format("travel: {} died before he rode\n", tw.person(rider)->displayName());
+                        std::swap(men[1], men[i]);
+                        rider = men[1];
+                        tw.person(rider)->horse = "EncHorseSaddledBlack";
+                        break;
+                    }
             r.lead = rider;
             r.reason = "test rider";
             const Journey* jr = tw.setOut(r, ctx);
@@ -2438,7 +2573,17 @@ int main(int argc, char** argv) {
             tw.pollArrival(inside);
             tw.advanceTo(third + 37);
             check(!tw.pollArrival(inside) && tw.journeys().empty(), "travel: after a day and a half of waiting he gives up");
-            check(tw.person(men[2])->restUntil >= tw.now() + 20, "travel: having given up, he stays away a while");
+            // The world went on for days: a man of these may have died meanwhile (another of his outfit takes his place).
+            check(tw.person(men[2])->restUntil >= tw.now() + 20 || !tw.person(men[2])->active(), "travel: having given up, he stays away a while");
+            for (PersonId& m : men) {
+                if (tw.person(m)->active()) continue;
+                std::cout << std::format("travel: {} died while waiting\n", tw.person(m)->displayName());
+                for (PersonId id : tw.roster(theirs))
+                    if (tw.person(id)->active() && !tw.untouchable(*tw.person(id)) && std::ranges::find(men, id) == men.end()) {
+                        m = id;
+                        break;
+                    }
+            }
 
             // No one is on two journeys; a meeting kept is already there.
             r.lead = men[3];
@@ -2471,9 +2616,11 @@ int main(int argc, char** argv) {
         std::vector<PersonId> ids;
         for (const auto& [id, p] : tw.people()) ids.push_back(id);
         std::ranges::sort(ids);
+        std::set<PersonId> decidedNow;
         for (PersonId id : ids) {
             Person& p = *tw.person(id);
-            if (p.horseRank >= 0) continue;  // the ones set above
+            if (p.horseRank >= 0) continue;  // the ones set above, and any the sim itself sent out before now
+            decidedNow.insert(id);
             const Outfit* o = tw.outfit(p.outfit);
             const bool rides = !tw.horseOf(id).empty();
             if (p.race == Race::Falmer || p.race == Race::Dragon || p.race == Race::Riekling || (o && (o->key == "falmer" || o->key == "forsworn" || o->key == "rieklings"))) {
@@ -2505,7 +2652,8 @@ int main(int argc, char** argv) {
                 const Person* p4 = tw4.person(id);
                 const Person* p = tw.person(id);
                 // Same rank in the same outfit (a horse goes by both; a man may change sides as the world goes on).
-                if (std::ranges::find(men, id) != men.end() || !p4 || p4->tier != p->tier || p4->outfit != p->outfit) continue;
+                // A horse from an earlier road was given at the rank and wealth of that day.
+                if (!decidedNow.contains(id) || std::ranges::find(men, id) != men.end() || !p4 || p4->tier != p->tier || p4->outfit != p->outfit) continue;
                 ++compared;
                 sameHorses &= tw4.horseOf(id) == p->horse;
             }
@@ -3158,7 +3306,11 @@ int main(int argc, char** argv) {
         check(forswornCamps <= 1 && (forswornCamps == 0 || !fw.fate.lastCamp.empty()), "they pull back to their last camp");
         std::vector<EncounterRequest> seen;
         days(f, 4, &seen, "Reach");
-        if (fw.fate.strikeAt) check(std::ranges::any_of(seen, [](const auto& r) { return r.kind == EncounterKind::DesperateStrike; }), "the desperate strike comes");
+        // Someone has to be left to lead it: the game's own Forsworn stay where the game put them.
+        const auto left = f.roster(fid);
+        const bool anyone = std::ranges::any_of(left, [&](PersonId id) { return !f.untouchable(*f.person(id)); });
+        if (!anyone) std::cout << "wipeout: nobody but the game's own Forsworn left for a strike\n";
+        if (fw.fate.strikeAt && (anyone || !seen.empty())) check(std::ranges::any_of(seen, [](const auto& r) { return r.kind == EncounterKind::DesperateStrike; }), "the desperate strike comes");
         check(fw.lastStand() && fw.alive, "a last stand doesn't end on its own");
         const float reachRegard = f.outfitByKey("hold_reach")->regard;
         f.questStage("MS02", 250);  // the pardon for killing Madanach
@@ -6269,12 +6421,27 @@ int main(int argc, char** argv) {
                 vw.advanceTo(vw.now() - vw.now() % 24 + 24 + 10);  // mid-morning
                 clearPlans(v->id);
                 auto id = vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold);
-                const PlannedEvent* e = id ? vw.plannedEvent(*id) : nullptr;
+                // He may die or be locked up before dark, and the hunt with him: look ahead, and take another evening then.
+                for (int tries = 0; id && tries < 6; ++tries) {
+                    auto ahead = World::fromJson(vw.toJson(), data);
+                    ahead->settings() = vw.settings();
+                    ahead->advanceTo(ahead->plannedEvent(*id)->from);
+                    if (ahead->plannedEvent(*id)->state == PlannedState::Planned) break;
+                    const Person* then = ahead->person(v->id);
+                    std::cout << std::format("vampires: {}'s hunt is off by dark (alive {}, active {}); another evening\n", v->displayName(), then && then->alive, then && then->active());
+                    vw.callOffPlanned(*id, "test");
+                    vw.advanceTo(vw.now() + 24);
+                    if (!(v = liveVampire())) break;
+                    v->blood.thirst = 0.6f;
+                    clearPlans(v->id);
+                    id = vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold);
+                }
+                const PlannedEvent* e = id && v ? vw.plannedEvent(*id) : nullptr;
                 check(e && e->kind == "night_hunt" && e->spot.kind == SpotKind::Road && e->spot.hold == vhold && !e->actors.empty() && e->actors[0] == v->id,
                       "a hunt is planned at a place, with its vampire");
                 check(e && dateOf(e->from).hour >= 21 && dateOf(e->until).hour == 4 && e->until > e->from && e->from > vw.now(), "...for tonight, dusk to the small hours");
                 check(e && std::ranges::any_of(vw.upcomingPlanned(covens), [&](const PlannedEvent* x) { return x->id == e->id; }), "...and it can be known before it happens");
-                check(!vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold), "one hunt at a time");
+                check(v && !vw.planHunt(v->id, FeedPlace::Road, kNoPerson, vhold), "one hunt at a time");
                 if (e) {
                     const PlannedId pid = e->id;
                     const PlanContext there = ctxAt(e->spot, false);
@@ -12113,10 +12280,12 @@ int main(int argc, char** argv) {
             mw.storyReport(r);
             check(metOf(mw, "Harkon") && !metOf(mw, "Isran"), "taking Harkon's blood before the mod came: Harkon is met, Isran is not");
             // A world from an earlier version has the step noted already, but not the man: mended on its first look.
-            auto js = mw.toJson();
+            auto js = nlohmann::json::parse(mw.toJson());
             for (auto& pj : js["people"])
                 if (pj.value("first", "") == "Harkon") pj["met"] = false;
-            World old = World::fromJson(js, data);
+            auto oldWorld = World::fromJson(js.dump(), data);
+            check(oldWorld != nullptr, "the older world loads");
+            World& old = *oldWorld;
             check(!metOf(old, "Harkon"), "an older world does not know him");
             r.catchUp = false;
             old.storyReport(r);

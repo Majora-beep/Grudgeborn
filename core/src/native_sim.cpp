@@ -12,6 +12,7 @@
 #include <format>
 #include <set>
 #include <unordered_map>
+#include <utility>
 
 namespace gb {
 namespace {
@@ -694,9 +695,19 @@ public:
         return PortraitKey{p->id, static_cast<std::uint8_t>(p->tier), static_cast<std::uint32_t>(p->outfit), p->scars,
                            p->metPlayer || p->encounters > 0};
     }
+    std::optional<PortraitKey> followerKey(std::uint32_t gameRef) const override {
+        if (!world_ || !gameRef) return std::nullopt;
+        for (const auto& [id, f] : world_->followers())
+            if (f.gameRef == gameRef) return PortraitKey{ kFollowerFigure | id, 0, 0, static_cast<std::uint32_t>(f.scars), true };
+        return std::nullopt;
+    }
     std::uint64_t worldSeed() const override { return world_ ? world_->seed() : 0; }
     std::uint32_t gameRefOf(std::uint32_t person) const override {
         if (!world_) return 0;
+        if (person & kFollowerFigure) {
+            const Follower* f = std::as_const(*world_).followerById(static_cast<FollowerId>(person & ~kFollowerFigure));
+            return f ? f->gameRef : 0;
+        }
         const auto& people = world_->people();
         const auto it = people.find(person);
         return it != people.end() && it->second.alive ? it->second.gameRef : 0;
@@ -1051,26 +1062,39 @@ public:
         }
     }
 
-    std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) override {
-        if (!world_ || st.inTown || st.inQuestScene) return std::nullopt;
-        const Caravan* k = world_->caravanThrough(st.hold);
+    std::optional<CartOffer> cartPoll(const AlifeContext& ctx) override { return world_ ? world_->cartPoll(ctx) : std::nullopt; }
+
+    std::optional<CaravanEncounter> cartPlace(std::uint32_t caravan, const CartSpot& at, double hours, bool attacks) override {
+        const Caravan* k = world_ ? world_->cartPlace(caravan, at.along, hours, attacks) : nullptr;
         if (!k) return std::nullopt;
         CaravanEncounter enc;
         enc.caravan = k->id;
         const Outfit* o = world_->outfit(k->outfit);
         enc.outfitKey = o ? o->key : std::string{};
+        enc.name = o ? o->name : std::string{};
         enc.from = k->from.empty() ? k->fromTown : k->from;
         enc.to = k->to;
+        enc.trade = k->trade;
+        if (auto g = world_->data().carts.goods.find(k->goods); g != world_->data().carts.goods.end()) enc.goods = g->second.name;
         enc.outlaw = world_->outlaw(k->outfit);
         enc.hostile = o && o->playerHeat >= 30;
-        enc.cargo = k->cargo;
-        enc.coin = k->coin;
+        enc.coin = static_cast<int>(static_cast<float>(k->coin) * (1.0f - k->taken));
+        enc.items = world_->cartItems(*k);
+        for (float back = 900.0f; back > 0; back -= 60.0f)
+            if (at.along - back >= 0) enc.trail.push_back(world_->cartAt(*k, at.along - back));
+        enc.trail.push_back(world_->cartAt(*k, at.along));
         for (PersonId id : k->guards)
             if (const Person* p = world_->person(id); p && p->active()) enc.riders.push_back(request(*p, "caravan", enc.hostile));
-        world_->caravanEncountered(k->id);
-        api_.log(std::format("caravan: {} from {} to {} on the road in {}", enc.outfitKey, enc.from, enc.to, st.hold));
+        api_.log(std::format("cart: {} of {} from {} to {} on the road, {:.0f} of {:.0f} units of the way", enc.goods, enc.outfitKey, enc.from, enc.to, at.along, k->length));
         return enc;
     }
+
+    CartStep cartStep(std::uint32_t caravan, const GraphPoint& horse, double hours) override { return world_ ? world_->cartStep(caravan, horse, hours) : CartStep{}; }
+    std::optional<CartAttack> cartAttack(std::uint32_t caravan) override { return world_ ? world_->cartAttack(caravan) : std::nullopt; }
+    void cartEvent(const CartEvent& ev) override {
+        if (world_) world_->cartEvent(ev);
+    }
+    std::vector<CartView> carts(double hours) const override { return world_ ? world_->cartViews(hours) : std::vector<CartView>{}; }
 
     std::optional<Loadout> loadoutFor(std::uint32_t gameRef) const override {
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;

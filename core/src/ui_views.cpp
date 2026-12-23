@@ -7,6 +7,7 @@
 #include "rules.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <map>
@@ -1036,6 +1037,49 @@ std::vector<LedgerRow> ledgerRows(const World& w) {
     return out;
 }
 
+namespace {
+
+// A chronicle line that speaks of him: his name as a whole word ("Lydia", not "Lydiana").
+bool speaksOf(const std::string& text, const std::string& name) {
+    if (name.empty()) return false;
+    const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || static_cast<unsigned char>(c) >= 0x80; };
+    for (std::size_t at = text.find(name); at != std::string::npos; at = text.find(name, at + 1)) {
+        const std::size_t end = at + name.size();
+        if ((at == 0 || !letter(text[at - 1])) && (end == text.size() || !letter(text[end]))) return true;
+    }
+    return false;
+}
+
+// His last time apart from the player and what is on record of it: the chronicle's lines about him, and his own deeds
+// where the chronicle has none for the hour. His other deeds are his story.
+void followerAway(const World& w, const Follower& f, FollowerRow& r) {
+    // A save from before 0.1.6 has no parting hour: he was last seen when he was left.
+    const std::int64_t from = f.leftAt ? f.leftAt : f.withPlayer ? 0 : f.lastSeen;
+    const std::int64_t to = f.withPlayer ? f.backAt : w.now();
+    const bool apart = from > 0 && to >= from;
+    std::vector<std::pair<std::int64_t, std::string>> away;
+    if (apart) {
+        r.awaySince = formatDay(from);
+        if (f.withPlayer) r.awayUntil = formatDay(to);
+        r.awayDays = static_cast<int>((to - from) / kHoursPerDay);
+        for (const auto& c : w.chronicle())
+            if (c.hour >= from && c.hour <= to && speaksOf(c.text, f.name)) away.push_back({ c.hour, c.text });
+    }
+    std::set<std::int64_t> told;
+    for (const auto& [hour, text] : away) told.insert(hour);
+    for (auto it = f.deeds.rbegin(); it != f.deeds.rend(); ++it) {
+        if (apart && it->hour >= from && it->hour <= to) {
+            if (!told.contains(it->hour)) away.push_back({ it->hour, it->text });
+        } else if (r.story.size() < 20) {
+            r.story.push_back({ lifeDate(it->year, it->hour), it->text });
+        }
+    }
+    std::ranges::stable_sort(away, [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (std::size_t i = 0; i < away.size() && i < 20; ++i) r.away.push_back({ formatDay(away[i].first), away[i].second });
+}
+
+}  // namespace
+
 std::vector<FollowerRow> followerRows(const World& w) {
     std::vector<FollowerRow> out;
     for (const auto& [id, f] : w.followers()) {
@@ -1046,7 +1090,28 @@ std::vector<FollowerRow> followerRows(const World& w) {
         r.withPlayer = f.withPlayer;
         r.home = holdName(f.home);
         r.standing = std::string(describe(Standing{ f.renown, f.infamy, 0 }));
-        if (const Person* n = w.person(f.nemesis); n && n->alive) r.nemesis = n->displayName();
+        if (const Person* n = w.person(f.nemesis); n && n->alive) r.nemesis = n->displayName(), r.nemesisPerson = n->id;
+        const Person* self = f.gameRef ? w.personByGameRefConst(f.gameRef) : nullptr;
+        r.figure = self && self->alive ? self->id : kFollowerFigure | id;
+        r.female = f.female;
+        if (const Kidnapping* k = w.kidnapping(); k && k->follower == id)
+            r.held = std::format("held by {}{}", w.kidnapCaptorName(*k), k->place.empty() ? std::string() : " at " + k->place);
+        if (f.woundedUntil > w.now()) r.wounded = formatDay(f.woundedUntil);
+        r.rattled = f.rattledUntil > w.now();
+        r.dragonKills = f.dragonKills;
+        r.nemesisKills = f.nemesisKills;
+        r.mercies = f.mercies;
+        r.robberies = f.robberies;
+        r.kidnapped = f.kidnapped;
+        for (const auto& [place, s] : f.places) r.places.push_back({ holdName(place), std::string(describe(s)) });
+        for (const auto& [pid, p] : w.people()) {
+            const auto g = p.followerGrudges.find(id);
+            if (!p.alive || g == p.followerGrudges.end() || !g->second.nemesis) continue;
+            const Outfit* o = w.outfit(p.outfit);
+            r.hunters.push_back({ pid, p.displayName(), o ? o->name : std::string(), std::string(toString(g->second.hate)) });
+        }
+        std::ranges::sort(r.hunters, {}, &FollowerRow::Foe::person);  // people() has no order of its own
+        followerAway(w, f, r);
         r.kills = f.kills;
         r.namedKills = f.namedKills;
         r.scars = f.scars;

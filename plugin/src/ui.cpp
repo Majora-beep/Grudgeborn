@@ -352,10 +352,12 @@ void OpenMenu(bool pad, const std::string& paperJson = {});
 // ---- figures (the character lineup and the person page) ------------------------------------------------------------
 
 bool HasFigures() { return g_fig.open || g_fig.still; }
-bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3" || s == "you"; }  // "you": the Reputation page
+bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || s == "card1" || s == "card2" || s == "card3" || s == "you" || s == "follower"; }  // "you": the Reputation page
 
 // His stored full figure, or word that there is none (the page then shows his name only).
-void SendStill(const std::string& slot) {
+// why: what kept him from being drawn live (Phantasm's reason, or "unplaced"). Most of those pass (Phantasm: "open it
+// again to retry"), so the page asks again while it shows him; before 0.1.6 his picture stood in until the page was left.
+void SendStill(const std::string& slot, const std::string& why) {
     const auto it = g_slots.find(slot);
     if (it == g_slots.end()) return;
     nlohmann::json j{ { "slot", slot }, { "person", it->second.first }, { "state", "none" } };
@@ -363,7 +365,38 @@ void SendStill(const std::string& slot) {
         if (const auto f = g_fig.still(it->second.first, it->second.second); f && !f->url.empty())
             j = { { "slot", slot },          { "person", it->second.first }, { "state", "still" },           { "url", f->url },
                   { "width", f->width },     { "height", f->height },        { "standingPx", f->standingPx }, { "silhouette", f->silhouette } };
+    j["why"] = why;
+    static std::map<std::string, std::string> logged;  // the page asks again every few seconds: a line only for news
+    if (const auto what = std::format("{} {}", it->second.first, why); logged[slot] != what) {
+        logged[slot] = what;
+        spdlog::info("ui: figure {} of {:#x} is not drawn live ({}): {}", slot, it->second.first, why, j["state"].get<std::string>());
+    }
     Call(g_menu, "gbFigureState", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
+}
+
+// The menu's data, with what only the game knows of the followers: "followersLive": { "<figure>": { level, race... } }.
+std::string MenuJson() {
+    auto& sim = *S().sim;
+    std::string out = gb::ui::menuJson(sim, g_set);
+    nlohmann::json live = nlohmann::json::object();
+    for (const auto& f : sim.followerRows()) {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(sim.gameRefOf(f.figure));
+        if (!a) continue;
+        nlohmann::json j{ { "level", a->GetLevel() }, { "dead", a->IsDead() } };
+        if (const auto* race = a->GetRace()) j["race"] = race->GetFullName() ? race->GetFullName() : "";
+        if (const auto* base = a->GetActorBase(); base && base->npcClass) j["class"] = base->npcClass->GetFullName() ? base->npcClass->GetFullName() : "";
+        if (auto* av = a->AsActorValueOwner(); av && a->Is3DLoaded()) {
+            j["health"] = std::lround(std::max(0.0f, av->GetActorValue(RE::ActorValue::kHealth)));
+            j["healthMax"] = std::lround(av->GetPermanentActorValue(RE::ActorValue::kHealth));
+        }
+        if (const auto* held = a->GetEquippedObject(false)) j["weapon"] = held->GetName();
+        live[std::to_string(f.figure)] = std::move(j);
+    }
+    if (!live.empty() && out.ends_with('}')) {
+        out.pop_back();
+        out += ",\"followersLive\":" + live.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "}";
+    }
+    return out;
 }
 
 void CloseFigures() {
@@ -377,7 +410,7 @@ void SendMenuState() {
     if (!S().sim) return;
     CloseFigures();  // a reloaded page has no slots: it asks again
     Call(g_menu, "gbFigures", HasFigures() ? "1" : "0");
-    Call(g_menu, "gbOpen", gb::ui::menuJson(*S().sim, g_set));
+    Call(g_menu, "gbOpen", MenuJson());
     SendNotices();
 }
 
@@ -447,7 +480,7 @@ void Task(std::function<void()> fn) {
 void JsClose(const std::string&) { CloseMenu(); }
 
 void JsRefresh(const std::string&) {
-    if (g_menuOpen && S().sim) Call(g_menu, "gbOpen", gb::ui::menuJson(*S().sim, g_set));
+    if (g_menuOpen && S().sim) Call(g_menu, "gbOpen", MenuJson());
     SendNotices();
 }
 
@@ -521,7 +554,7 @@ void JsFigure(const std::string& text) {
             live = g_fig.open(slot, person, std::max(1u, j.value("w", 1u)), std::max(1u, j.value("h", 1u)), j.value("faceOn", false), known);
             if (live) Stage(slot, j);
         }
-        if (!live) SendStill(slot);  // the status sink reports a live one ("shown...", or "ended:..." -> the still)
+        if (!live) SendStill(slot, "unplaced");  // the status sink reports a live one ("shown...", or "ended:..." -> the still)
     } catch (const std::exception& ex) {
         spdlog::warn("ui: bad figure request: {}", ex.what());
     }
@@ -1146,7 +1179,7 @@ void SetFigureSource(const FigureSource& src) {
 void FigureStatus(const std::string& slot, const std::string& state, const std::string& imageUrl) {
     Task([slot, state, imageUrl] {
         if (!g_menuOpen || !g_slots.contains(slot)) return;
-        if (state.starts_with("ended")) return SendStill(slot);  // too far to draw ("not-loaded"), or it stopped
+        if (state.starts_with("ended")) return SendStill(slot, state.size() > 6 ? state.substr(6) : std::string("ended"));  // too far to draw ("not-loaded"), or it stopped
         nlohmann::json j{ { "slot", slot }, { "person", g_slots[slot].first }, { "state", state } };
         if (!imageUrl.empty()) j["url"] = imageUrl;  // shown: the live view's texture image
         Call(g_menu, "gbFigureState", j.dump());

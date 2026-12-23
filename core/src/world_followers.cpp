@@ -56,6 +56,8 @@ void World::setFollowerWithPlayer(FollowerId id, bool with, const std::string& w
     if (!f || f->withPlayer == with) return;
     f->withPlayer = with;
     f->lastSeen = now_;
+    if (with) f->backAt = f->leftAt ? now_ : 0;
+    else f->leftAt = now_, f->backAt = 0;
     if (!with && !where.empty()) f->home = where;
 }
 

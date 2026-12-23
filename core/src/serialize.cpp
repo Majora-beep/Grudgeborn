@@ -102,6 +102,7 @@ json followerToJson(const Follower& f) {
         { "renown", f.renown }, { "infamy", f.infamy }, { "places", placesToJson(f.places) }, { "days", f.daysWithPlayer }, { "outfitHeat", f.outfitHeat }, { "fame", f.fameLogged },
         { "hatred", hatred }, { "nemesis", f.nemesis }, { "deeds", deeds },
     };
+    if (f.leftAt) j["away"] = { f.leftAt, f.backAt };
     if (f.kidnapped || f.bond || f.rattledUntil) j["kidnap"] = { f.kidnapped, f.bond, f.rattledUntil };  // world_kidnap.cpp
     return j;
 }
@@ -117,6 +118,7 @@ Follower followerFromJson(const json& j) {
     f.withPlayer = j.value("with", false);
     f.home = j.value("home", "");
     f.lastSeen = j.value("seen", std::int64_t{ 0 });
+    if (auto a = j.find("away"); a != j.end() && a->size() == 2) f.leftAt = (*a)[0], f.backAt = (*a)[1];
     if (auto k = j.find("kills"); k != j.end() && k->size() == 6) {
         f.kills = (*k)[0]; f.namedKills = (*k)[1]; f.lawfulKills = (*k)[2]; f.outlawKills = (*k)[3]; f.dragonKills = (*k)[4]; f.nemesisKills = (*k)[5];
     }

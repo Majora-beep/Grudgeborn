@@ -41,9 +41,9 @@
 </div>
 <div id="cursor" aria-hidden="true"><div class="wash"></div><div class="edge"></div></div>
 <script>
-const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
+const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["Followers", "You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
-let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", person = null, from = null, pad = false, capturing = false, cur = null;
+let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", fo = 0, person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 let paper = null, paperAlone = false, paperAt = -1;  // the broadsheet being read: handed over (alone) or D.papers[paperAt]
@@ -101,7 +101,7 @@ function render() {
   if (!D) { frame("Grudgeborn", ""); return; }
   if (paper) { paperScreen(paper); return afterLayout(); }
   if (person) { personScreen(person); return afterLayout(); }
-  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, You: youPage, Notices: notices, Settings: settings })[sec]();
+  ({ Hierarchy: hierarchy, Nemeses: nemeses, World: world, Jobs: jobs, Letters: letters, "X-ray Log": xray, Followers: followers, You: youPage, Notices: notices, Settings: settings })[sec]();
   focusFirst();
   afterLayout();
 }
@@ -233,11 +233,27 @@ function openSlots() {
   document.querySelectorAll(".slot[data-p][data-slot]").forEach((el) => {
     slotsOpen.add(el.dataset.slot);
     figs[el.dataset.slot] = { person: +el.dataset.p };
-    call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: el.dataset.slot === "person", known: el.dataset.known === "1",
-      ...stageRect(el) }));
+    askFigure(el);
   });
 }
+function askFigure(el) {
+  call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: el.dataset.slot === "person", known: el.dataset.known === "1",
+    ...stageRect(el) }));
+}
+// Not drawn live just now: his picture stands in, and he is asked for again while the page shows him (after 1 s, 2 s,
+// 4 s, then every 8 s). Phantasm refuses for passing reasons (its first frame, a busy card, his body still loading) and
+// never comes back by itself. A crashed frame gets three tries; the dead and the undrawable none.
+const kNoRetry = ["dead", "missing", "unrenderable", "vr", "closed"], kFewTries = ["faulted", "collect-failed", "image-register-failed"];
+let retries = {};  // slot -> { person, n, timer }
+function askAgain(el, f) {
+  let r = retries[f.slot];
+  if (!r || r.person !== f.person) { if (r) clearTimeout(r.timer); r = retries[f.slot] = { person: f.person, n: 0 }; }
+  if (kNoRetry.includes(f.why) || (kFewTries.includes(f.why) && r.n >= 3)) return;
+  clearTimeout(r.timer);
+  r.timer = setTimeout(() => { if (document.contains(el) && slotsOpen.has(f.slot) && +el.dataset.p === f.person) askFigure(el); }, Math.min(8000, 1000 * 2 ** r.n++));
+}
 function closeSlots() {
+  Object.values(retries).forEach((r) => clearTimeout(r.timer)); retries = {};
   if (slotsOpen.size) call("gbFigureClose", "*");
   slotsOpen.clear(); figs = {};
 }
@@ -278,15 +294,19 @@ window.gbFigureState = (s) => {
   figs[f.slot] = f;
   const fig = el.querySelector(".fig");
   if (f.state.startsWith("shown")) {
+    if (retries[f.slot]) { clearTimeout(retries[f.slot].timer); delete retries[f.slot]; }
     el.classList.add("live"); fig.innerHTML = "";
     liveImg(el, f.url);
     if (f.state === "shown:silhouette") markUndiscovered(el);
   } else if (f.state === "still") {
+    askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null);
-    fig.innerHTML = `<img alt="" src="${f.url}">`;
+    const now = fig.querySelector("img");
+    if (!now || now.getAttribute("src") !== f.url) fig.innerHTML = `<img alt="" src="${f.url}">`;  // a retry that failed: left as it is
     if (f.silhouette) markUndiscovered(el);
     scaleStills();
   } else if (f.state === "none") {
+    askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null); fig.innerHTML = "";
   }
 };
@@ -747,7 +767,7 @@ function you() {
       ${p.earned.map((t) => `<p style="color:var(--dim)">${esc(t)}</p>`).join("")}${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
       <h3>Standing</h3>${D.standings.length ? `<div class="kv">${D.standings.map((s) => `<div class="k">${esc(s.place)}</div><div>${esc(cap(s.word))}${s.fear >= 1 ? " - feared" : ""}</div>`).join("")}</div>` : `<p class="empty">No one knows you.</p>`}
       <h3>The one who beat the Dragonborn</h3>${titleBlock(p.title || {})}
-      <h3>Companions</h3>${D.followers.length ? D.followers.map((f) => `<div class="tie ${f.nemesis ? "foe" : ""}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
+      <h3>Companions</h3>${D.followers.length ? D.followers.map((f, i) => `<div class="tie link ${f.nemesis ? "foe" : ""}" data-nav data-fo="${i}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
         <span>${esc(f.display)} &nbsp;-&nbsp; ${f.kills} kills, ${f.scars} scars${f.nemesis ? " - wants " + esc(f.nemesis) + " dead" : ""}</span></div>`).join("") : `<p class="empty">You ride alone.</p>`}
     </div><div>
       <h3>Your debts</h3>${D.ledger.length ? D.ledger.map((d) => `<div class="box ${d.playerOwes ? "" : "blue"}" style="margin-bottom:1vh"><div><div class="lbl2">${d.playerOwes ? "You owe" : "Owed to you"}</div>
@@ -765,7 +785,52 @@ function you() {
       ${p.openGround.length ? `<h3>The ground they left</h3>${p.openGround.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
     </div></div>`;
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  $("body").querySelectorAll("[data-fo]").forEach((e) => e.onclick = () => { fo = +e.dataset.fo; go("Followers"); });
   footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
+}
+
+// Followers: one at a time on the strip, his live figure beside who he is, what he did, who he hates and who hates him,
+// and what is on record of him from the last time the two were apart (ui_views.cpp followerAway).
+function followers() {
+  const fs = D.followers;
+  if (!fs.length) {
+    frame("Followers", "You ride alone");
+    $("body").innerHTML = `<p class="empty">Take someone along, and who they are and what they do will be written here.</p>`;
+    footer([["view", "Section"], ["b", "Close"]]);
+    return;
+  }
+  fo = Math.max(0, Math.min(fo, fs.length - 1));
+  const f = fs[fo], g = (D.followersLive || {})[f.figure] || {}, he = f.female ? "she" : "he", him = f.female ? "her" : "him", his = f.female ? "her" : "his";
+  const where = g.dead ? "Dead" : f.held ? cap(f.held) : f.with ? "With you" : f.wounded ? `Laid up${f.home ? " in " + f.home : ""} until the ${f.wounded.replace(/, 4E \d+$/, "")}` : f.home ? "Waiting in " + f.home : "Away";
+  frame("Followers", `${f.display}  -  ${where}`);
+  strip(fs.map((x) => x.display), fo, (i) => { fo = i; render(); });
+  const day = (d) => String(d || "").replace(/, 4E \d+$/, "");
+  const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
+  const tile = (n, t, cls) => `<div class="tile"><div class="n ${cls || ""}">${n || 0}</div><div class="t">${t}</div></div>`;
+  const line = (n) => `<div class="story"><span class="tag">${esc(day(n.date))}</span><span>${esc(n.text)}</span><span></span></div>`;
+  const kv = [["Level", g.level], ["Race", g.race], ["Class", g.class], ["Health", g.healthMax ? `${g.health} / ${g.healthMax}` : ""], ["Carries", g.weapon],
+              ["Home", f.home], ["Known as", cap(f.standing)], ["With you", f.days ? days(f.days) + " in all" : ""]].filter(([, v]) => v);
+  const foe = (p, name, what) => `<div class="tie foe ${p ? "link" : ""}" ${p ? `data-nav data-p="${p}"` : ""}><span class="tag red">${what}</span><span>${name}</span></div>`;
+  const foes = (f.nemesis ? foe(f.nemesisPerson, esc(f.nemesis), `${cap(he)} hates`) : "")
+    + (f.hunters || []).map((h) => foe(h.person, esc(h.name) + (h.outfit ? ` <span style="color:var(--dim)">of ${esc(h.outfit)}</span>` : ""), `Hates ${him}`)).join("");
+  const apart = !f.awaySince ? "" : f.awayUntil ? `${day(f.awaySince)} to ${day(f.awayUntil)}` : `since the ${day(f.awaySince)}${f.awayDays ? ", " + days(f.awayDays) : ""}`;
+  const quiet = f.awayUntil ? `Nothing worth the telling befell ${him} while you were apart.` : `No word of ${him} since you parted.`;
+  $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
+      <h3>Who ${he} is</h3><div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
+      ${f.rattled ? `<p style="color:var(--dim)">Still shaken from being held.</p>` : ""}
+      <h3>On record</h3><div class="tiles">${tile(f.kills, "Kills")}${tile(f.namedKills, "Of rank")}${f.dragonKills ? tile(f.dragonKills, "Dragons") : ""}${f.nemesisKills ? tile(f.nemesisKills, "Sworn enemies") : ""}
+        ${tile(f.downs, "Beaten down", "red")}${tile(f.scars, "Scars", "red")}${f.mercies ? tile(f.mercies, "Spared") : ""}${f.robberies ? tile(f.robberies, "Robbed", "red") : ""}${f.kidnapped ? tile(f.kidnapped, "Taken", "red") : ""}</div>
+      ${(f.places || []).length ? `<h3>What they say of ${him}</h3><div class="kv">${f.places.map((p) => `<div class="k">${esc(p.name)}</div><div>${esc(cap(p.word))}</div>`).join("")}</div>` : ""}
+      ${foes ? `<h3>Bad blood</h3>${foes}` : ""}
+    </div><div>
+      <h3>While you were away</h3>${apart ? `<p style="color:var(--dim)">${esc(cap(apart))}</p>` : ""}
+      ${f.awaySince ? (f.away || []).map(line).join("") || `<p class="empty">${quiet}</p>` : `<p class="empty">You have not been apart since ${he} joined you.</p>`}
+      <h3>${cap(his)} story</h3>${(f.story || []).map(line).join("") || `<p class="empty">Nothing to tell yet.</p>`}
+    </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${f.figure}" data-known="1"><div class="fig"></div>
+      <div class="hint">${figHint()}</div></div></div></div>` : ""}`;
+  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  $("body").querySelectorAll(".link[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  footer([["nav", "Navigate"], ["lr", "Follower"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // Reputation: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each

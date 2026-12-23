@@ -105,6 +105,7 @@ World::World(std::uint64_t seed, WorldData data, WorldSettings settings) :
     polRng_ = Rng(seed ^ 0x9E3779B97F4A7C15ULL, 0x632BE59BD9B4E019ULL);
     kidnapRng_ = Rng(seed ^ 0x6b69646e6170ULL, 0x6b69646e61707321ULL);  // world_kidnap.cpp: its own stream
     captiveRng_ = Rng(seed ^ 0x63617074ULL, 0x6361707469766521ULL);    // world_defeat.cpp: a captive's rescue and escapes
+    cartRng_ = Rng(seed ^ 0x6361727473ULL, 0x6361727473726f61ULL);     // world_carts.cpp: the carts on the roads
     registerBuiltinBehaviours();  // world_plans.cpp
     registerNightCrimes();  // world_nightcrimes.cpp: the planned-event handlers (they hold this World: it is never copied)
     registerVampires();  // planned-event handlers (world_vampires.cpp: night_hunt)
@@ -370,6 +371,7 @@ void World::genesis(std::int64_t nowHour) {
     checkpointsGenesis();  // roadblocks for the wars running as the player arrives (world_checkpoints.cpp)
     gearGenesis();  // armouries and veterans as the player finds them (world_gear.cpp)
     levelsGenesis();  // everyone's skills and level by rank, years and kit (world_levels.cpp)
+    caravansDaily();  // carts on the roads from the first day (world_carts.cpp)
     arrived_ = nowHour;  // the Chronicle tab starts here: the years before are the world's back-story, not history
 }
 

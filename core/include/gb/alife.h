@@ -156,6 +156,8 @@ struct Remains {
     bool laid = false;
     bool scorched = false;              // a dragon killed them: burnt bodies, smoke while fresh
     bool bones = false;                 // a dragon brought down: its bones, not bodies
+    bool wagon = false;                 // a cart robbed here: its wreck stands among them
+    float heading = 0;                  // ...turned this way
     std::string scavenger;              // kind key of the beasts feeding on them ("" = none)
     std::uint8_t scavengers = 0;        // how many
 };
@@ -251,6 +253,9 @@ struct RemainsView {
     bool scorched = false;              // burnt (a dragon's kill)
     bool smoke = false;                 // still smouldering (scorched and fresh)
     bool bones = false;                 // a dragon's bones: no bodies
+    bool wagon = false;                 // the wreck of a robbed cart, its chest broken open
+    float heading = 0;
+    std::vector<std::pair<std::string, int>> leftovers;  // what the robbers left in it: form, count
     std::vector<std::string> scavengers;  // beasts feeding on the dead (bases), placed alive
 };
 

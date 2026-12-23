@@ -20,7 +20,6 @@ struct Settings {
     bool treasury = true;      // stock strongboxes with the outfit's coin
     bool supplies = true;      // supply caches can be burned, emptied, their horses killed
     bool wary = true;          // outlaw camps start wary instead of hostile
-    bool caravans = true;      // supply caravans on the roads
     int treasuryGuards = 2;
     float suspicionRate = 1.0f;
 };
@@ -47,11 +46,12 @@ void ReadIni() {
         else if (key == "bTreasury") g_ini.treasury = on;
         else if (key == "bSupplies") g_ini.supplies = on;
         else if (key == "bWaryCamps") g_ini.wary = on;
-        else if (key == "bCaravans") g_ini.caravans = on;
+        else if (key == "bCaravans") carts::Settings().on = on;
+        else if (key == "bCartAttacks") carts::Settings().attacks = on;
         else if (key == "iTreasuryGuards") g_ini.treasuryGuards = std::clamp(std::atoi(val.c_str()), 0, 6);
         else if (key == "fSuspicionRate") g_ini.suspicionRate = std::clamp(static_cast<float>(std::atof(val.c_str())), 0.1f, 10.0f);
     }
-    spdlog::info("camps: clearing {} treasury {} supplies {} wary {} caravans {}", g_ini.clearing, g_ini.treasury, g_ini.supplies, g_ini.wary, g_ini.caravans);
+    spdlog::info("camps: clearing {} treasury {} supplies {} wary {} caravans {}", g_ini.clearing, g_ini.treasury, g_ini.supplies, g_ini.wary, carts::Settings().on);
 }
 
 // ---- forms (data/forms.json, from tools/resolve_forms.py) ----------------------------------------------------------
@@ -478,100 +478,6 @@ void TickWary(const gb::CampView& v, RE::BGSLocation* loc, float dtReal) {
     if (w.suspicion >= 1.0f) TurnHostile(v, w, "suspicion");
 }
 
-// ---- caravans on the road -----------------------------------------------------------------------------------------------
-
-struct ActiveCaravan {
-    std::uint32_t id = 0;
-    std::vector<RE::FormID> riders, props;
-    RE::FormID cart = 0, sack = 0;
-    bool raided = false;
-    float farFor = 0;
-};
-ActiveCaravan g_caravan;
-std::deque<RE::NiPoint3> g_trail;  // the player's road, a point every ~2 s
-float g_trailClock = 0, g_caravanClock = 0;
-
-void PlaceCaravan(const gb::CaravanEncounter& enc) {
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    // A point on the road the player just rode, ~80-120 m back, the cart pulled over to the side.
-    const auto here = player->GetPosition();
-    std::size_t at = g_trail.size();
-    for (std::size_t i = g_trail.size(); i-- > 1;) {
-        const float d = g_trail[i].GetDistance(here);
-        if (d > 5600.0f && d < 8400.0f) { at = i; break; }
-    }
-    if (at >= g_trail.size()) return;
-    const RE::NiPoint3 spot = g_trail[at];
-    RE::NiPoint3 dir = g_trail[at + 1 < g_trail.size() ? at + 1 : at] - g_trail[at > 0 ? at - 1 : at];
-    const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
-    if (len < 1.0f) return;
-    dir = { dir.x / len, dir.y / len, 0 };
-    const RE::NiPoint3 side{ dir.y, -dir.x, 0 };
-    const float heading = std::atan2(dir.x, dir.y);
-    auto at3 = [&](float s, float f) { return RE::NiPoint3{ spot.x + side.x * s + dir.x * f, spot.y + side.y * s + dir.y * f, spot.z }; };
-
-    g_caravan = {};
-    g_caravan.id = enc.caravan;
-    if (g_forms.cart) {
-        if (auto ref = player->PlaceObjectAtMe(g_forms.cart, false)) {
-            ref->SetPosition(at3(380, 0));
-            ref->SetAngle({ 0, 0, heading });
-            g_caravan.cart = ref->GetFormID();
-            g_caravan.props.push_back(ref->GetFormID());
-        }
-    }
-    if (g_forms.sack) {
-        if (auto ref = player->PlaceObjectAtMe(g_forms.sack, false)) {
-            ref->SetPosition(at3(300, -160));
-            if (g_forms.gold && enc.coin > 0) ref->AddObjectToContainer(g_forms.gold, nullptr, enc.coin, nullptr);
-            g_caravan.sack = ref->GetFormID();
-            g_caravan.props.push_back(ref->GetFormID());
-        }
-    }
-    if (auto* horse = g_forms.packHorse ? g_forms.packHorse : g_forms.horse) {
-        if (auto ref = player->PlaceObjectAtMe(horse, false); ref && ref->As<RE::Actor>()) {
-            ref->As<RE::Actor>()->SetPosition(at3(380, 260), true);
-            g_caravan.props.push_back(ref->GetFormID());
-        }
-    }
-    float f = -250;
-    for (const auto& req : enc.riders) {
-        if (auto* a = PlaceAt(req, player, at3(Rand(-150, 150), f))) {
-            g_caravan.riders.push_back(a->GetFormID());
-            if (enc.hostile) a->StartCombat(player);
-        }
-        f += 160;
-    }
-    const auto* def = OutfitDef(enc.outfitKey);
-    spdlog::info("camps: caravan {} of {} on the road ({} riders) from {} to {}", enc.caravan, enc.outfitKey, g_caravan.riders.size(), enc.from, enc.to);
-    ui::Notice("caravan", std::format("A supply cart of {} is on the road behind you.", def ? def->outfit.name : enc.outfitKey));
-}
-
-void TickCaravan(float dtReal) {
-    if (!g_caravan.id) return;
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    if (!g_caravan.raided) {
-        int dead = 0;
-        for (RE::FormID id : g_caravan.riders)
-            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); !a || a->IsDead()) ++dead;
-        if (!g_caravan.riders.empty() && dead * 2 >= static_cast<int>(g_caravan.riders.size())) {
-            g_caravan.raided = true;
-            S().sim->campEvent({ .kind = gb::CampEvent::Kind::CaravanRaided, .caravan = g_caravan.id, .byPlayer = true });
-        }
-    }
-    auto* cart = RE::TESForm::LookupByID<RE::TESObjectREFR>(g_caravan.cart ? g_caravan.cart : g_caravan.sack);
-    const float dist = cart ? cart->GetPosition().GetDistance(player->GetPosition()) : 1e9f;
-    g_caravan.farFor = dist > 12000.0f ? g_caravan.farFor + dtReal : 0.0f;
-    if (g_caravan.farFor > 30.0f) {
-        // Gone down the road: tidy up what we placed (bodies stay for the game to clean).
-        for (RE::FormID id : g_caravan.props)
-            if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) { r->Disable(); r->SetDelete(true); }
-        for (RE::FormID id : g_caravan.riders)
-            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) bodies::Dismiss(a);  // a named rider's body is kept
-        g_caravan = {};
-    }
-}
-
 // ---- the tick ---------------------------------------------------------------------------------------------------------
 
 float g_pollClock = 0;
@@ -604,10 +510,7 @@ void Drain(const std::vector<gb::CampView>& views) {
                 for (const auto& v : views)
                     if (v.strongboxRef == p.from && v.stocked > 0) sim.campEvent({ .kind = gb::CampEvent::Kind::CoinTaken, .camp = v.index, .amount = std::min(p.count, v.stocked) });
             }
-            if (g_caravan.id && !g_caravan.raided && p.from == g_caravan.sack) {
-                g_caravan.raided = true;
-                sim.campEvent({ .kind = gb::CampEvent::Kind::CaravanRaided, .caravan = g_caravan.id, .byPlayer = true });
-            }
+            carts::Taken(p.from, p.to, p.base, p.count);
             if (g_cache.containers.contains(p.from)) {
                 auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(p.from);
                 if (r && r->GetInventoryCounts().empty()) Destroyed(p.from, 1.0f);  // emptied
@@ -642,6 +545,8 @@ RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey) {
 }
 
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey) { ApplyOutlaw(a, outfitKey); }
+
+RE::Actor* Place(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos) { return PlaceAt(req, anchor, pos); }
 
 void Install() {
     ReadIni();
@@ -718,25 +623,6 @@ void Tick(const gb::PlayerState& st) {
     if (g_ini.treasury)
         for (const auto& v : views)
             if (!v.treasury && v.stocked > 0 && v.index != camp) HandleTreasury(v, LocationOf(v), false);
-
-    // Supply caravans: the player's road, then a cart on it now and then.
-    g_trailClock += dtReal;
-    if (g_trailClock >= 2.0f) {
-        g_trailClock = 0;
-        auto* cell = player->GetParentCell();
-        if (cell && !cell->IsInteriorCell()) {
-            if (g_trail.empty() || g_trail.back().GetDistance(player->GetPosition()) > 300.0f) g_trail.push_back(player->GetPosition());
-            while (g_trail.size() > 90) g_trail.pop_front();
-        } else {
-            g_trail.clear();
-        }
-    }
-    TickCaravan(dtReal);
-    g_caravanClock += dtReal;
-    if (g_ini.caravans && !g_caravan.id && g_caravanClock >= 15.0f && camp < 0 && !st.inTown && !st.inQuestScene && st.speed > 50.0f && g_trail.size() > 10) {
-        g_caravanClock = 0;
-        if (auto enc = s.sim->pollCaravan(st)) PlaceCaravan(*enc);
-    }
 }
 
 // ---- co-save: wary men's own aggression, so it comes back even if the game was saved in a camp ----------------------
@@ -770,8 +656,6 @@ void Revert() {
     g_wary.clear();
     g_waryCamp = -1;
     g_cache = {};
-    g_caravan = {};
-    g_trail.clear();
     {
         std::lock_guard lock(g_mutex);
         g_pending.clear();

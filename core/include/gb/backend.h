@@ -13,6 +13,7 @@
 // types, no game pointers.
 #include "gb/reputation.h"
 #include "gb/alife.h"
+#include "gb/carts.h"
 #include "gb/checkpoint.h"
 #include "gb/alignment.h"
 #include "gb/defeat.h"
@@ -58,8 +59,8 @@ struct ActorInfo {
     Race race = Race::Nord;
     bool female = false;
     bool unique = false;              // a named game NPC: never renamed or given a story
-    bool modAdded = false;            // his own record comes from a mod, not the game: never one of the game's leaders, whatever his name
     std::string hold;
+    bool modAdded = false;            // his own record comes from a mod, not the game: never one of the game's leaders, whatever his name
 };
 
 // One of the player's followers, as the game describes him.
@@ -385,13 +386,16 @@ struct CampEvent {
     bool byPlayer = true;
 };
 
-// A supply caravan on the road where the player is: the game places a loaded cart and its riders.
+// A cart put on its road near the player (gb/carts.h): what is on it and who walks beside it.
 struct CaravanEncounter {
     std::uint32_t caravan = 0;
-    std::string outfitKey, from, to;
+    std::string outfitKey, name, from, to, goods;  // name: the outfit's; goods: "grain and vegetables"
+    bool trade = false;
     bool outlaw = false, hostile = false;
-    int cargo = 0, coin = 0;
-    std::vector<SpawnRequest> riders;  // answer each via Simulation::onSpawned
+    int coin = 0;
+    std::vector<ItemCount> items;       // in the chest
+    std::vector<GraphPoint> trail;      // the road behind it, oldest first, ending where its horse stands
+    std::vector<SpawnRequest> riders;   // answer each via Simulation::onSpawned
 };
 
 // A search party the game may put in the world: real men walking to the body (never placed in view).
@@ -540,7 +544,14 @@ public:
     // camps, treasuries, supplies, caravans (a backend without them returns nothing)
     virtual std::vector<CampView> camps() const { return {}; }
     virtual void campEvent(const CampEvent& ev) { (void)ev; }
-    virtual std::optional<CaravanEncounter> pollCaravan(const PlayerState& st) { (void)st; return std::nullopt; }
+    // Carts on the roads (gb/carts.h): one that could be put near the player, putting it there, the road under it as it
+    // goes, whoever falls on it, and what became of it. attacks: INI bCartAttacks.
+    virtual std::optional<CartOffer> cartPoll(const AlifeContext& ctx) { (void)ctx; return std::nullopt; }
+    virtual std::optional<CaravanEncounter> cartPlace(std::uint32_t caravan, const CartSpot& at, double hours, bool attacks) { (void)caravan; (void)at; (void)hours; (void)attacks; return std::nullopt; }
+    virtual CartStep cartStep(std::uint32_t caravan, const GraphPoint& horse, double hours) { (void)caravan; (void)horse; (void)hours; return {}; }
+    virtual std::optional<CartAttack> cartAttack(std::uint32_t caravan) { (void)caravan; return std::nullopt; }
+    virtual void cartEvent(const CartEvent& ev) { (void)ev; }
+    virtual std::vector<CartView> carts(double hours) const { (void)hours; return {}; }
     virtual std::vector<SpawnRequest> campGuards(int camp, int count) { (void)camp; (void)count; return {}; }
     // Checkpoints (gb/checkpoint.h): the manned posts, a guard stopping the player and his answer, what happened there,
     // and who stands it / who raids it (role "checkpoint" / "raider"; answer each via onSpawned).
@@ -667,6 +678,8 @@ public:
 
     // portraits (plugin/src/portraits.cpp): who a loaded actor is, and the world's seed to file them under
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // The same for a follower who is nobody else in the world: person is kFollowerFigure | id (gb/follower.h).
+    virtual std::optional<PortraitKey> followerKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
     virtual bool personAlive(std::uint32_t person) const { (void)person; return true; }      // unknown: taken as alive

@@ -211,6 +211,23 @@ struct FollowerRow {
     bool withPlayer = false;
     std::string home, standing, nemesis;
     int kills = 0, namedKills = 0, scars = 0, days = 0, downs = 0;
+    // the Followers tab
+    std::uint32_t figure = 0;         // whom the menu's 3D figure shows: a PersonId, or kFollowerFigure | id
+    bool female = false;
+    std::uint32_t nemesisPerson = 0;
+    std::string held;                 // taken: "held by the Broken Tusk gang at Halted Stream Camp"
+    std::string wounded;              // laid up until this day
+    bool rattled = false;             // shaken after being held
+    int dragonKills = 0, nemesisKills = 0, mercies = 0, robberies = 0, kidnapped = 0;
+    struct Place { std::string name, word; };
+    std::vector<Place> places;        // what each hold thinks of him
+    struct Foe { std::uint32_t person = 0; std::string name, outfit, hate; };
+    std::vector<Foe> hunters;         // who swore to make him pay
+    struct Note { std::string date, text; };
+    std::string awaySince, awayUntil; // the last time apart: from this day, to this ("" = he is still away)
+    int awayDays = 0;
+    std::vector<Note> away;           // what happened to him then, newest first
+    std::vector<Note> story;          // the rest of what he did, newest first
 };
 
 // A job the player was offered or took (world_jobs.cpp), as the Jobs section shows it.

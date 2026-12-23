@@ -360,7 +360,7 @@ void World::linkRaidContracts() {
 // A rival waiting on a caravan's road (camps-hideouts decides it when the cart sets out) becomes a raid.
 void World::linkRaidCaravans() {
     for (auto& k : caravans_) {
-        if (k.state != Caravan::State::Underway || k.ambusher == kNoOutfit || k.encountered) continue;
+        if (k.state != Caravan::State::Underway || k.trade || k.ambusher == kNoOutfit || k.encountered) continue;  // a trade cart is held up, not raided in force
         const Outfit& amb = outfits_[k.ambusher];
         if (!amb.present() || amb.kind == OutfitKind::Brood || amb.kind == OutfitKind::Horde) continue;
         if (k.arrives - std::max(now_ + 2, k.departs + 1) < 4) continue;  // too late: camps-hideouts settles it as before
@@ -995,6 +995,11 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
                 for (auto& k : caravans_)
                     if (k.id == r.caravan && k.state == Caravan::State::Underway) {
                         k.state = Caravan::State::Raided;
+                        if (!k.path.empty()) {
+                            float heading = 0;
+                            const GraphPoint p = cartAt(k, cartAlong(k, static_cast<double>(now_)), &heading);
+                            cartWreck(k, a.id, p, heading, 2, {});
+                        }
                         loot = k.coin + k.cargo * 5;
                         a.money += loot;
                         loot = 0;  // the cargo is theirs, not the target's coin

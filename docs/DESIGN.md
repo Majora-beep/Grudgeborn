@@ -185,6 +185,12 @@ come from the masters (a unique NPC_ and its ACHR), ranks and roles from UESP. C
   (`World::loreLeaderNamed`, which also takes the game's added titles: "Chief Yamarz", or drops ours: "Skald").
   Limit: a death the game shows by swapping in a corpse actor (Tova's "TovaDead") isn't seen.
 - Meeting him in the game marks him met; his body stays the game's (no gameRef: the sim never sends him).
+- A name alone is not enough (0.1.6): a mod's own NPC called Astrid is not the Dark Brotherhood's. The plugin says so
+  (`ActorInfo::modAdded`: neither his reference nor his base record comes from the game's five masters; a mod that only
+  edits or re-places one of the game's people leaves him the game's), and no lookup by name takes him. A save where an
+  earlier version tied him to the leader is mended when he is next met or spoken to (`World::disownLore`): untied, and
+  the real one unmet again. Limits: the outfit stays known, and a leader an earlier version counted dead by such an
+  NPC's death stays dead.
 - Older saves adopt them on load (`World::adoptLoreRanks`): a missing officer is made, an unmarked one of the same
   name is marked and seated (Fralia, now under Vignar), invented officers over the seats step down a rank (never one
   the player knows or hates first). New lore leaders (Vignar for the Gray-Manes, Fanari for the Skaal, Torsten for the
@@ -907,12 +913,8 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   sack are put by the strongbox if the camp has none). Setting them alight (a fire spell hitting them), emptying them or
   killing the horses destroys a share. Half or more gone: the supplies drop, the outfit can't stock past 20 (below 25
   it can't start a war, not even over a raid it beat off) for 6-10 days and keeps its next cache elsewhere.
-- **Supply caravans.** Outfits short of supplies send a cart from another of their camps (or a market town on their
-  ground) to the supply camp: a lieutenant and soldiers ride with it, 8-40 hours on the road. Arrival fills supplies.
-  A rival on that road may fall on it (a robbery in the chronicle, bad blood). When the player rides through a hold
-  the caravan crosses, the plugin pulls a laden cart over on the road behind him (the cart, a sack with the coin, a
-  pack horse, the riders). Killing half the riders or taking the cargo raids it: the supplies never arrive, notoriety
-  rises.
+- **Supply caravans.** One kind of cart on the roads: see "Carts on the roads". Arrival fills supplies; robbed, they
+  never come.
 - **Wary camps** (light touch, `bWaryCamps`): an outlaw camp's men start wary, not hostile, unless their outfit is
   Wanted or worse or a nemesis of theirs is on that ground. The plugin sets their Aggression to Unaggressive (they
   still fight back) and restores it when the player leaves, when they turn, and from the co-save after a load.
@@ -923,8 +925,7 @@ Our own design for Skyrim (no enRAGE code or text). Core: `core/src/world_camps.
   load (camps added since get their holders from the data; every outfit with camps gets a treasury and a cache).
 
 Unverified in game (built, `sim_test` passes): the cleared-flag polling and reset timing, strongbox lookup by ref,
-fire hits on containers (TESHitEvent for non-actors), caravan placement on the player's trail (ground height comes
-from where the player rode), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
+fire hits on containers (TESHitEvent for non-actors), Aggression 0 keeping LoreRim's bandits and Forsworn calm, crime-faction removal on
 leveled spawns.
 
 ## Alliances between outfits (`core/src/world_alliances.cpp`, `data/alliances.json`, branch faction-alliances, 2026-12-09)
@@ -2639,7 +2640,13 @@ character part of the menu only:
   it is the silhouette, and `standingPx` (how tall he stands in the picture), so the page stands everyone on one floor
   at true relative heights. The page shows the live view when `OpenPerson` reports "shown", and his stored figure
   when it ends "not-loaded" or was never opened. Never pictured by Phantasm: no figure (the slot stays empty or shows
-  only his name). Saves from before keep their portraits and get a figure at the next capture (co-save `PORT` v2,
+  only his name).
+- *Asking again* (0.1.6): an "ended" view never comes back by itself, and most of Phantasm's reasons pass ("no-image"
+  until its first in-game frame, "gpu-unavailable", "not-loaded"). The page used to keep the still until it was left,
+  so a figure could stay flat for good. Now `gbFigureState` carries `why`, and while the page shows him it asks again
+  after 1, 2 and 4 s, then every 8 s. "faulted", "collect-failed" and "image-register-failed" get three tries;
+  "dead", "missing", "unrenderable" and "vr" none. The log names the reason once ("ui: figure ... is not drawn live").
+  Saves from before keep their portraits and get a figure at the next capture (co-save `PORT` v2,
   v1 still read).
 
 Unverified in game: the shot itself and the live view (Phantasm 1.3.0 on LoreRim), PNG writing under MO2's VFS (the folder is in My
@@ -4122,6 +4129,9 @@ is `[Story]`.
   catch-up. Whatever is already done then gets no date of its own: it shows as "by 3rd of Hearthfire, 4E 201", the
   day it was first seen. A stat line is dated only if the count was seen below its mark first. Chronicle deeds keep
   the chronicle's hour.
+- **Who the quests brought him to.** A rule's `met` names the game's own leaders and officers that step puts in front of
+  the player (Harkon with DLC1VQ02's blood offer). They count as met when the step is done, and on every catch-up, so
+  a leader met before Grudgeborn was installed, or in a save from before 0.1.6, is met too.
 - **NPCs' dates.** `LifeEvent` now carries the hour (39 live sites stamp it). Saves write `[year, text, hour]`, while
   genesis history and older saves stay year-only. `lifeDate()` gives "17th of Last Seed, 4E 201", or "4E 180" when
   only the year is known.
@@ -4508,7 +4518,13 @@ switch between outfits (or a section's parts); a footer of button hints that fol
   marks, then what he holds against the player (hatred, grudge, threat), what he remembers, meetings / beaten /
   spared / scars as number tiles, and his story by year. B or Back returns to the card it came from.
 - **Nemeses**: a list on the left, the chosen one's face, grudge and record on the right. **World**: the chronicle
-  and the camps. **You**: titles, standing per place, companions, debts, and the player's record as tiles; who holds
+  and the camps. **Followers** (0.1.6): one at a time on the strip, his live figure beside his level, race, class,
+  health and weapon (read from his actor, `MenuJson` in ui.cpp), what he did, what each hold says of him, whom he
+  hates and who swore to make him pay; and "While you were away": the chronicle's lines that name him, and his own
+  deeds, from the last time he and the player were apart (`Follower::leftAt` / `backAt`, set when he is dismissed and
+  taken along again; an older save uses the day he was last seen). Only what the log holds is told, nothing is made up.
+  His figure's "person" is `kFollowerFigure | id`; portraits.cpp keeps a still of him too, for when he is far away.
+  **You**: titles, standing per place, companions, debts, and the player's record as tiles; who holds
   the title of the one who beat the Dragonborn (his epithet, fame, since when, how often it changed hands, the holds
   that speak of him, his admirers), or why no one can yet (the Greybeards haven't trained the player); a captivity
   under way (captors, camp, ransom, a rescuer on his way); every time the player was beaten, newest first, each
@@ -5100,3 +5116,51 @@ their kit), the aftermath (the char tint and smoke on burnt dead, the dragon bon
 scavengers by the bodies, the cleared camps' own occupants found and laid dead, whether that sets the game's cleared
 flag), deleting leftover refs after a load,
 dragons placed in the air flying on their own AI, the camera-facing test for "in sight".
+
+## Carts on the roads (2026-12-23)
+
+Every outfit that hauls goods has a cart on the road every day (`data/carts.json`: 28 outfits, what each carries and
+where from). Outlaws, cults, dragons, Falmer and the like haul nothing; short of supplies, they get them off-screen at
+the pace their own caravans used to bring them. Sim: `core/src/world_carts.cpp`; game: `plugin/src/carts.cpp`.
+
+**The sim.** `caravansDaily` sends one cart per hauling outfit unless one of its carts still has half a day to go. Short
+of supplies, it may be a supply run to its own supply camp (30% a day, 60 septims, as before); otherwise a trade run to
+a market town. The road is A-Life's graph (`alifePath`), the pace A-Life's walking pace, so `cartAlong` gives its place
+at any hour. A lieutenant and up to three soldiers walk with it. A rival on bad terms who shares a hold with the road may
+wait for it (8% supply, 3% trade), else bandits (5%), and strike at a set point of the road. The robbery is told in the
+chronicle with the place, and A-Life's `Remains` keep the wreck there for four days (`Remains::wagon`): a broken wagon,
+its chest standing open with leftovers, the dead around it.
+
+Only an outfit that may raid at all, and may raid that target, waits for a cart (`mayRaid`, `mayBeRaided`: not the
+Legion on Stormcloak carts). A trade cart robbed costs less goodwill than a supply caravan (-3 against -8). The years of
+back-story run no carts; the first set out as the player arrives.
+
+A trade cart is held up, not raided in force: `linkRaidCaravans` takes supply runs only. (Taking both made raids half as
+common again, with more wars.) Twenty worlds, forty days, against 0.1.5: named deaths 76 -> 78, raids 33 -> 32, wars
+1.7 -> 1.2, robberies 19 -> 69, money and supplies unchanged.
+
+**In front of the player.** `cartPoll` looks for a cart whose road runs 3,500-7,000 units from him at about this hour
+(three hours either way; anywhere on its road if he has an active lead on it), and the plugin puts it on the first such
+spot he can't see. One at a time, with an hour and a half between two. From then on the horse's real place is the
+truth: `cartStep` moves the record along and gives the horse its next point. When he leaves it behind it goes back to
+being a record at that spot. A cart that nobody planned to rob may still be set upon near him (30%): by an outfit of
+that hold that hates its owner or is at war with it, else by bandits. A raid planned on that very cart is fought there.
+
+**The wagon.** Not the engine's physics cart (it tips, flies off, and nothing can be fixed to it). A static wagon and a
+real chest follow the horse's tracks 290 units behind, both driven by `ObjectReference.TranslateTo` with a new target a
+second ahead every tick. While rolling it collides with nothing. It stops, and turns solid, when the player is within
+420 units, when a fight starts, or when its horse or men are gone; it rolls on when he is 750 units off.
+
+**The chest** lies lengthwise on the wagon's bed, with room to stand behind it. It is owned by the guards: taking from
+it is theft, and any guard who sees it turns on him. Half the goods gone, or the guards dead by his or his followers'
+hand, and it counts as his raid. Guards killed by anyone else no longer count against him (they used to).
+
+**An attack** starts out of his sight within 6,500 units of him, with a notice. If the attackers win they spend about
+twelve seconds at the chest, and their leader carries the goods off: killing him gets them back. If they are beaten and
+he had a hand in it, the cart's owners owe him (`raidStandingMove`, as for a raid he helped beat off).
+
+**INI** `[Camps]`: `bCaravans` (carts near the player), `bCartAttacks` (attacks near him). **Saves:** routes and wrecks
+in the world JSON; the cart in the game in the co-save record `CART`, taken up again after a load.
+
+Not yet seen in the game: how smoothly the wagon follows on slopes and bends, jumping onto it and opening the chest,
+the horse keeping to the road, collision coming back when it stops, and all of it after a load.

@@ -427,114 +427,6 @@ void World::destroySupplies(int camp, float share) {
     }
 }
 
-// ---- caravans ------------------------------------------------------------------------------------------------------
-
-void World::caravansDaily() {
-    for (auto& o : outfits_) {
-        if (!o.present() || !rules::runsCaravans(o.kind) || o.supplies >= 75 || o.money < rules::kCaravanCost + 20) continue;
-        if (std::ranges::any_of(caravans_, [&](const Caravan& k) { return k.outfit == o.id && k.state == Caravan::State::Underway; })) continue;
-        const int to = suppliesCamp(o.id);
-        if (to < 0 || !rng_.chance(rules::kCaravanChancePerDay)) continue;
-        const Camp& dest = camps_[static_cast<std::size_t>(to)];
-        Caravan k;
-        k.id = nextCaravanId_++;
-        k.outfit = o.id;
-        k.to = dest.name;
-        k.toHold = dest.hold;
-        // From another of their camps, preferably in another hold; else from a market town on their ground.
-        std::vector<std::size_t> from;
-        for (std::size_t c = 0; c < camps_.size(); ++c)
-            if (camps_[c].holder == o.id && static_cast<int>(c) != to) from.push_back(c);
-        std::ranges::stable_partition(from, [&](std::size_t c) { return camps_[c].hold != dest.hold; });
-        if (!from.empty() && rng_.chance(0.7f)) {
-            const Camp& src = camps_[from[static_cast<std::size_t>(rng_.range(0, std::min(1, static_cast<int>(from.size()) - 1)))]];
-            k.from = src.name;
-            k.fromHold = src.hold;
-        } else {
-            k.fromHold = o.holds.empty() ? dest.hold : rng_.pick(o.holds);
-            auto towns = data_.holdTowns.find(k.fromHold);
-            if (towns == data_.holdTowns.end() || towns->second.empty()) continue;
-            k.fromTown = rng_.pick(towns->second);
-        }
-        const bool sameHold = k.fromHold == k.toHold;
-        k.departs = now_ + rng_.range(1, 10);
-        k.arrives = k.departs + (sameHold ? rng_.range(8, 16) : rng_.range(18, 40));
-        k.cargo = rng_.range(12, 20);
-        k.coin = rng_.range(30, 120);
-        o.money -= rules::kCaravanCost;
-        // A lieutenant and a few soldiers ride with it.
-        for (PersonId id : roster(o.id)) {
-            const Person& p = people_.at(id);
-            if (untouchable(p) || p.crippled) continue;
-            if (p.tier == Tier::Lieutenant && std::ranges::none_of(k.guards, [&](PersonId g) { return people_.at(g).tier == Tier::Lieutenant; })) k.guards.push_back(id);
-            else if (p.tier == Tier::Soldier && static_cast<int>(k.guards.size()) < 4) k.guards.push_back(id);
-        }
-        // A rival who shares that road may be waiting for it.
-        for (const auto& r : outfits_) {
-            if (r.id == o.id || !r.present() || relationValue(r.id, o.id) > -40) continue;
-            const bool onRoad = std::ranges::find(r.holds, k.fromHold) != r.holds.end() || std::ranges::find(r.holds, k.toHold) != r.holds.end();
-            if (onRoad && rng_.chance(rules::kCaravanAmbushChance)) { k.ambusher = r.id; break; }
-        }
-        caravans_.push_back(std::move(k));
-    }
-    // Keep the record short: the last few per outfit are enough.
-    std::erase_if(caravans_, [&](const Caravan& k) { return k.state != Caravan::State::Underway && now_ - k.arrives > std::int64_t{ 20 } * kHoursPerDay; });
-}
-
-void World::caravansHourly() {
-    for (auto& k : caravans_) {
-        if (k.state != Caravan::State::Underway || now_ < k.arrives) continue;
-        Outfit& o = outfits_[k.outfit];
-        if (k.ambusher != kNoOutfit && !k.encountered && outfits_[k.ambusher].present()) {
-            Outfit& r = outfits_[k.ambusher];
-            k.state = Caravan::State::Raided;
-            r.money += k.coin + k.cargo * 5;
-            Relation& rel = relation(r.id, o.id);
-            rel.value -= 8;
-            rel.grievance += 6;
-            std::vector<PersonId> fallen;
-            killMembers(o.id, rng_.range(0, 2), nullptr, &fallen);
-            log(EventKind::Robbery, std::format("{} fell on a supply caravan of {} on the road to {}.", r.name, o.name, k.to), fallen, r.id, o.id, k.toHold);
-            continue;
-        }
-        k.state = Caravan::State::Arrived;
-        o.supplies = std::min(suppliesBurned(o.id) ? rules::kBurnedSupplyCap : 100, o.supplies + k.cargo);
-        leadsOnCaravan(k, true);  // world_intel.cpp: met on the road, its ambushers never struck
-        if (o.gear.armoury >= 0) o.gear.armoury += rules::kCaravanArrived * settings_.gearPace;  // arms came with the food (capped daily)
-    }
-}
-
-void World::raidCaravan(std::uint32_t id, bool byPlayer) {
-    for (auto& k : caravans_) {
-        if (k.id != id || k.state != Caravan::State::Underway) continue;
-        k.state = Caravan::State::Raided;
-        k.raidedByPlayer = byPlayer;
-        leadsOnCaravan(k, false);  // world_intel.cpp
-        Outfit& o = outfits_[k.outfit];
-        if (byPlayer) o.playerHeat = std::min(100.0f, o.playerHeat + rules::kCaravanRaidedHeat);
-        gearArmouryLoss(o, rules::kCaravanRaided, " since a caravan of theirs was raided");
-        log(EventKind::PlayerDeed,
-            byPlayer ? std::format("You raided a supply caravan of {} bound for {}.", o.name, k.to) : std::format("A supply caravan of {} never reached {}.", o.name, k.to),
-            k.guards, o.id, kNoOutfit, k.toHold, byPlayer);
-        return;
-    }
-}
-
-const Caravan* World::caravanThrough(const std::string& hold) const {
-    if (hold.empty()) return nullptr;
-    for (const auto& k : caravans_) {
-        if (k.state != Caravan::State::Underway || k.encountered) continue;
-        if (now_ < k.departs + 1 || now_ > k.arrives - 1) continue;
-        if (k.fromHold == hold || k.toHold == hold) return &k;
-    }
-    return nullptr;
-}
-
-void World::caravanEncountered(std::uint32_t id) {
-    for (auto& k : caravans_)
-        if (k.id == id) k.encountered = true;
-}
-
 // ---- suspects ------------------------------------------------------------------------------------------------------
 
 void World::suspectsDaily() {
@@ -642,18 +534,30 @@ void World::hideoutsToJson(json& root) const {
                              { "fromTown", k.fromTown }, { "departs", k.departs }, { "arrives", k.arrives }, { "cargo", k.cargo }, { "coin", k.coin },
                              { "guards", k.guards }, { "state", static_cast<int>(k.state) }, { "ambusher", k.ambusher }, { "met", k.encountered },
                              { "byPlayer", k.raidedByPlayer } });
+        json& j = caravans.back();
+        if (k.trade) j["trade"] = true;
+        if (!k.goods.empty()) j["goods"] = k.goods;
+        if (k.bandits) j["bandits"] = true;
+        if (k.struck) j["struck"] = true;
+        if (k.taken > 0) j["taken"] = k.taken;
+        if (!k.path.empty() && k.world < data_.alife.graphs.size())
+            j["road"] = { { "w", data_.alife.graphs[k.world].key }, { "nodes", data_.alife.graphs[k.world].nodes.size() }, { "path", k.path },
+                          { "length", k.length }, { "along", k.along }, { "at", k.alongAt }, { "ambush", k.ambushAt } };
     }
     json suspects = json::array();
     for (const auto& [id, s] : suspicion_) suspects.push_back({ id, s });
     json burned = json::array();
     for (const auto& [id, until] : burnedUntil_) burned.push_back({ id, until });
-    root["hideouts"] = { { "caravans", caravans }, { "nextCaravan", nextCaravanId_ }, { "suspects", suspects }, { "burned", burned } };
+    root["hideouts"] = { { "caravans", caravans }, { "nextCaravan", nextCaravanId_ }, { "suspects", suspects }, { "burned", burned },
+                         { "cartRng", { cartRng_.state(), cartRng_.inc() } }, { "cartNext", cartNext_ } };
 }
 
 void World::hideoutsFromJson(const json& root, const std::vector<OutfitId>& remap) {
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
     if (auto h = root.find("hideouts"); h != root.end()) {
         nextCaravanId_ = h->value("nextCaravan", 1u);
+        if (auto r = h->find("cartRng"); r != h->end()) cartRng_.restore((*r)[0].get<std::uint64_t>(), (*r)[1].get<std::uint64_t>());
+        cartNext_ = h->value("cartNext", 0.0);
         for (const auto& kj : h->value("caravans", json::array())) {
             Caravan k;
             k.id = kj.at("id");
@@ -673,6 +577,21 @@ void World::hideoutsFromJson(const json& root, const std::vector<OutfitId>& rema
             k.ambusher = map(kj.value("ambusher", kNoOutfit));
             k.encountered = kj.value("met", false);
             k.raidedByPlayer = kj.value("byPlayer", false);
+            k.trade = kj.value("trade", false);
+            k.goods = kj.value("goods", "");
+            k.bandits = kj.value("bandits", false);
+            k.struck = kj.value("struck", false);
+            k.taken = kj.value("taken", 0.0f);
+            // Its road, unless the graph was baked anew since: then it goes by unseen.
+            if (auto r = kj.find("road"); r != kj.end())
+                if (const int w = data_.alife.graphIndex(r->value("w", "")); w >= 0 && data_.alife.graphs[static_cast<std::size_t>(w)].nodes.size() == r->value("nodes", std::size_t{ 0 })) {
+                    k.world = static_cast<std::uint8_t>(w);
+                    k.path = r->value("path", std::vector<std::uint32_t>{});
+                    k.length = r->value("length", 0.0f);
+                    k.along = r->value("along", 0.0f);
+                    k.alongAt = r->value("at", 0.0);
+                    k.ambushAt = r->value("ambush", 0.5f);
+                }
             caravans_.push_back(std::move(k));
         }
         for (const auto& s : h->value("suspects", json::array())) suspicion_[s[0].get<PersonId>()] = s[1].get<float>();

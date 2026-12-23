@@ -379,6 +379,20 @@ struct Caravan {
     OutfitId ambusher = kNoOutfit;      // a rival waiting on the road (decided when it sets out)
     bool encountered = false;           // the game put it in front of the player
     bool raidedByPlayer = false;
+    // Its road (world_carts.cpp; an empty path: no road between the two, it goes by unseen)
+    bool trade = false;                 // goods for a market, not supplies for their own camp
+    std::string goods;                  // what it carries (key of data/carts.json "goods")
+    std::uint8_t world = 0;             // AlifeData::graphs index
+    std::vector<std::uint32_t> path;    // the graph's nodes from start to end
+    float length = 0;                   // game units, start to end
+    float along = 0;                    // how far it had come...
+    double alongAt = 0;                 // ...at this game hour
+    float ambushAt = 0.5f;              // share of the way where whoever waits for it strikes
+    bool bandits = false;               // bandits without a name wait for it
+    bool struck = false;                // that attack has come
+    float taken = 0;                    // share of the goods the player lifted from the chest
+    bool live = false;                  // on the road in the game now (not saved: the game says so again)
+    double retryAt = 0;                 // the game found no place to put it: not before this hour (not saved)
 };
 
 // ---- the record of everything -------------------------------------------------

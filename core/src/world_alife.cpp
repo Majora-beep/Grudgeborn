@@ -1441,6 +1441,13 @@ std::vector<RemainsView> World::alifeRemains(const AlifeContext& ctx) const {
         v.scorched = r.scorched;
         v.smoke = r.scorched && now_ - r.at < A::kSmokeHours;
         v.bones = r.bones;
+        v.wagon = r.wagon;
+        v.heading = r.heading;
+        if (r.wagon) {
+            Rng left(0x77726563ULL + r.id * 31ULL);  // the same every time it is asked
+            for (const auto& g : data_.carts.leftovers)
+                if (const int n = left.range(g.min, g.max); n > 0) v.leftovers.push_back({ g.form, n });
+        }
         if (r.bones) {
             v.bases.clear();
             v.named.clear();
@@ -1562,6 +1569,7 @@ void World::alifeToJson(json& root) const {
         if (r.at) j["at"] = r.at;
         if (r.scorched) j["scorched"] = true;
         if (r.bones) j["bones"] = true;
+        if (r.wagon) j["wagon"] = r.heading;
         if (!r.scavenger.empty()) j["scav"] = { r.scavenger, r.scavengers };
         remains.push_back(std::move(j));
     }
@@ -1669,6 +1677,10 @@ void World::alifeFromJson(const json& root) {
         r.at = j.value("at", std::int64_t{ 0 });
         r.scorched = j.value("scorched", false);
         r.bones = j.value("bones", false);
+        if (auto wg = j.find("wagon"); wg != j.end()) {
+            r.wagon = true;
+            r.heading = wg->get<float>();
+        }
         if (const auto sc = j.find("scav"); sc != j.end() && sc->is_array() && sc->size() == 2) {
             r.scavenger = (*sc)[0].get<std::string>();
             r.scavengers = (*sc)[1].get<std::uint8_t>();

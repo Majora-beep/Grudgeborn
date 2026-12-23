@@ -182,7 +182,24 @@ void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
 void Revert();
 bool Marches(RE::Actor* a);  // one of a squad's men in the game: A-Life walks him
+gb::AlifeContext Where();                   // where the player is on the graphs, the hour and the timescale
+bool InLoadedArea(const RE::NiPoint3& p);
+bool InSight(const RE::NiPoint3& p);        // could he see something appear there
+RE::TESBoundObject* BaseOf(const std::string& form);  // "Skyrim.esm:039CFC"
 bool SettledByAlife(RE::BGSLocation* loc);  // the guards cleared this camp off-screen and we laid its dead: not the player's work
+}
+
+// carts.cpp: supply and trade carts on the roads (core/src/world_carts.cpp): a wagon behind a horse, its guards, the
+// goods in a chest on its bed, whoever falls on it. One at a time.
+namespace carts {
+constexpr std::uint32_t kRecord = 'CART';  // co-save record: the cart in the game, taken up again after a load
+struct Ini { bool on = true, attacks = true; };
+Ini& Settings();                           // Grudgeborn.ini [Camps] bCaravans, bCartAttacks (camps.cpp reads them)
+void Tick(const gb::PlayerState& st);      // ticker, twice a second
+void Taken(RE::FormID from, RE::FormID to, RE::FormID base, int count);  // something left a container (camps.cpp's sink)
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
 }
 
 namespace persistence {
@@ -213,6 +230,7 @@ void Install();
 void Tick(const gb::PlayerState& st);
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // a leveled list from forms.json, or null
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
+RE::Actor* Place(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos);  // his body, name, dress and gear; told to the sim
 // A camp a questline seals (Blackreach before Elder Knowledge, Castle Volkihar before Bloodline...): false until the
 // quest is done. Anything that takes the player to a camp (defeat, capture) must ask this first.
 bool CampOpen(const gb::CampView& v);

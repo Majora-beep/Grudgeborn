@@ -859,7 +859,10 @@ void World::moveLead(Lead& l, const Person& informant) {
         break;
     case PlanKind::Caravan:
         for (auto& k : caravans_)
-            if (k.id == l.plan.source) k.encountered = true;  // it takes another road
+            if (k.id == l.plan.source) {  // it takes another road
+                k.encountered = true;
+                k.path.clear();
+            }
         break;
     case PlanKind::Treasury: {
         // Only to another camp of theirs: with none, the strongbox stays where it is under a closer guard (a treasury

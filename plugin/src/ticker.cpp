@@ -200,6 +200,7 @@ void Tick() {
     townsfolk::Tick();
     checkpoints::Tick(st);
     alife::Tick();
+    carts::Tick(st);
     intel::Tick(st);
     kidnap::Tick();
     recruit::Tick();

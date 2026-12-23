@@ -19,6 +19,7 @@ struct Follower {
     bool withPlayer = false;
     std::string home;                   // where he waits when dismissed (hold, or a town)
     std::int64_t lastSeen = 0;
+    std::int64_t leftAt = 0, backAt = 0;  // the last time the player left him, and took him along again (0: still away)
 
     // deeds
     int kills = 0, namedKills = 0, lawfulKills = 0, outlawKills = 0, dragonKills = 0, nemesisKills = 0;
@@ -46,6 +47,10 @@ struct Follower {
 
     std::string displayName() const { return title.empty() ? name : name + " " + title; }
 };
+
+// What stands for a follower where the menu's figures and pictures take a PersonId (Simulation::gameRefOf, portraits):
+// his id with the top bit set. PersonIds never get that high.
+inline constexpr std::uint32_t kFollowerFigure = 0x80000000u;
 
 // Who is to blame for a deed: the player, a follower, or both (the player joined in).
 struct Blame {

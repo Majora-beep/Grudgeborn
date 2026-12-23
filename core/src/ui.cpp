@@ -110,7 +110,16 @@ json rowJson(const LedgerRow& r) {
 }
 
 json rowJson(const FollowerRow& r) {
-    return { { "name", r.name },       { "title", r.title }, { "display", r.display }, { "with", r.withPlayer }, { "home", r.home },
+    json places = json::array(), hunters = json::array(), away = json::array(), story = json::array();
+    for (const auto& p : r.places) places.push_back({ { "name", p.name }, { "word", p.word } });
+    for (const auto& h : r.hunters) hunters.push_back({ { "person", h.person }, { "name", h.name }, { "outfit", h.outfit }, { "hate", h.hate } });
+    for (const auto& n : r.away) away.push_back({ { "date", n.date }, { "text", n.text } });
+    for (const auto& n : r.story) story.push_back({ { "date", n.date }, { "text", n.text } });
+    return { { "figure", r.figure },   { "female", r.female }, { "nemesisPerson", r.nemesisPerson }, { "held", r.held }, { "wounded", r.wounded },
+             { "rattled", r.rattled }, { "dragonKills", r.dragonKills }, { "nemesisKills", r.nemesisKills }, { "mercies", r.mercies },
+             { "robberies", r.robberies }, { "kidnapped", r.kidnapped }, { "places", places }, { "hunters", hunters }, { "awaySince", r.awaySince },
+             { "awayUntil", r.awayUntil }, { "awayDays", r.awayDays }, { "away", away }, { "story", story },
+             { "name", r.name },       { "title", r.title }, { "display", r.display }, { "with", r.withPlayer }, { "home", r.home },
              { "standing", r.standing }, { "nemesis", r.nemesis }, { "kills", r.kills }, { "namedKills", r.namedKills }, { "scars", r.scars },
              { "days", r.days },       { "downs", r.downs } };
 }

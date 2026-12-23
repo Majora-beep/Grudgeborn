@@ -51,7 +51,7 @@ const Forms& F() {
 }
 
 // "Skyrim.esm:039CFC" -> the form.
-RE::TESBoundObject* BaseOf(const std::string& s) {
+RE::TESBoundObject* FormBase(const std::string& s) {
     const auto sep = s.find_last_of(":|");
     if (sep == std::string::npos) return nullptr;
     auto* dh = RE::TESDataHandler::GetSingleton();
@@ -97,6 +97,8 @@ constexpr Bone kBones[]{
     { 0x031D53, -120, -90, 60, 0.6f },  // DLC2DragonBoneLeg_L
     { 0x031D52, 120, -90, 60, -0.6f },  // DLC2DragonBoneLeg_R
 };
+constexpr RE::FormID kBrokenWagon = 0x07A612;  // Skyrim.esm DBBrokenWagon (STAT)
+constexpr RE::FormID kChest = 0x020673;        // Skyrim.esm TreasBanditChestEMPTY (CONT)
 constexpr RE::FormID kSmoke = 0x0CD4FF;  // Skyrim.esm MPSSmokeBurningVol (STAT, checked: tools/list_records.py)
 
 RE::PlayerCharacter* Player() { return RE::PlayerCharacter::GetSingleton(); }
@@ -114,7 +116,7 @@ std::string WorldKey(RE::TESWorldSpace* ws) {
     return {};
 }
 
-bool InLoadedArea(const RE::NiPoint3& p) {
+bool Loaded(const RE::NiPoint3& p) {
     bool inside = false;
     if (auto* tes = RE::TES::GetSingleton()) {
         tes->ForEachCell([&](RE::TESObjectCELL* c) {
@@ -129,7 +131,7 @@ bool InLoadedArea(const RE::NiPoint3& p) {
 }
 
 // Could the player see a man appear at p?
-bool InSight(const RE::NiPoint3& p) {
+bool Seen(const RE::NiPoint3& p) {
     auto* pc = Player();
     if (!pc) return true;
     const auto me = pc->GetPosition();
@@ -198,7 +200,7 @@ void Spawn(const gb::SquadOrder& o) {
     rep.squad = o.squad;
     rep.kind = gb::SquadReport::Kind::Refused;
     RE::NiPoint3 at{ o.at.x, o.at.y, o.at.z };
-    if (!f.ok || !pc || !InLoadedArea(at) || (!o.ownAi && InSight(at))) {
+    if (!f.ok || !pc || !Loaded(at) || (!o.ownAi && Seen(at))) {
         S().sim->alifeReport(rep);  // tried again later (rules_alife.h kRefuseRetryHours)
         return;
     }
@@ -217,7 +219,7 @@ void Spawn(const gb::SquadOrder& o) {
     int placed = 0;
     for (std::size_t i = 0; i < o.members.size(); ++i) {
         const auto& mo = o.members[i];
-        RE::TESBoundObject* base = mo.base.empty() ? camps::SpawnBaseFor(o.outfitKey) : BaseOf(mo.base);
+        RE::TESBoundObject* base = mo.base.empty() ? camps::SpawnBaseFor(o.outfitKey) : FormBase(mo.base);
         RE::Actor* a = nullptr;
         if (base)
             if (auto r = pc->PlaceObjectAtMe(base, false)) a = r->As<RE::Actor>();
@@ -336,11 +338,31 @@ void LayBones(const RE::NiPoint3& at) {
     spdlog::info("alife: a dragon's bones laid out ({} pieces)", laid);
 }
 
+// A robbed cart: the game's own broken wagon, its goods chest standing open on the bed with what nobody wanted.
+void LayWagon(const gb::RemainsView& r, const RE::NiPoint3& at) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    if (!dh) return;
+    RE::NiPoint3 ground = at;
+    if (auto* tes = RE::TES::GetSingleton()) tes->GetLandHeight({ at.x, at.y, at.z + 500.0f }, ground.z);
+    if (std::abs(ground.z - at.z) > 200.0f) ground.z = at.z;  // a bridge: the road, not the river under it
+    auto* wagon = PlaceThing(dh->LookupForm<RE::TESBoundObject>(kBrokenWagon, "Skyrim.esm"), ground, r.heading);
+    if (!wagon) return;
+    wagon->SetDelete(true);
+    const float s = std::sin(r.heading), c = std::cos(r.heading);
+    const float x = 20.0f, y = -120.0f;  // on its bed (measured from the model: the bed is y -240..-40, about 92 high)
+    auto* chest = PlaceThing(dh->LookupForm<RE::TESBoundObject>(kChest, "Skyrim.esm"), { ground.x + x * c + y * s, ground.y - x * s + y * c, ground.z + 100.0f },
+                             r.heading + std::numbers::pi_v<float> / 2);
+    if (!chest) return;
+    chest->SetDelete(true);
+    for (const auto& [form, n] : r.leftovers)
+        if (auto* b = FormBase(form)) chest->AddObjectToContainer(b, nullptr, n, nullptr);
+}
+
 void LayRemains(const gb::AlifeContext& ctx) {
     auto* pc = Player();
     for (const auto& r : S().sim->alifeRemains(ctx)) {
         const RE::NiPoint3 at{ r.p.x, r.p.y, r.p.z };
-        if (!InLoadedArea(at) || InSight(at)) continue;
+        if (!Loaded(at) || Seen(at)) continue;
         if (r.bones) {
             LayBones(at);
             S().sim->alifeRemainsLaid(r.id);
@@ -352,6 +374,8 @@ void LayRemains(const gb::AlifeContext& ctx) {
         auto burn = [&](RE::Actor* a) {
             if (r.scorched && a) g_scorched.push_back({ a->GetHandle(), nullptr });
         };
+        const float around = r.wagon ? 330.0f : 120.0f;  // clear of the wreck
+        if (r.wagon) LayWagon(r, at);
         int i = 0;
         // The named dead as themselves: a body of their own base (the outfit's list if never met), by name. Not the
         // kept body of bodies.cpp: that one is the living man's, and goes once he is dead.
@@ -370,26 +394,26 @@ void LayRemains(const gb::AlifeContext& ctx) {
             auto* a = people::Create(req, pc);
             if (!a) continue;
             const float ang = static_cast<float>(i++) * 2.1f;
-            a->SetPosition({ at.x + std::sin(ang) * 120.0f, at.y + std::cos(ang) * 120.0f, at.z }, true);
+            a->SetPosition({ at.x + std::sin(ang) * around, at.y + std::cos(ang) * around, at.z }, true);
             a->KillImmediate();
             a->SetDelete(true);  // gone when the cell unloads
             burn(a);
             spdlog::info("alife: {} lies where he fell", n.name);
         }
         for (const auto& b : r.bases) {
-            RE::TESBoundObject* base = b.empty() ? camps::SpawnBaseFor(r.outfitKey) : BaseOf(b);
+            RE::TESBoundObject* base = b.empty() ? camps::SpawnBaseFor(r.outfitKey) : FormBase(b);
             auto placed = base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
             auto* a = placed ? placed->As<RE::Actor>() : nullptr;
             if (!a) continue;
             const float ang = static_cast<float>(i++) * 2.1f;
-            a->SetPosition({ at.x + std::sin(ang) * 120.0f, at.y + std::cos(ang) * 120.0f, at.z }, true);
+            a->SetPosition({ at.x + std::sin(ang) * around, at.y + std::cos(ang) * around, at.z }, true);
             a->KillImmediate();
             a->SetDelete(true);  // gone when the cell unloads
             burn(a);
         }
         // Scavengers at the fresh dead: alive, the game's own beasts (hostile as ever), gone when the cell unloads.
         for (std::size_t k = 0; k < r.scavengers.size(); ++k) {
-            auto* base = BaseOf(r.scavengers[k]);
+            auto* base = FormBase(r.scavengers[k]);
             auto placed = base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
             auto* a = placed ? placed->As<RE::Actor>() : nullptr;
             if (!a) continue;
@@ -421,7 +445,7 @@ void SettleCamps(const gb::AlifeContext& ctx) {
     if (!pc || !tes) return;
     for (const auto& c : S().sim->alifeClearedCamps(ctx)) {
         const RE::NiPoint3 at{ c.p.x, c.p.y, c.p.z };
-        if (!InLoadedArea(at)) continue;
+        if (!Loaded(at)) continue;
         auto* loc = RE::TESForm::LookupByEditorID<RE::BGSLocation>(c.location);
         if (!loc) {
             spdlog::warn("alife: cleared camp {} has no Location in the game", c.location);
@@ -438,7 +462,7 @@ void SettleCamps(const gb::AlifeContext& ctx) {
         });
         int laid = 0, seen = 0;
         for (auto* a : occupants) {
-            if (InSight(a->GetPosition())) {
+            if (Seen(a->GetPosition())) {
                 ++seen;  // he would see it happen: next time
                 continue;
             }
@@ -583,6 +607,11 @@ void Reset() {
     g_settled.clear();
     g_tick = 0;
 }
+
+gb::AlifeContext Where() { return Context(); }
+bool InLoadedArea(const RE::NiPoint3& p) { return Loaded(p); }
+bool InSight(const RE::NiPoint3& p) { return Seen(p); }
+RE::TESBoundObject* BaseOf(const std::string& form) { return FormBase(form); }
 
 bool Marches(RE::Actor* a) {
     for (const auto& l : g_live)
