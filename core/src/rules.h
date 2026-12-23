@@ -45,6 +45,9 @@ inline float offenseWeight(Offense o) {
     }
 }
 
+// Blows in one fight are one wrong, not one each: the first counts in full, the rest a little, up to this share of one.
+constexpr float kFightBlowShare = 0.15f, kFightCap = 1.5f;
+
 // Past this score a stranger becomes the player's nemesis.
 inline float breakingPoint(Temper t) {
     static constexpr std::array<float, 7> v{ 40, 50, 70, 90, 60, 55, 80 };  // Hothead Proud Cold Coward Greedy Loyal Drifter
@@ -206,7 +209,7 @@ constexpr int kShakeupDays = 3;
 // Negative softens the grudge, positive hardens it. The deeper the hate, the less a kindness moves him, and for the
 // proud the more it stings. Every number of the system is here.
 
-// Who goes down instead of dying: nemeses, and anyone whose grudge is past this share of his breaking point.
+// Who may go down instead of dying: nemeses, and anyone whose grudge is past this share of his breaking point.
 constexpr float kDownedGrudgeShare = 0.6f;
 
 // Being beaten at all.
@@ -298,7 +301,7 @@ constexpr const char* kInjuryEpithet[kInjuryKinds]{ "the Scarred", "One-Eye", "t
 constexpr std::array<float, 7> kYieldChance{ 0.02f, 0.01f, 0.02f, 0.06f, 0.04f, 0.02f, 0.03f };
 // Global limits on the downed state (INI overrides: MaxHostiles, CooldownMinutes).
 constexpr int kDownedMaxHostiles = 4;           // more than this fighting the player: only a nemesis goes down
-constexpr float kDownedCooldownMinutes = 10;    // real minutes between downings (a nemesis ignores it)
+constexpr float kDownedCooldownMinutes = 10;    // real minutes between downings (nemeses too)
 constexpr int kDownedAtOnce = 1;                // one downed man at a time, nemeses included
 constexpr float kDownedAgainMinutes = 30;       // the same man won't go down again this soon
 
@@ -365,7 +368,7 @@ inline float abandonChance(int defeats, const MercyReport& r) {
 }
 
 // Cheating death: a nemesis the player killed wasn't quite dead. Extremely slim; the stubborn more so.
-constexpr float kCheatDeath = 0.01f;
+constexpr float kCheatDeath = 0.002f;
 constexpr std::array<float, 7> kCheatDeathTemper{ 1.5f, 1.5f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f };
 constexpr int kCheatDeathDaysMin = 20, kCheatDeathDaysMax = 45;  // until he turns up again
 constexpr float kCheatDeathGrudge = 30, kCheatDeathInjury = 0.7f;
@@ -386,10 +389,10 @@ constexpr float kThreatTakenGear = 1.0f;   // gear xp: one step, readied for the
 constexpr float kThreatWeight = 6;         // added to his weight among the nemeses who might come
 constexpr int kThreatAmbushMen = 2;        // the cold bring this many more to their ambush
 constexpr float kThreatKeptHeat = 10, kThreatKeptStress = 0.25f;  // kill him anyway: his outfit is shaken
-constexpr float kComebackNemesis = 0.08f;
+constexpr float kComebackNemesis = 0.015f;  // a nemesis whose death was not made sure (soul trap, fire) comes back this often (x temper): very rare
 constexpr float kComebackBriarheart = 0.6f;     // a Forsworn back from the dead: this often a Briarheart
 constexpr float kComebackBargain = 0.5f, kComebackBargainFavour = 25;  // a man his Power favours: a bargain
-constexpr float kComebackTurned = 0.12f;        // anyone: turned by vampires who found him  // a nemesis whose death was not made sure (soul trap, fire) comes back this often (x temper)
+constexpr float kComebackTurned = 0.12f;        // anyone: turned by vampires who found him
 
 inline std::size_t ti(Temper t) { return static_cast<std::size_t>(t); }
 inline std::size_t hi(Hate h) { return static_cast<std::size_t>(h); }

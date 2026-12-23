@@ -177,7 +177,7 @@ DefeatData loadDefeatData(const std::filesystem::path& file) {
         num(*w, "injuryChance", d.injuryChance);
         num(*w, "scavengeChance", d.scavengeChance);
         num(*w, "diseaseChance", d.diseaseChance);
-        num(*w, "entranceChance", d.entranceChance);
+        num(*w, "foesAwayHours", d.foesAwayHours);
     }
     if (auto s = j.find("safety"); s != j.end()) {
         num(*s, "hoursMin", d.safeHoursMin);

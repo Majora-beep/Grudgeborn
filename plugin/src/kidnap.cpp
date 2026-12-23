@@ -685,6 +685,8 @@ void Reset() {
     g_locCache.clear();
 }
 
+bool Needed(RE::Actor* a) { return a && (NeverTake(a) || QuestNeeds(a)); }
+
 void Tick() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();

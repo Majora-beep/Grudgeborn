@@ -162,6 +162,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
+            plugin/src/skyshot.cpp
             plugin/src/voice.cpp
     plugin/src/traits.cpp
             plugin/src/defeat.cpp

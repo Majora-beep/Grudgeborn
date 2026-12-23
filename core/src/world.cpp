@@ -397,8 +397,18 @@ void World::recordOffense(PersonId victim, Offense what, const OffenseContext& c
     const bool kindness = base < 0;
     if (!kindness && !ctx.faceSeen) return;  // masked or unseen: he can't put a face to it
     p->metPlayer = true;
+    if (ctx.lethal) return;  // it killed him: the death is told by recordDeath, and the dead bear no grudge
     const float before = p->grudge;
-    p->grudge = std::clamp(p->grudge + base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what), 0.0f, 200.0f);
+    float add = base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what);
+    if (ctx.blow && !kindness) {
+        if (!inFight(*p)) p->fightGrudge = 0;
+        const float most = add * rules::kFightCap;
+        if (p->fightGrudge > 0) add *= rules::kFightBlowShare;
+        add = std::clamp(add, 0.0f, std::max(0.0f, most - p->fightGrudge));
+        p->fightGrudge += add;
+        p->fightAt = now_;
+    }
+    p->grudge = std::clamp(p->grudge + add, 0.0f, 200.0f);
     if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
     onPlayerDeed(*p, what);  // debts both ways (world_favors.cpp)
@@ -428,6 +438,10 @@ void World::updateHate(Person& p) {
         // Mending, or bound by a resented debt: the hate is kept, but he isn't hunting (wakeBiding brings him back).
         p.nemesis = false;
         p.hate = p.grudge < brk ? Hate::None : p.grudge < brk + 25 ? Hate::Resentful : p.grudge < brk + 60 ? Hate::Vengeful : Hate::Murderous;
+        return;
+    }
+    if (!p.nemesis && inFight(p)) {  // still fighting him: a man becomes a nemesis by living through it (fightsOver)
+        p.hate = Hate::None;
         return;
     }
     const Hate oldHate = p.hate;
@@ -465,9 +479,23 @@ void World::updateHate(Person& p) {
     }
 }
 
+void World::fightsOver() {
+    std::vector<PersonId> done;
+    for (const auto& [id, p] : people_)
+        if (p.fightAt >= 0 && !inFight(p)) done.push_back(id);
+    std::ranges::sort(done);  // the same order after a load
+    for (const PersonId id : done) {
+        Person& p = people_.at(id);
+        p.fightAt = -1;
+        p.fightGrudge = 0;
+        if (p.alive && !p.presumedDead) updateHate(p);
+    }
+}
+
 void World::recordDowned(PersonId victim, bool spine) {
     Person* p = person(victim);
     if (!p || !p->alive) return;
+    p->fightAt = -1;  // he lived through it
     ++p->scars;
     p->grudge += 20 * settings_.grudgeScale;
     if (spine && rng_.chance(0.6f)) {

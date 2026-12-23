@@ -10,7 +10,7 @@
 @font-face { font-family:"Jost"; src:url("../../fonts/Jost-Regular.ttf") format("truetype"); font-weight:400; }
 @font-face { font-family:"Jost"; src:url("../../fonts/Jost-SemiBold.ttf") format("truetype"); font-weight:600; }
 @font-face { font-family:"Jost"; src:url("../../fonts/Jost-SemiBold.ttf") format("truetype"); font-weight:700; }
-:root { /* the r,g,b behind the see-through shades; a theme built on this one (@import) changes the look through these */
+:root { --pick:#f4f4f4; /* the r,g,b behind the see-through shades; a theme built on this one (@import) changes the look through these */
         --redc:238,93,93; --steelc:155,182,198; --edgec:235,235,235; --hic:255,255,255; --panelc:25,25,25;
         --bg:#0f0f10; --panel:rgba(var(--panelc),.92); --panel2:rgba(33,34,35,.92); --sep:#323334; --tabon:#333333;
         --edge:rgba(var(--edgec),.26); --edge2:rgba(var(--edgec),.5); --hi:rgba(var(--hic),.07); --act:rgba(var(--hic),.14);
@@ -73,9 +73,9 @@ header { display:grid; grid-template-columns:max-content minmax(0,1fr) max-conte
 .lbl { font-size:1.2vh; letter-spacing:.12em; text-transform:uppercase; }
 .word { color:var(--bright); font-size:1.75vh; letter-spacing:.06em; text-transform:uppercase; }
 .meter { position:relative; height:.55vh; background:rgba(var(--hic),.06); border:1px solid var(--sep); border-radius:.3vh; }
-.meter i { position:absolute; left:0; top:0; bottom:0; border-radius:.3vh; background:linear-gradient(90deg, #6e3631, var(--bright)); }
+.meter i { position:absolute; left:0; top:0; bottom:0; border-radius:.3vh; background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); }
 .meter b { position:absolute; width:5px; height:5px; transform:translateX(-2px) rotate(45deg); top:-.5vh; background:var(--bone); }
-.meter.small { height:.4vh; } .meter.small i { background:linear-gradient(90deg, #5a3330, var(--blood)); }
+.meter.small { height:.4vh; } .meter.small i { background:linear-gradient(90deg, rgba(0,0,0,.6), rgba(0,0,0,.12)), var(--pick); }
 .stat { display:flex; align-items:center; gap:.8vw; }
 .aside { margin-left:2vw; }
 

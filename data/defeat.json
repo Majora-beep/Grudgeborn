@@ -152,7 +152,10 @@
   },
 
   "robbery": { "goldMin": 0.4, "goldMax": 0.8, "valuables": 3, "gearChance": 0.35 },
-  "wake": { "hoursMin": 4, "hoursMax": 10, "health": 0.15, "injuryChance": 0.35, "scavengeChance": 0.3, "diseaseChance": 0.25, "entranceChance": 0.5 },
+  "wake": { "hoursMin": 4, "hoursMax": 10, "health": 0.15, "injuryChance": 0.35, "scavengeChance": 0.3, "diseaseChance": 0.25,
+            // Robbed or left for dead he never wakes among them: out of a dungeon or a camp he is thrown out, anywhere else
+            // they have gone, and keep away from there this many hours after he wakes.
+            "foesAwayHours": 12 },
   "safety": { "hoursMin": 8, "hoursMax": 20, "health": 0.6, "followerChance": 0.85 },
   "capture": { "hoursMin": 6, "hoursMax": 14, "health": 0.3, "ransomFraction": 0.6, "ransomMin": 150, "ransomMax": 2500,
                "rescueHoursMin": 10, "rescueHoursMax": 30 },

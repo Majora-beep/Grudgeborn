@@ -137,12 +137,15 @@ struct DownContext {
     bool metBefore = false;     // the world knew him before this fight began (a first meeting never goes down)
     float grudgeAtStart = -1;   // his grudge when this fight began (-1: none); hits in this fight don't count
     int hostiles = 1;           // actors fighting the player right now
+    bool nemesisAtStart = true; // a nemesis already when this fight began
 };
 struct DownRules {
     int mode = DownedGrudges;
     float yieldScale = 1;
     int maxHostiles = 4;        // in a bigger fight only a nemesis goes down
-    float cooldownSeconds = 600;  // between downings (a nemesis ignores it)
+    float cooldownSeconds = 600;  // between downings (nemeses too)
+    float nemesisChance = 0.5f;   // a nemesis beaten: he goes down this often, else he dies
+    float grudgeChance = 0.25f;   // ...a man with an old grudge, or one mending or honour-bound
     int atOnce = 1;             // downed at the same time (a nemesis too)
     float againSeconds = 1800;  // the same man won't go down again this soon
 };
@@ -152,9 +155,9 @@ public:
     explicit DownGate(DownRules r = {}) : r_(r) {}
     void setRules(const DownRules& r) { r_ = r; }
     const DownRules& rules() const { return r_; }
-    bool allows(bool nemesis, double now, int downedNow) const {
+    bool allows(double now, int downedNow) const {
         if (r_.mode == DownedOff || downedNow >= r_.atOnce) return false;
-        return nemesis || last_ < 0 || now - last_ >= r_.cooldownSeconds;
+        return last_ < 0 || now - last_ >= r_.cooldownSeconds;
     }
     void downed(double now) { last_ = now; }
 
@@ -317,6 +320,8 @@ struct OffenseContext {
     bool faceSeen = true;    // masked/hooded/unseen: no grudge
     bool witnessed = false;  // someone else saw it (word spreads)
     std::string hold;
+    bool blow = false;       // a blow in a fight: the whole fight is one wrong, and he hates for it once he has lived through it
+    bool lethal = false;     // the blow that killed him: the dead bear no grudge
 };
 
 // ---- outfits ------------------------------------------------------------------

@@ -2,7 +2,7 @@
    blue; the game's Futura Condensed and Sovngarde when Ultralight can reach them, else the fallbacks. */
 /* Skyrim's palette: bone-white text on smoke, aged gold for frames and rules, dragon-blood red for hatred,
    frost blue for what is owed. Futura Condensed and a spaced serif, as the game's own menus use. */
-:root { --ink:#ece4d0; --dim:#9b937f; --faint:#4d4a42; --line:rgba(201,164,92,.38); --gold:#c9a45c; --goldd:#7d6740;
+:root { --pick:#e0b45f; --ink:#ece4d0; --dim:#9b937f; --faint:#4d4a42; --line:rgba(201,164,92,.38); --gold:#c9a45c; --goldd:#7d6740;
         --red:#c0402c; --redb:#93301f; --blue:#a9cad8; --blued:#5f8396; --orange:#d9a24e; --tan:#a88a55;
         --head:"Futura Condensed","Futura CondensedLight","Futura PT Cond","Bahnschrift Condensed","Bahnschrift","Arial Narrow",sans-serif;
         --serif:"Sovngarde","Trajan Pro","Cinzel","Garamond","Georgia",serif;

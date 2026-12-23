@@ -96,6 +96,8 @@ void Approach(const gb::SpawnRequest& req, const gb::Approach& how);
 void Tick();   // ticker, twice a second
 void Reset();  // a save loaded, reverted, or a new game
 std::string BoundHold();  // the hold of the player's tracked quest target ("" = none or unknown)
+const std::vector<RE::ObjectRefHandle>& MapMarkers(RE::TESWorldSpace* ws);  // its map markers (cached)
+bool Loaded(const RE::NiPoint3& p);                                       // inside an exterior cell loaded around the player
 }
 
 // events.cpp: Skyrim events -> queued GameEvents.
@@ -168,6 +170,7 @@ void Reset();
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
 void Revert();
+bool Marches(RE::Actor* a);  // one of a squad's men in the game: A-Life walks him
 bool SettledByAlife(RE::BGSLocation* loc);  // the guards cleared this camp off-screen and we laid its dead: not the player's work
 }
 
@@ -218,7 +221,17 @@ void Install();                                   // hooks the free camera's upd
 bool Begin(RE::Actor* nemesis, const gb::ui::TitleCard& card);
 void Tick();                                      // main thread, twice a second: the shot's watchdog, lines in the fight
 void Reset();
+bool FreeCamReady();                              // the free camera's update is hooked
+void AimFreeCam(RE::FreeCameraState* cam, float pitch, float yaw);  // pitch as an actor's angle X: negative = up
 }  // namespace intro
+
+// skyshot.cpp: out of doors after a defeat, the hours he lay there run by in the sky.
+namespace skyshot {
+bool Begin(float hours);                          // false: not now (indoors, no camera): the caller passes the hours
+bool Frame(RE::FreeCameraState* self);            // intro.cpp's hook; true = the shot has the camera
+bool Running();                                   // false once it is over, or was cut short
+float End();                                      // everything given back; the hours still to pass
+}  // namespace skyshot
 
 // voice.cpp: written lines spoken in the speaker's own Skyrim voice type (gb/voice.h, docs/DESIGN.md "Voices").
 namespace voice {
@@ -384,7 +397,8 @@ void Install();                                  // Grudgeborn.ini [Actions]
 void Reset();                                    // new game / load
 void Tick(const gb::PlayerState& st, float dtHours);
 bool Patrol(RE::Actor* a, RE::TESObjectREFR* at);  // he walks about near `at` (GB_ActSandbox) until Free: a captive's jailer
-void Free(RE::Actor* a);                            // back to his own AI
+void Free(RE::Actor* a);                            // back to his own AI (only from a Patrol)
+RE::TESObjectREFR* CampSpot(const std::string& campName);  // a camp's map marker
 }
 
 // jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
@@ -591,6 +605,7 @@ void Reset();                           // new game / load
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
 void Revert();
+bool Needed(RE::Actor* a);              // a running story quest has him in an alias (or the INI names him): leave him where he is
 }
 
 // membership.cpp: the player's profile for the sim, asking a leader to take him in (or challenging him), and the game

@@ -77,6 +77,7 @@ struct DefeatContext {
     bool inTown = false;
     bool nearTown = false;              // within sight of a town's walls (the game decides)
     bool inDungeon = false;             // LocTypeDungeon / interior that is not a house or town
+    bool theirGround = false;           // out of doors, but in a camp, a fort or a lair: whoever beat him lives here
     bool inQuestScene = false;          // a scripted scene that needs the death
     bool wilds = false;                 // out in the wilds: no town, no settlement, no road inn in sight
     float fallHeight = 0;               // Fall: how far he dropped, in game units
@@ -127,8 +128,13 @@ struct DefeatPlan {
     PersonId rescuer = kNoPerson;
     bool byFollower = false, byDebtor = false;
 
+    // Robbed and Wake: he never comes to among the ones who beat him (the game does the moving, plugin/src/defeat.cpp).
+    bool thrownOut = false;             // a dungeon or their own camp: he wakes outside it
+    bool foesLeave = false;             // anywhere else: they have gone by then (World::foesSent), he wakes where he fell
+    bool dragsClear = false;            // nothing that would leave (a dragon): he wakes some way off
+    OutfitId band = kNoOutfit;          // the victor's outfit: they go to a camp of theirs, if one is near
+
     // Wake
-    bool toEntrance = false;            // in a dungeon: he crawled to the entrance
     bool injured = false;
     std::string disease;                // disease spell editor ID ("" = none)
 };
@@ -242,6 +248,12 @@ struct CaptivityAftermath {
     std::vector<std::uint32_t> rescuers;  // followers who came (already with him)
 };
 
+// The ones who beat him and then went off: kept away from where he fell until `until`, then back to their own lives.
+struct FoesSent {
+    std::vector<std::uint32_t> refs;    // game references the plugin moved (empty = nobody)
+    std::int64_t until = 0;             // absolute hour
+};
+
 struct DefeatRecord {
     std::int64_t hour = 0;
     DefeatOutcome outcome = DefeatOutcome::Wake;
@@ -348,8 +360,8 @@ struct DefeatData {
     float goldMin = 0.4f, goldMax = 0.8f, gearChance = 0.35f;
     int valuables = 3;
     // waking where he fell
-    float wakeHoursMin = 4, wakeHoursMax = 10, wakeHealth = 0.15f, injuryChance = 0.35f, scavengeChance = 0.3f, diseaseChance = 0.25f,
-          entranceChance = 0.5f;
+    float wakeHoursMin = 4, wakeHoursMax = 10, wakeHealth = 0.15f, injuryChance = 0.35f, scavengeChance = 0.3f, diseaseChance = 0.25f;
+    int foesAwayHours = 12;             // the ones who beat him stay away from there this long after he wakes
     // safety
     float safeHoursMin = 8, safeHoursMax = 20, safeHealth = 0.6f, followerChance = 0.85f;
     // captivity

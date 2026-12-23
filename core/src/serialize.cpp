@@ -52,6 +52,7 @@ json personToJson(const Person& p) {
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.fightAt >= 0) out["fight"] = { p.fightAt, p.fightGrudge };
     if (p.lore) {
         out["lore"] = true;
         out["loreRole"] = p.loreRole;
@@ -200,6 +201,7 @@ Person personFromJson(const json& j) {
     p.nemesis = j.value("nemesis", false);
     p.lore = j.value("lore", false);
     p.loreRole = j.value("loreRole", std::string{});
+    if (auto it = j.find("fight"); it != j.end() && it->is_array() && it->size() == 2) p.fightAt = (*it)[0].get<std::int64_t>(), p.fightGrudge = (*it)[1].get<float>();
     p.encounters = j.value("encounters", 0);
     p.defeats = j.value("defeats", 0);
     p.mercies = j.value("mercies", 0);

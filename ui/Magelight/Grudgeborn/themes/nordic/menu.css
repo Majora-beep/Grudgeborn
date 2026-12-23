@@ -6,7 +6,7 @@
    it) has the same flared strokes. The ornaments are drawn for Grudgeborn, none is Nordic's. */
 @import url("../norden/menu.css");
 @font-face { font-family:"Federo"; src:url("../../fonts/Federo-Regular.ttf") format("truetype"); font-weight:300 700; }
-:root { --redc:208,74,66; --steelc:143,176,189; --edgec:176,184,180; --hic:206,220,214; --panelc:10,12,11;
+:root { --pick:#bfe0e6; --redc:208,74,66; --steelc:143,176,189; --edgec:176,184,180; --hic:206,220,214; --panelc:10,12,11;
         --bg:#070909; --panel:rgba(11,14,13,.95); --panel2:rgba(22,27,25,.95); --sep:#262b29; --tabon:#1b211f;
         --edge:rgba(134,142,139,.36); --edge2:rgba(196,204,200,.62); --hi:rgba(160,178,171,.11); --act:rgba(160,178,171,.2);
         --ink:#e6e9e7; --text:#c0c5c2; --dim:#8b918e; --faint:#4b514e; --bone:#f6f8f7; --line:rgba(170,178,174,.3);
@@ -72,8 +72,8 @@ h3::after { height:.55vh; background:url("data:image/svg+xml;utf8,<svg xmlns='ht
              linear-gradient(90deg, rgba(176,194,187,.24), transparent 85%) no-repeat; }
 .li.sel { color:var(--bone); } .li.sel::before { background:var(--bone); border-color:var(--bone); }
 .bigname { background:linear-gradient(90deg, #aab2ae, transparent) left bottom / 100% 1px no-repeat, linear-gradient(90deg, rgba(176,194,187,.2), transparent 80%); }
-.meter, .abar { background:#020303; border-color:#3a413e; border-radius:0; } .meter i { border-radius:0; background:linear-gradient(90deg, #4b1311, #a32b26); } .meter b { background:var(--bone); }
-.meter.small i { background:linear-gradient(90deg, #42110f, #8c2722); }
+.meter, .abar { background:#020303; border-color:#3a413e; border-radius:0; } .meter i { border-radius:0; background:linear-gradient(90deg, #c9dde4, #d9c38a 30%, #c9a45c 55%, #b5502f 80%, #93301f); } .meter b { background:var(--bone); }
+
 .chip, .keycap { background:#0b0e0d; border-color:#3a413e; color:var(--bone); border-radius:0; } .glyph { background:#0b0e0d; }
 .badge, .ni { background:rgba(8,10,9,.95); }
 .face, .slot, #astage .slot { background-color:#090b0b; }

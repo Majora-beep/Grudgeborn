@@ -423,6 +423,10 @@ void Reset() {
 
 std::string BoundHold() { return g_bound.hold; }
 
+const std::vector<RE::ObjectRefHandle>& MapMarkers(RE::TESWorldSpace* ws) { return MarkersOf(ws); }
+
+bool Loaded(const RE::NiPoint3& p) { return InLoadedArea(p); }
+
 void Tick() {
     constexpr float dt = 0.5f;  // the ticker runs twice a second
     auto* pc = Player();
