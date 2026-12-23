@@ -53,6 +53,7 @@ json personToJson(const Person& p) {
     };
     if (p.regard != 0) out["regard"] = p.regard;
     if (p.fightAt >= 0) out["fight"] = { p.fightAt, p.fightGrudge };
+    if (p.headless) out["headless"] = true;
     if (p.lore) {
         out["lore"] = true;
         out["loreRole"] = p.loreRole;
@@ -215,6 +216,7 @@ Person personFromJson(const json& j) {
     p.resolve = static_cast<Resolve>(j.value("resolve", 0));
     p.schemeAt = j.value("schemeAt", std::int64_t{ 0 });
     p.presumedDead = j.value("presumedDead", false);
+    p.headless = j.value("headless", false);
     p.returns = j.value("returns", 0);
     p.threatenedAt = j.value("threatened", std::int64_t{ -1 });
     p.shame = j.value("shame", 0.0f);

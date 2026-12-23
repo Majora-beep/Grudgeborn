@@ -516,7 +516,14 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
     if (!p || !p->alive) return;
     if (!byPlayer && shieldedFromSim(*p)) return;  // the world never kills a locked lore leader or a wipeable outfit's last seats off-screen
     if (byPlayer) onKilledByPlayer(*p);          // one who spared you: Oathbreaker
-    if (byPlayer && cheatsDeath(*p)) return;   // you think he's dead...
+    if (byPlayer) {
+        const bool sure = sureDeath_.who == p->id && (sureDeath_.soul || sureDeath_.fire || sureDeath_.head);
+        if (p->gameRef && !sure) {  // his head may yet be off (bodySevered, world_comeback.cpp)
+            if (freshBodies_.size() >= 16) freshBodies_.erase(freshBodies_.begin());
+            freshBodies_.push_back({ p->id, p->gameRef, now_, hold, sight, p->tier, p->nemesis, p->injuries, p->might, p->story.size(), p->epithet });
+        }
+        if (cheatsDeath(*p)) return;   // you think he's dead...
+    }
     p->alive = false;
     p->deathHour = now_;
     if (!hold.empty()) p->lastSeenHold = hold;  // where he fell: where they will look for him
@@ -534,9 +541,14 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
         membershipOnDeath(p->id, false);  // world_membership.cpp: an empty seat in an outfit the player belongs to
         return;
     }
+    playerKillSettled(*p, hold, sight, false);
+}
+
+void World::playerKillSettled(Person& dead, const std::string& hold, const KillSight& sight, bool kinTold) {
+    Person* p = &dead;
     // Heat, the town's opinion and his kin's grudges wait until someone knows it was the player (world_witness.cpp);
     // without the game's look at the kill (sight.scanned false) that is now.
-    openCase(*p, Blame{}, hold, sight, false);
+    openCase(*p, Blame{}, hold, sight, false, kinTold);
     powersNoteKill(p->outfit);  // the Powers see everything
     if (Outfit* patron = outfit(p->patron); patron && patron->awake && p->patronFavour >= 50) changeFavour(*patron, -3);
     titleHolderDied(*p, true);  // world_title.cpp: the title ends; the player takes the fame back (he knows he did it)

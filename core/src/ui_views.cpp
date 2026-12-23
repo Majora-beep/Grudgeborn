@@ -354,6 +354,12 @@ std::string memoryClause(const Person& p, const std::string& what) {
         subject = what.substr(paren + 2, what.size() - paren - 3);
     }
     if (const Phrase* ph = phraseFor(key)) return fill(std::string(ph->text), p, subject);
+    if (what == "Beat the player") return "beating you";
+    if (what == "you let me down") return fill("how you let {him} down", p, subject);
+    if (what == "you framed me") return fill("how you framed {him}", p, subject);
+    if (what == "lied to the player's face") return "lying to your face";
+    if (what.starts_with("The player freed me from ")) return fill("how you freed {him} from ", p, subject) + what.substr(25);
+    if (what.starts_with("The player killed ")) return "how you killed " + what.substr(18);
     if (what == "beaten by the player") return fill("you beat {him}", p, subject);
     if (what == "spared by the player") return fill("you beat {him} and let {him} live", p, subject);
     if (what.starts_with("spared by the player, who ")) return fill("you beat {him}, ", p, subject) + what.substr(26) + ", and let " + him(p) + " live";

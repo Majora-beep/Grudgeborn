@@ -1210,6 +1210,14 @@ later and hurt, or the **real death**.
   outcome staged, time passed (Calendar GameHour and GameDaysPassed), fade in, the note in a message box. No hooks, no
   offsets: Papyrus functions through the VM (`KillEssential`, `FadeOutGame`, `Faction.ModCrimeGold` /
   `SendPlayerToJail`, `RemoveFromFaction`).
+- **No fall goes unanswered** (2026-12-23; a user's report: on one knee for good, a horde and five followers, on an adapted
+  save; found by reading the code, not reproduced). The bleedout event comes once, and it was dropped when a defeat was
+  still being told, during a brawl, or before there was a world. Now: he is essential only while there is a world to take
+  the fall (`CanCatch`), so on a save not adapted yet a death is a death; nothing hurts him from the fall until 4 s after he
+  wakes (`Shield`), and his foes let go again as he wakes; and `gb/fall_watch.h`, asked twice a second while he is down,
+  takes a missed fall after 2 s (12 s in a brawl), and stands him up or gives him the real death when what was done didn't
+  end it (half a minute for another death mod). Not with Trick Death, which has the bleedout to itself. Places are found by
+  form ID too (`FindPlace`), so he is carried to safety without powerofthree's Tweaks. *Unverified in game.*
 - **The real death** still happens when: DefeatMode is 0; a scripted scene runs on the player (`GetCurrentScene`);
   he falls in Sovngarde (`noDefeatLocations`); he was already beaten `maxDefeats` times inside `windowHours` (3 in
   72 h); `RealDeathChance` rolls; or the table's death chance rolls (below). A brawl (DGIntimidateQuest) is left alone.
@@ -4724,6 +4732,17 @@ From `docs/NEMESIS_IDEAS.md`, proposal 5 (`core/src/world_comeback.cpp`).
   active hostile fire effect (resist variable ResistFire). Either, when the player's side killed him, makes the death
   sure (`GameEvent::soulTrapped` / `burned` → `World::deathConfirmed`, kept for that one `recordDeath`), and a nemesis
   or a returner gets a closing line in the chronicle ("X's soul is in your gem. He will not be back.").
+- **Beheadings and lost limbs** (2026-12-23). A head can come off in the killing blow, moments later, or on the corpse,
+  so the world keeps the player's latest kills (`freshBodies_`, 16 at most, not saved) and the plugin
+  (`plugin/src/severed.cpp`) looks at them every tick (`bodiesToCheck`): for an hour of game time, or for as long as the
+  man is presumed dead. It asks Next-Gen Decapitations and Dismembering Framework through the script functions they
+  publish, reads Skyrim's own beheadings from `ExtraDismemberedLimbs`, and takes a bone shrunk to nothing as gone.
+  No head (`bodySevered`): dead for good. If he was going to crawl away, that is undone and his death goes the usual way
+  (his murder case, contracts, titles), except that his kin aren't told twice (`KillCase::kinTold`). He is
+  `Person::headless`: no Briarheart rite, no thrall. A nemesis gets a closing line. An arm or a leg gone: if he crawls
+  away, or is spared on his knees (`MercyReport::severed`), he has the maimed hand or the limp for certain. A man on his
+  knees without a head (the mod took the blow that beat him for a killing one) dies at once.
+  *Unverified in game:* the mods' answers, and what Dismembering Framework does with a blow that only beats a man down.
 - **Coming back changed** (when wakeBiding reveals him): a Forsworn comes back a **Briarheart** (60%); a man his
   Power favours (25+) through a **bargain** with it (50%); anyone may be **turned** by vampires who found him (12%);
   else **scarred**. Saved as `returns` and `returnedAs`; a story line; a chronicle line naming it. Taunt tags

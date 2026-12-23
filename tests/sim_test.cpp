@@ -2,6 +2,7 @@
 //   build/Release/sim_test.exe [data folder] [days]
 // Grows a world, plays a scripted player through a few weeks, round-trips the
 // save, and checks invariants. Exit code != 0 on any failure.
+#include "gb/fall_watch.h"
 #include "gb/backend.h"
 #include "gb/calendar.h"
 #include "gb/names.h"
@@ -12451,6 +12452,146 @@ int main(int argc, char** argv) {
         check(unsure >= 1 && unsure <= 14, "a nemesis cut down is very rarely not dead");
         check(returned > 0, "...and comes back changed");
         check(sure == 0, "a soul in the player's gem stays dead");
+    }
+
+    // ---- beheadings and lost limbs (world_comeback.cpp) -------------------------------------------------------------
+    if (want("severed")) {
+        // The same 300 nemeses as "comeback", each cut down, then their bodies looked at: what does `lost` change?
+        struct Cut { int crawled = 0, checked = 0, dead = 0, back = 0, maimed = 0, limping = 0, lines = 0, doubleKin = 0, staleStory = 0, stillLooked = 0, cases = 0; };
+        const auto cutDown = [&](std::uint32_t lost, bool downed) {
+            Cut c;
+            World kw(93, data);
+            kw.genesis(start);
+            std::vector<PersonId> ids, crawled;
+            for (const auto& [id, p] : kw.people())
+                if (p.active() && p.civilized() && p.tier != Tier::Leader && ids.size() < 300) ids.push_back(id);
+            std::uint32_t ref = 0xFF100000;
+            for (PersonId id : ids) {
+                Person* q = kw.person(id);
+                if (!q->active()) continue;
+                q->metPlayer = q->nemesis = true;
+                q->grudge = 150;
+                q->injuries = 0;
+                q->gameRef = ++ref;
+                if (downed) {
+                    MercyReport r;
+                    r.killed = true;
+                    r.severed = lost;
+                    kw.resolveMercy(id, r);
+                } else {
+                    kw.recordDeath(id, true, q->lastSeenHold);
+                }
+                const bool was = q->presumedDead;
+                c.crawled += was;
+                if (was) crawled.push_back(id);
+                const auto look = kw.bodiesToCheck();
+                c.checked += std::ranges::find(look, ref) != look.end();
+                const auto kinMemories = [&] {
+                    int n = 0;
+                    for (const auto& b : q->bonds)
+                        if (const Person* k = kw.person(b.other))
+                            for (const auto& m : k->memories) n += m.what == q->displayName() + " died";
+                    return n;
+                };
+                const int before = kinMemories();
+                if (lost && !downed) {
+                    kw.bodySevered(ref, lost);
+                    kw.bodySevered(ref, lost);  // the game says it again every half second
+                }
+                if (was && kinMemories() != before) ++c.doubleKin;
+                c.dead += !q->alive && !q->presumedDead;
+                if (was) {
+                    c.maimed += (q->injuries & IMaimedHand) != 0;
+                    c.limping += (q->injuries & ILimp) != 0;
+                    for (const auto& s : q->story) c.staleStory += s.text.starts_with("Left for dead by the player, and lived");
+                }
+                const auto after = kw.bodiesToCheck();
+                c.stillLooked += std::ranges::find(after, ref) != after.end();
+                if (was) c.cases += std::ranges::any_of(kw.killCases(), [&](const KillCase& k) { return k.victim == id; });
+            }
+            for (const auto& e : kw.chronicle()) c.lines += e.text.find("You took ") == 0 && e.text.find("'s head. ") != std::string::npos;
+            if (lost & LostHead) {
+                const std::string blob = kw.toJson();
+                auto again = World::fromJson(blob, data);
+                check(again && again->toJson() == blob && again->bodiesToCheck().empty(), "beheadings survive a save");
+            }
+            kw.advanceTo(start + 60 * kHoursPerDay);
+            for (PersonId id : ids)
+                if (const Person* p = kw.person(id); p && !p->returnedAs.empty()) ++c.back;
+            return c;
+        };
+        const Cut whole = cutDown(0, false), head = cutDown(LostHead, false), limbs = cutDown(LostArm | LostLeg, false), kneeling = cutDown(LostHead, true);
+        std::cout << std::format("severed: of 300 nemeses {} would have crawled away; beheaded: {} dead, {} back in 60 days; limbs cut: {} crawled, {} maimed, {} limping, {} back\n",
+                                 head.crawled, head.dead, head.back, limbs.crawled, limbs.maimed, limbs.limping, limbs.back);
+        check(whole.back > 0 && whole.lines == 0, "severed: a whole body can still come back");
+        check(head.crawled > 0 && head.crawled == whole.crawled && head.checked >= 300 - 5, "severed: the game is asked to look at each fresh body");
+        check(head.back == 0 && head.dead >= 300 - 5, "severed: nobody comes back without his head");
+        check(head.lines == head.dead, "severed: ...and each is told once");
+        check(head.staleStory == 0 && head.doubleKin == 0 && head.stillLooked == 0, "severed: no trace of the escape he didn't make, no kin told twice");
+        check(head.cases == head.crawled, "severed: his people look into his death like any other");
+        check(limbs.crawled > 0 && limbs.maimed == limbs.crawled && limbs.limping == limbs.crawled && limbs.back > 0, "severed: a lost arm or leg leaves its mark on those who live");
+        check(kneeling.crawled == 0 && kneeling.back == 0 && kneeling.lines >= 300 - 5, "severed: beheaded on his knees, not even luck saves him");
+
+        // Spared with an arm gone: the matching injury, every time, and only that one.
+        World sw(94, data);
+        sw.genesis(start);
+        int spared = 0, fits = 0, others = 0;
+        std::vector<PersonId> men;
+        for (const auto& [id, p] : sw.people())
+            if (p.active() && p.civilized() && men.size() < 60) men.push_back(id);
+        for (PersonId id : men) {
+            Person* q = sw.person(id);
+            q->injuries = 0;
+            MercyReport r;
+            r.severed = LostArm;
+            sw.resolveMercy(id, r);
+            ++spared;
+            fits += (q->injuries & IMaimedHand) != 0;
+            others += (q->injuries & ~static_cast<std::uint32_t>(IMaimedHand)) != 0;
+        }
+        check(spared > 0 && fits == spared && others == 0, "severed: spared without an arm, he carries a maimed hand");
+    }
+
+    // ---- the player on his knees: somebody always ends it (gb/fall_watch.h) ------------------------------------------
+    if (want("fall")) {
+        using W = FallWatch;
+        // Ticks until each thing is done, while he stays down whatever is tried.
+        const auto play = [](W w, bool brawl, int ticks, bool answers) {
+            std::vector<std::pair<int, W::Do>> out;
+            for (int i = 1; i <= ticks; ++i) {
+                const W::Do d = w.tick(true, brawl);
+                if (d == W::Do::Nothing) continue;
+                out.emplace_back(i, d);
+                if (answers && (d == W::Do::TakeIt || d == W::Do::Kill)) w.did(W::Did::Killed);
+            }
+            return out;
+        };
+        const auto missed = play({}, false, 400, true);
+        check(missed.size() > 3 && missed[0] == std::pair{ W::kMissed, W::Do::TakeIt } && missed[1].second == W::Do::KillOutright && missed[2].second == W::Do::StandUp,
+              "fall: one nobody took is taken in 2 s; a death that won't take ends with him back on his feet");
+        check(play({}, true, 400, true).front() == std::pair{ W::kBrawl, W::Do::TakeIt }, "fall: a stuck brawl can't hold him down");
+        W staged;
+        staged.did(W::Did::Staged);
+        const auto after = play(staged, false, 400, true);
+        check(after.size() > 4 && after[0].second == W::Do::StandUp && after[W::kTries].second == W::Do::Kill && after[W::kTries + 1].second == W::Do::KillOutright,
+              "fall: a defeat told and still down: up again, else the real death");
+        W other;
+        other.did(W::Did::LeftToOther);
+        check(play(other, false, 400, true).front() == std::pair{ W::kOther, W::Do::Kill }, "fall: another death mod gets half a minute, no more");
+        for (W w : { W{}, staged, other }) {  // never silent for longer than the longest wait
+            int last = 0, gap = 0;
+            for (const auto& [at, d] : play(w, true, 2000, true)) gap = std::max(gap, at - last), last = at;
+            check(gap <= W::kOther && 2000 - last <= W::kOther, "fall: never left kneeling");
+        }
+        W up = staged;
+        for (int i = 0; i < 3; ++i) up.tick(true, false);
+        up.tick(false, false);
+        check(up.last == W::Did::Nothing && up.ticks == 0, "fall: up again, and the next fall is a new one");
+        // The places he is carried to are found without editor IDs.
+        int places = 0, formed = 0;
+        for (const auto& [hold, list] : data.defeat.safePlaces)
+            for (const auto& p : list) ++places, formed += p.form.find(".esm:") != std::string::npos;
+        check(places > 20 && formed == places, "fall: every safe place has its form ID");
     }
 
     // ---- death threats (world_threats.cpp) ------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.4 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.1.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -154,6 +154,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/persistence.cpp
             plugin/src/ticker.cpp
             plugin/src/mercy.cpp
+            plugin/src/severed.cpp
     plugin/src/favors.cpp
             plugin/src/reputation_events.cpp
             plugin/src/letters.cpp

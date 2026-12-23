@@ -159,7 +159,7 @@ DefeatData loadDefeatData(const std::filesystem::path& file) {
         d.campGates[k] = { v.at("quest").get<std::string>(), v.value("plugin", "Skyrim.esm"), v.value("stage", 0) };
     for (auto& [hold, list] : j.value("safePlaces", json::object()).items()) {
         auto& out = d.safePlaces[hold];
-        for (const auto& p : list) out.push_back({ p.value("town", ""), p.at("location").get<std::string>(), p.value("kind", "inn") });
+        for (const auto& p : list) out.push_back({ p.value("town", ""), p.at("location").get<std::string>(), p.value("kind", "inn"), p.value("form", "") });
     }
     num(j, "noDefeatLocations", d.noDefeatLocations);
     for (auto& [k, v] : j.value("diseases", json::object()).items()) d.diseases[killerKey(k)] = v.get<std::vector<std::string>>();

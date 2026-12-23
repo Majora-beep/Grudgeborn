@@ -7,7 +7,7 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.4-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.5-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements
@@ -18,7 +18,8 @@ before you install it. Bug reports are welcome; the log is `Documents\My Games\S
   `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
   opens in the game's Book Menu.
 - Optional, used when installed: Phantasm (faces and live 3D figures in the menu; needs Magelight's GPU renderer),
-  Crowd Engine, Procedural Combat Scars.
+  Crowd Engine, Procedural Combat Scars, Next-Gen Decapitations and Dismembering Framework (a beheaded nemesis stays
+  dead; one who lives without an arm or a leg comes back maimed).
 
 ## Install
 

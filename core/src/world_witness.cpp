@@ -87,7 +87,7 @@ std::int64_t World::missDelay(const KillCase& c) {
 
 // ---- the kill ----------------------------------------------------------------------------------------
 
-KillCase& World::openCase(Person& p, const Blame& truth, const std::string& hold, const KillSight& sight, bool nemesisKill) {
+KillCase& World::openCase(Person& p, const Blame& truth, const std::string& hold, const KillSight& sight, bool nemesisKill, bool kinTold) {
     KillCase c;
     c.id = nextCase_++;
     c.victim = p.id;
@@ -97,6 +97,7 @@ KillCase& World::openCase(Person& p, const Blame& truth, const std::string& hold
     c.killed = now_;
     c.clues = sight.clues;
     c.nemesisKill = nemesisKill;
+    c.kinTold = kinTold;
     cases_.push_back(std::move(c));
     const KillCaseId id = cases_.back().id;
 
@@ -304,7 +305,7 @@ void World::sendSearch(KillCase& c) {
     auto lose = [&](bool quiet) {
         c.state = KillState::Lost;
         c.resolved = now_;
-        if (!quiet) kinHearOfDeath(*v, false);
+        if (!quiet && !c.kinTold) kinHearOfDeath(*v, false);
         countLoss(c);
         for (const auto& h : killHooks_) h(c);
     };
@@ -672,7 +673,7 @@ void World::settle(KillCase& c, bool player, OutfitId other, float confidence, s
     } else if (Outfit* blamed = outfit(other)) {
         c.state = KillState::Known;
         c.blamedOutfit = other;
-        if (v) kinHearOfDeath(*v, false);
+        if (v && !c.kinTold) kinHearOfDeath(*v, false);
         if (o) {
             Relation& r = relation(o->id, blamed->id);
             r.value -= W::kBlameRelation * (0.5f + confidence);
@@ -689,7 +690,7 @@ void World::settle(KillCase& c, bool player, OutfitId other, float confidence, s
     } else {
         c.state = KillState::Unsolved;
         if (v) {
-            kinHearOfDeath(*v, false);
+            if (!c.kinTold) kinHearOfDeath(*v, false);
             log(EventKind::Funeral, std::format("{} found {} dead, and cannot say who did it ({}).", them, name, c.how.empty() ? "no sign" : c.how), { v->id }, c.outfit,
                 kNoOutfit, c.hold, true);
         }
@@ -715,7 +716,7 @@ void World::applyKnown(KillCase& c) {
             notePlayerHit(o->id);
             if (v->tier == Tier::Leader) alliesMournLeader(*v, *o);  // allies may swear an avenger
         }
-        kinHearOfDeath(*v, true, c.confidence);
+        if (!c.kinTold) kinHearOfDeath(*v, true, c.confidence);
     } else {
         followerKillKnown(*v, c.truth, c.hold, c.nemesisKill, c.confidence);  // world_followers.cpp
     }
@@ -741,6 +742,7 @@ void World::witnessToJson(nlohmann::json& root) const {
                        { "fa", c.foundAt }, { "tr", c.tries }, { "se", c.searchers }, { "ig", c.inGame }, { "r", c.resolved }, { "bp", c.blamedPlayer },
                        { "bo", c.blamedOutfit }, { "c", c.confidence }, { "how", c.how }, { "fd", found }, { "ap", c.applied }, { "tk", c.townKnows },
                        { "nk", c.nemesisKill } });
+        if (c.kinTold) cs.back()["kt"] = true;
     }
     json un = json::array();
     for (const auto& u : unnamed_) un.push_back({ u.outfit, u.hold, u.due, u.seen, u.witnessPersons, u.witnessRefs });
@@ -804,6 +806,7 @@ void World::witnessFromJson(const nlohmann::json& root, const std::vector<Outfit
         c.applied = j.value("ap", false);
         c.townKnows = j.value("tk", false);
         c.nemesisKill = j.value("nk", false);
+        c.kinTold = j.value("kt", false);
         cases_.push_back(std::move(c));
     }
 }

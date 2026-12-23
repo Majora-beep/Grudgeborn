@@ -90,6 +90,7 @@ struct Person {
     int returns = 0;                    // times he came back from being left for dead (world_comeback.cpp)
     std::string returnedAs;             // how he came back the last time: "scarred", "briarheart", "bargain", "turned"
     bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)
+    bool headless = false;              // his head was cut off: nothing raises him (world_comeback.cpp)
     float regard = 0;                   // a good opinion of the player, 0..100 (kindness to someone with no grudge)
     // toward the player's followers (empty in old saves): follower id -> grudge
     std::map<FollowerId, FollowerGrudge> followerGrudges;

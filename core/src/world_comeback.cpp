@@ -6,13 +6,17 @@
 // vampires who found him. Each time he comes back, the next time is less likely.
 //
 // A death the game saw made sure (his soul went into the player's gem, or he burned) is final: deathConfirmed, called
-// from the death event before recordDeath, takes that one death out of cheatsDeath's hands.
+// from the death event before recordDeath, takes that one death out of cheatsDeath's hands. So is a beheading, whenever
+// the head comes off: dismemberment mods cut in the killing blow, moments after it, or on the corpse, so the game keeps
+// looking at the fresh bodies (bodiesToCheck) and tells bodySevered what is missing. A lost arm or leg doesn't kill a
+// man who was going to crawl away, but he comes back with a maimed hand or a limp for it.
 //
 // Rolls come from a hash of the seed, the man and the hour, not the world's random stream.
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
 
+#include <bit>
 #include <format>
 
 namespace gb {
@@ -35,6 +39,69 @@ const char* his(const Person& p) { return p.female ? "her" : "his"; }
 
 void World::deathConfirmed(PersonId who, bool soulTrapped, bool burned) {
     if (soulTrapped || burned) sureDeath_ = { who, soulTrapped, burned };
+}
+
+// His head is off: no luck, no Prince and no hagraven brings him back.
+void World::headOff(Person& p) {
+    p.headless = true;
+    if (p.nemesis || p.returns > 0)
+        log(EventKind::Nemesis, std::format("You took {}'s head. {} will not be back.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+}
+
+std::vector<int> World::maim(Person& p, std::uint32_t lost) {
+    static constexpr std::pair<LostPart, int> kFits[]{ { LostArm, std::countr_zero(static_cast<std::uint32_t>(IMaimedHand)) },
+                                                       { LostLeg, std::countr_zero(static_cast<std::uint32_t>(ILimp)) } };
+    std::vector<int> out;
+    for (const auto& [part, i] : kFits) {
+        if (!(lost & part) || (p.injuries & (1u << i))) continue;
+        takeInjury(p, i);
+        out.push_back(i);
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> World::bodiesToCheck() const {
+    std::vector<std::uint32_t> out;
+    for (const auto& b : freshBodies_) {
+        const Person* p = person(b.who);
+        if (!p || p->headless) continue;
+        if (p->presumedDead || (!p->alive && now_ - b.hour <= 1)) out.push_back(b.gameRef);
+    }
+    return out;
+}
+
+void World::bodySevered(std::uint32_t gameRef, std::uint32_t lost) {
+    const auto it = std::ranges::find(freshBodies_, gameRef, &FreshBody::gameRef);
+    if (!gameRef || it == freshBodies_.end()) return;
+    Person* p = person(it->who);
+    if (!p || p->headless || (p->alive && !p->presumedDead)) return;
+    if (lost & LostHead) {
+        const FreshBody b = std::move(*it);
+        freshBodies_.erase(it);
+        if (!p->presumedDead) return headOff(*p);
+        // He was going to crawl away. Not any more: as if cheatsDeath had never let him (his kin have heard already).
+        p->presumedDead = false;
+        p->restUntil = 0;
+        p->alive = false;
+        p->deathHour = now_;
+        if (!b.hold.empty()) p->lastSeenHold = b.hold;
+        p->gameRef = b.gameRef;
+        p->tier = b.tier;
+        p->nemesis = b.nemesis;
+        p->injuries = b.injuries;
+        p->might = b.might;
+        p->epithet = b.epithet;
+        if (p->story.size() > b.story) p->story.erase(p->story.begin() + static_cast<std::ptrdiff_t>(b.story), p->story.end());
+        leadsOnDown(p->id);
+        headOff(*p);
+        playerKillSettled(*p, b.hold, b.sight, true);
+        return;
+    }
+    if (!p->presumedDead || !(lost & ~it->lost)) return;
+    const std::uint32_t fresh = lost & ~it->lost;
+    it->lost |= lost;
+    for (const int i : maim(*p, fresh))
+        p->story.push_back({ dateOf(now_).year, std::format("Left for dead by the player. Crawled out with {}.", rules::kInjuryWhat[i]), now_ });
 }
 
 float World::comebackRoll(const Person& p) const {

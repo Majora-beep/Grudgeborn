@@ -303,6 +303,7 @@ struct CampGate {
 
 struct SafePlace {
     std::string town, location, kind;   // kind: temple, inn
+    std::string form;                   // the Location's "Plugin.esm:LocalId": editor IDs need powerofthree's Tweaks
 };
 
 // Captivity: the rescue's odds and the ways out (data/defeat.json "captivity").
