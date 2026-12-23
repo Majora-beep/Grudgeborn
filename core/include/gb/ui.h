@@ -73,6 +73,7 @@ struct NemesisRow {
     int facts = 0, factsTotal = 0;
     int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
     std::string against;              // "" = the player; else the companion he hates ("Lydia")
+    bool female = false;
 };
 
 // One thing the player may know about a man (World::knowsFact): "???" in the menu until he learns it.
@@ -95,7 +96,7 @@ struct PersonPage {
     std::vector<std::string> kin;     // "brother Hrolf (dead)"
     int encounters = 0, defeats = 0, mercies = 0, scars = 0, threat = 1;
     float grudge = 0;                 // 0..1 of the way to his worst
-    bool nemesis = false, alive = true, met = false;
+    bool nemesis = false, alive = true, met = false, female = false;
     bool known = false;               // met, or known by sight (a famous lore leader, clues)
     bool named = false;
     std::vector<std::string> leads;   // how the player came to know of him without meeting him
@@ -125,7 +126,7 @@ struct ChainLink {
     std::string state;                // the card's status word: the hate, else "Owes you", "Hurt", "Stranger", ""
     std::string line;                 // one line about him and the player: "remembers you robbed him" ("" = none)
     int threat = 1;                   // 1..5 stars: rank, his might from fights with the player, scars, nemesis
-    bool nemesis = false, met = false, vacant = false, owes = false;
+    bool nemesis = false, met = false, vacant = false, owes = false, female = false;
     bool known = false;  // known by sight (met, Ulfric and the jarls, or clues enough): his figure, never blacked out
     bool named = false;  // some facts known, not his look
     int facts = 0, factsTotal = 0;  // facts known of everything there is to learn
@@ -274,7 +275,7 @@ struct TitleRow {
     std::uint32_t holder = 0;         // 0 = no one
     std::string name, epithet, outfit, since;
     int fame = 0, passes = 0, admirers = 0;
-    bool band = false, gateOpen = false;  // gateOpen: the Greybeards have trained the player; the title can be taken
+    bool band = false, female = false, gateOpen = false;  // gateOpen: the Greybeards have trained the player; the title can be taken
     std::vector<std::string> knownIn;
 };
 

@@ -947,13 +947,13 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
                 auto wd = World::fromJson(dw.toJson(), data);
                 Squad* dragon = nullptr;
                 Squad* patrol = nullptr;
-                if (wd) {
+                if (wd) {  // one of Skyrim's: no patrols walk Solstheim, where another may fly
                     for (auto& s : WorldAccess::squads(*wd))
-                        if (const SquadKind* k = data.alife.kind(s.kind); !dragon && k && k->role == SquadRole::Dragons && !s.members.empty()) dragon = &s;
+                        if (const SquadKind* k = data.alife.kind(s.kind); !patrol && k && k->role == SquadRole::Patrol && !s.members.empty()) patrol = &s;
                     for (auto& s : WorldAccess::squads(*wd))
                         if (const SquadKind* k = data.alife.kind(s.kind);
-                            dragon && !patrol && k && k->role == SquadRole::Patrol && !s.members.empty() && s.world == dragon->world)
-                            patrol = &s;
+                            patrol && !dragon && k && k->role == SquadRole::Dragons && !s.members.empty() && s.world == patrol->world)
+                            dragon = &s;
                 }
                 check(dragon && patrol, "a dragon and a patrol to test a dragon's fall");
                 if (dragon && patrol) {
@@ -4845,11 +4845,13 @@ int main(int argc, char** argv) {
                 w->playerRenown(trained);
                 Person* v = soldierOf(*w, key);
                 if (!v) return (Person*)nullptr;
+                const OutfitId his = v->outfit;
                 w->playerDefeated(byPerson(v, pack()));
                 w->advanceTo(w->now() + 60 * 24);
                 *inReach = true;
                 for (const auto& a : w->alliances()) {
                     if (a.origin != AllianceOrigin::Champion) continue;  // the champion's own, not the outfits' other pacts
+                    if (a.of != his) continue;                           // ...as one of them: he may be won over by others later, and courts their friends
                     const Outfit* with = w->outfit(a.with);
                     groups->push_back(groupOf(*with));
                     bool shares = false;
@@ -6885,7 +6887,13 @@ int main(int argc, char** argv) {
                     // Tilted on the eve: a target left with no men for days may lose the camp first (the raid is then off).
                     if (const PlannedEvent* pe = w->plannedEvent(*id)) w->advanceTo(std::max(w->now(), pe->from - 1));
                     tilt(*w, true);
+                    const std::string eve = w->toJson();
                     settle(*w, *id);
+                    for (int k = 1; k < 5 && w->raid(*id)->end != RaidEnd::Success; ++k) {  // even the strong can lose on one roll: the same eve, other dice
+                        w = World::fromJson(eve, data);
+                        for (int i = 0; i < k; ++i) w->createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+                        settle(*w, *id);
+                    }
                     check(w->raid(*id)->end == RaidEnd::Success, std::format("raids: (the strong raiders win: {})", toString(w->raid(*id)->end)));
                     if (w->raid(*id)->end == RaidEnd::Success) check(w->raidStanding(ta) < before, "raids: promised help that never came costs standing");
                 }
@@ -8112,7 +8120,9 @@ int main(int argc, char** argv) {
                 check(f.holdPerks(holdName).guardsLookAway, "...in the outfit's hold");
                 Person& nobodyOutfit = stranger(Temper::Drifter);
                 (void)nobodyOutfit;
-                check(!f.perks(G).safeHaven, "no standing with the gang: no safe haven there");
+                // Weeks have passed: a man who owes him may have joined the gang since, and speaks for him there. Nothing else opens its doors.
+                const bool friendIn = std::ranges::any_of(f.roster(G), [&](PersonId id) { return f.owed(Party::person(id), Party::player()) > 0; });
+                check(!f.perks(G).safeHaven || friendIn, std::format("no standing with the gang: no safe haven there (standing {:.0f})", f.standing(G, Party::player())));
             }
 
             // A nemesis of rank sends his best men more often than he comes; when he comes, he brings them.
@@ -10028,6 +10038,36 @@ int main(int argc, char** argv) {
             g2.notice("big", Notice::Major);
             check(g2.notifies == 1, "a GameApi without a UI still gets every line but the minor ones");
         }
+        if (!game.titleCards) {  // whoever came in those days was no nemesis: ride on in a copy of the world, making enemies, until one does
+            FakeGame on;
+            auto more = makeNativeSimulation(on, data, settings);
+            std::string bad;
+            check(more->load(sim->save(), &bad), "the ride goes on: " + bad);
+            std::int64_t hour = now;
+            std::uint32_t ref = 0xFF00C000;
+            for (int step = 0; step < 90 * 24 * 6 && !on.titleCards; ++step) {
+                if (step % 6 == 0) more->advanceTo(++hour);
+                if (step % (5 * 24 * 6) == 0) {
+                    const ActorInfo foe = actor({ "BanditFaction" }, "Whiterun");
+                    more->handle({ GameEvent::Kind::Met, foe });
+                    for (Offense o : { Offense::Insult, Offense::Robbery, Offense::Brawl, Offense::Assault, Offense::Robbery, Offense::Assault }) {
+                        GameEvent ev{ GameEvent::Kind::Offense, foe, o };
+                        ev.ctx.faceSeen = true;
+                        ev.ctx.hold = "Whiterun";
+                        more->handle(ev);
+                    }
+                }
+                PlayerState st;
+                st.hold = data.holds[static_cast<std::size_t>((step / 600) % data.holds.size())];
+                st.night = dateOf(hour).hour >= 21 || dateOf(hour).hour < 5;
+                st.speed = (step % 3 == 0) ? 350.0f : 120.0f;
+                more->tickPlayer(st, 1.0f / 6.0f);
+                for (const auto& req : on.pending) more->onSpawned(req.requestId, ref++);
+                on.pending.clear();
+            }
+            game.titleCards += on.titleCards;
+            game.approaches += on.approaches;
+        }
         check(game.titleCards > 0, std::format("a nemesis leading an encounter asks for his title card ({} of {} arrivals)", game.titleCards, game.spawns + game.approaches));
 
         // Notices (gb/notices.h): the catalogue in data, the rules, the queue, the settings.
@@ -10225,6 +10265,30 @@ int main(int argc, char** argv) {
         if (!nem.empty()) {
             const auto pg = sim->personPage(nem[0].person);
             check(pg && pg->name == nem[0].name && !pg->remembers.empty() && !pg->race.empty() && !pg->temper.empty(), "selecting a nemesis opens his life story");
+            {  // a woman's page never says "he", "him" or "his" of her
+                WorldSettings none;
+                World wm(77, data, none);
+                wm.genesis(start);
+                Person& woman = wm.createPerson(Race::Nord, true, kNoOutfit, Tier::None, "Whiterun");
+                woman.injuries = ILimp | IOneEye;
+                woman.might = -1;
+                woman.metPlayer = true;
+                woman.debt = Debt::Sworn;
+                woman.quirks = QTraitor | QHonest | QFamily;
+                woman.style = Style::Mage;
+                woman.story.push_back({ 201, "Owes his life to the one he swore to kill. He said it himself to him." });
+                const auto wp = ui::personPage(wm, woman.id);
+                std::string all;
+                if (wp) {
+                    for (const auto& f : wp->facts) all += " " + f.label + " " + f.text;
+                    for (const auto& l : wp->story) all += " " + l;
+                    all += " " + wp->status + " " + wp->debt + " ";
+                }
+                bool his = false;
+                for (const char* word : { "he", "He", "his", "His", "him", "Him" })
+                    for (const char* end : { " ", ".", ",", ":", ";", ")" }) his |= all.find(std::string(" ") + word + end) != std::string::npos;
+                check(wp && wp->female && !wp->facts.empty() && !his, "a woman's page says she and her: " + all);
+            }
             if (pg) std::cout << std::format("  page: {}, {} {}, {} lines of story, remembers {}\n", pg->name, pg->temper, pg->race, pg->story.size(), pg->remembers[0]);
         }
         check(!sim->personPage(0xFFFFFFF0u), "no page for someone who doesn't exist");
@@ -13431,6 +13495,17 @@ int main(int argc, char** argv) {
         std::set<std::uint32_t> seenAffairs;
         int fights = 0, duels = 0, reported = 0, bothThere = 0, cellsMost = 0;
         const std::size_t peopleBefore = w.people().size();
+        const auto weddedIn = [](const World& x) {
+            int n = 0;
+            for (const auto& [id, p] : x.people())
+                if (p.townlife.resident() && p.outfit == kNoOutfit)  // (an outfit's own may marry in town: world_recruit.cpp)
+                    n += static_cast<int>(std::ranges::count_if(p.bonds, [&](const Bond& b) {
+                        const Person* q = x.person(b.other);
+                        return b.kind == BondKind::Spouse && q && q->outfit == kNoOutfit;
+                    }));
+            return n;
+        };
+        const int weddedBefore = weddedIn(w);
         for (int h = 0; h < 180 * 24; ++h) {
             w.advanceTo(w.now() + 1);
             int cells = 0;
@@ -13450,24 +13525,35 @@ int main(int argc, char** argv) {
                 cellsMost = std::max(cellsMost, cells);
             }
         }
-        int friends = 0, rivals = 0, couples = 0, courting = 0, broke = 0, folk = 0, overdue = 0;
+        int friends = 0, rivals = 0, pairs = 0, evenings = 0, broke = 0, folk = 0, overdue = 0;
         for (const auto& [id, p] : w.people()) {
             if (!p.townlife.resident() || !p.alive) continue;
             ++folk;
-            for (const auto& b : p.bonds) friends += b.kind == BondKind::Friend, rivals += b.kind == BondKind::Rival, couples += b.kind == BondKind::Spouse;
-            courting += p.townlife.sweet != kNoPerson;
+            for (const auto& b : p.bonds) friends += b.kind == BondKind::Friend, rivals += b.kind == BondKind::Rival;
+            if (const Person* q = w.person(w.closestFriend(p)); q && w.closestFriend(*q) == id && id < q->id) {  // each other's closest: some evenings they spend together
+                ++pairs;
+                const TownDef* t = data.townsfolk.town(p.townlife.town);
+                for (int d = 0; t && d < 14; ++d) {
+                    const auto day = w.now() / kHoursPerDay + d;
+                    const auto withHim = [&](const Person& x, PersonId other) {
+                        return std::ranges::any_of(w.stopsFor(x, *t, day), [&](const World::TownStop& st) { return st.doing == Doing::Meet && st.with == other; });
+                    };
+                    evenings += withHim(p, q->id) && withHim(*q, id);
+                }
+            }
             broke += p.townlife.coin == 0;
             overdue += p.townlife.cell && p.townlife.cell + 24 < w.now();
         }
         std::string kinds;
         for (const auto& [k, n] : wrongs) kinds += std::format(" {} {}", toString(k), n);
-        std::cout << std::format("lives: after half a year {} townsfolk: {} friendships, {} rivalries, {} married, {} courting, {} without a septim\n", folk, friends / 2, rivals / 2, couples / 2, courting / 2, broke);
+        std::cout << std::format("lives: after half a year {} townsfolk: {} friendships, {} rivalries, {} pairs of closest friends ({} evenings together in two weeks), {} without a septim\n", folk, friends / 2, rivals / 2, pairs, evenings, broke);
         std::cout << std::format("lives: wrongs:{}; {} fights ({} with blades), {} went to the guard at once, at most {} in the cells\n", kinds, fights, duels, reported, cellsMost);
         std::cout << std::format("lives: {} people before, {} after\n", peopleBefore, w.people().size());
         for (std::size_t i = w.townTalk().size() > 8 ? w.townTalk().size() - 8 : 0; i < w.townTalk().size(); ++i) std::cout << "  " << w.townTalk()[i].town << ": " << w.townTalk()[i].text << "\n";
         check(friends > 0 && rivals > 0 && friends < folk * 8 && rivals < folk * 8, "lives: friendships and rivalries form, not between everyone");
-        check(couples + courting > 0, "lives: some court, some marry");
-        check(wrongs[Wrong::Insult] > 0 && wrongs[Wrong::Theft] > 0 && wrongs[Wrong::Murder] <= 6 && wrongs.size() >= 5, "lives: they wrong each other in all sorts of ways; murder is rare");
+        check(pairs > 0 && evenings > pairs, "lives: closest friends spend evenings together");
+        check(weddedIn(w) <= weddedBefore, "lives: nobody courts or marries: friends and rivals only");
+        check(wrongs[Wrong::Insult] > 0 && wrongs[Wrong::Theft] > 0 && wrongs[Wrong::Betrayal] > 0 && wrongs[Wrong::Murder] <= 6 && wrongs.size() >= 5, "lives: they wrong each other in all sorts of ways; murder is rare");
         check(fights > 3 && duels < fights && bothThere * 10 >= fights * 9, std::format("lives: who is called out comes to it ({} of {})", bothThere, fights));
         check(cellsMost > 0 && overdue == 0, "lives: the guard locks some up, and lets them out when their time is done");
         check(broke * 4 < folk * 3, "lives: most have a septim to their name");

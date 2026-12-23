@@ -117,12 +117,32 @@ std::string armWords(Arm a) {
     }
 }
 
+// The lines about a person are written of a man; of a woman every "he", "him" and "his" in them is said right.
+std::string ofHer(const std::string& text) {
+    static constexpr std::pair<std::string_view, std::string_view> kWords[]{ { "he", "she" }, { "He", "She" }, { "him", "her" }, { "Him", "Her" }, { "his", "her" }, { "His", "Her" } };
+    const auto letter = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; };
+    std::string out;
+    for (std::size_t i = 0; i < text.size();) {
+        std::size_t e = i;
+        while (e < text.size() && letter(text[e])) ++e;
+        if (e == i) {
+            out += text[i++];
+            continue;
+        }
+        const std::string_view word = std::string_view(text).substr(i, e - i);
+        const auto it = std::ranges::find(kWords, word, &std::pair<std::string_view, std::string_view>::first);
+        out += it != std::end(kWords) ? it->second : word;
+        i = e;
+    }
+    return out;
+}
+
 std::vector<FactRow> factsOf(const World& w, const Person& p) {
     std::vector<FactRow> out;
     const int year = dateOf(w.now()).year;
     auto add = [&](Fact f, const char* key, const char* label, std::string text, int tone = 0) {
-        FactRow r{ key, label, {}, w.knowsFact(p, f), tone };
-        if (r.known) r.text = std::move(text);
+        FactRow r{ key, p.female ? ofHer(label) : std::string(label), {}, w.knowsFact(p, f), tone };
+        if (r.known) r.text = p.female ? ofHer(text) : std::move(text);
         else r.tone = 0;
         out.push_back(std::move(r));
     };
@@ -172,7 +192,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
     {
         static constexpr std::pair<Quirk, const char*> kVice[]{ { QDrunk, "drinks hard" }, { QGambler, "gambles" }, { QBraggart, "brags" },
                                                                { QTraitor, "would sell out his own" }, { QHonest, "keeps his word" },
-                                                               { QSuperstitious, "superstitious" }, { QSadist, "cruel" }, { QFamily, "a family man" },
+                                                               { QSuperstitious, "superstitious" }, { QSadist, "cruel" }, { QFamily, "lives for the family" },
                                                                { QSkoomaFiend, "takes skooma" } };
         static constexpr const char* kTemper[]{ "A hothead", "Proud", "Cold", "A coward", "Greedy", "Loyal", "A drifter" };
         std::vector<std::string> v;
@@ -297,7 +317,7 @@ std::string statusOf(const World& w, const Person& p) {
     case Resolve::Schemer: return "pays others to hunt you";
     default: break;
     }
-    if (p.debt == Debt::Sworn) return "owes you his life";
+    if (p.debt == Debt::Sworn) return p.female ? "owes you her life" : "owes you his life";
     if (p.debt == Debt::Resented && p.debtUntil > w.now()) return "honour-bound";
     if (p.restUntil > w.now()) return "mending";
     if (p.nemesis) return "hunting you";
@@ -488,6 +508,7 @@ std::vector<NemesisRow> nemesisList(const World& w) {
         if (holds && (p.alive || p.nemesis)) {
             NemesisRow r;
             r.person = id;
+            r.female = p.female;
             r.name = p.displayName();
             r.outfit = outfitName(w, p.outfit);
             r.rank = rankOf(p);
@@ -514,6 +535,7 @@ std::vector<NemesisRow> nemesisList(const World& w) {
             if (!f) continue;
             NemesisRow r;
             r.person = id;
+            r.female = p.female;
             r.name = p.displayName();
             r.outfit = outfitName(w, p.outfit);
             r.rank = rankOf(p);
@@ -552,6 +574,7 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
     pg.epithet = p->epithet;
     pg.outfit = outfitName(w, p->outfit);
     pg.rank = rankOf(*p);
+    pg.female = p->female;
     pg.race = std::string(toString(p->race));
     pg.temper = std::string(toString(p->temper));
     pg.trade = p->trade;
@@ -579,7 +602,10 @@ std::optional<PersonPage> personPage(const World& w, PersonId id) {
         pg.remembers.push_back(std::move(line));
         if (pg.remembers.size() >= 8) break;
     }
-    for (const auto& e : p->story) pg.story.push_back(std::format("4E {}: {}", e.year, e.text));
+    for (const auto& e : p->story) {
+        const bool another = e.text.starts_with("Swore over ") || e.text.starts_with("Tracked down ");  // the "him" of these is someone else
+        pg.story.push_back(std::format("4E {}: {}", e.year, p->female && !another ? ofHer(e.text) : e.text));
+    }
     for (const auto& b : p->bonds) {
         const Person* q = w.person(b.other);
         if (!q) continue;
@@ -639,6 +665,7 @@ std::vector<ChainLink> chainOf(const World& w, const Outfit& o) {
             const Person& p = *w.person(id);
             if (p.tier != t && !(t == Tier::Soldier && p.tier == Tier::None)) continue;
             ChainLink c;
+            c.female = p.female;
             c.person = static_cast<std::uint32_t>(id);
             c.name = p.displayName();
             c.fullName = p.fullName();
@@ -1236,7 +1263,10 @@ PlayerPage playerPage(const World& w) {
         if (j.state == JobState::Offered || j.state == JobState::Active) r.deadline = v.deadline > 0 ? formatDate(v.deadline) : std::string{};
         if (j.state == JobState::Active && v.stage == 1) r.note = "Done: bring back what you found.";
         else if (j.state == JobState::Active && !v.carryName.empty()) r.note = "You carry " + v.carryName + ".";
-        else if (j.state == JobState::Active && !v.dest.empty()) r.note = "Bring him to " + v.dest + ".";
+        else if (j.state == JobState::Active && !v.dest.empty()) {
+            const Person* who = w.person(j.targetPerson);
+            r.note = std::format("Bring {} to {}.", who && who->female ? "her" : "him", v.dest);
+        }
         return r;
     };
     std::vector<const PlayerJob*> finished;
@@ -1285,6 +1315,7 @@ PlayerPage playerPage(const World& w) {
         if (const Person* h = w.person(t.holder)) {
             pg.title.holder = h->id;
             pg.title.name = h->displayName();
+            pg.title.female = h->female;
             pg.title.epithet = t.epithet;
             pg.title.outfit = outfitName(w, h->outfit);
             pg.title.since = formatDate(t.since);

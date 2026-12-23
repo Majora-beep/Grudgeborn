@@ -51,7 +51,7 @@ json rowJson(const NemesisRow& r) {
     return { { "person", r.person },   { "name", r.name },     { "outfit", r.outfit },     { "rank", r.rank },     { "hate", r.hate },
              { "grudge", r.grudge },   { "why", r.why },       { "lastSeen", r.lastSeen }, { "status", r.status }, { "nemesis", r.nemesis },
              { "alive", r.alive },     { "met", r.met },         { "known", r.known }, { "named", r.named }, { "facts", r.facts }, { "factsTotal", r.factsTotal }, { "threat", r.threat },         { "encounters", r.encounters }, { "defeats", r.defeats }, { "mercies", r.mercies }, { "scars", r.scars },
-             { "against", r.against } };
+             { "against", r.against }, { "female", r.female } };
 }
 
 json rowJson(const FactionRow& r) {
@@ -66,7 +66,7 @@ json rowJson(const FactionRow& r) {
                       a.push_back({ { "person", c.person }, { "name", c.name }, { "rank", c.rank }, { "hate", c.hate },
                                     { "fullName", c.fullName }, { "epithet", c.epithet }, { "state", c.state }, { "line", c.line },
                                     { "threat", c.threat }, { "owes", c.owes }, { "nemesis", c.nemesis }, { "met", c.met }, { "known", c.known }, { "named", c.named }, { "facts", c.facts }, { "factsTotal", c.factsTotal }, { "vacant", c.vacant },
-                                    { "under", c.under }, { "guardOf", c.guardOf }, { "sworn", c.sworn }, { "role", c.role } });
+                                    { "female", c.female }, { "under", c.under }, { "guardOf", c.guardOf }, { "sworn", c.sworn }, { "role", c.role } });
                   return a;
               }() },
              { "strengthWord", r.strengthWord }, { "strength", r.strength }, { "ground", r.ground }, { "menShare", r.menShare },
@@ -228,7 +228,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
             { "defeats", defeatsJson(pp.defeats) },
             { "defeatCount", pp.defeatCount },
             { "captive", pp.captive },
-            { "title", { { "holder", pp.title.holder }, { "name", pp.title.name }, { "epithet", pp.title.epithet }, { "outfit", pp.title.outfit },
+            { "title", { { "holder", pp.title.holder }, { "female", pp.title.female }, { "name", pp.title.name }, { "epithet", pp.title.epithet }, { "outfit", pp.title.outfit },
                          { "since", pp.title.since }, { "fame", pp.title.fame }, { "passes", pp.title.passes }, { "admirers", pp.title.admirers },
                          { "band", pp.title.band }, { "gateOpen", pp.title.gateOpen }, { "knownIn", pp.title.knownIn } } },
             { "titles", pp.titles },
@@ -256,6 +256,7 @@ std::string pageJson(const PersonPage& p) {
                   { "beatPlayer", p.beatPlayer }, { "took", p.took }, { "title", p.title }, { "fame", p.fame },
                   { "level", p.level }, { "levelGained", p.levelGained }, { "levelProgress", p.levelProgress }, { "trains", p.trains } };
     json jj = j;
+    jj["female"] = p.female;
     jj["life"] = p.life;
     jj["diary"] = json::array();
     for (const auto& [date, text] : p.diary) jj["diary"].push_back({ { "date", date }, { "text", text } });

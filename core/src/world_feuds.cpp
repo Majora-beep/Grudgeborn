@@ -40,7 +40,7 @@ bool violent(const Person& p) { return p.temper == Temper::Hothead || p.traits.v
 }  // namespace
 
 std::string_view toString(Wrong w) {
-    static constexpr std::string_view n[]{ "insult", "lies", "cards", "theft", "flirt", "beating", "damage", "murder" };
+    static constexpr std::string_view n[]{ "insult", "lies", "cards", "theft", "betrayal", "beating", "damage", "murder" };
     return w < Wrong::Count ? n[static_cast<int>(w)] : "?";
 }
 
@@ -53,7 +53,7 @@ std::string World::wrongWords(const TownAffair& a) const {
     case Wrong::Lies: return "spread lies about " + who;
     case Wrong::Cards: return std::format("cheated {} at cards", who);
     case Wrong::Theft: return a.coin > 0 ? std::format("stole {} septims from {}", a.coin, who) : "stole from " + who;
-    case Wrong::Flirt: return std::format("made eyes at the one {} loves", who);
+    case Wrong::Betrayal: return std::format("told everyone what {} had said in confidence", who);
     case Wrong::Beating: return "beat " + who + " bloody";
     case Wrong::Damage: return std::format("smashed up what belongs to {}", who);
     default: return "murdered " + who;
@@ -86,7 +86,7 @@ void World::doWrong(Person& doer, Person& victim, Wrong w, int spot, Rng& r) {
         victim.townlife.coin = std::max(0, victim.townlife.coin - a.coin);
         doer.townlife.coin = std::max(0, doer.townlife.coin) + a.coin;
     }
-    const bool open = w == Wrong::Insult || w == Wrong::Beating || w == Wrong::Flirt;
+    const bool open = w == Wrong::Insult || w == Wrong::Beating || w == Wrong::Betrayal;
     a.seen = r.chance(open ? 0.8f : w == Wrong::Murder ? 0.5f : 0.4f);
     const bool knows = open || a.seen || r.chance(0.25f);
     victim.stress = std::min(1.0f, victim.stress + 0.1f);
@@ -125,11 +125,6 @@ void World::answerWrong(TownAffair& a, Rng& r) {
     }
     const float before = howClose(v->id, d->id);
     growClose(*v, *d, -sting(a.wrong) * (v->temper == Temper::Hothead || v->temper == Temper::Proud ? 1.3f : 1.0f) * (1.0f - 0.3f * v->traits.warmth), {});
-    if (a.wrong == Wrong::Flirt) {  // and things go wrong at home
-        for (const auto& b : std::vector<Bond>(v->bonds))
-            if (Person* s = person(b.other); b.kind == BondKind::Spouse && s && s->active()) growClose(*v, *s, -8, {});
-        if (Person* s = person(v->townlife.sweet)) growClose(*v, *s, -12, {});
-    }
     const float now = howClose(v->id, d->id);
     const bool coward = v->temper == Temper::Coward, hot = v->temper == Temper::Hothead, proud = v->temper == Temper::Proud;
     const int year = dateOf(now_).year;
@@ -145,7 +140,7 @@ void World::answerWrong(TownAffair& a, Rng& r) {
     const std::string what = wrongWords(a);
     switch (r.weighted(w)) {
     case 0:
-        befell(*v, std::format("Forgave {}, who {}.", dn, a.wrong == Wrong::Flirt ? std::string("could not keep away") : "had wronged " + std::string(him(*v))));
+        befell(*v, std::format("Forgave {}, who {}.", dn, a.wrong == Wrong::Betrayal ? std::string("could not keep a secret") : "had wronged " + std::string(him(*v))));
         growClose(*v, *d, sting(a.wrong) * 0.6f, {});
         a.stage = AffairStage::Over;
         break;
@@ -313,14 +308,13 @@ void World::feudsDaily(const TownDef& t, const std::vector<PersonId>& ids) {
         }
         Person& v = people_.at(ids[r.weighted(w)]);
         const float c = howClose(d.id, v.id);
-        const bool loved = v.townlife.sweet != kNoPerson || std::ranges::any_of(v.bonds, [](const Bond& b) { return b.kind == BondKind::Spouse; });
         const bool greedy = d.temper == Temper::Greedy, poor = d.townlife.coin >= 0 && d.townlife.coin < 8, honest = d.hasQuirk(QHonest);
         const float kinds[]{
             1.0f + (d.temper == Temper::Hothead ? 1.5f : 0.0f) + (d.temper == Temper::Proud ? 0.8f : 0.0f),
             honest ? 0.0f : 0.5f + (d.temper == Temper::Cold || d.temper == Temper::Coward ? 0.9f : 0.0f),
             honest ? 0.0f : d.hasQuirk(QGambler) || greedy ? 1.2f : 0.2f,
             honest ? 0.0f : 0.2f + (greedy ? 1.3f : 0.0f) + (poor ? 1.2f : 0.0f),
-            loved && !d.hasQuirk(QFamily) && d.age(dateOf(now_).year) >= 18 ? 0.6f : 0.0f,
+            c > 15 ? (d.temper == Temper::Loyal ? 0.1f : 1.0f) : 0.0f,  // only one he trusted can do it
             violent(d) ? (c <= -50 ? 2.0f : 0.5f) : 0.0f,
             c <= -30 ? 0.8f : 0.1f,
             c <= -85 && d.traits.violence > 0.4f && d.temper != Temper::Coward && !untouchable(v) ? 0.12f : 0.0f,

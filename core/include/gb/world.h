@@ -301,6 +301,7 @@ public:
     bool townsfolkGone(PersonId id);  // false: he is no longer only one of the townsfolk (an outfit's, dead): leave him be
     struct TownStop { int spot = 0; int from = 0, to = 0; Doing doing = Doing::Stroll; PersonId with = kNoPerson; };  // hours of the day, [from, to)
     std::vector<TownStop> stopsFor(const Person& p, const TownDef& t, std::int64_t day) const;
+    PersonId closestFriend(const Person& p) const;  // of the same town; kNoPerson = nobody that close
     // Lives of their own (world_lives.cpp): how he lives, the odd jobs of a day, and what he is about right now.
     Life lifeOf(const Person& p, const TownDef& t) const;
     std::vector<TownErrand> errandsOn(const TownDef& t, std::int64_t day) const;

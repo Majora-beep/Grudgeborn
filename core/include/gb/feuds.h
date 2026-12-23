@@ -10,7 +10,7 @@
 namespace gb {
 
 // Saved as numbers: append only.
-enum class Wrong : std::uint8_t { Insult, Lies, Cards, Theft, Flirt, Beating, Damage, Murder, Count };
+enum class Wrong : std::uint8_t { Insult, Lies, Cards, Theft, Betrayal, Beating, Damage, Murder, Count };
 enum class AffairStage : std::uint8_t {
     Secret,    // he doesn't know who did it (he may yet: until `due`)
     Fight,     // called out: they meet at `spot` at `due`

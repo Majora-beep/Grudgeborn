@@ -110,7 +110,7 @@ function hierarchy() {
   const fs = D.factions;
   if (!fs.length) {
     frame("Hierarchy", "You know of no outfit yet");
-    $("body").innerHTML = `<p class="empty">Talk with someone, or cross him, and the outfit he runs with will show here.</p>`;
+    $("body").innerHTML = `<p class="empty">Talk with someone, or cross them, and the outfit they run with will show here.</p>`;
     footer([["view", "Section"], ["b", "Close"]]);
     return;
   }
@@ -333,7 +333,7 @@ window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
 function card(c, isLead, f) {
   if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
   const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
-  const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know him on sight." : c.named ? "Never met you; you know his name." : "Has never met you.") : "";
+  const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know " + pronouns(c)[1] + " on sight." : c.named ? "Never met you; you know " + pronouns(c)[2] + " name." : "Has never met you.") : "";
   const role = c.role ? c.role + "." : "";
   const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", role, said].filter(Boolean).join(" ");
   const mark = c.guardOf ? "Guard" : c.sworn ? "Sworn" : "";
@@ -376,7 +376,7 @@ function nemeses() {
     $("np").innerHTML = `<div class="who"><div class="face"><img data-face="${n.person}" alt=""></div>
       <div><div class="bigname">${esc(n.name)}</div><div style="margin-top:.6vh">${esc([n.nemesis ? "Nemesis" : n.rank, n.outfit].filter(Boolean).join("  -  "))}</div>
       <div style="margin-top:.6vh;color:var(--dim)">${esc(n.lastSeen ? "Last seen in " + n.lastSeen : "")}</div></div></div>
-      <h3>What he holds against ${n.against ? esc(n.against) : "you"}</h3>
+      <h3>What ${pronouns(n)[0]} holds against ${n.against ? esc(n.against) : "you"}</h3>
       <div class="box ${n.hate ? "" : "grey"}"><div><div class="lbl2">${esc(n.hate || "Grudge")}</div><div style="font-size:1.2vh;margin-top:.4vh">${esc(n.status)}</div></div>
         <div class="big">${Math.round(n.grudge * 100)}</div><div><span class="lbl">Grudge</span><div class="meter" style="margin-top:.8vh"><i style="width:${pct(n.grudge)}"></i></div></div></div>
       ${n.why ? `<p style="margin-top:1.4vh">Remembers ${esc(n.why)}.</p>` : ""}
@@ -759,7 +759,7 @@ function letterSeal(l) {
 function xray() {
   const lines = (D.xray || "").split("\n").filter((l) => l.trim()).length;
   frame("X-ray Log", lines ? `${lines} lines on record` : "No hits measured yet");
-  $("body").innerHTML = `<div class="grid"><pre>${esc(D.xray || "Shoot, cut or strike someone and what it did to him is written here.")}</pre></div>`;
+  $("body").innerHTML = `<div class="grid"><pre>${esc(D.xray || "Shoot, cut or strike someone and what it did to them is written here.")}</pre></div>`;
   footer([["view", "Section"], ["b", "Close"]]);
 }
 
@@ -793,7 +793,7 @@ function metPage() {
       ${(m.life || []).length ? `<h3>How ${he} lives</h3>${m.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
       ${(m.ties || []).length ? `<h3>Whom ${he} knows</h3>${m.ties.map((n) => `<div class="tie ${n.date === "can't stand" ? "foe" : ""}"><span class="tag ${n.date === "can't stand" ? "red" : ""}">${esc(cap(n.date))}</span><span>${esc(n.text)}</span></div>`).join("")}` : ""}
       ${(m.diary || []).length ? `<h3>Lately</h3>${m.diary.map((n) => `<div class="story"><span class="tag">${esc(day(n.date).replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
-      ${m.person ? `<p><span class="btn" data-nav id="metp">${cap(him === "her" ? "her" : "his")} page</span></p>` : ""}
+      ${m.person ? `<p><span class="btn" data-nav id="metp">${cap(pronouns(m)[2])} page</span></p>` : ""}
     </div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${m.figure}" data-known="1"><div class="fig"></div>
       <div class="hint">${figHint()}</div></div></div></div>` : ""}</div></div>`;
   $("metl").scrollTop = at;
@@ -955,8 +955,8 @@ function titleBlock(t) {
   return `<div class="box title" data-nav data-p="${t.holder}"><div><div class="lbl2">${esc(t.epithet || "The Dragonborn-Breaker")}</div>
       <div style="font-size:1.35vh;margin-top:.5vh">${esc(t.name)}${t.outfit ? " of " + esc(t.outfit) : ""}</div>
       <div class="why">${t.since ? "Since " + esc(t.since.replace(/^\w+, /, "")) : ""}${t.passes ? ` - changed hands ${t.passes} time${t.passes === 1 ? "" : "s"}` : ""}
-        ${t.knownIn && t.knownIn.length ? "<br>They speak of him in " + esc(t.knownIn.join(", ")) : ""}
-        ${t.admirers ? `<br>${t.admirers} admirer${t.admirers === 1 ? "" : "s"}${t.band ? ", who ride with him" : ""}` : ""}</div></div>
+        ${t.knownIn && t.knownIn.length ? "<br>They speak of " + pronouns(t)[1] + " in " + esc(t.knownIn.join(", ")) : ""}
+        ${t.admirers ? `<br>${t.admirers} admirer${t.admirers === 1 ? "" : "s"}${t.band ? ", who ride with " + pronouns(t)[1] : ""}` : ""}</div></div>
     <div class="big">${t.fame}</div><div><span class="lbl">Fame</span></div></div>`;
 }
 
@@ -970,7 +970,7 @@ function notices() {
     return `<div class="nrow ${link ? "link" : ""} ${n.shown ? "" : "missed"}" style="--acc:${esc(gbAccent(n.accent))}" ${link ? `data-nav data-n="${i}"` : ""}>
       <span class="d">${esc(n.when)}</span>${nicon(n.icon)}
       <div>${n.title ? `<div class="t">${esc(n.title)}</div>` : ""}<div class="x">${esc(n.text)}</div>${n.more ? `<div class="m">${esc(cap(n.more))}</div>` : ""}</div>
-      <span class="go">${n.person ? "His page" : n.section ? esc(n.section) : ""}${n.shown ? "" : "<br>not shown"}</span></div>`;
+      <span class="go">${n.person ? "Open the page" : n.section ? esc(n.section) : ""}${n.shown ? "" : "<br>not shown"}</span></div>`;
   };
   $("body").innerHTML = `<div class="grid" style="max-width:70vw;margin:0 auto">${h.map(row).join("") || `<p class="empty">When something touches you - a grudge, a lead, a job, a letter - it is kept here.</p>`}</div>`;
   $("body").querySelectorAll("[data-n]").forEach((e) => e.onclick = () => {
@@ -1022,6 +1022,8 @@ function settings() {
   footer([["nav", "Navigate"], ["a", "Change"], ["view", "Section"], ["b", "Close"]]);
 }
 
+// he, him, his; she, her, her: every page about someone says it right
+const pronouns = (p) => p && p.female ? ["she", "her", "her"] : ["he", "him", "his"];
 // ---- a person's page ---------------------------------------------------------------------------------------------
 function openPerson(id) {
   if (!id) return;
@@ -1036,6 +1038,7 @@ window.gbShowPage = (s) => {
   render();
 };
 function personScreen(p) {
+  const [he, him, his] = pronouns(p), He = cap(he), His = cap(his);
   frame(p.name, [p.rank && p.outfit ? p.rank + " of " + p.outfit : p.outfit, !p.alive && "dead", !p.met && p.alive && "never met you"].filter(Boolean).join("  -  "));
   const lvl = p.level ? `${p.level}${p.levelGained > 0 ? `  (+${p.levelGained} since you came)` : ""}` : "";
   const kv = [["Role", p.rank || (p.outfit ? "sworn" : "")], ["Level", lvl], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade], ["Faith", p.faith],
@@ -1052,37 +1055,37 @@ function personScreen(p) {
   const t = p.threat || 1;
   $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
       <div class="who"><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
-        ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who he is"}</h3>
+        ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who " + he + " is"}</h3>
         <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
-        ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen his face.</p>` : ""}</div></div>
+        ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen ${his} face.</p>` : ""}</div></div>
       ${ties ? `<h3>Ties</h3>${ties}` : ""}
       ${p.marks && p.marks.length ? `<h3>Marks</h3><div class="chips">${p.marks.map((m) => `<span class="tag red">${esc(m)}</span>`).join("")}</div>` : ""}
       ${(p.skills || []).length ? `<h3>Skills <span class="count">level ${p.level}, ${Math.round((p.levelProgress || 0) * 100)}% to the next</span></h3>
         <div class="chips">${p.skills.map((s) => `<span class="tag tan">${esc(s.name)} ${s.value}</span>`).join("")}</div>
-        ${p.trains ? `<p style="color:var(--dim)">What he carries trains ${esc(p.trains)}.</p>` : ""}` : ""}
+        ${p.trains ? `<p style="color:var(--dim)">What ${he} carries trains ${esc(p.trains)}.</p>` : ""}` : ""}
       <p style="margin-top:3vh"><span class="btn" data-nav id="back">Back</span></p>
     </div><div>
-      <h3>${p.hate ? "What he holds against you" : p.debt ? "What he owes you" : "Toward you"}</h3>
+      <h3>${p.hate ? "What " + he + " holds against you" : p.debt ? "What " + he + " owes you" : "Toward you"}</h3>
       <div class="box ${p.hate ? "" : p.debt ? "blue" : "grey"}"><div><div class="lbl2">${esc(p.nemesis ? "Nemesis" : p.hate || (p.debt ? "Owes you" : p.met ? "No grudge" : "Stranger"))}</div>
         <div style="font-size:1.2vh;margin-top:.4vh">${esc(p.status)}</div></div><div class="big">${p.hate ? Math.round((p.grudge || 0) * 100) : ""}</div>
         <div><span class="lbl">Threat</span>${stars(t)}</div></div>
       ${p.debt ? `<p>${esc(cap(p.debt))}.</p>` : ""}
-      ${p.remembers && p.remembers.length ? `<h3>He remembers</h3>${p.remembers.map((r) => `<div class="story"><span class="tag ${p.hate ? "red" : ""}">Memory</span><span>${esc(cap(r))}</span><span></span></div>`).join("")}` : ""}
+      ${p.remembers && p.remembers.length ? `<h3>${He} remembers</h3>${p.remembers.map((r) => `<div class="story"><span class="tag ${p.hate ? "red" : ""}">Memory</span><span>${esc(cap(r))}</span><span></span></div>`).join("")}` : ""}
       <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
         <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
         <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div>
         ${p.beatPlayer ? `<div class="tile"><div class="n red">${p.beatPlayer}</div><div class="t">Beat you</div></div>` : ""}</div>
-      ${p.title ? `<h3>His title</h3><div class="box title"><div><div class="lbl2">${esc(p.title)}</div><div class="why">He beat the Dragonborn, and Skyrim knows it.</div></div>
+      ${p.title ? `<h3>${His} title</h3><div class="box title"><div><div class="lbl2">${esc(p.title)}</div><div class="why">${He} beat the Dragonborn, and Skyrim knows it.</div></div>
         <div class="big">${p.fame || 0}</div><div><span class="lbl">Fame</span></div></div>` : ""}
-      ${(p.took || []).length ? `<h3>He took from you</h3><div class="chips">${p.took.map((t) => `<span class="tag red">${esc(t)}</span>`).join("")}</div>
-        <p style="color:var(--dim)">Kill him and it is yours again.</p>` : ""}
-      ${(p.facts || []).length ? `<h3>What you know of him <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
+      ${(p.took || []).length ? `<h3>${He} took from you</h3><div class="chips">${p.took.map((t) => `<span class="tag red">${esc(t)}</span>`).join("")}</div>
+        <p style="color:var(--dim)">Kill ${him} and it is yours again.</p>` : ""}
+      ${(p.facts || []).length ? `<h3>What you know of ${him} <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
         <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
           <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}
-      ${!p.met && (p.leads || []).length ? `<h3>How you know of him</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
-      ${(p.life || []).length ? `<h3>How he lives</h3>${p.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
+      ${!p.met && (p.leads || []).length ? `<h3>How you know of ${him}</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
+      ${(p.life || []).length ? `<h3>How ${he} lives</h3>${p.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
       ${(p.diary || []).length ? `<h3>Lately</h3>${p.diary.map((n) => `<div class="story"><span class="tag">${esc(String(n.date).replace(/, 4E \d+$/, "").replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
-      ${story ? `<h3>His story</h3>${story}` : ""}
+      ${story ? `<h3>${His} story</h3>${story}` : ""}
     </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
       <div class="hint">${figHint()}</div></div></div></div>` : ""}`;
   $("back").onclick = back;

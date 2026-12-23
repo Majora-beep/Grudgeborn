@@ -102,8 +102,6 @@ struct Townlife {
     // his life so far (world_lives.cpp; saved in "life", older saves lack it)
     int coin = -1;                    // what he has put by; -1 = not decided yet
     int odd = 0;                      // odd jobs done since he last had steady work
-    PersonId sweet = kNoPerson;       // whom he courts, and she him
-    int courting = 0;                 // days of it
     std::int64_t cell = 0;            // in the cells until this hour (world_feuds.cpp)
     std::vector<std::pair<std::int64_t, std::string>> diary;  // what befell him lately, newest last (at most 6)
     bool resident() const { return !town.empty(); }

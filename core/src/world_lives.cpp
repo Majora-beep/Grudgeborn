@@ -1,7 +1,7 @@
 // Lives of their own (docs/DESIGN.md): how each of the townsfolk spends his days (steady work, odd jobs for others, or
-// none; the tavern, the temple or home of an evening), and what comes of it: pay, work found and lost, friends, enemies,
-// courtships and marriages. How he lives comes from hashes of the world's seed, as in world_townsfolk.cpp: nothing here
-// draws on the world's Rng.
+// none; the tavern, the temple or home of an evening), and what comes of it: pay, work found and lost, friends and
+// enemies. How he lives comes from hashes of the world's seed, as in world_townsfolk.cpp: nothing here draws on the
+// world's Rng.
 #include "gb/calendar.h"
 #include "gb/world.h"
 
@@ -141,6 +141,22 @@ std::vector<TownErrand> World::errandsOn(const TownDef& t, std::int64_t day) con
 }
 
 // A person's stops on one day (hours of the day, in order). Wanderers, pilgrims and beggars go where the day takes them.
+// The one of the same town he is closest to, of those who are his friends.
+PersonId World::closestFriend(const Person& p) const {
+    PersonId best = kNoPerson;
+    float most = kFriendly;
+    for (const auto& b : p.bonds) {
+        if (b.kind != BondKind::Friend) continue;
+        const Person* q = person(b.other);
+        if (!q || !q->active() || q->outfit != kNoOutfit || q->townlife.town != p.townlife.town) continue;
+        if (const float c = howClose(p.id, q->id); c >= most) {
+            most = c;
+            best = q->id;
+        }
+    }
+    return best;
+}
+
 std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, std::int64_t day) const {
     std::vector<TownStop> out;
     const TradeDef* trade = data_.townsfolk.trade(p.trade);
@@ -211,13 +227,12 @@ std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, 
     // The evening.
     if (l.work != Livelihood::Road) {
         const int free = std::max(hour, l.work == Livelihood::Job ? std::min(l.to, 20) : 17);
-        PersonId with = kNoPerson;  // whom he sees: his sweetheart or his wife or husband, most often
+        PersonId with = closestFriend(p);  // whom he spends the evening with: his closest friend, if he is that friend's too
         int meet = -1;
-        if (const Bond* b = spouseBond(p)) with = b->other;
-        else with = p.townlife.sweet;
+        if (const Person* q = person(with); q && closestFriend(*q) != p.id) with = kNoPerson;
         if (const Person* q = person(with); q && q->active() && q->townlife.town == p.townlife.town && q->outfit == kNoOutfit) {
             const std::uint64_t both = mix(seed_ ^ mix(std::min(p.id, q->id)) ^ mix(0x3e3eULL + std::max(p.id, q->id)) ^ mix(static_cast<std::uint64_t>(day)));
-            if (chance(both, spouseBond(p) ? 30 : 55)) meet = static_cast<int>(mix(both ^ 1) % static_cast<std::uint64_t>(n));
+            if (chance(both, 45)) meet = static_cast<int>(mix(both ^ 1) % static_cast<std::uint64_t>(n));
         }
         if (meet >= 0) {
             stop(meet, std::max(free, 18), 20, Doing::Meet, with);
@@ -417,59 +432,6 @@ void World::livesDaily() {
                 const float day_ = (static_cast<float>(mix(h ^ 1) % 100) / 100.0f - 0.45f) * 6.0f;
                 growClose(a, b, getAlong(a, b) * (3.0f + static_cast<float>(std::min(hours, 6))) + day_, where);
             }
-        // Courtship.
-        for (PersonId id : ids) {
-            Person& p = people_.at(id);
-            Townlife& life = p.townlife;
-            const std::uint64_t h = mix(seed_ ^ mix(0x10feULL + id) ^ mix(static_cast<std::uint64_t>(day)));
-            if (life.sweet != kNoPerson) {
-                Person* q = person(life.sweet);
-                if (!q || !q->active() || q->townlife.sweet != id || q->townlife.town != life.town || q->outfit != kNoOutfit) {
-                    befell(p, !q || !q->alive ? std::format("Lost {}, whom {} loved.", q ? q->displayName() : std::string("someone"), p.female ? "she" : "he")
-                                              : std::format("{} is gone from {} life.", q->displayName(), his(p)));
-                    p.stress = std::min(1.0f, p.stress + 0.3f);
-                    life.sweet = kNoPerson;
-                    life.courting = 0;
-                    continue;
-                }
-                if (id > q->id) continue;  // once for the two of them
-                ++life.courting;
-                ++q->townlife.courting;
-                if (howClose(id, q->id) < 20) {
-                    befell(p, std::format("Parted from {}.", q->displayName()));
-                    befell(*q, std::format("Parted from {}.", p.displayName()));
-                    life.sweet = q->townlife.sweet = kNoPerson;
-                    life.courting = q->townlife.courting = 0;
-                } else if (life.courting >= 20 && howClose(id, q->id) >= 70 && chance(h ^ 1, 7)) {
-                    std::erase_if(p.bonds, [&](const Bond& b) { return b.other == q->id; });
-                    std::erase_if(q->bonds, [&](const Bond& b) { return b.other == id; });
-                    p.bonds.push_back({ BondKind::Spouse, q->id });
-                    q->bonds.push_back({ BondKind::Spouse, id });
-                    for (auto [x, y] : { std::pair{ &p, q }, { q, &p } }) {
-                        befell(*x, std::format("Married {}.", y->displayName()));
-                        x->story.push_back({ year, std::format("Married {} in {}.", y->displayName(), t.town), now_ });
-                        x->quirks |= QFamily;
-                        x->townlife.sweet = kNoPerson;
-                        x->townlife.courting = 0;
-                    }
-                }
-                continue;
-            }
-            if (spouseBond(p) || p.age(year) < 18 || !chance(h ^ 2, 10)) continue;
-            for (const auto& b : std::vector<Bond>(p.bonds)) {  // friends first
-                Person* q = person(b.other);
-                if (b.kind != BondKind::Friend || !q || !q->active() || q->outfit != kNoOutfit || q->townlife.town != life.town || q->townlife.wanders || life.wanders) continue;
-                if (spouseBond(*q) || q->townlife.sweet != kNoPerson || q->age(year) < 18 || std::abs(q->age(year) - p.age(year)) > 14) continue;
-                if (q->female == p.female && !chance(seed_ ^ mix(id) ^ mix(q->id), 12)) continue;
-                if (howClose(id, q->id) < 55) continue;
-                life.sweet = q->id;
-                q->townlife.sweet = id;
-                life.courting = q->townlife.courting = 0;
-                befell(p, std::format("Began courting {}.", q->displayName()));
-                befell(*q, std::format("Began courting {}.", p.displayName()));
-                break;
-            }
-        }
         feudsDaily(t, ids);
     }
     // What is not kept up fades; the dead are let go.
@@ -513,7 +475,7 @@ std::vector<std::string> World::lifeWords(const Person& p) const {
         default: out.push_back(std::format("Goes straight home of an evening, {}.", mostly)); break;
         }
     }
-    if (const Person* q = person(p.townlife.sweet)) out.push_back(std::format("{} is courting {}.", He, q->displayName()));
+    if (const Person* q = person(closestFriend(p))) out.push_back(std::format("{} closest friend is {}.", p.female ? "Her" : "His", q->displayName()));
     if (p.townlife.coin >= 0)
         out.push_back(p.townlife.coin < 5 ? "Hasn't a septim to spare." : p.townlife.coin < 60 ? "Gets by." : p.townlife.coin < 300 ? "Has a little put by." : "Is comfortably off.");
     if (const auto s = stopNow(p)) {

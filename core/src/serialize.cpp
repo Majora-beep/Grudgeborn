@@ -72,7 +72,7 @@ json personToJson(const Person& p) {
     if (p.townlife.resident() && p.townlife.coin >= 0) {  // world_lives.cpp
         json diary = json::array();
         for (const auto& [h, t] : p.townlife.diary) diary.push_back({ h, t });
-        out["life"] = { p.townlife.coin, p.townlife.odd, p.townlife.sweet, p.townlife.courting, diary, p.townlife.cell };
+        out["life"] = { p.townlife.coin, p.townlife.odd, diary, p.townlife.cell };
     }
     if (!p.followerGrudges.empty()) {  // only when there are any: older saves simply lack the key
         json fg = json::array();
@@ -165,13 +165,11 @@ Person personFromJson(const json& j) {
         p.townlife.wanders = (*t)[1].get<bool>();
         p.townlife.movesAt = (*t)[2].get<std::int64_t>();
         p.townlife.look = (*t)[3].get<std::uint8_t>();
-        if (auto l = j.find("life"); l != j.end() && l->is_array() && l->size() >= 5) {
+        if (auto l = j.find("life"); l != j.end() && l->is_array() && l->size() == 4) {
             p.townlife.coin = (*l)[0].get<int>();
             p.townlife.odd = (*l)[1].get<int>();
-            p.townlife.sweet = (*l)[2].get<PersonId>();
-            p.townlife.courting = (*l)[3].get<int>();
-            if (l->size() > 5) p.townlife.cell = (*l)[5].get<std::int64_t>();
-            for (const auto& e : (*l)[4]) p.townlife.diary.emplace_back(e[0].get<std::int64_t>(), e[1].get<std::string>());
+            p.townlife.cell = (*l)[3].get<std::int64_t>();
+            for (const auto& e : (*l)[2]) p.townlife.diary.emplace_back(e[0].get<std::int64_t>(), e[1].get<std::string>());
         }
     }
     p.faith = j.value("faith", "");

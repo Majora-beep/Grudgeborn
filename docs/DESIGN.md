@@ -5229,17 +5229,17 @@ routines Bethesda gave them). Core: `core/src/world_lives.cpp`; hours, trades an
   enough of them he may be taken on for good; a drunk or a hothead may lose his place.
 - **Money** is put by and spent; with none left he does not drink.
 - **Company**: hours spent in the same place make friends or rivals (`howClose`, `growClose`: Friend and Rival bonds form at
-  a point and can end again). Friends court, marry or part.
+  a point and can end again). The two who are each other's closest friend spend many an evening together. Nothing here is romantic: friends, rivals and grudges only.
 
 Nothing of a day is stored: it is worked out from the person, the day and the seed when asked for, so a save stays small and
-the world's random stream is untouched. Stored are only money, closeness, courtship and the last six things that befell him.
+the world's random stream is untouched. Stored are only money, closeness and the last six things that befell him.
 
 ## Wrongs and good turns (2026-12-23)
 
 Also the user's: they sour each other, up to a duel; commit crimes against each other by nature and by how they get on; the
 victim can go to the guard. Core: `gb/feuds.h`, `core/src/world_feuds.cpp`. `[Townsfolk] Feuds`.
 
-- **A wrong**: insult, lies, cheating at cards, theft, eyes for someone's sweetheart, a beating, things smashed, and (only a
+- **A wrong**: insult, lies, cheating at cards, theft, a friend's secret given away, a beating, things smashed, and (only a
   violent man who hates him, and rarely) murder. Who does it: by temper, vices, stress and an empty purse. To whom: whoever
   he likes least, usually.
 - **Who did it?** An insult is plain to see; a theft may stay a secret, and come out within twelve days or never.
