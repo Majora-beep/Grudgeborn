@@ -427,6 +427,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     grudge::raids::LoadSettings(s.settings.raids);
     grudge::kidnap::LoadSettings(s.settings.kidnap);
     grudge::minds::LoadSettings(s.settings.minds);
+    grudge::street::LoadSettings(s.settings.street);
     s.game = grudge::people::MakeGameApi();
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);
     spdlog::info("simulation backend: {}", s.sim->backendName());

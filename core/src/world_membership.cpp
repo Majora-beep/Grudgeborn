@@ -600,7 +600,8 @@ std::optional<JobId> World::offerMemberJob(const std::string& key, const std::st
     if (oid != kNoOutfit && probe.targetOutfit == oid && !helps(*t)) return std::nullopt;  // never against his own
     if (probe.targetPerson != kNoPerson && probe.targetPerson == memberLeader(m)) return std::nullopt;
     const float mult = trial ? 1.0f : M::kPayMemberBonus * (1.0f + M::kPayPerRank * static_cast<float>(m.rank));
-    int reward = static_cast<int>(static_cast<float>(memberRng_.range(t->payMin, t->payMax)) * mult);
+    const float name = jobPayScale(oid, nullptr, *t);
+    int reward = static_cast<int>(static_cast<float>(memberRng_.range(t->payMin, t->payMax)) * mult * name);
     if (e) {
         if (!trial && e->money < reward / 2) return std::nullopt;  // a trial is set for honour, not coin: it pays what there is
         reward = std::min(reward, e->money);
@@ -613,6 +614,7 @@ std::optional<JobId> World::offerMemberJob(const std::string& key, const std::st
     j.targetCamp = probe.targetCamp;
     j.targetPlace = probe.targetPlace;
     j.reward = std::max(10, reward);
+    j.payPct = static_cast<int>(std::lround(100.0f * name)) - 100;
     j.offered = now_;
     if (const Person* p = person(j.targetPerson)) {
         j.hold = heldIn(*p);

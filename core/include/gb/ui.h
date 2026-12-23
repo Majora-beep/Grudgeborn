@@ -262,6 +262,14 @@ struct JobRow {
     std::string text, why, hold, item, deadline, note;  // note: "bring back what you found", "you carry six bottles..."
     int reward = 0;
     bool personal = false;
+    // The card: its title, what is to be done now, and what the player knows so far.
+    std::string title, objective;
+    std::string giverRole;            // "Steward of the Broken Tusk", "smith in Whiterun"
+    int daysLeft = -1;                // whole days until the deadline (0 = today); -1 = none
+    std::uint32_t mark = 0;           // the one it is about: his face, if the player knows it
+    std::string markName, markRole;
+    bool markKnown = false, markDead = false;
+    std::vector<std::string> notes;
 };
 
 // A time the player went down (world_defeat.cpp).

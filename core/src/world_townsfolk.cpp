@@ -112,6 +112,7 @@ void World::townsfolkDaily() {
     }
     townsSeeded_ = true;
     livesDaily();
+    streetDaily();  // world_street.cpp
 }
 
 // Who is out in the town's streets this hour, and at which spot: at most as many as the town's density allows (the
@@ -135,11 +136,15 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
             tp.female = p.female;
             if (const TradeDef* tr = data_.townsfolk.trade(p.trade); tr && !tr->outfits.empty())
                 tp.outfit = tr->outfits[p.townlife.look % tr->outfits.size()];
+            if (std::string look = copyLook(id); !look.empty()) {  // dressed like whoever he looks up to
+                tp.outfit = std::move(look);
+                tp.copies = true;
+            }
             tp.spot = s.spot;
             tp.door = t->spots[static_cast<std::size_t>(s.spot)].door;
             tp.doing = s.doing;
             const TradeDef* its = data_.townsfolk.trade(p.trade);
-            const bool outdoors = s.doing == Doing::AskWork || s.doing == Doing::Errand || s.doing == Doing::Paid || s.doing == Doing::Fight || s.doing == Doing::Report || (s.doing == Doing::Work && !(its && its->indoors));
+            const bool outdoors = s.doing == Doing::AskWork || s.doing == Doing::Errand || s.doing == Doing::Paid || s.doing == Doing::Fight || s.doing == Doing::Report || s.doing == Doing::Market || s.doing == Doing::Collect || s.doing == Doing::Mourn || (s.doing == Doing::Work && !(its && its->indoors));
             tp.inside = hasTag(t->spots[static_cast<std::size_t>(s.spot)], "inn") && !outdoors;
             tp.hold = t->hold;
             tp.gameRef = p.gameRef;
@@ -150,11 +155,12 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
     // Who already stands in the street stays there; the rest by lot.
     std::ranges::sort(cand, [](const auto& a, const auto& b) {
         if ((a.second.gameRef != 0) != (b.second.gameRef != 0)) return a.second.gameRef != 0;
-        const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Fight || t.doing == Doing::Report; };
+        const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Collect || t.doing == Doing::Mourn || t.doing == Doing::Fight || t.doing == Doing::Report; };
         if (business(a.second) != business(b.second)) return business(a.second);  // whoever has something to do with another
         return a.first < b.first;
     });
-    const auto cap = static_cast<std::size_t>(data_.townsfolk.outAtOnce(*t, settings_.townsfolk.density));
+    auto cap = static_cast<std::size_t>(data_.townsfolk.outAtOnce(*t, settings_.townsfolk.density));
+    if (const TownStreet s = townStreet(town); s.crowd) cap += cap / 2;  // a market day, a festival
     for (auto& [k, tp] : cand) {
         if (out.size() >= cap) break;
         out.push_back(std::move(tp));

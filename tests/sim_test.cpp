@@ -75,6 +75,16 @@ struct WorldAccess {
         for (auto& j : w.playerJobs_)
             if (j.id == id) w.completePlayerJob(j);
     }
+    // world_street.cpp
+    static std::vector<TownDebt>& debts(World& w) { return w.debts_; }
+    static void lend(World& w, PersonId l, PersonId b, int gold, std::int64_t due) { w.lend(*w.person(l), *w.person(b), gold, due); }
+    static bool hide(World& w, TownDebt& d) { Rng r(d.id); return w.goHiding(d, r); }
+    static std::vector<TownAffair>& affairs(World& w) { return w.affairs_; }
+    static auto& kindness(World& w) { return w.kindness_; }
+    static void streetAgain(World& w) { w.streetDid_.clear(); }
+    static std::vector<PlayerJob>& jobs(World& w) { return w.playerJobs_; }
+    static void dice(World& w, std::uint64_t seed) { w.streetRng_ = Rng(seed); }
+    static void debtsHour(World& w) { w.debtsHourly(); }
 };
 }  // namespace gb
 
@@ -13647,6 +13657,308 @@ int main(int argc, char** argv) {
             const std::size_t had = o.townAffairs().size();  // from the day before
             o.advanceTo(o.now() + 40 * 24);
             check(o.townAffairs().size() == had, "lives: with feuds off nobody wrongs anybody");
+        }
+    }
+
+    if (want("street")) {
+        std::cout << "\n-- what happens around you --\n";
+        check(data.street.loaded && data.street.holidays.size() >= 10 && data.street.marketDay.size() >= 10, "street: data/street.json is read");
+        for (const char* k : { "after.look", "after.look.guard", "after.villain", "after.mourn", "after.pray", "after.rob", "after.carry", "after.afraid", "after.tend", "after.tend.reply", "after.tend.you",
+                               "inn.hush", "inn.fight", "inn.drink", "inn.cheer", "debt.collect", "debt.plead", "debt.help", "debt.thanks", "debt.paid", "plea.stand", "plea.find", "plea.scare", "plea.peace",
+                               "kind.warn", "kind.work", "kind.thanks", "contest.ask", "thief.caught", "copy.you", "copy.them", "mood.fear", "mood.fear.watch", "mood.suspect", "mood.festival", "mood.solemn",
+                               "mood.market", "standoff.open", "standoff.answer", "standoff.insult", "standoff.last", "standoff.you", "standoff.fight", "standoff.back", "standoff.heed", "standoff.scorn",
+                               "hire.hid", "hire.town", "owing.sent", "owing.found", "owing.pays", "owing.half", "owing.fights", "owing.begs", "owing.free", "owing.told", "brawl.won", "pyre" })
+            check(data.minds.lines.contains(k) && !data.minds.lines.at(k).empty(), std::format("street: there are words for {}", k));
+        World base(919, data);
+        base.genesis(start);
+        base.advanceTo((base.now() / 24 + 1) * 24 + 10);
+        const std::string young = base.toJson();
+        const auto grown = [&](const World& w, const std::string& town) {
+            std::vector<PersonId> v;
+            for (PersonId id : w.townsfolkOf(town))
+                if (const Person& p = *w.person(id); p.active() && p.outfit == kNoOutfit && p.age(dateOf(w.now()).year) >= 18 && !p.townlife.wanders) v.push_back(id);
+            return v;
+        };
+        const auto stand = [](World& w, PersonId id, std::uint32_t ref, float metres) {
+            w.person(id)->gameRef = ref;
+            MindSeen s;
+            s.ref = ref; s.base = 0x99; s.name = "Citizen"; s.hold = "Whiterun"; s.metres = metres; s.x = metres * 70; s.courage = 0.5f; s.moral = 0.4f;
+            s.sees = s.free = s.movable = true;
+            return s;
+        };
+        const auto street = [](const std::string& town, std::vector<MindSeen> near, int gold = 500) {
+            MindScene c;
+            c.place = town; c.settled = true; c.gold = gold; c.around = std::move(near);
+            return c;
+        };
+        // The first of the acts in the next so many seconds that is wanted.
+        const auto wait = [](World& w, MindScene& sc, int seconds, auto&& wanted) {
+            for (int i = 0; i < seconds; ++i) {
+                sc.seconds += 1;
+                for (auto& a : w.mindsTick(sc))
+                    if (wanted(a)) return std::optional<MindAct>(std::move(a));
+            }
+            return std::optional<MindAct>();
+        };
+
+        // The dead: people come, his friend weeps, the guard has him carried off, and no one goes twice.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            const auto ids = grown(w, "Whiterun");
+            std::vector<MindSeen> crowd;
+            for (std::uint32_t i = 0; i < 6; ++i) crowd.push_back(stand(w, ids[i], 0x2000 + i, 5.0f + i));
+            MindSeen g = crowd[0];
+            g.ref = 0x2100; g.base = 0x98; g.name = "Whiterun Guard"; g.guard = true; g.metres = 12; g.x = 800;
+            crowd.push_back(g);
+            MindScene sc = street("Whiterun", crowd);
+            sc.bodies.push_back({ .ref = 0x3000, .base = 0x3001, .name = "Hrolf", .x = 600, .y = 0, .metres = 8, .coin = 12, .mayGo = true });
+            std::map<MindActKind, int> did;
+            std::map<std::uint32_t, int> who;
+            for (int i = 0; i < 240; ++i) {
+                sc.seconds += 1;
+                for (const auto& a : w.mindsTick(sc))
+                    if (a.other == 0x3000) ++did[a.kind], ++who[a.kind == MindActKind::Carry ? 0u : a.ref];
+                if (did[MindActKind::Carry]) break;
+            }
+            check(did[MindActKind::Attend] >= 1 && did[MindActKind::Carry] == 1, std::format("street: people come to the dead man ({}), and the guard has him carried off", did[MindActKind::Attend]));
+            check(did[MindActKind::Rob] <= 1 && std::ranges::all_of(who, [](const auto& x) { return x.second == 1; }), "street: ...each of them once, and his purse is emptied once");
+            sc.bodies.clear();
+            sc.around[2].health = 0.3f;
+            check(wait(w, sc, 120, [](const MindAct& a) { return a.kind == MindActKind::Tend && a.other == 0x2002; }).has_value(), "street: somebody sees to the wounded");
+        }
+
+        // A killing empties the streets and doubles the watch; it passes. Market days and festivals come round.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            w.townShock("Whiterun", "Hrolf was killed", 0.7f);
+            const auto now = w.townStreet("Whiterun"), later = w.townStreet("Whiterun", w.now() + 15 * 24);
+            check(now.fear > 0.5f && now.watch >= 2 && now.why == "Hrolf was killed" && later.fear < 0.2f && later.watch == 0, std::format("street: a killing frightens a town ({:.2f}), and it passes ({:.2f})", now.fear, later.fear));
+            w.townShock("Whiterun", "Hrolf was killed", 0.7f);
+            check(w.townShocks().size() == 1, "street: the same news counts once");
+            check(w.townStreet("Riften").fear < 0.1f, "street: ...and only there");
+            int markets = 0, feasts = 0, stalls = 0;
+            for (int d = 30; d < 395; ++d) {
+                const auto t = w.townStreet("Riften", (w.now() / 24 + d) * 24 + 12);
+                markets += t.market, feasts += !t.festival.empty(), stalls += t.stalls > 0;
+            }
+            check(markets >= 50 && markets <= 53 && feasts >= 10 && feasts <= 40 && stalls >= markets, std::format("street: a year in Riften has {} market days and {} festivals", markets, feasts));
+        }
+
+        // A debt he cannot pay: called on, he hides near town; the lender hires the player; he is found, and pays or fights.
+        std::map<std::string, int> ways;
+        int hidden = 0, hired = 0, purses = 0, paid = 0, journal = 0, shareLow = 0, shareHigh = 0;
+        for (int i = 0; i < 16; ++i) {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            WorldAccess::dice(w, 100 + static_cast<std::uint64_t>(i));
+            const auto ids = grown(w, "Whiterun");
+            const PersonId l = ids[static_cast<std::size_t>(i) % 6], b = ids[6 + static_cast<std::size_t>(i) % (ids.size() - 6)];
+            WorldAccess::lend(w, l, b, 100, w.now() + 48);
+            auto& d = WorldAccess::debts(w).back();
+            const std::uint32_t id = d.id;
+            if (!WorldAccess::hide(w, d)) continue;
+            ++hidden;
+            const auto hs = w.hideouts();
+            const auto h = std::ranges::find(hs, id, &Hideout::debt);
+            check(h != hs.end() && h->who.person == b && !h->sought && w.hidingFrom(b), "street: the debtor is out in the wilds");
+            const TownDef* t = data.townsfolk.town("Whiterun");
+            check(t && w.stopsFor(*w.person(b), *t, w.now() / 24).empty(), "street: ...and nowhere in town");
+            if (i < 2) {
+                const std::string mid = w.toJson();
+                const auto again = World::fromJson(mid, data);
+                check(again && again->toJson() == mid && again->hideouts().size() == hs.size(), "street: a hideout survives a save");
+            }
+            // Hired by the one who is owed.
+            MindScene sc = street("Whiterun", { stand(w, l, 0x4000, 6) });
+            const auto ask = wait(w, sc, 200, [](const MindAct& a) { return a.ask.id && a.ask.buttons.size() == 2 && a.ask.text.find("wants a debt called in") != std::string::npos; });
+            if (!ask) continue;
+            ++hired;
+            w.streetAnswer(ask->ask.id, 0);
+            const auto job = [&]() -> const PlayerJob* {
+                for (const auto& j : w.playerJobs()) if (j.type == "plea_collect") return &j;
+                return nullptr;
+            };
+            check(job() && job()->state == JobState::Active && job()->plea == id, "street: the player takes the job");
+            if (!job()) continue;
+            for (const auto& v : w.jobJournal()) journal += v.id == job()->id && v.slot >= 0 && !v.objectiveText.empty() && v.mark == b;
+            const auto page = ui::playerPage(w);
+            const auto row = std::ranges::find(page.jobs, job()->id, &ui::JobRow::id);
+            check(row != page.jobs.end() && !row->title.empty() && !row->objective.empty() && row->giverPerson == l && row->mark == b && row->notes.size() >= 3 && row->daysLeft >= 5,
+                  "street: the job's card has its title, both faces and what is known");
+            // Out in the wilds.
+            MindScene wild = street("", { stand(w, b, 0x4001, 8) });
+            wild.settled = false;
+            wild.seconds = sc.seconds;
+            const auto met = wait(w, wild, 60, [](const MindAct& a) { return a.ask.id != 0 && a.ref == 0x4001; });
+            check(met && met->ask.buttons.size() == 4, "street: he is found, and the player can choose what to do");
+            if (!met) continue;
+            const int choice = i % 4;
+            const auto r = w.streetAnswer(met->ask.id, choice);
+            if (r.brawl) w.brawlEnded(r.brawl, i % 8 != 1), ++ways["fists"];
+            else if (r.gold < 0) ++ways["paid for him"], check(r.gold == -100, "street: ...the debt and no more");
+            else ways[choice == 3 ? "let go" : job()->stage == 1 ? "paid up" : "begged"] += 1;
+            const PlayerJob& j = *job();
+            if (j.stage == 1) {
+                ++purses;
+                check(j.purse > 0 && j.reward > 0 && j.reward < j.purse, "street: a purse in hand, and a share of it is his");
+                (j.reward * 10 < j.purse * 3 ? shareLow : shareHigh) += 1;
+                const int before = w.person(l)->townlife.coin, purse = j.purse, share = j.reward;
+                w.jobMet(l);
+                const auto pay = w.takeJobPayouts();
+                paid += job()->state == JobState::Done && w.person(l)->townlife.coin == before + purse - share && std::ranges::any_of(pay, [&](const JobPayout& p) { return p.gold == share; });
+            } else if (choice == 3) {
+                check(j.state == JobState::Failed && !w.hidingFrom(b), "street: he who is let go is gone, and the job with him");
+            }
+        }
+        std::cout << std::format("street: {} hid, {} jobs from those they owe, {} purses ({} handed over)", hidden, hired, purses, paid);
+        for (const auto& [k, n] : ways) std::cout << ", " << n << " " << k;
+        std::cout << "\n";
+        check(hidden >= 14 && hired >= hidden * 2 / 3, "street: there is a place to hide near town, and the one who is owed sends the player");
+        check(journal >= hired - 1, "street: the job stands in the journal, with its mark");
+        check(purses > 0 && paid == purses, "street: every purse brought back is paid for");
+        check(ways["fists"] > 0 && ways["paid for him"] > 0 && ways["let go"] > 0, "street: it can end in every way");
+
+        // The purse kept: his to spend, and somebody's grudge.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            const auto ids = grown(w, "Whiterun");
+            WorldAccess::lend(w, ids[0], ids[7], 80, w.now() + 48);
+            const auto id = WorldAccess::debts(w).back().id;
+            const auto job = w.acceptPlea(PleaKind::Collect, ids[0], ids[7], id);
+            check(job.has_value(), "street: a debt can be called in in town too");
+            for (auto& j : WorldAccess::jobs(w)) if (job && j.id == *job) j.stage = 1, j.purse = 80, j.reward = 24;
+            const float liked = w.person(ids[0])->regard;
+            w.advanceTo(w.now() + 9 * 24);
+            const auto pay = w.takeJobPayouts();
+            check(std::ranges::any_of(pay, [](const JobPayout& p) { return p.gold == 80; }) && w.person(ids[0])->regard < liked - 20, "street: who keeps the purse has the coin, and is not forgiven");
+        }
+
+        // Two bands on a road: they talk themselves up to it, and the player can stand with one of them.
+        {
+            int arranged = 0, asked = 0, fought = 0, left = 0;
+            for (int i = 0; i < 12; ++i) {
+                const auto w_ = World::fromJson(young, data);
+                World& w = *w_;
+                WorldAccess::dice(w, 200 + static_cast<std::uint64_t>(i));
+                const auto& g = data.alife.graphs[static_cast<std::size_t>(data.alife.graphIndex("tamriel"))];
+                std::vector<std::uint32_t> roads;
+                for (std::uint32_t n = 0; n < g.nodes.size(); ++n) if (g.nodes[n].kind == NodeKind::Road) roads.push_back(n);
+                const auto& at = g.nodes[roads[roads.size() / 13 * static_cast<std::size_t>(i + 1)]].p;
+                AlifeContext c;
+                c.world = "tamriel"; c.x = at.x; c.y = at.y; c.z = at.z; c.hours = static_cast<double>(w.now());
+                w.alifePoll(c);
+                if (!w.standoffArrange()) continue;
+                ++arranged;
+                auto& sq = WorldAccess::squads(w);
+                const SquadId a = sq[sq.size() - 2].id, b = sq.back().id;
+                check(w.underTruce(a) && w.underTruce(b) && sq[sq.size() - 2].outfit != sq.back().outfit, "street: two outfits meet, and hold their steel");
+                for (auto& s : sq) if (s.id == a || s.id == b) s.online = true;
+                StandoffNow n{ .seconds = 0, .metres = 10, .aMen = 3, .bMen = 3 };
+                for (int t = 0; t < 200; ++t) {
+                    n.seconds += 1;
+                    auto step = w.standoffTick(n);
+                    if (step.kind == StandoffStep::Kind::Ask) ++asked, step = w.standoffAnswer(i % 4);
+                    if (step.kind == StandoffStep::Kind::Fight) { ++fought; break; }
+                    if (step.kind == StandoffStep::Kind::Leaves) { ++left; break; }
+                }
+                check(!w.standoff(), "street: a standoff comes to an end");
+            }
+            std::cout << std::format("street: {} standoffs, {} asked the player, {} came to blows, {} ended with someone leaving\n", arranged, asked, fought, left);
+            check(arranged >= 6 && asked >= arranged - 1 && fought + left == arranged && fought > 0 && left > 0, "street: standoffs end both ways");
+        }
+
+        // The Companions burn their dead on the Skyforge.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            const Outfit* comp = w.outfitByKey("companions");
+            PersonId dead = kNoPerson;
+            for (const auto& [id, p] : w.people()) if (comp && p.outfit == comp->id && p.active() && id != comp->leader) dead = id;
+            check(dead != kNoPerson, "street: there are Companions");
+            if (dead != kNoPerson) {
+                w.recordDeath(dead, false, "Whiterun");
+                int nights = 0, wrong = 0;
+                for (int h = 0; h < 6 * 24; ++h) {
+                    w.advanceTo(w.now() + 1);
+                    const auto v = w.pyreTonight();
+                    const int hour = static_cast<int>(w.now() % 24);
+                    nights += v && v->dead == dead;
+                    wrong += v && hour > 5 && hour < 17;
+                }
+                check(nights > 0 && wrong == 0, std::format("street: a pyre burns for a fallen Companion, by night ({} hours)", nights));
+            }
+        }
+
+        // Pay: fame always counts; an escort wants a trusted name, a debt a feared one.
+        {
+            const auto pays = [&](World& w, const char* type) { return w.jobPayScale(kNoOutfit, w.person(grown(w, "Whiterun")[0]), *data.jobs.type(type)); };
+            const auto n_ = World::fromJson(young, data), f_ = World::fromJson(young, data), g_ = World::fromJson(young, data), b_ = World::fromJson(young, data);
+            PlayerRenown famous;
+            famous.dragonborn = famous.greybeards = true;
+            for (const auto& q : data.renown.quests) if (famous.questsDone.size() < 12) famous.questsDone.push_back(q.key);
+            f_->playerRenown(famous);
+            AlignContext seen;
+            seen.hold = seen.place = "Whiterun";
+            seen.witnesses = 3;
+            for (int i = 0; i < 12; ++i) b_->alignmentDeed("murder", seen);
+            for (int i = 0; i < 12; ++i) for (const auto& [key, d] : data.align.deeds) if (d.weight > 0) g_->alignmentDeed(key, seen);
+            for (World* w : { n_.get(), f_.get(), g_.get(), b_.get() }) w->advanceTo(w->now() + 30 * 24);
+            const float plainE = pays(*n_, "safe_passage"), plainD = pays(*n_, "plea_collect"), fameE = pays(*f_, "safe_passage"), fameD = pays(*f_, "plea_collect");
+            const float goodE = pays(*g_, "safe_passage"), goodD = pays(*g_, "plea_collect"), badE = pays(*b_, "safe_passage"), badD = pays(*b_, "plea_collect");
+            std::cout << std::format("street: pay for an escort / a debt: nobody {:.2f} / {:.2f}, famous {:.2f} / {:.2f}, good name ({:.0f}) {:.2f} / {:.2f}, bad name ({:.0f}) {:.2f} / {:.2f}\n", plainE, plainD, fameE, fameD,
+                                     g_->believedIn("Whiterun"), goodE, goodD, b_->believedIn("Whiterun"), badE, badD);
+            check(std::abs(plainE - 1) < 0.1f && std::abs(plainD - 1) < 0.1f, "street: a nobody gets the plain fee");
+            check(fameE > plainE + 0.2f && fameD > plainD + 0.2f, "street: the famous are paid more, whatever the work");
+            check(goodE > badE && badD > goodD && goodE > plainE && badD > plainD, "street: a trusted name earns more by an escort, a feared one by a debt");
+        }
+
+        // Four months without the player: none of it runs wild, and it survives a save.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            std::set<std::uint32_t> loans, hid;
+            std::size_t most = 0;
+            for (int h = 0; h < 120 * 24; ++h) {
+                w.advanceTo(w.now() + 1);
+                if (h % 6) continue;
+                for (const auto& d : w.townDebts()) loans.insert(d.id), d.stage == DebtStage::Hiding && hid.insert(d.id).second;
+                most = std::max(most, w.hideouts().size());
+            }
+            int copies = 0;
+            for (const auto& [id, p] : w.people()) copies += !w.copyLook(id).empty();
+            std::cout << std::format("street: four months: {} loans, {} who hid from them (at most {} at once), {} who dress like someone\n", loans.size(), hid.size(), most, copies);
+            check(loans.size() >= 25 && hid.size() >= 2 && hid.size() < loans.size() / 2 && most <= 8, "street: money is lent, and some run from it");
+            const std::string blob = w.toJson();
+            const auto w2 = World::fromJson(blob, data);
+            check(w2 && w2->toJson() == blob, "street: all of it survives a save");
+        }
+        // The young copy someone they have heard of: a player the town likes.
+        {
+            const auto w_ = World::fromJson(young, data);
+            World& w = *w_;
+            for (const auto& t : data.townsfolk.towns) for (PersonId id : w.townsfolkOf(t.town)) w.person(id)->regard = 60;
+            std::set<PersonId> like;
+            for (int d = 0; d < 40; ++d) {
+                w.advanceTo(w.now() + 24);
+                for (const auto& [id, p] : w.people()) if (!w.copyLook(id).empty() && w.idolOf(id) == kNoPerson) like.insert(id);
+            }
+            std::cout << std::format("street: {} dress like a player who is well liked\n", like.size());
+            check(like.size() >= 2 && like.size() < 40, "street: some of the young dress like a player they look up to");
+        }
+        // Switched off, nothing of it happens.
+        {
+            WorldSettings off;
+            off.street = {};
+            off.street.aftermath = off.street.debts = off.street.moods = off.street.markets = off.street.pyre = off.street.copycats = off.street.pleas = false;
+            const auto w_ = World::fromJson(young, data, off);
+            World& w = *w_;
+            const std::size_t had = w.townDebts().size();
+            w.townShock("Whiterun", "Hrolf was killed", 0.7f);
+            w.advanceTo(w.now() + 40 * 24);
+            check(w.townDebts().size() <= had && w.townStreet("Whiterun").fear == 0 && !w.townStreet("Whiterun").market, "street: off is off");
         }
     }
 

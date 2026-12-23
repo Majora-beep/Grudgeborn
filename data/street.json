@@ -1,0 +1,39 @@
+{
+  // The life of the street (core/src/world_street.cpp, plugin/src/minds.cpp, townsfolk.cpp, fairs.cpp; docs/DESIGN.md
+  // "What happens around you").
+  // holidays: the Tamrielic calendar's own, by the dates the Elder Scrolls games give them (Daggerfall, Online). Heart's
+  //   Day is left out: it is a lovers' feast, and townsfolk's ties here are friends, rivals and grudges.
+  // marketDay: one day a week in each town with a market. 0 = Sundas .. 6 = Loredas.
+  // looks: what the young wear who copy someone (vanilla OTFT editor IDs): by how the player dresses, or "dark" for
+  //   those who look up to one of his enemies. stalls: the game's own market stands (STAT, tools/list_records.py).
+  "holidays": [
+    { "name": "the New Life Festival",      "month": 0,  "day": 1,  "what": "ale is free at every inn, and nobody goes home sober" },
+    { "name": "South Wind's Prayer",        "month": 0,  "day": 15, "what": "the temples are full, and people ask for a kind spring", "solemn": true },
+    { "name": "First Planting",             "month": 2,  "day": 7,  "what": "old quarrels are meant to be buried with the seed" },
+    { "name": "the Jester's Festival",      "month": 3,  "day": 28, "what": "everybody plays tricks on everybody, so mind your purse" },
+    { "name": "Second Planting",            "month": 4,  "day": 7,  "what": "the healers ask nothing for their work today" },
+    { "name": "Mid Year Celebration",       "month": 5,  "day": 16, "what": "the year is half gone, and that is reason enough to drink" },
+    { "name": "the Merchants' Festival",    "month": 6,  "day": 10, "what": "every stall is up and every price is down" },
+    { "name": "Sun's Rest",                 "month": 6,  "day": 20, "what": "nobody works who can help it" },
+    { "name": "Harvest's End",              "month": 7,  "day": 27, "what": "the work is done, and there is food for all" },
+    { "name": "the Witches' Festival",      "month": 9,  "day": 13, "what": "people wear masks and tell each other what walks at night" },
+    { "name": "North Wind's Prayer",        "month": 11, "day": 15, "what": "the temples are full, and people give thanks for the harvest", "solemn": true },
+    { "name": "Saturalia",                  "month": 11, "day": 25, "what": "there are gifts, songs and far too much mead" },
+    { "name": "the Old Life Festival",      "month": 11, "day": 30, "what": "people speak of the year's dead, and drink to them" },
+    { "name": "the Burning of King Olaf",   "month": 6,  "day": 1,  "what": "the bards burn old King Olaf in straw, and sweetcakes are handed round", "towns": [ "Solitude" ] }
+  ],
+  "marketDay": { "Whiterun": 5, "Solitude": 3, "Windhelm": 2, "Riften": 4, "Markarth": 6, "Falkreath": 1, "Riverwood": 6, "Rorikstead": 0, "Ivarstead": 3,
+                 "Dawnstar": 2, "Morthal": 4, "Winterhold": 5, "Dragon Bridge": 1, "Raven Rock": 6 },
+  "looks": {
+    "heavy": [ "ArmorIronNoHelmetOutfit", "ArmorIronBandedNoHelmetOutfit" ],
+    "light": [ "ArmorHideSimpleOutfit", "ArmorLeatherSimpleOutfit" ],
+    "robes": [ "ClothesMageRobesOutfitNoHood" ],
+    "dark":  [ "ArmorStuddedSimpleOutfit", "ArmorIronandHideMixed" ]
+  },
+  "stalls": {
+    "Whiterun": [ "Skyrim.esm:05B2A7" ], "Solitude": [ "Skyrim.esm:064B87" ], "Windhelm": [ "Skyrim.esm:0F3C72" ], "Riften": [ "Skyrim.esm:0CC523" ],
+    "Markarth": [ "Skyrim.esm:04739E" ], "": [ "Skyrim.esm:05B2A7" ]
+  },
+  "wares": [ "Skyrim.esm:0C2C13", "Skyrim.esm:0C2C1A", "Skyrim.esm:0DAE80", "Skyrim.esm:10C0E3" ],
+  "onlookers": [ "Skyrim.esm:073FC2" ]
+}

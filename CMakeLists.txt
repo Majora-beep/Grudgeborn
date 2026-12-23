@@ -49,6 +49,9 @@ add_library(gb_core STATIC
     core/src/world_minds.cpp
     core/src/world_lives.cpp
     core/src/world_feuds.cpp
+    core/src/world_street.cpp
+    core/src/world_standoffs.cpp
+    core/src/world_collect.cpp
     core/src/world_travel.cpp
     core/src/world_wipeout.cpp
     core/src/world_lore.cpp
@@ -167,6 +170,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/camps.cpp
             plugin/src/carts.cpp
             plugin/src/minds.cpp
+            plugin/src/street.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
             plugin/src/skyshot.cpp

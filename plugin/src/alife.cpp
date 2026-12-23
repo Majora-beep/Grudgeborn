@@ -66,6 +66,7 @@ struct Live {
     RE::ObjectRefHandle marker;
     std::vector<RE::ActorHandle> men;   // in the squad's member order
     std::vector<bool> reported;         // a death already told to the sim
+    std::vector<float> temper;          // their aggression, laid aside for a truce (empty: none)
     RE::NiPoint3 goal;
 };
 
@@ -182,6 +183,17 @@ void Drive(Live& l) {
     }
 }
 
+void Hold(Live& l, bool on) {
+    if (on == !l.temper.empty()) return;
+    for (std::size_t i = 0; i < l.men.size(); ++i) {
+        auto* a = Man(l, i);
+        auto* av = a ? a->AsActorValueOwner() : nullptr;
+        if (on) l.temper.push_back(av ? av->GetBaseActorValue(RE::ActorValue::kAggression) : 1.0f);
+        if (av && i < l.temper.size()) av->SetBaseActorValue(RE::ActorValue::kAggression, on ? 0.0f : l.temper[i]);
+    }
+    if (!on) l.temper.clear();
+}
+
 void Delete(RE::TESObjectREFR* r) {
     if (!r) return;
     auto* a = r->As<RE::Actor>();
@@ -252,6 +264,7 @@ void Spawn(const gb::SquadOrder& o) {
     spdlog::info("alife: squad {} ({}, {}) in the game: {} men at ({:.0f}, {:.0f}), {:.0f} units off", o.squad, o.kindKey, o.name, placed, at.x, at.y,
                  at.GetDistance(pc->GetPosition()));
     g_live.push_back(std::move(l));
+    Hold(g_live.back(), o.truce);
     Drive(g_live.back());
 }
 
@@ -421,6 +434,18 @@ void LayRemains(const gb::AlifeContext& ctx) {
             a->SetPosition({ at.x + std::sin(ang) * 260.0f, at.y + std::cos(ang) * 260.0f, at.z }, true);
             a->SetDelete(true);
         }
+        // Or a hunter or two who came upon it first (minds.cpp: they look, pray, go through a pocket).
+        const auto& look = S().data.street.onlookers;
+        const bool who = S().sim->streetRules().aftermath && r.scavengers.empty() && !r.scorched && !look.empty() && !(r.bases.empty() && r.named.empty()) && r.id * 2654435761u >> 24 < 110;
+        for (std::uint32_t k = 0; who && k < 1 + r.id % 2; ++k) {
+            auto* base = FormBase(look[(r.id + k) % look.size()]);
+            auto placed = base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
+            auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+            if (!a) continue;
+            const float ang = static_cast<float>(k) * 2.4f + static_cast<float>(r.id % 6);
+            a->SetPosition({ at.x + std::sin(ang) * (around + 220.0f), at.y + std::cos(ang) * (around + 220.0f), at.z }, true);
+            a->SetDelete(true);
+        }
         S().sim->alifeRemainsLaid(r.id);
         spdlog::info("alife: remains {} laid out ({} bodies{}{}{})", r.id, r.bases.size() + r.named.size(), r.scorched ? ", burnt" : "",
                      r.smoke ? ", smoking" : "", r.scavengers.empty() ? "" : std::format(", {} scavengers", r.scavengers.size()));
@@ -571,6 +596,7 @@ void Tick() {
                 break;
             }
             it->sandbox = o.sandbox;
+            Hold(*it, o.truce);
             if (auto m = it->marker.get()) {
                 const RE::NiPoint3 g{ o.goal.x, o.goal.y, o.goal.z };
                 if (g.GetDistance(it->goal) > kMarkerMove) {
@@ -618,6 +644,20 @@ bool Marches(RE::Actor* a) {
         for (std::size_t i = 0; i < l.men.size(); ++i)
             if (a && Man(l, i) == a) return true;
     return false;
+}
+
+std::vector<RE::Actor*> MenOf(gb::SquadId squad) {
+    std::vector<RE::Actor*> out;
+    for (const auto& l : g_live)
+        if (l.squad == squad)
+            for (std::size_t i = 0; i < l.men.size(); ++i)
+                if (auto* a = Man(l, i)) out.push_back(a);
+    return out;
+}
+
+void Truce(gb::SquadId squad, bool on) {
+    for (auto& l : g_live)
+        if (l.squad == squad) Hold(l, on);
 }
 
 bool SettledByAlife(RE::BGSLocation* loc) { return loc && g_settled.contains(loc->GetFormID()); }

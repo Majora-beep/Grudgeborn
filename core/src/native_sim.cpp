@@ -310,6 +310,7 @@ public:
             x.outfit = mindSeen(a).outfit;
         }
         auto acts = world_->mindsTick(s);
+        for (auto& note : world_->takeStreetNotes()) api_.notice(NoticeMsg{ .key = "street", .text = std::move(note) });
         for (const auto& a : acts) {
             if (const Person* p = world_->personByGameRef(a.ref); p && !p->lore) api_.log(std::format("minds: {} is one of the world's people", p->displayName()));
         }
@@ -319,9 +320,25 @@ public:
         const auto it = data_.minds.gestures.find(key);
         return it == data_.minds.gestures.end() ? nullptr : &it->second;
     }
+    StreetRules streetRules() const override { return settings_.street; }
+    TownStreet townStreet(const std::string& town) const override { return world_ ? world_->townStreet(town) : TownStreet{}; }
+    StreetAnswer streetAnswer(std::uint32_t ask, int choice) override { return world_ ? world_->streetAnswer(ask, choice) : StreetAnswer{}; }
+    StreetAnswer brawlEnded(std::uint32_t id, bool won) override { return world_ ? world_->brawlEnded(id, won) : StreetAnswer{}; }
+    std::optional<PyreView> pyreTonight() const override { return world_ ? world_->pyreTonight() : std::nullopt; }
+    std::vector<Hideout> hideouts() const override { return world_ ? world_->hideouts() : std::vector<Hideout>{}; }
+    std::string pyreLine() override {
+        const auto it = data_.minds.lines.find("pyre");
+        return it == data_.minds.lines.end() || it->second.empty() ? std::string{} : it->second[static_cast<std::size_t>(pyreLines_++) % it->second.size()];
+    }
+    std::optional<StandoffView> standoff() const override { return world_ ? world_->standoff() : std::nullopt; }
+    StandoffStep standoffTick(const StandoffNow& s) override { return world_ ? world_->standoffTick(s) : StandoffStep{}; }
+    StandoffStep standoffAnswer(int choice) override { return world_ ? world_->standoffAnswer(choice) : StandoffStep{}; }
+    int pyreLines_ = 0;
+
     std::vector<TownFight> townFights(const std::string& town) override {
         if (!world_) return {};
         auto fights = world_->townFights(town);
+        std::erase_if(fights, [&](const TownFight& f) { return world_->standDown(f.id, true); });  // the player is in the street with them, on one side
         for (auto& f : fights) {
             f.aLine = world_->townFightLine(true, f.blades);
             f.bLine = world_->townFightLine(false, f.blades);

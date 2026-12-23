@@ -318,6 +318,7 @@ void World::feel(Mind& m, Saw what, const std::string& who, const std::string& f
     if (!weighed) m.regard = std::clamp(m.regard + dr, -100.0f, 100.0f);
     m.fear = std::clamp(m.fear + df, 0.0f, 100.0f);
     if (df > 5) m.stress = std::min(1.0f, m.stress + df * 0.006f);
+    if (from.empty()) helpedPoor(m, what);  // world_street.cpp: he will remember it
 }
 
 std::string World::mindTalked(const MindSeen& s) {
@@ -498,6 +499,8 @@ void World::mindHears(Mind& ear, const MindMemory& told, const std::string& from
 }
 
 void World::mindsKilled(const MindSeen& v, const std::string& name, bool witnessed) {
+    if (std::ranges::none_of(v.factions, [&](const std::string& f) { return std::ranges::find(data_.minds.villains, f) != data_.minds.villains.end(); }))
+        townShock(mindPlace_, std::format("{} was killed", name), v.guard ? 0.45f : v.named ? 0.7f : 0.5f);  // world_street.cpp: outside the towns it does nothing
     if (!settings_.minds.enabled || !settings_.minds.avenge) return;
     if (std::ranges::none_of(minds_, [&](const auto& e) { return std::abs(mindTie(e.second, v.ref, v.base)) >= 30; })) return;
     MindDeath d{ v.ref, v.base, name, mindPlace_.empty() ? v.hold : mindPlace_, {}, now_, 0 };
@@ -582,6 +585,10 @@ void World::mindShapes(std::uint32_t ref, RemarkKind kind, Reaction& r) {
     if (!m || !settings_.minds.enabled) return;
     const float o = mindOpinion(*m);
     r.price = std::clamp(r.price * (1.0f - 0.08f * o / 100.0f), 0.6f, 1.5f);
+    if (const TownStreet t = townStreet(m->place); t.fear > 0 || t.cheer > 0) {  // a frightened town, a market day (world_street.cpp)
+        r.price = std::clamp(r.price * (1.0f + 0.06f * t.fear - (t.market ? 0.08f : 0.0f) - (t.festival.empty() ? 0.0f : 0.04f)), 0.6f, 1.5f);
+        r.persuade -= 5.0f * t.fear;
+    }
     r.persuade += o * 0.12f;
     r.intimidate += m->fear * 0.15f;
     if (kind != RemarkKind::Greet || !r.remark.empty() || !settings_.minds.greetings) return;
@@ -654,6 +661,11 @@ std::vector<MindAct> World::mindsTick(const MindScene& scene) {
     }
     if (!out.empty()) {
         mindNext_ = scene.seconds + 6;
+        return out;
+    }
+    if (auto a = streetAct(scene)) {  // world_street.cpp: the dead, the hurt, a debt called in, someone with a favour to ask
+        mindNext_ = std::max(mindNext_, scene.seconds + 5);
+        out.push_back(std::move(*a));
         return out;
     }
     if (scene.combat || scene.talking || scene.seconds < mindNext_) return out;

@@ -374,6 +374,7 @@ std::string World::toJson() const {
     huntsToJson(root);   // world_hunts.cpp: beasts, Briarhearts, alarms, trophies
     alifeToJson(root);   // world_alife.cpp: squads, their remains, the bandit camps' garrisons
     livesToJson(root);
+    streetToJson(root);
     root["townsfolk"] = { { "seeded", townsSeeded_ } };  // world_townsfolk.cpp
     intelToJson(root);  // world_intel.cpp
     alignToJson(&root);  // the player's reputation (world_alignment.cpp)
@@ -565,6 +566,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->plansFromJson(root, remap);  // world_plans.cpp; absent in older saves
     w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves
     w->livesFromJson(root);
+    w->streetFromJson(root);
     if (auto tf = root.find("townsfolk"); tf != root.end()) w->townsSeeded_ = tf->value("seeded", false);  // older saves: filled next day
     // Outfits new to this save (content added since): give them people, relations and their camps now.
     for (OutfitId id = 0; id < w->outfits_.size(); ++id) {

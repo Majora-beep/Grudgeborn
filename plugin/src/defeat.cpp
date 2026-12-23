@@ -983,7 +983,7 @@ void Finish(bool clear = false) {  // clear: the screen already is
         }
         RE::SendHUDMessage::ShowHUDMessage(plan.text.c_str());
     } else {
-        RE::DebugMessageBox(plan.text.c_str());
+        ui::Tell(plan.text, "Beaten");
     }
     CalmFoes();  // those who came running meanwhile
     g_shieldTicks = kShieldAfter;
@@ -995,7 +995,7 @@ void OnBleedout() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0 || g_others.trickDeath) return;
-    if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); brawl && brawl->IsRunning()) return;  // a brawl ends itself
+    if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); (brawl && brawl->IsRunning()) || street::Brawling()) return;  // a brawl ends itself
     OnFall();
 }
 
@@ -1062,7 +1062,7 @@ void WatchFall() {
     const bool down = OnHisKnees(player);
     if (!down && !g_essential && CanCatch()) SetEssential(true);  // the world is ready (a save just adapted), or he outlived a death
     auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest");
-    switch (g_fall.tick(down, brawl && brawl->IsRunning())) {
+    switch (g_fall.tick(down, (brawl && brawl->IsRunning()) || street::Brawling())) {
     case gb::FallWatch::Do::Nothing: break;
     case gb::FallWatch::Do::TakeIt:
         if (CanCatch()) {
@@ -1453,28 +1453,18 @@ void SetUpJailer(const gb::Captivity& cap, RE::TESObjectREFR* spot) {
 
 // ---- his choices ------------------------------------------------------------------------------------------------------------
 
-class Box final : public RE::IMessageBoxCallback {
-public:
-    explicit Box(std::function<void(int)> fn) : fn_(std::move(fn)) {}
-    void Run(std::uint8_t button) override {
-        auto fn = fn_;
-        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([fn, button] { fn(button); });
-    }
-
-private:
-    std::function<void(int)> fn_;
-};
-
 void ShowBox(const std::string& body, const std::vector<std::string>& buttons, std::function<void(int)> fn) {
     g_held.boxOpen = true;
-    RE::BSTArray<RE::BSString> bs;
-    for (const auto& b : buttons) bs.push_back(RE::BSString(b.c_str()));
-    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new Box([fn = std::move(fn)](int b) {
+    ui::Prompt q;
+    q.title = "Captive";
+    q.text = body;
+    q.buttons = buttons;
+    q.cancel = static_cast<int>(buttons.size()) - 1;  // "Not now", "Leave it"
+    q.then = [fn = std::move(fn)](int b) {
         g_held.boxOpen = false;
         fn(b);
-    }));
-    RE::BSString msg(body.c_str());
-    RE::MessageBoxMenu::Create(msg, cb, 0, 25, 4, bs);
+    };
+    ui::Ask(std::move(q));
 }
 
 gb::CaptiveFacts Facts(RE::Actor* with) {
@@ -1506,7 +1496,7 @@ void Act(gb::CaptiveAct act, RE::Actor* with) {
     if (r.ended) g_held.endedByAct = true;
     if (auto cap = s.sim->captivity()) g_held.seenSerial = cap->noteSerial;  // what this did is told here, not again by the note
     spdlog::info("defeat: captive {} -> {}{}", gb::toString(act), r.ok ? "worked" : "no", r.ended ? std::format(" ({})", gb::toString(r.how)) : std::string{});
-    if (!r.text.empty()) RE::DebugMessageBox(r.text.c_str());
+    if (!r.text.empty()) ui::Tell(r.text, "Captive");
 }
 
 void AskSelf() {
@@ -1563,7 +1553,7 @@ struct InputSink : RE::BSTEventSink<RE::InputEvent*> {
     RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* events, RE::BSTEventSource<RE::InputEvent*>*) override {
         if (!events || !g_captive) return RE::BSEventNotifyControl::kContinue;
         auto* ui = RE::UI::GetSingleton();
-        if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsItemMenuOpen()) return RE::BSEventNotifyControl::kContinue;
+        if (!ui || ui->GameIsPaused() || ui::Asking() || ui->IsItemMenuOpen()) return RE::BSEventNotifyControl::kContinue;
         for (auto* e = *events; e; e = e->next) {
             auto* button = e->AsButtonEvent();
             if (!button || !button->IsDown() || button->QUserEvent() != RE::UserEvents::GetSingleton()->activate) continue;
@@ -1659,9 +1649,9 @@ void WatchAftermath() {
             if (std::ranges::find(am->rescuers, ref) == am->rescuers.end()) LetWait(RE::TESForm::LookupByID<RE::Actor>(ref), false);
         if (!g_held.endedByAct) {
             if (am->how == gb::CaptivityEnd::Rescued)
-                RE::DebugMessageBox(std::format("{} cut your bonds. Your gear is in the chest: take it, and go.", NamesOf(am->rescuers)).c_str());
+                ui::Tell(std::format("{} cut your bonds. Your gear is in the chest: take it, and go.", NamesOf(am->rescuers)), "Free");
             else if (am->how == gb::CaptivityEnd::Released)
-                RE::DebugMessageBox("They tire of you. Someone cuts your ropes and leaves the way out open. Take your things and go.");
+                ui::Tell("They tire of you. Someone cuts your ropes and leaves the way out open. Take your things and go.", "Free");
         }
         spdlog::info("defeat: captivity over ({}), {}", gb::toString(am->how), am->quiet ? "they let him walk out" : "they turn on him");
         if (!am->quiet) {
@@ -1777,7 +1767,7 @@ void WatchCaptivity() {
     }
 
     // his choices: Activate on a captor (not sneaking: that is a pocket), or on nothing while bound
-    if (g_activated && !g_held.boxOpen && ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) &&
+    if (g_activated && !g_held.boxOpen && ui && !ui->GameIsPaused() && !ui::Asking() && !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) &&
         !ui->IsItemMenuOpen()) {
         g_activated = false;
         const RE::FormID on = g_activatedOn;

@@ -320,28 +320,6 @@ void Apply(Placed& p, const gb::CheckpointView& v, const gb::CheckpointOutcome& 
     if (!out.text.empty()) RE::SendHUDMessage::ShowHUDMessage(out.text.c_str());
 }
 
-class Choice final : public RE::IMessageBoxCallback {
-public:
-    Choice(std::uint32_t post, std::vector<gb::CheckpointOption> options, gb::CheckpointFacts facts)
-        : post_(post), options_(std::move(options)), facts_(std::move(facts)) {}
-    void Run(std::uint8_t button) override {
-        g_asking = 0;
-        auto it = g_placed.find(post_);
-        auto& s = S();
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        if (it == g_placed.end() || !s.sim || !player) return;
-        const auto opt = button < options_.size() ? options_[button] : gb::CheckpointOption::TurnBack;
-        const auto out = s.sim->checkpointChoice(post_, opt, facts_);
-        for (const auto& v : s.sim->checkpoints())
-            if (v.id == post_) Apply(it->second, v, out, player);
-    }
-
-private:
-    std::uint32_t post_;
-    std::vector<gb::CheckpointOption> options_;
-    gb::CheckpointFacts facts_;
-};
-
 std::string Label(gb::CheckpointOption o, const gb::CheckpointOffer& offer) {
     using O = gb::CheckpointOption;
     switch (o) {
@@ -373,15 +351,24 @@ void Stop(Placed& p, const gb::CheckpointView& v, RE::PlayerCharacter* player) {
         Fight(p, player);
         return;
     }
-    auto* data = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!data) return;
-    data->bodyText = std::format("{} ({}, {})\n\n\"{}\"", v.outfitName, v.site.name, v.site.hold, offer.line).c_str();
-    for (auto o : offer.options) data->buttonText.push_back(RE::BSString(Label(o, offer).c_str()));
-    data->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new Choice(v.id, offer.options, facts));
-    data->isCancellable = false;
-    data->cancelButtonIndex = -1;
+    ui::Prompt q;
+    q.title = v.outfitName;
+    q.sub = std::format("{}, {}", v.site.name, v.site.hold);
+    q.text = std::format("\"{}\"", offer.line);
+    for (auto o : offer.options) q.buttons.push_back(Label(o, offer));
+    q.then = [post = v.id, options = offer.options, facts](int button) {
+        g_asking = 0;
+        auto it = g_placed.find(post);
+        auto& s = S();
+        auto* pc = RE::PlayerCharacter::GetSingleton();
+        if (it == g_placed.end() || !s.sim || !pc) return;
+        const auto opt = button >= 0 && static_cast<std::size_t>(button) < options.size() ? options[static_cast<std::size_t>(button)] : gb::CheckpointOption::TurnBack;
+        const auto out = s.sim->checkpointChoice(post, opt, facts);
+        for (const auto& c : s.sim->checkpoints())
+            if (c.id == post) Apply(it->second, c, out, pc);
+    };
     g_asking = v.id;
-    RE::MessageBoxMenu::QueueMessage(data);
+    ui::Ask(std::move(q));
 }
 
 // ---- raids -------------------------------------------------------------------------------------------------------------
@@ -514,7 +501,7 @@ void Tick(const gb::PlayerState& st) {
         }
         // A guard stops him.
         if (g_ini.stopPlayer && g_asking == 0 && dist < g_ini.stopDistance && !st.inCombat && !st.inDialogue && !player->IsSneaking() &&
-            now - p.lastStop > std::chrono::seconds(static_cast<int>(g_ini.stopCooldown)) && !RE::UI::GetSingleton()->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) &&
+            now - p.lastStop > std::chrono::seconds(static_cast<int>(g_ini.stopCooldown)) && !ui::Asking() &&
             Alive(p.men) > 0)
             Stop(p, v, player);
     }

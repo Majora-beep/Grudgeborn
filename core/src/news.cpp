@@ -96,6 +96,12 @@ constexpr std::array<Hall, 10> kHalls{ {
     { "Rift", "Riften", "the Hall of the Dead in Riften" },
     { "Solstheim", "Raven Rock", "the ancestral tombs outside Raven Rock" },
 } };
+// The Companions burn theirs on the Skyforge, at night, wherever they fell.
+constexpr Hall kSkyforge{ "Whiterun", kSkyforgeTown, "the Skyforge in Whiterun" };
+bool burnsAtSkyforge(const World& w, const Person& p) {
+    const Outfit* o = w.outfit(p.outfit);
+    return o && o->key == "companions" && w.streetOn() && w.settings().street.pyre;
+}
 const Hall* hallFor(const std::string& hold) {
     for (const auto& h : kHalls)
         if (hold == h.hold) return &h;
@@ -916,6 +922,32 @@ bool isGossipKind(EventKind k) {
     }
 }
 
+// The notice of one of the dead: where, when, and who will be there. Empty hall: his hold buries nobody.
+FuneralNotice noticeOf(const World& w, const ChronicleEntry& e, const Person& p) {
+    FuneralNotice f;
+    const bool pyre = burnsAtSkyforge(w, p);
+    const Hall* hall = pyre ? &kSkyforge : hallFor(!e.hold.empty() ? e.hold : !p.homeHold.empty() ? p.homeHold : p.lastSeenHold);
+    if (!hall) return f;
+    f.dead = p.id;
+    f.name = p.displayName();
+    f.outfit = w.outfit(p.outfit) ? w.outfit(p.outfit)->name : "";
+    f.hall = hall->name;
+    f.hallTown = hall->town;
+    f.hour = (e.hour / kHoursPerDay + 2) * kHoursPerDay + (pyre ? kPyreFromHour : kFuneralFromHour);
+    f.killedByPlayer = e.kind == EventKind::Killed && w.talkedOf(e);
+    for (const auto& b : p.bonds) {
+        if (b.kind == BondKind::Rival) continue;
+        if (const Person* m = w.person(b.other); m && m->active()) f.mourners.push_back(m->id);
+    }
+    if (pyre)  // the Companions stand together for one of theirs; Aela, Farkas and the others the game has stand at Jorrvaskr's door already
+        for (PersonId id : w.roster(p.outfit)) {
+            const Person* m = w.person(id);
+            if (f.mourners.size() >= 6) break;
+            if (m && !m->lore && std::ranges::find(f.mourners, id) == f.mourners.end()) f.mourners.push_back(id);
+        }
+    return f;
+}
+
 }  // namespace
 
 Issue makeIssue(const World& w, const Paper& paper, int number) {
@@ -1110,25 +1142,12 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         const Person* p = w.person(e.people[0]);
         if (!p || p->alive || !p->civilized() || buried.contains(p->id)) continue;
         if (!w.bodyFound(p->id)) continue;  // missing: no rites without a body (world_witness.cpp)
-        const std::string hold = !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold;
-        const Hall* hall = hallFor(hold);
-        if (!hall || !inRegion(paper, hold)) continue;
-        const std::int64_t rites = (e.hour / kHoursPerDay + 2) * kHoursPerDay + kFuneralFromHour;
-        if (rites + (kFuneralToHour - kFuneralFromHour) <= pub) continue;
+        const FuneralNotice f = noticeOf(w, e, *p);
+        const bool pyre = f.hallTown == kSkyforgeTown;
+        if (f.hall.empty() || !inRegion(paper, pyre ? std::string(kSkyforge.hold) : !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold)) continue;
+        if (f.hour + (kFuneralToHour - kFuneralFromHour) <= pub) continue;
         buried.insert(p->id);
-        FuneralNotice f;
-        f.dead = p->id;
-        f.name = p->displayName();
-        f.outfit = w.outfit(p->outfit) ? w.outfit(p->outfit)->name : "";
-        f.hall = hall->name;
-        f.hallTown = hall->town;
-        f.hour = rites;
-        f.killedByPlayer = e.kind == EventKind::Killed && w.talkedOf(e);
-        for (const auto& b : p->bonds) {
-            if (b.kind == BondKind::Rival) continue;
-            if (const Person* m = w.person(b.other); m && m->active()) f.mourners.push_back(m->id);
-        }
-        is.funerals.push_back(std::move(f));
+        is.funerals.push_back(f);
     }
     // The player's own dead first (those are the funerals that matter to him), then the best attended.
     std::ranges::stable_sort(is.funerals, [](const FuneralNotice& a, const FuneralNotice& b) {
@@ -1207,6 +1226,10 @@ std::string funeralLine(const FuneralNotice& f, const Issue& is, const World& w)
         }();
         mourned += std::format("{}{} {} {}", mourned.empty() ? "" : ", ", p->female ? "her" : "his", bondWord(k, m->female), m->displayName());
     }
+    if (f.hallTown == kSkyforgeTown)
+        return std::format("{}, of {}{}. To be burned on {} on {}, at nightfall, as the Companions have burned their dead since Ysgramor.{}", f.name, f.outfit,
+                           p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
+                           mourned.empty() ? " Any who would see them off are welcome." : " Mourned by " + mourned + ".");
     return std::format("{}{}{}. Rites at {} on {}, from midday until dusk.{}", f.name, f.outfit.empty() ? "" : ", of " + f.outfit,
                        p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
                        mourned.empty() ? " Any who knew the departed are welcome." : " Mourned by " + mourned + ".");
@@ -1301,6 +1324,33 @@ std::string issueJson(const Issue& is, const World& w) {
 
 // ---- funerals ---------------------------------------------------------------------------------------
 
+std::optional<FuneralNotice> skyforgeRites(const World& w) {
+    const std::int64_t now = w.now();
+    const auto& ch = w.chronicle();
+    for (std::size_t i = ch.size(); i-- > 0;) {
+        const auto& e = ch[i];
+        if (e.hour <= now - 5 * kHoursPerDay) break;
+        if ((e.kind != EventKind::Death && e.kind != EventKind::Killed) || e.people.empty()) continue;
+        const Person* p = w.person(e.people[0]);
+        if (!p || p->alive || !burnsAtSkyforge(w, *p) || !w.bodyFound(p->id)) continue;
+        FuneralNotice f = noticeOf(w, e, *p);
+        if (now >= f.hour && now < f.hour + (kFuneralToHour - kFuneralFromHour)) return f;
+    }
+    return std::nullopt;
+}
+
+std::optional<PyreView> World::pyreTonight() const {
+    const auto f = skyforgeRites(*this);
+    if (!f) return std::nullopt;
+    const Person* p = person(f->dead);
+    if (!p) return std::nullopt;
+    PyreView v{ .dead = p->id, .name = f->name, .gameBase = p->gameBase, .race = p->race, .female = p->female, .byPlayer = f->killedByPlayer };
+    if (const Outfit* o = outfit(p->outfit)) v.outfitKey = o->key;
+    for (PersonId id : f->mourners)
+        if (const Person* m = person(id); m && m->active() && m->gameRef) v.mourners.push_back(m->gameRef);
+    return v;
+}
+
 std::optional<FuneralGathering> attendFuneral(World& w, const std::string& hallTown) {
     NewsDesk& desk = w.news();
     const std::int64_t now = w.now();
@@ -1311,12 +1361,14 @@ std::optional<FuneralGathering> attendFuneral(World& w, const std::string& hallT
             if (std::ranges::find(desk.funeralsHeld, f.dead) != desk.funeralsHeld.end()) continue;
             found = &f;
         }
+    const auto pyre = !found && hallTown == kSkyforgeTown ? skyforgeRites(w) : std::nullopt;  // no paper need say so: the smoke is seen all over Whiterun
+    if (pyre && std::ranges::find(desk.funeralsHeld, pyre->dead) == desk.funeralsHeld.end()) found = &*pyre;
     if (!found) return std::nullopt;
     FuneralGathering g;
     g.notice = *found;  // copy: logging below may not touch issues, but be safe
     desk.funeralsHeld.push_back(g.notice.dead);
     if (desk.funeralsHeld.size() > 64) desk.funeralsHeld.erase(desk.funeralsHeld.begin());
-    std::string hold;
+    std::string hold = hallTown == kSkyforgeTown ? kSkyforge.hold : "";
     for (const auto& h : kHalls)
         if (hallTown == h.town) { hold = h.hold; break; }
     for (PersonId id : g.notice.mourners) {

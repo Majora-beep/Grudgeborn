@@ -475,28 +475,18 @@ void Journal(const gb::KidnapView& v, RE::PlayerCharacter* player) {
 
 // ---- the player's choices --------------------------------------------------------------------------------------------
 
-class Box final : public RE::IMessageBoxCallback {
-public:
-    explicit Box(std::function<void(int)> fn) : fn_(std::move(fn)) {}
-    void Run(std::uint8_t button) override {
-        auto fn = fn_;
-        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([fn, button] { fn(button); });
-    }
-
-private:
-    std::function<void(int)> fn_;
-};
-
 void Show(const std::string& body, const std::vector<std::string>& buttons, std::function<void(int)> fn) {
     g.boxOpen = true;
-    RE::BSString msg(body.c_str());
-    RE::BSTArray<RE::BSString> bs;
-    for (const auto& b : buttons) bs.push_back(RE::BSString(b.c_str()));
-    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new Box([fn = std::move(fn)](int b) {
+    ui::Prompt q;
+    q.title = "Taken";
+    q.text = body;
+    q.buttons = buttons;
+    q.cancel = static_cast<int>(buttons.size()) - 1;  // "Not now"
+    q.then = [fn = std::move(fn)](int b) {
         g.boxOpen = false;
         fn(b);
-    }));
-    RE::MessageBoxMenu::Create(msg, cb, 0, 25, 4, bs);
+    };
+    ui::Ask(std::move(q));
 }
 
 int ItemCount(RE::PlayerCharacter* player, RE::TESBoundObject* item) {
@@ -589,7 +579,7 @@ void AtPlace(const gb::KidnapView& v, RE::PlayerCharacter* player) {
     }
     if (!there) return;
     if (v.kind == gb::KidnapKind::Bait) s.sim->kidnapAt(v.id, true, CompanyNear(player));
-    if (g.boxOpen || !ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) return;
+    if (g.boxOpen || !ui || ui->GameIsPaused() || ui::Asking() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) return;
     auto* a = ActorOf(v.followerRef);
     const bool close = a && a->Is3DLoaded() && !a->IsDead() && a->GetPosition().GetDistance(player->GetPosition()) < kFreeUnits;
     if (!close) g.freeAsked = false;

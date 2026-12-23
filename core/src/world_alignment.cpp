@@ -453,7 +453,7 @@ float World::alignJobWeight(OutfitId id) const {
 float World::alignRewardScale(OutfitId id) const {
     if (!alignmentOn()) return 1;
     const float agree = leaningOf(id) * outfitBelief(id) / kAlignMax;
-    return std::clamp(1.0f + (agree > 0 ? 0.4f : 0.25f) * agree, 0.75f, 1.4f);
+    return 1.0f + (agree > 0 ? data_.jobs.payLiked : data_.jobs.payLoathed) * std::clamp(agree, -1.0f, 1.0f);
 }
 
 float World::alignBountyScale() const {

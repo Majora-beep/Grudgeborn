@@ -3,6 +3,7 @@
 // named people included. His nature, what he needs, what he has seen the player do or heard of him, and so whether he
 // likes or fears him. Whoever comes to matter becomes a Person of the world and keeps it all. The sim is
 // core/src/world_minds.cpp, the game plugin/src/minds.cpp, the words data/minds.json.
+#include "gb/street.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -118,6 +119,8 @@ struct MindSeen {
     bool free = false;                  // nothing better to do: not talking, fighting, asleep, or in a scene
     bool movable = false;               // nameless, on his feet, and no quest wants him: he may be sent about
     bool sitting = false;
+    float x = 0, y = 0;
+    float health = 1;                   // a wounded one is tended (gb/street.h)
 };
 
 struct MindScene {
@@ -127,7 +130,10 @@ struct MindScene {
     bool inn = false, indoors = false;
     bool blade = false, sneaking = false, beast = false, combat = false, talking = false, faceHidden = false;
     float health = 1;
+    int gold = 0;                       // in the player's purse
+    std::string dress;                  // what the player looks like: "heavy", "light", "robes"
     std::vector<std::uint32_t> foes;    // who fights the player now
+    std::vector<BodySeen> bodies;       // the dead lying about
     std::vector<MindSeen> around;
 };
 
@@ -145,6 +151,13 @@ enum class MindActKind : std::uint8_t {
     Visit,      // walks to `other` and they talk: line, then reply
     BackAway,   // keeps his distance
     Hurry,      // runs off
+    // gb/street.h
+    Attend,     // walks to `other` (a body, someone hurt) and stands or kneels there for `seconds`
+    Rob,        // the same, and goes through the dead one's pockets
+    Tend,       // the same, and `other` is the better for it (0: the player)
+    Carry,      // the same, and the body is taken away
+    Room,       // everybody in `also` turns to look at the player; he says it
+    Pick,       // comes up to the player, takes `gold` from his purse and is off
 };
 struct MindAct {
     std::uint32_t ref = 0, other = 0;
@@ -153,7 +166,13 @@ struct MindAct {
     std::string otherWho, reply;        // Visit
     bool atPlayer = true;               // he looks at the player
     bool urgent = false;                // something just happened: now, whatever else goes on
-    int gold = 0;                       // he hands this over
+    int gold = 0;                       // he hands this over (Pick: takes it)
+    // gb/street.h
+    double seconds = 0;                 // Attend and the like: how long he stays
+    std::string item;                   // he hands this over: "Skyrim.esm:034C5D"
+    std::string itemName;
+    std::vector<std::uint32_t> also;    // Room
+    StreetAsk ask;                      // Approach: once he has said it he wants an answer (ask.id != 0)
 };
 
 }  // namespace gb

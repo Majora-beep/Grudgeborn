@@ -200,6 +200,7 @@ struct WorldSettings {
     NightRules night;                   // INI [NightCrimes] (world_nightcrimes.cpp)
     RaidRules raids;                    // INI [Raids] (world_raids.cpp)
     MindRules minds;                    // INI [Minds] (world_minds.cpp)
+    StreetRules street;                 // INI [Street] (world_street.cpp, world_standoffs.cpp)
     int historyYears = 6;               // years simulated before the player arrives
     int maxChronicle = 4000;            // oldest entries trimmed past this
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
@@ -314,6 +315,32 @@ public:
     std::string townFightLine(bool first, bool blades);     // what he says as it begins
     void townFightBegan(std::uint32_t id);
     void townFightEnded(std::uint32_t id, std::uint32_t winnerRef, bool killed);
+    // The life of the street (world_street.cpp, gb/street.h): the mood of a town, its market days and festivals, debts,
+    // what people ask of the player, and what comes of his answer.
+    bool streetOn() const { return data_.street.loaded && !historyMode_; }
+    TownStreet townStreet(const std::string& town) const { return townStreet(town, now_); }
+    TownStreet townStreet(const std::string& town, std::int64_t hour) const;
+    const Holiday* holidayOn(std::int64_t hour, const std::string& town) const;
+    void townShock(const std::string& town, const std::string& what, float weight);
+    const std::vector<TownShock>& townShocks() const { return shocks_; }
+    const std::vector<TownDebt>& townDebts() const { return debts_; }
+    StreetAnswer streetAnswer(std::uint32_t ask, int choice);      // choice: the button; < 0: he never got an answer
+    StreetAnswer brawlEnded(std::uint32_t id, bool won);           // a fist fight a StreetAnswer began: the player won it, or did not
+    bool standDown(std::uint32_t fight, bool playerThere);         // the player stands by one of them: the other thinks better of it
+    std::vector<std::string> takeStreetNotes() { return std::exchange(streetNotes_, {}); }  // for the player, at once
+    std::string copyLook(PersonId id) const;                       // OTFT of one who dresses like his idol ("" = as he always did)
+    std::optional<PersonId> idolOf(PersonId id) const;             // kNoPerson: the player
+    std::optional<JobId> acceptPlea(PleaKind kind, PersonId client, PersonId target, std::uint32_t affair);
+    // Two rival bands facing each other on a road (world_standoffs.cpp): the one both of whose bands are in the game now.
+    std::optional<StandoffView> standoff() const;
+    StandoffStep standoffTick(const StandoffNow& n);
+    StandoffStep standoffAnswer(int choice);
+    bool standoffArrange();                                        // now, near where the player is (false: no place or nobody for it)
+    bool underTruce(SquadId id) const;
+    std::function<void(const std::string&)> standoffLog;
+    std::vector<Hideout> hideouts() const;                         // world_collect.cpp: who is out in the wilds, hiding from a debt
+    const TownDebt* hidingFrom(PersonId id) const;
+    std::optional<PyreView> pyreTonight() const;                   // the Companions burn one of theirs tonight (news.cpp has the notice)
     std::vector<std::string> lifeWords(const Person& p) const;  // for the menu: his work, his evenings, whom he keeps with, just now
 
     // ---- the player ----
@@ -486,6 +513,9 @@ public:
     // How someone of this nature answers what his hold believes. Non-const: the remark is a roll.
     Reaction reaction(const Nature& n, RemarkKind kind);
     float alignJobWeight(OutfitId id) const;                   // weight of its offers to the player; 0 = it won't offer work
+    // Pay follows his fame, and his name as far as the work asks for one: trusted for an escort, feared for a debt (world_jobs.cpp).
+    float jobPayScale(OutfitId employer, const Person* client, const JobType& t) const;
+    std::string jobPayNote(const PlayerJob& j) const;          // "They trust your name: the pay is 30 percent better."
     float alignRewardScale(OutfitId id) const;                 // what it pays for a job
     float alignBountyScale() const;                            // repeat offenders: the guards add more
     bool alignAidRefused(OutfitId id) const;                   // a good outfit won't help a monster (and the wicked a saint)
@@ -1057,6 +1087,8 @@ public:
     void noteKillContext(PersonId victim, const OffenseContext& ctx);  // before recordDeath: masked? witnessed?
     const std::vector<AgentKill>& agentKills() const { return agentKills_; }
     JobView viewOf(const PlayerJob& j) const;
+    void dressJob(const PlayerJob& j, JobView& v) const;            // title, objectiveText, returnText
+    std::vector<PersonId> askedAbout(JobId job) const { const auto it = clues_.find(job); return it == clues_.end() ? std::vector<PersonId>{} : it->second; }
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
     // ---- action plans (gb/plan.h, world_plans.cpp): the steps of a planned event ----
@@ -1269,6 +1301,7 @@ public:
 
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
+    const WorldSettings& settings() const { return settings_; }
     Rng& rng() { return rng_; }
 
     // ---- persistence (serialize.cpp) ----
@@ -1692,6 +1725,49 @@ private:
     void feudsDaily(const TownDef& t, const std::vector<PersonId>& ids);
     void feudsHourly();
     void cellsDaily();
+    // world_street.cpp
+    struct StreetAskState { enum class Kind : std::uint8_t { Debt, Plea, Contest, Fight, Thief, Owing } kind = Kind::Debt; std::uint32_t ref = 0, other = 0; PersonId a = kNoPerson, b = kNoPerson;
+                            std::uint32_t about = 0; PleaKind plea = PleaKind::None; int gold = 0; std::vector<int> does; };
+    struct StreetNow { Mind* m; const MindSeen* s; };
+    std::optional<MindAct> streetAct(const MindScene& scene);
+    std::optional<MindAct> atBodies(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atWounded(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atInn(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atDebt(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atPlea(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atKindness(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atFair(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atMood(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::string streetLine(const std::string& key, const Mind& m, const std::string& who = {}, const std::string& place = {});
+    std::uint32_t newAsk(StreetAskState s) { asks_[nextAsk_] = std::move(s); return nextAsk_++; }
+    StreetAnswer brawlWith(StreetAskState s, std::uint32_t ref);
+    std::string standoffLine(const std::string& key, const Squad& says, const Squad& to);
+    void standoffsHourly();
+    float standoffOdds() const;
+    void standoffDone(bool fight, SquadId left);
+    void standoffOffscreen();
+    void streetDaily();
+    void debtsDaily(const TownDef& t, const std::vector<PersonId>& ids, Rng& r);
+    void copiesDaily(const TownDef& t, const std::vector<PersonId>& ids, Rng& r);
+    void kindnessDaily();
+    void lend(Person& lender, Person& debtor, int gold, std::int64_t due);
+    void settleDebt(TownDebt& d, Rng& r);                          // nobody came between them
+    void debtsHourly();
+    bool goHiding(TownDebt& d, Rng& r);                            // world_collect.cpp
+    void outOfHiding(TownDebt& d, bool home);
+    void hidingDaily();
+    std::optional<MindAct> atHire(const MindScene& scene, const std::vector<StreetNow>& now);
+    std::optional<MindAct> atOwing(const MindScene& scene, const std::vector<StreetNow>& now);
+    PlayerJob* collectJob(std::uint32_t debt);
+    void purseTaken(PlayerJob& j, TownDebt& d, int coin, StreetAnswer& out);
+    StreetAnswer owingAnswer(const StreetAskState& s, int does);
+    StreetAnswer owingBrawl(const StreetAskState& s, bool won);
+    void purseKept(PlayerJob& j);
+    void helpedPoor(const Mind& m, Saw what);
+    void pleaClue(PersonId talkedTo);
+    void pleaDone(PlayerJob& j);
+    void streetToJson(nlohmann::json& root) const;
+    void streetFromJson(const nlohmann::json& root);
     void livesToJson(nlohmann::json& root) const;
     void livesFromJson(const nlohmann::json& root);
     void growClose(Person& a, Person& b, float delta, const std::string& where);
@@ -2046,6 +2122,32 @@ private:
     std::map<std::pair<PersonId, PersonId>, float> closeness_;  // world_lives.cpp: how two people get on (lower id first)
     std::vector<TownAffair> affairs_;   // world_feuds.cpp
     std::vector<TownTalk> townTalk_;
+    // world_street.cpp
+    struct Kindness { PersonId person = kNoPerson; MindId mind = 0; std::int64_t at = 0; int stage = 0; };  // stage 0: he remembers; 1: he has something for the player
+    struct Copy { PersonId who = kNoPerson, idol = kNoPerson; std::int64_t since = 0; std::string look, idolName; };
+    struct BodyLog { double seen = 0; int visits = 0; bool robbed = false; std::set<MindId> been; };
+    struct StreetNext { double at; MindAct act; };
+    std::vector<TownShock> shocks_;
+    std::vector<TownDebt> debts_;
+    std::uint32_t nextDebt_ = 1;
+    std::vector<Kindness> kindness_;
+    std::vector<Copy> copies_;
+    std::map<std::string, std::int64_t> streetDid_;               // "inn:Whiterun" -> not again before this hour (saved)
+    std::map<JobId, std::vector<PersonId>> clues_;                // who has been asked about it (saved)
+    // the rest is of this moment only
+    struct Standoff { std::uint32_t id = 0; SquadId a = 0, b = 0; GraphPoint pa, pb; std::int64_t until = 0; int step = 0; double next = 0; bool asked = false, waits = false; std::string said; };
+    std::optional<Standoff> standoff_;
+    std::map<SquadId, std::int64_t> truces_;
+    Rng streetRng_{ 0x737472656574ULL };
+    double streetNext_ = 0;
+    std::vector<StreetNext> streetQueue_;
+    std::map<std::uint32_t, BodyLog> bodies_;
+    std::map<std::uint32_t, StreetAskState> asks_, brawls_;
+    std::map<std::uint32_t, double> tended_;
+    std::uint32_t nextAsk_ = 1;
+    std::vector<std::string> streetNotes_;
+    std::string dress_;
+    bool wasInInn_ = false;
     std::uint32_t nextAffair_ = 1;
     bool townsSeeded_ = false;          // world_townsfolk.cpp: the towns were filled once (saved in "townsfolk")
     std::optional<bool> forceContract_;                   // a contract's outcome decided by a live event (world_jobs.cpp reads it)

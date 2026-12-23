@@ -1287,6 +1287,8 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         liveActors += static_cast<int>(s.members.size());
         o.kind = SquadOrder::Kind::Move;
         alifeAim(s, lp, o);
+        o.truce = underTruce(s.id);
+        if (o.truce && standoff_ && (s.id == standoff_->a || s.id == standoff_->b)) o.sandbox = false;  // they stand where they are
         out.push_back(std::move(o));
     }
     if (!on || wi < 0 || !ctx.outdoors) return out;
@@ -1340,6 +1342,12 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         o.at = squadPos(s);
         alifeAim(s, o.at, o);
         o.heading = std::atan2(o.goal.x - o.at.x, o.goal.y - o.at.y);  // Skyrim: clockwise from north (+y)
+        o.truce = underTruce(s.id);
+        if (standoff_ && (s.id == standoff_->a || s.id == standoff_->b)) {  // face to face
+            const GraphPoint &me = s.id == standoff_->a ? standoff_->pa : standoff_->pb, &them = s.id == standoff_->a ? standoff_->pb : standoff_->pa;
+            o.heading = std::atan2(them.x - me.x, them.y - me.y);
+            o.hostileToPlayer = o.sandbox = false;
+        }
         s.online = true;  // until the game says otherwise (Refused)
         ++liveSquads;
         liveActors += static_cast<int>(s.members.size());

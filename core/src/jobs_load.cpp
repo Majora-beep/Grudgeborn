@@ -151,6 +151,7 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
         if (t.objective == JobObjective::Clear && t.target != JobTarget::Camp && t.target != JobTarget::Place)
             throw std::runtime_error(std::format("jobs.json: {}: a clear objective needs a camp or place", key));
         t.outlaw = tj.value("outlaw", false);
+        t.suits = std::clamp(tj.value("suits", t.outlaw ? -0.5f : 0.0f), -1.0f, 1.0f);
         t.againstPlayer = key == "contract_player";
         t.days = tj.value("days", 3);
         if (tj.contains("pay")) {
@@ -203,6 +204,11 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
         d.personal[name] = std::move(p);
     }
     d.escortPackage = root.value("escortPackage", "");
+    if (const auto pay = root.find("pay"); pay != root.end()) {
+        d.payFame = std::clamp(pay->value("fame", d.payFame), 0.0f, 3.0f);
+        d.payLiked = std::clamp(pay->value("liked", d.payLiked), 0.0f, 3.0f);
+        d.payLoathed = std::clamp(pay->value("loathed", d.payLoathed), 0.0f, 0.9f);
+    }
     d.loaded = true;
     return d;
 }

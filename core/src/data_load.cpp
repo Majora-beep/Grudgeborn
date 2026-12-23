@@ -509,6 +509,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
     d.taunts = loadTauntData(folder / "taunts.json");
     d.carts = loadCartData(folder);  // world_carts.cpp
     d.minds = loadMindData(folder);  // world_minds.cpp
+    d.street = loadStreetData(folder);  // world_street.cpp
     d.alife = loadAlifeData(folder);  // alife_load.cpp: the road graph and the squad kinds
     d.kidnap = loadKidnapData((folder / "kidnap.json").string());
     return d;

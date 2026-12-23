@@ -154,6 +154,7 @@ void Dress(std::size_t i, RE::TESQuest* q, const gb::JobView& v) {
     // The town only when there is nothing better to point at: the man himself, or the place the job is at. An escort's
     // destination is always the town, beside the man walking with the player.
     const bool escort = v.objective == gb::JobObjective::Escort;
+    if (!place && !mark && v.mark != gb::kNoPerson) place = street::HideoutOf(v.mark);
     if (!place && (escort || !mark)) place = MarkerOf(LocationOf(v.townForm));
     Fill(q, kPlace, place);
     Fill(q, kTarget, mark);

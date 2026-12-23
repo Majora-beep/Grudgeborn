@@ -565,6 +565,57 @@ std::vector<NemesisRow> nemesisList(const World& w) {
     return out;
 }
 
+// "Steward of the Broken Tusk", "smith in Whiterun", "" when he is nobody in particular.
+std::string roleLine(const World& w, const Person& p) {
+    if (p.outfit != kNoOutfit) {
+        const std::string rank = rankOf(p);
+        return rank.empty() ? outfitName(w, p.outfit) : std::format("{} of {}", rank, outfitName(w, p.outfit));
+    }
+    if (p.townlife.resident()) return p.trade.empty() ? "of " + p.townlife.town : std::format("{} in {}", p.trade, p.townlife.town);
+    return p.trade;
+}
+
+// What the player knows about a job he took: only what he was told, has seen, or learned of the one it is about.
+std::vector<std::string> jobNotes(const World& w, const PlayerJob& j, const Person* mark) {
+    std::vector<std::string> out;
+    const auto up = [](std::string s) { if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0]))); return s; };
+    if (mark) {
+        const std::string name = mark->displayName(), He = mark->female ? "She" : "He", him = mark->female ? "her" : "him";
+        const Known k = w.known(*mark);
+        if (!mark->alive) out.push_back(std::format("{} is dead.", name));
+        else if (mark->metPlayer) out.push_back(std::format("You have met {}.", him));
+        else out.push_back(k == Known::BySight ? std::format("You have never spoken, but you would know {} on sight.", him) : std::format("You have never met {}.", him));
+        const TownDebt* owed = nullptr;
+        for (const auto& d : w.townDebts())
+            if (j.type == "plea_collect" && d.id == j.plea) owed = &d;
+        if (owed) {
+            out.push_back(std::format("{} owes {} septims.", He, owed->gold));
+            if (owed->stage == DebtStage::Hiding) out.push_back(std::format("{} slipped out of {} and camps somewhere in the wilds nearby.", He, owed->town));
+        }
+        if (mark->alive && mark->townlife.resident() && !(owed && owed->stage == DebtStage::Hiding)) out.push_back(std::format("{} lives in {}.", He, mark->townlife.town));
+        int n = 0;
+        for (const auto& f : factsOf(w, *mark))
+            if (f.known && !f.text.empty() && n < 5) out.push_back(std::format("{}: {}", f.label, f.text)), ++n;
+        for (const auto& l : mark->leads)
+            if (n < 6) out.push_back(up(l) + (l.ends_with('.') ? "" : ".")), ++n;
+    }
+    if (std::string pay = w.jobPayNote(j); !pay.empty()) out.push_back(std::move(pay));
+    if (j.type == "plea_find" && j.stage == 0) {
+        std::vector<std::string> names;
+        for (PersonId id : w.askedAbout(j.id))
+            if (const Person* p = w.person(id)) names.push_back(p->displayName());
+        out.push_back(names.empty() ? "Nobody has been asked yet. Someone in town may have seen it." : std::format("You asked {}. No name yet.", joinWords(names)));
+    }
+    if (j.targetCamp >= 0 && j.targetCamp < static_cast<int>(w.camps().size())) {
+        const Camp& c = w.camps()[static_cast<std::size_t>(j.targetCamp)];
+        out.push_back(c.holder != kNoOutfit ? std::format("{} is held by {}.", up(c.name), outfitName(w, c.holder)) : std::format("{} stands empty, they say.", up(c.name)));
+    }
+    if (j.ambushes > 0) out.push_back(j.ambushes == 1 ? std::string("They have come for your charge once already.") : std::format("They have come for your charge {} times.", j.ambushes));
+    if (j.purse > 0) out.push_back(std::format("You have a purse of {} septims that is not yours.", j.purse));
+    if (j.targetOutfit != kNoOutfit && j.targetOutfit != j.employer) out.push_back(std::format("{} will not forgive it, if they learn it was you.", up(outfitName(w, j.targetOutfit))));
+    return out;
+}
+
 std::optional<PersonPage> personPage(const World& w, PersonId id) {
     const Person* p = w.person(id);
     if (!p) return std::nullopt;
@@ -1245,7 +1296,7 @@ PlayerPage playerPage(const World& w) {
     PlayerPage pg;
     // Jobs (world_jobs.cpp): what he was offered and took, then the latest he finished.
     auto row = [&](const PlayerJob& j) {
-        const JobView v = w.viewOf(j);
+        JobView v = w.viewOf(j);
         JobRow r;
         r.id = v.id;
         r.state = std::string(toString(j.state));
@@ -1260,6 +1311,23 @@ PlayerPage playerPage(const World& w) {
         r.item = v.item;
         r.reward = v.reward;
         r.personal = v.personal;
+        w.dressJob(j, v);
+        r.title = v.title;
+        r.objective = j.stage == 1 && !v.returnText.empty() ? v.returnText : v.objectiveText;
+        if (const Person* g = w.person(j.giver)) r.giverRole = roleLine(w, *g);
+        if (j.state == JobState::Active) {
+            const Person* m = w.person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
+            if (m && m->id == j.giver) m = nullptr;  // a traveller asking for himself: his face is there already
+            if (m) {
+                r.mark = m->id;
+                r.markName = m->displayName();
+                r.markRole = roleLine(w, *m);
+                r.markKnown = m->metPlayer || w.known(*m) == Known::BySight;
+                r.markDead = !m->alive;
+            }
+            r.notes = jobNotes(w, j, m);
+            if (v.deadline > 0) r.daysLeft = static_cast<int>(std::max<std::int64_t>(0, v.deadline - w.now()) / kHoursPerDay);
+        }
         if (j.state == JobState::Offered || j.state == JobState::Active) r.deadline = v.deadline > 0 ? formatDate(v.deadline) : std::string{};
         if (j.state == JobState::Active && v.stage == 1) r.note = "Done: bring back what you found.";
         else if (j.state == JobState::Active && !v.carryName.empty()) r.note = "You carry " + v.carryName + ".";

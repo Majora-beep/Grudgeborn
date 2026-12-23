@@ -92,6 +92,10 @@ struct FuneralNotice {
     bool killedByPlayer = false;
 };
 constexpr int kFuneralFromHour = 12, kFuneralToHour = 20;
+// The Companions' dead (docs/DESIGN.md "Burned on the Skyforge"): hallTown is kSkyforgeTown, and the rites begin at nightfall
+// (kPyreFromHour) and last as long as the others, until the fire is down.
+inline constexpr const char* kSkyforgeTown = "Skyforge";
+constexpr int kPyreFromHour = 20;
 
 struct Issue {
     std::string paper;                // key
@@ -132,6 +136,8 @@ struct FuneralGathering {
 };
 // The player is at the Hall of the Dead in `hallTown` at the world's current hour: if a printed
 // funeral is under way there and has not played out, it plays out now (once).
+// One of the Companions to be burned on the Skyforge this hour, printed or not.
+std::optional<FuneralNotice> skyforgeRites(const World& w);
 std::optional<FuneralGathering> attendFuneral(World& w, const std::string& hallTown);
 
 // ---- saved state --------------------------------------------------------------------------------

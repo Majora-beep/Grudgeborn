@@ -5165,6 +5165,55 @@ in the world JSON; the cart in the game in the co-save record `CART`, taken up a
 Not yet seen in the game: how smoothly the wagon follows on slopes and bends, jumping onto it and opening the chest,
 the horse keeping to the road, collision coming back when it stops, and all of it after a load.
 
+## What happens around you (2026-12-23)
+
+The street reacts to what is done in it. Sim: `core/src/world_street.cpp`, `world_collect.cpp` (debts in the wilds),
+`world_standoffs.cpp`; types `core/include/gb/street.h`; data `data/street.json`, words in `data/minds.json`; game:
+`plugin/src/street.cpp`. INI `[Street]`, one switch each. It has a random stream of its own (`streetRng_`), so the rest of
+the world rolls on as it did without it. Who does what in front of the player goes out as `MindAct`s, one at a time.
+
+- **Aftermath.** People come to a body: they look, kneel, pray or weep, one of the greedy goes through its pockets, and a
+  guard has it carried off. They bind the wounded, the player too when he is badly hurt and they like him.
+- **Standoffs.** Two outfits that can't stand each other meet on a road near the player, under a truce (`truces_`), and
+  talk themselves up to it. He can stand with either, send them all home (his name decides), or keep out of it.
+- **Asked into feuds.** Stand by someone in a fight, find out who wronged him, warn someone off, make peace. Each is a
+  `PlayerJob` (`plea_...`), so it stands in the journal and can fail there.
+- **Debts.** Townsfolk lend and borrow. Who can't pay is called on, by the lender or by someone with fists; the player can
+  pay, step in, or walk on. Who fears it slips out of town: he camps at a wild point of the road graph 5,500-15,000 units
+  from the town and away from every road and place, for twenty days at most. Whoever is owed asks the player to fetch the
+  money (`plea_collect`). Found, the debtor pays, begs or fights; the player can also pay for him, let him go, or keep the
+  purse, which the lender does not forgive.
+- **Moods, markets, festivals.** A killing weighs on a town for days: fewer people, more guards, wary words. Each town has
+  a market day with stalls, and the calendar's festivals are kept (Heart's Day is left out).
+- **Taprooms, kindness, copies.** A room falls quiet, cheers or picks a fight by what it thinks of the player. Those he
+  helped when they had nothing remember it. The young dress like him, or like one of his enemies.
+- **Burned on the Skyforge.** The Companions burn their dead there at nightfall, two days after, as they did Kodlak
+  (`burnsAtSkyforge`, `World::pyreTonight`). The player can stand with the mourners; the paper prints it so.
+
+### What a job pays
+
+`World::jobPayScale`. The fees in `data/jobs.json` are what a nobody gets. Fame adds up to 60% to any work. On top of that
+the work decides whose name is worth more: `suits` runs from 1 (an escort, a sealed letter: a trusted name) to -1 (a debt,
+a threat, a contract: a feared one), and the employer's own leaning counts for a third of that. Work with no `suits` goes by
+the employer alone, as before. The right name adds up to 40%, the wrong one takes off up to 25%. An outfit never pays more
+than it has. The share of a fetched debt is 30%, moved the same way, 60% at most. The offer and the job's card say why.
+
+## Questions, job cards and the follower list (2026-12-23)
+
+**Questions** (`ui::Ask`, `menu.html` `gbAsk`). Every question of the mod is a card in the chosen theme, with the face of
+whoever asks, over the paused game: jobs, the broadsheet, letters, joining, mercy, raids, checkpoints, captivity, the
+townsfolk. They wait until the world is on screen and come one at a time. Esc answers the one named in `Prompt::cancel`;
+with -1 the player must choose. Without Magelight UI, or if its page is taken away before he answers, Skyrim's own message
+box asks instead, so an answer is never lost. The box about an old save stays Skyrim's: it comes before our page is up.
+
+**Job cards.** `ui::playerPage` rows carry a title, the giver's and the mark's face, the days left and "What you know"
+(`jobNotes`, ui_views.cpp): only what the player has learned.
+
+**Followers** are a list like the people you have met, with everything about the chosen one beside it.
+
+**Figures.** The stored picture is shown at once and the live one takes its place. When Phantasm refuses for a passing
+reason the page asks again after 0.15 s, then ever more slowly; it used to wait 1, 2, 4 and 8 seconds.
+
 ## Everyone you meet has a mind (2026-12-23)
 
 Asked for by the user after RDR2's enRAGE, whose people each have a "brain". Ours is our own design; nothing of theirs is

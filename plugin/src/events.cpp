@@ -53,6 +53,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         auto* target = e->target->As<RE::Actor>();
         auto* cause = e->cause->As<RE::Actor>();
         auto* player = RE::PlayerCharacter::GetSingleton();
+        if (street::Fights(target, cause)) return RE::BSEventNotifyControl::kContinue;  // fists, agreed on
         if (target && cause == player) favors::NoteHit(target);
         if (target && cause) witness::NoteHit(target, cause, *e);
         if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man

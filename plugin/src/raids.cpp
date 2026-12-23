@@ -334,40 +334,22 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
 
 // ---- the call for help, and a word in dialogue ------------------------------------------------------------------------------
 
-class Answer final : public RE::IMessageBoxCallback {
-public:
-    Answer(std::uint32_t id, gb::RaidAct yes, std::optional<gb::RaidAct> no) : id_(id), yes_(yes), no_(no) {}
-    void Run(std::uint8_t button) override {
-        g_boxOpen = false;
-        const std::uint32_t id = id_;
-        const std::optional<gb::RaidAct> act = button == 0 ? std::optional{ yes_ } : no_;
-        if (!act) return;
-        if (auto* tasks = SKSE::GetTaskInterface())
-            tasks->AddTask([id, act] {
-                if (auto& s = S(); s.sim && s.worldReady) {
-                    const bool ok = s.sim->raidAct(id, *act);
-                    spdlog::info("raids: act {} on raid {}: {}", static_cast<int>(*act), id, ok);
-                }
-            });
-    }
-
-private:
-    std::uint32_t id_;
-    gb::RaidAct yes_;
-    std::optional<gb::RaidAct> no_;
-};
-
 void Box(const std::string& body, const char* yes, const char* no, std::uint32_t id, gb::RaidAct yesAct, std::optional<gb::RaidAct> noAct) {
-    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!box) return;
-    box->bodyText = RE::BSString(body.c_str());
-    box->buttonText.push_back(RE::BSString(yes));
-    box->buttonText.push_back(RE::BSString(no));
-    box->callback = RE::make_smart<Answer>(id, yesAct, noAct);
-    box->warningType = 25;
-    box->menuDepth = 4;
+    ui::Prompt q;
+    q.title = "A raid";
+    q.text = body;
+    q.buttons = { yes, no };
+    if (!noAct) q.cancel = 1;
+    q.then = [id, yesAct, noAct](int button) {
+        g_boxOpen = false;
+        const std::optional<gb::RaidAct> act = button == 0 ? std::optional{ yesAct } : noAct;
+        if (auto& s = S(); act && s.sim && s.worldReady) {
+            const bool ok = s.sim->raidAct(id, *act);
+            spdlog::info("raids: act {} on raid {}: {}", static_cast<int>(*act), id, ok);
+        }
+    };
     g_boxOpen = true;
-    RE::MessageBoxMenu::QueueMessage(box);
+    ui::Ask(std::move(q));
 }
 
 // Speaking to one of the raided (warn them) or one of the raiders (ride with them), about a raid the player knows of.
@@ -532,7 +514,7 @@ void Tick() {
         }
     }
     for (const auto& text : s.sim->raidNews()) RE::SendHUDMessage::ShowHUDMessage(text.c_str());
-    const bool busy = ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME);
+    const bool busy = ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Asking();
     if (!busy && !g_boxOpen) {
         AskSpeaker();
         if (!g_boxOpen && !player->IsInCombat())

@@ -28,9 +28,11 @@ void World::hourly() {
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
     alifeHourly();    // world_alife.cpp: squads walk the roads, meet and fight
+    standoffsHourly();  // world_standoffs.cpp: rivals meeting on the road (own dice)
     kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
     mindDeathsHourly();  // world_minds.cpp: who was close to the dead learns who did it
     feudsHourly();    // world_feuds.cpp: fights called, the guard's verdicts (no rolls from the world's stream)
+    debtsHourly();    // world_street.cpp: debtors called on where the player is not (own dice)
     jobsHourly();     // world_jobs.cpp: the player's jobs past their deadline fail
 }
 

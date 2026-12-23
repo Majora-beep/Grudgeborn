@@ -115,6 +115,7 @@ struct WorldData {
     StoryData story;                    // player_story.json (optional): the player's own story (gb/story.h)
     TauntData taunts;                   // taunts.json (optional): what nemeses say to the player
     MindData minds;                     // minds.json (optional): what the people you meet say and do (gb/minds.h)
+    StreetData street;                  // street.json (optional): market days, festivals, stalls (world_street.cpp)
     CartData carts;                     // carts.json (optional): who sends carts, and with what (gb/carts.h)
     AlifeData alife;                    // alife.json + alife_graph.json (optional: either missing, no A-Life)
     KidnapData kidnap;                  // kidnap.json (optional): bandit lairs, items an ultimatum asks for (world_kidnap.cpp)

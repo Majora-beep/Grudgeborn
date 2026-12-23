@@ -753,6 +753,17 @@ public:
     virtual std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const { (void)ctx; return {}; }
     virtual void alifeCampSettled(const std::string& location) { (void)location; }
     virtual std::vector<SquadView> alifeSquads() const { return {}; }
+    // the life of the street (gb/street.h, world_street.cpp, world_standoffs.cpp)
+    virtual StreetRules streetRules() const { return {}; }
+    virtual TownStreet townStreet(const std::string& town) const { (void)town; return {}; }
+    virtual StreetAnswer streetAnswer(std::uint32_t ask, int choice) { (void)ask, (void)choice; return {}; }
+    virtual StreetAnswer brawlEnded(std::uint32_t id, bool won) { (void)id, (void)won; return {}; }
+    virtual std::optional<PyreView> pyreTonight() const { return std::nullopt; }
+    virtual std::string pyreLine() { return {}; }
+    virtual std::vector<Hideout> hideouts() const { return {}; }
+    virtual std::optional<StandoffView> standoff() const { return std::nullopt; }
+    virtual StandoffStep standoffTick(const StandoffNow& n) { (void)n; return {}; }
+    virtual StandoffStep standoffAnswer(int choice) { (void)choice; return {}; }
     // kidnappings (gb/kidnap.h, world_kidnap.cpp). Defaults: a backend without them takes nobody.
     virtual std::vector<std::uint32_t> kidnapWatch() const { return {}; }  // followers left behind: the game vets them
     // The game's poll (every few seconds): an order to take one now (answer with kidnapPlaced), or nothing.

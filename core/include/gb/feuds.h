@@ -31,6 +31,7 @@ struct TownAffair {
     int coin = 0;                       // stolen or cheated out of
     bool seen = false;                  // someone saw it: the guard will believe it
     bool blades = false;                // a duel, not fists
+    bool asked = false;                 // the player has been asked into it (world_street.cpp)
     bool live = false;                  // the game is playing the fight in front of the player
 };
 

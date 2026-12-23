@@ -605,6 +605,22 @@ void Tick() {
     }
 }
 
+RE::Actor* Settle(const gb::TownPresence& who, RE::TESObjectREFR* at) {
+    auto* a = at && Faction() ? Spawn(who, at) : nullptr;
+    if (a) Send(a, at, kMill);
+    return a;
+}
+
+void Brawls(RE::Actor* a, bool on) { SetBrawling(a, on); }
+void Unarm(RE::Actor* a) { PutAway(a); }
+void Fists(RE::Actor* a, bool on) {
+    if (!a) return;
+    if (!on) return Calm(a);
+    SetBrawling(a, true);
+    a->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kEssential);
+    PutAway(a);
+}
+
 // Someone else had him do something (a word with a passer-by: actions.cpp): on with his own day. Both ways of sending a
 // man about link him to where he goes by the same keyword, so his has to be set again.
 void Resume(RE::Actor* a) {

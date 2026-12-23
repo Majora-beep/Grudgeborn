@@ -332,49 +332,37 @@ void Press(RE::FormID id, gb::Pressure how) {
     if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowChoices(id); });
 }
 
-class TalkChoice final : public RE::IMessageBoxCallback {
-public:
-    TalkChoice(RE::FormID id, std::vector<int> actions) : id_(id), actions_(std::move(actions)) {}
-    void Run(std::uint8_t button) override {
-        if (button >= actions_.size()) return;
-        const int act = actions_[button];
-        if (act < 0) {
-            const auto id = id_;
-            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowChoices(id); });
-            return;
-        }
-        Press(id_, static_cast<gb::Pressure>(act));
-    }
-
-private:
-    RE::FormID id_;
-    std::vector<int> actions_;
-};
-
 void ShowTalk(RE::FormID id) {
     auto it = g_down.find(id);
     if (it == g_down.end()) return;
     auto ptr = it->second.actor.get();
     RE::Actor* a = ptr.get();
     if (!a || !CanTalk(a)) return;
-    auto* data = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!data) return;
     const bool f = Female(a);
-    data->bodyText = std::format("What does {} know of {} people's plans? Make {} tell you.", NameOf(a), f ? "her" : "his", f ? "her" : "him").c_str();
+    ui::Prompt q;
+    q.title = NameOf(a);
+    q.sub = "At your mercy";
+    q.text = std::format("What does {} know of {} people's plans? Make {} tell you.", NameOf(a), f ? "her" : "his", f ? "her" : "him");
+    q.person = ui::PersonOf(a);
+    q.name = NameOf(a);
     std::vector<int> actions;
     auto add = [&](int action, const char* text) {
         actions.push_back(action);
-        data->buttonText.push_back(RE::BSString(text));
+        q.buttons.emplace_back(text);
     };
-    add(static_cast<int>(gb::Pressure::Spare), "Promise him his life");
-    add(static_cast<int>(gb::Pressure::Threaten), "Threaten him");
-    add(static_cast<int>(gb::Pressure::Hurt), "Hurt him");
-    add(static_cast<int>(gb::Pressure::Kin), "Threaten his family");
+    add(static_cast<int>(gb::Pressure::Spare), f ? "Promise her her life" : "Promise him his life");
+    add(static_cast<int>(gb::Pressure::Threaten), f ? "Threaten her" : "Threaten him");
+    add(static_cast<int>(gb::Pressure::Hurt), f ? "Hurt her" : "Hurt him");
+    add(static_cast<int>(gb::Pressure::Kin), f ? "Threaten her family" : "Threaten his family");
     add(-1, "Back");
-    data->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new TalkChoice(id, std::move(actions)));
-    data->isCancellable = true;
-    data->cancelButtonIndex = -1;
-    RE::MessageBoxMenu::QueueMessage(data);
+    q.cancel = static_cast<int>(actions.size()) - 1;
+    q.then = [id, actions](int button) {
+        if (button < 0 || static_cast<std::size_t>(button) >= actions.size()) return;
+        const int act = actions[static_cast<std::size_t>(button)];
+        if (act < 0) ShowChoices(id);
+        else Press(id, static_cast<gb::Pressure>(act));
+    };
+    ui::Ask(std::move(q));
 }
 
 // "Search": his inventory opens only once the choice box is fully gone. Opened from inside the box's callback, the
@@ -387,7 +375,7 @@ void OpenSearch(RE::FormID id, int tries = 120) {
         auto it = g_down.find(id);
         if (it == g_down.end()) return;
         auto* ui = RE::UI::GetSingleton();
-        if (ui && ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && tries > 0) {
+        if (ui && ui::Asking() && tries > 0) {
             OpenSearch(id, tries - 1);
             return;
         }
@@ -396,39 +384,27 @@ void OpenSearch(RE::FormID id, int tries = 120) {
     });
 }
 
-class Choice final : public RE::IMessageBoxCallback {
-public:
-    Choice(RE::FormID id, std::vector<int> actions) : id_(id), actions_(std::move(actions)) {}
-    void Run(std::uint8_t button) override {
-        auto it = g_down.find(id_);
-        if (it == g_down.end() || button >= actions_.size()) return;
-        auto ptr = it->second.actor.get();
-        RE::Actor* a = ptr.get();
-        if (!a) return;
-        switch (actions_[button]) {
-        case 0: Kill(it->second, a); g_down.erase(it); break;
-        case 1: OpenSearch(id_); break;  // what's taken counts (ContainerSink)
-        case 2:
-            if (auto* potion = HealingPotion()) {
-                Player()->RemoveItem(potion, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-                Heal(it->second, a, gb::HealKind::Potion);
-                g_down.erase(it);
-            }
-            break;
-        case 3: Spare(it->second, a); g_down.erase(it); break;
-        case 4: {
-            const auto id = id_;
-            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowTalk(id); });  // after this box closes
-            break;
+void Choose(RE::FormID id, int action) {
+    auto it = g_down.find(id);
+    if (it == g_down.end()) return;
+    auto ptr = it->second.actor.get();
+    RE::Actor* a = ptr.get();
+    if (!a) return;
+    switch (action) {
+    case 0: Kill(it->second, a); g_down.erase(it); break;
+    case 1: OpenSearch(id); break;  // what's taken counts (ContainerSink)
+    case 2:
+        if (auto* potion = HealingPotion()) {
+            Player()->RemoveItem(potion, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            Heal(it->second, a, gb::HealKind::Potion);
+            g_down.erase(it);
         }
-        default: break;
-        }
+        break;
+    case 3: Spare(it->second, a); g_down.erase(it); break;
+    case 4: ShowTalk(id); break;
+    default: break;
     }
-
-private:
-    RE::FormID id_;
-    std::vector<int> actions_;
-};
+}
 
 void ShowChoices(RE::FormID id) {
     auto it = g_down.find(id);
@@ -436,24 +412,28 @@ void ShowChoices(RE::FormID id) {
     auto ptr = it->second.actor.get();
     RE::Actor* a = ptr.get();
     if (!a) return;
-    auto* data = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!data) return;
     const std::string name = NameOf(a);
-    data->bodyText = std::format("{} lies at your feet.", name).c_str();
+    ui::Prompt q;
+    q.title = name;
+    q.sub = "At your mercy";
+    q.text = std::format("{} lies at your feet.", name);
+    q.person = ui::PersonOf(a);
+    q.name = name;
     std::vector<int> actions;
     auto add = [&](int action, const std::string& text) {
         actions.push_back(action);
-        data->buttonText.push_back(RE::BSString(text.c_str()));
+        q.buttons.push_back(text);
     };
     add(0, "Finish it");
     add(1, "Search");
     if (CanTalk(a)) add(4, Female(a) ? "Make her talk" : "Make him talk");
     if (auto* potion = HealingPotion()) add(2, std::format("Give a potion ({})", potion->GetName()));
     add(3, "Let live");
-    data->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new Choice(id, std::move(actions)));
-    data->isCancellable = true;
-    data->cancelButtonIndex = -1;
-    RE::MessageBoxMenu::QueueMessage(data);
+    q.cancel = ui::kLeave;
+    q.then = [id, actions](int button) {
+        if (button >= 0 && static_cast<std::size_t>(button) < actions.size()) Choose(id, actions[static_cast<std::size_t>(button)]);
+    };
+    ui::Ask(std::move(q));
 }
 
 // ---- event sinks -----------------------------------------------------------------------------------------------
@@ -495,7 +475,7 @@ struct InputSink : RE::BSTEventSink<RE::InputEvent*> {
         auto* ui = RE::UI::GetSingleton();
         // Any menu up, paused or not: Skyrim Souls keeps the world running in the container menu, where Activate is "Take",
         // and every press used to queue the choice box again behind it.
-        if (!ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsItemMenuOpen() ||
+        if (!ui || ui->GameIsPaused() || ui::Asking() || ui->IsItemMenuOpen() ||
             ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME))
             return RE::BSEventNotifyControl::kContinue;
         for (auto* e = *events; e; e = e->next) {
@@ -618,7 +598,7 @@ void Tick() {
     }
 
     // The ones lying there: walked away from, or left long enough to crawl off.
-    const bool choosing = ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME);
+    const bool choosing = ui::Asking() || ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME);
     for (auto it = g_down.begin(); it != g_down.end();) {
         auto ptr = it->second.actor.get();
         RE::Actor* a = ptr.get();

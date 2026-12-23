@@ -399,6 +399,101 @@ std::string MenuJson() {
     return out;
 }
 
+// ---- questions (Ask) ------------------------------------------------------------------------------------------------
+
+std::mutex g_askLock;
+struct Asked { Prompt p; bool plain = false; };   // plain: our page could not show it, so the game's box does
+std::deque<Asked> g_asks;                         // waiting for the world to be on screen
+std::atomic_int g_asksWaiting{ 0 };
+std::optional<Prompt> g_ask;                      // on our page now
+
+class PlainAnswer final : public RE::IMessageBoxCallback {
+public:
+    explicit PlainAnswer(std::function<void(int)> then) : then_(std::move(then)) {}
+    void Run(std::uint8_t button) override {
+        if (auto* tasks = SKSE::GetTaskInterface(); tasks && then_) tasks->AddTask([then = then_, button] { then(button); });
+    }
+
+private:
+    std::function<void(int)> then_;
+};
+
+void AskPlain(Prompt p) {
+    std::string body = p.text;
+    if (!p.sub.empty()) body = p.sub + ".\n\n" + body;
+    if (!p.facts.empty()) body += "\n";
+    for (const auto& [k, v] : p.facts) body += std::format("\n{}: {}", k, v);
+    if (!p.note.empty()) body += "\n\n" + p.note;
+    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
+    if (!box) {
+        spdlog::warn("ui: no message box for a question; left unanswered");
+        return;
+    }
+    box->bodyText = RE::BSString(body.c_str());
+    for (const auto& b : p.buttons) box->buttonText.push_back(RE::BSString(b.c_str()));
+    box->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new PlainAnswer(std::move(p.then)));
+    box->isCancellable = p.cancel == kLeave;
+    box->cancelButtonIndex = -1;
+    box->warningType = 25;
+    box->menuDepth = 4;
+    RE::MessageBoxMenu::QueueMessage(box);
+}
+
+std::string AskJson(const Prompt& p, bool pad) {
+    nlohmann::json j{ { "title", p.title }, { "sub", p.sub }, { "text", p.text }, { "note", p.note }, { "name", p.person ? p.name : std::string{} },
+                      { "buttons", p.buttons }, { "cancel", p.cancel }, { "theme", g_set.theme }, { "pad", pad }, { "facts", nlohmann::json::array() } };
+    for (const auto& [k, v] : p.facts) j["facts"].push_back({ k, v });
+    j["face"] = p.person && g_portraitUrl ? g_portraitUrl(p.person, true) : std::string{};  // he stands before him: no silhouette
+    return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+bool PadInUse() {
+    auto* dev = RE::BSInputDeviceManager::GetSingleton();
+    return dev && dev->IsGamepadEnabled();
+}
+
+void PumpAsks() {
+    if (!g_asksWaiting || g_ask || g_menuOpen) return;
+    auto* menus = RE::UI::GetSingleton();
+    if (!WorldOnScreen() || (menus && (menus->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || menus->IsItemMenuOpen()))) return;
+    Asked a;
+    {
+        std::scoped_lock lock(g_askLock);
+        if (g_asks.empty()) return;
+        a = std::move(g_asks.front());
+        g_asks.pop_front();
+        g_asksWaiting = static_cast<int>(g_asks.size());
+    }
+    if (a.plain || !Pages() || !g_menu || !g_menuReady) return AskPlain(std::move(a.p));
+    g_ask = std::move(a.p);
+    g_menuOpen = true;
+    g_padOpen = true;
+    SyncHudVisibility();
+    Call(g_menu, "gbAsk", AskJson(*g_ask, PadInUse()));
+    g_ml->ShowView(g_menu, true);
+    if (const auto r = g_ml->RequestUIMode(g_menu, ML::kUIModeFlagPause); r != ML::Result::Ok) {
+        spdlog::warn("ui: a question can't take UI mode (result {}{}); the game's box instead", static_cast<int>(r), MlError());
+        CloseMenu();
+    }
+}
+
+void JsAnswer(const std::string& arg) {
+    if (!g_ask) return;
+    const int b = std::atoi(arg.c_str());
+    auto then = std::move(g_ask->then);
+    spdlog::info("ui: \"{}\" answered: {}", g_ask->title.empty() ? g_ask->text.substr(0, 60) : g_ask->title,
+                 b >= 0 && b < static_cast<int>(g_ask->buttons.size()) ? g_ask->buttons[static_cast<std::size_t>(b)] : std::string("left"));
+    g_ask.reset();
+    CloseMenu();
+    if (then) SKSE::GetTaskInterface()->AddTask([then = std::move(then), b] { then(b); });  // the page is gone by then: it may open a menu, or ask again
+}
+
+// The menu key or Start with a question up: Back, if it can be left.
+void LeaveMenu() {
+    if (!g_ask) return CloseMenu();
+    if (g_ask->cancel >= 0) JsAnswer(std::to_string(g_ask->cancel));
+}
+
 void CloseFigures() {
     if (g_fig.close)
         for (const auto& [slot, who] : g_slots) g_fig.close(slot);
@@ -418,7 +513,7 @@ void SendMenuState() {
 // broadsheet (ShowBroadsheet), shown alone before the view is.
 void OpenMenu(bool pad, const std::string& paperJson) {
     auto& s = S();
-    if (!s.worldReady || !s.sim || g_menuOpen) return;
+    if (!s.worldReady || !s.sim || g_menuOpen || g_asksWaiting) return;
     if (!Pages() || !g_menu || !g_menuReady) {
         news::OpenBook(gb::ui::menuBook(*s.sim).str(gb::BookText::Format::Skyrim));
         return;
@@ -467,6 +562,12 @@ void CloseMenu() {
         g_ml->ShowView(g_menu, false);  // a release doesn't hide
     }
     SyncHudVisibility();
+    if (g_ask) {  // taken from the screen without an answer (another mod's page, Magelight stopped): the game's box asks it
+        std::scoped_lock lock(g_askLock);
+        g_asks.push_front({ std::move(*g_ask), true });
+        g_ask.reset();
+        g_asksWaiting = static_cast<int>(g_asks.size());
+    }
 }
 
 // Our own entry points (the input sink, the Start hook) post their work as SKSE tasks, as always.
@@ -477,9 +578,10 @@ void Task(std::function<void()> fn) {
 // ---- the menu's calls back into the game ---------------------------------------------------------------------------
 // Each runs on the game thread, posted there by OnPageCall with a copy of the page's argument.
 
-void JsClose(const std::string&) { CloseMenu(); }
+void JsClose(const std::string&) { LeaveMenu(); }
 
 void JsRefresh(const std::string&) {
+    if (g_ask) return;
     if (g_menuOpen && S().sim) Call(g_menu, "gbOpen", MenuJson());
     SendNotices();
 }
@@ -549,6 +651,11 @@ void JsFigure(const std::string& text) {
         if (!FigureSlot(slot) || !person) return;
         const bool known = j.value("known", false);
         g_slots[slot] = { person, known };
+        // His stored picture at once: the live one takes its place when it is drawn (Phantasm may need a few frames).
+        if (g_fig.still && g_fig.open)
+            if (const auto f = g_fig.still(person, known); f && !f->url.empty())
+                Call(g_menu, "gbFigureState", nlohmann::json{ { "slot", slot }, { "person", person }, { "state", "still" }, { "pending", true }, { "url", f->url }, { "width", f->width },
+                                                              { "height", f->height }, { "standingPx", f->standingPx }, { "silhouette", f->silhouette } }.dump());
         bool live = false;
         if (g_fig.open && g_fig.stage) {
             live = g_fig.open(slot, person, std::max(1u, j.value("w", 1u)), std::max(1u, j.value("h", 1u)), j.value("faceOn", false), known);
@@ -618,7 +725,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbClose", JsClose },       { "gbRefresh", JsRefresh },   { "gbPage", JsPage },   { "gbSetting", JsSetting },
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit },
-    { "gbPadFigure", JsPadFigure },
+    { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.
@@ -652,6 +759,8 @@ void OnMagelightEvent(const ML::EventData* ev, void*) {
         if (ev->view == g_hud) {
             g_cardShown.clear();
             RefreshCard();
+        } else if (ev->view == g_menu && g_ask) {
+            Call(g_menu, "gbAsk", AskJson(*g_ask, PadInUse()));
         } else if (ev->view == g_menu && g_menuOpen) {
             Call(g_menu, "gbInput", nlohmann::json{ { "pad", false } }.dump());
             SendMenuState();
@@ -744,8 +853,10 @@ struct PadPoll {
                 Task([w3c] { if (g_menuOpen) Call(g_menu, "gbPad", std::to_string(w3c)); });
             }
             if (pressed & XINPUT_GAMEPAD_START) {
-                Task(CloseMenu);
-                g_padOpen = false;
+                Task([] {
+                    LeaveMenu();
+                    g_padOpen = g_menuOpen;
+                });
                 continue;
             }
             std::string fig;
@@ -813,7 +924,7 @@ public:
             if (e->GetDevice() != RE::INPUT_DEVICE::kKeyboard) continue;
             if (b->GetIDCode() != g_set.menuKey || !b->IsDown()) continue;
             if (g_menuOpen) {
-                Task(CloseMenu);
+                Task(LeaveMenu);
                 continue;
             }
             auto* ui = RE::UI::GetSingleton();
@@ -832,6 +943,7 @@ public:
         Task([] {
             SyncHudVisibility();
             RefreshCard();
+            PumpAsks();
         });
         return RE::BSEventNotifyControl::kContinue;
     }
@@ -1070,6 +1182,12 @@ void Reset() {
     }
     g_watch.clear();
     g_aimRef = 0;
+    {
+        std::scoped_lock lock(g_askLock);
+        g_asks.clear();  // nobody is left to hear the answer
+        g_asksWaiting = 0;
+    }
+    g_ask.reset();
     CloseMenu();
     g_cardRef = 0;
     g_cardPlaced = false;
@@ -1090,6 +1208,7 @@ void Tick() {
     SyncHudVisibility();
     PumpLines();
     PumpTitles();
+    PumpAsks();
     intro::Tick();
     traits::Tick();
     secondwind::Tick();
@@ -1119,6 +1238,31 @@ void Notice(const std::string& key, const std::string& text, std::uint32_t perso
 
 void Notice(const std::string& text, gb::Notice level) {
     Notice(gb::NoticeMsg{ .key = level == gb::Notice::Prompt ? "system" : "general", .text = text, .level = level });
+}
+
+void Ask(Prompt p) {
+    if (p.buttons.empty()) p.buttons.emplace_back("Go on");
+    if (p.buttons.size() == 1 && p.cancel < 0) p.cancel = 0;
+    {
+        std::scoped_lock lock(g_askLock);
+        g_asks.push_back({ std::move(p), false });
+        g_asksWaiting = static_cast<int>(g_asks.size());
+    }
+    Task(PumpAsks);
+}
+
+void Tell(const std::string& text, const std::string& title) { Ask({ .title = title, .text = text }); }
+
+bool Asking() {
+    if (g_asksWaiting || g_ask) return true;
+    auto* menus = RE::UI::GetSingleton();
+    return menus && menus->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME);
+}
+
+std::uint32_t PersonOf(RE::Actor* a) {
+    auto& s = S();
+    const auto key = a && s.sim ? s.sim->portraitKey(a->GetFormID()) : std::nullopt;
+    return key ? key->person : 0;
 }
 
 void NoticeDone(const std::string& key) {

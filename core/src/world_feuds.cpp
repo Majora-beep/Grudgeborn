@@ -337,8 +337,12 @@ void World::feudsDaily(const TownDef& t, const std::vector<PersonId>& ids) {
                 const bool lends = p.townlife.coin >= 0 && p.townlife.coin < 10 && g.townlife.coin >= 20;
                 if (lends) {
                     const int n = r.range(5, 15);
-                    g.townlife.coin -= n;
-                    p.townlife.coin += n;
+                    if (streetOn() && settings_.street.debts) {
+                        lend(g, p, n, now_ + (4 + static_cast<std::int64_t>((g.id * 7 + p.id * 13 + static_cast<std::uint64_t>(now_ / kHoursPerDay)) % 9)) * kHoursPerDay);  // world_street.cpp
+                    } else {
+                        g.townlife.coin -= n;
+                        p.townlife.coin += n;
+                    }
                     befell(p, std::format("{} lent {} {} septims.", gn, him(p), n));
                     befell(g, std::format("Lent {} {} septims.", pn, n));
                 } else if (r.chance(0.5f)) {
@@ -439,7 +443,7 @@ void World::livesToJson(nlohmann::json& root) const {
     json close = json::array(), affairs = json::array(), talk = json::array();
     for (const auto& [k, v] : closeness_) close.push_back({ k.first, k.second, v });
     for (const auto& a : affairs_)
-        affairs.push_back({ a.id, a.town, static_cast<int>(a.wrong), a.doer, a.victim, a.at, a.due, static_cast<int>(a.stage), a.spot, a.coin, a.seen, a.blades });
+        affairs.push_back({ a.id, a.town, static_cast<int>(a.wrong), a.doer, a.victim, a.at, a.due, static_cast<int>(a.stage), a.spot, a.coin, a.seen, a.blades, a.asked });
     for (const auto& t : townTalk_) talk.push_back({ t.hour, t.town, t.text });
     root["lives"] = { { "close", close }, { "affairs", affairs }, { "next", nextAffair_ }, { "talk", talk } };
 }
@@ -452,6 +456,7 @@ void World::livesFromJson(const nlohmann::json& root) {
         TownAffair a;
         a.id = j[0]; a.town = j[1]; a.wrong = static_cast<Wrong>(j[2].get<int>()); a.doer = j[3]; a.victim = j[4]; a.at = j[5]; a.due = j[6];
         a.stage = static_cast<AffairStage>(j[7].get<int>()); a.spot = j[8]; a.coin = j[9]; a.seen = j[10]; a.blades = j[11];
+        a.asked = j.size() > 12 && j[12].get<bool>();
         affairs_.push_back(std::move(a));
     }
     nextAffair_ = it->value("next", 1u);

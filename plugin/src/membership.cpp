@@ -145,61 +145,33 @@ void Reconcile() {
     }
 }
 
-void ShowText(const std::string& text) {
-    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!box) {
-        RE::SendHUDMessage::ShowHUDMessage(text.c_str());
-        return;
-    }
-    box->bodyText = RE::BSString(text.c_str());
-    box->buttonText.push_back(RE::BSString("Ok"));
-    box->warningType = 25;
-    box->menuDepth = 4;
-    RE::MessageBoxMenu::QueueMessage(box);
-}
-
-class PromptAnswer final : public RE::IMessageBoxCallback {
-public:
-    PromptAnswer(std::string key, RE::FormID ref, bool challenge) : key_(std::move(key)), ref_(ref), challenge_(challenge) {}
-    void Run(std::uint8_t button) override {
-        g_boxOpen = false;
-        if (button != 0) return;
-        auto key = key_;
-        auto ref = ref_;
-        auto challenge = challenge_;
-        if (auto* tasks = SKSE::GetTaskInterface())
-            tasks->AddTask([key, ref, challenge] {
-                auto& s = S();
-                if (!s.sim || !s.worldReady) return;
-                SendProfile();
-                if (challenge) {
-                    const bool ok = s.sim->challengeLeader(key);
-                    ShowText(ok ? "The challenge is made. One of you will not walk away." : "There is no challenge to be made now.");
-                    return;
-                }
-                const gb::JoinAnswer a = s.sim->askToJoin(key, ref);
-                if (!a.text.empty()) ShowText(a.text);
-                spdlog::info("membership: {} -> {}", key, a.joined ? "joined" : a.trial ? "trial" : "refused: " + a.reason);
-            });
-    }
-
-private:
-    std::string key_;
-    RE::FormID ref_;
-    bool challenge_;
-};
+void ShowText(const std::string& text) { ui::Tell(text); }
 
 void ShowPrompt(const gb::MembershipPrompt& p, RE::FormID ref) {
-    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!box) return;
-    box->bodyText = RE::BSString(p.text.c_str());
-    box->buttonText.push_back(RE::BSString(p.challenge ? (p.text.starts_with("Challenge") ? "Challenge" : "Take it") : "Ask to join"));
-    box->buttonText.push_back(RE::BSString("Not now"));
-    box->callback = RE::make_smart<PromptAnswer>(p.key, ref, p.challenge);
-    box->warningType = 25;
-    box->menuDepth = 4;
+    auto* a = RE::TESForm::LookupByID<RE::Actor>(ref);
+    ui::Prompt q;
+    q.title = p.challenge ? "A challenge" : "A place among them";
+    q.text = p.text;
+    q.person = ui::PersonOf(a);
+    if (a) q.name = a->GetDisplayFullName();
+    q.buttons = { p.challenge ? (p.text.starts_with("Challenge") ? "Challenge" : "Take it") : "Ask to join", "Not now" };
+    q.cancel = 1;
+    q.then = [key = p.key, ref, challenge = p.challenge](int button) {
+        g_boxOpen = false;
+        auto& s = S();
+        if (button != 0 || !s.sim || !s.worldReady) return;
+        SendProfile();
+        if (challenge) {
+            const bool ok = s.sim->challengeLeader(key);
+            ShowText(ok ? "The challenge is made. One of you will not walk away." : "There is no challenge to be made now.");
+            return;
+        }
+        const gb::JoinAnswer ans = s.sim->askToJoin(key, ref);
+        if (!ans.text.empty()) ShowText(ans.text);
+        spdlog::info("membership: {} -> {}", key, ans.joined ? "joined" : ans.trial ? "trial" : "refused: " + ans.reason);
+    };
     g_boxOpen = true;
-    RE::MessageBoxMenu::QueueMessage(box);
+    ui::Ask(std::move(q));
 }
 
 struct DialogueSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
@@ -241,7 +213,7 @@ void Tick() {
         Reconcile();
     }
     auto* ui = RE::UI::GetSingleton();
-    if (!ui || g_boxOpen || ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) return;
+    if (!ui || g_boxOpen || ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Asking()) return;
     RE::FormID ref = 0;
     {
         std::lock_guard lock(g_mx);

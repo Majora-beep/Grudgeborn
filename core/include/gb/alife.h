@@ -4,6 +4,7 @@
 //
 // The graph comes from data/alife_graph.json (tools/bake_graph.py, from the masters' navmesh), the squad kinds from
 // data/alife.json. The core moves squads in game units on that graph; the game layer only places and reads actors.
+#include "gb/street.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -222,6 +223,29 @@ struct SquadOrder {
     GraphPoint goal;                    // the point its leader walks to
     bool sandbox = false;               // loiter at the goal instead of travelling (Hold, Watch, Roam at the spot)
     bool ownAi = false;                 // no packages: its own AI (dragons); placed high and far, left to fly
+    bool truce = false;                 // they attack nobody (world_standoffs.cpp)
+};
+
+// ---- standoffs (world_standoffs.cpp) ----
+struct StandoffView {
+    std::uint32_t id = 0;
+    SquadId a = 0, b = 0;
+    std::string aName, bName;
+    GraphPoint spot;                    // between them
+};
+struct StandoffNow {                    // the game's look at it, every second or so
+    double seconds = 0;
+    float metres = 1e9f;                // from the player to the spot
+    int aMen = 0, bMen = 0;
+    bool fighting = false;
+};
+struct StandoffStep {
+    enum class Kind : std::uint8_t { None, Say, Ask, Fight, Leaves } kind = Kind::None;
+    bool first = true;                  // whose leader speaks (and, Leaves, who leaves): a's, else b's
+    bool both = false;                  // Leaves: all of them
+    std::string line, gesture, notice;
+    StreetAsk ask;                      // Ask: World::standoffAnswer
+    SquadId with = 0;                   // the player stands with these
 };
 
 // The game tells the sim what came of a squad's actors.

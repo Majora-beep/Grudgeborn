@@ -537,6 +537,7 @@ void World::recordDeath(PersonId victim, bool byPlayer, const std::string& hold,
                  : std::format("{} is dead.", p->displayName()),
         { p->id }, p->outfit, kNoOutfit, hold, byPlayer);
     if (Outfit* o = outfit(p->outfit); o && byPlayer && o->leader == p->id) o->leader = kNoPerson;  // the seat is filled at the next shake-up
+    if (p->townlife.resident()) townShock(p->townlife.town, std::format("{} was killed", p->displayName()), byPlayer ? 0.6f : 0.45f);  // world_street.cpp
     if (!byPlayer) {
         kinHearOfDeath(*p, false);
         titleHolderDied(*p, false);  // world_title.cpp: the title ends, his alliances fade

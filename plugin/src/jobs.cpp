@@ -238,49 +238,36 @@ void Pay() {
     }
 }
 
-class OfferAnswer final : public RE::IMessageBoxCallback {
-public:
-    explicit OfferAnswer(std::uint32_t id) : id_(id) {}
-    void Run(std::uint8_t button) override {
-        const std::uint32_t id = id_;
-        const bool accept = button == 0;
-        g_boxOpen = false;
-        if (auto* tasks = SKSE::GetTaskInterface()) {
-            tasks->AddTask([id, accept] {
-                if (auto& s = S(); s.sim && s.worldReady) {
-                    s.sim->answerJob(id, accept);
-                    spdlog::info("jobs: offer {} {}", id, accept ? "accepted" : "refused");
-                }
-            });
-        }
-    }
-
-private:
-    std::uint32_t id_;
-};
-
 void ShowOffer(const gb::JobView& v) {
-    const std::string who = v.personal          ? std::format("{} asks a favour of you", v.giver.empty() ? std::string("Someone") : v.giver)
-                            : v.giver.empty() ? std::format("A runner from {} has work for you", v.employer)
-                                              : std::format("{} of {} has work for you", v.giver, v.employer);
-    std::string text = v.text;
-    if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
-    const std::string extra = v.carryCount > 0 ? std::format("\n\nYou will be given {} to carry.", v.carryName) : std::string{};
-    const std::string body = std::format("{}.\n\n{}.{}\n\n{}\n\nPay: {} septims{}. Ten days to see it done.", who, text, extra,
-                                         v.why.empty() ? std::string{} : "(" + v.why + ")", v.reward, v.item.empty() ? "" : ", and something extra");
-    auto* box = RE::UIMessageDataFactory::Create<RE::MessageBoxData>();
-    if (!box) {
-        spdlog::warn("jobs: no message box; offer {} left unanswered", v.id);
-        return;
-    }
-    box->bodyText = RE::BSString(body.c_str());
-    box->buttonText.push_back(RE::BSString(v.personal ? "Agree" : "Take the job"));
-    box->buttonText.push_back(RE::BSString(v.personal ? "Refuse" : "Turn it down"));
-    box->callback = RE::make_smart<OfferAnswer>(v.id);
-    box->warningType = 25;
-    box->menuDepth = 4;
+    const auto up = [](std::string t) {
+        if (!t.empty()) t[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[0])));
+        return t;
+    };
+    ui::Prompt q;
+    q.title = up(v.typeName);
+    q.sub = v.personal          ? std::format("{} asks a favour of you", v.giver.empty() ? std::string("Someone") : v.giver)
+          : v.giver.empty() ? std::format("A runner from {} has work for you", v.employer)
+                              : std::format("{} of {} has work for you", v.giver, v.employer);
+    q.text = up(v.text) + ".";
+    q.person = v.giverPerson;
+    q.name = v.giver;
+    if (v.carryCount > 0) q.facts.emplace_back("You carry", v.carryName);
+    q.facts.emplace_back("Pay", std::format("{} septims{}", v.reward, v.item.empty() ? "" : ", and something extra"));
+    if (!v.hold.empty()) q.facts.emplace_back("Where", v.hold);
+    q.facts.emplace_back("Time", "Ten days");
+    if (!v.targetOutfit.empty() && v.targetOutfit != v.employer) q.facts.emplace_back("Against", v.targetOutfit);
+    if (!v.why.empty()) q.note = up(v.why) + ".";
+    if (!v.payNote.empty()) q.note += (q.note.empty() ? "" : " ") + v.payNote;
+    q.buttons = { v.personal ? "Agree" : "Take the job", v.personal ? "Refuse" : "Turn it down" };
+    q.then = [id = v.id](int button) {
+        g_boxOpen = false;
+        if (auto& s = S(); s.sim && s.worldReady) {
+            s.sim->answerJob(id, button == 0);
+            spdlog::info("jobs: offer {} {}", id, button == 0 ? "accepted" : "refused");
+        }
+    };
     g_boxOpen = true;
-    RE::MessageBoxMenu::QueueMessage(box);
+    ui::Ask(std::move(q));
 }
 
 // Dialogue opened with someone: queued, decided in HandleQueued.
@@ -344,7 +331,7 @@ void Tick(const gb::PlayerState& st) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     // A queued box the game dropped (a load, another menu) would block offers for good: give up on it after 30 s.
     static int unshown = 0;
-    if (g_boxOpen && ui && !ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && !ui->GameIsPaused()) {
+    if (g_boxOpen && ui && !ui::Asking() && !ui->GameIsPaused()) {
         if (++unshown > 60) {
             g_boxOpen = false;
             spdlog::warn("jobs: offer box never showed; offers resume");
@@ -352,7 +339,7 @@ void Tick(const gb::PlayerState& st) {
     } else {
         unshown = 0;
     }
-    if (g_boxOpen || st.inQuestScene || !ui || !player || ui->GameIsPaused() || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) ||
+    if (g_boxOpen || st.inQuestScene || !ui || !player || ui->GameIsPaused() || ui::Asking() ||
         ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || player->IsInCombat())
         return;
     if (auto offer = s.sim->pollJobOffer(st)) ShowOffer(*offer);

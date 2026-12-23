@@ -31,6 +31,7 @@ struct JobType {
     std::vector<std::string> targets;   // filters, see data/jobs.json
     JobEffect effect = JobEffect::Profit;
     JobObjective objective = JobObjective::None;  // None = never offered to the player
+    float suits = 0;                    // whose hands they want for it: 1 = only a trusted name, -1 = the more feared the better, 0 = by the employer
     bool outlaw = false;                // a crime: lawful outfits never hire it openly
     bool againstPlayer = false;         // contract_player: the target is the player
     int days = 3;
@@ -94,6 +95,8 @@ struct JobsData {
     std::vector<JobPlace> places;
     std::map<std::string, std::string> itemForms;   // reward item editor ID -> "plugin|FormID"
     std::map<std::string, PersonalJob> personal;    // by name
+    float payFame = 0.6f;                           // pay: what the greatest fame adds
+    float payLiked = 0.4f, payLoathed = 0.25f;      // ...what the best name among those who hire adds, and the worst takes off
     std::string escortPackage;                      // plugin|FormID of a follow-the-player package for escorts
     bool loaded = false;
 
@@ -167,6 +170,7 @@ struct PlayerJob {
     std::string location;                // Location editor ID to clear (camp or place), if any
     std::string hold;                    // where the target is
     int reward = 0;
+    int payPct = 0;                      // how far his fame and reputation moved it, in percent
     std::string item;                    // a reward item editor ID, sometimes
     std::int64_t offered = 0, deadline = 0;
     bool byLetter = false;               // delivered by courier (hook) rather than in person
@@ -178,6 +182,8 @@ struct PlayerJob {
     int ambushes = 0;                    // escort: rescuers sent so far
     bool inPerson = false;               // a personal job asked face to face: the giver is already there
     std::uint32_t kidnap = 0;            // a captor's price for a follower (world_kidnap.cpp): no pay, no offer, its deadline is the kidnapping's
+    std::uint32_t plea = 0;              // a townsman's own trouble (world_street.cpp): the TownAffair it is about (0 for a peace between two)
+    int purse = 0;                       // plea_collect: the coin fetched, not yet handed over
     int slot = -1;                       // the journal quest it shows in (GB_Job00..07), -1 = none (World::jobJournal)
     JobState state = JobState::Offered;
 };
@@ -187,6 +193,8 @@ struct JobView {
     JobId id = 0;
     std::string employer, employerKey, giver, type, typeName, text, why, hold, location, item;
     std::uint32_t giverRef = 0, giverBase = 0;
+    PersonId giverPerson = kNoPerson;   // for his face
+    std::string targetOutfit;           // who will not forgive it ("" = nobody)
     std::uint32_t targetRef = 0;
     std::string carry, carryName, dest; // what the player is handed, and an escort's destination
     int carryCount = 0;
@@ -194,6 +202,7 @@ struct JobView {
     bool giverPresent = false;          // asked face to face: nobody needs to walk up
     int stage = 0;
     int reward = 0;
+    std::string payNote;                // "Your name raises the pay by 35 percent."
     JobState state = JobState::Offered;
     JobObjective objective = JobObjective::None;
     std::int64_t deadline = 0;
@@ -202,6 +211,7 @@ struct JobView {
     std::string title;                  // the quest's name: "Contract for the Dark Brotherhood"
     std::string objectiveText;          // objective 10: "Kill Nazeem, before dusk on Morndas, the 3rd of Frostfall."
     std::string returnText;             // objective 20 (stage 1): "Bring back the Gauldur amulet to Farengar..."
+    PersonId mark = kNoPerson;          // ...and who that is
     std::uint32_t markRef = 0;          // the person the job is about (a mark, a recipient, the man to escort), if placed
     std::string placeForm;              // the Location it is at (a camp or a place), "Plugin.esm:ID" or "Plugin.esm|ID"
     std::string townForm;               // the hold's town: an escort's destination, or where to look for a mark not yet met

@@ -9,7 +9,9 @@
 // made meanwhile remembers them (co-save 'MIND') so that they are given back after it is loaded. Main thread only.
 #include "state.h"
 
+#include <deque>
 #include <fstream>
+#include <functional>
 #include <unordered_map>
 
 namespace grudge::minds {
@@ -20,7 +22,7 @@ using Clock = std::chrono::steady_clock;
 constexpr float kUnitsPerMetre = 70.0f, kLook = 2800.0f;  // ~40 m
 constexpr float kThere = 210.0f;                          // close enough to talk
 constexpr float kHears = 1300.0f;                         // the player hears what is said this near
-constexpr std::size_t kNearMax = 16, kWalkersMax = 3;
+constexpr std::size_t kNearMax = 16, kWalkersMax = 5;
 constexpr double kWalkLimit = 14, kRunLimit = 9, kLookFor = 5, kReplyAfter = 3.5, kLinger = 3.5;
 
 const Clock::time_point g_t0 = Clock::now();
@@ -36,6 +38,12 @@ struct Doing {
     double until = 0;
 };
 std::vector<Doing> g_doing;
+std::vector<RE::ObjectRefHandle> g_carried;                    // the dead someone has taken up: gone once out of sight
+struct Later { double at; RE::FormID ref; std::string line; };
+std::vector<Later> g_later;                                    // the second one's answer
+struct Box { double until; std::string text; std::vector<std::string> buttons; std::function<void(int)> then; std::uint32_t from = 0; };
+std::deque<Box> g_boxes;                                       // questions for the player, one at a time
+bool g_boxUp = false;
 struct Undo { RE::FormID ref; double at; bool gesture; };
 std::vector<Undo> g_undo;                                      // heads to turn back, gestures to stop
 std::vector<std::pair<RE::FormID, RE::FormID>> g_left;         // from a save: who was sent where when it was made
@@ -54,6 +62,20 @@ void Papyrus(RE::TESObjectREFR* ref, const char* cls, const char* fn, Args&&... 
 RE::Actor* Get(RE::FormID ref) {
     auto* a = ref ? RE::TESForm::LookupByID<RE::Actor>(ref) : nullptr;
     return a && !a->IsDead() && !a->IsDisabled() && a->Is3DLoaded() ? a : nullptr;
+}
+
+RE::TESObjectREFR* Thing(RE::FormID ref) {  // a body, too
+    auto* r = ref ? RE::TESForm::LookupByID<RE::TESObjectREFR>(ref) : nullptr;
+    return r && !r->IsDisabled() && !r->IsDeleted() && r->Is3DLoaded() ? r : nullptr;
+}
+bool AtBody(gb::MindActKind k) { return k == gb::MindActKind::Attend || k == gb::MindActKind::Rob || k == gb::MindActKind::Carry; }
+
+int Purse(RE::Actor* a) {
+    auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
+    if (!a || !gold) return 0;
+    const auto has = a->GetInventoryCounts([&](RE::TESBoundObject& o) { return &o == gold; });
+    const auto it = has.find(gold);
+    return it == has.end() ? 0 : std::max(0, static_cast<int>(it->second));
 }
 
 bool Standing(RE::Actor* a) { return a->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal; }
@@ -148,11 +170,33 @@ gb::MindScene Look(const gb::PlayerState& st) {
     sc.sneaking = player->IsSneaking();
     sc.beast = Beast(player);
     sc.faceHidden = sc.beast ? false : alignment::FaceHidden(player);
+    sc.gold = Purse(player);
+    if (auto* worn = player->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody))
+        sc.dress = worn->IsHeavyArmor() ? "heavy" : worn->IsLightArmor() ? "light" : std::string_view(worn->GetName() ? worn->GetName() : "").find("obe") != std::string_view::npos ? "robes" : "light";
     if (!lists) return sc;
     std::vector<std::pair<float, RE::Actor*>> close;
     for (auto& h : lists->highActorHandles) {
         auto ptr = h.get();
         RE::Actor* a = ptr.get();
+        if (a && a != player && a->IsDead() && a->Is3DLoaded() && sc.bodies.size() < 6 && a->HasKeywordString("ActorTypeNPC") && !a->IsSummoned() && !a->IsDisabled() &&
+            std::ranges::none_of(g_carried, [&](const auto& c) { return c.get().get() == a; })) {
+            const float d = a->GetPosition().GetDistance(player->GetPosition());
+            if (d > 2100.0f) continue;
+            const auto& known = Known(a);
+            gb::BodySeen b;
+            b.ref = a->GetFormID();
+            b.base = known.base;
+            if (const std::string shown = a->GetDisplayFullName(); known.named || shown != known.name) b.name = shown;  // not "Bandit"
+            b.x = a->GetPositionX();
+            b.y = a->GetPositionY();
+            b.metres = d / kUnitsPerMetre;
+            b.coin = Purse(a);
+            const auto& bad = S().data.minds.villains;
+            b.villain = std::ranges::any_of(known.factions, [&](const std::string& f) { return std::ranges::find(bad, f) != bad.end(); });
+            b.mayGo = d > 500.0f && !known.named && !Wanted(a) && !a->IsPlayerTeammate();
+            sc.bodies.push_back(std::move(b));
+            continue;
+        }
         if (!a || a == player || a->IsDead() || !a->Is3DLoaded() || !a->HasKeywordString("ActorTypeNPC") || a->IsSummoned() || a->IsCommandedActor() || people::IsFollower(a)) continue;
         if (a->GetActorRuntimeData().currentCombatTarget.get().get() == player) sc.foes.push_back(a->GetFormID());
         const float d = a->GetPosition().GetDistance(player->GetPosition());
@@ -165,13 +209,16 @@ gb::MindScene Look(const gb::PlayerState& st) {
         gb::MindSeen s = Known(a);
         s.hold = st.hold;
         s.metres = d / kUnitsPerMetre;
+        s.x = a->GetPositionX();
+        s.y = a->GetPositionY();
+        s.health = people::HealthFraction(a);
         s.sees = a->RequestDetectionLevel(player) > 0;
         const auto sit = a->AsActorState()->GetSitSleepState();
         s.sitting = sit != RE::SIT_SLEEP_STATE::kNormal;
         const bool asleep = sit >= RE::SIT_SLEEP_STATE::kWantToSleep;
         const bool busy = std::ranges::any_of(g_doing, [&](const Doing& x) { return x.act.ref == s.ref || x.act.other == s.ref; }) || actions::Busy(a);
         s.free = !busy && !asleep && !a->IsInCombat() && !a->IsHostileToActor(player) && !a->GetCurrentScene() && !a->IsOnMount() && !people::GaveUp(a);
-        s.movable = s.free && !s.named && !s.child && !s.sitting && !alife::Marches(a) && !carts::Has(a) && !Wanted(a);
+        s.movable = s.free && !s.named && !s.child && !s.sitting && !alife::Marches(a) && !carts::Has(a) && !street::Watches(a) && !Wanted(a);
         sc.around.push_back(std::move(s));
     }
     return sc;
@@ -223,6 +270,31 @@ RE::TESObjectREFR* Away(RE::Actor* a, float least, float most) {
     return best;
 }
 
+// The questions, one after the other, never over a menu, a talk or a fight.
+void PumpBoxes() {
+    auto* ui = RE::UI::GetSingleton();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (g_boxUp && ui && !ui::Asking()) g_boxUp = false;
+    while (!g_boxes.empty() && Seconds() > g_boxes.front().until) g_boxes.pop_front();
+    if (g_boxes.empty() || g_boxUp || !ui || !player || ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Asking() || player->IsInCombat()) return;
+    Box b = std::move(g_boxes.front());
+    g_boxes.pop_front();
+    ui::Prompt q;
+    q.text = b.text;
+    if (auto* a = b.from ? RE::TESForm::LookupByID<RE::Actor>(b.from) : nullptr) {
+        q.title = a->GetDisplayFullName();
+        q.person = ui::PersonOf(a);
+        q.name = q.title;
+    }
+    q.buttons = std::move(b.buttons);
+    q.then = [then = std::move(b.then)](int button) {
+        g_boxUp = false;
+        if (then) then(button);
+    };
+    g_boxUp = true;
+    ui::Ask(std::move(q));
+}
+
 void LetGo(Doing& d) {
     if (auto* a = RE::TESForm::LookupByID<RE::Actor>(d.act.ref); a && (d.to || d.held)) actions::Done(a, d.held ? 0 : d.to);
     if (auto* o = RE::TESForm::LookupByID<RE::Actor>(d.act.other); o && d.otherHeld) actions::Done(o, 0);
@@ -230,25 +302,80 @@ void LetGo(Doing& d) {
     d.held = d.otherHeld = false;
 }
 
+void Give(const std::string& form, int n = 1) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (auto* b = alife::BaseOf(form)) player->AddObjectToContainer(b, nullptr, n, nullptr);
+}
+
+void Pay(int n) {
+    auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (gold && n > 0) player->RemoveItem(gold, std::min(n, Purse(player)), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+}
+
+// What his hands are there for, when he is done at a body or with someone's wounds.
+void Finish(const Doing& d, RE::Actor* a) {
+    using K = gb::MindActKind;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (d.act.kind == K::Rob) {
+        auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+        auto* body = Thing(d.act.other);
+        auto* dead = body ? body->As<RE::Actor>() : nullptr;
+        if (const int n = gold ? Purse(dead) : 0; n > 0) dead->RemoveItem(gold, n, RE::ITEM_REMOVE_REASON::kSteal, nullptr, a);
+    } else if (d.act.kind == K::Carry) {
+        if (auto* body = Thing(d.act.other)) g_carried.push_back(body->GetHandle());
+    } else if (d.act.kind == K::Tend) {
+        auto* hurt = d.act.other ? Get(d.act.other) : static_cast<RE::Actor*>(player);
+        if (!hurt) return;
+        auto* av = hurt->AsActorValueOwner();
+        const float full = av->GetPermanentActorValue(RE::ActorValue::kHealth);
+        av->RestoreActorValue(RE::ActorValue::kHealth, full * (hurt == player ? 0.35f : 0.6f));
+        if (hurt == player) ui::Notice("street", std::format("{} binds your wounds.", d.act.who));
+    }
+}
+
 // He stands there and says it (Walk is over, or there was none).
 void Talk(Doing& d, RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();
-    RE::TESObjectREFR* at = d.act.kind == gb::MindActKind::Visit ? static_cast<RE::TESObjectREFR*>(Get(d.act.other)) : d.act.atPlayer ? player : nullptr;
+    using K = gb::MindActKind;
+    RE::TESObjectREFR* at = d.act.kind == K::Visit ? static_cast<RE::TESObjectREFR*>(Get(d.act.other)) : AtBody(d.act.kind) || (d.act.kind == K::Tend && d.act.other) ? Thing(d.act.other) : d.act.atPlayer ? player : nullptr;
+    if (d.act.kind == K::Pick) {  // his hand in the purse, and off
+        const auto off = a->GetPosition().GetDistance(player->GetPosition());
+        LetGo(d);
+        if (off <= kThere * 1.5f) {
+            Pay(d.act.gold);
+            ui::Notice("street", std::format("Your purse feels lighter. {} septims are gone.", d.act.gold));
+        }
+        if (auto* to = Away(a, 900.0f, 4500.0f); to && actions::Send(a, to, false)) d.to = to->GetFormID();
+        d.step = Doing::Step::End;
+        d.until = Seconds() + kWalkLimit;
+        return;
+    }
     LookAt(a, at);
     Speak(a, d.act.who, d.act.line);
     Gesture(a, d.act.gesture);
+    for (const auto ref : d.act.also)
+        if (auto* o = ref == d.act.ref ? nullptr : Get(ref)) LookAt(o, player);
+    if (!d.act.item.empty()) {
+        Give(d.act.item);
+        ui::Notice("street", std::format("{} gives you {}.", d.act.who, d.act.itemName));
+    }
+    if (d.act.ask.id && a->GetPosition().GetDistance(player->GetPosition()) < 700.0f)
+        AskPlayer(d.act.ref, d.act.ask.text, d.act.ask.buttons, [id = d.act.ask.id](int choice) {
+            if (S().sim) Answered(S().sim->streetAnswer(id, choice));
+        });
     if (d.act.gold > 0) {
         S().game->giveGold(d.act.gold);
         ui::Notice("favor", std::format("{} gives you {} septims.", d.act.who, d.act.gold));
     }
-    if (d.act.kind == gb::MindActKind::Visit) {
+    if (d.act.kind == K::Visit || (d.act.kind == K::Tend && !d.act.reply.empty())) {
         if (auto* o = Get(d.act.other)) LookAt(o, a);
         d.step = Doing::Step::Reply;
         d.until = Seconds() + kReplyAfter;
         return;
     }
     d.step = Doing::Step::End;
-    d.until = Seconds() + kLinger;
+    d.until = Seconds() + std::max(kLinger, d.act.seconds);
 }
 
 void Begin(gb::MindAct act) {
@@ -256,7 +383,9 @@ void Begin(gb::MindAct act) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!a) return;
     spdlog::info("minds: {} ({:08X}) {}{}{}", act.who, act.ref, act.kind == gb::MindActKind::Speak ? "speaks" : act.kind == gb::MindActKind::Approach ? "comes over"
-                 : act.kind == gb::MindActKind::Visit ? "goes to talk with " + act.otherWho : act.kind == gb::MindActKind::BackAway ? "keeps away" : "runs",
+                 : act.kind == gb::MindActKind::Visit ? "goes to talk with " + act.otherWho : act.kind == gb::MindActKind::BackAway ? "keeps away" : act.kind == gb::MindActKind::Hurry ? "runs"
+                 : act.kind == gb::MindActKind::Attend ? "goes to the body" : act.kind == gb::MindActKind::Rob ? "robs the dead" : act.kind == gb::MindActKind::Tend ? "tends the hurt"
+                 : act.kind == gb::MindActKind::Carry ? "carries off the dead" : act.kind == gb::MindActKind::Room ? "and the whole room look up" : "picks a pocket",
                  act.gesture.empty() ? "" : ", " + act.gesture, act.line.empty() ? "" : ": " + act.line);
     Doing d;
     d.act = std::move(act);
@@ -264,7 +393,9 @@ void Begin(gb::MindAct act) {
     const bool room = std::ranges::count_if(g_doing, [](const Doing& x) { return x.to || x.held; }) < static_cast<std::ptrdiff_t>(kWalkersMax);
     using K = gb::MindActKind;
     if (room && Standing(a)) {
-        if (d.act.kind == K::Approach) to = player;
+        if (d.act.kind == K::Approach || d.act.kind == K::Pick || (d.act.kind == K::Tend && !d.act.other)) to = player;
+        else if (AtBody(d.act.kind)) to = Thing(d.act.other);
+        else if (d.act.kind == K::Tend) to = Get(d.act.other);
         else if (d.act.kind == K::Visit) to = Get(d.act.other);
         else if (d.act.kind == K::BackAway) to = Away(a, 250.0f, 1100.0f);
         else if (d.act.kind == K::Hurry) to = Away(a, 900.0f, 4500.0f);
@@ -292,12 +423,16 @@ void Begin(gb::MindAct act) {
         g_doing.push_back(std::move(d));
         return;
     }
-    if (to && a->GetPosition().GetDistance(player->GetPosition()) > kThere && actions::Send(a, to, false)) {
+    const bool byIt = AtBody(d.act.kind) || (d.act.kind == K::Tend && d.act.other);
+    if (byIt && !to) return;
+    if (to && a->GetPosition().GetDistance(byIt ? to->GetPosition() : player->GetPosition()) > kThere && actions::Send(a, to, false)) {
         d.to = to->GetFormID();
-        d.until = Seconds() + kWalkLimit;
+        d.until = Seconds() + kWalkLimit * (byIt ? 1.5 : 1.0);
+        if (auto* o = d.act.kind == K::Tend && d.act.other ? Get(d.act.other) : nullptr; o && Standing(o) && !people::IsNamed(o) && !Wanted(o)) d.otherHeld = actions::Stay(o);
         g_doing.push_back(std::move(d));
         return;
     }
+    if (d.act.kind == K::Pick && a->GetPosition().GetDistance(player->GetPosition()) > kThere) return;
     // Where he stands. The nameless stop for it; the rest speak in passing.
     if (room && !d.act.gesture.empty() && Standing(a) && !people::IsNamed(a) && !a->IsInCombat() && !Wanted(a) && !alife::Marches(a) && !carts::Has(a)) d.held = actions::Stay(a);
     Talk(d, a);
@@ -317,9 +452,22 @@ void Go() {
         }
         return true;
     });
+    std::erase_if(g_carried, [&](RE::ObjectRefHandle& h) {
+        auto r = h.get();
+        if (!r || r->IsDeleted()) return true;
+        if (alife::InSight(r->GetPosition())) return false;
+        r->Disable();
+        return true;
+    });
+    for (auto& l : std::exchange(g_later, {})) {
+        auto* a = Get(l.ref);
+        if (now < l.at) g_later.push_back(std::move(l));
+        else if (a) LookAt(a, RE::PlayerCharacter::GetSingleton()), Speak(a, a->GetDisplayFullName(), l.line);
+    }
+    PumpBoxes();
     std::erase_if(g_doing, [&](Doing& d) {
         auto* a = Get(d.act.ref);
-        if (!a || a->IsInCombat() || (d.act.other && !Get(d.act.other))) {
+        if (!a || a->IsInCombat() || (d.act.other && !(AtBody(d.act.kind) ? Thing(d.act.other) : static_cast<RE::TESObjectREFR*>(Get(d.act.other))))) {
             LetGo(d);
             return true;
         }
@@ -342,13 +490,14 @@ void Go() {
             if (now < d.until) return false;
             if (auto* o = Get(d.act.other)) Speak(o, d.act.otherWho, d.act.reply);
             d.step = Doing::Step::End;
-            d.until = now + kLinger;
+            d.until = now + std::max(kLinger, d.act.seconds - kReplyAfter);
             return false;
         default:
             if (now < d.until) {
                 auto* to = d.to ? RE::TESForm::LookupByID<RE::TESObjectREFR>(d.to) : nullptr;
                 if (!to || a->GetPosition().GetDistance(to->GetPosition()) > kThere) return false;
             }
+            Finish(d, a);
             LetGo(d);
             return true;
         }
@@ -390,6 +539,40 @@ void LoadSettings(gb::MindRules& r) {
     spdlog::info("ini: Minds {}, greetings {}, behaviour {}, names {}, gossip {}, chatter {}", r.enabled, r.greetings, r.behaviour, r.names, r.gossip, r.chatter);
 }
 
+void Says(RE::Actor* a, RE::TESObjectREFR* to, const std::string& who, const std::string& line, const std::string& gesture) {
+    LookAt(a, to);
+    Speak(a, who, line);
+    Gesture(a, gesture);
+}
+
+void Looks(RE::Actor* a, RE::TESObjectREFR* at, double) { LookAt(a, at); }
+
+void AskPlayer(std::uint32_t from, const std::string& text, const std::vector<std::string>& buttons, std::function<void(int)> then) {
+    if (!buttons.empty()) g_boxes.push_back({ Seconds() + 12, text, buttons, std::move(then), from });
+}
+
+void Answered(const gb::StreetAnswer& r) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* a = Get(r.speaker);
+    auto* b = Get(r.other);
+    if (a && !r.line.empty()) LookAt(a, player), Speak(a, a->GetDisplayFullName(), r.line);
+    if (b && !r.reply.empty()) g_later.push_back({ Seconds() + (r.line.empty() ? 0.0 : kReplyAfter), r.other, r.reply });
+    if (r.gold > 0) S().game->giveGold(r.gold);
+    else if (r.gold < 0) Pay(-r.gold);
+    if (!r.notice.empty()) ui::Notice("street", r.notice);
+    if (r.runs)
+        if (auto* x = Get(r.runs)) {
+            std::erase_if(g_doing, [&](Doing& d) { return (d.act.ref == r.runs || d.act.other == r.runs) && (LetGo(d), true); });
+            gb::MindAct off{ .ref = r.runs, .kind = gb::MindActKind::Hurry, .who = x->GetDisplayFullName() };
+            Begin(std::move(off));
+        }
+    if (r.brawl && !r.foes.empty()) {
+        auto* foe = Get(r.foes.front());
+        std::erase_if(g_doing, [&](Doing& d) { return (d.act.ref == r.foes.front() || d.act.other == r.foes.front()) && (LetGo(d), true); });
+        if (!foe || !street::StartBrawl(foe, r.brawl)) spdlog::info("minds: a fist fight could not begin");
+    }
+}
+
 void Tick(const gb::PlayerState& st) {
     auto& s = S();
     Go();
@@ -401,6 +584,10 @@ void Reset() {  // a new game or a load: the actors are the save's own again
     g_doing.clear();
     g_undo.clear();
     g_known.clear();
+    g_carried.clear();
+    g_later.clear();
+    g_boxes.clear();
+    g_boxUp = false;
 }
 
 void Save(SKSE::SerializationInterface* s) {

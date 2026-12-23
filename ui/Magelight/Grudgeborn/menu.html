@@ -14,6 +14,7 @@
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="paper.css">
+<link rel="stylesheet" href="cards.css">
 <link id="gbThemeCss" rel="stylesheet" data-page="menu" data-on="norden" href="themes/norden/menu.css">
 <style>
 /* The selection for a pad or the keys: a thick frame in the theme's own accent (--pick, themes/<id>/menu.css) with a dark
@@ -39,6 +40,7 @@
   <div class="hr"></div>
   <footer id="foot"></footer>
 </div>
+<div id="ask"></div>
 <div id="cursor" aria-hidden="true"><div class="wash"></div><div class="edge"></div></div>
 <script>
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["Followers", "You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
@@ -46,6 +48,7 @@ let N = { history: [], categories: [] };  // gbNotices: the last notices and the
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", fo = 0, metAt = 0, person = null, from = null, pad = false, capturing = false, cur = null;
 let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
+let ask = null, askAt = 0;  // a question put to the player, alone on the screen (gbAsk)
 let paper = null, paperAlone = false, paperAt = -1;  // the broadsheet being read: handed over (alone) or D.papers[paperAt]
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const call = (fn, arg) => { if (typeof window[fn] === "function") window[fn](arg ?? ""); };
@@ -93,6 +96,7 @@ function go(s) { sec = s; person = null; from = null; capturing = false; paper =
 
 // ---- render ----------------------------------------------------------------------------------------------------
 function render() {
+  if (ask) return askScreen();
   if (D && D.settings) gbApplyTheme(D.settings.theme);  // the player's pick (Settings, [UI] sTheme)
   cur = null;
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
@@ -240,17 +244,18 @@ function askFigure(el) {
   call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: el.dataset.slot === "person", known: el.dataset.known === "1",
     ...stageRect(el) }));
 }
-// Not drawn live just now: his picture stands in, and he is asked for again while the page shows him (after 1 s, 2 s,
-// 4 s, then every 8 s). Phantasm refuses for passing reasons (its first frame, a busy card, his body still loading) and
+// Not drawn live just now: his picture stands in, and he is asked for again while the page shows him: within a sixth of a
+// second at first, for most of the reasons are over by the next frame, then ever more slowly (kAgain). Phantasm refuses for passing reasons (its first frame, a busy card, his body still loading) and
 // never comes back by itself. A crashed frame gets three tries; the dead and the undrawable none.
 const kNoRetry = ["dead", "missing", "unrenderable", "vr", "closed"], kFewTries = ["faulted", "collect-failed", "image-register-failed"];
+const kAgain = [150, 200, 300, 450, 700, 1000, 1500, 2500, 4000, 8000];
 let retries = {};  // slot -> { person, n, timer }
 function askAgain(el, f) {
   let r = retries[f.slot];
   if (!r || r.person !== f.person) { if (r) clearTimeout(r.timer); r = retries[f.slot] = { person: f.person, n: 0 }; }
   if (kNoRetry.includes(f.why) || (kFewTries.includes(f.why) && r.n >= 3)) return;
   clearTimeout(r.timer);
-  r.timer = setTimeout(() => { if (document.contains(el) && slotsOpen.has(f.slot) && +el.dataset.p === f.person) askFigure(el); }, Math.min(8000, 1000 * 2 ** r.n++));
+  r.timer = setTimeout(() => { if (document.contains(el) && slotsOpen.has(f.slot) && +el.dataset.p === f.person) askFigure(el); }, kAgain[Math.min(r.n++, kAgain.length - 1) + (f.why === "not-loaded" || f.why === "unplaced" ? Math.max(0, 6 - r.n) : 0)] || 8000);
 }
 function closeSlots() {
   Object.values(retries).forEach((r) => clearTimeout(r.timer)); retries = {};
@@ -299,7 +304,8 @@ window.gbFigureState = (s) => {
     liveImg(el, f.url);
     if (f.state === "shown:silhouette") markUndiscovered(el);
   } else if (f.state === "still") {
-    askAgain(el, f);
+    if (f.pending && el.classList.contains("live")) return;  // the live one was quicker
+    if (!f.pending) askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null);
     const now = fig.querySelector("img");
     if (!now || now.getAttribute("src") !== f.url) fig.innerHTML = `<img alt="" src="${f.url}">`;  // a retry that failed: left as it is
@@ -502,35 +508,74 @@ function historyPage() {
   footer([["nav", "Navigate"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
 }
 
-// Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head.
+// Work offered to the player and taken by him (world_jobs.cpp), and the prices on his head. A job he took is a card: who
+// asked, with their face; what is to be done now; what he knows so far, with the face of the one it is about.
 function jobs() {
   const p = D.player, js = p.jobs || [], open = js.filter((j) => j.state === "offered" || j.state === "active");
   frame("Jobs", open.length ? `${open.filter((j) => j.state === "active").length} under way - ${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`
                             : `${p.jobsDone || 0} done, ${p.jobsFailed || 0} failed`);
-  const card = (j) => {
-    const live = j.state === "active", offer = j.state === "offered", ok = j.state === "done";
-    const cls = live ? "" : offer ? "blue" : ok ? "grey" : "grey";
-    return `<div class="box job ${cls}" ${j.giverPerson ? `data-nav data-p="${j.giverPerson}"` : ""}><div>
-        <div class="lbl2">${esc(cap(j.kind))}${j.personal ? "" : " - " + esc(j.employer)}</div>
-        <div style="font-size:1.35vh;margin-top:.5vh">${esc(cap(j.text))}</div>
-        ${j.why ? `<div class="why">${esc(cap(j.why))}</div>` : ""}
-        ${j.note ? `<div style="margin-top:.5vh;color:var(--tan)">${esc(j.note)}</div>` : ""}</div>
-      <div class="big">${j.reward ? j.reward + " g" : ""}</div>
-      <div style="text-align:right"><span class="tag ${live ? "tan" : offer ? "" : ok ? "" : "red"}">${esc(cap(j.state))}</span>
-        ${j.giver ? `<div style="font-size:1.2vh;margin-top:.6vh">${esc(j.giver)}</div>` : ""}
-        ${j.hold ? `<div style="color:var(--dim);font-size:1.2vh">${esc(j.hold)}</div>` : ""}
-        ${j.deadline ? `<div style="color:var(--dim);font-size:1.2vh">by ${esc(j.deadline.replace(/^\w+, /, ""))}</div>` : ""}</div></div>`;
+  const face = (id, name, cls) => `<div class="face ${cls || ""}" ${id ? `data-nav data-p="${id}"` : ""}>${id ? `<img data-face="${id}" alt="">` : ""}</div>`;
+  const left = (j) => j.daysLeft < 0 ? "" : j.daysLeft === 0 ? "Today" : `${j.daysLeft} day${j.daysLeft === 1 ? "" : "s"} left`;
+  const cardOf = (j) => {
+    const live = j.state === "active", rows = [["Asked by", [j.giver, j.giverRole].filter(Boolean).join(", ") || j.employer], ["Where", j.hold], ["Pay", [j.reward ? j.reward + " septims" : "", j.item ? "something extra" : ""].filter(Boolean).join(", and ")],
+      ["By", j.deadline.replace(/, 4E \d+$/, "")]].filter(([, v]) => v);
+    return `<div class="jcard ${live ? "" : "offer"}">
+      <div class="jhead">${face(j.giverPerson, j.giver || j.employer)}
+        <div class="jt"><div class="jk">${esc(cap(j.kind))}${left(j) ? `<b class="${j.daysLeft < 2 ? "soon" : ""}">${left(j)}</b>` : live ? "" : "<b>Offered</b>"}</div>
+          <div class="jn">${esc(j.title || cap(j.kind))}</div><div class="jo">${esc(live ? j.objective : cap(j.text) + ".")}</div>
+          ${j.note ? `<div class="jx">${esc(j.note)}</div>` : ""}</div></div>
+      <div class="jbody"><div class="jrows">${rows.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}${j.why ? `<div class="k">Why</div><div>${esc(cap(j.why))}</div>` : ""}</div>
+      ${live ? `<div class="jknow"><div><h4>What you know</h4>${(j.notes || []).map((n) => `<p>${esc(n)}</p>`).join("") || `<p>Only what you were told.</p>`}</div>
+        ${j.mark ? `<div class="jmark ${j.markDead ? "dead" : ""}">${face(j.mark, j.markName)}<div class="mn">${esc(j.markName)}</div>${j.markRole ? `<div class="mr">${esc(j.markRole)}</div>` : ""}</div>` : ""}</div>` : ""}</div></div>`;
   };
-  $("body").innerHTML = `<div class="cols"><div>
-      <h3>Under way</h3>${js.filter((j) => j.state === "active").map(card).join("") || `<p class="empty">You are working for no one.</p>`}
-      <h3>Offered</h3>${js.filter((j) => j.state === "offered").map(card).join("") || `<p class="empty">No one has asked anything of you.</p>`}
+  const past = (j) => `<div class="box job grey" ${j.giverPerson ? `data-nav data-p="${j.giverPerson}"` : ""}><div><div class="lbl2">${esc(j.title || cap(j.kind))}</div>
+        <div style="font-size:1.35vh;margin-top:.5vh">${esc(cap(j.text))}</div></div><div></div>
+      <div style="text-align:right"><span class="tag ${j.state === "done" ? "" : "red"}">${esc(cap(j.state))}</span></div></div>`;
+  const live = js.filter((j) => j.state === "active"), offered = js.filter((j) => j.state === "offered");
+  $("body").innerHTML = `<div class="cols jcols"><div>
+      <h3>Under way</h3>${live.map(cardOf).join("") || `<p class="empty">You are working for no one.</p>`}
+      ${offered.length ? `<h3>Offered</h3>${offered.map(cardOf).join("")}` : ""}
     </div><div>
-      <h3>A price on your head</h3>${(p.bounties || []).map((b) => `<div class="box"><div>${esc(cap(b))}.</div><div></div><div></div></div>`).join("") || `<p class="empty">No one has paid for your death.</p>`}
-      <h3>Done and failed</h3>${js.filter((j) => !open.includes(j)).map(card).join("") || `<p class="empty">Nothing finished yet.</p>`}
+      <h3>A price on your head</h3>${(p.bounties || []).map((b) => `<div class="box" style="grid-template-columns:1fr"><div>${esc(cap(b))}.</div></div>`).join("") || `<p class="empty">No one has paid for your death.</p>`}
+      <h3>Done and failed</h3>${js.filter((j) => !open.includes(j)).map(past).join("") || `<p class="empty">Nothing finished yet.</p>`}
     </div></div>`;
-  $("body").querySelectorAll(".job[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
-  footer([["nav", "Navigate"], ["a", "Who asked"], ["view", "Section"], ["b", "Close"]]);
+  $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  const want = new Map();
+  open.forEach((j) => { if (j.giverPerson) want.set(j.giverPerson, true); if (j.mark && !want.has(j.mark)) want.set(j.mark, !!j.markKnown); });
+  askFaces([...want].map(([id, known]) => ({ id, known })));
+  footer([["nav", "Navigate"], ["a", "Who it is"], ["view", "Section"], ["b", "Close"]]);
 }
+
+// ---- a question put to the player (ui.cpp Ask): the page shows nothing else, over the game ---------------------------
+// {title, sub, text, facts: [[label, text]], note, name, face, icon, buttons, cancel: the button Back stands for or -1, theme, pad}
+function askScreen() {
+  const a = ask, keep = cur && cur.dataset.ask, row = a.buttons.length <= 3 && a.buttons.every((b) => b.length < 30);
+  const quote = (t) => esc(t).split(/\n{2,}/).map((p) => `<p class="${/^["\u201c]/.test(p.trim().replace(/&quot;/g, '"')) ? "q" : ""}">${p.replace(/\n/g, "<br>")}</p>`).join("");
+  $("ask").innerHTML = `<div class="askp ${a.face || a.name ? "" : "noface"}">
+      ${a.face || a.name ? `<div class="face">${a.face ? `<img alt="" src="${a.face}">` : ""}</div>` : ""}
+      <div class="askb">${a.sub ? `<div class="sub">${esc(a.sub)}</div>` : ""}${a.title ? `<div class="t">${esc(a.title)}</div>` : ""}${a.title || a.sub ? `<div class="rule"></div>` : ""}
+        <div class="tx" id="asktx">${quote(a.text)}</div>
+        ${(a.facts || []).length ? `<div class="jrows">${a.facts.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}</div>`).join("")}</div>` : ""}
+        ${a.note ? `<div class="note">${esc(a.note)}</div>` : ""}</div>
+      <div class="askr ${row ? "row" : ""}">${a.buttons.map((b, i) => `<span class="btn" data-nav data-ask="${i}">${esc(b)}</span>`).join("")}</div>
+      <div class="hints"><span>${pad ? `<span class="glyph">A</span>` : `<span class="chip">E</span>`} Choose</span>${a.cancel >= 0 ? `<span>${pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`} ${esc(a.cancel < a.buttons.length ? a.buttons[a.cancel] : "Leave it")}</span>` : ""}</div></div>`;
+  $("ask").querySelectorAll("[data-ask]").forEach((e) => { e.onclick = () => answer(+e.dataset.ask); e.onmouseenter = () => focusEl(e, true); });
+  focusEl($("ask").querySelector(`[data-ask="${keep || 0}"]`), true);
+}
+function answer(i) {
+  if (!ask || ask.done || performance.now() - askAt < 300) return;  // the key that ended the talk doesn't answer
+  ask.done = true;
+  call("gbAnswer", String(i));
+}
+window.gbAsk = (s) => {
+  let a = null; try { a = s ? JSON.parse(s) : null; } catch (e) { return; }
+  ask = a; cur = null; askAt = performance.now();
+  document.documentElement.classList.toggle("asking", !!a);
+  if (!a) { $("ask").innerHTML = ""; return; }
+  pad = !!a.pad; byKeys = true; mouseAt = null;
+  if (a.theme) gbApplyTheme(a.theme);
+  askScreen();
+};
 
 function letters() {
   frame("Letters", D.mailWaiting ? `${D.mailWaiting} waiting for a courier` : "Couriers find you on the road");
@@ -833,10 +878,11 @@ function you() {
   footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
 }
 
-// Followers: one at a time on the strip, his live figure beside who he is, what he did, who he hates and who hates him,
-// and what is on record of him from the last time the two were apart (ui_views.cpp followerAway).
+// Followers: a list like the people he met, whoever is with him first; beside it the chosen one's live figure, who he is,
+// what he did, who he hates and who hates him, and what is on record of him from the last time the two were apart
+// (ui_views.cpp followerAway).
 function followers() {
-  const fs = D.followers;
+  const fs = D.followers, day = (d) => String(d || "").replace(/, 4E \d+$/, "");
   if (!fs.length) {
     frame("Followers", "You ride alone");
     $("body").innerHTML = `<p class="empty">Take someone along, and who they are and what they do will be written here.</p>`;
@@ -844,11 +890,11 @@ function followers() {
     return;
   }
   fo = Math.max(0, Math.min(fo, fs.length - 1));
-  const f = fs[fo], g = (D.followersLive || {})[f.figure] || {}, he = f.female ? "she" : "he", him = f.female ? "her" : "him", his = f.female ? "her" : "his";
-  const where = g.dead ? "Dead" : f.held ? cap(f.held) : f.with ? "With you" : f.wounded ? `Laid up${f.home ? " in " + f.home : ""} until the ${f.wounded.replace(/, 4E \d+$/, "")}` : f.home ? "Waiting in " + f.home : "Away";
-  frame("Followers", `${f.display}  -  ${where}`);
-  strip(fs.map((x) => x.display), fo, (i) => { fo = i; render(); });
-  const day = (d) => String(d || "").replace(/, 4E \d+$/, "");
+  const live = (x) => (D.followersLive || {})[x.figure] || {};
+  const whereOf = (x) => live(x).dead ? "Dead" : x.held ? cap(x.held) : x.with ? "With you" : x.wounded ? `Laid up${x.home ? " in " + x.home : ""} until the ${day(x.wounded)}` : x.home ? "Waiting in " + x.home : "Away";
+  const f = fs[fo], g = live(f), he = f.female ? "she" : "he", him = f.female ? "her" : "him", his = f.female ? "her" : "his";
+  const withYou = fs.filter((x) => x.with && !live(x).dead).length, bad = (x) => live(x).dead || x.held;
+  frame("Followers", `${withYou ? withYou + " with you" : "No one with you"}${fs.length > withYou ? `, ${fs.length - withYou} elsewhere` : ""}`);
   const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
   const tile = (n, t, cls) => `<div class="tile"><div class="n ${cls || ""}">${n || 0}</div><div class="t">${t}</div></div>`;
   const line = (n) => `<div class="story"><span class="tag">${esc(day(n.date))}</span><span>${esc(n.text)}</span><span></span></div>`;
@@ -859,22 +905,29 @@ function followers() {
     + (f.hunters || []).map((h) => foe(h.person, esc(h.name) + (h.outfit ? ` <span style="color:var(--dim)">of ${esc(h.outfit)}</span>` : ""), `Hates ${him}`)).join("");
   const apart = !f.awaySince ? "" : f.awayUntil ? `${day(f.awaySince)} to ${day(f.awayUntil)}` : `since the ${day(f.awaySince)}${f.awayDays ? ", " + days(f.awayDays) : ""}`;
   const quiet = f.awayUntil ? `Nothing worth the telling befell ${him} while you were apart.` : `No word of ${him} since you parted.`;
-  $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
-      <h3>Who ${he} is</h3><div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
+  const row = (x, i) => `<div class="li ${bad(x) ? "red" : ""} ${i === fo ? "lead" : ""}" data-nav data-i="${i}">${esc(x.display)}
+      <div class="s">${esc([whereOf(x), live(x).level ? "Level " + live(x).level : ""].filter(Boolean).join(" - "))}</div></div>`;
+  const rows = fs.map((x, i) => [x, i]), group = (t, list) => list.length ? `<div class="lgroup">${t}</div>${list.map(([x, i]) => row(x, i)).join("")}` : "";
+  const at = $("fol") ? $("fol").scrollTop : 0;
+  $("body").innerHTML = `<div class="split fsplit"><div class="list" id="fol">${group("With you", rows.filter(([x]) => x.with && !live(x).dead))}${group("Elsewhere", rows.filter(([x]) => !x.with || live(x).dead))}</div>
+    <div class="panel">${figuresOn ? `<div class="pwrap">` : ""}<div>
+      <h3>${esc(f.display)}</h3><p><span class="tag ${bad(f) ? "red" : f.with ? "tan" : ""}">${esc(whereOf(f))}</span></p>
+      <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
       ${f.rattled ? `<p style="color:var(--dim)">Still shaken from being held.</p>` : ""}
-      <h3>On record</h3><div class="tiles">${tile(f.kills, "Kills")}${tile(f.namedKills, "Of rank")}${f.dragonKills ? tile(f.dragonKills, "Dragons") : ""}${f.nemesisKills ? tile(f.nemesisKills, "Sworn enemies") : ""}
-        ${tile(f.downs, "Beaten down", "red")}${tile(f.scars, "Scars", "red")}${f.mercies ? tile(f.mercies, "Spared") : ""}${f.robberies ? tile(f.robberies, "Robbed", "red") : ""}${f.kidnapped ? tile(f.kidnapped, "Taken", "red") : ""}</div>
-      ${(f.places || []).length ? `<h3>What they say of ${him}</h3><div class="kv">${f.places.map((p) => `<div class="k">${esc(p.name)}</div><div>${esc(cap(p.word))}</div>`).join("")}</div>` : ""}
-      ${foes ? `<h3>Bad blood</h3>${foes}` : ""}
-    </div><div>
       <h3>While you were away</h3>${apart ? `<p style="color:var(--dim)">${esc(cap(apart))}</p>` : ""}
       ${f.awaySince ? (f.away || []).map(line).join("") || `<p class="empty">${quiet}</p>` : `<p class="empty">You have not been apart since ${he} joined you.</p>`}
+      <h3>On record</h3><div class="tiles">${tile(f.kills, "Kills")}${tile(f.namedKills, "Of rank")}${f.dragonKills ? tile(f.dragonKills, "Dragons") : ""}${f.nemesisKills ? tile(f.nemesisKills, "Sworn enemies") : ""}
+        ${tile(f.downs, "Beaten down", "red")}${tile(f.scars, "Scars", "red")}${f.mercies ? tile(f.mercies, "Spared") : ""}${f.robberies ? tile(f.robberies, "Robbed", "red") : ""}${f.kidnapped ? tile(f.kidnapped, "Taken", "red") : ""}</div>
+      ${foes ? `<h3>Bad blood</h3>${foes}` : ""}
+      ${(f.places || []).length ? `<h3>What they say of ${him}</h3><div class="kv">${f.places.map((p) => `<div class="k">${esc(p.name)}</div><div>${esc(cap(p.word))}</div>`).join("")}</div>` : ""}
       <h3>${cap(his)} story</h3>${(f.story || []).map(line).join("") || `<p class="empty">Nothing to tell yet.</p>`}
-    </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${f.figure}" data-known="1"><div class="fig"></div>
-      <div class="hint">${figHint()}</div></div></div></div>` : ""}`;
+    </div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${f.figure}" data-known="1"><div class="fig"></div>
+      <div class="hint">${figHint()}</div></div></div></div>` : ""}</div></div>`;
+  $("fol").scrollTop = at;
   if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => { fo = +e.dataset.i; render(); });
   $("body").querySelectorAll(".link[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
-  footer([["nav", "Navigate"], ["lr", "Follower"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Look closer"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // Reputation: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each
@@ -1168,7 +1221,8 @@ function focusFirst() {
 }
 function move(dx, dy) {
   setByKeys(true);
-  if (paper) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
+  if (ask && dy && $("ask").querySelector(".askr.row")) { $("asktx").scrollTop += dy * $("asktx").clientHeight * .4; return; }  // a long letter
+  if (paper && !ask) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
   const items = navItems();
   if (!cur || !items.includes(cur)) return focusEl(items[0]);
   const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
@@ -1184,9 +1238,9 @@ function move(dx, dy) {
   if (best) focusEl(best);
   else if (dx && cur.classList.contains("slot") && inLineup() && lineupCount > 1) { flip(dx); const items2 = navItems(); focusEl(dx > 0 ? items2.find((e) => e.classList.contains("slot")) : items2.filter((e) => e.classList.contains("slot")).pop()); }
 }
-function cycleSection(step) { const i = SECTIONS.indexOf(sec); go(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]); }
-function cycleStrip(step) { if (!person && stripPick && stripLen > 1) stripPick((stripOn + step + stripLen) % stripLen); }
-function cancel() { if (capturing) { capturing = false; render(); } else if (!back()) call("gbClose"); }
+function cycleSection(step) { if (ask) return; const i = SECTIONS.indexOf(sec); go(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]); }
+function cycleStrip(step) { if (!ask && !person && stripPick && stripLen > 1) stripPick((stripOn + step + stripLen) % stripLen); }
+function cancel() { if (ask) { if (ask.cancel >= 0) answer(ask.cancel); } else if (capturing) { capturing = false; render(); } else if (!back()) call("gbClose"); }
 function setPad(on) { if (pad !== on) { pad = on; const keep = cur && cur.dataset.p; render(); if (keep) { const e = document.querySelector(`[data-nav][data-p="${keep}"]`); if (e) focusEl(e, true); } } }
 
 // DirectInput scan codes (what Grudgeborn.ini and the game use) for the keys a browser reports.
@@ -1217,6 +1271,11 @@ document.addEventListener("keydown", (e) => {
   if (twice(KEYACT[k], "key")) { e.preventDefault(); return; }
   setPad(false);
   if (k === "Escape") { e.preventDefault(); cancel(); }
+  else if (ask && k === "KeyE") { e.preventDefault(); if (cur) cur.click(); }  // the game's own Activate
+  else if (ask && (k === "KeyW" || k === "KeyS")) move(0, k === "KeyW" ? -1 : 1);
+  else if (ask && (k === "KeyA" || k === "KeyD")) move(k === "KeyA" ? -1 : 1, 0);
+  else if (ask && k === "Tab") { e.preventDefault(); cancel(); }
+  else if (ask && !/^Arrow|Enter$|^Space$/.test(k)) e.preventDefault();
   else if (k === "Tab" || (D && DIK[k] === D.settings.menuKey)) { e.preventDefault(); call("gbClose"); }
   else if (k === "ArrowLeft") { e.preventDefault(); move(-1, 0); }
   else if (k === "ArrowRight") { e.preventDefault(); move(1, 0); }
@@ -1254,8 +1313,8 @@ window.gbPad = (n) => {
   else if (b === 5) cycleSection(1);
   else if (b === 6) cycleStrip(-1);     // LT / RT: the strip under the title (outfit, part...)
   else if (b === 7) cycleStrip(1);
-  else if (b === 8) flip(1);            // View: the lineup's next page
-  else if (b === 3) toggleView();
+  else if (b === 8) { if (!ask) flip(1); }            // View: the lineup's next page
+  else if (b === 3) { if (!ask) toggleView(); }
   else if (b === 12) move(0, -1);
   else if (b === 13) move(0, 1);
   else if (b === 14) move(-1, 0);
@@ -1294,7 +1353,7 @@ window.gbPortrait = (s) => {
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
 window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = byKeys = !!f.pad; mouseAt = null; };
-window.gbOpen = (s) => { paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbOpen = (s) => { if (ask) gbAsk(""); paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 // A broadsheet handed over (the plugin opens the menu for it): the sheet alone, and Back closes the menu.
 window.gbPaper = (s) => { let p; try { p = JSON.parse(s); } catch (e) { return; } paper = p; paperAlone = true; paperAt = -1; person = null; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };

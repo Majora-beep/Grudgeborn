@@ -183,6 +183,8 @@ void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
 void Revert();
 bool Marches(RE::Actor* a);  // one of a squad's men in the game: A-Life walks him
+std::vector<RE::Actor*> MenOf(gb::SquadId squad);
+void Truce(gb::SquadId squad, bool on);     // they attack nobody of their own accord
 gb::AlifeContext Where();                   // where the player is on the graphs, the hour and the timescale
 bool InLoadedArea(const RE::NiPoint3& p);
 bool InSight(const RE::NiPoint3& p);        // could he see something appear there
@@ -310,6 +312,24 @@ void NoticeDone(const std::string& key);  // a prompt was answered: take it off 
 // A broadsheet to read (news.cpp, letters.cpp): the menu opens on the printed sheet alone (menu.html gbPaper) and
 // closes with it; without Magelight UI, the game's Book Menu with bookText.
 void ShowBroadsheet(const std::string& pageJson, const std::string& bookText);
+// A question (or a word that wants an answer) in the mod's own look, over the paused game (menu.html gbAsk); without
+// Magelight UI, or when another mod's page holds the screen, the game's own message box. It waits until the world is on
+// screen, one at a time. `then` gets the button's number on the main thread, once the question is gone.
+constexpr int kLeave = 255;                       // Prompt::cancel: Back leaves it without picking any button (then(255))
+struct Prompt {
+    std::string title, sub, text;                 // text: paragraphs parted by a blank line; one in quotes is speech
+    std::vector<std::pair<std::string, std::string>> facts;  // "Pay", "120 septims"
+    std::string note;
+    std::uint32_t person = 0;                     // whose face stands beside it (a PersonId)
+    std::string name;                             // ...and what he is called
+    std::vector<std::string> buttons;
+    int cancel = -1;                              // the button Esc / B stands for; -1 = he must choose
+    std::function<void(int)> then;
+};
+void Ask(Prompt p);                               // any thread
+void Tell(const std::string& text, const std::string& title = {});  // something to read, with one button
+bool Asking();                                    // a question is up or about to be, ours or a message box of the game's
+std::uint32_t PersonOf(RE::Actor* a);             // his PersonId, 0 = nobody the sim knows
 void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his title card when he comes into view
 // The meeting (intro.cpp paints through these). Cinematic: big and centred, with the bars; Compact: small at the top,
 // for a nemesis joining a fight already under way.
@@ -414,6 +434,10 @@ int OnDeath(RE::Actor* dying, RE::Actor* killer);  // -1: a body laid out (evide
 namespace townsfolk {
 void Tick();
 void Resume(RE::Actor* a);  // back to what he was about, if he is one of the townsfolk (after actions.cpp had him)
+void Brawls(RE::Actor* a, bool on);  // in the game's own brawl faction: the guard and passers-by keep out of it
+void Fists(RE::Actor* a, bool on);   // the same, his weapons away, and he can't die of it
+void Unarm(RE::Actor* a);
+RE::Actor* Settle(const gb::TownPresence& who, RE::TESObjectREFR* at);  // one of them put down at `at`, to live around it (a camp in the wilds)
 void Reset();
 }
 
@@ -440,7 +464,25 @@ bool Idle(RE::Actor* a, const std::string& form);   // one of the game's animati
 }
 
 // minds.cpp: everyone the player meets has a mind (gb/minds.h): who is near him -> the sim -> what they do about it.
+namespace street {
+constexpr std::uint32_t kRecord = 'STRT';  // co-save record: what of ours stands in the save, to be undone after a load
+void LoadSettings(gb::StreetRules& r);     // Grudgeborn.ini [Street], before the simulation is made
+void Tick();
+void Reset();
+bool StartBrawl(RE::Actor* foe, std::uint32_t id);  // fists with the player; the sim hears how it ends (brawlEnded)
+bool Brawling();                           // the player is in one now
+bool Fights(RE::Actor* a, RE::Actor* b);   // these two, any thread: their blows are no crime
+RE::TESObjectREFR* HideoutOf(gb::PersonId who);  // the marker of his camp in the wilds, if he has one and the player walks the same world
+bool Watches(RE::Actor* a);                // one of the extra guards, or a mourner at the pyre: he has something to do
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+}
 namespace minds {
+void Says(RE::Actor* a, RE::TESObjectREFR* to, const std::string& who, const std::string& line, const std::string& gesture);  // turns to `to` and says it
+void Looks(RE::Actor* a, RE::TESObjectREFR* at, double seconds);
+void AskPlayer(std::uint32_t from, const std::string& text, const std::vector<std::string>& buttons, std::function<void(int)> then);  // a box, when nothing else is on the screen
+void Answered(const gb::StreetAnswer& a);  // what came of an answer or a fist fight: said, paid, done
 constexpr std::uint32_t kRecord = 'MIND';  // co-save record: who was sent where when the save was made
 void LoadSettings(gb::MindRules& r);       // Grudgeborn.ini [Minds], before the simulation is made
 void Tick(const gb::PlayerState& st);

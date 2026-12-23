@@ -41,11 +41,12 @@ const Bond* spouseBond(const Person& p) {
 }
 
 const char* his(const Person& p) { return p.female ? "her" : "his"; }
+bool violent(const Person& p) { return p.temper == Temper::Hothead || p.traits.violence > 0.3f; }
 
 }  // namespace
 
 std::string_view toString(Doing d) {
-    static constexpr std::string_view n[]{ "home", "work", "break", "tavern", "temple", "stroll", "hang", "ask_work", "errand", "paid", "meet", "travel", "fight", "report" };
+    static constexpr std::string_view n[]{ "home", "work", "break", "tavern", "temple", "stroll", "hang", "ask_work", "errand", "paid", "meet", "travel", "fight", "report", "market", "collect", "mourn" };
     return d < Doing::Count ? n[static_cast<int>(d)] : "?";
 }
 
@@ -159,6 +160,7 @@ PersonId World::closestFriend(const Person& p) const {
 
 std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, std::int64_t day) const {
     std::vector<TownStop> out;
+    if (hidingFrom(p.id)) return out;  // world_collect.cpp: he is out in the wilds
     const TradeDef* trade = data_.townsfolk.trade(p.trade);
     const Life l = lifeOf(p, t);
     const std::uint64_t h = mix(seed_ ^ mix(0x5709ULL + p.id) ^ mix(static_cast<std::uint64_t>(day)));
@@ -257,7 +259,27 @@ std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, 
         const int at = std::max(0, spotWith(t, chance(h ^ 20, 50) ? "inn" : "market", h ^ 21));
         stop(at, 21 + static_cast<int>(mix(h ^ 22) % 2), 24, Doing::Travel);
     }
-    // What he can't put off: a fight he was called to, a word with the guard. The rest of his day makes room.
+    // A market day or a festival draws him to the stalls; and where people were murdered nobody stays out after dark
+    // (world_street.cpp).
+    if (streetOn()) {
+        const TownStreet noon = townStreet(t.town, day * kHoursPerDay + 13), dusk = townStreet(t.town, day * kHoursPerDay + 18);
+        if (noon.crowd) {
+            const int fair = noon.solemn && !noon.market ? std::max(0, spotWith(t, "temple", 1)) : std::max(0, spotWith(t, "market", 1) >= 0 ? spotWith(t, "market", 1) : spotWith(t, "square", 1));
+            const bool feast = !noon.festival.empty();
+            for (auto& s : out)
+                if (s.from >= 9 && s.to <= 19 && (s.doing == Doing::Hang || s.doing == Doing::Stroll || s.doing == Doing::Travel || s.doing == Doing::Break || (feast && s.doing == Doing::Work)) &&
+                    chance(h ^ (0x3a7ULL + static_cast<std::uint64_t>(s.from)), feast ? 80 : 60)) {
+                    s.spot = fair;
+                    s.doing = noon.solemn && !noon.market ? Doing::Temple : Doing::Market;
+                }
+        }
+        if (dusk.fear >= 0.3f && !p.hasQuirk(QDrunk) && !violent(p) && chance(h ^ 0xfea2ULL, static_cast<int>(dusk.fear * 120))) {
+            std::erase_if(out, [](const TownStop& s) { return s.from >= 18; });
+            for (auto& s : out) s.to = std::min(s.to, 19);
+        }
+    }
+    // What he can't put off: a fight he was called to, a word with the guard, someone at the door for his money, a friend's
+    // rites. The rest of his day makes room.
     const auto instead = [&](int spot, int at, Doing d, PersonId with) {
         std::vector<TownStop> cut;
         for (const auto& s : out) {
@@ -274,6 +296,17 @@ std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, 
             instead(a.spot, static_cast<int>(a.due % kHoursPerDay), Doing::Fight, a.doer == p.id ? a.victim : a.doer);
         else if (a.stage == AffairStage::Reported && a.victim == p.id && (a.due - 1) / kHoursPerDay == day)
             instead(std::max(0, spotWith(t, "keep", 1) >= 0 ? spotWith(t, "keep", 1) : spotWith(t, "gate", 1)), static_cast<int>((a.due - 1) % kHoursPerDay), Doing::Report, a.doer);
+    }
+    if (streetOn()) {
+        for (const auto& d : debts_)
+            if (d.town == t.town && d.stage == DebtStage::Collecting && d.due / kHoursPerDay == day && (d.debtor == p.id || d.collector == p.id))
+                instead(std::min(d.spot, n - 1), static_cast<int>(d.due % kHoursPerDay), Doing::Collect, d.debtor == p.id ? d.collector : d.debtor);
+        for (const auto& b : p.bonds) {
+            const Person* q = person(b.other);
+            if (b.kind == BondKind::Rival || !q || q->alive || q->deathHour < 0 || q->deathHour / kHoursPerDay + 2 != day || q->lastSeenHold != t.hold) continue;
+            instead(std::max(0, spotWith(t, "temple", 1)), 12, Doing::Mourn, q->id);
+            break;
+        }
     }
     return out;
 }

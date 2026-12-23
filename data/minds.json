@@ -1,7 +1,8 @@
 // What the people the player meets say and do (core/src/world_minds.cpp, gb/minds.h, docs/DESIGN.md "Everyone you meet
 // has a mind"). A key can have a version for a temper (".Coward"), for guards (".guard") and for children (".child": the
 // only one a child uses); those come on top of the plain ones. {place} where it happened, {who} to whom, {from} who told
-// him: a line that needs one he hasn't got is not said.
+// him: a line that needs one he hasn't got is not said. The last groups are for data/street.json's doings (world_street.cpp,
+// world_standoffs.cpp): {who} is the dead, the other one, the festival or the trade; standoff keys can end in an outfit's key.
 {
   "gestures": {
     "wave":     { "idle": "Skyrim.esm:03EA32", "seconds": 3 },
@@ -14,7 +15,11 @@
     "drink":    { "idle": "Skyrim.esm:0FD68B", "seconds": 5 },
     "pray":     { "idle": "Skyrim.esm:06F300", "seconds": 9 },
     "restless": { "idle": "Skyrim.esm:019793", "seconds": 4 },
-    "weary":    { "idle": "Skyrim.esm:0977EC", "seconds": 4 }
+    "weary":    { "idle": "Skyrim.esm:0977EC", "seconds": 4 },
+    "mourn":    { "idle": "Skyrim.esm:0F11E6", "seconds": 13 },
+    "kneel":    { "idle": "Skyrim.esm:0E8E52", "seconds": 6 },
+    "search":   { "idle": "Skyrim.esm:0EFC64", "seconds": 5 },
+    "cheer":    { "idle": "Skyrim.esm:0F7C8C", "seconds": 4 }
   },
   "villains": [ "BanditFaction", "NecromancerFaction", "WarlockFaction", "VampireFaction", "DLC1VampireFaction", "ForswornFaction", "SilverHandFaction", "FalmerFaction" ],
   "jobs": {
@@ -220,6 +225,129 @@
     "fight.call": [ "You came. Good. Put your fists up!", "Say it to my face now!" ],
     "fight.call.blades": [ "Draw. We end this today.", "One of us walks away from this." ],
     "fight.answer": [ "I've waited all day for this.", "You'll be sorry you asked." ],
-    "fight.answer.blades": [ "So be it. Steel, then.", "You should have stayed home." ]
+    "fight.answer.blades": [ "So be it. Steel, then.", "You should have stayed home." ],
+
+    "after.mourn": [ "No. No, no, no. Not you.", "Wake up. Please. Wake up.", "{who}! Somebody help!", "We were going to drink together tonight.", "Who did this? Who did this to you?" ],
+    "after.mourn.Hothead": [ "Whoever did this is going to bleed for it." ],
+    "after.mourn.Cold": [ "I should have said something kinder, last time." ],
+    "after.mourn.child": [ "Get up. Please get up." ],
+    "after.pray": [ "Arkay, take this one gently.", "Go in peace. You'll not lie here alone.", "May you find the way from here." ],
+    "after.rob": [ "You won't be needing this.", "No use to you now, is it?", "Sorry, friend. Coin's no good where you've gone.", "Nobody's looking. Quick now." ],
+    "after.carry": [ "Come on. Off the street with you.", "Somebody give me a hand. No? As usual.", "To the Hall of the Dead, then.", "That's enough gawking. I'm taking the body away." ],
+    "after.afraid": [ "I can't look.", "There's so much blood.", "It could have been me.", "I'm going to be sick." ],
+    "after.afraid.child": [ "Is that one asleep?", "I want to go home!" ],
+    "after.look": [ "By the Nine. What happened here?", "Is that... is that who I think it is?", "Dead as a stone.", "I heard shouting. I didn't think it was this.", "Somebody ought to fetch the guard.", "I spoke to this one only yesterday." ],
+    "after.look.Hothead": [ "Should've hit back harder." ],
+    "after.look.Greedy": [ "Good boots, those. I'm only saying." ],
+    "after.look.Cold": [ "Well. That's that." ],
+    "after.look.guard": [ "Stand back, all of you. Did anyone see it?", "Another one. I'm not paid enough for this.", "Nobody touches anything.", "Still warm. Whoever did it isn't far." ],
+    "after.villain": [ "Good riddance.", "One less to worry about on the road.", "So that's what they look like up close.", "Got what was coming, that one." ],
+    "after.tend": [ "Hold still. This is going to sting.", "You're bleeding. Let me see it.", "Sit down before you fall down.", "It's not as bad as it looks. Probably." ],
+    "after.tend.reply": [ "Thank you. I'm all right. I think.", "Ow! Careful!", "I had it under control.", "Bless you for stopping." ],
+    "after.tend.you": [ "You're hurt. Here, let me bind that.", "You look half dead. Hold still.", "Drink this, and don't argue." ],
+
+    "inn.hush": [ "That's the one. Don't look.", "Keep your voice down. Look who's here.", "I was just leaving.", "Talk of Oblivion, and in it walks." ],
+    "inn.drink": [ "This one's on me. After what you've done, it's the least I can do.", "Sit down, sit down. Somebody get this one a drink!", "Your coin's no good here tonight. Take it." ],
+    "inn.cheer": [ "Look who it is! Raise your cups!", "There's the one I was telling you about!", "Make room! Make room by the fire!" ],
+    "inn.fight": [ "So you're the one they all talk about. You don't look like much.", "I don't like your face, and I've had enough mead to say so.", "You've got some nerve, walking in here." ],
+    "inn.fight.Proud": [ "They say you're the best there is. I say prove it." ],
+
+    "brawl.on": [ "Ha! Now we're talking!", "Watch the furniture!", "Come on, then!" ],
+    "brawl.drink": [ "Well. I never say no to a drink.", "Hah. You're all right. Sit." ],
+    "brawl.walked": [ "That's what I thought.", "Run along, then!" ],
+    "brawl.won": [ "And stay down!", "Somebody help this one up. No hard feelings.", "That's how it's done!" ],
+    "brawl.lost": [ "Enough! Enough. You've made your point.", "Shor's bones, you hit hard.", "All right, all right! The drinks are on me." ],
+
+    "contest.ask": [ "You. Can you hold your mead, or do you only look tough?", "I'll wager you go under the table before I do.", "Sit down and drink with me. Loser pays." ],
+    "contest.no": [ "Suit yourself. More for me.", "Ha! Wise, maybe. Dull, but wise." ],
+    "contest.lost": [ "How are you... how are you still standing?", "The floor. The floor is moving.", "You win. Don't tell anyone I cried." ],
+    "contest.won": [ "Ha! Never bet against me and a barrel!", "Somebody fetch this one a bucket.", "Better luck next time. Mind the step." ],
+
+    "debt.collect": [ "There you are. You know why I'm here.", "It's the day. Where's the coin?", "You owe. I'm not leaving without it." ],
+    "debt.collect.Hothead": [ "Pay up, or I'll take it out of your teeth." ],
+    "debt.plead": [ "I haven't got it. A few more days, that's all I ask!", "Please. I have nothing. Nothing at all!", "It was a bad week. You know it was a bad week." ],
+    "debt.help": [ "You there. Please. I can't pay, and I'm going to be hurt for it.", "Please, help me. I don't know who else to ask." ],
+    "debt.thanks": [ "I don't know what to say. Thank you.", "You didn't have to do that. Nobody ever does that.", "I won't forget this. I mean it." ],
+    "debt.paid": [ "That's all of it. Pleasure doing business.", "Huh. You've got strange friends.", "Paid is paid. I don't care whose purse it was." ],
+    "debt.leaves": [ "This isn't over. But it's over today.", "All right. All right! I'm going.", "It's not worth dying for." ],
+    "debt.tough": [ "Stay out of it. No? Your funeral.", "You want to pay with your teeth instead?", "Then I'll go through you first." ],
+    "debt.beats": [ "That's what I thought. Now then, where were we?", "Smart. This is between the two of us." ],
+
+    "hire.hid": [ "You look like you find things. I need someone found.", "{who} ran off with my money. Bring it back and there's a share in it for you.", "I'm owed, and the one who owes me is sleeping under a tree somewhere. Interested?" ],
+    "hire.town": [ "I've asked {who} nicely. I'm done asking nicely. Want to earn some coin?", "You've got the right sort of face for this. I'm owed money, and I can't get it." ],
+    "owing.sent": [ "You're here about the money. Aren't you?", "{who} sent you. I knew it. I knew somebody would come.", "Wait. Wait! We can talk about this!" ],
+    "owing.found": [ "Who's there? Don't come any closer! I've got nothing left to take!", "Please. You never saw me. Please.", "It's cold out here, and I'm tired of running. What do you want?" ],
+    "owing.pays": [ "Here. Take it. It's all there.", "All right! All right. It was sewn in my coat. Take it and go.", "There. I hope it chokes them." ],
+    "owing.half": [ "That's half. It's all I have. I swear it on my mother.", "Take what there is. You can't take what there isn't." ],
+    "owing.fights": [ "You'll have to pull it out of my dead hands!", "I've been hit by better than you. Come on!", "No. Not one septim. Not this time." ],
+    "owing.begs": [ "I have nothing. Look at me. Look at how I live!", "Do you think I'd be out here if I could pay?" ],
+    "owing.free": [ "You mean it? You're... thank you. I'm gone. You'll never hear of me again.", "There are still good people, then. I'd stopped believing it." ],
+    "owing.told": [ "No! They'll break my hands! You don't have to do this!", "And I took you for a decent sort." ],
+
+    "plea.stand": [ "I've got a fight coming, with {who}, and I don't like my chances. Would you stand with me?", "You look like you know how to handle yourself. {who} wants my blood. Come and stand by me?" ],
+    "plea.find": [ "Somebody's done me a bad turn, and I don't know who. People talk to strangers. Would you ask around?", "I've been wronged, and nobody will tell me who did it. They might tell you." ],
+    "plea.scare": [ "{who} won't leave me be. A word from someone like you might do it.", "I'm no fighter, and {who} knows it. Would you have a word?" ],
+    "plea.peace": [ "{who} and I haven't spoken in an age. I'm tired of it. Would you talk to {who} for me?", "It's a stupid quarrel, and I want it over with. {who} won't listen to me. You, maybe." ],
+    "plea.yes": [ "Thank you. I knew I'd asked the right one.", "You will? Oh, that's a weight off.", "I won't forget it." ],
+    "plea.no": [ "No. No, of course. Why would you?", "Forget I asked.", "I'll manage. I always have." ],
+
+    "thief.caught": [ "It's not what it looks like!", "I was only... it was falling out! I was putting it back!", "Don't shout. Please don't shout." ],
+    "thief.guard": [ "No! Please! I was hungry!", "You'll be sorry for this!", "I hardly even touched it!" ],
+    "thief.kept": [ "You're... letting me keep it? Why?", "I don't understand you. But thank you." ],
+    "thief.go": [ "You won't see me again. I swear it.", "Right. Going. Gone." ],
+
+    "kind.warn": [ "You were good to me once. So listen. I've heard {who} have something planned, and you're in it.", "I sleep where I can, and I hear things. {who} are talking about you. Be careful." ],
+    "kind.work": [ "Remember me? I've got steady work now. I'm the new {who} around here. Take this. I mean it.", "Look at me! A {who}, with a bed and everything. It started with you. Here, have it back." ],
+    "kind.thanks": [ "You won't remember me, but I remember you. Here. It isn't much.", "You were kind when nobody else was. I saved this for you." ],
+
+    "copy.you": [ "I got the same gear as you! Well. Nearly the same.", "How do you hold the sword? Like this? Like this?", "One day they'll tell stories about me too.", "I've been practising. Ask anyone. I hit a post for an hour." ],
+    "copy.them": [ "{who} isn't afraid of anybody. Not even you.", "You know {who}? I'm going to be just like that.", "They say {who} never lost a fight. I'm learning the walk." ],
+
+    "mood.fear": [ "{who}. In this town! Who's next?", "I'm locking my door before dark tonight.", "You heard? {who}. I haven't slept since.", "Don't stay out late. Nobody does, now." ],
+    "mood.fear.child": [ "Mama says I have to stay by the door." ],
+    "mood.fear.watch": [ "Double watches until this is settled. Don't give us a reason.", "{who}, and it was on our watch. Keep moving.", "We're stopping everyone. Don't take it to heart." ],
+    "mood.suspect": [ "Funny. All was quiet here until strangers started coming through.", "Where were you when it happened?", "I've got my eye on you." ],
+    "mood.festival": [ "A good day to you! Have a drink, have two!", "It's {who}! What are you doing with a face like that?", "No work today. Only fools and guards work today.", "Did you see the crowd? I've never danced so badly." ],
+    "mood.festival.child": [ "Look! Look! I got a sweet roll!", "Mama said I can stay up!" ],
+    "mood.solemn": [ "It's {who}. Keep your voice down, if you'd be so kind.", "I've said my prayers already. Have you?" ],
+    "mood.market": [ "Market day! Mind your purse.", "The good cabbages were gone by dawn.", "Half of this is junk. I bought it anyway.", "If you want anything, buy it before the stalls come down." ],
+
+    "life.market": [ "How much? For that?", "Fresh today, is it?", "I only came to look. I always say that.", "Did you see who's selling at the end there?" ],
+    "life.market.reply": [ "It's a fair price and you know it.", "Fresh as you'll find.", "Go home, then, before you buy the lot." ],
+    "life.market.alone": [ "Now what was it I came for?", "I'm not paying that." ],
+    "life.collect": [ "I've come about the coin.", "Today's the day. Pay up." ],
+    "life.collect.reply": [ "I know. I know what day it is.", "Give me until tomorrow. Please." ],
+    "life.collect.alone": [ "Somebody's hiding from me.", "Not here. Of course not here." ],
+    "life.mourn": [ "I still set out two cups. Every morning.", "I keep thinking I'll see that face at the door." ],
+    "life.mourn.reply": [ "I know. I miss that voice too.", "Come. I'll walk you home." ],
+    "life.mourn.alone": [ "Rest well, old friend.", "It should have been a better goodbye." ],
+
+    "standoff.open": [ "That's far enough.", "Well, well. Look what crawled onto our road.", "Stop there. We know what you are." ],
+    "standoff.open.thalmor": [ "You will stand aside. This road belongs to the Dominion today." ],
+    "standoff.open.vigilants": [ "Halt, in the name of Stendarr!" ],
+    "standoff.open.forsworn": [ "You're walking on our land. All of this is our land." ],
+    "standoff.open.dawnguard": [ "Hands where we can see them. All of you." ],
+    "standoff.open.vampires": [ "How kind. The meal has walked to us." ],
+    "standoff.answer": [ "Your road? I don't see your name on it.", "Walk away while you still have legs.", "You're a long way from anyone who'd help you." ],
+    "standoff.answer.thalmor": [ "Do you have any idea whom you are speaking to?" ],
+    "standoff.answer.silverhand": [ "We've skinned better than you." ],
+    "standoff.answer.vigilants": [ "We do not step aside for your kind." ],
+    "standoff.answer.volkihar": [ "Such brave little noises." ],
+    "standoff.insult": [ "I've scraped better than you off my boot.", "Is this all of you? I brought too many.", "I can smell you from here.", "Your mothers must be so proud.", "Say that again. Closer.", "I've buried men twice your size." ],
+    "standoff.insult.thalmor": [ "Lesser creatures always bark before they beg." ],
+    "standoff.insult.forsworn": [ "We'll hang your bones where the crows can find them." ],
+    "standoff.insult.reavers": [ "I'll have those boots when you're done with them." ],
+    "standoff.insult.blackblood": [ "The sea's cold this time of year. Want to see how cold?" ],
+    "standoff.insult.vigilants": [ "There is nothing in you worth the mercy of a god." ],
+    "standoff.insult.necromancers": [ "You'll be so much more agreeable once you're dead." ],
+    "standoff.insult.vampires": [ "I can hear your heart from here. It's very fast." ],
+    "standoff.last": [ "Last chance. Turn around.", "We doing this or not?", "I'm going to count to three." ],
+    "standoff.you": [ "You there! Whose side are you on?", "And who's this? You with them, or with us?", "You! Pick a side, or get off the road!" ],
+    "standoff.fight": [ "Enough talk! Take them!", "Kill them all!", "That's it! Cut them down!" ],
+    "standoff.back": [ "Not today. Come on. We're leaving.", "You're not worth the steel. Move out.", "This isn't over. Let's go." ],
+    "standoff.heed": [ "You heard. There's no profit in this. We're going.", "All right. Nobody has to die on this road today." ],
+    "standoff.scorn": [ "Ha! And who asked you?", "Stay out of this, or you're next." ],
+
+    "pyre": [ "The fire takes you now. Go well.", "Drink deep in Sovngarde. Keep a place for us.", "You never turned your back. We won't forget it.", "Burn bright, shield-sibling.", "Tonight we grieve. Tomorrow we drink to you.", "Let the smoke tell them all who's coming." ]
   }
 }

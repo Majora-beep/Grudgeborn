@@ -9,7 +9,7 @@
 //     goes into the game's own courier container (WICourierScript.addItemToContainer), so the vanilla courier walks
 //     up and hands it over; at a courier post it is handed over on the spot.
 //
-// Menus are game message boxes (RE::MessageBoxMenu::Create) so this layer stays thin: a later Letters tab in a
+// Menus are questions (ui::Ask) so this layer stays thin: a later Letters tab in a
 // proper Grudgeborn menu can call the same Simulation methods.
 #include "state.h"
 
@@ -42,25 +42,14 @@ bool g_named = false;
 
 // ---- message boxes -----------------------------------------------------------------------------
 
-class Box final : public RE::IMessageBoxCallback {
-public:
-    explicit Box(std::function<void(int)> fn) : fn_(std::move(fn)) {}
-    void Run(std::uint8_t button) override {
-        auto fn = fn_;
-        // Next menu after this one has closed, on the main thread.
-        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([fn, button] { fn(button); });
-    }
-
-private:
-    std::function<void(int)> fn_;
-};
-
 void Show(const std::string& body, const std::vector<std::string>& buttons, std::function<void(int)> fn) {
-    RE::BSString msg(body.c_str());
-    RE::BSTArray<RE::BSString> bs;
-    for (const auto& b : buttons) bs.push_back(RE::BSString(b.c_str()));
-    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb(new Box(std::move(fn)));
-    RE::MessageBoxMenu::Create(msg, cb, 0, 25, 4, bs);
+    ui::Prompt q;
+    q.title = "Letters";
+    q.text = body == "Letters" ? std::string("What will it be?") : body;
+    q.buttons = buttons;
+    q.cancel = static_cast<int>(buttons.size()) - 1;  // always the way back or out
+    q.then = std::move(fn);
+    ui::Ask(std::move(q));
 }
 
 void Note(const char* text) { ui::Notice(text, gb::Notice::Prompt); }  // answers to what the player just did in the menus
@@ -444,7 +433,7 @@ void Tick() {
     auto* cal = RE::Calendar::GetSingleton();
     const float hours = cal ? cal->GetHoursPassed() : 0.0f;
     if (hours - g_lastFind < g_cfg.findEveryHours || s.sim->mailWaiting() == 0) return;
-    if (ui->GameIsPaused() || player->IsInCombat() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) return;
+    if (ui->GameIsPaused() || player->IsInCombat() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Asking()) return;
     if (!people::InTown(player) && !AtInn(player) && !s.sim->urgentMail()) return;  // a captor's letter finds him anywhere
     g_lastFind = hours;
     const auto mail = s.sim->collectMail();  // gold goes to the vanilla courier (GiveGold)

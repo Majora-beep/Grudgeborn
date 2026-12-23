@@ -110,27 +110,6 @@ void OpenReader(const std::string& bookText) {
 
 // ---- the offer -----------------------------------------------------------------------------------
 
-class OfferCallback final : public RE::IMessageBoxCallback {
-public:
-    explicit OfferCallback(std::function<void(std::uint8_t)> f) : f_(std::move(f)) {}
-    void Run(std::uint8_t button) override {
-        auto f = f_;
-        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([f, button] { f(button); });
-    }
-
-private:
-    std::function<void(std::uint8_t)> f_;
-};
-
-bool AskBox(const std::string& body, const std::vector<std::string>& buttons, std::function<void(std::uint8_t)> answer) {
-    RE::BSString msg(body.c_str());
-    RE::BSTArray<RE::BSString> labels;
-    for (const auto& b : buttons) labels.push_back(RE::BSString(b.c_str()));
-    RE::BSTSmartPointer<RE::IMessageBoxCallback> cb{ new OfferCallback(std::move(answer)) };
-    // Unverified in game: warning type and menu depth as other SKSE plugins pass them.
-    return RE::MessageBoxMenu::Create(msg, cb, 0, 10, 4, labels);
-}
-
 std::mutex g_mutex;
 RE::ObjectRefHandle g_seller;     // who offers the broadsheet once the dialogue closes
 std::set<std::string> g_declined;  // "bellman:1347": not offered again this session
@@ -149,10 +128,11 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     const bool courier = IsCourier(seller->As<RE::Actor>());
     const std::string page = bs->pageJson, text = bs->bookText;
     if (bs->owned) {
-        AskBox(std::format("You already have {}, No. {}.", bs->name, bs->number), { "Read it", "Not now" }, [page, text, tag](std::uint8_t b) {
-            if (b == 0) ui::ShowBroadsheet(page, text);
-            else g_declined.insert(tag);
-        });
+        ui::Ask({ .title = std::format("{}, No. {}", bs->name, bs->number), .text = "You already have this one.", .buttons = { "Read it", "Not now" }, .cancel = 1,
+                  .then = [page, text, tag](int b) {
+                      if (b == 0) ui::ShowBroadsheet(page, text);
+                      else g_declined.insert(tag);
+                  } });
         return;
     }
     if (player->GetGoldAmount() < bs->price) {
@@ -161,13 +141,17 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
         return;
     }
     // A courier hawks the sheet off his bundle; an innkeeper has one behind the counter.
-    const std::string body = courier ? std::format("\"{}! The new one, fresh off the press.\"\n\nThe courier holds out No. {}, still smelling of ink. {} septims.",
-                                                   bs->name, bs->number, bs->price)
-                                     : std::format("{} has {}, No. {}, for {} septims.", sellerName, bs->name, bs->number, bs->price);
-    const bool shown = AskBox(body, { "Buy and read it", "Not now" }, [bs = *bs, tag, sellerHandle, courier, sellerName](std::uint8_t b) {
+    ui::Prompt q;
+    q.title = std::format("{}, No. {}", bs->name, bs->number);
+    q.sub = courier ? std::string("The courier has a new one") : std::format("{} has a copy", sellerName);
+    q.text = courier ? std::format("\"{}! The new one, fresh off the press.\"\n\nIt still smells of ink.", bs->name) : std::string("There is one left behind the counter.");
+    q.facts = { { "Price", std::format("{} septims", bs->price) }, { "You carry", std::format("{} septims", player->GetGoldAmount()) } };
+    q.buttons = { "Buy", "Buy and read", "Not now" };  // a copy bought is kept under Letters
+    q.cancel = 2;
+    q.then = [bs = *bs, tag, sellerHandle, courier, sellerName](int b) {
         auto& st = S();
         auto* pc = RE::PlayerCharacter::GetSingleton();
-        if (b != 0 || !pc || !st.sim) {
+        if ((b != 0 && b != 1) || !pc || !st.sim) {
             g_declined.insert(tag);
             return;
         }
@@ -179,9 +163,9 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
         spdlog::info("news: bought {} No. {}\n{}", bs.name, bs.number, bs.plainText);
         ui::Notice(std::format("{} hands you {}, No. {}. It is kept with your letters.", courier ? std::string("The courier") : sellerName, bs.name, bs.number),
                    gb::Notice::Prompt);
-        ui::ShowBroadsheet(bs.pageJson, bs.bookText);
-    });
-    if (!shown) spdlog::warn("news: the broadsheet offer box didn't open");
+        if (b == 1) ui::ShowBroadsheet(bs.pageJson, bs.bookText);
+    };
+    ui::Ask(std::move(q));
 }
 
 // ---- events --------------------------------------------------------------------------------------
@@ -246,6 +230,9 @@ void ResetSession() {
 }
 
 std::string HallOf(RE::TESObjectREFR* ref) {
+    // The Skyforge at night: the Companions burn their dead there (street.cpp builds the pyre).
+    if (auto* ws = ref ? ref->GetWorldspace() : nullptr; ws && ws->GetFormID() == 0x01A26F && ref->GetPosition().GetDistance({ 29293.0f, -1999.0f, -2106.0f }) < 1300.0f)
+        return gb::kSkyforgeTown;
     auto* loc = ref ? ref->GetCurrentLocation() : nullptr;
     for (int depth = 0; loc && depth < 4; ++depth, loc = loc->parentLoc)
         for (const auto& h : kHalls)

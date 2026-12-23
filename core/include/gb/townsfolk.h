@@ -57,7 +57,7 @@ struct Life {
     float whim = 0.1f;                // how often his day is not like the others: 0 = clockwork, 0.6 = you never know
 };
 // What he is out for at a stop.
-enum class Doing : std::uint8_t { Home, Work, Break, Tavern, Temple, Stroll, Hang, AskWork, Errand, Paid, Meet, Travel, Fight, Report, Count };
+enum class Doing : std::uint8_t { Home, Work, Break, Tavern, Temple, Stroll, Hang, AskWork, Errand, Paid, Meet, Travel, Fight, Report, Market, Collect, Mourn, Count };
 std::string_view toString(Doing);     // the key in data/minds.json ("life.ask_work")
 
 // An odd job one of the townsfolk does for another in one day: asked for, done, paid (or not).
@@ -120,6 +120,16 @@ struct TownPresence {
     bool inside = false;              // in the inn there, not out at its door
     std::string hold;
     std::uint32_t gameRef = 0;        // where the game already has him (0: not placed)
+    bool copies = false;              // dressed like whoever he looks up to (gb/street.h)
+};
+
+// Someone in hiding from what he owes: his camp, for the game to put there (core/src/world_collect.cpp).
+struct Hideout {
+    std::uint32_t debt = 0;
+    std::string world;                  // graph key ("tamriel")
+    float x = 0, y = 0, z = 0;
+    TownPresence who;
+    bool sought = false;                // the player has the job of finding him
 };
 
 }  // namespace gb

@@ -173,7 +173,9 @@ json jobsJson(const std::vector<JobRow>& rows) {
     for (const auto& r : rows)
         a.push_back({ { "id", r.id }, { "state", r.state }, { "kind", r.kind }, { "employer", r.employer }, { "giver", r.giver }, { "giverPerson", r.giverPerson },
                       { "text", r.text }, { "why", r.why }, { "hold", r.hold }, { "item", r.item }, { "deadline", r.deadline }, { "note", r.note },
-                      { "reward", r.reward }, { "personal", r.personal } });
+                      { "reward", r.reward }, { "personal", r.personal }, { "title", r.title }, { "objective", r.objective }, { "giverRole", r.giverRole },
+                      { "daysLeft", r.daysLeft }, { "mark", r.mark }, { "markName", r.markName }, { "markRole", r.markRole }, { "markKnown", r.markKnown },
+                      { "markDead", r.markDead }, { "notes", r.notes } });
     return a;
 }
 
