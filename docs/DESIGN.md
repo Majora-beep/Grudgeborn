@@ -1663,12 +1663,18 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   (a message box: Take the job / Turn it down; the officer who brings it walks up when the game can place him, or a runner)
   or by letter through the courier hook (`JobHooks::sendByLetter`). Objectives complete from events the plugin sees:
   **kill** (the mark dies by the player's hand; the mark is put in the player's path on his own ground,
-  `EncounterKind::JobMark`, not hostile), **clear** (the Location's cleared flag comes on), **meet** (the player opens
+  `EncounterKind::JobMark`, not hostile), **clear** (the Location's cleared flag comes on; see *Forts* below), **meet** (the player opens
   dialogue with the mark: shakedowns, intimidation, orders). Rewards: gold, sometimes an item, standing (hook) or less
   heat. Working against an outfit earns its hostility if it finds out (hook: `JobHooks::witnessed`, else 35%).
   Refusing costs a little standing; ten days undone is a failure and costs more; a mark killed by someone else ends the
   job without blame. Kill and meet marks must have a known actor base (`World::jobsNeedPlaceable`) until spawning uses
   per-outfit bases (camps-hideouts' SpawnBaseFor), so most early offers are clearings and artifacts.
+- **Forts** (0.1.6): the eight civil war forts (Neugrad, Amol, Dunstad, Greenwall, Hraggstad, Kastav, Snowhawk, Sungard)
+  have no boss reference and no LocTypeClearable in Skyrim.esm, so the game never marks them cleared and a clearing job
+  there never ended (a player's report: a Forsworn trial at Fort Neugrad). While such a job is open and the player stands
+  in the fort out of doors, the plugin counts its men every 2 s (hostile to him, or in the holder's factions): none left
+  and three or more dead, or nobody there at all for half a minute, or one man left who can't be found for a minute, and
+  the job is done (`gb/fort_watch.h`). Only jobs use it: the camp's own holder and treasury still follow the game's flag.
 - **Work beyond a name to kill.** Three more objectives:
   - **Deliver:** the giver hands the player goods (`carry` in jobs.json) and the job is done when he hands them to the
     recipient. The plugin removes them in dialogue, so he needs the goods on him.

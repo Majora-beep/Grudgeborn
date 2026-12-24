@@ -3,6 +3,7 @@
 // Grows a world, plays a scripted player through a few weeks, round-trips the
 // save, and checks invariants. Exit code != 0 on any failure.
 #include "gb/fall_watch.h"
+#include "gb/fort_watch.h"
 #include "gb/backend.h"
 #include "gb/calendar.h"
 #include "gb/names.h"
@@ -12835,6 +12836,54 @@ int main(int argc, char** argv) {
         for (const auto& [hold, list] : data.defeat.safePlaces)
             for (const auto& p : list) ++places, formed += p.form.find(".esm:") != std::string::npos;
         check(places > 20 && formed == places, "fall: every safe place has its form ID");
+    }
+
+    // ---- the civil war's forts, which the game never marks cleared (gb/fort_watch.h) ------------------------------
+    if (want("forts")) {
+        using F = FortWatch;
+        const auto looks = [](F::Look l, int n) {  // looks until it is taken, 0 = never
+            F f;
+            for (int i = 1; i <= n; ++i)
+                if (f.look(l)) return i;
+            return 0;
+        };
+        check(looks({ true, true, 0, 12, 0 }, 100) == F::kSure, "forts: every defender dead, it is taken");
+        check(looks({ true, false, 2, 12, 0 }, 1000) == 0, "forts: two men still standing hold it");
+        check(looks({ false, false, 0, 12, 0 }, 1000) == 0, "forts: never judged from indoors or from afar");
+        check(looks({ true, false, 0, 1, 4 }, 1000) == 0, "forts: a visit to a fort held by friends is no conquest");
+        check(looks({ true, false, 0, 0, 0 }, 100) == F::kEmpty, "forts: nobody there at all: nothing left to clear");
+        check(looks({ true, false, 1, 12, 0 }, 100) == F::kStraggler && looks({ true, true, 1, 12, 0 }, 1000) == 0 && looks({ true, false, 1, 3, 0 }, 1000) == 0,
+              "forts: one stuck man holds nothing for long, one still fighting does");
+        F f;
+        check(!f.look({ true, false, 0, 5, 0 }) && !f.look({ true, false, 1, 5, 0 }) && !f.look({ true, false, 0, 5, 0 }) && f.look({ true, false, 0, 5, 0 }),
+              "forts: a man who turns up late starts the count again");
+
+        // A trial to clear Fort Neugrad: the watch names who holds it, and the fort taken makes him one of them.
+        World fw(77, data);
+        fw.genesis(start);
+        fw.jobsNeedPlaceable = false;
+        PlayerProfile pp;
+        pp.known = true;
+        pp.race = Race::Breton;
+        pp.level = 20;
+        fw.setPlayerProfile(pp);
+        bool named = false, joined = false;
+        for (int tries = 0; tries < 8 && !joined; ++tries) {  // the trial may be a courier's instead: walk out, ask again later
+            const JoinAnswer a = fw.askToJoin("forsworn");
+            check(a.trial, std::format("forts: the Forsworn set a trial ({} {})", a.reason, a.text));
+            for (const auto& w : fw.jobWatches()) {
+                if (w.id != a.trialJob || w.objective != JobObjective::Clear) continue;
+                named = !w.holder.empty() && fw.outfitByKey(w.holder);
+                fw.locationCleared(w.location);
+                fw.membershipTick();
+                joined = fw.membership("forsworn")->state == MemberState::Member;
+                break;
+            }
+            if (joined) break;
+            fw.leaveMembership("forsworn");
+            fw.advanceTo(fw.now() + 31 * 24);
+        }
+        check(named && joined, "forts: a clearing trial names its holder, and done, he is one of them");
     }
 
     // ---- death threats (world_threats.cpp) ------------------------------------------------------------------------

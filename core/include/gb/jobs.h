@@ -223,6 +223,7 @@ struct JobWatch {
     JobObjective objective = JobObjective::None;
     std::uint32_t targetRef = 0;         // Meet/Kill/Deliver/Plant: the mark; Escort: the escorted man (0 until placed)
     std::string location;                // Clear: Location editor ID
+    std::string holder;                  // Clear: outfits.json key of the outfit it is to be taken from ("" = none)
     std::string item;                    // Deliver/Plant: what must be handed over or planted (itemForms key)
     int count = 0;
     std::string destHold;                // Escort: arriving here with him completes it

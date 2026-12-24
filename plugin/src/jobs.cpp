@@ -4,6 +4,8 @@
 // Everything that touches the simulation or the game runs on the main thread (the ticker); the event sinks only queue.
 #include "state.h"
 
+#include "gb/fort_watch.h"
+
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -29,6 +31,7 @@ std::unordered_map<RE::FormID, Watch> g_watches;                 // main thread 
 std::unordered_set<RE::FormID> g_escorting;                      // escorted men given the follow package
 std::set<std::uint32_t> g_arrived;                               // escort jobs already reported done
 std::map<std::string, bool> g_locCleared;                        // watched Location editor ID -> cleared when last looked
+std::map<std::string, gb::FortWatch> g_forts;                    // forts the game never marks cleared, by Location editor ID
 std::set<std::string> g_gatesSent;                               // "TG02:20" sent this session (the world keeps them anyway)
 std::atomic_bool g_boxOpen{ false };
 int g_poll = 0;
@@ -107,6 +110,47 @@ void KeepEscort(RE::Actor* a, RE::PlayerCharacter* player) {
     if (!a->IsInCombat() && !player->IsInCombat() && (elsewhere || a->GetPosition().GetDistance(player->GetPosition()) > 4000.0f)) a->MoveTo(player);
 }
 
+// A civil war fort (gb/fort_watch.h): who stands and who lies dead there. Nearly all its men are out of doors, in cells
+// loaded together, so it is only judged from out there; the few in Fort Kastav's and Fort Snowhawk's cellars don't hold it.
+bool FortTaken(const gb::JobWatch& w, RE::BGSLocation* loc, RE::PlayerCharacter* player) {
+    static auto* fort = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000130E7);       // LocTypeMilitaryFort
+    static auto* clearable = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000F5E80);  // LocTypeClearable
+    if (!player || !fort || !clearable || !loc->HasKeyword(fort) || loc->HasKeyword(clearable)) return false;
+    const auto in = [loc](RE::TESObjectREFR* r) {
+        for (auto* l = r->GetCurrentLocation(); l; l = l->parentLoc)
+            if (l == loc) return true;
+        return false;
+    };
+    gb::FortWatch::Look look;
+    auto* cell = player->GetParentCell();
+    look.there = cell && !cell->IsInteriorCell() && in(player);
+    look.fighting = player->IsInCombat();
+    auto* tes = RE::TES::GetSingleton();
+    if (look.there && tes) {
+        const gb::Outfit* holder = nullptr;
+        for (const auto& d : S().data.outfits)
+            if (!w.holder.empty() && d.outfit.key == w.holder) holder = &d.outfit;
+        tes->ForEachReferenceInRange(player, 12000.0f, [&](RE::TESObjectREFR* r) {
+            auto* a = r ? r->As<RE::Actor>() : nullptr;
+            if (!a || a == player || a->IsDisabled() || a->IsDeleted() || a->IsSummoned() || a->IsCommandedActor() || a->IsPlayerTeammate() || people::IsFollower(a) || !in(a))
+                return RE::BSContainer::ForEachResult::kContinue;
+            if (!a->HasKeywordString("ActorTypeNPC") && !a->HasKeywordString("ActorTypeUndead")) return RE::BSContainer::ForEachResult::kContinue;  // a wolf holds nothing
+            if (a->IsDead()) {
+                look.fallen += !(a->GetFormFlags() & RE::Actor::RecordFlags::kStartsDead);  // not the bodies the game lays out
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            bool his = a->IsHostileToActor(player);
+            if (!his && holder)
+                for (const auto& k : factions::KeysOf(a)) his = his || std::ranges::find(holder->gameFactions, k) != holder->gameFactions.end();
+            ++(his ? look.standing : look.others);
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+    }
+    if (!g_forts[w.location].look(look)) return false;
+    spdlog::info("jobs: {} is taken: {} dead, {} standing, {} others", w.location, look.fallen, look.standing, look.others);
+    return true;
+}
+
 // Marks and recipients to watch, escorts to keep, Locations whose cleared flag completes a job (false -> true only).
 void PollWatches(const gb::PlayerState& st) {
     auto& s = S();
@@ -151,10 +195,15 @@ void PollWatches(const gb::PlayerState& st) {
             spdlog::info("jobs: {} cleared", w.location);
         } else if (it == g_locCleared.end() && cleared) {
             spdlog::info("jobs: {} was already cleared when the job began; it counts once it is held again and cleared", w.location);
+        } else if (!cleared && FortTaken(w, loc, player)) {
+            gb::GameEvent ev{ gb::GameEvent::Kind::LocationCleared };
+            ev.location = w.location;
+            s.sim->handle(ev);
         }
         seen[w.location] = cleared;
     }
     g_locCleared = std::move(seen);
+    std::erase_if(g_forts, [](const auto& f) { return !g_locCleared.contains(f.first); });
     // Escorts that ended: back to their own AI.
     for (auto it = g_escorting.begin(); it != g_escorting.end();) {
         auto w = now.find(*it);
@@ -308,6 +357,7 @@ void Install() {
 void Reset() {
     g_gatesSent.clear();
     g_locCleared.clear();
+    g_forts.clear();
     g_arrived.clear();
     g_escorting.clear();
     g_watches.clear();

@@ -1266,6 +1266,7 @@ std::vector<JobWatch> World::jobWatches() const {
             w.objective = t->objective;
             if (const Person* p = person(t->objective == JobObjective::Escort ? j.escortee : j.targetPerson)) w.targetRef = p->gameRef;
             w.location = j.location;
+            if (const Outfit* h = t->objective == JobObjective::Clear ? outfit(j.targetOutfit) : nullptr) w.holder = h->key;
             if (t->objective == JobObjective::Deliver || t->objective == JobObjective::Plant) {
                 w.item = t->carry;
                 w.count = t->carryCount;
