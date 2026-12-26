@@ -7,6 +7,16 @@
   "tools/voice_lines.py lines lists written lines that need an entry here, and entries whose line is gone."
  ],
  "rewrites": {
+  "Stay out after dark and {title} will have you. That's what I tell mine.": "Stay out after dark and that monster will have you. That's what I tell mine.",
+  "They still haven't caught {title}. Walk home with somebody.": "They still haven't caught that monster. Walk home with somebody.",
+  "No sign of {title}. Could be halfway to Hammerfell by now.": "No sign of that monster. Could be halfway to Hammerfell by now.",
+  "Home before dark, or {title} will come for you.": "Home before dark, or you know who will come for you.",
+  "They still talk about {title}. Never asked for a thing, they say.": "They still talk about that good soul. Never asked for a thing, they say.",
+  "I'd like to thank {title} one day, if I knew who to look for.": "I'd like to thank that good soul one day, if I knew who to look for.",
+  "They're singing about {title} in the taverns now. I'd like to see that face for myself.": "They're singing about that one in the taverns now. I'd like to see that face for myself.",
+  "If {title} walked in here, I'd stand the first round.": "If that hero walked in here, I'd stand the first round.",
+  "{title} does more for these roads than we do. Don't tell the captain.": "That one does more for these roads than we do. Don't tell the captain.",
+  "Have you heard about {title}? A whole band gone, and nobody left to ask.": "Have you heard? A whole band gone, and nobody left to ask.",
   "I know your face, {player}. I have seen it every night since.": "I know your face. I have seen it every night since.",
   "Again, {player}? One of us has to stop getting up.": "Again? One of us has to stop getting up.",
   "I still have your {item}. Come and take it back, if you can.": "I still have what I took from you. Come and take it back, if you can.",

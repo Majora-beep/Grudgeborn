@@ -338,7 +338,8 @@ void Finish(const Doing& d, RE::Actor* a) {
 void Talk(Doing& d, RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     using K = gb::MindActKind;
-    RE::TESObjectREFR* at = d.act.kind == K::Visit ? static_cast<RE::TESObjectREFR*>(Get(d.act.other)) : AtBody(d.act.kind) || (d.act.kind == K::Tend && d.act.other) ? Thing(d.act.other) : d.act.atPlayer ? player : nullptr;
+    const bool toOther = d.act.kind == K::Speak && d.act.other && !d.act.reply.empty();  // to someone standing by
+    RE::TESObjectREFR* at = d.act.kind == K::Visit || toOther ? static_cast<RE::TESObjectREFR*>(Get(d.act.other)) : AtBody(d.act.kind) || (d.act.kind == K::Tend && d.act.other) ? Thing(d.act.other) : d.act.atPlayer ? player : nullptr;
     if (d.act.kind == K::Pick) {  // his hand in the purse, and off
         const auto off = a->GetPosition().GetDistance(player->GetPosition());
         LetGo(d);
@@ -368,7 +369,7 @@ void Talk(Doing& d, RE::Actor* a) {
         S().game->giveGold(d.act.gold);
         ui::Notice("favor", std::format("{} gives you {} septims.", d.act.who, d.act.gold));
     }
-    if (d.act.kind == K::Visit || (d.act.kind == K::Tend && !d.act.reply.empty())) {
+    if (d.act.kind == K::Visit || toOther || (d.act.kind == K::Tend && !d.act.reply.empty())) {
         if (auto* o = Get(d.act.other)) LookAt(o, a);
         d.step = Doing::Step::Reply;
         d.until = Seconds() + kReplyAfter;
@@ -534,6 +535,8 @@ void LoadSettings(gb::MindRules& r) {
         else if (k == "bNames") r.names = on;
         else if (k == "bGossip") r.gossip = on;
         else if (k == "bAvenge") r.avenge = on;
+        else if (k == "bTitles") r.titles = on;
+        else if (k == "bMoraBlessing") r.moraBlessing = on;
         else if (k == "fChatter") r.chatter = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.05f, 10.0f);
     }
     spdlog::info("ini: Minds {}, greetings {}, behaviour {}, names {}, gossip {}, chatter {}", r.enabled, r.greetings, r.behaviour, r.names, r.gossip, r.chatter);

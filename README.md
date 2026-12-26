@@ -7,13 +7,14 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.5-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.6-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements
 
-- Skyrim Anniversary Edition 1.6.1170 (the DLL is built for this runtime only), SKSE and Address Library.
-  Skyrim SE 1.5.97 has its own test build, a separate archive (`-DGB_SKYRIM_SE=ON`); see `docs/README-1.5.97-TEST.txt`.
+- Skyrim Anniversary Edition 1.6.1170, SKSE and Address Library. The installer also has a version for Skyrim SE
+  1.5.97 (a second build, `-DGB_SKYRIM_SE=ON`); see `docs/README-1.5.97.txt`. For Skyrim 1.7 it
+  installs the 1.6 build, which nobody has tried there yet.
 - **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
   `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
   opens in the game's Book Menu.
@@ -23,7 +24,8 @@ before you install it. Bug reports are welcome; the log is `Documents\My Games\S
 
 ## Install
 
-Install with Mod Organizer 2 or Vortex (or copy the archive's contents into `Skyrim Special Edition\Data`).
+Install with Mod Organizer 2 or Vortex: the installer asks which Skyrim you play. By hand: copy the contents of `Common`,
+then those of the folder for your version, into `Skyrim Special Edition\Data`.
 
 - **Main file**: `Grudgeborn.esp` (ESL-flagged, needs only Skyrim.esm, Dawnguard.esm and Dragonborn.esm), the SKSE
   plugin, its data and the Magelight UI pages.
@@ -92,6 +94,8 @@ git -C lib/commonlibsse-ng checkout f0ed2fb03274e3a0f0b9d63160820b53ae4b56a4
   Font License 1.1 (licences in `Magelight/Grudgeborn/fonts`).
 - Five themes follow the look of well-known UI mods, drawn anew with none of their files: Norden UI, Edge UI (EugeneUI),
   NORDIC UI Remade (ChildofDragons), Oathvein UI and Vel'dun UI (Nithog). They are not made or endorsed by those authors.
+- The deep note of a nemesis's entrance (`Sound/FX/Grudgeborn/GB_NemesisIntro.wav`) is the entrance sound of Boss Cinematic
+  Intro by haggy1152, released under CC0 1.0; nothing else of that mod is used.
 - Inspired by enRAGE by nicklovin99 (see Inspiration).
 
 - Voices (optional voice pack, `tools/voice_lines.py`): built with [VoiceStudio](https://github.com/debpalash/VoiceStudio)

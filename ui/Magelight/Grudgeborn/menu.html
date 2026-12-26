@@ -1,8 +1,8 @@
 <!doctype html>
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
-     gbSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
-     gbNotices(json), gbPortrait, gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
+     gbSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbNotices(json), gbPortrait, gbSketch(json), gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
      gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
@@ -25,6 +25,12 @@
 #cursor .wash, #cursor .edge { position:absolute; left:0; top:0; right:0; bottom:0; }
 #cursor .wash { background:var(--pick, var(--gold)); opacity:.16; }
 #cursor .edge { border:.36vh solid var(--pick, var(--gold)); box-shadow:0 0 0 .22vh rgba(0,0,0,.85), inset 0 0 0 .16vh rgba(0,0,0,.7), 0 0 2.2vh .3vh rgba(0,0,0,.6); }
+/* Black behind every figure and face, whatever the theme (user, 2026-12-23: not brown, until there is something better).
+   Someone not seen yet is a black cut-out in his stored pictures: dark grey here, or he would be lost on it. */
+.slot, .face { background:#000; }
+#astage .slot { background-color:#000; }
+img.unseen { filter:brightness(0) invert(.13); }
+.slot.defeated .fig img.unseen { filter:brightness(0) invert(.08); }
 </style>
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
@@ -46,7 +52,7 @@
 const LEFT = ["Hierarchy", "Nemeses", "World", "Jobs", "Letters", "X-ray Log"], RIGHT = ["Followers", "You", "Notices", "Settings"], SECTIONS = LEFT.concat(RIGHT);
 let N = { history: [], categories: [] };  // gbNotices: the last notices and the categories the player can switch
 let D = null, sec = "Hierarchy", fi = 0, worldPart = "World log", youPart = "Your deeds", fo = 0, metAt = 0, person = null, from = null, pad = false, capturing = false, cur = null;
-let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {};
+let stripPick = null, stripLen = 0, stripOn = 0, nemesisShow = null, faces = {}, sketches = {};
 let view = "tree", nview = "list", lpage = 0, figuresOn = false, slotsOpen = new Set(), figs = {};  // the lineup and its figures
 let ask = null, askAt = 0;  // a question put to the player, alone on the screen (gbAsk)
 let paper = null, paperAlone = false, paperAt = -1;  // the broadsheet being read: handed over (alone) or D.papers[paperAt]
@@ -74,6 +80,10 @@ function fitBar() {
   h.style.setProperty("--fit", fit);
   const tight = () => $("navL").offsetWidth + $("navR").offsetWidth + window.innerWidth * 0.024 > h.clientWidth * 0.82;
   while (fit > 0.6 && tight()) h.style.setProperty("--fit", (fit -= 0.04).toFixed(2));
+  const t = $("title");  // a long name is written smaller, not cut off
+  t.style.fontSize = "";
+  const full = parseFloat(getComputedStyle(t).fontSize);
+  for (let k = 0.96; k > 0.55 && t.scrollWidth > t.clientWidth; k -= 0.04) t.style.fontSize = (full * k).toFixed(1) + "px";
 }
 window.addEventListener("resize", fitBar);
 function strip(items, on, pick) {
@@ -230,7 +240,7 @@ function toggleView() {
 // The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its colour.
 function stageRect(el) {
   const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || GB_THEME.stage };
+  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || "#000000" };
 }
 function openSlots() {
   if (!figuresOn) return;
@@ -247,7 +257,7 @@ function askFigure(el) {
 // Not drawn live just now: his picture stands in, and he is asked for again while the page shows him: within a sixth of a
 // second at first, for most of the reasons are over by the next frame, then ever more slowly (kAgain). Phantasm refuses for passing reasons (its first frame, a busy card, his body still loading) and
 // never comes back by itself. A crashed frame gets three tries; the dead and the undrawable none.
-const kNoRetry = ["dead", "missing", "unrenderable", "vr", "closed"], kFewTries = ["faulted", "collect-failed", "image-register-failed"];
+const kNoRetry = ["dead", "missing", "unrenderable", "vr", "closed", "not-drawn"], kFewTries = ["faulted", "collect-failed", "image-register-failed"];
 const kAgain = [150, 200, 300, 450, 700, 1000, 1500, 2500, 4000, 8000];
 let retries = {};  // slot -> { person, n, timer }
 function askAgain(el, f) {
@@ -300,20 +310,25 @@ window.gbFigureState = (s) => {
   const fig = el.querySelector(".fig");
   if (f.state.startsWith("shown")) {
     if (retries[f.slot]) { clearTimeout(retries[f.slot].timer); delete retries[f.slot]; }
-    el.classList.add("live"); fig.innerHTML = "";
+    el.classList.add("live");
     liveImg(el, f.url);
+    // His picture goes when the live one is on the page, not before: no empty stage in between.
+    const live = el.querySelector("img.live"), swap = () => { if (figs[f.slot] === f) fig.innerHTML = ""; };
+    if (!fig.firstChild || !live || live.complete) swap();
+    else { live.addEventListener("load", swap, { once: true }); setTimeout(swap, 300); }
     if (f.state === "shown:silhouette") markUndiscovered(el);
   } else if (f.state === "still") {
     if (f.pending && el.classList.contains("live")) return;  // the live one was quicker
     if (!f.pending) askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null);
     const now = fig.querySelector("img");
-    if (!now || now.getAttribute("src") !== f.url) fig.innerHTML = `<img alt="" src="${f.url}">`;  // a retry that failed: left as it is
+    if (!now || now.getAttribute("src") !== f.url) fig.innerHTML = `<img alt="" class="${f.silhouette ? "unseen" : ""}" src="${f.url}">`;  // a retry that failed: left as it is
     if (f.silhouette) markUndiscovered(el);
     scaleStills();
   } else if (f.state === "none") {
     askAgain(el, f);
-    el.classList.remove("live"); liveImg(el, null); fig.innerHTML = "";
+    el.classList.remove("live"); liveImg(el, null);
+    fig.innerHTML = `<div class="nopic">${["not-loaded", "unplaced"].includes(f.why) ? "Not nearby, and no picture taken yet" : "No picture"}</div>`;
   }
 };
 function markUndiscovered(el) {
@@ -417,7 +432,7 @@ function world() {
   else {
     const cs = D.camps || [];
     $("body").innerHTML = cs.length ? cs.map((c) => `<div class="story" data-nav><span class="tag">${esc(c.hold || "")}</span><span>${esc(c.name)}</span>
-      <span class="d">${esc(c.holderName || "empty")}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
+      <span class="d">${esc(c.empty ? "empty" : c.holder)}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
     footer([["nav", "Navigate"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
   }
 }
@@ -547,20 +562,22 @@ function jobs() {
 }
 
 // ---- a question put to the player (ui.cpp Ask): the page shows nothing else, over the game ---------------------------
-// {title, sub, text, facts: [[label, text]], note, name, face, icon, buttons, cancel: the button Back stands for or -1, theme, pad}
+// {title, sub, text, facts: [[label, text]], note, name, face, icon, buttons, cancel: the button Back stands for or -1, theme, pad,
+// rows: [{group, text, sub, right, off}] to pick from like a container's, answered as 100 + the row; focus: the first one picked out}
 function askScreen() {
-  const a = ask, keep = cur && cur.dataset.ask, row = a.buttons.length <= 3 && a.buttons.every((b) => b.length < 30);
+  const a = ask, rows = a.rows || [], keep = cur && cur.dataset.ask || (rows.length ? 100 + (a.focus || 0) : 0), row = a.buttons.length <= 3 && a.buttons.every((b) => b.length < 30);
   const quote = (t) => esc(t).split(/\n{2,}/).map((p) => `<p class="${/^["\u201c]/.test(p.trim().replace(/&quot;/g, '"')) ? "q" : ""}">${p.replace(/\n/g, "<br>")}</p>`).join("");
-  $("ask").innerHTML = `<div class="askp ${a.face || a.name ? "" : "noface"}">
+  $("ask").innerHTML = `<div class="askp ${a.face || a.name ? "" : "noface"}${rows.length ? " pick" : ""}">
       ${a.face || a.name ? `<div class="face">${a.face ? `<img alt="" src="${a.face}">` : ""}</div>` : ""}
       <div class="askb">${a.sub ? `<div class="sub">${esc(a.sub)}</div>` : ""}${a.title ? `<div class="t">${esc(a.title)}</div>` : ""}${a.title || a.sub ? `<div class="rule"></div>` : ""}
         <div class="tx" id="asktx">${quote(a.text)}</div>
         ${(a.facts || []).length ? `<div class="jrows">${a.facts.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}</div>`).join("")}</div>` : ""}
+        ${rows.length ? `<div class="askl">${rows.map((r, i) => `${r.group && (!i || rows[i - 1].group !== r.group) ? `<h3>${esc(r.group)}</h3>` : ""}<div class="li${r.off ? " off" : ""}" data-nav data-ask="${100 + i}"><div>${esc(r.text)}<div class="s">${esc(r.sub)}</div></div><b>${esc(r.right)}</b></div>`).join("")}</div>` : ""}
         ${a.note ? `<div class="note">${esc(a.note)}</div>` : ""}</div>
       <div class="askr ${row ? "row" : ""}">${a.buttons.map((b, i) => `<span class="btn" data-nav data-ask="${i}">${esc(b)}</span>`).join("")}</div>
       <div class="hints"><span>${pad ? `<span class="glyph">A</span>` : `<span class="chip">E</span>`} Choose</span>${a.cancel >= 0 ? `<span>${pad ? `<span class="glyph">B</span>` : `<span class="chip">Esc</span>`} ${esc(a.cancel < a.buttons.length ? a.buttons[a.cancel] : "Leave it")}</span>` : ""}</div></div>`;
-  $("ask").querySelectorAll("[data-ask]").forEach((e) => { e.onclick = () => answer(+e.dataset.ask); e.onmouseenter = () => focusEl(e, true); });
-  focusEl($("ask").querySelector(`[data-ask="${keep || 0}"]`), true);
+  $("ask").querySelectorAll("[data-ask]").forEach((e) => { e.onclick = () => e.classList.contains("off") || answer(+e.dataset.ask); e.onmouseenter = () => focusEl(e, true); });
+  focusEl($("ask").querySelector(`[data-ask="${keep || 0}"]`), !rows.length);
 }
 function answer(i) {
   if (!ask || ask.done || performance.now() - askAt < 300) return;  // the key that ended the talk doesn't answer
@@ -606,26 +623,31 @@ function paperScreen(p) {
   const para = (t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`;
   const dl = (t) => t ? `<div class="np-dl">${esc(t)}</div>` : "";
   const quote = (q) => q ? `<p class="np-q">${esc(q)}</p>` : "";
-  const wanted = (n) => `<div class="np-wanted ${n.nemesis ? "nem" : ""}"><div class="w1">Wanted</div><div class="w2">${esc(n.name)}</div>
+  const face = (x) => x.person ? `<div class="np-face" data-sketch="${x.person}" data-scaly="${x.scaly ? 1 : 0}"></div>` : "";
+  const wanted = (n) => `<div class="np-wanted ${n.nemesis ? "nem" : ""}"><div class="w1">Wanted</div>${face(n)}<div class="w2">${esc(n.name)}</div>
     ${n.outfit ? `<div class="w3">${esc(n.outfit)}</div>` : ""}${para(n.text)}<div class="w4">${n.reward} septims reward</div></div>`;
+  // A story's face is left out where the same person has a notice of his own on this sheet.
+  const drawn = new Set([...(p.wanted || []), ...(p.funerals || []), ...(p.seen || [])].map((x) => x.person));
+  const storyFace = (a) => a.person && !drawn.has(a.person) && drawn.add(a.person) ? face(a) : "";
   const heads = p.headlines || [], lead = heads[0];
   let posters = (p.wanted || []).slice();
   let leadHtml = "";
   if (lead) {
     const [a, b] = halves(lead.body || "");
-    const side = lead.quote ? `<div class="np-pull">${esc(lead.quote)}</div>` : posters.length ? wanted(posters.shift()) : `<div class="np-pull">${esc(p.motto)}</div>`;
+    const side = storyFace(lead) + (lead.quote ? `<div class="np-pull">${esc(lead.quote)}</div>` : posters.length ? wanted(posters.shift()) : `<div class="np-pull">${esc(p.motto)}</div>`);
     leadHtml = `<div class="np-lead"><h2>${esc(lead.headline)}</h2>${dl(lead.dateline)}
       <div class="np-two ${b ? "" : "one"}">${para(a)}${b ? para(b) : ""}</div><div class="np-side">${side}</div></div>`;
   }
   // The blocks for the columns, each one unit that never breaks across two; a section's heading rides on its first.
   const blocks = [];
   const section = (title, items, one) => items.forEach((x, i) => blocks.push((i ? "" : `<div class="np-sec">${title}</div>`) + one(x)));
-  heads.slice(1).forEach((a) => blocks.push(`<div class="np-art"><h4>${esc(a.headline)}</h4>${dl(a.dateline)}${para(a.body)}${quote(a.quote)}</div>`));
-  section("The Stranger on the Roads", p.deeds || [], (a) => `<div class="np-art">${dl(a.dateline)}${para(a.body)}${quote(a.quote)}</div>`);
+  heads.slice(1).forEach((a) => blocks.push(`<div class="np-art"><h4>${esc(a.headline)}</h4>${dl(a.dateline)}${storyFace(a)}${para(a.body)}${quote(a.quote)}</div>`));
+  section("The Stranger on the Roads", p.deeds || [], (a) => `<div class="np-art">${dl(a.dateline)}${storyFace(a)}${para(a.body)}${quote(a.quote)}</div>`);
+  section("Seen and Reported", p.seen || [], (a) => `<div class="np-art">${face(a)}<h4>${esc(a.headline)}</h4>${dl(a.dateline)}${para(a.body)}</div>`);
   section("From the Fronts", p.war || [], (a) => `<div class="np-art"><h4>${esc(a.headline)}</h4>${dl(a.dateline)}${para(a.body)}</div>`);
   if ((p.gossip || []).length) blocks.push(`<div class="np-sec">Overheard in the Taverns</div><div class="np-art np-gossip">${p.gossip.map((g) => para(g.body)).join("")}</div>`);
   section("Wanted", posters, wanted);
-  section("Notices of the Dead", p.funerals || [], (f) => `<div class="np-dead"><div class="d1">${esc(f.name)}</div>${para(f.text)}</div>`);
+  section("Notices of the Dead", p.funerals || [], (f) => `<div class="np-dead">${face(f)}<div class="d1">${esc(f.name)}</div>${para(f.text)}${f.rites ? `<div class="w4">${esc(f.rites)}</div>` : ""}</div>`);
   const price = p.price ? `${p.price} septims` : "";
   $("body").innerHTML = `<div class="paper">
     <div class="np-head"><div class="np-ear">Printed in<b>${esc(p.town || "Skyrim")}</b>every third day</div>
@@ -637,12 +659,39 @@ function paperScreen(p) {
     <div class="np-cols" id="npcols"><div class="np-col"></div><div class="np-col"></div><div class="np-col"></div></div>
     <div class="np-imprint">${esc(p.imprint)}</div></div>`;
   $("npcols").firstElementChild.innerHTML = blocks.map((b) => `<div class="np-blk">${b}</div>`).join("");
+  askSketches();
   layPaper();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layPaper);
   [250, 1000].forEach((ms) => setTimeout(() => { if (paper === p) layPaper(); }, ms));  // a page without document.fonts: once the faces are in
   $("body").scrollTop = 0;
   footer([["nav", "Read on"], ["b", paperAlone ? "Close" : "Back"]]);
 }
+// The faces in the notices: drawn by the plugin from the portraits it keeps, in this sheet's own ink, and set as each one
+// comes in. Without one (never pictured, or nothing to draw from) the notice is words alone.
+function paperInk() {
+  const m = getComputedStyle(document.querySelector(".paper")).color.match(/\d+/g) || [36, 32, 27];
+  return "#" + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join("");
+}
+function askSketches() {
+  const ink = paperInk(), want = {};
+  document.querySelectorAll(".np-face").forEach((e) => {
+    const k = e.dataset.sketch + ink;
+    if (k in sketches) setSketch(e, sketches[k]);
+    else want[e.dataset.sketch] = e.dataset.scaly === "1";
+  });
+  const people = Object.keys(want).map((id) => { sketches[id + ink] = ""; return { id: +id, scaly: want[id] }; });
+  if (people.length) call("gbSketches", JSON.stringify({ ink, people }));
+}
+function setSketch(e, url) { if (url) { e.innerHTML = `<img src="${url}" alt="">`; e.classList.add("on"); } }
+window.gbSketch = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  sketches[f.person + f.ink] = f.url;
+  if (!paper || !document.querySelector(".paper")) return;
+  if (paperInk() !== f.ink) return askSketches();  // the theme's sheet came in after the asking: again, in its ink
+  if (!f.url) return;
+  document.querySelectorAll(`.np-face[data-sketch="${f.person}"]`).forEach((e) => setSketch(e, f.url));
+  layPaper();  // the columns even out again round the picture
+};
 // A story's text cut in two at the sentence nearest its middle ("" second half when it is too short to split).
 function halves(t) {
   if (t.length < 360) return [t, ""];
@@ -849,11 +898,14 @@ function metPage() {
 }
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
-  frame("You", p.titles.length ? "[" + p.titles.join(", ") + "]" : "[no one calls you anything yet]");
+  const own = p.wearable || [];
+  frame("You", p.worn ? "[" + p.worn + "]" : own.length ? `[${own.length} title${own.length === 1 ? "" : "s"}, none worn]` : "[no one calls you anything yet]");
+  const wear = (t, how, foe) => `<div class="wear link" data-nav data-wear="${esc(t)}"><span class="tag ${(p.worn || "") === t ? "tan" : ""}">${(p.worn || "") === t ? "Worn" : "Wear"}</span>
+        <span>${esc(t || "No title")}<span style="color:var(--dim)"> &nbsp;-&nbsp; ${esc(how)}${foe ? ` Their friends call you ${esc(foe)}.` : ""}</span></span></div>`;
   const tile = (n, t, cls) => `<div class="tile"><div class="n ${cls || ""}">${n}</div><div class="t">${t}</div></div>`;
   $("body").innerHTML = `<div class="cols"><div>
-      <h3>What they call you</h3>${p.titles.length ? `<div class="chips">${p.titles.map((t) => `<span class="tag tan">${esc(t)}</span>`).join("")}</div>` : `<p class="empty">Nothing yet.</p>`}
-      ${p.earned.map((t) => `<p style="color:var(--dim)">${esc(t)}</p>`).join("")}${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
+      <h3>Your titles</h3>${own.length ? own.map((t) => wear(t.title, t.how, t.foe)).join("") + wear("", "People see only your face.") : `<p class="empty">None yet. Become a thane, lead a guild, end a band, or make a name for yourself.</p>`}
+      ${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
       <h3>Standing</h3>${D.standings.length ? `<div class="kv">${D.standings.map((s) => `<div class="k">${esc(s.place)}</div><div>${esc(cap(s.word))}${s.fear >= 1 ? " - feared" : ""}</div>`).join("")}</div>` : `<p class="empty">No one knows you.</p>`}
       <h3>The one who beat the Dragonborn</h3>${titleBlock(p.title || {})}
       <h3>Companions</h3>${D.followers.length ? D.followers.map((f, i) => `<div class="tie link ${f.nemesis ? "foe" : ""}" data-nav data-fo="${i}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
@@ -875,7 +927,16 @@ function you() {
     </div></div>`;
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
   $("body").querySelectorAll("[data-fo]").forEach((e) => e.onclick = () => { fo = +e.dataset.fo; go("Followers"); });
-  footer([["nav", "Navigate"], ["view", "Section"], ["b", "Close"]]);
+  $("body").querySelectorAll("[data-wear]").forEach((e) => e.onclick = () => {  // one at a time; picked where he stands, nothing moves
+    p.worn = e.dataset.wear;
+    call("gbWearTitle", p.worn);
+    const at = [...document.querySelectorAll("[data-wear]")].indexOf(e), top = $("body").scrollTop;
+    render();
+    $("body").scrollTop = top;
+    const again = document.querySelectorAll("[data-wear]")[at];
+    if (again) focusEl(again, true);
+  });
+  footer([["nav", "Navigate"], ["a", "Choose"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // Followers: a list like the people he met, whoever is with him first; beside it the chosen one's live figure, who he is,
@@ -959,8 +1020,8 @@ function reputationPage() {
   const topBad = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
   const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
   const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // revered on top
-  const tl = a.titles || [];  // the latest three: the header has room for no more
-  frame("Reputation", tl.length ? "[" + tl.slice(-3).join(", ") + (tl.length > 3 ? ", ..." : "") + "]" : `[${a.rank}]`);
+  const worn = D.player.worn || "";
+  frame("Reputation", `[${worn || a.rank}]`);
   const ticks = (a.ranks || []).map((r, i) => {
     const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
     return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
@@ -992,7 +1053,7 @@ function reputationPage() {
         <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
         <div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
-        ${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
+        ${worn ? `<div class="worn">${esc(worn)}</div>` : ""}${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
       <h3>The factions</h3>${outfits || `<p class="empty">No faction has an opinion of you.</p>`}
@@ -1086,7 +1147,7 @@ function openPerson(id) {
 window.gbShowPage = (s) => {
   let p; try { p = JSON.parse(s); } catch (e) { return; }
   if (!p.name) return;
-  if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen };
+  if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen, cutout: p.cutout };
   person = p;
   render();
 };
@@ -1107,7 +1168,7 @@ function personScreen(p) {
   }).join("");
   const t = p.threat || 1;
   $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
-      <div class="who"><div class="face"><img data-face="${p.person}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
+      <div class="who"><div class="face"><img data-face="${p.person}" class="${p.cutout ? "unseen" : ""}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
         ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who " + he + " is"}</h3>
         <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
         ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen ${his} face.</p>` : ""}</div></div>
@@ -1160,7 +1221,7 @@ function dragFigure(el) {
   el.onwheel = (e) => {
     if (!el.classList.contains("live")) return;
     const r = el.getBoundingClientRect();
-    call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, wheel: -e.deltaY / 100, u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
+    call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, wheel: -Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100)), u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
     e.preventDefault();
   };
 }
@@ -1191,7 +1252,7 @@ function focusEl(e, quiet) {
   if (!quiet) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   placeCursor();
   showBlurb(cur);
-  if (sec === "Nemeses" && !person && cur.classList.contains("li") && nemesisShow) nemesisShow(+cur.dataset.i);
+  if (sec === "Nemeses" && !ask && !person && cur.classList.contains("li") && nemesisShow) nemesisShow(+cur.dataset.i);
 }
 // The pad's and the keys' cursor over what is picked (#cursor). Placed when something moves, never on a timer that runs on.
 let byKeys = false, cursorLate = 0, mouseAt = null;
@@ -1221,7 +1282,7 @@ function focusFirst() {
 }
 function move(dx, dy) {
   setByKeys(true);
-  if (ask && dy && $("ask").querySelector(".askr.row")) { $("asktx").scrollTop += dy * $("asktx").clientHeight * .4; return; }  // a long letter
+  if (ask && dy && !(ask.rows || []).length && $("ask").querySelector(".askr.row")) { $("asktx").scrollTop += dy * $("asktx").clientHeight * .4; return; }  // a long letter
   if (paper && !ask) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
   const items = navItems();
   if (!cur || !items.includes(cur)) return focusEl(items[0]);
@@ -1344,7 +1405,7 @@ function askFaces(list) {
   if (want.length) call("gbPortraits", JSON.stringify(want));
   document.querySelectorAll("img[data-face]").forEach(paintFace);
 }
-function paintFace(img) { const f = faces[img.dataset.face]; if (f && f.url) img.src = f.url; }
+function paintFace(img) { const f = faces[img.dataset.face]; if (f && f.url) { img.src = f.url; img.classList.toggle("unseen", !!f.cutout); } }
 window.gbPortrait = (s) => {
   let f; try { f = JSON.parse(s); } catch (e) { return; }
   faces[f.person] = f;
@@ -1353,7 +1414,7 @@ window.gbPortrait = (s) => {
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
 window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = byKeys = !!f.pad; mouseAt = null; };
-window.gbOpen = (s) => { if (ask) gbAsk(""); paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbOpen = (s) => { if (ask) gbAsk(""); paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; sketches = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 // A broadsheet handed over (the plugin opens the menu for it): the sheet alone, and Back closes the menu.
 window.gbPaper = (s) => { let p; try { p = JSON.parse(s); } catch (e) { return; } paper = p; paperAlone = true; paperAt = -1; person = null; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };

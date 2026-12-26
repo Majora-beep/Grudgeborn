@@ -17,6 +17,8 @@
   //   "global" + "value"     a game global holds that value (with a quest: both)
   //   "deadRef"              that unique actor reference (local FormID in "plugin") is dead
   //   "cell" + "form"        that interior cell (editor ID; local FormID in "plugin") belongs to the player (houses bought)
+  //   "words"                all of these words of power (local FormIDs in "plugin") are unlocked
+  //   "said"                 any of these dialogue lines (local FormIDs of the INFOs) has been spoken
   // and, decided by Grudgeborn:
   //   "requires"             every one of these keys has been seen true before or in the same poll
   //   "requiresAny"          at least one has
@@ -26,6 +28,8 @@
   // "history" (optional): the rule is also a canon event in Skyrim's history, shown as a banner in the World tab's
   // Chronicle and History: { "title", "text", "hold" (optional) }. Told in the world's voice, never naming the player.
   // Written whether or not the player's story is switched on.
+  // "news" (optional): what the next broadsheets print about it (core/src/news.cpp): { "title", "text", "hold", "everywhere"
+  // (true: every paper, not only that hold's) }. Only what ordinary people would hear of; only in the first paper after it.
   // "line" groups the story in the menu. Lines are third person and leave the player unnamed, like a person's story.
   //
   // Quests already done when Grudgeborn first looks (an old save) still get their line, marked "by <date>": the day it
@@ -42,16 +46,22 @@
   "rules": [
     // ---- the main quest (stages: the one that completes each quest, unless noted) ----
     { "key": "helgen", "quest": "MQ101", "stage": 900, "line": "main", "text": "Escaped the headsman's block at Helgen when a black dragon fell upon the town.",
-      "history": { "hold": "Falkreath", "title": "Helgen burns", "text": "Ulfric Stormcloak, taken at Darkwater Crossing, is brought to Helgen for the headsman. A black dragon falls on the town and burns it." } },
+      "history": { "hold": "Falkreath", "title": "Helgen burns", "text": "Ulfric Stormcloak, taken at Darkwater Crossing, is brought to Helgen for the headsman. A black dragon falls on the town and burns it." },
+      "news": { "title": "Helgen Burns", "hold": "Falkreath", "everywhere": true, "text": "A black dragon fell on Helgen in the middle of an execution and left hardly a wall standing. Ulfric Stormcloak was next for the block. Nobody can say where he is now, and the dead are still being counted." } },
     { "key": "riverwood", "quest": "MQ102", "stage": 160, "line": "main", "met": ["Balgruuf the Greater"], "text": "Carried word of the dragon at Helgen to Jarl Balgruuf in Whiterun." },
     { "key": "bleakfalls", "quest": "MQ103", "stage": 190, "line": "main", "text": "Brought the Dragonstone out of Bleak Falls Barrow for the Jarl's court wizard." },
     { "key": "firstsoul", "quest": "MQ104", "stage": 160, "line": "main", "text": "Slew a dragon at the Western Watchtower and drank in its soul. The Greybeards' thunder named the Dragonborn.",
-      "history": { "hold": "Whiterun", "title": "The dragons return", "text": "A dragon attacks the Western Watchtower outside Whiterun. The Greybeards' thunder rolls across Skyrim, calling a Dragonborn." } },
+      "history": { "hold": "Whiterun", "title": "The dragons return", "text": "A dragon attacks the Western Watchtower outside Whiterun. The Greybeards' thunder rolls across Skyrim, calling a Dragonborn." },
+      "news": { "title": "Dragon Slain at the Western Watchtower", "hold": "Whiterun", "everywhere": true, "text": "A dragon burned the Western Watchtower outside Whiterun before it was brought down. The guards swear a stranger among them drank the soul out of it. Then the Greybeards called from their mountain, and all of Skyrim heard the word: Dovahkiin." } },
     { "key": "greybeards", "quest": "MQ105", "stage": 160, "line": "main", "text": "Climbed the seven thousand steps to High Hrothgar and was named Dovahkiin by the Greybeards." },
+    // the three words of each of the 20 shouts of the base game, soul spent (Game.IsWordUnlocked); SHOU SNAMs, tools/find_edid.py WOOP
+    { "key": "ysmir", "words": [ "13E22", "13E23", "13E24", "2F7BB", "2F7BC", "2F7BD", "32917", "32918", "32919", "3291D", "3291E", "3291F", "3CD31", "3CD32", "3CD33", "20E17", "20E18", "20E19", "44251", "44252", "44253", "46B89", "46B8A", "46B8B", "48ACA", "48ACB", "48ACC", "51960", "51961", "51962", "5D16C", "5D16D", "5D16E", "60291", "60292", "60293", "3291A", "3291B", "3291C", "60294", "60295", "60296", "60297", "60298", "60299", "6029A", "6029B", "6029C", "6029D", "6029E", "6029F", "602A0", "602A1", "602A2", "602A3", "602A4", "602A5", "5FB95", "5FB96", "5FB97" ], "line": "main", "text": "Mastered every word of every shout the Tongues of old knew, and may be called Ysmir, Dragon of the North." },
     { "key": "horn", "quest": "MQ105Ustengrav", "stage": 60, "line": "main", "text": "Went down into Ustengrav for the Horn of Jurgen Windcaller, and found a stranger's note in its place." },
     { "key": "kynesgrove", "quest": "MQ106", "stage": 200, "line": "main", "met": ["Delphine", "Alduin"], "text": "Watched Alduin raise a dragon from its barrow near Kynesgrove, and slew it.",
-      "history": { "hold": "Eastmarch", "title": "The dead dragons rise", "text": "Alduin is seen at Kynesgrove, calling a dragon up out of its burial mound." } },
-    { "key": "embassy", "quest": "MQ201", "stages": [ 250, 255 ], "line": "main", "met": ["Elenwen"], "text": "Slipped into the Thalmor Embassy's party and out again with its secrets." },
+      "history": { "hold": "Eastmarch", "title": "The dead dragons rise", "text": "Alduin is seen at Kynesgrove, calling a dragon up out of its burial mound." },
+      "news": { "title": "Dragonborn Slays Dragon at Kynesgrove", "hold": "Eastmarch", "everywhere": true, "text": "A black dragon circled Kynesgrove and called another one up out of its burial mound. The Dragonborn killed the one that rose. The black one laughed, by all accounts, and flew off." } },
+    { "key": "embassy", "quest": "MQ201", "stages": [ 250, 255 ], "line": "main", "met": ["Elenwen"], "text": "Slipped into the Thalmor Embassy's party and out again with its secrets.",
+      "news": { "title": "Uproar at the Thalmor Embassy", "hold": "Haafingar", "text": "A party at the Thalmor Embassy ended with steel drawn and Justiciars dead. The Embassy will not say what was taken. It is asking a great many questions about the guest list." } },
     { "key": "esbern", "quest": "MQ202", "stage": 180, "line": "main", "met": ["Esbern"], "text": "Found the Blades' loremaster Esbern in the Ratway before the Thalmor did." },
     { "key": "alduinswall", "quest": "MQ203", "stage": 280, "line": "main", "met": ["Delphine", "Esbern"], "text": "Read Alduin's Wall in Sky Haven Temple with the last of the Blades." },
     { "key": "throat", "quest": "MQ204", "stage": 200, "line": "main", "text": "Climbed to the peak of the Throat of the World and met Paarthurnax." },
@@ -59,20 +69,25 @@
     // MQ206: 100 = the Elder Scroll read at the Time-Wound (journal); 220 completes it, Alduin beaten and fled (MQ301's journal)
     { "key": "dragonrend", "quest": "MQ206", "stage": 100, "line": "main", "text": "Read the Elder Scroll at the Time-Wound and learned Dragonrend from the heroes of old." },
     { "key": "alduinfled", "quest": "MQ206", "stage": 220, "line": "main", "met": ["Alduin"], "text": "Fought Alduin on the Throat of the World and drove the World-Eater off.",
-      "history": { "title": "Alduin driven off", "text": "Alduin is brought down on the Throat of the World with the ancient Shout Dragonrend, and flees." } },
+      "history": { "title": "Alduin driven off", "text": "Alduin is brought down on the Throat of the World with the ancient Shout Dragonrend, and flees." },
+      "news": { "title": "Thunder on the Throat of the World", "hold": "Whiterun", "everywhere": true, "text": "The sky burned over the Throat of the World and the whole mountain shook with shouting. Shepherds saw the black dragon come out of the cloud and flee, flying badly." } },
     // MQ302: 300 is the council's end (journal); 310 and 350 also complete it, with no journal: not written
     { "key": "truce", "quest": "MQ302", "stage": 300, "line": "main", "met": ["Ulfric Stormcloak", "General Tullius"], "text": "Brought Ulfric and Tullius to one table at High Hrothgar and won a truce.",
-      "history": { "title": "The Season Unending", "text": "Ulfric Stormcloak and General Tullius meet at High Hrothgar and agree a truce while the dragons are fought." } },
+      "history": { "title": "The Season Unending", "text": "Ulfric Stormcloak and General Tullius meet at High Hrothgar and agree a truce while the dragons are fought." },
+      "news": { "title": "Truce at High Hrothgar", "hold": "Whiterun", "everywhere": true, "text": "Ulfric Stormcloak and General Tullius sat down at one table under the Greybeards' roof and agreed to hold their armies back while the dragons are dealt with. Few expect it to last." } },
     { "key": "odahviing", "quest": "MQ301", "stage": 220, "line": "main", "met": ["Odahviing"], "text": "Trapped the dragon Odahviing in Dragonsreach and learned where Alduin had gone.",
-      "history": { "hold": "Whiterun", "title": "A dragon in Dragonsreach", "text": "The dragon Odahviing is lured to Whiterun and trapped in Dragonsreach." } },
+      "history": { "hold": "Whiterun", "title": "A dragon in Dragonsreach", "text": "The dragon Odahviing is lured to Whiterun and trapped in Dragonsreach." },
+      "news": { "title": "Dragon Trapped in Dragonsreach", "hold": "Whiterun", "everywhere": true, "text": "A red dragon was called down to Dragonsreach and shut in the old trap on the Great Porch. The Jarl's guard would like it known that this was the plan." } },
     { "key": "skuldafn", "quest": "MQ303", "stage": 300, "line": "main", "text": "Flew to Skuldafn on Odahviing's back and passed through Alduin's portal." },
     { "key": "sovngarde", "quest": "MQ304", "stage": 200, "line": "main", "text": "Walked into Sovngarde alive and won passage over the Whalebone Bridge." },
     { "key": "alduin", "quest": "MQ305", "stage": 200, "line": "main", "text": "Slew Alduin the World-Eater in Sovngarde, fighting beside Gormlaith, Hakon and Felldir.",
-      "history": { "title": "The World-Eater falls", "text": "Alduin is slain in Sovngarde. The dragons he raised are left without their master." } },
+      "history": { "title": "The World-Eater falls", "text": "Alduin is slain in Sovngarde. The dragons he raised are left without their master." },
+      "news": { "title": "The World-Eater Is Dead", "hold": "Whiterun", "everywhere": true, "text": "Dragons gathered over the Throat of the World and cried out together, and the Greybeards say what it means: Alduin is slain, and the Dragonborn did it. The bells rang until the ropes gave out." } },
     { "key": "paarthurnax", "quest": "MQPaarthurnax", "stage": 50, "line": "main", "text": "Killed Paarthurnax on the Throat of the World, as the Blades demanded." },
 
     // ---- Dawnguard (Dawnguard.esm) ----
-    { "key": "dg_dawnguard", "quest": "DLC1VQ01MiscObjective", "plugin": "Dawnguard.esm", "stage": 180, "line": "dawnguard", "met": ["Isran"], "text": "Sought out Isran's vampire hunters at Fort Dawnguard." },
+    { "key": "dg_dawnguard", "quest": "DLC1VQ01MiscObjective", "plugin": "Dawnguard.esm", "stage": 180, "line": "dawnguard", "met": ["Isran"], "text": "Sought out Isran's vampire hunters at Fort Dawnguard.",
+      "news": { "title": "Lights in Fort Dawnguard", "hold": "Rift", "text": "Somebody has moved back into the old fort in the cleft east of Riften. They have crossbows, they are taking recruits, and they say they hunt vampires." } },
     { "key": "dg_serana", "quest": "DLC1VQ01", "plugin": "Dawnguard.esm", "stage": 200, "line": "dawnguard", "text": "Woke a woman from a sealed sarcophagus in Dimhollow Crypt: Serana, daughter of Lord Harkon." },
     // DLC1VQ02: 180 accepted Harkon's blood, 190 refused it (both complete the quest; journal says which)
     { "key": "dg_vampirelord", "quest": "DLC1VQ02", "plugin": "Dawnguard.esm", "stage": 180, "line": "dawnguard", "met": ["Harkon"], "text": "Took Lord Harkon's blood in Castle Volkihar and rose a Vampire Lord." },
@@ -84,23 +99,33 @@
     // DLC1VQ08 completes at 200 for both sides; DLC1PlayingVampireLine (the game's own global) says whose ending it was
     { "key": "dg_harkon_volkihar", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "global": "DLC1PlayingVampireLine", "value": 1, "line": "dawnguard",
       "text": "Turned on Lord Harkon in his own cathedral and ended his prophecy. The court of Volkihar answers to a new master.",
-      "history": { "title": "Harkon's end", "text": "Lord Harkon of Clan Volkihar is slain in Castle Volkihar, and his prophecy of a sunless world dies with him." } },
+      "history": { "title": "Harkon's end", "text": "Lord Harkon of Clan Volkihar is slain in Castle Volkihar, and his prophecy of a sunless world dies with him." },
+      "news": { "title": "Quiet on the Western Sea", "hold": "Haafingar", "text": "Fishermen say the castle on the island off Haafingar has a new master, and that something was killed there that had been old for a very long time. They will not row any closer to ask." } },
     { "key": "dg_harkon_dawnguard", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "global": "DLC1PlayingVampireLine", "value": 0, "line": "dawnguard",
       "text": "Led the Dawnguard into Castle Volkihar and slew Lord Harkon, ending his prophecy of the sun's death.",
-      "history": { "title": "Harkon's end", "text": "Lord Harkon of Clan Volkihar is slain in Castle Volkihar, and his prophecy of a sunless world dies with him." } },
+      "history": { "title": "Harkon's end", "text": "Lord Harkon of Clan Volkihar is slain in Castle Volkihar, and his prophecy of a sunless world dies with him." },
+      "news": { "title": "Vampire Lord Slain", "hold": "Haafingar", "everywhere": true, "text": "The Dawnguard have broken into the vampires' castle off the coast of Haafingar and killed its lord, one Harkon. They ask people to keep barring their doors all the same." } },
 
     // ---- Dragonborn (Dragonborn.esm) ----
     { "key": "sol_arrival", "quest": "DLC2MQ01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Followed the cultists who came hunting the Dragonborn across the sea to Solstheim." },
     { "key": "sol_temple", "quest": "DLC2MQ02", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "met": ["Frea"], "text": "Found Frea in the Temple of Miraak and read the first Black Book." },
-    { "key": "sol_skaal", "quest": "DLC2MQ03", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "met": ["Frea", "Storn Crag-Strider"], "text": "Freed the Skaal and their stones from Miraak's hold." },
+    { "key": "sol_skaal", "quest": "DLC2MQ03", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "met": ["Frea", "Storn Crag-Strider"], "text": "Freed the Skaal and their stones from Miraak's hold.",
+      "news": { "title": "The Skaal Wake", "hold": "Solstheim", "text": "The Skaal who had been building at the Wind Stone in their sleep have put down their tools and gone home. They remember nothing of it but a voice." } },
     { "key": "sol_nchardak", "quest": "DLC2MQ04", "plugin": "Dragonborn.esm", "stage": 550, "line": "dragonborn", "text": "Opened Nchardak with the wizard Neloth and found another Black Book." },
     { "key": "sol_apocrypha", "quest": "DLC2MQ05", "plugin": "Dragonborn.esm", "stage": 1000, "line": "dragonborn", "text": "Walked the endless library of Apocrypha in Hermaeus Mora's realm." },
+    // DLC2MQ05, to Mora's face: "Tell me what you want, my lord, and I will bring it to you." (he answers "You please me, champion")
+    // or "I will do as you command, my lord.". No stage tells them from a refusal; the game remembers which lines were said.
+    { "key": "mora_sworn", "plugin": "Dragonborn.esm", "said": [ "1C0A2", "1C095" ], "line": "dragonborn", "text": "Called Hermaeus Mora lord in Apocrypha, and promised to bring him what he wanted." },
     { "key": "sol_miraak", "quest": "DLC2MQ06", "plugin": "Dragonborn.esm", "stage": 550, "line": "dragonborn", "text": "Rode Miraak's own dragon into Apocrypha and killed him there: the first Dragonborn is dead.",
-      "history": { "hold": "Solstheim", "title": "Miraak falls", "text": "Miraak, the first Dragonborn, is struck down in Apocrypha by his own master, Hermaeus Mora. His hold on Solstheim is broken." } },
-    { "key": "sol_frostmoth", "quest": "DLC2RR01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Slew General Falx Carius in the ruins of Fort Frostmoth, and the ash spawn left Raven Rock alone." },
-    { "key": "sol_morvayn", "quest": "DLC2RR02", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "met": ["Adril Arano"], "text": "Broke the Morag Tong's contract on Councilor Morvayn." },
+      "history": { "hold": "Solstheim", "title": "Miraak falls", "text": "Miraak, the first Dragonborn, is struck down in Apocrypha by his own master, Hermaeus Mora. His hold on Solstheim is broken." },
+      "news": { "title": "The Stones Fall Silent", "hold": "Solstheim", "everywhere": true, "text": "The strange stones of Solstheim have let go of the people who worked at them, and Raven Rock has slept through the night. The Skaal say the one called Miraak is dead, and that the Dragonborn was there." } },
+    { "key": "sol_frostmoth", "quest": "DLC2RR01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Slew General Falx Carius in the ruins of Fort Frostmoth, and the ash spawn left Raven Rock alone.",
+      "news": { "title": "No More Ash Spawn at Raven Rock", "hold": "Solstheim", "text": "The Redoran Guard report the wall quiet for the first time in months. Whatever was sending the ash spawn out of Fort Frostmoth is dead, and it was wearing an old Imperial general's armor." } },
+    { "key": "sol_morvayn", "quest": "DLC2RR02", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "met": ["Adril Arano"], "text": "Broke the Morag Tong's contract on Councilor Morvayn.",
+      "news": { "title": "Plot Against Councilor Morvayn Broken", "hold": "Solstheim", "text": "Assassins of the Morag Tong meant to kill Councilor Morvayn. They were found first, and none of them was taken alive. The Councilor thanks an outlander for it." } },
     { "key": "sol_bloodskal", "quest": "DLC2RR03", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Found Gratian Caerellius's bones deep in Bloodskal Barrow." },
-    { "key": "sol_thirsk", "quest": "DLC2MH01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Helped Bujold's warriors take Thirsk Mead Hall back from the Rieklings." },
+    { "key": "sol_thirsk", "quest": "DLC2MH01", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Helped Bujold's warriors take Thirsk Mead Hall back from the Rieklings.",
+      "news": { "title": "Nords Take Back Thirsk", "hold": "Solstheim", "text": "The rieklings have been thrown out of Thirsk Mead Hall and its own people are back at the benches. The smell, they say, will take longer." } },
     { "key": "sol_ebony", "quest": "DLC2EbonyWarriorQuest", "plugin": "Dragonborn.esm", "stage": 200, "line": "dragonborn", "text": "Gave the Ebony Warrior the death he had come looking for." },
 
     // ---- the Companions ----
@@ -108,16 +133,19 @@
     { "key": "c_member", "quest": "C01", "stage": 200, "line": "companions", "met": ["Farkas"], "text": "Brought back a fragment of Wuuthrad and was welcomed as a full Companion." },
     { "key": "c_circle", "quest": "C03", "stage": 25, "line": "companions", "met": ["Skjor", "Aela the Huntress"], "text": "Took the beast blood beneath the Skyforge and was raised to the Circle." },
     { "key": "c_witches", "quest": "C04", "stage": 200, "line": "companions", "text": "Brought back the Glenmoril witches' heads, too late: the Silver Hand had killed Kodlak Whitemane.",
-      "history": { "hold": "Whiterun", "title": "Kodlak Whitemane slain", "text": "The Silver Hand attack Jorrvaskr and kill Kodlak Whitemane, Harbinger of the Companions." } },
+      "history": { "hold": "Whiterun", "title": "Kodlak Whitemane slain", "text": "The Silver Hand attack Jorrvaskr and kill Kodlak Whitemane, Harbinger of the Companions." },
+      "news": { "title": "Harbinger Slain in Jorrvaskr", "hold": "Whiterun", "everywhere": true, "text": "The Silver Hand attacked Jorrvaskr and killed Kodlak Whitemane, Harbinger of the Companions. The Skyforge burned for him. The Companions have not said what they will do, and nobody has needed to ask." } },
     { "key": "c_revenge", "quest": "C05", "stage": 200, "line": "companions", "text": "Avenged Kodlak on the Silver Hand with Vilkas." },
-    { "key": "c_harbinger", "quest": "C06", "stage": 200, "line": "companions", "text": "Freed Kodlak's soul in Ysgramor's Tomb and became Harbinger of the Companions." },
+    { "key": "c_harbinger", "quest": "C06", "stage": 200, "line": "companions", "text": "Freed Kodlak's soul in Ysgramor's Tomb and became Harbinger of the Companions.",
+      "news": { "title": "A New Harbinger at Jorrvaskr", "hold": "Whiterun", "everywhere": true, "text": "The Companions have a new Harbinger, the first since Kodlak Whitemane. The mead ran until morning, and two tables did not survive it." } },
 
     // ---- the College of Winterhold ----
     { "key": "mg_join", "quest": "MG01", "stage": 200, "line": "college", "met": ["Mirabelle Ervine", "Tolfdir"], "text": "Joined the College of Winterhold." },
     { "key": "mg_saarthal", "quest": "MG02", "stage": 200, "line": "college", "met": ["Tolfdir", "Savos Aren"], "text": "Found something deep in Saarthal that the Psijic Order warned of." },
     { "key": "mg_staff", "quest": "MG07", "stage": 200, "line": "college", "text": "Took the Staff of Magnus out of Labyrinthian." },
     { "key": "mg_archmage", "quest": "MG08", "stage": 200, "line": "college", "text": "Struck down Ancano, saw the Psijics take the Eye of Magnus, and was named Arch-Mage.",
-      "history": { "hold": "Winterhold", "title": "The Eye of Magnus", "text": "A storm of magic breaks over Winterhold. The Thalmor adviser Ancano dies, and the Psijic Order takes the Eye of Magnus from the College." } },
+      "history": { "hold": "Winterhold", "title": "The Eye of Magnus", "text": "A storm of magic breaks over Winterhold. The Thalmor adviser Ancano dies, and the Psijic Order takes the Eye of Magnus from the College." },
+      "news": { "title": "Storm of Magic over Winterhold", "hold": "Winterhold", "everywhere": true, "text": "A storm of magic broke over the College of Winterhold and wild lights ran through the streets below. The Thalmor adviser Ancano is dead. The College has a new Arch-Mage, and the town would like a word." } },
 
     // ---- the Thieves Guild ----
     { "key": "tg_join", "quest": "TG01", "stage": 200, "line": "thieves", "met": ["Brynjolf"], "text": "Collected Brynjolf's debts in Riften and found a place in the Thieves Guild." },
@@ -128,17 +156,22 @@
     { "key": "tg_master", "quest": "TGLeadership", "stage": 200, "line": "thieves", "text": "Became Guild Master of the Thieves Guild." },
 
     // ---- the Dark Brotherhood (DB02: 200 joined; 220 fails it, Astrid killed in the shack) ----
-    { "key": "db_grelod", "quest": "DB01", "stage": 200, "line": "brotherhood", "text": "Killed Grelod the Kind for the boy Aventus Aretino." },
+    { "key": "db_grelod", "quest": "DB01", "stage": 200, "line": "brotherhood", "text": "Killed Grelod the Kind for the boy Aventus Aretino.",
+      "news": { "title": "Matron of Honorhall Found Dead", "hold": "Rift", "text": "Grelod, who kept the Honorhall Orphanage in Riften and was called the Kind, has been found dead. The guard asked the children what they saw. The children were cheering." } },
     { "key": "db_join", "quest": "DB02", "stage": 200, "line": "brotherhood", "met": ["Astrid"], "text": "Took a life in the abandoned shack and was welcomed into the Dark Brotherhood." },
     { "key": "db_refused", "quest": "DB02", "stage": 220, "line": "brotherhood", "text": "Killed Astrid in the abandoned shack rather than join her Family." },
     { "key": "db_listener", "quest": "DB04", "stage": 200, "line": "brotherhood", "met": ["Astrid", "Cicero"], "text": "Heard the Night Mother speak and was named the Listener." },
-    { "key": "db_vittoria", "quest": "DB05", "stage": 200, "line": "brotherhood", "text": "Killed Vittoria Vici at her own wedding in Solitude." },
+    { "key": "db_vittoria", "quest": "DB05", "stage": 200, "line": "brotherhood", "text": "Killed Vittoria Vici at her own wedding in Solitude.",
+      "news": { "title": "Bride Murdered at Her Own Wedding", "hold": "Haafingar", "everywhere": true, "text": "Vittoria Vici was killed before her guests at the Temple of the Divines in Solitude, on the day of her wedding. She was the Emperor's own cousin. The city gates were shut within the hour." } },
     { "key": "db_sanctuary", "quest": "DB10", "stage": 200, "line": "brotherhood", "text": "Lived through the Penitus Oculatus' burning of the Falkreath Sanctuary.",
-      "history": { "hold": "Falkreath", "title": "The Sanctuary burns", "text": "The Penitus Oculatus burn the Dark Brotherhood's Sanctuary near Falkreath." } },
+      "history": { "hold": "Falkreath", "title": "The Sanctuary burns", "text": "The Penitus Oculatus burn the Dark Brotherhood's Sanctuary near Falkreath." },
+      "news": { "title": "Assassins' Den Burned", "hold": "Falkreath", "everywhere": true, "text": "The Penitus Oculatus found the Dark Brotherhood's hiding place in the woods near Falkreath and put it to the torch. They say none of the assassins got out." } },
     { "key": "db_emperor", "quest": "DB11", "stage": 200, "line": "brotherhood", "text": "Assassinated the Emperor of Tamriel.",
-      "history": { "hold": "Haafingar", "title": "The Emperor is dead", "text": "Emperor Titus Mede II is assassinated aboard his ship, the Katariah." } },
+      "history": { "hold": "Haafingar", "title": "The Emperor is dead", "text": "Emperor Titus Mede II is assassinated aboard his ship, the Katariah." },
+      "news": { "title": "The Emperor Is Dead", "hold": "Haafingar", "everywhere": true, "text": "Emperor Titus Mede II was murdered aboard his own ship, the Katariah, in the bay of Solitude. The killer has not been found. Nobody will say who sits on the throne tonight." } },
     { "key": "db_destroy", "quest": "DBDestroy", "stage": 200, "line": "brotherhood", "met": ["Commander Maro"], "text": "Wiped out the Dark Brotherhood's Sanctuary for Commander Maro.",
-      "history": { "hold": "Falkreath", "title": "The Brotherhood destroyed", "text": "The Dark Brotherhood's Sanctuary near Falkreath is put to the sword." } },
+      "history": { "hold": "Falkreath", "title": "The Brotherhood destroyed", "text": "The Dark Brotherhood's Sanctuary near Falkreath is put to the sword." },
+      "news": { "title": "Dark Brotherhood Put to the Sword", "hold": "Falkreath", "everywhere": true, "text": "The Dark Brotherhood's den near Falkreath has been cleared out to the last assassin. The Penitus Oculatus have paid somebody very well for it and will not say whom." } },
 
     // ---- the civil war ----
     // CWSiegeObj serves every city battle; its first completion (9000) is always Whiterun, the first siege of the war.
@@ -148,13 +181,17 @@
     { "key": "cw_crown_legion", "quest": "CW02A", "stage": 200, "line": "civilwar", "met": ["General Tullius"], "text": "Took the Jagged Crown out of Korvanjund for General Tullius." },
     { "key": "cw_crown_stormcloak", "quest": "CW02B", "stage": 200, "line": "civilwar", "met": ["Ulfric Stormcloak"], "text": "Took the Jagged Crown out of Korvanjund for Ulfric Stormcloak." },
     { "key": "cw_whiterun_stormcloak", "quest": "CWSiegeObj", "stage": 9000, "requires": [ "cw_stormcloak" ], "line": "civilwar", "text": "Stormed Whiterun with Galmar Stone-Fist and took the city.",
-      "history": { "hold": "Whiterun", "title": "The Battle for Whiterun", "text": "The Stormcloaks storm Whiterun and take the city from Jarl Balgruuf." } },
+      "history": { "hold": "Whiterun", "title": "The Battle for Whiterun", "text": "The Stormcloaks storm Whiterun and take the city from Jarl Balgruuf." },
+      "news": { "title": "Whiterun Falls", "hold": "Whiterun", "everywhere": true, "text": "The Stormcloaks have broken into Whiterun and taken Dragonsreach from Jarl Balgruuf. Fires were still burning in the Plains District when this went to press." } },
     { "key": "cw_whiterun_legion", "quest": "CWSiegeObj", "stage": 9000, "requires": [ "cw_legion" ], "line": "civilwar", "text": "Held the walls of Whiterun against the Stormcloaks.",
-      "history": { "hold": "Whiterun", "title": "The Battle for Whiterun", "text": "The Legion holds Whiterun's walls against a Stormcloak assault." } },
+      "history": { "hold": "Whiterun", "title": "The Battle for Whiterun", "text": "The Legion holds Whiterun's walls against a Stormcloak assault." },
+      "news": { "title": "Whiterun Holds", "hold": "Whiterun", "everywhere": true, "text": "The Stormcloaks came at Whiterun with fire and ladders, and the Legion threw them back from the gate. Jarl Balgruuf thanked the defenders from the drawbridge." } },
     { "key": "cw_won_stormcloak", "deadRef": "0198BA", "requires": [ "cw_stormcloak" ], "line": "civilwar", "text": "Saw General Tullius dead and the Legion broken. Skyrim is Ulfric's.",
-      "history": { "hold": "Haafingar", "title": "The Battle for Solitude", "text": "Ulfric's army takes Solitude and General Tullius is killed. Skyrim is Ulfric's." } },
+      "history": { "hold": "Haafingar", "title": "The Battle for Solitude", "text": "Ulfric's army takes Solitude and General Tullius is killed. Skyrim is Ulfric's." },
+      "news": { "title": "Solitude Falls", "hold": "Haafingar", "everywhere": true, "text": "Ulfric Stormcloak has taken Solitude, and General Tullius died in Castle Dour. The war is over. Skyrim has no Emperor now but the one it chooses." } },
     { "key": "cw_won_legion", "deadRef": "01B131", "requires": [ "cw_legion" ], "line": "civilwar", "text": "Saw Ulfric Stormcloak dead and the rebellion ended. Skyrim stays in the Empire.",
-      "history": { "hold": "Eastmarch", "title": "The Battle for Windhelm", "text": "The Legion takes Windhelm and Ulfric Stormcloak is killed in the Palace of the Kings. The rebellion is over." } },
+      "history": { "hold": "Eastmarch", "title": "The Battle for Windhelm", "text": "The Legion takes Windhelm and Ulfric Stormcloak is killed in the Palace of the Kings. The rebellion is over." },
+      "news": { "title": "Windhelm Falls", "hold": "Eastmarch", "everywhere": true, "text": "The Legion has taken Windhelm, and Ulfric Stormcloak died in the Palace of the Kings. The war is over. Skyrim stays in the Empire." } },
 
     // ---- the Daedric Princes ----
     { "key": "da_azura", "quest": "DA01", "stage": 100, "line": "daedra", "text": "Cleansed Azura's Star and kept the infinite soul gem." },
@@ -174,20 +211,30 @@
     { "key": "da_peryite", "quest": "DA13", "stage": 100, "line": "daedra", "text": "Ended the plague in Bthardamz for Peryite." },
     { "key": "da_sanguine", "quest": "DA14", "stage": 200, "line": "daedra", "text": "Woke in Markarth's temple after a night of drinking with Sanguine, and kept his Rose." },
     { "key": "da_sheogorath", "quest": "DA15", "stage": 200, "line": "daedra", "text": "Talked Sheogorath into coming home from Pelagius' mind, and came out with the Wabbajack." },
-    { "key": "da_vaermina", "quest": "DA16", "stage": 200, "line": "daedra", "text": "Ended the nightmares of Dawnstar in Nightcaller Temple." },
+    { "key": "da_vaermina", "quest": "DA16", "stage": 200, "line": "daedra", "text": "Ended the nightmares of Dawnstar in Nightcaller Temple.",
+      "news": { "title": "Dawnstar Sleeps Again", "hold": "Pale", "text": "The nightmares that had kept all of Dawnstar awake have stopped. The priest Erandur went up to the old tower to end them, and not alone." } },
 
     // ---- a life in Skyrim ----
     // Thanes: stage 25 runs the fragment that grants the title (GetOutofJailCard, the housecarl, the reward); 200 only
     // shuts the quest down. The Rift is FreeformRiftenThane, whose 200 grants it. Favor255/256/258 come from HearthFires.esm.
-    { "key": "thane_whiterun", "quest": "Favor253", "stage": 25, "line": "life", "text": "Named Thane of Whiterun by Jarl Balgruuf." },
-    { "key": "thane_haafingar", "quest": "Favor252", "stage": 25, "line": "life", "text": "Named Thane of Haafingar in the Blue Palace." },
-    { "key": "thane_eastmarch", "quest": "Favor254", "stage": 25, "line": "life", "text": "Named Thane of Eastmarch in the Palace of the Kings." },
-    { "key": "thane_reach", "quest": "Favor250", "stage": 25, "line": "life", "text": "Named Thane of the Reach in Understone Keep." },
-    { "key": "thane_rift", "quest": "FreeformRiftenThane", "stage": 200, "line": "life", "text": "Named Thane of the Rift in Mistveil Keep." },
-    { "key": "thane_hjaalmarch", "quest": "Favor255", "stage": 25, "line": "life", "text": "Named Thane of Hjaalmarch in Morthal." },
-    { "key": "thane_pale", "quest": "Favor256", "stage": 25, "line": "life", "text": "Named Thane of the Pale in Dawnstar." },
-    { "key": "thane_winterhold", "quest": "Favor257", "stage": 25, "line": "life", "text": "Named Thane of Winterhold." },
-    { "key": "thane_falkreath", "quest": "Favor258", "stage": 25, "line": "life", "text": "Named Thane of Falkreath." },
+    { "key": "thane_whiterun", "quest": "Favor253", "stage": 25, "line": "life", "text": "Named Thane of Whiterun by Jarl Balgruuf.",
+      "news": { "title": "New Thane of Whiterun", "hold": "Whiterun", "text": "The Jarl has named a new Thane of Whiterun for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_haafingar", "quest": "Favor252", "stage": 25, "line": "life", "text": "Named Thane of Haafingar in the Blue Palace.",
+      "news": { "title": "New Thane of Haafingar", "hold": "Haafingar", "text": "The Jarl has named a new Thane of Haafingar for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_eastmarch", "quest": "Favor254", "stage": 25, "line": "life", "text": "Named Thane of Eastmarch in the Palace of the Kings.",
+      "news": { "title": "New Thane of Eastmarch", "hold": "Eastmarch", "text": "The Jarl has named a new Thane of Eastmarch for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_reach", "quest": "Favor250", "stage": 25, "line": "life", "text": "Named Thane of the Reach in Understone Keep.",
+      "news": { "title": "New Thane of The Reach", "hold": "Reach", "text": "The Jarl has named a new Thane of the Reach for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_rift", "quest": "FreeformRiftenThane", "stage": 200, "line": "life", "text": "Named Thane of the Rift in Mistveil Keep.",
+      "news": { "title": "New Thane of The Rift", "hold": "Rift", "text": "The Jarl has named a new Thane of the Rift for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_hjaalmarch", "quest": "Favor255", "stage": 25, "line": "life", "text": "Named Thane of Hjaalmarch in Morthal.",
+      "news": { "title": "New Thane of Hjaalmarch", "hold": "Hjaalmarch", "text": "The Jarl has named a new Thane of Hjaalmarch for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_pale", "quest": "Favor256", "stage": 25, "line": "life", "text": "Named Thane of the Pale in Dawnstar.",
+      "news": { "title": "New Thane of The Pale", "hold": "Pale", "text": "The Jarl has named a new Thane of the Pale for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_winterhold", "quest": "Favor257", "stage": 25, "line": "life", "text": "Named Thane of Winterhold.",
+      "news": { "title": "New Thane of Winterhold", "hold": "Winterhold", "text": "The Jarl has named a new Thane of Winterhold for services to the hold. The guards have been told to look the other way about small matters." } },
+    { "key": "thane_falkreath", "quest": "Favor258", "stage": 25, "line": "life", "text": "Named Thane of Falkreath.",
+      "news": { "title": "New Thane of Falkreath", "hold": "Falkreath", "text": "The Jarl has named a new Thane of Falkreath for services to the hold. The guards have been told to look the other way about small matters." } },
     // RelationshipMarriageWedding 100: the fragment that weds (the ring, the spouse faction, the achievement)
     { "key": "married", "quest": "RelationshipMarriageWedding", "stage": 100, "line": "life", "text": "Married in the Temple of Mara in Riften." },
     // Houses: HousePurchaseScript.PurchaseHouse hands the house's cell to the player's faction
@@ -201,15 +248,21 @@
     { "key": "land_lakeview", "quest": "BYOHHouseFalkreath", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land by Lake Ilinalta in Falkreath Hold, to build a house of one's own." },
     { "key": "land_windstad", "quest": "BYOHHouseHjaalmarch", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land on the Hjaalmarch marshes, to build a house of one's own." },
     { "key": "land_heljarchen", "quest": "BYOHHousePale", "plugin": "HearthFires.esm", "objective": 100, "line": "life", "text": "Bought land in the hills of the Pale, to build a house of one's own." },
-    { "key": "bards", "quest": "MS05", "stage": 300, "line": "life", "text": "Recovered King Olaf's Verse and was inducted into the Bards College." },
+    { "key": "bards", "quest": "MS05", "stage": 300, "line": "life", "text": "Recovered King Olaf's Verse and was inducted into the Bards College.",
+      "news": { "title": "King Olaf Burns Again", "hold": "Haafingar", "text": "Jarl Elisif has allowed the Burning of King Olaf once more, after the Bards College brought her a lost verse about him. The students are building the king already." } },
     { "key": "madanach_freed", "quest": "MS02", "stage": 100, "line": "deeds", "text": "Broke out of Cidhna Mine with Madanach, the King in Rags, and let the Forsworn take the blame.",
-      "history": { "hold": "Reach", "title": "The King in Rags escapes", "text": "Madanach and his Forsworn break out of Cidhna Mine and fight their way out of Markarth." } },
+      "history": { "hold": "Reach", "title": "The King in Rags escapes", "text": "Madanach and his Forsworn break out of Cidhna Mine and fight their way out of Markarth." },
+      "news": { "title": "Forsworn King Escapes Cidhna Mine", "hold": "Reach", "everywhere": true, "text": "Madanach, the King in Rags, has broken out of Cidhna Mine with his men and fought his way through Markarth. The Silver-Bloods had always said nobody escapes from it." } },
     { "key": "madanach_killed", "quest": "MS02", "stage": 250, "line": "deeds", "text": "Killed Madanach in Cidhna Mine and was pardoned by Thonar Silver-Blood.",
-      "history": { "hold": "Reach", "title": "The King in Rags dies", "text": "Madanach, the King in Rags, is killed in Cidhna Mine." } },
-    { "key": "potema", "quest": "MS06", "stage": 250, "line": "deeds", "text": "Laid the Wolf Queen Potema to rest in the catacombs beneath Solitude." },
+      "history": { "hold": "Reach", "title": "The King in Rags dies", "text": "Madanach, the King in Rags, is killed in Cidhna Mine." },
+      "news": { "title": "King in Rags Dead in Cidhna Mine", "hold": "Reach", "text": "The prisoner Madanach, whom the Forsworn called their king, has been killed in Cidhna Mine. The Silver-Bloods are said to be pleased." } },
+    { "key": "potema", "quest": "MS06", "stage": 250, "line": "deeds", "text": "Laid the Wolf Queen Potema to rest in the catacombs beneath Solitude.",
+      "news": { "title": "The Wolf Queen Rests", "hold": "Haafingar", "text": "The priests of Arkay say that what was stirring under Solitude was Potema, the Wolf Queen herself, and that it has been put down. The Hall of the Dead is open again." } },
     { "key": "butcher", "quest": "MS11", "stages": [ 100, 250 ], "line": "deeds", "text": "Unmasked the Butcher of Windhelm.",
-      "history": { "hold": "Eastmarch", "title": "The Butcher unmasked", "text": "The Butcher of Windhelm is unmasked." } },
-    { "key": "goldenclaw", "quest": "MS13", "stages": [ 100, 110 ], "line": "deeds", "text": "Brought the Golden Claw back to the Riverwood Trader." },
+      "history": { "hold": "Eastmarch", "title": "The Butcher unmasked", "text": "The Butcher of Windhelm is unmasked." },
+      "news": { "title": "Butcher of Windhelm Unmasked", "hold": "Eastmarch", "everywhere": true, "text": "The killer the people of Windhelm called the Butcher has been unmasked. Women may walk by the graveyard at night again. The guard are asked how it took them so long." } },
+    { "key": "goldenclaw", "quest": "MS13", "stages": [ 100, 110 ], "line": "deeds", "text": "Brought the Golden Claw back to the Riverwood Trader.",
+      "news": { "title": "Golden Claw Back in Riverwood", "hold": "Whiterun", "text": "The golden claw stolen from the Riverwood Trader is back on its counter. Lucan Valerius is telling everybody who comes in, whether they buy or not." } },
 
     // ---- what the blood made of them (last: the quest lines above say it better when they come in the same poll) ----
     // PlayerIsVampire / PlayerIsWerewolf: the game's own globals (Skyrim.esm 0xED06D, 0xED06C).

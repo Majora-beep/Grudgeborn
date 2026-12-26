@@ -151,7 +151,7 @@ void PlaceTaken(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
         for (const auto& t : taken) {
             RE::TESBoundObject* base = t.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(t.gameBase) : CommonerBase(t.female);
             if (auto* a = PlaceTaken(t, base, player, 15.0f)) {
-                a->SetDisplayName(t.name.c_str(), true);
+                othernames::Give(a, t.name);
                 if (t.changed) a->StartCombat(player);
                 spdlog::info("nightcrimes: {} placed at {}{}", t.name, loc, t.changed ? " (changed)" : "");
             }
@@ -206,7 +206,7 @@ void SceneStarted(const gb::PlannedScene& sc, std::vector<RE::ActorHandle>& acto
     const bool needsTarget = sc.kind == "abduction" || sc.kind == "atronach" || sc.kind == "namira_lure" || sc.kind == "assassination" || sc.kind == "arrest";
     if (!target && needsTarget && !actors.empty())
         if ((target = Place(CommonerBase(sc.targetFemale), player, 20.0f))) {
-            if (!sc.targetWho.empty()) target->SetDisplayName(sc.targetWho.c_str(), true);
+            if (!sc.targetWho.empty()) othernames::Give(target, sc.targetWho);
             scene.placed.push_back(target->GetHandle());
         }
     if (target) scene.target = target->GetHandle();

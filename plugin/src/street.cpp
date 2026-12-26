@@ -558,9 +558,10 @@ void LoadSettings(gb::StreetRules& r) {
         else if (k == "bKindness") r.kindness = on;
         else if (k == "bCopycats") r.copycats = on;
         else if (k == "bPyre") r.pyre = on;
+        else if (k == "bFunerals") r.funerals = on;
     }
-    spdlog::info("ini: Street aftermath {} standoffs {} pleas {} debts {} moods {} markets {} stalls {} inns {} kindness {} copycats {} pyre {}", r.aftermath, r.standoffs, r.pleas, r.debts,
-                 r.moods, r.markets, r.stalls, r.inns, r.kindness, r.copycats, r.pyre);
+    spdlog::info("ini: Street aftermath {} standoffs {} pleas {} debts {} moods {} markets {} stalls {} inns {} kindness {} copycats {} pyre {} funerals {}", r.aftermath, r.standoffs, r.pleas, r.debts,
+                 r.moods, r.markets, r.stalls, r.inns, r.kindness, r.copycats, r.pyre, r.funerals);
 }
 
 bool StartBrawl(RE::Actor* foe, std::uint32_t id) {

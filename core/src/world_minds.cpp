@@ -26,7 +26,7 @@ constexpr float kMetWithin = 12.0f, kSpeaksWithin = 7.0f, kHeardWithin = 9.0f, k
 constexpr std::int64_t kNewVisit = 4, kSpeaksAgain = 8;           // game hours
 constexpr float kFriend = 60, kLikes = 30, kWarm = 12;            // opinion
 constexpr float kTerrified = 60, kAfraid = 35;                    // fear
-constexpr double kActGap = 14, kQuietAfter = 90, kTalkedOut = 240, kUrgentGap = 20; // real seconds
+constexpr double kActGap = 14, kQuietAfter = 90, kTalkedOut = 240, kUrgentGap = 20, kTitleGap = 45, kHearsayGap = 300; // real seconds
 constexpr std::uint32_t kMadeWhilePlaying = 0xFF000000u;
 
 struct SawRule {
@@ -246,10 +246,8 @@ void World::adoptMind(Person& p) {
     p.needs = m->needs;
     p.stress = m->stress;
     if (!m->name.empty()) {
-        const auto space = m->name.find(' ');
-        p.first = m->name.substr(0, space);
-        p.last = space == std::string::npos ? std::string{} : m->name.substr(space + 1);
-        p.epithet.clear();
+        const auto n = splitName(m->name);
+        p.first = n.first, p.last = n.last, p.epithet = n.epithet;
     } else {
         m->name = p.displayName();
     }
@@ -264,6 +262,7 @@ Person* World::mindMatters(Mind& m) {
     if (m.named || m.child || m.person != kNoPerson || !m.ref) return nullptr;
     const Outfit* o = m.outfit.empty() ? nullptr : outfitByKey(m.outfit);
     const std::uint32_t ref = m.ref;
+    if (m.name.empty() && nameGiven) m.name = nameGiven(ref);  // adoptMind passes it on
     Person& p = meetStranger(m.race, m.female, o && o->alive ? o->id : kNoOutfit, m.hold, ref, m.base);
     return &p;
 }
@@ -335,6 +334,7 @@ std::string World::mindTalked(const MindSeen& s) {
     if (now_ - last >= kNewVisit || m.talks == 1) feel(m, Saw::Talked);  // not by opening the same talk ten times
     if (m.meetings == 0) m.meetings = 1;
     std::string given;
+    if (nameGiven && !m.named && !m.child && m.name.empty()) given = m.name = nameGiven(m.ref);  // another mod named him: the game shows it already
     if (settings_.minds.names && !m.named && !m.child && m.name.empty() && mindOpinion(m) > -kLikes) {
         Rng r = natureRng(seed_ ^ 0x6e616d65ULL, m.ref);
         const auto n = generateName(r, data_, m.race, m.female, {}, { Tier::Soldier, m.temper });
@@ -559,6 +559,10 @@ std::string World::mindLine(const std::string& key, const Mind& m, const MindMem
         if (m.guard) add(key + ".guard");
         add(key);
     }
+    return mindSay(std::move(pool), about);
+}
+
+std::string World::mindSay(std::vector<std::string> pool, const MindMemory* about) {
     std::erase_if(pool, [&](const std::string& l) {
         return (l.find("{place}") != std::string::npos && (!about || about->place.empty())) || (l.find("{from}") != std::string::npos && (!about || about->from.empty())) ||
                (l.find("{who}") != std::string::npos && (!about || about->who.empty()));
@@ -608,7 +612,7 @@ std::vector<MindAct> World::mindsTick(const MindScene& scene) {
     if (!settings_.minds.enabled || !data_.minds.loaded) return out;
     if (scene.seconds < mindSeconds_) {  // a new session's clock
         mindQuiet_.clear();
-        mindNext_ = 0;
+        mindNext_ = mindTitleNext_ = mindHearNext_ = 0;
     }
     mindSeconds_ = scene.seconds;
     mindPlace_ = scene.place;
@@ -673,11 +677,33 @@ std::vector<MindAct> World::mindsTick(const MindScene& scene) {
     // One of them at a time does something: whoever has the best reason.
     struct Pick { float want; const Now* n; std::string why; };
     std::vector<Pick> picks;
+    // The title the player wears, while they can see whose face it is (world_titles.cpp).
+    const auto worn = settings_.minds.titles && speaks && !scene.faceHidden && scene.seconds >= mindTitleNext_ ? wornTitle() : std::nullopt;
+    const std::string mood = worn && data_.titles.kinds.contains(worn->kind) ? data_.titles.kinds.at(worn->kind).mood : std::string{};
+    const auto agrees = [&](float o) { return mood == "feared" || mood == "scorned" ? o < kWarm : o > -kWarm; };  // no friend cowers, no enemy waves
+    // The ones he has and does not wear are talked of behind his back, to his face: nobody here knows it is him.
+    std::vector<PlayerTitle> unworn;
+    if (settings_.minds.titles && speaks && scene.settled && scene.seconds >= mindHearNext_) {
+        unworn = ownTitles();
+        std::erase_if(unworn, [&](const PlayerTitle& t) { return t.shown() == wornTitle_; });
+    }
+    const auto beside = [&](const Now& a) -> const Now* {  // to whom: whoever stands next to him and doesn't know either
+        const Now* best = nullptr;
+        float near = 4.0f;
+        for (const auto& b : now) {
+            if (b.m == a.m || !b.s->free || quiet(*b.m) || (b.m->named && !b.m->child) || (a.m->child && !b.m->child) || knowsPlayer(*b.m)) continue;
+            if (const float d = std::hypot(a.s->x - b.s->x, a.s->y - b.s->y) / 70.0f; d < near) best = &b, near = d;
+        }
+        return best;
+    };
     for (const auto& n : now) {
         const Mind& m = *n.m;
         const MindSeen& s = *n.s;
         if (!s.free || quiet(m)) continue;
         const float o = mindOpinion(m);
+        if (!unworn.empty() && s.metres <= kHeardWithin && (!m.named || m.child) && now_ - m.spoke >= kSpeaksAgain && !knowsPlayer(m))
+            if (const Now* to = beside(n); std::ranges::any_of(unworn, [&](const PlayerTitle& t) { return !hearsay(t, m, scene.place, s.hold, to && to->m->child).empty(); }))
+                picks.push_back({ m.child ? 14.0f : 10.0f, &n, "hearsay" });
         const bool near = s.sees && s.metres <= kSpeaksWithin;
         const bool maySpeak = speaks && near && now_ - m.spoke >= kSpeaksAgain;
         if (!n.at.empty() && near) picks.push_back({ n.at == "now.beast" ? 100.0f : 40.0f, &n, n.at });
@@ -686,6 +712,7 @@ std::vector<MindAct> World::mindsTick(const MindScene& scene) {
             const MindMemory* best = nullptr;
             for (const auto& x : m.memories)
                 if (x.what != Saw::Met && x.what != Saw::Talked && x.weight >= 0.4f && (!best || x.weight > best->weight)) best = &x;
+            if (worn && agrees(o) && !titleWords(*worn, m, scene.place, s.hold).empty()) picks.push_back({ 11.0f, &n, "title" });
             if (best) picks.push_back({ 14.0f + best->weight * 6, &n, "memory" });
             else if (!m.named) picks.push_back({ m.meetings > 1 || std::abs(o) >= kWarm ? 9.0f : 5.0f + 3.0f * m.traits.warmth, &n, "greet" });
             if (o >= kFriend && now_ - m.gaveAt >= 5 * kHoursPerDay && !m.child) picks.push_back({ 18.0f, &n, "gift" });
@@ -781,6 +808,28 @@ std::vector<MindAct> World::mindsTick(const MindScene& scene) {
         speak(o >= kFriend ? "greet.friend" : o >= kWarm ? "greet.warm" : o <= -kLikes ? "greet.hate" : o <= -kWarm ? "greet.wary" : m.meetings > 1 ? "greet.again" : "greet.new");
         if (o >= kWarm) a.gesture = m.guard && mindRng_.chance(0.5f) ? "salute" : "wave";
         if (o >= kFriend && s.movable && moves) a.kind = MindActKind::Approach;
+    } else if (p.why == "title") {
+        a.line = mindSay(titleWords(*worn, m, scene.place, s.hold));
+        m.spoke = now_;
+        mindTitleNext_ = scene.seconds + kTitleGap / chatter;
+        titleMood(*worn, m, s.movable && moves, a);
+    } else if (p.why == "hearsay") {
+        const Now* to = beside(*p.n);
+        const auto t = hearsayTitle(m, scene.place, s.hold, to && to->m->child);
+        if (!t) return out;
+        a.atPlayer = false;
+        a.line = mindSay(hearsay(*t, m, scene.place, s.hold, to && to->m->child));
+        replaceAll(a.line, "{title}", t->title);
+        if (!a.line.empty()) a.line[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(a.line[0])));
+        if (to) {
+            a.other = to->m->ref;
+            a.otherWho = to->m->displayName();
+            a.reply = hearsayReply(*t, *to->m);
+            to->m->spoke = now_;
+            rest(*to->m, kQuietAfter);
+        }
+        m.spoke = now_;
+        mindHearNext_ = scene.seconds + kHearsayGap / chatter;
     } else if (p.why == "gift") {
         speak("gift");
         if (a.line.empty()) return out;

@@ -387,7 +387,7 @@ RE::Actor* Bring(Run& r, int index) {
         pos.y += std::cos(angle) * dist;
         a->SetPosition(pos, true);
     }
-    if (!who.name.empty()) a->SetDisplayName(who.name.c_str(), true);
+    if (!who.name.empty()) othernames::Give(a, who.name);
     r.spawned[static_cast<std::size_t>(index)] = true;
     S().sim->actionSpawned(r.view.id, index, a->GetFormID());
     spdlog::info("actions: event {}: {} brought in as {:08X} ({})", r.view.id, who.name, a->GetFormID(), behind ? "out of sight" : "at the place");
@@ -607,7 +607,7 @@ void PlaceEvidence(const gb::ActionContext& ctx) {
             if (at && base && at->Is3DLoaded())
                 if (auto body = at->PlaceObjectAtMe(base, false); body && body->As<RE::Actor>()) {
                     auto* a = body->As<RE::Actor>();
-                    if (!ev.person.name.empty()) a->SetDisplayName(ev.person.name.c_str(), true);
+                    if (!ev.person.name.empty()) othernames::Give(a, ev.person.name);
                     a->KillImmediate();
                     placed = true;
                 }

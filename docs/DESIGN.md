@@ -328,6 +328,50 @@ calls the player, for encounter lines, rumours and the broadsheet; the `Wipeout`
 Downed-nemesis keeps its own plain list of player titles ("Oathbreaker"); after the merge, earned titles can be pushed
 into it as well.
 
+### Wearing a title (0.1.6)
+
+The player wears one title at a time, picked on the You page ("Your titles"); it stands under his figure on the Reputation
+page. `core/src/world_titles.cpp`, `gb/titles.h`, `data/titles.json`.
+
+- **Which ones** (`World::ownTitles`): worked out from what the world already knows, never saved: the game's own quests
+  (thane of each hold, Dragonborn, Harbinger, Arch-Mage, Guild Master, Nightingale, Listener, Emperor's End, Fatebreaker,
+  by the keys of `player_story.json`), wipe-outs and milestones (above; every outfit now has a name of its own, no more
+  "Bane of ..."; older saves get the new names), and what his deeds earned (Butcher, Saint and Terror of a place,
+  Oathbreaker). Shown without a leading "the" (`bareTitle`). Only the worn one is saved (`wornTitle`).
+- **Kinds.** `titles.json` puts every title in a kind (`thane`, `butcher`, `vampires`...). A kind has the lines people say
+  of it and a mood: `honoured` (salute, wave, friends come over), `wonder`, `saluted`, `sacred`, `feared` (they back off or
+  hurry away; guards point), `scorned`, `secret` (his own people greet him, others are uneasy). No mood: words only.
+- **People he passes** (`mindsTick`, `minds.json` `greet.title.<lines>`): where the title is known (its own hold or town,
+  everywhere for the rest; `away` in the kind = also elsewhere), while his face shows, about every 45 seconds at most.
+  Variants: `.home`, a temper, `.guard`, `.merchant`, `.priest`, `.child`, or an outfit's key (only they say it, and
+  nothing else). Named people of the game only speak as members of their outfit. Someone who likes him doesn't cower, and
+  someone who hates him doesn't wave. `[Minds] bTitles=0` turns it off.
+- **Titles he has but does not wear** (`World::hearsay`, `minds.json` `hear.title.*`): in a town, about every five minutes
+  at most and each title in turn (those of this place first), someone talks of one of them as of a stranger: children to
+  each other ("If you stay out too late, the Butcher of Riverwood will come and get you!"), a grown-up to a child, guards
+  and townsfolk to whoever stands within four metres (who answers), or to himself. Never one who knows the player
+  (`knowsPlayer`: three talks, a strong opinion, or a memory of a deed of his), a named grown-up, or a member of an
+  outfit. A hidden face changes nothing: they don't know it anyway. Keys go by the title's kind, else by the kind's
+  `lines`; `{title}` as a sentence says it. Off with `bTitles=0`.
+- **Hermaeus Mora's blessing** (`tendrils.cpp`, `World::moraReady`): a title that does something. While "Champion of
+  Hermaeus" is worn, once a day (midnight to midnight; the day is saved, `moraDay`), in a fight against four or more
+  enemies within 25 metres (friends and bystanders don't count), tentacles break out of the ground beside up to three of
+  them and come down on them. Only enemies within 14 metres and in line of sight, those before the camera first: it waits
+  up to eight seconds for three in view, then takes who is there, but never without one the player is looking at. Never a
+  follower, a child, someone who gave up or is on his knees, or a dragon in the air. Each takes 60% of his full health (at
+  least 150) as the player's own damage, and is knocked down; a nemesis takes 35%, and he and those who can't simply die
+  keep a little health. The tentacle is the game's own trap from Apocrypha, its script never started and its collision
+  off, so nobody else is touched. What stands is listed in the co-save (`TEND`) and removed after a load. Without
+  Dragonborn.esm nothing happens. `[Minds] bMoraBlessing=0` turns it off (so does `bTitles=0`).
+- **Nemeses** (`taunts.json`): tags `worn`, `worn:<kind>`, `worn:<outfit key>`; `fallen:<key>` for one who outlived an
+  outfit the player wiped out (his own name for the player), `vampire`, `servesPrince`. At about half their meetings they
+  speak of the title and of nothing else (hashed by person and meeting, so it stays the same when asked twice). Moment
+  `won`: said over the player as he goes down, only about a title.
+- **Voices**: these lines are in the catalogue (`tools/voice_lines.py`); passing remarks use calm references, children
+  none. Where a line of talk names the title, the voice says it without (`data/voice_rewrites.json`).
+
+Not verified in game: the reactions, and how the picker feels on a pad.
+
 ### Remnants and resurgence (game side)
 
 Skyrim keeps spawning faction members from leveled lists and respawning dungeons. After a wipe-out, an actor in that
@@ -743,18 +787,33 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   1400s by 4E 201), five septims: *The Solitude Crier* (Haafingar, Hjaalmarch, the Reach), *The Whiterun
   Dispatch* (Whiterun, Falkreath), *The Windhelm Bellman* (Eastmarch, the Pale, Winterhold, the Rift) and *The
   Raven Rock Ash-Sheet* (Solstheim). An issue is built from the chronicle as it stood at press time, then kept
-  in the save (last two per paper), so it reads the same later:
+  in the save (the last six of each, eighteen days, about 100 KB in all; two before 0.1.6), so it reads the same later. All four
+  are printed on their day whether or not anyone buys them (`printDuePaper`, one per tick, under a millisecond), and a long
+  wait prints what was missed:
   - dated masthead and edition line (Tamrielic calendar);
   - front page: up to three headlines of the region's last four days, topped up from across Skyrim, with
     datelines ("RORIKSTEAD, 25th of Last Seed"), a lead, a coda and a witness quote from a generated local
     ("a fletcher of Riverwood"); "All quiet on the roads" when nothing happened;
+  - quest news (0.1.6): what ordinary people would hear of the game's own quests heads the front page ("Dragonborn Slays
+    Dragon at Kynesgrove", the `news` of 45 rules in player_story.json: title, text, hold, `everywhere`). The big ones are in all
+    four papers, a hold's own matter in that hold's. Only the first paper after it happened prints it, three at most; what
+    a save had already done when the mod came is never news (`World::questNews`, saved, forgotten after three weeks);
   - "The Stranger on the Roads": the player's deeds of the week;
   - "From the Fronts": running wars (days, battles, dead per side), truces and peace;
   - "Overheard in the Taverns": marriages, brawls, jailings, sickness, grief;
   - "Wanted": the player's nemeses (posted by the Jarl of the hold they were last seen in, for "threats
     against travellers", never naming the player), then outlaw chiefs of the region (not locked lore leaders);
-  - "Notices of the Dead": deaths of the last five days in the region, rites two days after the death at
-    the hold's Hall of the Dead from midday until dusk, mourners named by kinship. The player's own dead first.
+  - "Seen and Reported" (0.1.6): up to three living people of the region by name, and what they were seen doing in the last
+    six days (robberies, duels, brawls, ambushes, sabotage, arrests), each with his drawn face; those the player has met
+    first, since only they have a portrait to draw from; one of each kind at most. When bandits rob a cart and nobody knows
+    which, the driver swears to a known outlaw of that hold. Between Helgen and Alduin's death about one paper in three also
+    has somebody who saw a black dragon pass over. Reading it teaches what a Wanted notice does;
+  - "Notices of the Dead": deaths of the last five days in the region whose body was found, how and when they died, mourners
+    named by kinship, and the funeral on a line of its own: at the hold's Hall of the Dead from midday until dusk, two
+    days after the death but never before the day after the next paper, so the paper always announces it in time (0.1.6).
+    Up to five: the player's own dead first, then funerals still to come, people he had met, the killed. Later papers
+    say where someone was laid to rest.
+  - A story that names someone carries his face too, unless he has a notice of his own on the same sheet.
 - **Funerals you can act on.** When the player stands in that Hall of the Dead during the rites
   (`PlayerState::hall`, from the player's Location: Whiterun 0001F876, Solitude 000200A1/0002008C, Markarth
   00024016, Riften 00022644, Windhelm 000209EF, Falkreath 000200C7), the funeral plays out once: the living
@@ -769,6 +828,11 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   (Book1CheapOlafAndTheDragon, 000EB090) lends it its look. No TESDescription hook and no Dynamic Book
   Framework needed. Not an inventory item yet: that hook is a small ESP with a "Broadsheet" BOOK whose text
   comes from `Simulation::broadsheet()` when the menu opens.
+- **Older papers (0.1.6).** So that nobody misses an issue for good: talking to a courier always offers "Older papers" (also
+  after the new one was bought or turned down), and so does the courier's post in every inn. `ui::Prompt::rows` lists the last six of every paper, this
+  hold's first, with number, date and lead story, for the usual five septims; those he owns say "Read it". Buying keeps the
+  list open. It is a list of the mod's own (menu.html `askScreen`, `.askl`) and wears the chosen theme; the game's box, without
+  Magelight UI, shows the first eight. Core: `Simulation::backIssues`, `issue`.
 - **The printed sheet (branch broadsheet-letter, 2026-12-21).** With Magelight UI a bought or owned issue is handed
   over as one printed sheet instead of a book: `ui::ShowBroadsheet` opens Grudgeborn's menu on it alone (menu.html
   `gbPaper`, `paperScreen`), and Back closes the menu with it. Masthead with its ears, the dateline bar between double
@@ -784,6 +848,20 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   and that it is kept with the letters: the menu's Letters section lists the bought issues the desk still keeps
   (`Simulation::broadsheetsOwned`, menuJson `papers`), and the L key's letters menu has a "Broadsheets" button.
   Without Magelight UI the Book Menu above is still the reader.
+- **Faces in the papers (2026-12-25).** A wanted notice and a notice of the dead carry the person's face drawn in charcoal
+  (the user's pick: charcoal shading over a loose hand's lines, "mix 3"). `core/src/sketch.cpp` (`gb/sketch.h`, pure, no
+  licence but ours) draws it from the head-and-shoulders portrait Phantasm already took (portraits.cpp): the crop round
+  the head, blood left out, the light evened so that a face in shadow is still a face, lines from a difference of blurs
+  gone over four times by a hand that strays, the dark side shaded in one direction with a grain, all running out toward
+  the chest. The same portrait and person always give the same drawing. Argonians (`scaly` in issueJson) are drawn by
+  their masses: their scales' bright edges would drown the face. Nothing is drawn (and the notice is words alone, as
+  before) for someone never pictured, an empty shot, or an arm or shield held before the face (`sketchable`). Helmets are drawn,
+  and so is a man whose pauldron, hand or haft only touches the edge.
+  - The page asks when a sheet is opened (`gbSketches`: the sheet's ink and its people); `portraits::Sketches` answers one
+    face at a time (`gbSketch`) from a background thread: about 0.7 s the first time, then from "<portrait>-sketch.png"
+    beside the portrait. A new portrait has a new name, so it gets a new drawing. The file is black with the charcoal in
+    its alpha; it is tinted with `--np-ink` on its way to the page, so every theme prints it in its own ink. Faces are on
+    the papers only; the menu's portraits and silhouettes are as they were, and seeing a drawing is not seeing the man.
 - **Seam.** `Simulation` gained `setPlayerName`, `rumour(hold)`, `broadsheet(hold)` (`BroadsheetInfo`: paper,
   number, price, owned, edition, page JSON, book and plain text), `broadsheetBought` and `broadsheetsOwned`, as non-pure virtuals (a backend without
   news says nothing). `PlayerState` gained `hall`. World saves `seed` and `news` (issues, bought, funerals held,
@@ -1219,6 +1297,12 @@ later and hurt, or the **real death**.
   takes a missed fall after 2 s (12 s in a brawl), and stands him up or gives him the real death when what was done didn't
   end it (half a minute for another death mod). Not with Trick Death, which has the bleedout to itself. Places are found by
   form ID too (`FindPlace`), so he is carried to safety without powerofthree's Tweaks. *Unverified in game.*
+- **A real death takes** (2026-12-24; a user's report: the first defeat plays, after that he goes down and gets straight up,
+  immortal, with only the required mods; found by reading the code, not reproduced). `KillEssential` is a script call and
+  the player has no script of his own, so with few mods it was probably never sent; then the watch made him essential
+  again. Now `CallMethod` binds the plain object first (the jail, the captors' factions and the gear chest's lock went the
+  same way), a call that still fails kills him outright, and `FallWatch` remembers a death still owed after he gets up:
+  once more, then `LeaveMortal` until a load, another mod's revival or the next defeat. *Unbuilt, unverified in game.*
 - **The real death** still happens when: DefeatMode is 0; a scripted scene runs on the player (`GetCurrentScene`);
   he falls in Sovngarde (`noDefeatLocations`); he was already beaten `maxDefeats` times inside `windowHours` (3 in
   72 h); `RealDeathChance` rolls; or the table's death chance rolls (below). A brawl (DGIntimidateQuest) is left alone.
@@ -2624,7 +2708,8 @@ Present afterwards. Needs Magelight's GPU renderer (`IsGpuAccelerated`); without
 - *API for the menu*: `liveview::OpenPerson(slot, person, w, h, {faceOn, floor, lighting, known})`,
   `SetStage(slot, w, h (device px), radius, "#rrggbb")`, `Close`, `Show(on)` when the menu opens or closes,
   `SetStatusSink` for "shown", "shown:silhouette", "waiting:busy", "ended:not-loaded"...; `phantasm::Orbit/Zoom` by
-  slot for drags. A load ends every view (`Reset`).
+  slot for drags. Our zoom counts wheel notches, up = closer; Phantasm's `Zoom` wants a wheel's raw deltaY (100 to the
+  notch, up = negative), so `phantasm::Zoom` converts. Until 0.1.6 it did not, and zooming moved 0.15 % a notch. A load ends every view (`Reset`).
 - *Limits*: Phantasm draws only actors whose 3D is loaded (near the player), or their last look this session; anyone
   else ends "not-loaded". At most four views draw at once (shared with other mods); more wait "busy".
 
@@ -2647,6 +2732,14 @@ character part of the menu only:
   at true relative heights. The page shows the live view when `OpenPerson` reports "shown", and his stored figure
   when it ends "not-loaded" or was never opened. Never pictured by Phantasm: no figure (the slot stays empty or shows
   only his name).
+- *Seen before shown* (0.1.6, user's report 2026-12-24): the page hears of a live view only once the plugin has seen the
+  figure in Phantasm's picture; until then, or if it never comes ("not-drawn"), his stored picture stands. Phantasm loops
+  whatever clip a body was playing when the game paused, so whoever is not at ease (weapon half away, attacking, walking,
+  casting, a body frozen in an unloaded cell) gets the plain standing idle instead. A body that is not where the game says
+  he is gets the face aim, since the whole-figure camera goes by his position. Someone with no body loaded is not asked
+  for at all: Phantasm would hold an empty view for four seconds first.
+- *People you've met* (0.1.6): they get a stored figure too (`Simulation::mindKey`, the figure alone, one every four seconds
+  at most, never in a fight), so they can be seen when they are far away.
 - *Asking again* (0.1.6): an "ended" view never comes back by itself, and most of Phantasm's reasons pass ("no-image"
   until its first in-game frame, "gpu-unavailable", "not-loaded"). The page used to keep the still until it was left,
   so a figure could stay flat for good. Now `gbFigureState` carries `why`, and while the page shows him it asks again
@@ -4174,7 +4267,7 @@ differs) and the voice types meant to record it. Ids never change or get reused 
 - A written line with no placeholder is voiced as written.
 - A finite placeholder becomes one line per value: `{hold}` (the ten holds; "Reach" is said "the Reach"), `{meeting}`
   (fourth...umpteenth: "often" lines), `{defeats}`/`{wins}` (twice...more times than I can count), `{scar}` (the six
-  marks and "the scars you gave me").
+  marks and "these scars").
 - Free text (`{player}`, `{kin}`, `{leader}`, `{item}`, `{master}`, `{brother}`, `{god}`...) can't be baked into a
   recording: `data/voice_rewrites.json` gives the spoken version ("I know your face, {player}." is said "I know your
   face."; "{leader} wants your head" is said "My chief wants your head"). The written line still matches: its
@@ -4252,6 +4345,19 @@ as soon as `tools/voice_lines.py` reads its file (add the file to `written_lines
    `stage/Seq/Grudgeborn.seq` from build_plugin.py's output (`--esp`). The stage is the voice pack:
    installed next to Grudgeborn (not part of tools/package.ps1: it's large, and cloned voices are a separate
    download). Without voice_clips.json nothing of ours is voiced.
+**With feeling** (2026-12-23/24, replaces step 2 for all but the rally lines): `tools/emotion_refs.py` makes each voice type
+two references from its own vanilla lines marked Anger and Fear, `data/voice_emotions.json` says which one a line gets, and
+`tools/voice_takes.py gen` makes several takes a line, `pick` keeps one. Two things made the first pack sound like a machine
+(user, 2026-12-24): the engine's fast 16 steps (32 is its full quality) and a pick that took whatever was brightest above
+1 kHz, up to 12 dB past the actor himself. `pick` now measures each take against the vanilla reference: raised pitch counts
+for it, being harsher or rougher than the actor against it.
+
+**Other mods' names.** With NPCs Names Distributor installed, plugin/src/othernames.cpp asks it for a man's name before one
+is made up: enemies (`meetStranger`) and people the player only talks to (`World::nameGiven`, gb/minds.h) go by it.
+
+**One archive for both games** (0.1.6): `tools/package.ps1 -Se build\se` packs the 1.6 and 1.5.97 DLLs with a FOMOD
+(`tools/fomod/`) that has the version found ticked.
+
 If the coordinating merge renumbers the INFOs' FormIDs, rerun `build`: clips are kept by line id, not FormID.
 Merged into main 2026-12-19 with the voice records moved to their own block, 0xA00-0xB08 (they had been 0x822..., which
 the A-Life and kidnapping branches also took); the pack was staged again with the new FormIDs.
@@ -4683,22 +4789,39 @@ may not. `ui::TitleCard` carries `taunt` and `join`; `Simulation::taunt(gameRef,
 **In game** (`plugin/src/intro.cpp`, `[Intro]` in Grudgeborn.ini). When the menu's title watch sees him (leading the
 encounter, in sight, within 60 m), `intro::Begin` decides:
 - **Out of combat: the camera shot.** Controls locked (movement, looking, fighting, POV, jump...; menus stay), time at
-  0.3x, the game's free camera (`PlayerCamera::ToggleFreeCameraMode`) glides 0.9 s from the player's view to a point
-  in front of his face, a little to one side and below his eyes, holds 2.8 s, and glides back 0.6 s (real seconds).
-  A hook on `FreeCameraState::Update` (vtable 3) moves it every frame and only acts while a shot runs. The HUD view
-  closes black bars, shows his card low between them and his line as a film subtitle in the lower bar. Then
-  everything is given back as it was (control state, the time multiplier as it was before, the camera). At most one
-  shot per 30 s; none when mounted, in dialogue, past 50 m, or if the free camera is already up. A watchdog in the
-  half-second tick ends a shot that overruns, or one a dialogue interrupts.
+  0.3x, the game's free camera (`PlayerCamera::ToggleFreeCameraMode`) glides 0.9 s from the player's view to its place,
+  holds 2.8 s, creeping a little closer, and glides back 0.6 s (real seconds, counted in frames shown: a pause doesn't
+  count). A hook on `FreeCameraState::Update` (vtable 3) moves it every frame and only acts while a shot runs. The HUD
+  view closes black bars, darkens the edges (`fEdgeDarkness`), shows his card low between the bars and his line as a film
+  subtitle in the lower bar; a deep note sounds (`bSound`; the record GB_NemesisIntroSD, `data/plugin/intro.json`).
+  `sMove=cut` goes through black instead of gliding (only with the HUD page there to paint it). At most one shot per 30 s;
+  none when mounted, in the air, in a killing blow, in dialogue, past 50 m, while time is slowed already, or when a scene
+  has the controls.
+- **Four shots** (0.1.6, user 2026-12-25): his face (three-quarter), from low down, the whole of him, and from behind him
+  with the player in view (third person only, 3-20 m apart). His temper weights them (the proud from below, the cold from
+  behind and with a slower, quieter approach, cowards from afar...), chance settles it, and never the same twice
+  running; `sShot` holds it to one. The camera stands where a ray from his head finds it clear of walls and ground, on
+  either side of him, and not in the player's back; if nowhere fits, another shot, or his face from closer by; if
+  nothing at all fits, no shot. Measured from where he stands and how high his eyes were at the start, both smoothed, so
+  neither his bobbing head nor the player moves the picture; the ray is cast again every frame and draws the camera in.
 - **Already fighting: no interruption.** No camera, no slowed time, no lost control: his card comes in small at the
-  top, his `join` line as a subtitle, and a sting (`UIQuestNew`).
+  top, his `join` line as a shout, and a sting (`UIQuestNew`). **A big rival** (`TitleCard::rival`: murderous hate, a fourth
+  meeting, a leader, or the title's holder) also gets a **glimpse** (`bFightShot`): the same shot in one second at half the
+  shot's time scale, dark edges but no bars; at most one in five minutes and one in fifteen for the same rival, 2.5-20 m
+  off, never with less than 40% health. A blow at the player ends it that instant.
+- **Nothing is left behind.** While a shot has the controls the player is invulnerable (`defeat::Guard`, the same flag as
+  after a defeat) and can't save. It ends early when the player is hit, downed or in a killing blow, he dies or unloads, a
+  conversation, a loading screen or the main menu opens, the camera is taken, or no frame comes for 1.5 s; before a save
+  loads it is ended first (`kPreLoadGame`). Given back are only the controls it took, and the time scale only if nobody
+  set another meanwhile.
 - **In the fight:** his `hurt`, `yield` and `lastWords` lines, fetched when he arrived, as subtitles when the moment
   comes (checked twice a second).
 Without Magelight UI the card and lines go to the game's notifications and there are no bars.
 
 **External mods considered.** BossCinematicIntro (in LoreRim) does a similar shot, but only for actors its boss lists
 name (TrueHUD/TDM INIs: races, base NPCs, location ref types; LoreRim's curated list removes the Boss ref type), and it
-offers no way for another plugin to start one, so Grudgeborn drives its own camera. TrueHUD boss bars for nemeses need
+offers no way for another plugin to start one, so Grudgeborn drives its own camera (looked at again 2026-12-25: its
+entrance sound is CC0 and used here; none of its code was read or used). TrueHUD boss bars for nemeses need
 TrueHUD's plugin API header (not vendored yet): a follow-up.
 
 **Voiced** (see "Voices"): intro, shout, hurt and yield lines in his own voice type; last words stay text (the dead
@@ -4706,7 +4829,7 @@ can't Say). **Not done:** an idle for him
 during the hold, Phantasm's live portrait in the corner for the in-combat case (when mod-197470-compat is merged).
 
 **Unverified in game:** the free camera's angle order and pitch sign (`bSwapRotation`, `bInvertPitch` if it looks the
-wrong way), that toggling the free camera keeps the HUD view drawn, that `SetControlsState` restores exactly, the
+wrong way), the four shots' framing, that no body is in the way of the ray, the sound's level, that toggling the free camera keeps the HUD view drawn, that `SetControlsState` restores exactly, the
 time multiplier restore when Slow Time was active, and whether `GetLookingAtLocation` gives his eyes on spawned actors.
 
 ## The chain of command: who answers to whom, bodyguards, shield-brothers, rivals (branch nemesis-intro, 2026-12-09)
@@ -5193,8 +5316,25 @@ the world rolls on as it did without it. Who does what in front of the player go
   a market day with stalls, and the calendar's festivals are kept (Heart's Day is left out).
 - **Taprooms, kindness, copies.** A room falls quiet, cheers or picks a fight by what it thinks of the player. Those he
   helped when they had nothing remember it. The young dress like him, or like one of his enemies.
-- **Burned on the Skyforge.** The Companions burn their dead there at nightfall, two days after, as they did Kodlak
+- **Burned on the Skyforge.** The Companions burn their dead there at nightfall, at least two days after (once the next paper is out), as they did Kodlak
   (`burnsAtSkyforge`, `World::pyreTonight`). The player can stand with the mourners; the paper prints it so.
+
+### Funerals in the Halls of the Dead
+
+`world_rites.cpp` and the plugin's `rites.cpp`; `bFunerals`. The paper says when and where (from midday until dusk); whoever
+walks into the hall in those hours sees it held, once.
+
+- **The place.** A closed coffin of the hall's own make stands on open floor by Arkay's shrine, else on open floor before the
+  player. The floor and the walls round it are measured first, and doors and benches are kept clear. Where there is no room,
+  the mourners just gather, as they used to. Cells with neither shrine nor priest (the catacombs) hold no rites.
+- **Who.** The hall's own priest leads, if he is there and has nothing else to do. The mourners stand in a half ring facing
+  him, with a gap in the middle for the player. Whoever hates the player enough to kill him is left to his own AI.
+- **The words** (`World::riteSteps`; `rites.*` in `data/minds.json`). The opening and a prayer, then each mourner in turn, twice at
+  most and eight speeches in all; kin speak as kin. Then a silence and the last words: a minute and a half with four to six
+  mourners. With no priest one of them opens; if nobody came, the priest says the words alone. If the player killed the dead
+  and it is known, one of them says it to his face. No line is said twice at one funeral. Text only.
+- **Several on a day** follow one another in the same place. A fight, or leaving the hall, ends it; if less than half was said,
+  it begins again when the player is back. All that was put down is taken away again, after a load too (co-save `RITE`).
 
 ### What a job pays
 

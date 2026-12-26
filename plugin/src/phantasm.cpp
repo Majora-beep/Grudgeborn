@@ -185,7 +185,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
     g_views[id] = OpenView{s, actor, std::move(onChange)};
     g_api->SetHint(id, "aim", opt.faceOn ? "face" : "figure");
     g_api->SetHint(id, "pose", opt.live ? "captured" : "classic");
-    g_api->SetHint(id, "motion", opt.live ? "on" : "off");
+    g_api->SetHint(id, "motion", opt.live && !opt.still ? "on" : "off");
     g_api->SetHint(id, "lighting", opt.lighting.empty() ? "" : opt.lighting.c_str());
     g_api->SetHint(id, "hostless", opt.hostless ? "on" : "");
     g_api->SetHint(id, "floor", opt.floor ? "" : "off");
@@ -214,7 +214,9 @@ void Orbit(std::string_view slot, float yawDegrees, float pitchPixels) {
 
 void Zoom(std::string_view slot, float wheel, float u, float v) {
     if (!g_api) return;
-    if (const auto id = FindSlot(slot)) g_api->Zoom(id, wheel, u, v);
+    // Ours: notches of the wheel, up = closer. Phantasm's: a wheel's raw deltaY, 100 to the notch, up = negative
+    // (MirrorCameraCore NextZoom: distance x 1.0015^dz), so a bare notch moved the camera by 0.15 %, and the wrong way.
+    if (const auto id = FindSlot(slot)) g_api->Zoom(id, wheel * -100.0f, u, v);
 }
 
 void Hint(std::string_view slot, const char* key, const char* value) {

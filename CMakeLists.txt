@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.5 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.1.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,8 @@ add_library(gb_core STATIC
     core/src/world_xray.cpp
     core/src/world_taunts.cpp
     core/src/voice.cpp
+    core/src/sketch.cpp
+    core/src/world_titles.cpp
     core/src/world_chain.cpp
     core/src/world_comeback.cpp
     core/src/world_threats.cpp
@@ -50,6 +52,7 @@ add_library(gb_core STATIC
     core/src/world_lives.cpp
     core/src/world_feuds.cpp
     core/src/world_street.cpp
+    core/src/world_rites.cpp
     core/src/world_standoffs.cpp
     core/src/world_collect.cpp
     core/src/world_travel.cpp
@@ -105,7 +108,7 @@ if (MSVC)
     target_compile_options(gb_core PRIVATE /W4 /permissive- /utf-8)
 endif ()
 
-add_executable(sim_test tests/sim_test.cpp tests/sim_test_politics.cpp)
+add_executable(sim_test tests/sim_test.cpp tests/sim_test_politics.cpp tests/sim_test_rites.cpp)
 target_link_libraries(sim_test PRIVATE gb_core)
 target_include_directories(sim_test PRIVATE core/src)  # rules.h: the tests check the mercy tables directly
 if (MSVC)
@@ -162,6 +165,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/ticker.cpp
             plugin/src/mercy.cpp
             plugin/src/severed.cpp
+            plugin/src/othernames.cpp
     plugin/src/favors.cpp
             plugin/src/reputation_events.cpp
             plugin/src/letters.cpp
@@ -171,6 +175,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/carts.cpp
             plugin/src/minds.cpp
             plugin/src/street.cpp
+            plugin/src/rites.cpp
+            plugin/src/tendrils.cpp
             plugin/src/ui.cpp
             plugin/src/intro.cpp
             plugin/src/skyshot.cpp

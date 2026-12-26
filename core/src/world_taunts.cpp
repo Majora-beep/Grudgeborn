@@ -23,7 +23,7 @@ namespace {
 
 using json = nlohmann::json;
 
-constexpr std::string_view kMoments[]{ "intro", "join", "hurt", "yield", "lastWords", "rally" };
+constexpr std::string_view kMoments[]{ "intro", "join", "hurt", "yield", "lastWords", "rally", "won" };
 
 std::string lower(std::string_view s) {
     std::string out;
@@ -56,7 +56,7 @@ std::string worstMark(const Person& p) {
     static constexpr int order[]{ 1, 5, 4, 3, 0, 2 };  // one eye, burns, jaw, hand, face, limp
     for (int i : order)
         if (p.injuries & (1u << i)) return rules::kInjuryWhat[i];
-    return p.scars > 0 ? "the scars you gave me" : "";
+    return p.scars > 0 ? "these scars" : "";
 }
 
 // Kin or a friend of his who is dead, when he remembers the player killing kin or friend.
@@ -76,6 +76,8 @@ int tagWeight(std::string_view tag) {
                                               "argonian", "resentful", "vengeful", "murderous", "leader", "captain", "lieutenant", "soldier", "drunk",
                                               "gambler", "braggart", "traitor", "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn" };
     if (tag.starts_with('!')) return 0;
+    if (tag == "worn") return 1;
+    if (tag.starts_with("fallen:")) return 9;  // the name his dead outfit has for the player
     if (tag.starts_with("faith:") || tag.starts_with("outfit:") || tag.starts_with("kind:")) return 1;
     return std::ranges::find(kWho, tag) != std::end(kWho) ? 1 : 3;
 }
@@ -122,6 +124,11 @@ TauntData loadTauntData(const std::filesystem::path& file) {
                 l.weight = lj.value("weight", 1.0f);
             }
             if (l.text.empty()) throw std::runtime_error(std::format("taunts.json: {}: an empty line", moment));
+            if (lj.is_object() && lj.value("join", false)) {
+                TauntLine j = l;
+                j.moment = TauntMoment::Join;
+                d.lines.push_back(std::move(j));
+            }
             d.lines.push_back(std::move(l));
         }
     }
@@ -162,6 +169,15 @@ std::vector<std::string> World::tauntTags(const Person& p) const {
     add(p.debt == Debt::Resented, "resentedDebt");
     add(p.guardOf != kNoPerson && person(p.guardOf) && person(p.guardOf)->active(), "bodyguard");
     add(swornOf(p.id) != kNoPerson, "sworn");
+    if (const auto worn = wornTitle()) {  // world_titles.cpp
+        t.push_back("worn");
+        t.push_back("worn:" + worn->kind);
+        if (!worn->key.empty() && worn->key != worn->kind) t.push_back("worn:" + worn->key);
+    }
+    for (const auto& w : wipeouts_)
+        add(!w.fled && std::ranges::any_of(p.story, [&](const LifeEvent& e) { return e.text.starts_with("Was one of " + w.name + " until"); }), "fallen:" + w.key);
+    add(isVampire(p), "vampire");
+    add(std::ranges::find(data_.princes, p.faith) != data_.princes.end(), "servesPrince");
     add(p.female, "female");
     add(!p.female, "male");
     t.push_back(lower(toString(p.temper)));
@@ -224,14 +240,24 @@ std::string World::taunt(PersonId id, TauntMoment m) const {
     };
     std::vector<Pick> picks;
     std::size_t most = 0;
+    // The title the player wears: thrown at him at about half their meetings, and then instead of everything else.
+    const auto ofTitle = [](const TauntLine& l) { return std::ranges::any_of(l.when, [](const std::string& c) { return c.starts_with("worn"); }); };
+    const bool titled = has("worn") && (m == TauntMoment::Won || mix(seed_ ^ 0x7171 ^ (std::uint64_t{ id } << 20) ^ static_cast<std::uint64_t>(p->encounters)) % 2 == 0);
+    bool ofIt = false;
     for (const TauntLine& l : data_.taunts.lines) {
-        if (l.moment != m) continue;
+        if (l.moment != m || (ofTitle(l) && !titled)) continue;
         const bool ok = std::ranges::all_of(l.when, [&](const std::string& c) { return c.starts_with('!') ? !has(c.substr(1)) : has(c); });
         if (!ok) continue;
         auto text = fill(l.text);
         if (!text) continue;
         std::size_t need = 0;
         for (const std::string& c : l.when) need += static_cast<std::size_t>(tagWeight(c));
+        if (ofTitle(l) && !ofIt) {
+            ofIt = true;
+            picks.clear();
+        } else if (ofIt && !ofTitle(l)) {
+            continue;
+        }
         most = std::max(most, need);
         picks.push_back({ std::move(*text), need, l.weight });
     }
@@ -239,10 +265,10 @@ std::string World::taunt(PersonId id, TauntMoment m) const {
     // Lines about what happened between them beat lines about his temper or race: only the most specific tier, or the
     // two top tiers when the top one has a single line (some variety between meetings).
     const auto top = std::ranges::count_if(picks, [&](const Pick& k) { return k.need == most; });
-    const std::size_t cut = top >= 2 || most == 0 ? most : most - 1;
+    const std::size_t cut = ofIt ? 0 : top >= 2 || most == 0 ? most : most - 1;
     std::erase_if(picks, [&](const Pick& k) { return k.need < cut; });
     float total = 0;
-    for (auto& k : picks) total += (k.weight *= (k.need == most ? 3.0f : 1.0f));
+    for (auto& k : picks) total += (k.weight *= ofIt ? static_cast<float>(k.need) : k.need == most ? 3.0f : 1.0f);
     const std::uint64_t h = mix(seed_ ^ (std::uint64_t{ id } << 20) ^ (std::uint64_t(p->encounters) << 8) ^ static_cast<std::uint64_t>(m));
     float roll = static_cast<float>(h % 100000) / 100000.0f * total;
     for (const auto& k : picks) {

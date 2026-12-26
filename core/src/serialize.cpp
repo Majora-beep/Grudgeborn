@@ -382,6 +382,8 @@ std::string World::toJson() const {
     membershipToJson(root);  // world_membership.cpp
     storyToJson(root);  // world_story.cpp
     mindsToJson(root);   // world_minds.cpp
+    if (!wornTitle_.empty()) root["wornTitle"] = wornTitle_;
+    if (moraDay_ >= 0) root["moraDay"] = moraDay_;
     kidnapToJson(root);  // world_kidnap.cpp (only once there was one)
     return root.dump();
 }
@@ -562,6 +564,14 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     for (const auto& tj : root.value("wipeTitles", json::array()))
         w->earnedTitles_.push_back({ tj.value("title", ""), tj.value("foeTitle", ""), tj.value("outfit", ""), tj.value("holds", std::vector<std::string>{}),
                                      tj.value("foes", std::vector<std::string>{}), tj.value("h", std::int64_t{ 0 }) });
+    for (auto& t : w->earnedTitles_)  // an older save's "Bane of ...": they have a name of their own now
+        if (const Outfit* o = t.outfitKey.empty() ? nullptr : w->outfitByKey(t.outfitKey); o && !o->wipe.title.empty() && t.title.starts_with("Bane of ")) {
+            for (auto& r : w->wipeouts_)
+                if (r.title == t.title) r.title = o->wipe.title;
+            t.title = o->wipe.title;
+        }
+    w->wornTitle_ = root.value("wornTitle", "");
+    w->moraDay_ = root.value("moraDay", std::int64_t{ -1 });
     w->jobsFromJson(root, remap);  // world_jobs.cpp; absent in older saves
     w->plansFromJson(root, remap);  // world_plans.cpp; absent in older saves
     w->huntsFromJson(root);          // world_hunts.cpp; absent in older saves

@@ -1,5 +1,6 @@
 // What nemeses say to the player's face (core/src/world_taunts.cpp; docs/DESIGN.md "The meeting").
 // Our own lines. Each moment holds lines: a plain string, or {"text", "when": [tags], "weight"}.
+// "join": true on an intro line: also said when he comes in on a fight.
 // A line needs every tag in "when" ("!tag" = must not have it). Among the lines that fit, the most specific win,
 // so a line about the scar you gave him beats a line about his temper.
 //
@@ -10,6 +11,8 @@
 //   redguard dunmer altmer bosmer orsimer khajiit argonian), a hate (resentful vengeful murderous), a rank (leader
 //   captain lieutenant soldier), quirks (drunk gambler braggart traitor honest superstitious sadist family skooma),
 //   bodyguard (sworn sword of an officer), sworn (has a living shield-brother),
+//   vampire, servesPrince (follows a Daedric Prince), worn (the player wears a title), worn:<kind or key> (data/titles.json:
+//   worn:thane, worn:volkihar), fallen:<key> (he was one of an outfit the player wiped out),
 //   faith:<god> (faith:talos, faith:molagbal...), outfit:<key> (outfit:forsworn), kind:<kind>.
 // Placeholders: {player} {name} {full} {epithet} {outfit} {leader} {rank} {meeting} {defeats} {wins} {scar} {kin}
 //   {item} {hold} {god} {master} (the officer he guards) {brother} (his shield-brother). A line whose placeholder has nothing to fill it is skipped.
@@ -94,7 +97,99 @@
       { "text": "Sithis sees you, {player}. So do I.", "when": ["outfit:darkbrotherhood"] },
       { "text": "The moons are watching. This one will not miss.", "when": ["khajiit"] },
       { "text": "The Hist remembers. So does this one.", "when": ["argonian"] },
-      { "text": "Ancestors, watch this. I'll make it worth your while.", "when": ["dunmer"] }
+      { "text": "Ancestors, watch this. I'll make it worth your while.", "when": ["dunmer"] },
+
+      // The title the player wears (data/titles.json), at about half of their meetings.
+      { "text": "I can't believe they named scum like you thane.", "when": ["worn:thane"], "join": true },
+      { "text": "Thane. They hand that word to anyone who runs errands now.", "when": ["worn:thane"], "join": true },
+      { "text": "Does your Jarl know what you did to me? I'll be sure to tell them after.", "when": ["worn:thane"], "join": true },
+      { "text": "No guards out here, Thane. Just you and me.", "when": ["worn:thane", "coward"], "join": true },
+      { "text": "A thane's purse should be heavy. Let's find out.", "when": ["worn:thane", "greedy"], "join": true },
+      { "text": "Your housecarl isn't here to die for you this time.", "when": ["worn:thane"], "join": true },
+      { "text": "I'll send your Jarl the axe of office back. With your hand still on it.", "when": ["worn:thane", "hothead"], "join": true },
+      { "text": "You bought a title. I earned this grudge.", "when": ["worn:thane", "proud"], "join": true },
+      { "text": "So this is the Dragonborn. I expected someone taller.", "when": ["worn:dragonborn"], "join": true },
+      { "text": "Shout all you like. I'm still coming.", "when": ["worn:dragonborn"], "join": true },
+      { "text": "The Greybeards should have picked someone who finishes a fight.", "when": ["worn:dragonborn"], "join": true },
+      { "text": "Dragons fall to you. I'm no dragon. I learn.", "when": ["worn:dragonborn", "cold"], "join": true },
+      { "text": "They'll sing about the one who killed the Dragonborn. I've already picked the tune.", "when": ["worn:dragonborn", "proud"], "join": true },
+      { "text": "I don't care what the sky calls you. I know what you are.", "when": ["worn:dragonborn"], "join": true },
+      { "text": "Do you know what Dragonborn bones sell for? Neither do I. Not yet.", "when": ["worn:dragonborn", "greedy"], "join": true },
+      { "text": "You can eat a dragon's soul. Try choking down mine.", "when": ["worn:dragonborn", "hothead"], "join": true },
+      { "text": "You know every word there is, Ysmir. Not one of them was sorry.", "when": ["worn:ysmir"], "join": true },
+      { "text": "Ysmir is a god's name. Let's see you bleed like one.", "when": ["worn:ysmir", "proud"], "join": true },
+      { "text": "Save your breath, Ysmir. You'll want some for begging.", "when": ["worn:ysmir", "hothead"], "join": true },
+      { "text": "Mora's champion. Ask the last one how that ended.", "when": ["worn:mora"], "join": true },
+      { "text": "Did your master tell you how this ends? No? He's laughing at you.", "when": ["worn:mora"], "join": true },
+      { "text": "All the secrets in Apocrypha, and you still didn't know I was behind you.", "when": ["worn:mora", "cold"], "join": true },
+      { "text": "Harbinger. Ysgramor would weep.", "when": ["worn:harbinger"], "join": true },
+      { "text": "The Companions follow you? Then they've forgotten what honour is.", "when": ["worn:harbinger"], "join": true },
+      { "text": "No shield-siblings today, Harbinger. Pity.", "when": ["worn:harbinger"], "join": true },
+      { "text": "Kodlak left big boots. I'll bury you in them.", "when": ["worn:harbinger", "hothead"], "join": true },
+      { "text": "Arch-Mage. All those books, and you never saw me coming.", "when": ["worn:archmage"], "join": true },
+      { "text": "Put your hands where I can see them, wizard.", "when": ["worn:archmage"], "join": true },
+      { "text": "The whole College couldn't teach you to stay out of my way.", "when": ["worn:archmage"], "join": true },
+      { "text": "Go on, cast something. I've waited long enough to see it.", "when": ["worn:archmage", "proud"], "join": true },
+      { "text": "Guild Master. You stole from the wrong one this time.", "when": ["worn:guildmaster"], "join": true },
+      { "text": "I counted my coin before I came. I'll count it again when you're dead.", "when": ["worn:guildmaster"], "join": true },
+      { "text": "Shadows won't hide you today.", "when": ["worn:guildmaster"], "join": true },
+      { "text": "Does your Night Mother whisper about me? She should.", "when": ["worn:listener"], "join": true },
+      { "text": "No one prayed for your death, Listener. I came on my own.", "when": ["worn:listener"], "join": true },
+      { "text": "You've killed so many in their sleep. I'm wide awake.", "when": ["worn:listener", "cold"], "join": true },
+      { "text": "I didn't tell anyone I was coming. I know how your kind works.", "when": ["worn:listener", "coward"], "join": true },
+      { "text": "Your Lady of Luck isn't watching today.", "when": ["worn:nightingale"], "join": true },
+      { "text": "Sing for me, Nightingale.", "when": ["worn:nightingale", "cold"], "join": true },
+      { "text": "You sold your soul to Nocturnal. I've come to deliver it.", "when": ["worn:nightingale"], "join": true },
+      { "text": "You killed an Emperor. I'll settle for killing you.", "when": ["worn:emperor"], "join": true },
+      { "text": "An Emperor had guards. All I needed was patience.", "when": ["worn:emperor", "cold"], "join": true },
+      { "text": "The Empire would pay a fortune for your head. I'd almost do it for free.", "when": ["worn:emperor", "greedy"], "join": true },
+      { "text": "You think one dead old man makes you frightening?", "when": ["worn:emperor"], "join": true },
+      { "text": "Fatebreaker? We'll see whose fate breaks today.", "when": ["worn:fatebreaker"], "join": true },
+      { "text": "You beat the end of the world. You haven't beaten me.", "when": ["worn:fatebreaker"], "join": true },
+      { "text": "You saved the world. I still have to live in it with you.", "when": ["worn:fatebreaker", "hothead"], "join": true },
+      { "text": "Alduin wanted everyone. I only want you.", "when": ["worn:fatebreaker", "cold"], "join": true },
+      { "text": "Butcher. They had families, you know. Some of them had me.", "when": ["worn:butcher"], "join": true },
+      { "text": "They were farmers and shopkeepers. I'm not.", "when": ["worn:butcher", "proud"], "join": true },
+      { "text": "I've walked past the graves you filled. There's one more to dig.", "when": ["worn:butcher"], "join": true },
+      { "text": "Look at me, Butcher. This one hits back.", "when": ["worn:butcher", "hothead"], "join": true },
+      { "text": "They call you a saint. I've met the real you.", "when": ["worn:saint"], "join": true },
+      { "text": "Say a prayer, Saint. Make it short.", "when": ["worn:saint"], "join": true },
+      { "text": "All that kindness, and none of it for me.", "when": ["worn:saint"], "join": true },
+      { "text": "Everyone loves you. That only makes this sweeter.", "when": ["worn:saint", "cold"], "join": true },
+      { "text": "Tell me, do saints bleed?", "when": ["worn:saint", "hothead"], "join": true },
+      { "text": "They hide their children when you pass. I came looking for you.", "when": ["worn:terror"], "join": true },
+      { "text": "You're not the only one people are afraid of.", "when": ["worn:terror", "proud"], "join": true },
+      { "text": "They said you'd be terrible. They didn't say you'd be alone.", "when": ["worn:terror", "coward"], "join": true },
+      { "text": "Oathbreaker. The last one who spared you is in the ground. I won't make that mistake.", "when": ["worn:oathbreaker"], "join": true },
+      { "text": "Don't bother begging. I know what your word is worth.", "when": ["worn:oathbreaker"], "join": true },
+      { "text": "Mercy made you a murderer. I'm not offering any.", "when": ["worn:oathbreaker", "cold"], "join": true },
+      { "text": "You've buried whole armies. I'm the one you forgot to bury.", "when": ["worn:breaker"], "join": true },
+      { "text": "How many of us have you put in the ground? Do you even count?", "when": ["worn:breaker"], "join": true },
+      { "text": "Every band in Skyrim wants you dead. I got here first.", "when": ["worn:breaker", "proud"], "join": true },
+      { "text": "You broke all of them. You didn't break me.", "when": ["worn:breaker", "hothead"], "join": true },
+      { "text": "You made enemies of the Princes. I'm what they send.", "when": ["worn:daedra", "servesPrince"], "join": true },
+      { "text": "Gods and demons fear you? I fear neither.", "when": ["worn:daedra", "proud"], "join": true },
+      { "text": "You burned out the vampires. Good. Now nobody else gets to kill you.", "when": ["worn:vampires"], "join": true },
+      { "text": "Harkon was old and proud. I'm only angry.", "when": ["worn:volkihar", "hothead"], "join": true },
+      { "text": "I can smell your blood, Lordslayer. It's no nobler than his.", "when": ["worn:volkihar", "vampire"], "join": true },
+      { "text": "You killed the only ones keeping the night out. I'll do their work today.", "when": ["worn:duskbringer"], "join": true },
+      { "text": "You burned longhouses with children in them. Malacath sent me.", "when": ["worn:orcs", "orsimer"], "join": true },
+      { "text": "An Orc remembers. All of us remember.", "when": ["worn:orcs", "orsimer"], "join": true },
+      { "text": "They were warriors, and you got lucky.", "when": ["worn:orcs"], "join": true },
+      { "text": "The best killers in Tamriel couldn't finish you. They never hated you like I do.", "when": ["worn:killers"], "join": true },
+      { "text": "I don't need a contract.", "when": ["worn:killers"], "join": true },
+      { "text": "They cheer for you now. Wait until they see what's left.", "when": ["worn:faction"], "join": true },
+      { "text": "You wiped them out and took a name for it. What name will I get for you?", "when": ["worn:faction"], "join": true },
+      { "text": "Nice title. I'll have it carved on your stone.", "when": ["worn:faction"], "join": true },
+      { "text": "There you are, Heretic of Skyrim. Talos won't help you.", "when": ["worn", "fallen:thalmor"], "join": true },
+      { "text": "Reachbreaker. The Reach isn't broken while I'm breathing.", "when": ["worn", "fallen:forsworn"], "join": true },
+      { "text": "Maven's Bane. She paid me before you killed her. I still do the job.", "when": ["worn", "fallen:blackbriar"], "join": true },
+      { "text": "Wolf-Friend. You smell like them, too.", "when": ["worn", "fallen:silverhand"], "join": true },
+      { "text": "Traitor to the Dawn. Isran deserved better than you.", "when": ["worn", "fallen:dawnguard"], "join": true },
+      { "text": "They gave you a title. I'll give you a grave.", "when": ["worn"], "join": true },
+      { "text": "What do they call you now? It doesn't matter. I remember your real name.", "when": ["worn"], "join": true },
+      { "text": "You've come up in the world. Good. It's a longer way down.", "when": ["worn"], "join": true },
+      { "text": "All those people cheering for you, and not one of them is here.", "when": ["worn"], "join": true }
     ],
 
     "join": [
@@ -121,7 +216,11 @@
       { "text": "Help me! Somebody!", "when": ["coward"] },
       { "text": "Not this time. Not like last time!", "when": ["beaten"] },
       { "text": "I came back once. I'll come back again!", "when": ["cameBack"] },
-      { "text": "Blood for blood. Mine for yours.", "when": ["nord"] }
+      { "text": "Blood for blood. Mine for yours.", "when": ["nord"] },
+
+      // The title the player wears (data/titles.json), at about half of their meetings.
+      { "text": "So the stories about you are true. Damn you.", "when": ["worn"] },
+      { "text": "You fight like the songs say. I hate those songs.", "when": ["worn", "proud"] }
     ],
 
     "yield": [
@@ -131,7 +230,13 @@
       { "text": "Not again. Not at your feet again.", "when": ["beaten"] },
       { "text": "Finish it. I won't beg. Not to you.", "when": ["proud"] },
       { "text": "I'll pay! Name your price!", "when": ["greedy"] },
-      { "text": "Spare me again and I'll only come back.", "when": ["spared", "hothead"] }
+      { "text": "Spare me again and I'll only come back.", "when": ["spared", "hothead"] },
+
+      // The title the player wears (data/titles.json), at about half of their meetings.
+      { "text": "Fine. You've earned the name. Now finish it, or let me go.", "when": ["worn"] },
+      { "text": "Go on. One more story for them to tell about you.", "when": ["worn"] },
+      { "text": "Wait! A thane shows mercy, don't they?", "when": ["worn:thane", "coward"] },
+      { "text": "They call you a saint. Prove it.", "when": ["worn:saint"] }
     ],
 
     "lastWords": [
@@ -144,7 +249,12 @@
       { "text": "This time... I stay dead...", "when": ["cameBack"] },
       { "text": "Should have... stayed home...", "when": ["coward"] },
       { "text": "{brother}... avenge me...", "when": ["sworn"] },
-      { "text": "Forgive me, {master}...", "when": ["bodyguard"] }
+      { "text": "Forgive me, {master}...", "when": ["bodyguard"] },
+
+      // The title the player wears (data/titles.json), at about half of their meetings.
+      { "text": "Tell them... I nearly had you.", "when": ["worn"] },
+      { "text": "They'll sing about you. Make them sing... about me too.", "when": ["worn", "proud"] },
+      { "text": "Even the end of the world... couldn't kill you.", "when": ["worn:fatebreaker"] }
     ],
 
     "rally": [
@@ -184,6 +294,14 @@
       { "text": "The Reach remembers! I will not die here!", "when": ["outfit:forsworn"] },
       { "text": "This one has more lives than you think!", "when": ["khajiit"] },
       { "text": "The Hist runs hot in me! Come!", "when": ["argonian"] }
+    ],
+
+    // He has just put the player down (only with a title worn).
+    "won": [
+      { "text": "That's what a thane looks like on the ground.", "when": ["worn:thane"] },
+      { "text": "Dragonborn. Dragon-fallen, more like.", "when": ["worn:dragonborn"] },
+      { "text": "Some saint. Nobody answered your prayers.", "when": ["worn:saint"] },
+      { "text": "Go home. Tell them who took the shine off your title.", "when": ["worn"] }
     ]
   }
 }

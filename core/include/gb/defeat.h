@@ -65,6 +65,7 @@ struct DefeatContext {
     std::uint32_t killerRef = 0;
     std::uint32_t killerBase = 0;
     std::string killerName;             // what the game calls him ("Bandit Outlaw", "Frost Troll")
+    std::string killerRole;             // his kind's name, whatever he goes by (ActorInfo::role)
     std::vector<std::string> killerFactions;  // outfits.json faction keys he is in
     Race killerRace = Race::Nord;
     bool killerFemale = false;

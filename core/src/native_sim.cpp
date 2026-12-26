@@ -169,10 +169,8 @@ public:
         if (!p && !ev.actor.unique && (ev.kind == GameEvent::Kind::Met || ev.kind == GameEvent::Kind::Offense || ev.kind == GameEvent::Kind::Downed ||
                                                   ev.kind == GameEvent::Kind::FollowerHurt)) {
             const OutfitId remnant = remnantOf(ev.actor);
-            p = &world_->meetStranger(ev.actor.race, ev.actor.female, remnant != kNoOutfit ? kNoOutfit : outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef,
-                                      ev.actor.gameBase);
+            p = &meet(ev.actor, remnant != kNoOutfit ? kNoOutfit : outfitFor(ev.actor));
             if (remnant != kNoOutfit) world_->markRemnant(*p, remnant);  // the outfit is gone: never revived by its leftovers
-            api_.setDisplayName(p->gameRef, p->displayName());
         }
         if (!p) return;
         // A follower who wants this man dead says so (once a day).
@@ -325,6 +323,8 @@ public:
     StreetAnswer streetAnswer(std::uint32_t ask, int choice) override { return world_ ? world_->streetAnswer(ask, choice) : StreetAnswer{}; }
     StreetAnswer brawlEnded(std::uint32_t id, bool won) override { return world_ ? world_->brawlEnded(id, won) : StreetAnswer{}; }
     std::optional<PyreView> pyreTonight() const override { return world_ ? world_->pyreTonight() : std::nullopt; }
+    std::vector<RiteView> ritesAt(const std::string& hallTown) const override { return world_ ? world_->ritesAt(hallTown) : std::vector<RiteView>{}; }
+    std::vector<RiteStep> riteSteps(const RiteView& v, const std::vector<PersonId>& there, bool priest) const override { return world_ ? world_->riteSteps(v, there, priest) : std::vector<RiteStep>{}; }
     std::vector<Hideout> hideouts() const override { return world_ ? world_->hideouts() : std::vector<Hideout>{}; }
     std::string pyreLine() override {
         const auto it = data_.minds.lines.find("pyre");
@@ -362,8 +362,7 @@ public:
         // The person concerned: a Grudgeborn person (made on first meeting), or a named game NPC who stays the game's.
         Person* p = ev.actor.gameRef ? world_->personByGameRef(ev.actor.gameRef) : nullptr;
         if (!p && ev.actor.gameRef && !ev.actor.unique) {
-            p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
-            api_.setDisplayName(p->gameRef, p->displayName());
+            p = &meet(ev.actor, outfitFor(ev.actor));
         }
         Witness w;
         w.gameRef = ev.actor.gameRef;
@@ -393,6 +392,7 @@ public:
     void tickPlayer(const PlayerState& st, float dtHours) override {
         if (!world_) return;
         if (st.inTown) world_->playerSeenIn(st.hold);  // townsfolk will remember the stranger was about
+        printDuePaper(*world_);
         if (!st.hall.empty()) funeral(st.hall);
         if (st.inn >= 0) evening(st.inn);
         world_->visit(st.hold);  // the menu's Chronicle shows news from holds the player has been to
@@ -627,6 +627,13 @@ public:
     }
     void loreDead(std::uint32_t person) override { world_->loreDied(person); }
     std::vector<std::uint32_t> bodiesToCheck() const override { return world_ ? world_->bodiesToCheck() : std::vector<std::uint32_t>{}; }
+    std::vector<std::pair<std::uint32_t, std::string>> namedRefs() const override {
+        std::vector<std::pair<std::uint32_t, std::string>> out;
+        if (world_)
+            for (const auto& [id, p] : world_->people())
+                if (p.gameRef && p.alive) out.emplace_back(p.gameRef, p.displayName());
+        return out;
+    }
     void bodySevered(std::uint32_t gameRef, std::uint32_t lost) override {
         if (world_) world_->bodySevered(gameRef, lost);
     }
@@ -650,6 +657,7 @@ public:
             ai.gameRef = ctx.killerRef;
             ai.gameBase = ctx.killerBase;
             ai.gameName = ctx.killerName;
+            ai.role = ctx.killerRole;
             ai.factions = ctx.killerFactions;
             ai.race = ctx.killerRace;
             ai.female = ctx.killerFemale;
@@ -658,8 +666,7 @@ public:
             Person* p = world_->personByGameRef(ctx.killerRef);
             killerOutfit = p ? p->outfit : outfitFor(ai);
             if (!p && !ai.unique && ctx.kind == KillerKind::Person) {
-                p = &world_->meetStranger(ai.race, ai.female, killerOutfit, ai.hold, ai.gameRef, ai.gameBase);
-                api_.setDisplayName(p->gameRef, p->displayName());
+                p = &meet(ai, killerOutfit);
             }
         }
         DefeatPlan plan = world_->playerDefeated(ctx, killerOutfit);
@@ -835,6 +842,11 @@ public:
             if (f.gameRef == gameRef) return PortraitKey{ kFollowerFigure | id, 0, 0, static_cast<std::uint32_t>(f.scars), true };
         return std::nullopt;
     }
+    std::optional<PortraitKey> mindKey(std::uint32_t gameRef) const override {
+        const Mind* m = world_ && gameRef ? std::as_const(*world_).mindByRef(gameRef) : nullptr;
+        if (!m || m->meetings == 0 || world_->person(m->person)) return std::nullopt;  // ui::metRows' own rule
+        return PortraitKey{ kMindFigure | m->id, 0, 0, 0, true };
+    }
     std::uint64_t worldSeed() const override { return world_ ? world_->seed() : 0; }
     std::uint32_t gameRefOf(std::uint32_t person) const override {
         if (!world_) return 0;
@@ -932,6 +944,15 @@ public:
 
     void markLetterRead(std::uint32_t id) override {
         if (world_) world_->markRead(id);
+    }
+
+    void wearTitle(const std::string& shown) override {
+        if (world_) world_->wearTitle(shown);
+    }
+
+    bool moraReady() const override { return world_ && world_->moraReady(); }
+    void moraUsed() override {
+        if (world_) world_->moraUsed();
     }
 
     void setPlayerName(const std::string& name) override {
@@ -1054,6 +1075,31 @@ public:
         b.bookText = text.str(BookText::Format::Skyrim);
         b.plainText = text.str(BookText::Format::Plain);
         return b;
+    }
+
+    std::vector<BackIssue> backIssues(const std::string& hold) const override {
+        std::vector<BackIssue> out;
+        if (!world_) return out;
+        const std::string here = paperFor(hold).key;
+        auto place = [&](const std::string& key) {
+            if (key == here) return -1;
+            const auto it = std::ranges::find_if(papers(), [&](const Paper& p) { return key == p.key; });
+            return static_cast<int>(it - papers().begin());
+        };
+        for (const auto& is : world_->news().issues) {
+            BackIssue b{ .paper = is.paper, .name = is.masthead, .number = is.number, .price = kBroadsheetPrice, .owned = world_->news().owns(is.paper, is.number) };
+            for (const auto& p : papers())
+                if (is.paper == p.key) b.name = p.name;
+            b.date = formatDate(is.hour);
+            if (!is.headlines.empty()) b.lead = is.headlines[0].headline;
+            out.push_back(std::move(b));
+        }
+        std::ranges::stable_sort(out, [&](const BackIssue& a, const BackIssue& b) { return a.paper != b.paper ? place(a.paper) < place(b.paper) : a.number > b.number; });
+        return out;
+    }
+    std::optional<BroadsheetInfo> issue(const std::string& paper, int number) const override {
+        const Issue* is = world_ ? findIssue(*world_, paper, number) : nullptr;
+        return is ? std::optional(broadsheetOf(*is)) : std::nullopt;
     }
 
     std::vector<BroadsheetInfo> broadsheetsOwned() const override {
@@ -1363,9 +1409,7 @@ private:
                 const OutfitId o = outfitFor(a);
                 return o != kNoOutfit ? std::optional<Party>(Party::outfit(o)) : std::nullopt;
             }
-            Person& p = world_->meetStranger(a.race, a.female, outfitFor(a), a.hold, a.gameRef, a.gameBase);
-            api_.setDisplayName(p.gameRef, p.displayName());
-            return Party::person(p.id);
+            return Party::person(meet(a, outfitFor(a)).id);
         };
         const auto rescuer = partyOf(ev.actor, ev.rescuerIsPlayer, true);
         const auto rescued = partyOf(ev.other, ev.rescuedIsPlayer, true);
@@ -1798,8 +1842,7 @@ private:
         if (!e.animal) {
             Person* p = world_->personByGameRef(ev.actor.gameRef);
             if (!p && !ev.actor.unique && e.byPlayer) {
-                p = &world_->meetStranger(ev.actor.race, ev.actor.female, outfitFor(ev.actor), ev.actor.hold, ev.actor.gameRef, ev.actor.gameBase);
-                api_.setDisplayName(p->gameRef, p->displayName());
+                p = &meet(ev.actor, outfitFor(ev.actor));
             }
             if (p) e.person = p->id;
         }
@@ -2004,6 +2047,7 @@ private:
             if (!quiet_) api_.log("travel: " + line);
         };
         world_->onNotice = [this](const NoticeMsg& m) { api_.notice(m); };
+        world_->nameGiven = [this](std::uint32_t gameRef) { return api_.nameGiven(gameRef); };
         world_->onAreaEntered = [this](const std::string& text) { api_.notice(text, Notice::Major); };  // asked for on entering: not dropped with the small news
         world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
@@ -2023,6 +2067,18 @@ private:
         return member;
     }
 
+    // His kind's name says it ("Reaver Marauder"): the name he goes by may be another mod's ("Kharc").
+    static bool hinted(const ActorInfo& a, const std::string& hint) {
+        return !hint.empty() && (a.role.find(hint) != std::string::npos || a.gameName.find(hint) != std::string::npos);
+    }
+
+    // A stranger becomes someone: under the name he already goes by, if another mod gave him one.
+    Person& meet(const ActorInfo& a, OutfitId outfit) {
+        Person& p = world_->meetStranger(a.race, a.female, outfit, a.hold, a.gameRef, a.gameBase, api_.nameGiven(a.gameRef));
+        api_.setDisplayName(p.gameRef, p.displayName());
+        return p;
+    }
+
     // An actor the game keeps spawning for an outfit the player wiped out (leveled lists, respawning dungeons): a
     // remnant, never put back into it. Outfits picked by name (the Reavers) only claim actors whose name says so.
     OutfitId remnantOf(const ActorInfo& a) const {
@@ -2030,7 +2086,7 @@ private:
             if (o.alive || o.fate.stage != WipeStage::Wiped || !memberOf(o, a)) continue;
             if (o.nameHints.empty()) return o.id;
             for (const auto& hint : o.nameHints)
-                if (!hint.empty() && a.gameName.find(hint) != std::string::npos) return o.id;
+                if (hinted(a, hint)) return o.id;
         }
         return kNoOutfit;
     }
@@ -2047,7 +2103,7 @@ private:
             if (!o.alive) continue;
             if (!memberOf(o, a)) continue;
             for (const auto& hint : o.nameHints)
-                if (!hint.empty() && a.gameName.find(hint) != std::string::npos) return o.id;
+                if (hinted(a, hint)) return o.id;
             const bool holds = std::ranges::find(o.holds, a.hold) != o.holds.end();
             if (holds && byHold == kNoOutfit) byHold = o.id;
             // An outfit picked by name (Solstheim's gangs) never claims a stranger off its own ground.

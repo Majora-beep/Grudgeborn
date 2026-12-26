@@ -85,6 +85,16 @@
 .np-dead .d1 { text-align:center; font-family:var(--np-head); font-weight:var(--np-head-weight); font-size:1.7vh; margin-bottom:.4vh; }
 .np-dead .d1::before, .np-dead .d1::after { content:" \2020 "; font-weight:400; color:var(--np-dim); }
 .np-dead p { font-size:1.42vh; }
+.np-dead .w4 { text-align:center; margin:.5vh 0 0; padding:.4vh 0 0; border-top:1px solid var(--np-rule); font-family:var(--np-sc); font-size:1.4vh; letter-spacing:.06em; }
+
+/* a face drawn from his portrait, in the sheet's ink (menu.html askSketches); nothing until there is one */
+.np-face { display:none; }
+.np-face.on { display:block; height:17vh; margin:.3vh 0 .2vh; text-align:center; overflow:hidden; }
+.np-face img { height:100%; width:auto; vertical-align:top; }
+.np-lead .np-face.on { height:21vh; }
+.np-dead .np-face.on { height:13vh; }
+.np-art .np-face.on { float:left; height:11vh; margin:.2vh .8vw .2vh 0; }
+.np-art::after { content:""; display:block; clear:both; }
 
 .np-imprint { margin-top:.6vh; padding-top:.8vh; border-top:3px double var(--np-rule); text-align:center; font-family:var(--np-sc); font-size:1.4vh;
               letter-spacing:var(--np-sc-track); text-transform:var(--np-sc-case); color:var(--np-dim); }

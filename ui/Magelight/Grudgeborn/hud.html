@@ -10,21 +10,28 @@
                         screen. Shown only while it has both.
        gbTitle(json)    a nemesis's title card, like the game's location-discovered card; style "cinematic" (centred,
                         during a camera shot, with his line under it) or "compact" (small, top centre: he joins a fight)
-       gbBars("1"|"0")  the black bars of a camera shot (plugin/src/intro.cpp)
+       gbShot(json)     the frame of a camera shot (plugin/src/intro.cpp): {on, bars, edge 0..1, black, fade seconds}
        gbSay(json)      a line he speaks: {who, text, cinematic}, as a subtitle low in the middle
        gbTheme("id")    the look the player picked (themes/themes.js) -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <link id="gbThemeCss" rel="stylesheet" data-page="hud" data-on="norden" href="themes/norden/hud.css">
+<style>  /* the same in every theme: the dark at the edges of a camera shot, and the black it cuts through */
+  #edge, #black { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; }
+  #edge { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,.55) 74%, rgba(0,0,0,.95) 100%); transition: opacity .35s ease; }
+  #black { background: #000; transition: opacity .2s linear; }
+</style>
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
 </head>
 <body>
+  <div id="edge"></div>
   <div id="notices" data-pos="topleft"></div>
   <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
   <div id="remark"><div class="who"></div><div class="say"></div></div>
   <div id="card"><div class="outfit"><span class="where"></span><span class="hate"></span></div><div class="name"><span class="nm"></span><span class="lv"></span></div><div class="line"></div></div>
+  <div id="black"></div>
   <div class="bar" id="barTop"></div><div class="bar" id="barBottom"></div>
   <div id="say"><div class="who"></div><div class="tx"></div></div>
   <div id="title"><div class="sub"></div><div class="rule"></div><div class="name"></div><div class="rule"></div><div class="line"></div></div>
@@ -131,10 +138,16 @@
     if (t.style) el.classList.add(t.style);
     el.classList.add("on");
     clearTimeout(titleTimer);
-    titleTimer = setTimeout(() => el.classList.remove("on"), t.style === "compact" ? 4000 : t.style === "cinematic" ? 3600 : 5500);
+    titleTimer = setTimeout(() => el.classList.remove("on"), t.seconds ? t.seconds * 1000 : t.style === "compact" ? 4000 : t.style === "cinematic" ? 3600 : 5500);
   };
   window.gbTheme = (s) => { let id = s; try { id = JSON.parse(s); } catch (e) {} gbApplyTheme(String(id)); };  // [UI] sTheme or the menu
-  window.gbBars = (on) => { document.body.classList.toggle("bars", on === "1" || on === 1 || on === true); };
+  window.gbShot = (s) => {
+    const f = parse(s); if (!f) return;
+    document.body.classList.toggle("bars", !!(f.on && f.bars));
+    $("#edge").style.opacity = f.on ? f.edge : 0;
+    $("#black").style.transitionDuration = (f.fade || 0.2) + "s";
+    $("#black").style.opacity = f.on && f.black ? 1 : 0;
+  };
   let sayTimer = 0;
   window.gbSay = (s) => {
     const t = parse(s); if (!t || !t.text) return;

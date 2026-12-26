@@ -284,14 +284,16 @@ public:
     std::int64_t now() const { return now_; }
 
     // ---- people ----
-    Person& createPerson(Race race, bool female, OutfitId outfit, Tier tier, const std::string& hold);
+    // given: the name he already goes by (another mod's), else he gets one of ours
+    Person& createPerson(Race race, bool female, OutfitId outfit, Tier tier, const std::string& hold, std::string_view given = {});
     Person* person(PersonId id);
     const Person* person(PersonId id) const;
     Person* personByGameRef(std::uint32_t ref);
     const Person* personByGameRefConst(std::uint32_t ref) const;
     const std::unordered_map<PersonId, Person>& people() const { return people_; }
     // A stranger the player just met: give him a name, temper and life, optionally in an outfit.
-    Person& meetStranger(Race race, bool female, OutfitId outfit, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase);
+    Person& meetStranger(Race race, bool female, OutfitId outfit, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase,
+                         std::string_view given = {});
 
     // ---- townsfolk (world_townsfolk.cpp, gb/townsfolk.h) ----
     // Who is out in the town's streets this hour and at which spot (capped by INI [Townsfolk] Density), everyone who
@@ -341,6 +343,10 @@ public:
     std::vector<Hideout> hideouts() const;                         // world_collect.cpp: who is out in the wilds, hiding from a debt
     const TownDebt* hidingFrom(PersonId id) const;
     std::optional<PyreView> pyreTonight() const;                   // the Companions burn one of theirs tonight (news.cpp has the notice)
+    // The printed funerals under way in the Hall of the Dead in `hallTown` that the player has walked in on (world_rites.cpp),
+    // and what is said at one: `there` are those who took their places, `priest` whether the hall's own leads it.
+    std::vector<RiteView> ritesAt(const std::string& hallTown) const;
+    std::vector<RiteStep> riteSteps(const RiteView& v, const std::vector<PersonId>& there, bool priest) const;
     std::vector<std::string> lifeWords(const Person& p) const;  // for the menu: his work, his evenings, whom he keeps with, just now
 
     // ---- the player ----
@@ -497,6 +503,7 @@ public:
     // The line shown when he walks into a hold ("Whiterun Hold: here you are Ruthless (across Skyrim, Wicked)").
     std::string areaNotice(const std::string& hold) const;
     std::function<void(const NoticeMsg& m)> onNotice;     // a notice the world sends itself (a deed moved his reputation)
+    std::function<std::string(std::uint32_t gameRef)> nameGiven;  // the name another mod gave him ("" = none): he has no other
     std::function<void(const std::string& text)> onAreaEntered;  // he entered another hold (INI bAreaNotice)
     bool heardOfIn(const std::string& hold) const;             // anyone there knows anything of what he did
     float outfitBelief(OutfitId id) const;                     // a faction: the overall reputation moved by its own regard and its holds; the Brotherhood also knows the hidden
@@ -593,6 +600,12 @@ public:
     // What someone in `hold` from outfit `speaker` (kNoOutfit = anyone) calls the player: a foe title if his outfit took
     // a wipe-out badly, else the latest title earned on that ground, else the latest milestone. "" = none.
     std::string titleFor(const std::string& hold, OutfitId speaker) const;
+    // ---- wearing a title (world_titles.cpp, gb/titles.h) ----
+    std::vector<PlayerTitle> ownTitles() const;           // everything he can wear
+    std::optional<PlayerTitle> wornTitle() const;
+    bool wearTitle(const std::string& shown);             // "" = none; false: not one of his
+    bool moraReady() const;                               // Hermaeus Mora's blessing: his title worn, and not used today
+    void moraUsed();
     std::function<void(const Wipeout&)> onWipeout;                        // after the world has responded
     std::function<void(const std::string& global, float value)> onGameGlobal;  // aftermath SetGlobal (the plugin sets it)
 
@@ -1040,6 +1053,7 @@ public:
     // Canon events in Skyrim during play (rules with "history" in data/player_story.json), oldest first. Recorded whether
     // or not the player's story is on; the simulation never writes here.
     const std::vector<HistoryEntry>& canonHistory() const { return history_; }
+    const std::vector<HistoryEntry>& questNews() const { return questNews_; }  // for the papers; forgotten after three weeks
     // When the player came into Skyrim (genesis' "now"). The chronicle before it is the simulation's own back-story: the
     // world remembers it, the Chronicle tab does not show it.
     std::int64_t arrived() const { return arrived_; }
@@ -1559,6 +1573,14 @@ private:
     void adoptMind(Person& p);                                     // the one he met is a Person now: the same man
     Person* mindMatters(Mind& m);                                  // made a Person of the world
     std::string mindLine(const std::string& key, const Mind& m, const MindMemory* about = nullptr);
+    std::string mindSay(std::vector<std::string> pool, const MindMemory* about = nullptr);  // one of these, not said lately
+    std::vector<std::string> titleWords(const PlayerTitle& t, const Mind& m, const std::string& place, const std::string& hold) const;
+    void titleMood(const PlayerTitle& t, const Mind& m, bool walks, MindAct& a);
+    // Talk of a title he has but doesn't wear, by one who doesn't know whose it is (world_titles.cpp).
+    std::vector<std::string> hearsay(const PlayerTitle& t, const Mind& m, const std::string& place, const std::string& hold, bool toChild) const;
+    std::string hearsayReply(const PlayerTitle& t, const Mind& m);
+    bool knowsPlayer(const Mind& m) const;                         // well enough to know who that would be
+    std::optional<PlayerTitle> hearsayTitle(const Mind& m, const std::string& place, const std::string& hold, bool toChild);  // which one: each in turn, those of this place first
     void mindsToJson(nlohmann::json& root) const;
     void mindsFromJson(const nlohmann::json& root);
     struct CartStop {
@@ -1928,7 +1950,8 @@ private:
     std::set<std::uint32_t> mindStruck_;                      // whom the player struck first
     std::vector<MindAct> mindUrgent_;
     std::map<MindId, double> mindQuiet_;                      // real seconds: he does nothing before
-    double mindNext_ = 0, mindSeconds_ = 0;
+    double mindNext_ = 0, mindSeconds_ = 0, mindTitleNext_ = 0, mindHearNext_ = 0;
+    std::set<std::string> mindHeard_;                         // titles talked of since the round began
     std::vector<std::string> mindSaid_;                       // the last lines said, not said again at once
     double cartNext_ = 0;                                     // no other cart before the player until this hour
     std::map<std::tuple<int, std::uint32_t, std::uint32_t>, std::vector<std::uint32_t>> cartRoads_;  // roads found before (not saved)
@@ -1937,6 +1960,8 @@ private:
     std::vector<Wipeout> wipeouts_;
     std::vector<Vacancy> vacancies_;
     std::vector<EarnedTitle> earnedTitles_;
+    std::string wornTitle_;                       // the title he wears, as shown ("" = none)
+    std::int64_t moraDay_ = -1;                   // the day Hermaeus Mora last helped him
     // world_alliances.cpp
     std::vector<Alliance> alliances_;
     std::vector<AllianceBreak> allianceBreaks_;
@@ -2198,6 +2223,7 @@ private:
     std::map<std::string, int> storyStatSeen_;            // misc stat -> the count at the last report
     std::int64_t storySince_ = -1;                        // the first report: the story has watched the game since then
     std::vector<HistoryEntry> history_;                   // canon events seen during play (saved)
+    std::vector<HistoryEntry> questNews_;                 // quest steps ordinary people heard of, as they happened (saved)
     std::int64_t arrived_ = 0;                            // the player came into Skyrim (saved; older saves: see serialize.cpp)
 };
 

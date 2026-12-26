@@ -927,14 +927,19 @@ FuneralNotice noticeOf(const World& w, const ChronicleEntry& e, const Person& p)
     FuneralNotice f;
     const bool pyre = burnsAtSkyforge(w, p);
     const Hall* hall = pyre ? &kSkyforge : hallFor(!e.hold.empty() ? e.hold : !p.homeHold.empty() ? p.homeHold : p.lastSeenHold);
-    if (!hall) return f;
     f.dead = p.id;
     f.name = p.displayName();
     f.outfit = w.outfit(p.outfit) ? w.outfit(p.outfit)->name : "";
-    f.hall = hall->name;
-    f.hallTown = hall->town;
-    f.hour = (e.hour / kHoursPerDay + 2) * kHoursPerDay + (pyre ? kPyreFromHour : kFuneralFromHour);
+    if (hall) {
+        f.hall = hall->name;
+        f.hallTown = hall->town;
+    }
+    // Two days after, but no sooner than the day after the next paper, so that whoever reads it can still come.
+    const std::int64_t day = std::max(e.hour / kHoursPerDay + 2, issueHour(issueNumber(e.hour) + 1) / kHoursPerDay + 1);
+    f.hour = day * kHoursPerDay + (pyre ? kPyreFromHour : kFuneralFromHour);
     f.killedByPlayer = e.kind == EventKind::Killed && w.talkedOf(e);
+    f.killed = e.kind == EventKind::Killed;
+    f.died = e.hour;
     for (const auto& b : p.bonds) {
         if (b.kind == BondKind::Rival) continue;
         if (const Person* m = w.person(b.other); m && m->active()) f.mourners.push_back(m->id);
@@ -945,7 +950,71 @@ FuneralNotice noticeOf(const World& w, const ChronicleEntry& e, const Person& p)
             if (f.mourners.size() >= 6) break;
             if (m && !m->lore && std::ranges::find(f.mourners, id) == f.mourners.end()) f.mourners.push_back(id);
         }
+    else if (hall)  // in a hall, some of their own band come beside kin and friends: four to six in all, if there are so many
+        for (PersonId id : w.roster(p.outfit)) {
+            const Person* m = w.person(id);
+            if (f.mourners.size() >= 4 + p.id % 3) break;
+            if (!m || !m->active() || m->lore || m->nemesis || id == p.id || std::ranges::find(f.mourners, id) != f.mourners.end()) continue;
+            if (std::ranges::any_of(p.bonds, [&](const Bond& b) { return b.kind == BondKind::Rival && b.other == id; })) continue;
+            f.mourners.push_back(id);
+        }
     return f;
+}
+
+// What someone was seen doing: worth a line of its own beside his face.
+bool isSightingKind(const ChronicleEntry& e) {
+    switch (e.kind) {
+    case EventKind::Robbery: case EventKind::Duel: case EventKind::Jailed: case EventKind::Ambush: case EventKind::Sabotage: case EventKind::Brawl:
+    case EventKind::Challenge: case EventKind::Unrest: case EventKind::Rescue:
+        return true;
+    case EventKind::Drunk: return e.text.find("brawl") != std::string::npos;
+    default: return false;
+    }
+}
+// Bandits robbed a cart and nobody knows which: whom the driver swears to. A known outlaw who is in that hold, best one the
+// player has met; the same one however often the paper is asked.
+const Person* swornTo(const World& w, const ChronicleEntry& e, const std::string& hold) {
+    const Person* best = nullptr;
+    std::uint64_t bestRank = 0;
+    for (const auto& [id, p] : w.people()) {
+        const Outfit* o = p.active() && p.civilized() && !p.lore ? w.outfit(p.outfit) : nullptr;
+        if (!o || o->kind != OutfitKind::Gang || (e.a != kNoOutfit && e.a != p.outfit && e.b != p.outfit) || p.lastSeenHold != hold) continue;
+        const std::uint64_t rank = (static_cast<std::uint64_t>(p.nemesis) << 62) | (static_cast<std::uint64_t>(p.metPlayer) << 61) |
+                                   (hashStr(std::format("{}:{}", id, e.hour)) >> 4);
+        if (!best || rank > bestRank) best = &p, bestRank = rank;
+    }
+    return best;
+}
+Article sighting(Rng& rng, const World& w, const ChronicleEntry& e, const Person& p) {
+    Article a;
+    a.kind = e.kind;
+    a.hour = e.hour;
+    a.hold = placeOf(w, e);
+    a.people = { p.id };
+    a.headline = p.displayName();
+    a.dateline = std::format("{}, {}", upper(holdTitle(a.hold)), dayMonth(e.hour));
+    const Outfit* o = w.outfit(p.outfit);
+    const std::string who = p.displayName() + (o ? " of " + o->name : std::string{}), on = dayMonth(e.hour);
+    if (e.kind == EventKind::Robbery && e.people.empty()) {
+        std::string s = e.text;
+        while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+        a.body = rng.chance(0.5f) ? std::format("{}. The driver swears one of them was {}.", s, who) : std::format("{}. {} was seen among them, plain as day.", s, who);
+        return a;
+    }
+    if (e.kind == EventKind::Robbery) {
+        const auto at = e.text.find(" outside "), end = e.text.find(" and got away");
+        const std::string where = at == std::string::npos || end == std::string::npos || end < at ? " in " + holdTitle(a.hold) : e.text.substr(at, end - at);
+        switch (rng.range(0, 2)) {
+        case 0: a.body = std::format("{} was seen robbing travellers{} on the {}. Keep your coin out of sight.", who, where, on); break;
+        case 1: a.body = std::format("{} was seen stopping a carriage{} on the {}. The passengers lost every purse they had.", who, where, on); break;
+        default: a.body = std::format("The driver of a carriage robbed{} on the {} swears it was {}.", where, on, who); break;
+        }
+        return a;
+    }
+    std::string s = e.text;
+    while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+    a.body = s + ".";  // the dateline has the day
+    return a;
 }
 
 }  // namespace
@@ -997,13 +1066,37 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         return out;
     };
 
+    // What the game's own quests did since the last paper, first of all: once, while it is news (data/player_story.json "news").
+    std::vector<std::pair<const StoryRule*, std::int64_t>> quests;
+    for (const HistoryEntry& h : w.questNews()) {
+        if (!h.dated || h.hour > pub || h.hour <= issueHour(number - 1)) continue;
+        const auto rule = std::ranges::find(w.data().story.rules, h.key, &StoryRule::key);
+        if (rule != w.data().story.rules.end() && (rule->newsEverywhere || inRegion(paper, rule->newsHold))) quests.push_back({ &*rule, h.hour });
+    }
+    std::ranges::stable_sort(quests, [](const auto& a, const auto& b) { return a.first->newsEverywhere != b.first->newsEverywhere ? a.first->newsEverywhere : a.second > b.second; });
+    if (quests.size() > 3) quests.resize(3);
+    for (const auto& [rule, hour] : quests) {
+        Article a;
+        a.kind = EventKind::History;
+        a.hour = hour;
+        a.hold = rule->newsHold;
+        a.headline = rule->newsTitle;
+        a.dateline = std::format("{}, {}", upper(holdTitle(rule->newsHold)), dayMonth(hour));
+        a.body = rule->newsText;
+        is.headlines.push_back(std::move(a));
+    }
+
     // The front page: the region's biggest news of the last four days, topped up from across Skyrim.
-    auto front = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind) && !(e.kind == EventKind::Death && e.people.empty()); }, 3, true, 4);
-    if (front.size() < 3) {
-        auto more = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind); }, 3 - front.size(), false, 4);
+    const std::size_t room = 3 - is.headlines.size();
+    auto front = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind) && !(e.kind == EventKind::Death && e.people.empty()); }, room, true, 4);
+    if (front.size() < room) {
+        auto more = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind); }, room - front.size(), false, 4);
         front.insert(front.end(), more.begin(), more.end());
     }
-    for (std::size_t i : front) is.headlines.push_back(makeArticle(rng, w, ch[i], paper, pub, nameChance, true, phrasings));
+    for (std::size_t i : front) {
+        Article a = makeArticle(rng, w, ch[i], paper, pub, nameChance, true, phrasings);
+        if (std::ranges::find(is.headlines, a.headline, &Article::headline) == is.headlines.end()) is.headlines.push_back(std::move(a));  // the same fight two days running: once
+    }
     if (is.headlines.empty()) {
         Article quiet;
         quiet.kind = EventKind::History;
@@ -1018,6 +1111,57 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
     // The stranger on the roads: the player's doings, wherever they were.
     for (std::size_t i : take([](const ChronicleEntry& e) { return e.player && isDeedKind(e.kind); }, 2, false, 7))
         is.deeds.push_back(makeArticle(rng, w, ch[i], paper, pub, nameChance, rng.chance(0.5f), phrasings));
+
+    // Seen and reported: who did what in the region, by name; those the player has met first (the paper can show their faces).
+    {
+        struct Seen {
+            std::size_t index;
+            PersonId who;
+            float score;
+        };
+        std::vector<Seen> seen;
+        for (std::size_t i = ch.size(); i-- > 0;) {
+            const auto& e = ch[i];
+            if (e.hour > pub) continue;
+            if (e.hour <= pub - 6 * kHoursPerDay) break;
+            if (e.player || used.contains(i) || !isSightingKind(e) || !inRegion(paper, placeOf(w, e))) continue;
+            const bool sworn = e.kind == EventKind::Robbery && e.people.empty();
+            const Person* p = sworn ? swornTo(w, e, placeOf(w, e)) : e.people.empty() ? nullptr : w.person(e.people[0]);
+            if (!p || !p->alive || !p->civilized() || (!sworn && e.text.find(p->first) == std::string::npos)) continue;
+            seen.push_back({ i, p->id, notability(e.kind) * (1.0f + tierBonus(w, e)) + (p->metPlayer ? 1.0f : 0.0f) + (p->nemesis ? 1.0f : 0.0f) });
+        }
+        std::ranges::stable_sort(seen, [](const Seen& a, const Seen& b) { return a.score > b.score; });
+        std::set<PersonId> shown;
+        std::set<EventKind> kindsTold;  // three different things, not three rescues
+        for (const auto& s : seen) {
+            if (is.seen.size() >= 3) break;
+            const Person& p = *w.person(s.who);
+            if (kindsTold.contains(ch[s.index].kind) || !shown.insert(p.id).second) continue;
+            kindsTold.insert(ch[s.index].kind);
+            used.insert(s.index);
+            is.seen.push_back(sighting(rng, w, ch[s.index], p));
+        }
+        // Between Helgen and Alduin's end, now and then somebody sees him go over.
+        auto told = [&](const char* key) { return std::ranges::any_of(w.canonHistory(), [&](const HistoryEntry& h) { return h.key == key && h.hour <= pub; }); };
+        const std::uint64_t sky = hashStr(std::format("sky:{}:{}", paper.key, number)) >> 8;
+        if (told("helgen") && !told("alduin") && paper.holds[0] != "Solstheim" && sky % 3 == 0) {
+            static constexpr std::array<const char*, 4> kSky{
+                "A black dragon was seen flying over {} at dusk. It did not come down.",
+                "Farmers in {} say a black dragon passed over their fields, high up and in no hurry. They have slept in the cellar since.",
+                "The night watch in {} heard wings, and then saw something black go across the moons. Nobody shot at it.",
+                "Two carters swear a black dragon circled an old burial mound in {} and spoke to it. They did not stay to hear an answer."
+            };
+            Article a;
+            a.kind = EventKind::History;
+            a.hour = pub - 24;
+            a.hold = paper.holds[0];
+            const std::string where = holdTitle(a.hold);
+            a.headline = "A black dragon";
+            a.dateline = std::format("{}, {}", upper(holdTitle(a.hold)), dayMonth(a.hour));
+            a.body = std::vformat(kSky[sky / 3 % kSky.size()], std::make_format_args(where));
+            is.seen.push_back(std::move(a));
+        }
+    }
 
     // From the fronts: running wars, the region's first, then truces and peace of the week.
     std::vector<const War*> wars;
@@ -1132,7 +1276,8 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         is.wanted.push_back(std::move(n));
     }
 
-    // Notices of the dead: rites two days after a death, at the hold's Hall of the Dead, still to come when printed.
+    // Notices of the dead: everyone the last days took whose body was found. Rites at the hold's Hall of the Dead (noticeOf):
+    // the first paper after a death always comes before them; the next may tell that they were held.
     std::set<PersonId> buried;
     for (std::size_t i = ch.size(); i-- > 0;) {
         const auto& e = ch[i];
@@ -1144,17 +1289,22 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         if (!w.bodyFound(p->id)) continue;  // missing: no rites without a body (world_witness.cpp)
         const FuneralNotice f = noticeOf(w, e, *p);
         const bool pyre = f.hallTown == kSkyforgeTown;
-        if (f.hall.empty() || !inRegion(paper, pyre ? std::string(kSkyforge.hold) : !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold)) continue;
-        if (f.hour + (kFuneralToHour - kFuneralFromHour) <= pub) continue;
+        if (!inRegion(paper, pyre ? std::string(kSkyforge.hold) : !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold)) continue;
         buried.insert(p->id);
         is.funerals.push_back(f);
     }
-    // The player's own dead first (those are the funerals that matter to him), then the best attended.
-    std::ranges::stable_sort(is.funerals, [](const FuneralNotice& a, const FuneralNotice& b) {
+    // The player's own dead first (those are the funerals that matter to him), then rites still to come, those he had met
+    // (the paper can show their faces), the killed, and the best attended.
+    const auto toCome = [&](const FuneralNotice& f) { return !f.hall.empty() && f.hour + (kFuneralToHour - kFuneralFromHour) > pub; };
+    const auto met = [&](const FuneralNotice& f) { return w.person(f.dead)->metPlayer; };
+    std::ranges::stable_sort(is.funerals, [&](const FuneralNotice& a, const FuneralNotice& b) {
         if (a.killedByPlayer != b.killedByPlayer) return a.killedByPlayer;
+        if (toCome(a) != toCome(b)) return toCome(a);
+        if (met(a) != met(b)) return met(a);
+        if (a.killed != b.killed) return a.killed;
         return a.mourners.size() > b.mourners.size();
     });
-    if (is.funerals.size() > 4) is.funerals.resize(4);
+    if (is.funerals.size() > 5) is.funerals.resize(5);
     return is;
 }
 
@@ -1175,6 +1325,9 @@ void learnFromIssue(World& w, const Issue& issue) {
     static constexpr Fact kPosted[]{ Fact::Look, Fact::Haunt };  // a Wanted notice: his description, where he was last seen
     static constexpr Fact kStory[]{ Fact::Temper, Fact::Style, Fact::Heirloom };
     w.heardOf(wanted, kPosted, 2, "a Wanted notice in " + name, "From a Wanted notice in " + name);
+    std::vector<PersonId> seen;
+    for (const auto& a : issue.seen) seen.insert(seen.end(), a.people.begin(), a.people.end());
+    w.heardOf(seen, kPosted, 1, "a report in " + name, "From a report in " + name);
     w.heardOf(people, kStory, 1, "the pages of " + name, "From " + name);
     for (PersonId id : people)  // the outfits in its pages are known now (world_discovery.cpp)
         if (const Person* p = w.person(id)) w.discoverOutfit(p->outfit, "you read of them in " + name);
@@ -1185,12 +1338,14 @@ const Issue& currentIssue(World& w, const std::string& hold) {
     const int number = issueNumber(w.now());
     if (const Issue* i = findIssue(w, paper.key, number)) return *i;
     auto& issues = w.news().issues;
-    issues.push_back(makeIssue(w, paper, number));
-    // Keep the last two of each paper.
+    int last = 0;
+    for (const auto& i : issues)
+        if (i.paper == paper.key) last = std::max(last, i.number);
+    for (int n = last > 0 ? std::max(last + 1, number - kIssuesKept + 1) : number; n <= number; ++n) issues.push_back(makeIssue(w, paper, n));
     std::map<std::string, int> kept;
     for (auto it = issues.rbegin(); it != issues.rend(); ++it) ++kept[it->paper];
     for (auto it = issues.begin(); it != issues.end();) {
-        if (kept[it->paper] > 2) {
+        if (kept[it->paper] > kIssuesKept) {
             --kept[it->paper];
             it = issues.erase(it);
         } else {
@@ -1198,6 +1353,13 @@ const Issue& currentIssue(World& w, const std::string& hold) {
         }
     }
     return issues.back();
+}
+
+bool printDuePaper(World& w) {
+    const int number = issueNumber(w.now());
+    for (const Paper& p : papers())
+        if (!findIssue(w, p.key, number)) return currentIssue(w, p.holds[0]), true;
+    return false;
 }
 
 namespace {
@@ -1230,9 +1392,13 @@ std::string funeralLine(const FuneralNotice& f, const Issue& is, const World& w)
         return std::format("{}, of {}{}. To be burned on {} on {}, at nightfall, as the Companions have burned their dead since Ysgramor.{}", f.name, f.outfit,
                            p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
                            mourned.empty() ? " Any who would see them off are welcome." : " Mourned by " + mourned + ".");
-    return std::format("{}{}{}. Rites at {} on {}, from midday until dusk.{}", f.name, f.outfit.empty() ? "" : ", of " + f.outfit,
-                       p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "", f.hall, dayLong(f.hour),
-                       mourned.empty() ? " Any who knew the departed are welcome." : " Mourned by " + mourned + ".");
+    const std::string who = std::format("{}{}{}", f.name, f.outfit.empty() ? "" : ", of " + f.outfit,
+                                        p ? std::format(", {} winters", p->age(dateOf(p->deathHour >= 0 ? p->deathHour : is.hour).year)) : "");
+    const std::string end = f.died ? std::format(" {} on the {}.", f.killed ? "Killed" : "Died", dayMonth(f.died)) : std::string{};
+    const std::string by = mourned.empty() ? std::string{} : " Mourned by " + mourned + ".";
+    if (f.hall.empty()) return std::format("{}.{}{}", who, end, by);  // Solstheim has no hall
+    if (f.hour + (kFuneralToHour - kFuneralFromHour) <= is.hour) return std::format("{}.{} Laid to rest at {} on {}.{}", who, end, f.hall, dayLong(f.hour), by);
+    return std::format("{}.{} Rites at {} on {}, from midday until dusk.{}", who, end, f.hall, dayLong(f.hour), by.empty() ? " Any who knew the departed are welcome." : by);
 }
 
 std::string imprintLine(const Paper* paper) {
@@ -1261,6 +1427,10 @@ BookText renderIssue(const Issue& is, const World& w) {
             b.para(a.body);
             if (!a.quote.empty()) b.quote(a.quote);
         }
+    }
+    if (!is.seen.empty()) {
+        b.rule().heading("SEEN AND REPORTED");
+        for (const auto& a : is.seen) b.para(a.body);
     }
     if (!is.war.empty()) {
         b.rule().heading("FROM THE FRONTS");
@@ -1292,17 +1462,32 @@ BookText renderIssue(const Issue& is, const World& w) {
 std::string issueJson(const Issue& is, const World& w) {
     using nlohmann::json;
     const Paper* paper = paperByKey(is.paper);
-    auto story = [](const Article& a) { return json{ { "headline", a.headline }, { "dateline", a.dateline }, { "body", a.body }, { "quote", a.quote } }; };
+    // A story that names someone can carry his face: the first of its people whose name is in it.
+    auto story = [&](const Article& a) {
+        json j{ { "headline", a.headline }, { "dateline", a.dateline }, { "body", a.body }, { "quote", a.quote } };
+        for (PersonId id : a.people)
+            if (const Person* p = w.person(id); p && p->civilized() && (a.headline + " " + a.body).find(p->displayName()) != std::string::npos) {
+                j["person"] = id;
+                j["scaly"] = p->race == Race::Argonian;
+                break;
+            }
+        return j;
+    };
     auto stories = [&](const std::vector<Article>& v) {
         json a = json::array();
         for (const auto& x : v) a.push_back(story(x));
         return a;
     };
+    // The page has each face drawn from his portrait (docs/DESIGN.md "Faces in the papers"); scales need a hand of their own.
+    auto scaly = [&](PersonId id) { const Person* p = w.person(id); return p && p->race == Race::Argonian; };
     json wanted = json::array();
     for (const auto& n : is.wanted)
-        wanted.push_back({ { "person", n.person }, { "name", n.name }, { "outfit", n.outfit }, { "reward", n.reward }, { "nemesis", n.nemesis }, { "text", wantedLine(n, w) } });
+        wanted.push_back({ { "person", n.person }, { "name", n.name }, { "outfit", n.outfit }, { "reward", n.reward }, { "nemesis", n.nemesis }, { "scaly", scaly(n.person) }, { "text", wantedLine(n, w) } });
     json dead = json::array();
-    for (const auto& f : is.funerals) dead.push_back({ { "person", f.dead }, { "name", f.name }, { "byPlayer", f.killedByPlayer }, { "text", funeralLine(f, is, w) } });
+    for (const auto& f : is.funerals) dead.push_back({ { "person", f.dead }, { "name", f.name }, { "byPlayer", f.killedByPlayer }, { "scaly", scaly(f.dead) }, { "text", funeralLine(f, is, w) },
+                                                         { "rites", !f.hall.empty() && f.hour + (kFuneralToHour - kFuneralFromHour) > is.hour
+                                                                        ? std::format("Funeral on {}, {}", weekdayName(dateOf(f.hour).weekday), f.hallTown == kSkyforgeTown ? "at nightfall" : "midday to dusk")
+                                                                        : std::string{} } });
     const json j{ { "paper", is.paper },
                   { "name", paper ? paper->name : is.masthead },
                   { "number", is.number },
@@ -1314,6 +1499,7 @@ std::string issueJson(const Issue& is, const World& w) {
                   { "town", paper ? paper->town : "" },
                   { "headlines", stories(is.headlines) },
                   { "deeds", stories(is.deeds) },
+                  { "seen", stories(is.seen) },
                   { "war", stories(is.war) },
                   { "gossip", stories(is.gossip) },
                   { "wanted", wanted },
@@ -1329,7 +1515,7 @@ std::optional<FuneralNotice> skyforgeRites(const World& w) {
     const auto& ch = w.chronicle();
     for (std::size_t i = ch.size(); i-- > 0;) {
         const auto& e = ch[i];
-        if (e.hour <= now - 5 * kHoursPerDay) break;
+        if (e.hour <= now - 7 * kHoursPerDay) break;
         if ((e.kind != EventKind::Death && e.kind != EventKind::Killed) || e.people.empty()) continue;
         const Person* p = w.person(e.people[0]);
         if (!p || p->alive || !burnsAtSkyforge(w, *p) || !w.bodyFound(p->id)) continue;
@@ -1439,9 +1625,9 @@ json newsToJson(const NewsDesk& d) {
         json funerals = json::array();
         for (const auto& f : is.funerals)
             funerals.push_back({ { "p", f.dead }, { "n", f.name }, { "o", f.outfit }, { "hall", f.hall }, { "town", f.hallTown }, { "h", f.hour },
-                                 { "m", f.mourners }, { "pk", f.killedByPlayer } });
+                                 { "m", f.mourners }, { "pk", f.killedByPlayer }, { "k", f.killed }, { "d", f.died } });
         issues.push_back({ { "paper", is.paper }, { "no", is.number }, { "h", is.hour }, { "mast", is.masthead }, { "ed", is.edition },
-                           { "head", articlesJson(is.headlines) }, { "deeds", articlesJson(is.deeds) }, { "war", articlesJson(is.war) },
+                           { "head", articlesJson(is.headlines) }, { "deeds", articlesJson(is.deeds) }, { "seen", articlesJson(is.seen) }, { "war", articlesJson(is.war) },
                            { "gossip", articlesJson(is.gossip) }, { "wanted", wanted }, { "funerals", funerals } });
     }
     return { { "issues", issues }, { "bought", d.bought }, { "held", d.funeralsHeld }, { "recent", d.toldRecently }, { "told", d.told } };
@@ -1462,6 +1648,7 @@ void newsFromJson(const json& j, NewsDesk& d) {
         is.edition = ij.value("ed", "");
         is.headlines = articlesFrom(ij, "head");
         is.deeds = articlesFrom(ij, "deeds");
+        is.seen = articlesFrom(ij, "seen");
         is.war = articlesFrom(ij, "war");
         is.gossip = articlesFrom(ij, "gossip");
         for (const auto& n : ij.value("wanted", json::array()))
@@ -1469,7 +1656,7 @@ void newsFromJson(const json& j, NewsDesk& d) {
                                   n.value("r", 0), n.value("nem", false) });
         for (const auto& f : ij.value("funerals", json::array()))
             is.funerals.push_back({ f.value("p", kNoPerson), f.value("n", ""), f.value("o", ""), f.value("hall", ""), f.value("town", ""),
-                                    f.value("h", std::int64_t{ 0 }), f.value("m", std::vector<PersonId>{}), f.value("pk", false) });
+                                    f.value("h", std::int64_t{ 0 }), f.value("m", std::vector<PersonId>{}), f.value("pk", false), f.value("k", false), f.value("d", std::int64_t{ 0 }) });
         d.issues.push_back(std::move(is));
     }
 }

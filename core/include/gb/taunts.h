@@ -19,6 +19,7 @@ enum class TauntMoment : std::uint8_t {
     Yield,      // beaten down at the player's feet
     LastWords,  // he dies
     Rally,      // his second wind: he heals and rages (World::secondWind)
+    Won,        // he has just put the player down (only lines about the title the player wears)
     Count
 };
 

@@ -14,6 +14,7 @@
 #include "rules_raids.h"
 #include "rules_alife.h"
 #include "gb/xray.h"
+#include "gb/sketch.h"
 #include "gb/ui.h"
 #include "gb/notices.h"
 #include "gb/voice.h"
@@ -35,6 +36,7 @@
 #include <format>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <nlohmann/json.hpp>
 #include <ranges>
 #include <set>
@@ -92,6 +94,7 @@ struct WorldAccess {
 using namespace gb;
 
 namespace gb {
+void ritesChecks(const WorldData& data, std::int64_t start, void (*check)(bool, const std::string&));          // sim_test_rites.cpp
 void politicsChecks(const WorldData& data, int days, void (*check)(bool, const std::string&));  // sim_test_politics.cpp
 }
 
@@ -615,6 +618,601 @@ void checkVoices(World& tw, const std::filesystem::path& dataDir) {
     check(cat.pick("mercy.thanks", { 0x57, "MaleNord", { "proud" } }, mem, now, 3) != nullptr, "tags open lines up");
 }
 
+// Wearing a title (world_titles.cpp, data/titles.json). `sim_test data N titles` runs only this.
+void titleChecks(const WorldData& data, std::int64_t start) {
+    const auto& td = data.titles;
+    check(td.loaded && td.story.size() == 19, std::format("titles: data/titles.json is read ({} from quests)", td.story.size()));
+    const auto kindOk = [&](const std::string& k) { return td.kinds.contains(k); };
+    for (const auto& s : td.story) {
+        check(kindOk(s.kind) && !s.how.empty(), "titles: a known kind for " + s.title);
+        check(s.hold.empty() || std::ranges::find(data.holds, s.hold) != data.holds.end(), "titles: a known hold for " + s.title);
+        for (const auto& k : s.keys) check(std::ranges::any_of(data.story.rules, [&](const StoryRule& r) { return r.key == k; }), "titles: a known quest rule: " + k);
+    }
+    for (const auto& [key, k] : td.outfits) check(kindOk(k), "titles: a known kind for " + key);
+    for (const auto& r : data.wipeTitles) check(td.milestones.contains(bareTitle(r.title)) && kindOk(td.milestones.at(bareTitle(r.title))), "titles: a kind for " + r.title);
+    for (const auto& [k, v] : td.kinds) {
+        check(std::ranges::any_of(data.taunts.lines, [&](const TauntLine& l) { return std::ranges::find(l.when, "worn:" + k) != l.when.end(); }) || k == "guildmaster",
+              "titles: a nemesis has words for " + k);
+        for (const auto& l : v.lines)
+            check(std::ranges::any_of(data.minds.lines, [&](const auto& e) { return e.first == "greet.title." + l || e.first.starts_with("greet.title." + l + "."); }),
+                  "titles: people have words for " + l);
+    }
+    for (const auto& o : data.outfits) check(!o.outfit.wipe.title.starts_with("Bane of "), "titles: no more banes: " + o.outfit.wipe.title);
+    // Whatever stands under "greet.title." can be reached from a kind.
+    for (const auto& [key, ls] : data.minds.lines)
+        if (key.starts_with("greet.title.")) {
+            const std::string l = key.substr(12, key.find('.', 12) - 12);
+            check(std::ranges::any_of(td.kinds, [&](const auto& k) { return std::ranges::find(k.second.lines, l) != k.second.lines.end(); }), "titles: somebody says " + key);
+        }
+
+    World w(4242, data);
+    w.genesis(start);
+    check(w.ownTitles().empty() && !w.wornTitle() && !w.wearTitle("Dragonborn"), "titles: a newcomer has none and can wear none");
+    const std::string before = w.toJson();
+    check(w.wearTitle("") && w.toJson() == before, "titles: wearing none leaves a save as it was");
+    StoryReport r;
+    r.hour = start + 5;
+    r.done = { "thane_whiterun", "firstsoul", "greybeards", "db_listener", "thane_reach" };
+    w.storyReport(r);
+    const auto own = w.ownTitles();
+    const auto has = [&](const std::string& t) { return std::ranges::any_of(own, [&](const PlayerTitle& x) { return x.shown() == t; }); };
+    check(own.size() == 4 && has("Dragonborn") && has("Thane of Whiterun") && has("Thane of the Reach") && has("Listener"),
+          std::format("titles: the game's quests give theirs, the Dragonborn once ({})", own.size()));
+    check(std::ranges::none_of(own, [](const PlayerTitle& t) { return t.shown().starts_with("the "); }), "titles: none is shown with a leading the");
+    check(w.wearTitle("Thane of Whiterun") && w.wornTitle() && w.wornTitle()->kind == "thane", "titles: one of his own can be worn");
+    check(!w.wearTitle("Harbinger") && w.wornTitle()->shown() == "Thane of Whiterun", "titles: another's can not, and the worn one stays");
+    const auto pg = ui::playerPage(w);
+    check(pg.worn == "Thane of Whiterun" && pg.wearable.size() == 4 && !pg.wearable[0].how.empty(), "titles: the menu lists them with how they came, and the worn one");
+    const std::string blob = w.toJson();
+    auto w2 = World::fromJson(blob, data);
+    check(w2 && w2->toJson() == blob && w2->wornTitle() && w2->wornTitle()->shown() == "Thane of Whiterun", "titles: the worn one survives a save");
+
+    // Nemeses throw it at him, at some of their meetings; never when he wears none.
+    const auto titleLine = [&](const std::string& s) {
+        return std::ranges::any_of(data.taunts.lines, [&](const TauntLine& l) { return l.text == s && std::ranges::any_of(l.when, [](const std::string& t) { return t.starts_with("worn"); }); });
+    };
+    Person* v = nullptr;
+    for (auto& [id, p] : w.people())
+        if (p.active() && p.civilized() && p.outfit != kNoOutfit && !v) v = w.person(id);
+    if (v) {
+        int spoke = 0, joined = 0, wrong = 0;
+        std::set<std::string> said;
+        for (int e = 1; e <= 60; ++e) {
+            v->encounters = e;
+            const std::string a = w.taunt(v->id, TauntMoment::Intro);
+            spoke += titleLine(a);
+            joined += titleLine(w.taunt(v->id, TauntMoment::Join));
+            if (titleLine(a)) said.insert(a);
+            wrong += a.find("Dragonborn") != std::string::npos && titleLine(a);
+        }
+        check(spoke >= 15 && spoke <= 45 && joined >= 15, std::format("titles: a nemesis uses it at about half their meetings ({} and {} of 60)", spoke, joined));
+        check(said.size() >= 5 && wrong == 0, std::format("titles: ...in different words, and only about the one worn ({})", said.size()));
+        check(titleLine(w.taunt(v->id, TauntMoment::Won)), "titles: and when he has put the player down");
+        for (const auto& s : said) std::cout << "  title: \"" << s << "\"\n";
+        w.wearTitle("");
+        int none = 0;
+        for (int e = 1; e <= 60; ++e) v->encounters = e, none += titleLine(w.taunt(v->id, TauntMoment::Intro));
+        check(none == 0 && w.taunt(v->id, TauntMoment::Won).empty(), "titles: no title worn, no word of one");
+    }
+
+    // People he passes.
+    const auto someone = [](std::uint32_t ref, const char* name) {
+        MindSeen s;
+        s.ref = ref; s.base = 0x1000 + ref; s.name = name; s.hold = "Whiterun"; s.metres = 4; s.moral = 0.4f; s.courage = 0.5f;
+        s.sees = s.free = s.movable = true;
+        return s;
+    };
+    struct Heard { int lines = 0, waves = 0, away = 0; std::set<std::string> said; };
+    const auto walk = [&](World& x, const std::string& place, const std::string& hold, bool hidden, bool guards) {
+        Heard h;
+        double sec = 0;
+        for (int d = 0; d < 120; ++d) {
+            x.advanceTo(x.now() + 9);
+            MindScene c;
+            c.place = place; c.settled = true; c.faceHidden = hidden;
+            for (std::uint32_t i = 0; i < 8; ++i) {
+                auto s = someone((guards ? 0x800 : 0x700) + i, guards ? "Guard" : "Farmer");
+                s.guard = guards; s.hold = hold;
+                c.around.push_back(s);
+            }
+            for (int t = 0; t < 30; ++t) {
+                c.seconds = sec += 4;
+                for (const auto& a : x.mindsTick(c)) {
+                    const bool about = std::ranges::any_of(data.minds.lines, [&](const auto& e) { return e.first.starts_with("greet.title.") && std::ranges::find(e.second, a.line) != e.second.end(); });
+                    if (!about) continue;
+                    ++h.lines;
+                    h.said.insert(a.line);
+                    h.waves += a.gesture == "wave" || a.gesture == "salute";
+                    h.away += a.kind == MindActKind::BackAway || a.kind == MindActKind::Hurry;
+                }
+            }
+        }
+        return h;
+    };
+    w.wearTitle("Thane of Whiterun");
+    const Heard home = walk(w, "Whiterun", "Whiterun", false, false);
+    check(home.lines >= 10 && home.waves > 0 && home.said.contains("Good day, my Thane."), std::format("titles: in Whiterun they greet their thane ({} times)", home.lines));
+    const Heard far = walk(w, "Riften", "Rift", false, false);
+    check(!far.said.contains("Good day, my Thane."), "titles: nobody in Riften calls him my Thane");
+    check(walk(w, "Whiterun", "Whiterun", true, false).lines == 0, "titles: nobody knows a hidden face");
+    const Heard watch = walk(w, "Whiterun", "Whiterun", false, true);
+    check(watch.lines > 0 && std::ranges::all_of(watch.said, [](const std::string& s) { return s == "All clear, my Thane."; }),
+          std::format("titles: the guard has its own words ({} times{})", watch.lines, watch.said.empty() ? std::string{} : ": " + *watch.said.begin()));
+    w.wearTitle("");
+    check(walk(w, "Whiterun", "Whiterun", false, false).lines == 0, "titles: none worn, nothing said");
+
+    // Titles he has and does not wear: told as tales by people who don't know they are his.
+    for (const auto& [key, ls] : data.minds.lines)
+        if (key.starts_with("hear.title.") && !key.starts_with("hear.title.reply.")) {
+            const std::string l = key.substr(11, key.find('.', 11) - 11);
+            check(td.kinds.contains(l) || std::ranges::any_of(td.kinds, [&](const auto& k) { return std::ranges::find(k.second.lines, l) != k.second.lines.end(); }), "titles: somebody tells " + key);
+        }
+    for (const char* k : { "good", "good.child", "bad", "bad.child" }) check(data.minds.lines.contains(std::string("hear.title.reply.") + k), std::string("titles: an answer to a tale: ") + k);
+    struct Tales { int lines = 0, answered = 0, atPlayer = 0, raw = 0; double least = 1e9; std::set<std::string> said; };
+    const auto tales = [&](World& x, const std::string& place, const std::string& hold, bool children, std::uint32_t from, int days = 60, bool strangers = true) {
+        Tales h;
+        double sec = 0, last = -1;
+        // How a tale begins, up to the name in it.
+        std::vector<std::string> starts;
+        for (const auto& [key, ls] : data.minds.lines)
+            if (key.starts_with("hear.title.") && !key.starts_with("hear.title.reply."))
+                for (const auto& s : ls) starts.push_back(s.starts_with("{title}") ? s.substr(7) : s.substr(0, s.find("{title}")));
+        for (int d = 0; d < days; ++d) {
+            x.advanceTo(x.now() + 9);
+            MindScene c;
+            c.place = place; c.settled = true;
+            for (std::uint32_t i = 0; i < 6; ++i) {
+                auto s = someone(from + i + (strangers ? d % 10 * 8 : 0), children ? "Child" : "Farmer");
+                s.child = children; s.named = children; s.hold = hold;
+                c.around.push_back(s);
+            }
+            for (int t = 0; t < 60; ++t) {
+                c.seconds = sec += 4;
+                for (const auto& a : x.mindsTick(c)) {
+                    if (std::ranges::none_of(starts, [&](const std::string& s) { return s.size() > 6 && a.line.find(s) != std::string::npos; })) continue;
+                    ++h.lines;
+                    h.answered += a.other && !a.reply.empty();
+                    h.atPlayer += a.atPlayer;
+                    h.raw += (a.line + a.reply).find('{') != std::string::npos;
+                    if (last >= 0) h.least = std::min(h.least, sec - last);
+                    last = sec;
+                    h.said.insert(a.line);
+                }
+            }
+        }
+        return h;
+    };
+    w.wearTitle("Dragonborn");
+    const Tales talk = tales(w, "Whiterun", "Whiterun", false, 0x2000);
+    for (const auto& s : talk.said) std::cout << "  tale: \"" << s << "\"\n";
+    check(talk.lines >= 5 && talk.said.size() >= 3 && talk.answered * 2 >= talk.lines && !talk.atPlayer && !talk.raw,
+          std::format("titles: of the ones he does not wear they tell each other ({} times, {} different, {} answered)", talk.lines, talk.said.size(), talk.answered));
+    check(talk.least >= 299, std::format("titles: ...five minutes apart at least ({:.0f} s)", talk.least));
+    check(std::ranges::none_of(talk.said, [](const std::string& s) { return s.find("Dragonborn") != std::string::npos; }), "titles: ...and never of the one he wears");
+    w.wearTitle("");
+    const Tales kids = tales(w, "Whiterun", "Whiterun", true, 0x3000);
+    for (const auto& s : kids.said) std::cout << "  child: \"" << s << "\"\n";
+    check(kids.lines > 0 && std::ranges::all_of(kids.said, [&](const std::string& s) {
+        return std::ranges::any_of(data.minds.lines, [&](const auto& e) { return e.first.starts_with("hear.title.") && e.first.ends_with(".child") && std::ranges::find(e.second, s) != e.second.end(); }); }),
+          std::format("titles: children play at the Dragonborn, in their own words ({})", kids.lines));
+
+    // A Butcher is backed away from where he did it, and heard of nowhere else.
+    World b(4243, data);
+    b.genesis(start);
+    b.visit("Whiterun");
+    AlignContext c;
+    c.hold = "Whiterun"; c.place = "Riverwood"; c.witnesses = 2;
+    for (int i = 0; i < 12; ++i) b.alignmentDeed("murder", c);
+    b.advanceTo(b.now() + 10 * kHoursPerDay);
+    check(b.wearTitle("Butcher of Riverwood") && b.wornTitle()->title == "the Butcher of Riverwood", "titles: a Butcher can wear it");
+    const Heard dread = walk(b, "Riverwood", "Whiterun", false, false);
+    check(dread.lines > 0 && dread.away > 0, std::format("titles: in Riverwood they back away from their Butcher ({} of {})", dread.away, dread.lines));
+    check(walk(b, "Riften", "Rift", false, false).lines == 0, "titles: in Riften the name means nothing");
+    b.wearTitle("");
+    const Tales bogey = tales(b, "Riverwood", "Whiterun", true, 0x4000);
+    for (const auto& s : bogey.said) std::cout << "  child: \"" << s << "\"\n";
+    check(bogey.lines > 0 && std::ranges::any_of(bogey.said, [](const std::string& s) { return s.find("the Butcher of Riverwood") != std::string::npos; }),
+          "titles: children frighten each other with the Butcher of Riverwood");
+    // The minds switch turns it off.
+    WorldSettings off;
+    {   // Ysmir, and Mora's champion: he called him lord, and Miraak is dead.
+        World m(4245, data);
+        m.genesis(start);
+        const auto wears = [&](const char* t) { return std::ranges::any_of(m.ownTitles(), [&](const PlayerTitle& x) { return x.shown() == t; }); };
+        StoryReport s;
+        s.hour = start + 5;
+        s.done = { "ysmir", "mora_sworn" };
+        m.storyReport(s);
+        check(wears("Ysmir") && !wears("Champion of Hermaeus"), "titles: every shout known makes Ysmir; a promise to Mora is not enough");
+        s.done.push_back("sol_miraak");
+        m.storyReport(s);
+        check(wears("Champion of Hermaeus"), "titles: Miraak dead, Mora has a new champion");
+        // His blessing: only while the title is worn, once a day, and the save knows it.
+        check(!m.moraReady(), "titles: Mora helps nobody who doesn't wear his title");
+        check(m.wearTitle("Champion of Hermaeus") && m.moraReady(), "titles: worn, Mora's help is there");
+        m.moraUsed();
+        check(!m.moraReady(), "titles: Mora helps once a day");
+        const auto kept = World::fromJson(m.toJson(), data, {});
+        check(kept && !kept->moraReady(), "titles: a load doesn't bring Mora's help back");
+        m.advanceTo((m.now() / kHoursPerDay + 1) * kHoursPerDay);
+        check(m.moraReady(), "titles: the next day Mora's help is back");
+        const auto next = World::fromJson(m.toJson(), data, {});
+        check(next && next->moraReady(), "titles: and it is in the save");
+        WorldSettings unblessed;
+        unblessed.minds.moraBlessing = false;
+        const auto without = World::fromJson(m.toJson(), data, unblessed);
+        check(without && !without->moraReady(), "titles: bMoraBlessing=0: Mora keeps to his books");
+        m.wearTitle("Ysmir");
+        check(!m.moraReady(), "titles: another title worn, no help from Mora");
+        World n(4246, data);
+        n.genesis(start);
+        s.done = { "sol_miraak" };
+        n.storyReport(s);
+        check(std::ranges::none_of(n.ownTitles(), [](const PlayerTitle& x) { return x.kind == "mora"; }), "titles: who refused Mora is not his champion");
+    }
+    off.minds.titles = false;
+    World q(4244, data, off);
+    q.genesis(start);
+    q.storyReport(r);
+    q.wearTitle("Dragonborn");
+    check(walk(q, "Whiterun", "Whiterun", false, false).lines == 0, "titles: bTitles=0: nobody comments");
+    q.wearTitle("");
+    check(tales(q, "Whiterun", "Whiterun", false, 0x5000, 20).lines == 0, "titles: bTitles=0: nor tells tales");
+    // An older save's banes get their names.
+    auto old = nlohmann::json::parse(w.toJson());
+    old["wipeTitles"] = nlohmann::json::array({ { { "title", "Bane of the Brotherhood" }, { "foeTitle", "Brotherhood-Slayer" }, { "outfit", "darkbrotherhood" } } });
+    auto ow = World::fromJson(old.dump(), data);
+    check(ow && std::ranges::any_of(ow->ownTitles(), [](const PlayerTitle& t) { return t.shown() == "Last Contract" && t.kind == "killers"; }), "titles: an old Bane of the Brotherhood becomes Last Contract");
+}
+
+// The broadsheets and funerals (news.cpp). `sim_test data N papers` runs only this.
+void paperChecks(const WorldData& data, std::int64_t start) {
+    // A world where the player has been busy in Whiterun Hold, just before a press day.
+    World pw(4242, data);
+    pw.genesis(start);
+    const int firstIssue = issueNumber(start + 10 * 24);
+    pw.advanceTo(issueHour(firstIssue) - 3);
+    pw.news().playerName = "Thane Testrun";
+    std::vector<PersonId> victims, grudges;
+    {
+        std::vector<PersonId> ids;
+        for (const auto& [id, p] : pw.people())
+            if (p.active() && p.civilized() && p.tier == Tier::Soldier && p.outfit != kNoOutfit && !pw.untouchable(p)) ids.push_back(id);
+        std::ranges::sort(ids);
+        for (std::size_t i = 0; i < ids.size() && i < 7; ++i) (i < 4 ? victims : grudges).push_back(ids[i * 13 % ids.size()]);
+    }
+    for (PersonId id : victims) pw.recordDeath(id, true, "Whiterun");
+    for (PersonId id : grudges) {
+        OffenseContext ctx;
+        ctx.hold = "Whiterun";
+        for (int k = 0; k < 6; ++k) pw.recordOffense(id, k % 2 ? Offense::Robbery : Offense::Assault, ctx);
+    }
+    pw.advanceTo(issueHour(firstIssue) + 2);
+    int about = 0, named = 0;
+    std::vector<std::string> samples;
+    for (int i = 0; i < 300; ++i) {
+        static const char* holds[]{ "Whiterun", "Falkreath", "Rift", "Reach", "Whiterun" };
+        auto r = tellRumour(pw, holds[i % 5]);
+        if (!r) continue;
+        about += r->aboutPlayer;
+        named += r->namesPlayer;
+        if (samples.size() < 8 && (i % 37 == 0 || (r->aboutPlayer && samples.size() < 3))) samples.push_back(std::format("[{}] {}", holds[i % 5], r->text));
+    }
+    std::cout << std::format("rumours about the player: {} of 300, {} naming them\n", about, named);
+    check(about >= 20, "the player's deeds reach the taverns");
+    check(named > 0 && named * 10 <= about * 3, "the player is rarely named (at most 30% of the rumours about them)");
+    std::cout << "sample rumours:\n";
+    for (const auto& s : samples) std::cout << "  " << s << "\n";
+
+    // The issue on sale in Whiterun.
+    const Issue& is = currentIssue(pw, "Whiterun");
+    check(is.number == firstIssue && !is.masthead.empty() && is.edition.find("4E") != std::string::npos, "an issue has a dated masthead");
+    check(!is.headlines.empty() && !is.headlines[0].headline.empty() && !is.headlines[0].dateline.empty(), "an issue has headlines with datelines");
+    int nemesisNotices = 0;
+    for (const auto& n : is.wanted) {
+        const Person* p = pw.person(n.person);
+        check(p && p->alive, "a wanted notice names a living person");
+        if (n.nemesis) {
+            ++nemesisNotices;
+            check(p && p->nemesis, "a nemesis notice names a real nemesis");
+        }
+    }
+    check(nemesisNotices > 0, "the player's nemeses are on the wanted notices");
+    int victimFunerals = 0;
+    for (const auto& f : is.funerals) {
+        const Person* p = pw.person(f.dead);
+        check(p && !p->alive && p->deathHour > is.hour - 5 * 24 && p->deathHour <= is.hour, "funeral notices are for recent deaths");
+        check(!f.hall.empty() && f.hour > f.died && f.died > is.hour - 5 * 24, "a funeral names a hall and a day after the death");
+        victimFunerals += std::ranges::find(victims, f.dead) != victims.end();
+    }
+    check(victimFunerals > 0, "the player's victims get funeral notices");
+    for (const auto& a : is.seen) {
+        const Person* p = a.people.size() == 1 ? pw.person(a.people[0]) : nullptr;
+        check(p && p->alive && a.body.find(p->first) != std::string::npos && !a.body.empty() && a.hour <= is.hour, "a report names a living person and what he did: " + a.body);
+    }
+    {   // every region over some weeks: the reports are there, and the dead of the days before the rites too
+        if (std::getenv("GB_KINDS")) {
+            std::map<std::string, std::pair<int, std::string>> byKind;
+            for (const auto& e : pw.chronicle())
+                if (e.hour > pw.now() - 12 * 24 && !e.player) {
+                    auto& k = byKind[std::string(toString(e.kind)) + (e.people.empty() ? " (nobody)" : "")];
+                    ++k.first;
+                    k.second = e.text;
+                }
+            for (const auto& [k, v] : byKind) std::cout << "KIND " << v.first << " " << k << ": " << v.second << "\n";
+        }
+        int seen = 0, past = 0, killed = 0, papersRead = 0, late = 0;
+        std::set<std::string> kinds;
+        for (const auto& paper : papers())
+            for (int n = firstIssue - 4; n <= firstIssue; ++n) {
+                const Issue x = makeIssue(pw, paper, n);
+                ++papersRead;
+                seen += static_cast<int>(x.seen.size());
+                for (const auto& a : x.seen) {
+                    kinds.insert(std::string(toString(a.kind)));
+                    if (seen <= 14) std::cout << "  seen: " << a.body << "\n";
+                }
+                for (const auto& f : x.funerals) {
+                    past += f.hour + 8 <= x.hour, killed += f.killed;
+                    late += !f.hall.empty() && f.died > issueHour(n - 1) && f.hour <= x.hour;
+                }
+            }
+        std::cout << std::format("{} papers: {} reports of {} kinds, {} rites already held, {} killed\n", papersRead, seen, kinds.size(), past, killed);
+        check(seen >= papersRead / 2, std::format("the papers tell who was seen doing what ({} in {})", seen, papersRead));
+        check(late == 0, std::format("the first paper after a death always comes before the funeral ({} did not)", late));
+        check(past > 0, "someone buried before the paper came out is in it too");
+    }
+    // The courier's bundle: every paper is printed on its day, asked for or not, and kept for a while.
+    {
+        World cw(4244, data);
+        cw.genesis(start);
+        const int first = issueNumber(start + 6 * 24);
+        double worst = 0;
+        for (int d = 0; d < 40; ++d) {
+            cw.advanceTo(issueHour(first) + d * 24 + 1);
+            for (int k = 0; k < 6; ++k) {
+                const auto t = std::chrono::steady_clock::now();
+                printDuePaper(cw);
+                worst = std::max(worst, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+            }
+        }
+        std::map<std::string, std::set<int>> have;
+        for (const auto& x : cw.news().issues) have[x.paper].insert(x.number);
+        const int now = issueNumber(cw.now());
+        check(have.size() == papers().size() && std::ranges::all_of(have, [&](const auto& h) {
+                  return static_cast<int>(h.second.size()) == kIssuesKept && *h.second.rbegin() == now && *h.second.begin() == now - kIssuesKept + 1; }),
+              "the courier has the last papers of every town, none missing");
+        cw.advanceTo(issueHour(now + 3) + 1);  // a long wait: what was missed is printed as well
+        while (printDuePaper(cw)) {}
+        check(findIssue(cw, "bellman", now + 1) && findIssue(cw, "bellman", now + 2) && findIssue(cw, "bellman", now + 3), "a long wait leaves no gap");
+        const auto with = cw.toJson().size();
+        cw.news().issues.clear();
+        std::cout << std::format("papers in the save: {} KB of {} KB; printing one takes {:.1f} ms at most\n", (with - cw.toJson().size()) / 1024, with / 1024, worst);
+    }
+    // Quest news: the first paper after it and no other, in the hold's own paper or in all of them, never what was long done.
+    {
+        World qw(4243, data);
+        qw.genesis(start);
+        const int n = issueNumber(start + 12 * 24);
+        auto prints = [&](const char* hold, const char* title) {
+            const Issue& x = currentIssue(qw, hold);
+            return std::ranges::count_if(x.headlines, [&](const Article& a) { return a.headline == title; }) == 1;
+        };
+        StoryReport r;
+        qw.advanceTo(issueHour(n) - 60);
+        r.hour = qw.now();
+        r.done = { "helgen", "firstsoul", "goldenclaw" };
+        r.catchUp = true;
+        qw.storyReport(r);
+        check(qw.questNews().empty(), "quests already done when the mod came are no news");
+        qw.advanceTo(issueHour(n) - 20);
+        r.hour = qw.now();
+        r.catchUp = false;
+        r.done = { "helgen", "firstsoul", "goldenclaw", "kynesgrove", "potema" };
+        qw.storyReport(r);
+        qw.advanceTo(issueHour(n) + 2);
+        auto copy = World::fromJson(qw.toJson(), data);
+        check(copy && copy->questNews().size() == 2, "quest news is kept in the save");
+        check(prints("Eastmarch", "Dragonborn Slays Dragon at Kynesgrove") && prints("Haafingar", "Dragonborn Slays Dragon at Kynesgrove"), "the dragon at Kynesgrove is in every paper");
+        check(prints("Haafingar", "The Wolf Queen Rests") && !prints("Rift", "The Wolf Queen Rests"), "a hold's own matter is in that hold's paper only");
+        check(!prints("Whiterun", "Golden Claw Back in Riverwood") && !prints("Falkreath", "Helgen Burns"), "nothing old is printed as news");
+        if (const char* to = std::getenv("GB_QUEST_JSON")) std::ofstream(to, std::ios::binary) << issueJson(currentIssue(qw, "Whiterun"), qw);
+        qw.advanceTo(issueHour(n + 1) + 2);
+        check(!prints("Eastmarch", "Dragonborn Slays Dragon at Kynesgrove") && !prints("Haafingar", "The Wolf Queen Rests"), "the next paper has moved on");
+        int black = 0, after = 0;
+        for (const Paper& paper : papers())
+            for (int k = n + 1; k > n - 1; --k)
+                for (const auto& a : makeIssue(qw, paper, k).seen) black += a.headline == "A black dragon";
+        r.hour = qw.now();
+        r.done.push_back("alduin");
+        qw.storyReport(r);
+        qw.advanceTo(issueHour(n + 4) + 2);
+        for (const Paper& paper : papers())
+            for (int k = n + 2; k <= n + 4; ++k)
+                for (const auto& a : makeIssue(qw, paper, k).seen) after += a.headline == "A black dragon";
+        std::cout << std::format("black dragon seen in {} papers, {} after his death\n", black, after);
+        check(black > 0 && after == 0, "a black dragon is seen now and then, until Alduin is dead");
+        for (const auto& rule : data.story.rules)
+            if (!rule.newsText.empty())
+                check(!rule.newsTitle.empty() && std::ranges::any_of(papers(), [&](const Paper& q) { return std::ranges::find(q.holds, rule.newsHold) != q.holds.end(); }), "quest news " + rule.key + " has a headline and a paper to print it");
+    }
+    int deedsNamed = 0;
+    for (const auto& a : is.deeds) deedsNamed += a.namesPlayer;
+    std::cout << std::format("issue {}: {} headlines, {} deeds ({} naming the player), {} war, {} gossip, {} wanted, {} funerals\n", is.number,
+                             is.headlines.size(), is.deeds.size(), deedsNamed, is.war.size(), is.gossip.size(), is.wanted.size(), is.funerals.size());
+    const std::string sample = renderIssue(is, pw).str(BookText::Format::Plain);
+    const std::string book = renderIssue(is, pw).str(BookText::Format::Skyrim);
+    check(book.find("<font size='34'>") != std::string::npos && book.find(is.masthead) != std::string::npos, "the issue renders as book markup");
+    std::cout << "\nsample issue:\n" << sample << "\n";
+
+    // The same issue for the broadsheet page: every story and notice the book prints, worded as the book words them.
+    {
+        const auto page = nlohmann::json::parse(issueJson(is, pw), nullptr, false);
+        check(!page.is_discarded() && page.value("masthead", "") == is.masthead && page.value("edition", "") == is.edition && !page.value("motto", "").empty(),
+              "broadsheet page: masthead, motto and edition");
+        bool same = !page.is_discarded();
+        for (const char* part : { "headlines", "deeds", "seen", "war", "gossip", "wanted", "funerals" }) same = same && page.contains(part) && page[part].is_array();
+        same = same && page["headlines"].size() == is.headlines.size() && page["deeds"].size() == is.deeds.size() && page["war"].size() == is.war.size() &&
+               page["gossip"].size() == is.gossip.size() && page["wanted"].size() == is.wanted.size() && page["funerals"].size() == is.funerals.size() && page["seen"].size() == is.seen.size();
+        check(same, "broadsheet page: every section of the issue, story for story");
+        bool worded = same;
+        for (std::size_t i = 0; worded && i < is.headlines.size(); ++i)
+            worded = page["headlines"][i].value("headline", "") == is.headlines[i].headline && sample.find(page["headlines"][i].value("body", "")) != std::string::npos;
+        for (std::size_t i = 0; worded && i < is.wanted.size(); ++i) worded = sample.find(page["wanted"][i].value("text", "")) != std::string::npos;
+        for (std::size_t i = 0; worded && i < is.funerals.size(); ++i) worded = sample.find(page["funerals"][i].value("text", "")) != std::string::npos;
+        check(worded && sample.find(page.value("imprint", "?")) != std::string::npos, "broadsheet page: the book's own words");
+        bool faces = same;
+        for (const char* part : { "wanted", "funerals", "seen" })
+            for (std::size_t i = 0; faces && i < page[part].size(); ++i) {
+                const Person* p = pw.person(page[part][i].value("person", kNoPerson));
+                faces = p && page[part][i].value("scaly", false) == (p->race == Race::Argonian);
+            }
+        bool told = same;
+        for (std::size_t i = 0; told && i < is.funerals.size(); ++i) told = page["funerals"][i].value("rites", "").empty() == (is.funerals[i].hall.empty() || is.funerals[i].hour + 8 <= is.hour);
+        check(told, "broadsheet page: a funeral still to come has its day on a line of its own");
+        check(faces, "broadsheet page: every notice says whose face to draw");
+        if (std::getenv("GB_BROADSHEET_JSON"))  // a real issue for rendering the page outside the game (tools/render_broadsheet)
+            std::ofstream(std::getenv("GB_BROADSHEET_JSON")) << page.dump(2);
+    }
+
+    // The faces in the notices, drawn from a picture (gb/sketch.h): here a plain bust, dark hair, eyes and a mouth.
+    {
+        const int W = 256, H = 320;
+        auto bust = [&](bool armAcross) {
+            std::vector<std::uint8_t> px(static_cast<std::size_t>(W) * H * 4, 0);
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) {
+                    const float dx = x - 128.0f, dy = y - 100.0f;
+                    const bool head = dx * dx / (48 * 48) + dy * dy / (66 * 66) < 1, body = y > 150 && std::abs(dx) < 34 + (y - 150) * 0.5f;
+                    const bool arm = armAcross && y > 40 && y < 130;
+                    if (!head && !body && !arm) continue;
+                    const bool dark = (head && y < 62) || (std::abs(std::abs(dx) - 18) < 7 && std::abs(y - 92) < 4) || (std::abs(dx) < 14 && std::abs(y - 132) < 3);
+                    auto* p = &px[(static_cast<std::size_t>(y) * W + x) * 4];
+                    p[0] = p[1] = p[2] = dark ? 40 : body && !head ? 90 : 190;
+                    p[3] = 255;
+                }
+            return px;
+        };
+        const auto man = bust(false);
+        const auto a = drawSketch(man, W, H, 7), b = drawSketch(man, W, H, 7), c = drawSketch(man, W, H, 8), d = drawSketch(man, W, H, 7, { .scaly = true });
+        check(a.width == 400 && a.height > 380 && a.height < 430 && a.ink.size() == static_cast<std::size_t>(a.width) * a.height, "a drawn face has its size");
+        check(a.ink == b.ink && a.ink != c.ink && !d.ink.empty() && d.ink != a.ink, "the same face is drawn the same way; another person's, or scales, are not");
+        const double cover = a.ink.empty() ? 0.0 : std::accumulate(a.ink.begin(), a.ink.end(), 0.0) / (255.0 * a.ink.size());
+        check(cover > 0.03 && cover < 0.5, std::format("a drawing is lines on bare paper ({:.0f}% ink)", 100 * cover));
+        bool bare = !a.ink.empty();
+        for (int x = 0; bare && x < a.width; ++x) bare = a.ink[static_cast<std::size_t>(a.height - 1) * a.width + x] < 40;
+        check(bare, "it runs out toward the chest");
+        check(!sketchable(bust(true), W, H) && drawSketch(bust(true), W, H, 7).ink.empty(), "an arm across the picture: no drawing");
+        auto beside = [&](int from, int to, int reach) {  // something solid in from the left edge, over these rows
+            auto px = man;
+            for (int y = from; y < to; ++y)
+                for (int x = 0; x < reach; ++x) px[(static_cast<std::size_t>(y) * W + x) * 4 + 3] = 255;
+            return px;
+        };
+        check(sketchable(beside(95, 200, 60), W, H) && !drawSketch(beside(95, 200, 60), W, H, 7).ink.empty(), "a broad pauldron at the edge does not cost a man his drawing");
+        check(!sketchable(beside(60, 90, 100), W, H), "a shield that comes in as far as his face does");
+        check(!sketchable(beside(30, 130, 50), W, H), "so does one that takes up the whole side");
+        check(drawSketch(std::vector<std::uint8_t>(static_cast<std::size_t>(W) * H * 4, 0), W, H, 7).ink.empty() && drawSketch({}, W, H, 7).ink.empty() && drawSketch({}, 0, 0, 7).ink.empty(),
+              "an empty picture: no drawing");
+    }
+
+    // The player is rarely named in print either, over many issues.
+    int printAbout = 0, printNamed = 0;
+    for (int n = firstIssue - 30; n <= firstIssue; ++n)
+        for (const auto& paper : papers()) {
+            const Issue x = makeIssue(pw, paper, n);
+            for (const auto* list : { &x.headlines, &x.deeds })
+                for (const auto& a : *list) {
+                    printAbout += a.aboutPlayer;
+                    printNamed += a.namesPlayer;
+                }
+        }
+    check(printNamed <= std::max(1, printAbout) * 3 / 10 + 1, std::format("the press rarely names the player ({} of {})", printNamed, printAbout));  // about 3 in 10, one over on a small sample
+
+    // Deterministic per seed; asking for news never changes the world.
+    {
+        World d1(555, data), d2(555, data), d3(555, data);
+        for (World* d : { &d1, &d2, &d3 }) {
+            d->genesis(start);
+            d->advanceTo(start + 9 * 24);
+        }
+        const Paper& bell = paperFor("Eastmarch");
+        const int n = issueNumber(d1.now());
+        check(renderIssue(makeIssue(d1, bell, n), d1).str(BookText::Format::Plain) == renderIssue(makeIssue(d2, bell, n), d2).str(BookText::Format::Plain),
+              "the same seed prints the same issue");
+        World other(556, data);
+        other.genesis(start);
+        other.advanceTo(start + 9 * 24);
+        check(renderIssue(makeIssue(d1, bell, n), d1).str(BookText::Format::Plain) != renderIssue(makeIssue(other, bell, n), other).str(BookText::Format::Plain),
+              "another seed prints another issue");
+        std::string r1, r2;
+        for (int i = 0; i < 5; ++i) {
+            if (auto r = tellRumour(d1, "Eastmarch")) r1 += r->text;
+            if (auto r = tellRumour(d2, "Eastmarch")) r2 += r->text;
+        }
+        check(!r1.empty() && r1 == r2, "the same seed tells the same rumours");
+        (void)currentIssue(d1, "Eastmarch");
+        d1.advanceTo(start + 20 * 24);
+        d3.advanceTo(start + 20 * 24);
+        d3.news() = d1.news();
+        check(d1.toJson() == d3.toJson(), "asking for news doesn't change how the world unfolds");
+    }
+
+    // Buying, keeping and saving issues.
+    pw.news().bought.push_back(std::format("{}:{}", is.paper, is.number));
+    const std::string headline = is.headlines[0].headline;
+    const std::string pwBlob = pw.toJson();
+    auto pw2 = World::fromJson(pwBlob, data);
+    check(pw2 && pw2->toJson() == pwBlob, "news survives a save round trip");
+    const Issue* again = pw2 ? findIssue(*pw2, is.paper, is.number) : nullptr;
+    check(again && again->headlines[0].headline == headline && pw2->news().owns(is.paper, is.number), "a bought issue reads the same after loading");
+
+    // Attending a printed funeral: once, during the rites.
+    const FuneralNotice* fn = nullptr;
+    for (const auto& f : is.funerals)
+        if (std::ranges::find(victims, f.dead) != victims.end()) fn = &f;
+    if (fn) {
+        const FuneralNotice notice = *fn;
+        check(!attendFuneral(pw, notice.hallTown), "no funeral before its day");
+        pw.advanceTo(notice.hour + 2);
+        // Several rites can fall on one day at one hall: each plays out once.
+        std::size_t due = 0, held = 0;
+        bool victimHeld = false;
+        for (const auto& f : is.funerals) due += f.hallTown == notice.hallTown && f.hour == notice.hour;
+        while (auto g = attendFuneral(pw, notice.hallTown)) {
+            ++held;
+            victimHeld |= g->notice.dead == notice.dead;
+            std::cout << std::format("funeral of {} at {}: {} mourners, {} softened, nemesis {}\n", g->notice.name, g->notice.hall, g->mourners.size(),
+                                     g->softened.size(), g->nemesis ? pw.person(g->nemesis)->displayName() : "none");
+            if (held > 10) break;
+        }
+        check(victimHeld && held == due, std::format("each funeral plays out once, on its day at its hall ({} of {})", held, due));
+    }
+
+    // Through the seam.
+    FakeGame game;
+    auto ns = makeNativeSimulation(game, data, WorldSettings{});
+    ns->newWorld(77, start);
+    ns->setPlayerName("Thane Testrun");
+    ns->advanceTo(start + 12 * 24);
+    auto bs = ns->broadsheet("Rift");
+    check(bs && bs->paper == "bellman" && bs->price == kBroadsheetPrice && !bs->owned && bs->bookText.find("WINDHELM BELLMAN") != std::string::npos,
+          "the seam sells the Bellman in the Rift");
+    check(bs && !bs->pageJson.empty() && bs->edition.find("4E") != std::string::npos, "the seam carries the issue for the broadsheet page");
+    check(ns->broadsheetsOwned().empty(), "no broadsheets kept before one is bought");
+    if (bs) {
+        ns->broadsheetBought(bs->paper, bs->number);
+        check(ns->broadsheet("Eastmarch")->owned, "a bought issue is owned");
+        const auto kept = ns->broadsheetsOwned();
+        check(kept.size() == 1 && kept[0].paper == bs->paper && kept[0].number == bs->number && kept[0].pageJson == bs->pageJson,
+              "a bought issue is kept to read again");
+        const auto menu = nlohmann::json::parse(ui::menuJson(*ns, ui::Settings{}), nullptr, false);
+        check(!menu.is_discarded() && menu.contains("papers") && menu["papers"].size() == 1 && menu["papers"][0].value("number", 0) == bs->number,
+              "the menu's Letters section lists the bought broadsheet");
+    }
+    check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
+}
+
 // A-Life (world_alife.cpp): `sim_test data N alife` runs only this.
 void alifeChecks(const WorldData& data, std::int64_t start) {
         std::cout << "\n-- A-Life --\n";
@@ -1080,6 +1678,12 @@ int main(int argc, char** argv) {
         World tw(77, data);
         tw.genesis(start);
         checkVoices(tw, dataDir);
+        std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+        return failures ? 1 : 0;
+    }
+
+    if (argc > 3 && (std::string_view(argv[3]) == "titles" || std::string_view(argv[3]) == "papers" || std::string_view(argv[3]) == "rites")) {
+        std::string_view(argv[3]) == "titles" ? titleChecks(data, start) : std::string_view(argv[3]) == "rites" ? ritesChecks(data, start, check) : paperChecks(data, start);
         std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
         return failures ? 1 : 0;
     }
@@ -8586,188 +9190,7 @@ int main(int argc, char** argv) {
                               toldNear / told, freshNear / freshAll));
         }
 
-        // A world where the player has been busy in Whiterun Hold, just before a press day.
-        World pw(4242, data);
-        pw.genesis(start);
-        const int firstIssue = issueNumber(start + 10 * 24);
-        pw.advanceTo(issueHour(firstIssue) - 3);
-        pw.news().playerName = "Thane Testrun";
-        std::vector<PersonId> victims, grudges;
-        {
-            std::vector<PersonId> ids;
-            for (const auto& [id, p] : pw.people())
-                if (p.active() && p.civilized() && p.tier == Tier::Soldier && p.outfit != kNoOutfit && !pw.untouchable(p)) ids.push_back(id);
-            std::ranges::sort(ids);
-            for (std::size_t i = 0; i < ids.size() && i < 7; ++i) (i < 4 ? victims : grudges).push_back(ids[i * 13 % ids.size()]);
-        }
-        for (PersonId id : victims) pw.recordDeath(id, true, "Whiterun");
-        for (PersonId id : grudges) {
-            OffenseContext ctx;
-            ctx.hold = "Whiterun";
-            for (int k = 0; k < 6; ++k) pw.recordOffense(id, k % 2 ? Offense::Robbery : Offense::Assault, ctx);
-        }
-        pw.advanceTo(issueHour(firstIssue) + 2);
-        int about = 0, named = 0;
-        std::vector<std::string> samples;
-        for (int i = 0; i < 300; ++i) {
-            static const char* holds[]{ "Whiterun", "Falkreath", "Rift", "Reach", "Whiterun" };
-            auto r = tellRumour(pw, holds[i % 5]);
-            if (!r) continue;
-            about += r->aboutPlayer;
-            named += r->namesPlayer;
-            if (samples.size() < 8 && (i % 37 == 0 || (r->aboutPlayer && samples.size() < 3))) samples.push_back(std::format("[{}] {}", holds[i % 5], r->text));
-        }
-        std::cout << std::format("rumours about the player: {} of 300, {} naming them\n", about, named);
-        check(about >= 20, "the player's deeds reach the taverns");
-        check(named > 0 && named * 10 <= about * 3, "the player is rarely named (at most 30% of the rumours about them)");
-        std::cout << "sample rumours:\n";
-        for (const auto& s : samples) std::cout << "  " << s << "\n";
-
-        // The issue on sale in Whiterun.
-        const Issue& is = currentIssue(pw, "Whiterun");
-        check(is.number == firstIssue && !is.masthead.empty() && is.edition.find("4E") != std::string::npos, "an issue has a dated masthead");
-        check(!is.headlines.empty() && !is.headlines[0].headline.empty() && !is.headlines[0].dateline.empty(), "an issue has headlines with datelines");
-        int nemesisNotices = 0;
-        for (const auto& n : is.wanted) {
-            const Person* p = pw.person(n.person);
-            check(p && p->alive, "a wanted notice names a living person");
-            if (n.nemesis) {
-                ++nemesisNotices;
-                check(p && p->nemesis, "a nemesis notice names a real nemesis");
-            }
-        }
-        check(nemesisNotices > 0, "the player's nemeses are on the wanted notices");
-        int victimFunerals = 0;
-        for (const auto& f : is.funerals) {
-            const Person* p = pw.person(f.dead);
-            check(p && !p->alive && p->deathHour > is.hour - 5 * 24 && p->deathHour <= is.hour, "funeral notices are for recent deaths");
-            check(!f.hall.empty() && f.hour > is.hour - 8, "a funeral names a hall and a day still to come");
-            victimFunerals += std::ranges::find(victims, f.dead) != victims.end();
-        }
-        check(victimFunerals > 0, "the player's victims get funeral notices");
-        int deedsNamed = 0;
-        for (const auto& a : is.deeds) deedsNamed += a.namesPlayer;
-        std::cout << std::format("issue {}: {} headlines, {} deeds ({} naming the player), {} war, {} gossip, {} wanted, {} funerals\n", is.number,
-                                 is.headlines.size(), is.deeds.size(), deedsNamed, is.war.size(), is.gossip.size(), is.wanted.size(), is.funerals.size());
-        const std::string sample = renderIssue(is, pw).str(BookText::Format::Plain);
-        const std::string book = renderIssue(is, pw).str(BookText::Format::Skyrim);
-        check(book.find("<font size='34'>") != std::string::npos && book.find(is.masthead) != std::string::npos, "the issue renders as book markup");
-        std::cout << "\nsample issue:\n" << sample << "\n";
-
-        // The same issue for the broadsheet page: every story and notice the book prints, worded as the book words them.
-        {
-            const auto page = nlohmann::json::parse(issueJson(is, pw), nullptr, false);
-            check(!page.is_discarded() && page.value("masthead", "") == is.masthead && page.value("edition", "") == is.edition && !page.value("motto", "").empty(),
-                  "broadsheet page: masthead, motto and edition");
-            bool same = !page.is_discarded();
-            for (const char* part : { "headlines", "deeds", "war", "gossip", "wanted", "funerals" }) same = same && page.contains(part) && page[part].is_array();
-            same = same && page["headlines"].size() == is.headlines.size() && page["deeds"].size() == is.deeds.size() && page["war"].size() == is.war.size() &&
-                   page["gossip"].size() == is.gossip.size() && page["wanted"].size() == is.wanted.size() && page["funerals"].size() == is.funerals.size();
-            check(same, "broadsheet page: every section of the issue, story for story");
-            bool worded = same;
-            for (std::size_t i = 0; worded && i < is.headlines.size(); ++i)
-                worded = page["headlines"][i].value("headline", "") == is.headlines[i].headline && sample.find(page["headlines"][i].value("body", "")) != std::string::npos;
-            for (std::size_t i = 0; worded && i < is.wanted.size(); ++i) worded = sample.find(page["wanted"][i].value("text", "")) != std::string::npos;
-            for (std::size_t i = 0; worded && i < is.funerals.size(); ++i) worded = sample.find(page["funerals"][i].value("text", "")) != std::string::npos;
-            check(worded && sample.find(page.value("imprint", "?")) != std::string::npos, "broadsheet page: the book's own words");
-            if (std::getenv("GB_BROADSHEET_JSON"))  // a real issue for rendering the page outside the game (tools/render_broadsheet)
-                std::ofstream(std::getenv("GB_BROADSHEET_JSON")) << page.dump(2);
-        }
-
-        // The player is rarely named in print either, over many issues.
-        int printAbout = 0, printNamed = 0;
-        for (int n = firstIssue - 30; n <= firstIssue; ++n)
-            for (const auto& paper : papers()) {
-                const Issue x = makeIssue(pw, paper, n);
-                for (const auto* list : { &x.headlines, &x.deeds })
-                    for (const auto& a : *list) {
-                        printAbout += a.aboutPlayer;
-                        printNamed += a.namesPlayer;
-                    }
-            }
-        check(printNamed <= std::max(1, printAbout) * 3 / 10 + 1, std::format("the press rarely names the player ({} of {})", printNamed, printAbout));  // about 3 in 10, one over on a small sample
-
-        // Deterministic per seed; asking for news never changes the world.
-        {
-            World d1(555, data), d2(555, data), d3(555, data);
-            for (World* d : { &d1, &d2, &d3 }) {
-                d->genesis(start);
-                d->advanceTo(start + 9 * 24);
-            }
-            const Paper& bell = paperFor("Eastmarch");
-            const int n = issueNumber(d1.now());
-            check(renderIssue(makeIssue(d1, bell, n), d1).str(BookText::Format::Plain) == renderIssue(makeIssue(d2, bell, n), d2).str(BookText::Format::Plain),
-                  "the same seed prints the same issue");
-            World other(556, data);
-            other.genesis(start);
-            other.advanceTo(start + 9 * 24);
-            check(renderIssue(makeIssue(d1, bell, n), d1).str(BookText::Format::Plain) != renderIssue(makeIssue(other, bell, n), other).str(BookText::Format::Plain),
-                  "another seed prints another issue");
-            std::string r1, r2;
-            for (int i = 0; i < 5; ++i) {
-                if (auto r = tellRumour(d1, "Eastmarch")) r1 += r->text;
-                if (auto r = tellRumour(d2, "Eastmarch")) r2 += r->text;
-            }
-            check(!r1.empty() && r1 == r2, "the same seed tells the same rumours");
-            (void)currentIssue(d1, "Eastmarch");
-            d1.advanceTo(start + 20 * 24);
-            d3.advanceTo(start + 20 * 24);
-            d3.news() = d1.news();
-            check(d1.toJson() == d3.toJson(), "asking for news doesn't change how the world unfolds");
-        }
-
-        // Buying, keeping and saving issues.
-        pw.news().bought.push_back(std::format("{}:{}", is.paper, is.number));
-        const std::string headline = is.headlines[0].headline;
-        const std::string pwBlob = pw.toJson();
-        auto pw2 = World::fromJson(pwBlob, data);
-        check(pw2 && pw2->toJson() == pwBlob, "news survives a save round trip");
-        const Issue* again = pw2 ? findIssue(*pw2, is.paper, is.number) : nullptr;
-        check(again && again->headlines[0].headline == headline && pw2->news().owns(is.paper, is.number), "a bought issue reads the same after loading");
-
-        // Attending a printed funeral: once, during the rites.
-        const FuneralNotice* fn = nullptr;
-        for (const auto& f : is.funerals)
-            if (std::ranges::find(victims, f.dead) != victims.end()) fn = &f;
-        if (fn) {
-            const FuneralNotice notice = *fn;
-            check(!attendFuneral(pw, notice.hallTown), "no funeral before its day");
-            pw.advanceTo(notice.hour + 2);
-            // Several rites can fall on one day at one hall: each plays out once.
-            std::size_t due = 0, held = 0;
-            bool victimHeld = false;
-            for (const auto& f : is.funerals) due += f.hallTown == notice.hallTown && f.hour == notice.hour;
-            while (auto g = attendFuneral(pw, notice.hallTown)) {
-                ++held;
-                victimHeld |= g->notice.dead == notice.dead;
-                std::cout << std::format("funeral of {} at {}: {} mourners, {} softened, nemesis {}\n", g->notice.name, g->notice.hall, g->mourners.size(),
-                                         g->softened.size(), g->nemesis ? pw.person(g->nemesis)->displayName() : "none");
-                if (held > 10) break;
-            }
-            check(victimHeld && held == due, std::format("each funeral plays out once, on its day at its hall ({} of {})", held, due));
-        }
-
-        // Through the seam.
-        auto ns = makeNativeSimulation(game, data, settings);
-        ns->newWorld(77, start);
-        ns->setPlayerName("Thane Testrun");
-        ns->advanceTo(start + 12 * 24);
-        auto bs = ns->broadsheet("Rift");
-        check(bs && bs->paper == "bellman" && bs->price == kBroadsheetPrice && !bs->owned && bs->bookText.find("WINDHELM BELLMAN") != std::string::npos,
-              "the seam sells the Bellman in the Rift");
-        check(bs && !bs->pageJson.empty() && bs->edition.find("4E") != std::string::npos, "the seam carries the issue for the broadsheet page");
-        check(ns->broadsheetsOwned().empty(), "no broadsheets kept before one is bought");
-        if (bs) {
-            ns->broadsheetBought(bs->paper, bs->number);
-            check(ns->broadsheet("Eastmarch")->owned, "a bought issue is owned");
-            const auto kept = ns->broadsheetsOwned();
-            check(kept.size() == 1 && kept[0].paper == bs->paper && kept[0].number == bs->number && kept[0].pageJson == bs->pageJson,
-                  "a bought issue is kept to read again");
-            const auto menu = nlohmann::json::parse(ui::menuJson(*ns, ui::Settings{}), nullptr, false);
-            check(!menu.is_discarded() && menu.contains("papers") && menu["papers"].size() == 1 && menu["papers"][0].value("number", 0) == bs->number,
-                  "the menu's Letters section lists the bought broadsheet");
-        }
-        check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
+        paperChecks(data, start);
     }
 
     // ---- action plans: the steps of planned events, played by the action layer (world_plans.cpp) ----------------
@@ -12550,7 +12973,7 @@ int main(int argc, char** argv) {
                                                   "hothead", "proud", "cold", "coward", "greedy", "loyal", "drifter", "nord", "imperial", "breton",
                                                   "redguard", "dunmer", "altmer", "bosmer", "orsimer", "khajiit", "argonian", "resentful", "vengeful",
                                                   "murderous", "leader", "captain", "lieutenant", "soldier", "drunk", "gambler", "braggart", "traitor",
-                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened", "mad", "shamed" };
+                                                  "honest", "superstitious", "sadist", "family", "skooma", "bodyguard", "sworn", "returned:scarred", "returned:briarheart", "returned:bargain", "returned:turned", "cameBackOften", "threatened", "mad", "shamed", "vampire", "servesPrince" };
         static const std::set<std::string> kFills{ "{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{meeting}", "{defeats}",
                                                    "{wins}", "{scar}", "{kin}", "{item}", "{hold}", "{god}", "{master}", "{brother}" };
         World tw(77, data);
@@ -12559,8 +12982,9 @@ int main(int argc, char** argv) {
             for (std::string tag : l.when) {
                 if (tag.starts_with('!')) tag = tag.substr(1);
                 const bool prefixed = tag.starts_with("faith:") || tag.starts_with("kind:");
-                const bool outfitTag = tag.starts_with("outfit:") && tw.outfitByKey(tag.substr(7)) != nullptr;
-                check(prefixed || outfitTag || kTags.contains(tag), std::format("taunts.json: known tag '{}' ({})", tag, l.text));
+                const bool outfitTag = (tag.starts_with("outfit:") || tag.starts_with("fallen:")) && tw.outfitByKey(tag.substr(7)) != nullptr;
+                const bool wornTag = tag == "worn" || (tag.starts_with("worn:") && (data.titles.kinds.contains(tag.substr(5)) || tw.outfitByKey(tag.substr(5))));
+                check(prefixed || outfitTag || wornTag || kTags.contains(tag), std::format("taunts.json: known tag '{}' ({})", tag, l.text));
             }
             for (auto at = l.text.find('{'); at != std::string::npos; at = l.text.find('{', at + 1)) {
                 const auto end = l.text.find('}', at);
@@ -12573,7 +12997,7 @@ int main(int argc, char** argv) {
             if (!p.active() || !p.civilized() || ++asked > 300) continue;
             for (int m = 0; m < static_cast<int>(TauntMoment::Count); ++m) {
                 const std::string line = tw.taunt(id, static_cast<TauntMoment>(m));
-                if (line.empty()) ++none;
+                if (line.empty()) none += static_cast<TauntMoment>(m) != TauntMoment::Won;  // only with a title worn
                 if (line.find('{') != std::string::npos) ++unfilled;
             }
             check(tw.taunt(id, TauntMoment::Intro) == tw.taunt(id, TauntMoment::Intro), "a taunt is the same when asked twice");
@@ -12605,6 +13029,9 @@ int main(int argc, char** argv) {
 
         checkVoices(tw, dataDir);
     }
+
+    if (want("titles")) titleChecks(data, start);
+    ritesChecks(data, start, check);
 
     // ---- the chain of command (world_chain.cpp) ------------------------------------------------------------
     if (want("chain")) {
@@ -12831,6 +13258,18 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 3; ++i) up.tick(true, false);
         up.tick(false, false);
         check(up.last == W::Did::Nothing && up.ticks == 0, "fall: up again, and the next fall is a new one");
+        // A real death that didn't take, and he got straight up: tried once more, then he is left mortal (never immortal).
+        const auto walk = [](W w, int downFor, int ticks) {
+            std::vector<W::Do> out;
+            for (int i = 0; i < ticks; ++i)
+                if (const W::Do d = w.tick(i < downFor, false); d != W::Do::Nothing) out.push_back(d);
+            return out;
+        };
+        W killed;
+        killed.did(W::Did::Killed);
+        check(walk(killed, 0, 100) == std::vector{ W::Do::KillOutright, W::Do::LeaveMortal }, "fall: up from a real death that didn't take: again, then mortal");
+        check(walk(killed, W::kSettle, 100) == std::vector{ W::Do::KillOutright, W::Do::LeaveMortal }, "fall: the same when he lay there first");
+        check(walk(killed, 2 * W::kSettle, 100) == std::vector{ W::Do::KillOutright, W::Do::StandUp, W::Do::LeaveMortal }, "fall: and when he had to be stood up");
         // The places he is carried to are found without editor IDs.
         int places = 0, formed = 0;
         for (const auto& [hold, list] : data.defeat.safePlaces)
@@ -12884,6 +13323,71 @@ int main(int argc, char** argv) {
             fw.advanceTo(fw.now() + 31 * 24);
         }
         check(named && joined, "forts: a clearing trial names its holder, and done, he is one of them");
+    }
+
+    // ---- names another mod gave (NPCs Names Distributor) --------------------------------------------------------------
+    if (want("othernames")) {
+        const auto split = [](std::string_view s) { const auto n = splitName(s); return n.first + "|" + n.last + "|" + n.epithet; };
+        check(split("Shamar gro-Rush") == "Shamar|gro-Rush|" && split("Kharc") == "Kharc||" && split("Nikulas the Tiny") == "Nikulas||the Tiny", "othernames: a name in our parts");
+        check(plainName("Kharc - Bandit", "Bandit") == "Kharc" && plainName("Kharc (Bandit)", "Bandit") == "Kharc" && plainName("Kharc\nBandit", "Bandit") == "Kharc" &&
+                  plainName("Akarn Two-Sleeves", "Bandit") == "Akarn Two-Sleeves", "othernames: the title comes off, the name stays");
+        check(plainName("Bandit", "Bandit").empty() && plainName("", "Bandit").empty(), "othernames: a role is no name");
+
+        struct NamingGame final : GameApi {
+            std::string known, shown;  // the other mod's name for the next man; the name set last
+            std::string nameGiven(std::uint32_t) override { return known; }
+            void setDisplayName(std::uint32_t, const std::string& n) override { shown = n; }
+            void notify(const std::string&) override {}
+            void spawnNear(const SpawnRequest&, float, float) override {}
+            void log(const std::string&) override {}
+            void giveGold(int) override {}
+        } g;
+        auto sim = makeNativeSimulation(g, data, {});
+        sim->newWorld(77, start);
+        const auto met = [&](std::uint32_t ref, std::string given, std::string role) {
+            g.known = given;
+            GameEvent ev;
+            ev.kind = GameEvent::Kind::Met;
+            ev.actor.gameRef = ref;
+            ev.actor.gameName = given.empty() ? role : given;
+            ev.actor.role = role;
+            ev.actor.factions = { "BanditFaction" };
+            ev.actor.hold = "Solstheim";
+            sim->handle(ev);
+            return sim->nameFor(ref).value_or("");
+        };
+        check(met(0x501, "Nikulas the Tiny", "Bandit") == "Nikulas the Tiny" && g.shown == "Nikulas the Tiny", "othernames: he keeps the name he has");
+        const std::string ours = met(0x502, "", "Bandit");
+        check(!ours.empty() && ours != "Bandit" && g.shown == ours, "othernames: nobody named him, so we do");
+        const auto refs = sim->namedRefs();
+        check(std::ranges::find(refs, std::pair{ std::uint32_t{ 0x501 }, std::string("Nikulas the Tiny") }) != refs.end(), "othernames: known by it");
+        // Someone the player only talks to (gb/minds.h) has that name too, and keeps it when he becomes one of the world's.
+        {
+            World w(77, data);
+            w.genesis(start);
+            w.nameGiven = [](std::uint32_t ref) { return ref == 0xA11 ? std::string("Hroar the Lame") : std::string{}; };
+            MindSeen s;
+            s.ref = 0xA11, s.base = 0x1A11, s.name = "Farmer", s.hold = "Whiterun";
+            check(w.mindTalked(s) == "Hroar the Lame" && w.mindByRef(0xA11)->displayName() == "Hroar the Lame", "othernames: he gives the name he has");
+            for (int i = 0; i < 6 && !w.personByGameRef(0xA11); ++i) {
+                w.advanceTo(w.now() + 30);
+                w.mindFelt(0xA11, Saw::Drink);
+                w.mindTalked(s);
+            }
+            const Person* p = w.personByGameRef(0xA11);
+            check(p && p->displayName() == "Hroar the Lame" && p->epithet == "the Lame", "othernames: and is known by it later");
+            s.ref = 0xA12;
+            check(!w.mindTalked(s).empty(), "othernames: a man without one gives a name of ours");
+        }
+        // Solstheim's gangs are told apart by their kind's name, whatever each man is called.
+        if (std::ranges::any_of(data.outfits, [](const auto& d) { return d.outfit.key == "blackblood"; })) {
+            met(0x503, "Kharc", "Blackblood Marauder");
+            met(0x504, "Nikulas", "Bandit");
+            std::unordered_map<std::uint32_t, OutfitId> of;
+            const auto saved = nlohmann::json::parse(sim->save());
+            for (const auto& pj : saved["people"]) of[pj.value("ref", 0u)] = pj.value("outfit", kNoOutfit);
+            check(of.contains(0x503) && of[0x503] != kNoOutfit && of[0x503] != of[0x504], "othernames: a Blackblood is still a Blackblood");
+        }
     }
 
     // ---- death threats (world_threats.cpp) ------------------------------------------------------------------------
@@ -14026,7 +14530,7 @@ int main(int argc, char** argv) {
         for (const auto& [k, ls] : md.lines) {
             check(!ls.empty(), std::format("minds: {} has a line", k));
             for (auto l : ls) {
-                for (const char* p : { "{who}", "{place}", "{from}" })
+                for (const char* p : { "{who}", "{place}", "{from}", k.starts_with("hear.title.") ? "{title}" : "{from}" })
                     for (auto at = l.find(p); at != std::string::npos; at = l.find(p)) l.erase(at, std::strlen(p));
                 check(l.find_first_of("{}") == std::string::npos, std::format("minds: {} names only what is filled in: {}", k, l));
                 check(l.find("\xE2\x80\x94") == std::string::npos, std::format("minds: no long dashes in {}", k));
@@ -14313,6 +14817,8 @@ int main(int argc, char** argv) {
             check(rows.size() == 2 && it != rows.end() && it->opinion < 0 && it->fear > 0, "minds: the menu shows whom he threatened and what they make of it");
             check(ms->reactionTo(n, RemarkKind::Barter).price > price || !data.align.loaded, "minds: he who dislikes the player asks more");
             check(ms->gameRefOf(it->figure) == 0xD02 || it->person, "minds: the menu can find him for his figure");
+            const auto pic = it->person ? ms->portraitKey(0xD02) : ms->mindKey(0xD02);
+            check(pic && pic->person == it->figure && !ms->mindKey(0xDEADBEEF), "minds: his stored picture goes by the menu's own figure id");
             check(nlohmann::json::parse(ui::menuJson(*ms, ui::Settings{}))["met"].size() == 2, "minds: the page gets them");
             for (const auto& r : rows) std::cout << std::format("  minds: {} ({}) {}; {}; {}\n", r.name, r.role, r.feeling, r.mood, r.memories.empty() ? "" : r.memories.front().text);
             GameEvent dead{ GameEvent::Kind::Killed, talk.actor };

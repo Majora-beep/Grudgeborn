@@ -312,7 +312,7 @@ RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
         auto placed = at->PlaceObjectAtMe(base, false);
         actor = placed ? placed->As<RE::Actor>() : nullptr;
         if (!actor) return nullptr;
-        actor->SetDisplayName(tp.name.c_str(), true);
+        othernames::Give(actor, tp.name);
         if (!tp.outfit.empty()) {
             if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(tp.outfit)) actor->SetDefaultOutfit(outfit, true);
             else spdlog::warn("townsfolk: outfit {} not found", tp.outfit);

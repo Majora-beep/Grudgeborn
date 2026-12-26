@@ -109,6 +109,26 @@ GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool fema
     return n;
 }
 
+GeneratedName splitName(std::string_view name) {
+    GeneratedName n;
+    if (const auto by = name.find(" the "); by != std::string_view::npos) {
+        n.epithet = name.substr(by + 1);
+        name = name.substr(0, by);
+    }
+    const auto gap = name.find(' ');
+    n.first = name.substr(0, gap);
+    if (gap != std::string_view::npos) n.last = name.substr(gap + 1);
+    return n;
+}
+
+std::string plainName(std::string_view shown, std::string_view role) {
+    for (const std::string_view title : { "\n", " - ", " (", " [" }) shown = shown.substr(0, shown.find(title));
+    while (!shown.empty() && (shown.front() == ' ')) shown.remove_prefix(1);
+    while (!shown.empty() && (shown.back() == ' ' || shown.back() == ',')) shown.remove_suffix(1);
+    if (shown == role || shown.size() > 60) return {};
+    return std::string(shown);
+}
+
 bool roleName(const CommonNames& rules, std::string_view name, int basesWithName) {
     if (name.empty() || basesWithName >= rules.genericSharedBy) return true;
     auto lower = [](std::string_view v) {

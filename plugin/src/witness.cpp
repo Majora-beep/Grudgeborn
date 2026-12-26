@@ -268,7 +268,7 @@ RE::Actor* PlaceMan(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, cons
         a->SetPosition(pos, true);
         a->MoveToNearestNavmesh();
     }
-    if (!req.displayName.empty()) a->SetDisplayName(req.displayName.c_str(), true);
+    if (!req.displayName.empty()) othernames::Give(a, req.displayName);
     if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
     if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
     return a;

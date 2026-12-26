@@ -37,6 +37,8 @@ StoryData loadStoryData(const std::string& file) {
         s.cell = r.value("cell", "");
         if (auto x = r.find("form"); x != r.end()) s.cellForm = static_cast<std::uint32_t>(std::stoul(x->get<std::string>(), nullptr, 16));
         if (!s.cell.empty() && !s.cellForm) throw std::runtime_error(file + ": rule " + s.key + " names a cell without its form");
+        for (const auto& x : r.value("words", std::vector<std::string>{})) s.words.push_back(static_cast<std::uint32_t>(std::stoul(x, nullptr, 16)));
+        for (const auto& x : r.value("said", std::vector<std::string>{})) s.said.push_back(static_cast<std::uint32_t>(std::stoul(x, nullptr, 16)));
         s.needs = r.value("requires", std::vector<std::string>{});
         s.needsAny = r.value("requiresAny", std::vector<std::string>{});
         s.unless = r.value("unless", std::vector<std::string>{});
@@ -46,7 +48,13 @@ StoryData loadStoryData(const std::string& file) {
             s.historyText = h->at("text").get<std::string>();
             s.historyHold = h->value("hold", "");
         }
-        const bool any = !s.quest.empty() || !s.global.empty() || s.deadRef || !s.cell.empty();
+        if (auto n = r.find("news"); n != r.end()) {
+            s.newsTitle = n->at("title").get<std::string>();
+            s.newsText = n->at("text").get<std::string>();
+            s.newsHold = n->at("hold").get<std::string>();
+            s.newsEverywhere = n->value("everywhere", false);
+        }
+        const bool any = !s.quest.empty() || !s.global.empty() || s.deadRef || !s.cell.empty() || !s.words.empty() || !s.said.empty();
         if (!any) throw std::runtime_error(file + ": rule " + s.key + " has nothing the game can check");
         if (!s.quest.empty() && s.stages.empty() && s.objective < 0) throw std::runtime_error(file + ": rule " + s.key + " names a quest but no stage or objective");
         d.rules.push_back(std::move(s));

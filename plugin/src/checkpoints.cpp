@@ -236,7 +236,7 @@ void Place(const gb::CheckpointView& v, RE::PlayerCharacter* player) {
         if (!base) base = Bound(v.soldier);
         if (!base) base = camps::SpawnBaseFor(req.outfitKey);
         if (auto* a = SpawnNamed(req, anchor.get(), base, ring(static_cast<int>(p.men.size())))) {
-            a->SetDisplayName(req.displayName.c_str(), true);
+            othernames::Give(a, req.displayName);
             if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
             gear::Apply(a, req.gear);
             sim.onSpawned(req.requestId, a->GetFormID());
@@ -382,7 +382,7 @@ void StartRaid(Placed& p, const gb::CheckpointView& v) {
     for (const auto& req : sim.checkpointRaiders(v.id)) {
         auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : camps::SpawnBaseFor(req.outfitKey);
         if (auto* a = SpawnNamed(req, anchor.get(), base, at())) {
-            a->SetDisplayName(req.displayName.c_str(), true);
+            othernames::Give(a, req.displayName);
             if (req.outlaw) camps::MakeOutlaw(a, req.outfitKey);
             gear::Apply(a, req.gear);
             sim.onSpawned(req.requestId, a->GetFormID());

@@ -114,6 +114,48 @@ std::mutex g_mutex;
 RE::ObjectRefHandle g_seller;     // who offers the broadsheet once the dialogue closes
 std::set<std::string> g_declined;  // "bellman:1347": not offered again this session
 
+// The courier's bundle: every paper of the last weeks, to be bought and read however late (user: a failsafe for a missed
+// one). He stays on the list until he has what he wants.
+void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus) {
+    auto& s = S();
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!s.worldReady || !s.sim || !player) return;
+    const auto all = s.sim->backIssues(hold);
+    if (all.empty()) return ui::Tell("\"Sold out, I'm afraid. Come back when the next ones are off the press.\"", "Older papers");
+    const int gold = player->GetGoldAmount();
+    ui::Prompt q;
+    q.title = "Older papers";
+    q.sub = "The courier unties his bundle";
+    q.facts = { { "You carry", std::format("{} septims", gold) } };
+    for (const auto& b : all)
+        q.rows.push_back({ .group = b.name, .text = std::format("No. {}", b.number), .sub = b.lead.empty() ? b.date : b.date + ". " + b.lead,
+                           .right = b.owned ? std::string("Read it") : std::format("{} septims", b.price), .off = !b.owned && gold < b.price });
+    q.focus = focus;
+    q.buttons = { "Done" };
+    q.cancel = 0;
+    q.then = [all, sellerHandle, hold](int r) {
+        const int i = r - ui::Prompt::kRow;
+        auto& st = S();
+        auto* pc = RE::PlayerCharacter::GetSingleton();
+        if (i < 0 || i >= static_cast<int>(all.size()) || !pc || !st.sim) return;
+        const auto& b = all[static_cast<std::size_t>(i)];
+        if (b.owned) {
+            if (const auto bs = st.sim->issue(b.paper, b.number)) ui::ShowBroadsheet(bs->pageJson, bs->bookText);
+            return;
+        }
+        auto* coin = SkyrimForm<RE::TESObjectMISC>(kGold);
+        if (coin && pc->GetGoldAmount() >= b.price && st.sim->issue(b.paper, b.number)) {
+            auto to = sellerHandle.get();
+            pc->RemoveItem(coin, b.price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, to.get());
+            st.sim->broadsheetBought(b.paper, b.number);
+            spdlog::info("news: bought {} No. {} out of the bundle", b.name, b.number);
+            ui::Notice(std::format("{}, No. {}, is kept with your letters.", b.name, b.number), gb::Notice::Prompt);
+        }
+        Bundle(sellerHandle, hold, i);
+    };
+    ui::Ask(std::move(q));
+}
+
 void Offer(RE::ObjectRefHandle sellerHandle) {
     auto& s = S();
     auto seller = sellerHandle.get();
@@ -123,14 +165,17 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     auto bs = s.sim->broadsheet(HoldFor(seller.get()));
     if (!bs) return;
     const std::string tag = std::format("{}:{}", bs->paper, bs->number);
-    if (g_declined.contains(tag)) return;
     const std::string sellerName = seller->GetName();
     const bool courier = IsCourier(seller->As<RE::Actor>());
+    if (g_declined.contains(tag) && !courier) return;  // a courier always has his bundle to show
+    const std::string hold = HoldFor(seller.get());
     const std::string page = bs->pageJson, text = bs->bookText;
     if (bs->owned) {
-        ui::Ask({ .title = std::format("{}, No. {}", bs->name, bs->number), .text = "You already have this one.", .buttons = { "Read it", "Not now" }, .cancel = 1,
-                  .then = [page, text, tag](int b) {
+        ui::Ask({ .title = std::format("{}, No. {}", bs->name, bs->number), .text = "You already have this one.",
+                  .buttons = courier ? std::vector<std::string>{ "Read it", "Older papers", "Not now" } : std::vector<std::string>{ "Read it", "Not now" }, .cancel = courier ? 2 : 1,
+                  .then = [page, text, tag, courier, sellerHandle, hold](int b) {
                       if (b == 0) ui::ShowBroadsheet(page, text);
+                      else if (b == 1 && courier) Bundle(sellerHandle, hold, 0);
                       else g_declined.insert(tag);
                   } });
         return;
@@ -147,8 +192,10 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     q.text = courier ? std::format("\"{}! The new one, fresh off the press.\"\n\nIt still smells of ink.", bs->name) : std::string("There is one left behind the counter.");
     q.facts = { { "Price", std::format("{} septims", bs->price) }, { "You carry", std::format("{} septims", player->GetGoldAmount()) } };
     q.buttons = { "Buy", "Buy and read", "Not now" };  // a copy bought is kept under Letters
-    q.cancel = 2;
-    q.then = [bs = *bs, tag, sellerHandle, courier, sellerName](int b) {
+    if (courier) q.buttons.insert(q.buttons.begin() + 2, "Older papers");
+    q.cancel = courier ? 3 : 2;
+    q.then = [bs = *bs, tag, sellerHandle, courier, sellerName, hold](int b) {
+        if (courier && b == 2) return Bundle(sellerHandle, hold, 0);
         auto& st = S();
         auto* pc = RE::PlayerCharacter::GetSingleton();
         if ((b != 0 && b != 1) || !pc || !st.sim) {
@@ -254,5 +301,6 @@ int InnOf(RE::TESObjectREFR* ref) {
 }  // namespace grudge::news
 
 namespace grudge::news {
+void OlderPapers() { Bundle({}, HoldFor(RE::PlayerCharacter::GetSingleton()), 0); }  // from the courier's post in an inn (letters.cpp)
 void OpenBook(const std::string& bookText) { OpenReader(bookText); }  // the menu and the broadsheet without Magelight UI
 }  // namespace grudge::news

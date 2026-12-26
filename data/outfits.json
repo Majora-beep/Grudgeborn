@@ -340,6 +340,7 @@
       ],
       "wipeable": true,
       "wipe": {
+        "title": "Wallbreaker",
         "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
@@ -365,6 +366,7 @@
       ],
       "wipeable": true,
       "wipe": {
+        "title": "Tuskbreaker",
         "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
@@ -388,6 +390,7 @@
       ],
       "wipeable": true,
       "wipe": {
+        "title": "Chieftain's End",
         "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
@@ -410,6 +413,7 @@
       ],
       "wipeable": true,
       "wipe": {
+        "title": "Master of Gloombound",
         "foeTitle": "Orc-Butcher",
         "prince": "Malacath",
         "avengerChance": 0.6,
@@ -551,7 +555,7 @@
       ],
       "wipeable": true,
       "wipe": {
-        "title": "Bane of the Cannibals",
+        "title": "the Feastbreaker",
         "prince": "Namira",
         "headline": "CANNIBAL CULT FOUND OUT AND DESTROYED"
       },
@@ -579,6 +583,7 @@
       "key": "afflicted", "name": "the Afflicted", "kind": "cult",
       "wipeable": true,
       "wipe": {
+        "title": "Plague's End",
         "prince": "Peryite",
         "headline": "PLAGUE CULT PUT TO THE TORCH"
       },
@@ -745,7 +750,7 @@
       ],
       "wipeable": true,
       "wipe": {
-        "title": "Bane of the Brotherhood",
+        "title": "the Last Contract",
         "foeTitle": "Brotherhood-Slayer",
         "headline": "DARK BROTHERHOOD DESTROYED",
         "wipedText": "The Dark Brotherhood in Skyrim is destroyed. No one answers the Black Sacrament any more.",
@@ -817,7 +822,7 @@
       ],
       "wipeable": true,
       "wipe": {
-        "title": "Bane of the Dawnguard",
+        "title": "Duskbringer",
         "foeTitle": "Traitor to the Dawn",
         "headline": "DAWNGUARD FALLS",
         "rumours": ["Fort Dawnguard's gone dark. The vampires won, and nobody's left to say otherwise."]
@@ -848,7 +853,7 @@
       ],
       "wipeable": true,
       "wipe": {
-        "title": "Bane of Volkihar",
+        "title": "Lordslayer",
         "foeTitle": "Harkon's Bane",
         "prince": "Molag Bal",
         "headline": "VOLKIHAR CLAN DESTROYED",
@@ -897,7 +902,7 @@
       "key": "miraakcult", "name": "Miraak's cult", "kind": "cult", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
-        "title": "Bane of Miraak's Cult",
+        "title": "the Dreambreaker",
         "foeTitle": "Usurper of Miraak",
         "prince": "Hermaeus Mora",
         "headline": "MIRAAK'S CULT EXTINGUISHED",
@@ -923,6 +928,7 @@
       "key": "reavers", "name": "the Reavers", "kind": "gang", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
+        "title": "the Ash Reaper",
         "headline": "REAVERS CLEARED FROM SOLSTHEIM"
       },
       "factions": [ "BanditFaction" ], "nameHints": [ "Reaver" ],
@@ -935,6 +941,7 @@
       "key": "blackblood", "name": "the Blackblood Marauders", "kind": "gang", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
+        "title": "Shipsinker",
         "headline": "BLACKBLOOD MARAUDERS SUNK",
         "flee": {"to": "the Inner Sea", "chance": 0.3, "days": [4, 10]},
         "fledText": "What was left of the Blackblood Marauders put out from Solstheim and didn't come back. You drove them off."
@@ -949,6 +956,7 @@
       "key": "moragtong", "name": "the Morag Tong", "kind": "covert", "requires": "Dragonborn.esm",
       "wipeable": true,
       "wipe": {
+        "title": "the Unwritten",
         "foeTitle": "Writ-Breaker",
         "headline": "MORAG TONG CELL ERASED",
         "flee": {"to": "Morrowind", "chance": 0.5, "days": [5, 12]},
@@ -969,6 +977,7 @@
       "key": "mythicdawn", "name": "the Mythic Dawn", "kind": "cult", "requires": "ccbgssse067-daedinv.esm",
       "wipeable": true,
       "wipe": {
+        "title": "Dagon's Dusk",
         "prince": "Mehrunes Dagon",
         "headline": "MYTHIC DAWN CELLS DESTROYED",
         "flee": {"to": "Cyrodiil", "chance": 0.4, "days": [5, 12]},
@@ -984,6 +993,7 @@
       "key": "boethiahcult", "name": "the cult of Boethiah", "kind": "cult", "requires": "ccbgssse005-goldbrand.esl",
       "wipeable": true,
       "wipe": {
+        "title": "the Unbetrayed",
         "prince": "Boethiah",
         "headline": "BOETHIAH'S CULT BETRAYED TO ITS END"
       },

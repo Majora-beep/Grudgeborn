@@ -34,6 +34,7 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's 
 
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
+std::string RoleOf(RE::Actor* a);  // his base's name ("Bandit"), whatever he goes by
 // One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
 // "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
 bool IsNamed(RE::Actor* a);
@@ -126,6 +127,16 @@ void Tick();
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
 }
 
+// othernames.cpp: one man, one name, with NPCs Names Distributor installed; without it only the display name is set.
+namespace othernames {
+void Connect();                                      // kDataLoaded
+std::string NameOf(RE::Actor* a);                    // the name it gave him, now revealed ("" = none)
+void Give(RE::Actor* a, const std::string& name);    // he goes by this name from now on
+bool Answers(RE::Actor* a, const std::string& name); // is this the name we gave him?
+void Loaded();                                       // the co-save's world is read (before NND reads its own names)
+void Revert();
+}
+
 // severed.cpp: heads and limbs cut off (Next-Gen Decapitations, Dismembering Framework, the engine's own beheadings).
 namespace severed {
 void Connect();                    // kDataLoaded
@@ -216,6 +227,7 @@ void Install();
 void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
 int InnOf(RE::TESObjectREFR* ref);           // the inn (gb/inns.h kInns) ref stands in, -1 if none
+void OlderPapers();                          // the courier's bundle of back issues, bought from his post in an inn
 void OpenBook(const std::string& bookText);   // the game's Book Menu with this text (the reader the broadsheet uses)
 }
 
@@ -249,10 +261,11 @@ void Revert();
 namespace intro {
 void LoadSettings();                              // Grudgeborn.ini [Intro]
 void Install();                                   // hooks the free camera's update (only while a shot runs does it act)
-// His title card is due (in sight, leading an encounter): the camera shot out of combat, the small card and a shout when
-// the player is already fighting. False = not handled (switched off): show the plain card.
+// His title card is due (in sight, leading an encounter): the camera shot out of combat, the small card and a shout (for a
+// big rival now and then a glimpse of him) when the player is already fighting. False = not handled (switched off): show the plain card.
 bool Begin(RE::Actor* nemesis, const gb::ui::TitleCard& card);
 void Tick();                                      // main thread, twice a second: the shot's watchdog, lines in the fight
+void End();                                       // a shot under way stops here: camera, time and controls given back
 void Reset();
 bool FreeCamReady();                              // the free camera's update is hooked
 void AimFreeCam(RE::FreeCameraState* cam, float pitch, float yaw);  // pitch as an actor's angle X: negative = up
@@ -323,6 +336,16 @@ struct Prompt {
     std::uint32_t person = 0;                     // whose face stands beside it (a PersonId)
     std::string name;                             // ...and what he is called
     std::vector<std::string> buttons;
+    // Things to pick from, listed like a container's: then() gets kRow + the row's place. The page scrolls; the game's own
+    // box shows the first few.
+    struct Row {
+        std::string group;                        // a heading above the first row of each group
+        std::string text, sub, right;             // "No. 1347", its date and lead, "5 septims"
+        bool off = false;                         // shown, but not to be had
+    };
+    static constexpr int kRow = 100;
+    std::vector<Row> rows;
+    int focus = 0;                                // the row picked out at first
     int cancel = -1;                              // the button Esc / B stands for; -1 = he must choose
     std::function<void(int)> then;
 };
@@ -334,8 +357,10 @@ void WatchTitle(RE::Actor* nemesis);              // he leads an encounter: his 
 // The meeting (intro.cpp paints through these). Cinematic: big and centred, with the bars; Compact: small at the top,
 // for a nemesis joining a fight already under way.
 enum class TitleStyle { Cinematic, Compact };
-void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style);
-void Bars(bool on);                               // the black bars of a camera shot
+void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style, float seconds = 0);  // seconds: how long it stays (0 = the page's own)
+bool CanPaint();                                  // the HUD page is up
+// The frame of a camera shot: the bars, how dark the edges go (0..1), all black, and how fast that comes and goes.
+void ShotFrame(bool on, bool bars, float edge, bool black, float fadeSeconds);
 void Say(const std::string& who, const std::string& text, bool cinematic);  // a spoken line, as a subtitle
 bool MenuOpen();
 // Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen
@@ -344,6 +369,14 @@ bool MenuOpen();
 using PortraitUrlFn = std::string (*)(std::uint32_t person, bool known);
 using PortraitSeenFn = bool (*)(std::uint32_t person);
 void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen);
+// Faces drawn for the papers (portraits::Sketches); unset, the notices have no pictures.
+struct SketchAsk {
+    std::uint32_t person = 0;
+    bool scaly = false;  // an Argonian
+};
+using SketchDoneFn = std::function<void(std::uint32_t person, const std::string& url)>;
+using SketchFn = void (*)(const std::vector<SketchAsk>& people, std::uint32_t ink, SketchDoneFn done);
+void SetSketchSource(SketchFn sketches);
 // Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views shown on the page,
 // and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
 // no stand-in figures of its own. Wired in main.cpp (kDataLoaded, after ui::Install):
@@ -384,6 +417,7 @@ void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the s
 void Install();                         // kDataLoaded: other death mods, sinks
 void OnGameLoaded();                    // new game / save loaded
 void Tick();                            // every ticker pass
+void Guard(bool on);                    // nothing harms the player while a camera shot has his hands tied (intro.cpp)
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
 }
 
@@ -478,6 +512,24 @@ void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
 void Revert();
 }
+// rites.cpp: the funerals in the Halls of the Dead: a coffin, the mourners round it, and what is said (gb/street.h RiteView).
+namespace rites {
+constexpr std::uint32_t kRecord = 'RITE';  // co-save record: what of ours stands in the save, and whose rites are over
+void Tick();
+void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+}
+// tendrils.cpp: Hermaeus Mora's blessing, while his champion's title is worn (gb/titles.h): once a day, in a big fight.
+namespace tendrils {
+constexpr std::uint32_t kRecord = 'TEND';  // co-save record: the tentacles standing in the save, to be taken away after a load
+void Tick();
+void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+}
 namespace minds {
 void Says(RE::Actor* a, RE::TESObjectREFR* to, const std::string& who, const std::string& line, const std::string& gesture);  // turns to `to` and says it
 void Looks(RE::Actor* a, RE::TESObjectREFR* at, double seconds);
@@ -512,6 +564,7 @@ namespace phantasm {
 struct ViewOptions {
     bool faceOn = false;   // camera on the face (aim=face, Phantasm 1.1.0+), else the whole figure
     bool live = true;      // their live pose and idles; false: the classic rest pose
+    bool still = false;    // with live: the pose they are in now, held; no idle plays
     bool hostless = false; // the client draws the SRV itself (liveview.cpp's keyed figures); false: Phantasm's Magelight image
     bool floor = true;
     std::string lighting;  // studio, daylight, hearth, torchlight, moonlight, here; "" = Phantasm's default (hearth)
@@ -576,7 +629,6 @@ bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, 
 namespace liveview {
 struct PersonViewOptions {
     bool faceOn = false;   // head and shoulders, else the whole figure
-    bool floor = true;     // seen people only: the silhouette needs the flat backdrop
     std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
     bool known = false;    // the caller knows the player has seen him
     bool glow = false;     // keyed off its flat backdrop over a glow in the stage's colour (the Reputation page)
@@ -616,6 +668,10 @@ struct Figure {
     bool silhouette = false;
 };
 std::optional<Figure> FigureFor(std::uint32_t person, bool known = false);
+// Charcoal drawings for the papers (gb/sketch.h), made from the stored portraits, in the paper's ink (0xRRGGBB). `done` is
+// called on the game thread once per person: a data: URL, or "" (no portrait, or none that can be drawn from). A drawing is
+// made once, off the game thread, and kept beside its portrait ("-sketch.png"); a new portrait gets a new drawing.
+void Sketches(const std::vector<ui::SketchAsk>& people, std::uint32_t ink, ui::SketchDoneFn done);
 bool Seen(std::uint32_t person);
 bool HasPicture(std::uint32_t person);
 void Save(SKSE::SerializationInterface* s);

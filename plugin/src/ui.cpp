@@ -77,6 +77,7 @@ std::vector<Watch> g_watch;
 std::atomic<RE::FormID> g_aimRef{ 0 };
 PortraitUrlFn g_portraitUrl = nullptr;   // SetPortraitSource
 PortraitSeenFn g_portraitSeen = nullptr;
+SketchFn g_sketches = nullptr;            // SetSketchSource
 FigureSource g_fig;                       // SetFigureSource
 std::map<std::string, std::pair<std::uint32_t, bool>> g_slots;  // open figure slots: person, known
 std::string g_cardShown;  // the name card JSON on screen ("" = none)
@@ -429,6 +430,15 @@ void AskPlain(Prompt p) {
         spdlog::warn("ui: no message box for a question; left unanswered");
         return;
     }
+    if (!p.rows.empty()) {  // the rows go first, as buttons of their own; one that is not to be had is left out
+        std::vector<std::string> all;
+        std::vector<int> means;
+        for (std::size_t i = 0; i < p.rows.size() && all.size() < 8; ++i)
+            if (const auto& r = p.rows[i]; !r.off) all.push_back(std::format("{}{}{} ({})", r.group, r.group.empty() ? "" : ", ", r.text, r.right)), means.push_back(Prompt::kRow + static_cast<int>(i));
+        for (std::size_t i = 0; i < p.buttons.size(); ++i) all.push_back(p.buttons[i]), means.push_back(static_cast<int>(i));
+        p.buttons = std::move(all);
+        p.then = [then = std::move(p.then), means](int b) { if (then) then(b >= 0 && b < static_cast<int>(means.size()) ? means[static_cast<std::size_t>(b)] : b); };
+    }
     box->bodyText = RE::BSString(body.c_str());
     for (const auto& b : p.buttons) box->buttonText.push_back(RE::BSString(b.c_str()));
     box->callback = RE::BSTSmartPointer<RE::IMessageBoxCallback>(new PlainAnswer(std::move(p.then)));
@@ -443,6 +453,8 @@ std::string AskJson(const Prompt& p, bool pad) {
     nlohmann::json j{ { "title", p.title }, { "sub", p.sub }, { "text", p.text }, { "note", p.note }, { "name", p.person ? p.name : std::string{} },
                       { "buttons", p.buttons }, { "cancel", p.cancel }, { "theme", g_set.theme }, { "pad", pad }, { "facts", nlohmann::json::array() } };
     for (const auto& [k, v] : p.facts) j["facts"].push_back({ k, v });
+    for (const auto& r : p.rows) j["rows"].push_back({ { "group", r.group }, { "text", r.text }, { "sub", r.sub }, { "right", r.right }, { "off", r.off } });
+    j["focus"] = p.focus;
     j["face"] = p.person && g_portraitUrl ? g_portraitUrl(p.person, true) : std::string{};  // he stands before him: no silhouette
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
@@ -597,7 +609,9 @@ void JsPage(const std::string& arg) {
     auto j = nlohmann::json::parse(gb::ui::pageJson(*page));
     if (g_portraitUrl) {  // his face: seen, or a black silhouette (one URL, cached by the portrait source)
         j["portrait"] = g_portraitUrl(id, page->known);  // met, or known by sight (Ulfric)
-        j["seen"] = g_portraitSeen ? g_portraitSeen(id) : false;
+        const bool seen = g_portraitSeen && g_portraitSeen(id);
+        j["seen"] = seen;
+        j["cutout"] = !page->known && !seen;  // a black shape: the page draws it grey
     }
     Call(g_menu, "gbShowPage", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
 }
@@ -625,12 +639,32 @@ void JsPortraits(const std::string& text) {
             const std::uint32_t id = e.value("id", 0u);
             if (!id || sent.contains(id) || sent.size() >= 80) continue;
             sent.insert(id);
-            const nlohmann::json out{ { "person", id }, { "url", g_portraitUrl(id, e.value("known", false)) },
-                                      { "seen", g_portraitSeen ? g_portraitSeen(id) : false } };
+            const bool known = e.value("known", false), seen = g_portraitSeen && g_portraitSeen(id);
+            const nlohmann::json out{ { "person", id }, { "url", g_portraitUrl(id, known) }, { "seen", seen },
+                                      { "cutout", !known && !seen } };  // a black shape: the page draws it grey
             Call(g_menu, "gbPortrait", out.dump());
         }
     } catch (const std::exception& ex) {
         spdlog::warn("ui: bad portrait request: {}", ex.what());
+    }
+}
+
+// The paper being read asks for its notices' faces, drawn in its own ink: {"ink":"#24201b","people":[{"id":12,"scaly":false},...]}.
+// One answer per face, as it is ready ("url" empty: no picture of him; the notice stands without one).
+void JsSketches(const std::string& text) {
+    if (!g_sketches) return;
+    try {
+        const auto j = nlohmann::json::parse(text);
+        const std::string ink = j.value("ink", std::string("#24201b"));
+        std::vector<SketchAsk> people;
+        for (const auto& e : j.at("people"))
+            if (const std::uint32_t id = e.value("id", 0u); id && people.size() < 40) people.push_back({ id, e.value("scaly", false) });
+        g_sketches(people, static_cast<std::uint32_t>(std::strtoul(ink.c_str() + (ink.starts_with('#') ? 1 : 0), nullptr, 16)) & 0xFFFFFF,
+                   [ink](std::uint32_t person, const std::string& url) {
+                       if (g_menuOpen) Call(g_menu, "gbSketch", nlohmann::json{ { "person", person }, { "ink", ink }, { "url", url } }.dump());
+                   });
+    } catch (const std::exception& ex) {
+        spdlog::warn("ui: bad sketch request: {}", ex.what());
     }
 }
 
@@ -712,6 +746,12 @@ void JsMarkRead(const std::string& arg) {
     if (S().sim && id) S().sim->markLetterRead(id);
 }
 
+void JsWearTitle(const std::string& title) {
+    if (!S().sim) return;
+    S().sim->wearTitle(title);
+    spdlog::info("ui: the player wears {}", title.empty() ? "no title" : title);
+}
+
 void JsWrite(const std::string&) {
     CloseMenu();
     letters::Open();  // the courier's own menus decide where a letter can be sent from
@@ -723,9 +763,9 @@ struct PageCall {
 };
 constexpr PageCall kPageCalls[] = {
     { "gbClose", JsClose },       { "gbRefresh", JsRefresh },   { "gbPage", JsPage },   { "gbSetting", JsSetting },
-    { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
+    { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit },
-    { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer },
+    { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.
@@ -880,7 +920,7 @@ struct PadPoll {
                     Task([fig, yaw, wheel] {
                         if (!g_menuOpen || !g_slots.contains(fig)) return;
                         if (yaw != 0.0f && g_fig.orbit) g_fig.orbit(fig, yaw, 0.0f);
-                        if (wheel != 0.0f && g_fig.zoom) g_fig.zoom(fig, wheel, 0.5f, 0.4f);
+                        if (wheel != 0.0f && g_fig.zoom) g_fig.zoom(fig, wheel, 0.5f, 0.25f);  // towards his face
                     });
                 } else if (rx == 0.0f && ry == 0.0f) {
                     lastTurn = tick;
@@ -1290,11 +1330,12 @@ void WatchTitle(RE::Actor* nemesis) {
 
 bool MenuOpen() { return g_menuOpen; }
 
-void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style) {
+void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style, float seconds) {
     if (Pages() && g_hudReady) {
         nlohmann::json j = nlohmann::json::parse(gb::ui::cardJson(card), nullptr, false);
         if (j.is_discarded()) return;
         j["style"] = style == TitleStyle::Cinematic ? "cinematic" : "compact";
+        if (seconds > 0) j["seconds"] = seconds;
         Call(g_hud, "gbTitle", j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace));
         return;
     }
@@ -1302,7 +1343,11 @@ void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style) {
     if (style == TitleStyle::Cinematic) RE::SendHUDMessage::ShowHUDMessage(card.line.c_str());
 }
 
-void Bars(bool on) { Call(g_hud, "gbBars", on ? "1" : "0"); }
+bool CanPaint() { return Pages() && g_hudReady; }
+
+void ShotFrame(bool on, bool bars, float edge, bool black, float fadeSeconds) {
+    Call(g_hud, "gbShot", nlohmann::json{ { "on", on }, { "bars", bars }, { "edge", edge }, { "black", black }, { "fade", fadeSeconds } }.dump());
+}
 
 void Say(const std::string& who, const std::string& text, bool cinematic) {
     if (text.empty()) return;
@@ -1335,6 +1380,8 @@ void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen) {
     g_portraitSeen = seen;
     spdlog::info("ui: portraits {}", url ? "on" : "off");
 }
+
+void SetSketchSource(SketchFn sketches) { g_sketches = sketches; }
 
 }  // namespace grudge::ui
 

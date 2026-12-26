@@ -61,4 +61,20 @@ html.asking #ask { position:fixed; inset:0; display:flex; align-items:center; ju
 .askr.row:has(.btn:nth-child(3)) { gap:.8vw; }
 .askr.row:has(.btn:nth-child(3)) .btn { min-width:10.5vw; }
 .askr .btn { box-sizing:border-box; text-align:center; margin:0; min-width:12vw; max-width:none; }
+/* a list to pick from (a courier's bundle) */
+.askp.pick { width:46vw; }
+.askl { max-height:50vh; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#555 transparent; margin-top:1.4vh; text-align:left; }
+.askl h3 { margin:1.4vh 0 .5vh; } .askl h3:first-child { margin-top:0; }
+.askl .li { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:1.2vw; align-items:center; }
+.askl .li b { font-weight:normal; font-size:1.5vh; color:var(--cb); white-space:nowrap; }
+.askl .li.off { opacity:.45; }
 .askp .hints { grid-column:1 / -1; display:flex; justify-content:center; gap:2vw; margin-top:1.6vh; font-size:1.2vh; color:var(--cd); }
+/* No live view and no stored picture of him: said on his own page, not in the lineup. */
+.slot .nopic { display:none; }
+#pstage .nopic { display:block; align-self:center; max-width:80%; text-align:center; font-size:1.5vh; color:var(--dim); }
+
+/* Reputation: the title he wears, at his feet (You, "Your titles") */
+#astage .worn { position:absolute; bottom:3.6vh; left:0; right:0; text-align:center; pointer-events:none; z-index:1; font-family:var(--chead); font-size:1.9vh; letter-spacing:.08em;
+  color:var(--cb); text-shadow:0 0 1vh #000, 0 0 2vh #000, 0 .1vh .2vh #000; }
+.wear { display:grid; grid-template-columns:5.2vw 1fr; column-gap:1.2vw; align-items:center; margin:.5vh 0; padding:.45vh .5vw; cursor:pointer; }
+.wear .tag { width:auto; min-width:0; margin:0; text-align:center; }

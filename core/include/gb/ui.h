@@ -55,6 +55,8 @@ struct TitleCard {
     std::string taunt;                // what he says as he comes (data/taunts.json "intro"; "" = nothing fits)
     std::string join;                 // the same when the player is already fighting ("join")
     std::uint32_t person = 0;         // who he is (for his portrait)
+    std::string temper;               // "Proud": how the camera shows him
+    bool rival = false;               // a big one (murderous hate, a fourth meeting, a leader, the title's holder): shown even mid-fight
 };
 
 // One row of the Nemeses tab: someone who holds something against the player (or one of his companions).
@@ -329,6 +331,9 @@ struct PlayerPage {
     std::string captive;              // "" or "Held by the Forsworn at Bard's Leap Summit since ...; ransom 500"
     TitleRow title;
     std::vector<std::string> titles;  // what the world calls the player (favours, oaths: "Oathbreaker")
+    struct Wearable { std::string title, how, foe; };
+    std::vector<Wearable> wearable;   // every title he can wear (gb/titles.h)
+    std::string worn;                 // the one he wears ("" none)
     std::vector<std::string> earned;  // titles earned by wiping outfits out: "Shield of the Reach (in the Reach; ...)"
     std::vector<std::string> wipedOut;   // "the Forsworn, wiped out 17th of Last Seed, 4E 201 (42 fallen)"
     std::vector<std::string> openGround; // ground the wiped left: "the Reach (from the Forsworn): taken by the Silver-Blood"

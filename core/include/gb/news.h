@@ -36,6 +36,7 @@ int issueNumber(std::int64_t hour);               // the issue on sale at this h
 std::int64_t issueHour(int number);               // when an issue came off the press
 constexpr int kDaysPerIssue = 3;
 constexpr int kBroadsheetPrice = 5;               // septims
+constexpr int kIssuesKept = 6;                    // of each paper: what a courier still has in his bundle, eighteen days
 
 // ---- rumours --------------------------------------------------------------------------------
 
@@ -90,6 +91,8 @@ struct FuneralNotice {
     std::int64_t hour = 0;            // rites begin (midday); they last until dusk
     std::vector<PersonId> mourners;   // kin and friends living when the notice was printed
     bool killedByPlayer = false;
+    bool killed = false;              // not in his bed
+    std::int64_t died = 0;            // 0 in issues printed before 0.1.6
 };
 constexpr int kFuneralFromHour = 12, kFuneralToHour = 20;
 // The Companions' dead (docs/DESIGN.md "Burned on the Skyforge"): hallTown is kSkyforgeTown, and the rites begin at nightfall
@@ -105,6 +108,7 @@ struct Issue {
     std::string edition;              // "No. 1347. Middas, 19th of Last Seed, 4E 201. Five septims."
     std::vector<Article> headlines;   // the front page
     std::vector<Article> deeds;       // "The Stranger on the Roads": the player's doings
+    std::vector<Article> seen;        // "Seen and Reported": one person each, by name, and what he was seen doing
     std::vector<Article> war;         // "From the Fronts"
     std::vector<Article> gossip;      // "Overheard in the Taverns"
     std::vector<WantedNotice> wanted;
@@ -115,6 +119,10 @@ struct Issue {
 Issue makeIssue(const World& w, const Paper& paper, int number);
 // The issue on sale in `hold` now; printed (and kept, so it reads the same later) on first ask.
 const Issue& currentIssue(World& w, const std::string& hold);
+// Prints one paper that has come off the press since it was last asked for, whether anybody buys it or not, and what was
+// missed in between (a long journey, a long wait); true if there was one. Called every tick, so a back issue tells what was
+// known on its day.
+bool printDuePaper(World& w);
 const Issue* findIssue(const World& w, const std::string& paper, int number);
 BookText renderIssue(const Issue& issue, const World& w);
 // The same issue as JSON for the broadsheet page (Magelight UI, menu.html gbPaper): masthead, motto, edition, the

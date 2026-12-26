@@ -334,6 +334,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             ui::Install();
             // Faces and figures for the menu: Phantasm portraits, live views and stored stills (mod-197470-compat).
             ui::SetPortraitSource(portraits::ImageUrl, portraits::Seen);
+            ui::SetSketchSource(portraits::Sketches);
             ui::SetFigureSource({ .show = liveview::Show,
                 .open = [](std::string_view sl, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
                     return liveview::OpenPerson(sl, p, w, h, { .faceOn = faceOn, .known = known, .glow = sl == "you" }); },
@@ -355,12 +356,16 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             membership::Install();
             ticker::Start();
         }
+        othernames::Connect();  // optional: NPCs Names Distributor
         severed::Connect();   // optional: Next-Gen Decapitations, Dismembering Framework
         scars::Connect();     // optional: Procedural Combat Scars' API; logs and does nothing without it
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
         liveview::Register();
         break;
-    case SKSE::MessagingInterface::kPreLoadGame: skyshot::End(); break;  // before the save's own timescale comes in
+    case SKSE::MessagingInterface::kPreLoadGame:  // before the save's own timescale and controls come in
+        skyshot::End();
+        intro::End();
+        break;
     case SKSE::MessagingInterface::kNewGame:
         ++g_loads;  // an old-save box still up has nothing left to ask: close it (its answer is moot now)
         if (std::exchange(g_asking, false)) {

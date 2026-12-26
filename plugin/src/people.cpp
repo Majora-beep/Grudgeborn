@@ -109,12 +109,20 @@ bool InTown(RE::TESObjectREFR* ref) {
     return false;
 }
 
+// "Bandit", "Reaver Marauder": the name on his base, whatever name he was given.
+std::string RoleOf(RE::Actor* a) {
+    auto* base = a ? a->GetActorBase() : nullptr;
+    const char* n = base ? base->GetFullName() : nullptr;
+    return n ? n : "";
+}
+
 gb::ActorInfo Describe(RE::Actor* a) {
     gb::ActorInfo info;
     if (!a) return info;
     info.gameRef = a->GetFormID();
     info.gameBase = SpawnBaseOf(a);
     if (const char* n = a->GetDisplayFullName()) info.gameName = n;
+    info.role = RoleOf(a);
     info.factions = factions::KeysOf(a);
     info.ways = factions::WaysOf(a);
     info.race = RaceOf(a);
@@ -322,7 +330,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
         return nullptr;
     }
     if (inView) *inView = body.inView;
-    if (!req.displayName.empty()) actor->SetDisplayName(req.displayName.c_str(), true);
+    if (!req.displayName.empty()) othernames::Give(actor, req.displayName);
     if (req.person != gb::kNoPerson && !req.corpse)  // his real level, skills, race and sex, before ours are added
         ReportStats(actor, req.person, req.baseEditorId.empty());  // a beast form's race is not his
     if (req.role == "planned") {  // a planned hunt (hunts.cpp): its side, a Briarheart's heart, a body laid out
@@ -499,8 +507,10 @@ public:
     }
 
     void setDisplayName(std::uint32_t gameRef, const std::string& name) override {
-        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) a->SetDisplayName(name.c_str(), true);
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) othernames::Give(a, name);
     }
+
+    std::string nameGiven(std::uint32_t gameRef) override { return othernames::NameOf(RE::TESForm::LookupByID<RE::Actor>(gameRef)); }
 
     // Only the funeral's mourners (already gathered in the hall) and backends without travel still come this way;
     // everyone the sim sends to the player goes through approach() (travel.cpp).

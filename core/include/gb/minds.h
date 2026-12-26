@@ -84,6 +84,8 @@ struct MindRules {
     bool behaviour = true;              // gestures; the nameless walk up to you, back away, visit each other
     bool names = true;                  // a nameless one you talk to gives you his name
     bool gossip = true;                 // what they saw goes round
+    bool titles = true;                 // they speak of the title you wear, and some do something about it; and of the others, not knowing they are yours
+    bool moraBlessing = true;           // Hermaeus Mora helps his champion in a big fight, once a day, while that title is worn
     bool avenge = true;                 // who was close to someone the player killed holds it against him, once it comes out
     float chatter = 1.0f;               // how often something happens around you
 };
@@ -163,7 +165,7 @@ struct MindAct {
     std::uint32_t ref = 0, other = 0;
     MindActKind kind = MindActKind::Speak;
     std::string who, line, gesture;
-    std::string otherWho, reply;        // Visit
+    std::string otherWho, reply;        // Visit; Speak: said to `other`, who stands by
     bool atPlayer = true;               // he looks at the player
     bool urgent = false;                // something just happened: now, whatever else goes on
     int gold = 0;                       // he hands this over (Pick: takes it)

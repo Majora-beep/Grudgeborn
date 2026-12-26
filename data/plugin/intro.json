@@ -1,0 +1,39 @@
+{
+ "_comment": [
+  "The deep note of a nemesis's camera shot (plugin/src/intro.cpp Sound). A sound descriptor laid out as Skyrim.esm's",
+  "UILevelUpSD (057B44): CNAM standard descriptor, GNAM AudioCategoryUI (064451: slowed time doesn't touch it), ANAM the file",
+  "under Data\\Sound, ONAM its 2D output model (07EDCA), LNAM no loop, BNAM priority 128 and 6 dB down (the file is loud)."
+ ],
+ "records": [
+  {
+   "type": "SNDR",
+   "edid": "GB_NemesisIntroSD",
+   "subrecords": [
+    [
+     "CNAM",
+     "0a54ef1e"
+    ],
+    [
+     "GNAM",
+     "51440600"
+    ],
+    [
+     "ANAM",
+     "66785c677275646765626f726e5c47425f4e656d65736973496e74726f2e77617600"
+    ],
+    [
+     "ONAM",
+     "caed0700"
+    ],
+    [
+     "LNAM",
+     "02000000"
+    ],
+    [
+     "BNAM",
+     "000080005802"
+    ]
+   ]
+  }
+ ]
+}

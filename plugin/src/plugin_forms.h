@@ -111,6 +111,7 @@ inline constexpr std::uint32_t GB_TownWalk = 0xB0A;  // PACK
 inline constexpr std::uint32_t GB_TownSandbox = 0xB0B;  // PACK
 inline constexpr std::uint32_t GB_TownStay = 0xB0C;  // PACK
 inline constexpr std::uint32_t GB_VoiceBranch = 0xA02;  // DLBR
+inline constexpr std::uint32_t GB_NemesisIntroSD = 0xB42;  // SNDR
 
 inline constexpr int kMode_GB_ActTravelWalk = 1;
 inline constexpr int kMode_GB_ActTravelRun = 2;

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+    <moduleName>Grudgeborn</moduleName>
+    <requiredInstallFiles>
+        <folder source="Common" destination="" priority="0" />
+    </requiredInstallFiles>
+    <installSteps order="Explicit">
+        <installStep name="Your Skyrim">
+            <optionalFileGroups order="Explicit">
+                <group name="Which version of Skyrim do you play?" type="SelectExactlyOne">
+                    <plugins order="Explicit">
+                        <plugin name="Skyrim 1.6 (Anniversary Edition)">
+                            <description>For game version 1.6. Made and tested on 1.6.1170.
+
+You can see your version on the game's System menu, or in the properties of SkyrimSE.exe. Owning the Anniversary Edition content or not makes no difference: the version number decides.
+
+You need SKSE and Address Library for your game version.</description>
+                            <files>
+                                <folder source="Skyrim 1.6" destination="" priority="1" />
+                            </files>
+                            <typeDescriptor>
+                                <dependencyType>
+                                    <defaultType name="Optional" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <gameDependency version="1.7.0.0" />
+                                            </dependencies>
+                                            <type name="Optional" />
+                                        </pattern>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <gameDependency version="1.6.0.0" />
+                                            </dependencies>
+                                            <type name="Recommended" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="Skyrim 1.7 (untested)">
+                            <description>For game version 1.7. The same files as for 1.6: they should load on 1.7, but nobody has tried it there yet.
+
+Keep a save from before you install it. Please report how it goes, and send Grudgeborn.log if something breaks.
+
+You need the SKSE, Address Library and Magelight UI versions for your game version.</description>
+                            <files>
+                                <folder source="Skyrim 1.6" destination="" priority="1" />
+                            </files>
+                            <typeDescriptor>
+                                <dependencyType>
+                                    <defaultType name="Optional" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <gameDependency version="1.7.0.0" />
+                                            </dependencies>
+                                            <type name="Recommended" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
+                            </typeDescriptor>
+                        </plugin>
+                        <plugin name="Skyrim SE 1.5.97">
+                            <description>For game version 1.5.97 only. It has all the same features as the 1.6 version.
+
+If something breaks, please report it and send Grudgeborn.log (Docs\Grudgeborn\README-1.5.97.txt says what to send).
+
+You need SKSE64 2.0.20 and the "All in one (1.5.X)" file of Address Library.</description>
+                            <files>
+                                <folder source="Skyrim 1.5.97" destination="" priority="1" />
+                            </files>
+                            <typeDescriptor>
+                                <dependencyType>
+                                    <defaultType name="Recommended" />
+                                    <patterns>
+                                        <pattern>
+                                            <dependencies operator="And">
+                                                <gameDependency version="1.6.0.0" />
+                                            </dependencies>
+                                            <type name="Optional" />
+                                        </pattern>
+                                    </patterns>
+                                </dependencyType>
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+            </optionalFileGroups>
+        </installStep>
+    </installSteps>
+</config>

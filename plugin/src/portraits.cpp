@@ -10,9 +10,13 @@
 // fSeenRange. Until then the menu gets his silhouette (his own picture from Phantasm, blacked out), the look of a locked
 // character. No picture of him (never near the player while loaded, only heard of): nothing; Grudgeborn draws no
 // stand-in of its own.
+// The papers show faces drawn from these portraits (Sketches): "<portrait>-sketch.png", made the first time a paper asks.
 #include "state.h"
 
 #include "gb/calendar.h"
+#include "gb/follower.h"
+#include "gb/minds.h"
+#include "gb/sketch.h"
 
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -42,9 +46,11 @@ struct Entry {
 };
 std::unordered_map<std::uint32_t, Entry> g_entries;  // by PersonId
 std::unordered_map<std::string, std::string> g_urls;  // file -> data URL, read once
+std::unordered_map<std::string, std::string> g_sketchUrls;  // portrait file + ink -> data URL ("": can't be drawn from)
 std::unordered_map<std::uint32_t, std::chrono::steady_clock::time_point> g_backoff;  // person -> next try
 bool g_inFlight = false;
 std::chrono::steady_clock::time_point g_inFlightAt;
+std::chrono::steady_clock::time_point g_nextMet;  // people met (minds.h) one at a time, with a pause: a town has many
 std::uint32_t g_generation = 0;  // bumped on revert: results from before a load are dropped
 int g_tick = 0;
 
@@ -106,22 +112,93 @@ std::vector<std::uint8_t> ToBgra(const std::vector<std::uint8_t>& rgba, bool bla
     return out;
 }
 
-bool WritePng(const std::filesystem::path& path, std::uint32_t w, std::uint32_t h, const std::vector<std::uint8_t>& bgra) {
+bool EncodePng(IWICImagingFactory* factory, IStream* stream, std::uint32_t w, std::uint32_t h, const std::vector<std::uint8_t>& bgra) {
     using Microsoft::WRL::ComPtr;
-    ComPtr<IWICImagingFactory> factory;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) return false;
-    ComPtr<IWICStream> stream;
     ComPtr<IWICBitmapEncoder> enc;
     ComPtr<IWICBitmapFrameEncode> frame;
     ComPtr<IPropertyBag2> props;
-    if (FAILED(factory->CreateStream(&stream)) || FAILED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) ||
-        FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) || FAILED(enc->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
+    if (FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) || FAILED(enc->Initialize(stream, WICBitmapEncoderNoCache)) ||
         FAILED(enc->CreateNewFrame(&frame, &props)) || FAILED(frame->Initialize(props.Get())) || FAILED(frame->SetSize(w, h)))
         return false;
     WICPixelFormatGUID fmt = GUID_WICPixelFormat32bppBGRA;
     if (FAILED(frame->SetPixelFormat(&fmt)) || fmt != GUID_WICPixelFormat32bppBGRA) return false;
     if (FAILED(frame->WritePixels(h, w * 4, static_cast<UINT>(bgra.size()), const_cast<BYTE*>(bgra.data())))) return false;
     return SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit());
+}
+
+Microsoft::WRL::ComPtr<IWICImagingFactory> Wic() {
+    Microsoft::WRL::ComPtr<IWICImagingFactory> factory;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) return nullptr;
+    return factory;
+}
+
+bool WritePng(const std::filesystem::path& path, std::uint32_t w, std::uint32_t h, const std::vector<std::uint8_t>& bgra) {
+    const auto factory = Wic();
+    Microsoft::WRL::ComPtr<IWICStream> stream;
+    return factory && SUCCEEDED(factory->CreateStream(&stream)) && SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
+           EncodePng(factory.Get(), stream.Get(), w, h, bgra);
+}
+
+// The same as a data: URL, without a file.
+std::string PngUrl(std::uint32_t w, std::uint32_t h, const std::vector<std::uint8_t>& bgra) {
+    const auto factory = Wic();
+    Microsoft::WRL::ComPtr<IStream> mem;
+    STATSTG st{};
+    if (!factory || FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &mem)) || !EncodePng(factory.Get(), mem.Get(), w, h, bgra) ||
+        FAILED(mem->Stat(&st, STATFLAG_NONAME)) || FAILED(mem->Seek({}, STREAM_SEEK_SET, nullptr)))
+        return {};
+    std::string bytes(static_cast<std::size_t>(st.cbSize.QuadPart), '\0');
+    ULONG got = 0;
+    if (FAILED(mem->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &got)) || got != bytes.size()) return {};
+    return "data:image/png;base64," + Base64(bytes);
+}
+
+struct Picture {
+    std::uint32_t width = 0, height = 0;
+    std::vector<std::uint8_t> bgra;  // straight alpha; empty: not there, or not whole
+};
+Picture ReadPng(const std::filesystem::path& path) {
+    using Microsoft::WRL::ComPtr;
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return {};
+    const auto factory = Wic();
+    ComPtr<IWICBitmapDecoder> dec;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> conv;
+    Picture p;
+    if (!factory || FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) ||
+        FAILED(dec->GetFrame(0, &frame)) || FAILED(factory->CreateFormatConverter(&conv)) ||
+        FAILED(conv->Initialize(frame.Get(), GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)) ||
+        FAILED(conv->GetSize(&p.width, &p.height)) || !p.width || !p.height || p.width > 4096 || p.height > 4096)
+        return {};
+    p.bgra.resize(static_cast<std::size_t>(p.width) * p.height * 4);
+    if (FAILED(conv->CopyPixels(nullptr, p.width * 4, static_cast<UINT>(p.bgra.size()), p.bgra.data()))) return {};
+    return p;
+}
+
+// The drawing of one portrait, in this ink, as a data: URL: from its file, or drawn now and written there. "" when the
+// portrait is gone or nothing can be drawn from it. Off the game thread (a drawing takes most of a second).
+std::string SketchUrl(const std::string& file, std::uint32_t person, bool scaly, std::uint32_t ink) {
+    const auto path = Root() / (file + "-sketch.png");
+    Picture p = ReadPng(path);
+    if (p.bgra.empty()) {
+        const Picture face = ReadPng(Root() / (file + ".png"));
+        if (face.bgra.empty()) return {};
+        const auto s = gb::drawSketch(face.bgra, static_cast<int>(face.width), static_cast<int>(face.height), person, { .scaly = scaly });
+        if (s.ink.empty()) return {};
+        p.width = static_cast<std::uint32_t>(s.width);
+        p.height = static_cast<std::uint32_t>(s.height);
+        p.bgra.assign(s.ink.size() * 4, 0);  // the file holds black: how much charcoal lies there is its alpha
+        for (std::size_t i = 0; i < s.ink.size(); ++i) p.bgra[i * 4 + 3] = s.ink[i];
+        if (!WritePng(path, p.width, p.height, p.bgra)) spdlog::warn("portrait: could not write {}-sketch.png", file);
+        else spdlog::info("portrait: person {} drawn for the papers -> {}-sketch.png", person, file);
+    }
+    for (std::size_t i = 0; i + 3 < p.bgra.size(); i += 4) {
+        p.bgra[i] = static_cast<std::uint8_t>(ink);
+        p.bgra[i + 1] = static_cast<std::uint8_t>(ink >> 8);
+        p.bgra[i + 2] = static_cast<std::uint8_t>(ink >> 16);
+    }
+    return PngUrl(p.width, p.height, p.bgra);
 }
 
 // One capture: the portrait and the full figure, asked for together (Phantasm shoots one actor's stills in a row
@@ -133,6 +210,7 @@ struct Capture {
     std::string name;
     phantasm::Portrait head, figure;
     int pending = 2;
+    bool figureOnly = false;  // someone met in the street: the menu shows him standing, never his face alone or blacked out
     std::string failed;  // why a shot failed, "" if none
 };
 
@@ -146,7 +224,8 @@ void WriteAsync(std::shared_ptr<Capture> c) {
             std::filesystem::create_directories(std::filesystem::path(base).parent_path());
             const auto& h = c->head;
             const auto& f = c->figure;
-            ok = WritePng(base + ".png", h.width, h.height, ToBgra(h.rgba, false)) && WritePng(base + "-s.png", h.width, h.height, ToBgra(h.rgba, true)) &&
+            if (c->figureOnly) ok = WritePng(base + "-figure.png", f.width, f.height, ToBgra(f.rgba, false));
+            else ok = WritePng(base + ".png", h.width, h.height, ToBgra(h.rgba, false)) && WritePng(base + "-s.png", h.width, h.height, ToBgra(h.rgba, true)) &&
                  WritePng(base + "-figure.png", f.width, f.height, ToBgra(f.rgba, false)) &&
                  WritePng(base + "-figure-s.png", f.width, f.height, ToBgra(f.rgba, true));
         } catch (const std::exception& ex) {
@@ -182,7 +261,7 @@ void Landed(const std::shared_ptr<Capture>& c) {
         g_inFlight = false;
         return;
     }
-    if (!c->failed.empty() || c->head.rgba.empty() || c->figure.rgba.empty()) {
+    if (!c->failed.empty() || (c->head.rgba.empty() && !c->figureOnly) || c->figure.rgba.empty()) {
         g_inFlight = false;
         g_backoff[c->person] = std::chrono::steady_clock::now() + 60s;
         spdlog::info("portrait: {} not taken ({})", c->name, c->failed.empty() ? "empty" : c->failed);
@@ -207,6 +286,8 @@ void Tick() {
     RE::Actor* best = nullptr;
     gb::PortraitKey bestKey{};
     float bestDist = range;
+    bool bestMet = false;
+    const bool metToo = now >= g_nextMet && !player->IsInCombat();
     for (auto& handle : lists->highActorHandles) {
         auto a = handle.get();
         if (!a || a->IsPlayerRef() || a->IsDead() || !a->Is3DLoaded()) continue;
@@ -214,17 +295,20 @@ void Tick() {
         if (d > range) continue;
         auto key = s.sim->portraitKey(a->GetFormID());
         if (!key) key = s.sim->followerKey(a->GetFormID());  // the Followers tab: his picture when he is too far to draw live
+        bool met = false;
+        if (!key && metToo) met = (key = s.sim->mindKey(a->GetFormID())).has_value();  // "People you've met": the same
         if (!key || !key->person) continue;
         auto& e = g_entries[key->person];
         bool los = false;
         if (!e.seen && (key->met || (d < seenRange && player->HasLineOfSight(a.get(), los)))) e.seen = true;
         const bool stale = e.file.empty() || e.tier != key->tier || e.outfit != key->outfit || e.scars != key->scars ||
                            e.figW == 0 || hour - e.taken > kRetakeHours;
-        if (!stale || d >= bestDist) continue;
+        if (!stale || (best && met && !bestMet) || (d >= bestDist && !(bestMet && !met))) continue;  // the world's own people first
         if (auto b = g_backoff.find(key->person); b != g_backoff.end() && now < b->second) continue;
         best = a.get();
         bestKey = *key;
         bestDist = d;
+        bestMet = met;
     }
     if (!best || g_inFlight) return;
 
@@ -245,6 +329,18 @@ void Tick() {
             Landed(c);
         };
     };
+    c->figureOnly = bestMet;
+    if (bestMet) {
+        c->pending = 1;
+        g_nextMet = now + 4s;
+        if (!phantasm::RequestCutout(best->GetFormID(), kFigureWidth, kFigureHeight, take(c->figure))) {
+            g_backoff[c->person] = now + 60s;
+            return;
+        }
+        g_inFlight = true;
+        g_inFlightAt = now;
+        return;
+    }
     const bool headAsked = phantasm::RequestPortrait(best->GetFormID(), kWidth, kHeight, true, take(c->head));
     const bool figureAsked = headAsked && phantasm::RequestCutout(best->GetFormID(), kFigureWidth, kFigureHeight, take(c->figure));
     if (!headAsked) {
@@ -291,6 +387,46 @@ std::string ImageUrl(std::uint32_t person, bool known) {
     return g_urls[file] = "data:image/png;base64," + Base64(bytes);
 }
 
+void Sketches(const std::vector<ui::SketchAsk>& people, std::uint32_t ink, ui::SketchDoneFn done) {
+    struct Job {
+        std::uint32_t person;
+        bool scaly;
+        std::string file, key;
+    };
+    std::vector<Job> jobs;
+    for (const auto& a : people) {
+        const auto it = g_entries.find(a.person);
+        if (it == g_entries.end() || it->second.file.empty()) {
+            done(a.person, {});
+            continue;
+        }
+        const std::string key = fmt::format("{}#{:06x}", it->second.file, ink);
+        if (const auto u = g_sketchUrls.find(key); u != g_sketchUrls.end()) done(a.person, u->second);
+        else jobs.push_back({ a.person, a.scaly, it->second.file, key });
+    }
+    if (jobs.empty()) return;
+    std::thread([jobs = std::move(jobs), ink, done = std::move(done)] {
+        static std::mutex one;  // one at a time: a paper closed and opened again finds what the first asking drew
+        std::scoped_lock lock(one);
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        for (const auto& j : jobs) {
+            std::string url;
+            try {
+                url = SketchUrl(j.file, j.person, j.scaly, ink);
+            } catch (const std::exception& ex) {
+                spdlog::warn("portrait: sketch of person {}: {}", j.person, ex.what());
+            }
+            if (auto* tasks = SKSE::GetTaskInterface())
+                tasks->AddTask([key = j.key, person = j.person, url = std::move(url), done] {
+                    g_sketchUrls[key] = url;
+                    done(person, url);
+                });
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+    }).detach();
+}
+
 bool Seen(std::uint32_t person) {
     const auto it = g_entries.find(person);
     return it != g_entries.end() && it->second.seen;
@@ -302,6 +438,10 @@ bool HasPicture(std::uint32_t person) {
 }
 
 void Save(SKSE::SerializationInterface* s) {
+    // People met and forgotten again (gb/minds.h), or not pictured yet: nothing to keep.
+    std::erase_if(g_entries, [](const auto& kv) {
+        return (kv.first & gb::kMindFigure) && !(kv.first & gb::kFollowerFigure) && (kv.second.file.empty() || !S().sim || !S().sim->gameRefOf(kv.first));
+    });
     if (g_entries.empty() || !s->OpenRecord(kRecord, kVersion)) return;
     const auto n = static_cast<std::uint32_t>(g_entries.size());
     s->WriteRecordData(&n, sizeof(n));

@@ -745,7 +745,7 @@
     },
     {
      "edid": "GB_VL0060",
-     "text": "You gave me the scars you gave me. I've come to give you something to match.",
+     "text": "You gave me these scars. I've come to give you something to match.",
      "emotion": "Anger",
      "conditions": [
       {
@@ -1117,7 +1117,7 @@
     },
     {
      "edid": "GB_VL0091",
-     "text": "I crawled out of the dark with the scars you gave me, and your name on my lips.",
+     "text": "I crawled out of the dark with these scars, and your name on my lips.",
      "emotion": "Anger",
      "conditions": [
       {
@@ -1465,7 +1465,7 @@
     },
     {
      "edid": "GB_VL0120",
-     "text": "Remember me? You gave me the scars you gave me!",
+     "text": "Remember me? You gave me these scars!",
      "emotion": "Anger",
      "conditions": [
       {
@@ -3164,6 +3164,2658 @@
        "function": "GetGlobalValue",
        "param1": "GB_VoicePick",
        "value": 261
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0262",
+     "text": "I can't believe they named scum like you thane.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 262
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0263",
+     "text": "Thane. They hand that word to anyone who runs errands now.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 263
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0264",
+     "text": "Does your Jarl know what you did to me? I'll be sure to tell them after.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 264
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0265",
+     "text": "No guards out here, Thane. Just you and me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 265
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0266",
+     "text": "A thane's purse should be heavy. Let's find out.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 266
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0267",
+     "text": "Your housecarl isn't here to die for you this time.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 267
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0268",
+     "text": "I'll send your Jarl the axe of office back. With your hand still on it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 268
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0269",
+     "text": "You bought a title. I earned this grudge.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 269
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0270",
+     "text": "So this is the Dragonborn. I expected someone taller.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 270
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0271",
+     "text": "Shout all you like. I'm still coming.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 271
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0272",
+     "text": "The Greybeards should have picked someone who finishes a fight.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 272
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0273",
+     "text": "Dragons fall to you. I'm no dragon. I learn.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 273
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0274",
+     "text": "They'll sing about the one who killed the Dragonborn. I've already picked the tune.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 274
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0275",
+     "text": "I don't care what the sky calls you. I know what you are.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 275
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0276",
+     "text": "Do you know what Dragonborn bones sell for? Neither do I. Not yet.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 276
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0277",
+     "text": "You can eat a dragon's soul. Try choking down mine.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 277
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0278",
+     "text": "Harbinger. Ysgramor would weep.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 278
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0279",
+     "text": "The Companions follow you? Then they've forgotten what honour is.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 279
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0280",
+     "text": "No shield-siblings today, Harbinger. Pity.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 280
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0281",
+     "text": "Kodlak left big boots. I'll bury you in them.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 281
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0282",
+     "text": "Arch-Mage. All those books, and you never saw me coming.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 282
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0283",
+     "text": "Put your hands where I can see them, wizard.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 283
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0284",
+     "text": "The whole College couldn't teach you to stay out of my way.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 284
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0285",
+     "text": "Go on, cast something. I've waited long enough to see it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 285
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0286",
+     "text": "Guild Master. You stole from the wrong one this time.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 286
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0287",
+     "text": "I counted my coin before I came. I'll count it again when you're dead.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 287
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0288",
+     "text": "Shadows won't hide you today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 288
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0289",
+     "text": "Does your Night Mother whisper about me? She should.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 289
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0290",
+     "text": "No one prayed for your death, Listener. I came on my own.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 290
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0291",
+     "text": "You've killed so many in their sleep. I'm wide awake.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 291
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0292",
+     "text": "I didn't tell anyone I was coming. I know how your kind works.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 292
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0293",
+     "text": "Your Lady of Luck isn't watching today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 293
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0294",
+     "text": "Sing for me, Nightingale.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 294
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0295",
+     "text": "You sold your soul to Nocturnal. I've come to deliver it.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 295
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0296",
+     "text": "You killed an Emperor. I'll settle for killing you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 296
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0297",
+     "text": "An Emperor had guards. All I needed was patience.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 297
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0298",
+     "text": "The Empire would pay a fortune for your head. I'd almost do it for free.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 298
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0299",
+     "text": "You think one dead old man makes you frightening?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 299
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0300",
+     "text": "Fatebreaker? We'll see whose fate breaks today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 300
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0301",
+     "text": "You beat the end of the world. You haven't beaten me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 301
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0302",
+     "text": "You saved the world. I still have to live in it with you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 302
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0303",
+     "text": "Alduin wanted everyone. I only want you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 303
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0304",
+     "text": "Butcher. They had families, you know. Some of them had me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 304
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0305",
+     "text": "They were farmers and shopkeepers. I'm not.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 305
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0306",
+     "text": "I've walked past the graves you filled. There's one more to dig.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 306
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0307",
+     "text": "Look at me, Butcher. This one hits back.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 307
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0308",
+     "text": "They call you a saint. I've met the real you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 308
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0309",
+     "text": "Say a prayer, Saint. Make it short.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 309
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0310",
+     "text": "All that kindness, and none of it for me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 310
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0311",
+     "text": "Everyone loves you. That only makes this sweeter.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 311
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0312",
+     "text": "Tell me, do saints bleed?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 312
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0313",
+     "text": "They hide their children when you pass. I came looking for you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 313
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0314",
+     "text": "You're not the only one people are afraid of.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 314
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0315",
+     "text": "They said you'd be terrible. They didn't say you'd be alone.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 315
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0316",
+     "text": "Oathbreaker. The last one who spared you is in the ground. I won't make that mistake.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 316
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0317",
+     "text": "Don't bother begging. I know what your word is worth.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 317
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0318",
+     "text": "Mercy made you a murderer. I'm not offering any.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 318
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0319",
+     "text": "You've buried whole armies. I'm the one you forgot to bury.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 319
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0320",
+     "text": "How many of us have you put in the ground? Do you even count?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 320
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0321",
+     "text": "Every band in Skyrim wants you dead. I got here first.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 321
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0322",
+     "text": "You broke all of them. You didn't break me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 322
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0323",
+     "text": "You made enemies of the Princes. I'm what they send.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 323
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0324",
+     "text": "Gods and demons fear you? I fear neither.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 324
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0325",
+     "text": "You burned out the vampires. Good. Now nobody else gets to kill you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 325
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0326",
+     "text": "Harkon was old and proud. I'm only angry.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 326
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0327",
+     "text": "I can smell your blood, Lordslayer. It's no nobler than his.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 327
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0328",
+     "text": "You killed the only ones keeping the night out. I'll do their work today.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 328
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0329",
+     "text": "You burned longhouses with children in them. Malacath sent me.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 329
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0330",
+     "text": "An Orc remembers. All of us remember.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 330
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0331",
+     "text": "They were warriors, and you got lucky.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 331
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0332",
+     "text": "The best killers in Tamriel couldn't finish you. They never hated you like I do.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 332
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0333",
+     "text": "I don't need a contract.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 333
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0334",
+     "text": "They cheer for you now. Wait until they see what's left.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 334
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0335",
+     "text": "You wiped them out and took a name for it. What name will I get for you?",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 335
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0336",
+     "text": "Nice title. I'll have it carved on your stone.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 336
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0337",
+     "text": "There you are, Heretic of Skyrim. Talos won't help you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 337
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0338",
+     "text": "Reachbreaker. The Reach isn't broken while I'm breathing.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 338
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0339",
+     "text": "Maven's Bane. She paid me before you killed her. I still do the job.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 339
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0340",
+     "text": "Wolf-Friend. You smell like them, too.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 340
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0341",
+     "text": "Traitor to the Dawn. Isran deserved better than you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 341
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0342",
+     "text": "They gave you a title. I'll give you a grave.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 342
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0343",
+     "text": "What do they call you now? It doesn't matter. I remember your real name.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 343
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0344",
+     "text": "You've come up in the world. Good. It's a longer way down.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 344
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0345",
+     "text": "All those people cheering for you, and not one of them is here.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 345
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0346",
+     "text": "So the stories about you are true. Damn you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 346
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0347",
+     "text": "You fight like the songs say. I hate those songs.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 347
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0348",
+     "text": "Fine. You've earned the name. Now finish it, or let me go.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 348
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0349",
+     "text": "Go on. One more story for them to tell about you.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 349
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0350",
+     "text": "Wait! A thane shows mercy, don't they?",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 350
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0351",
+     "text": "They call you a saint. Prove it.",
+     "emotion": "Fear",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 351
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0352",
+     "text": "Tell them... I nearly had you.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 352
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0353",
+     "text": "They'll sing about you. Make them sing... about me too.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 353
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0354",
+     "text": "Even the end of the world... couldn't kill you.",
+     "emotion": "Sad",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 354
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0355",
+     "text": "That's what a thane looks like on the ground.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 355
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0356",
+     "text": "Dragonborn. Dragon-fallen, more like.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 356
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0357",
+     "text": "Some saint. Nobody answered your prayers.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 357
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0358",
+     "text": "Go home. Tell them who took the shine off your title.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 358
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0359",
+     "text": "A thane, walking around like the rest of us.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 359
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0360",
+     "text": "Good day, my Thane.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 360
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0361",
+     "text": "The Jarl chose well. Mostly.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 361
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0362",
+     "text": "All clear, my Thane.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 362
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0363",
+     "text": "By the Nine... it's the Dragonborn.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 363
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0364",
+     "text": "Is it true you can shout a man off his feet?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 364
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0365",
+     "text": "Please, no shouting in the market.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 365
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0366",
+     "text": "Glory to you, Harbinger.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 366
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0367",
+     "text": "Harbinger. The mead's on me.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 367
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0368",
+     "text": "A wizard. Just don't turn me into anything.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 368
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0369",
+     "text": "Arch-Mage. I left my homework at the College, I swear.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 369
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0370",
+     "text": "Shadows keep you, boss.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 370
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0371",
+     "text": "I'm watching your hands.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 371
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0372",
+     "text": "I haven't done anything. Tell her I haven't done anything.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 372
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0373",
+     "text": "Hail Sithis.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 373
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0374",
+     "text": "We're all still here because of you. Thank you.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 374
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0375",
+     "text": "They say you walked in Sovngarde. Did you see my brother there?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 375
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0376",
+     "text": "That's the one who killed the Emperor. Don't stare.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 376
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0377",
+     "text": "Get inside. Now.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 377
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0378",
+     "text": "Please. I have children.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 378
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0379",
+     "text": "You don't scare me. Well. Not much.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 379
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0380",
+     "text": "I know what you did. I can't prove it yet.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 380
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0381",
+     "text": "Bless you. The whole town does.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 381
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0382",
+     "text": "You helped my cousin. We don't forget that.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 382
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0383",
+     "text": "No charge for you. Well... half price.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 383
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0384",
+     "text": "Don't turn your back on that one.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 384
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0385",
+     "text": "Your word's no good here.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 385
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0386",
+     "text": "The roads are quieter since you came along.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 386
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0387",
+     "text": "Well fought. Drinks are on the guard tonight.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 387
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0388",
+     "text": "There goes the one who finished off that whole lot.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 388
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0389",
+     "text": "I slept through the night for the first time in years.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 389
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0390",
+     "text": "Stendarr guide your blade.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 390
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0392",
+     "text": "There's a new thane about. Look sharp, we're meant to salute.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 392
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0395",
+     "text": "If the Dragonborn starts trouble here, who's meant to do the stopping?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 395
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0396",
+     "text": "Eat your greens, or you'll never be as big as the Dragonborn.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 396
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0399",
+     "text": "The Thieves Guild has a new master, they say. Check your pockets.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 399
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0400",
+     "text": "My gran used to tell stories about Nightingales. Now folk say there's one about.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 400
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0401",
+     "text": "Somebody's been doing the Black Sacrament again. And somebody's been listening.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 401
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0403",
+     "text": "Somebody killed the World-Eater, and I still have to pay my taxes.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 403
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0404",
+     "text": "Stay out after dark and that monster will have you. That's what I tell mine.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 404
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0405",
+     "text": "They still haven't caught that monster. Walk home with somebody.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 405
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0406",
+     "text": "No sign of that monster. Could be halfway to Hammerfell by now.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 406
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0407",
+     "text": "Home before dark, or you know who will come for you.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 407
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0408",
+     "text": "They still talk about that good soul. Never asked for a thing, they say.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 408
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0409",
+     "text": "I'd like to thank that good soul one day, if I knew who to look for.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 409
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0411",
+     "text": "They're singing about that one in the taverns now. I'd like to see that face for myself.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 411
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0412",
+     "text": "If that hero walked in here, I'd stand the first round.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 412
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0413",
+     "text": "That one does more for these roads than we do. Don't tell the captain.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 413
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0414",
+     "text": "Have you heard? A whole band gone, and nobody left to ask.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 414
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0415",
+     "text": "Somebody cleared out the bloodsuckers. I hope they were paid well for it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 415
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0416",
+     "text": "Somebody finished off those assassins. Who do you even hire for that?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 416
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0417",
+     "text": "I'll believe it when I see it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 417
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0418",
+     "text": "Good. Somebody had to.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 418
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0419",
+     "text": "Don't say it so loud.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 419
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0420",
+     "text": "And the guard does nothing, I suppose.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 420
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0421",
+     "text": "New thane, they say. Has anyone actually met them?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 421
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0422",
+     "text": "I heard the Dragonborn is nine feet tall. My cousin saw.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 422
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0423",
+     "text": "The Companions have a new Harbinger. I'd have picked someone taller.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 423
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0424",
+     "text": "The new Arch-Mage blew something up again. I felt it in my teeth.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 424
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0425",
+     "text": "They never found who killed the Emperor. Could be anybody. Could be you.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 425
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0426",
+     "text": "Somebody went to Sovngarde and came back. I can't even get to Riften.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 426
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0427",
+     "text": "They never caught the butcher. I check behind me every night.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 427
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0428",
+     "text": "Inside before dark. That butcher was never caught.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 428
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0429",
+     "text": "Shake hands with the Oathbreaker and count your fingers after.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 429
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0430",
+     "text": "You know every word there is, Ysmir. Not one of them was sorry.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 430
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0431",
+     "text": "Ysmir is a god's name. Let's see you bleed like one.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 431
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0432",
+     "text": "Save your breath, Ysmir. You'll want some for begging.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 432
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0433",
+     "text": "Mora's champion. Ask the last one how that ended.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 433
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0434",
+     "text": "Did your master tell you how this ends? No? He's laughing at you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 434
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0435",
+     "text": "All the secrets in Apocrypha, and you still didn't know I was behind you.",
+     "emotion": "Anger",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 435
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0436",
+     "text": "Ysmir walks among us. I never thought I'd live to see it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 436
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0437",
+     "text": "My grandfather prayed to Ysmir. He'd have wept to see this.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 437
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0438",
+     "text": "Whisper if you can, please. We've only just fixed the gate.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 438
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0439",
+     "text": "There's ink on that one's hands. Don't stand too close.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 439
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0440",
+     "text": "Don't look at me like that. I don't know any secrets.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 440
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0441",
+     "text": "Keep your books shut while you're in town.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 441
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0442",
+     "text": "They say Ysmir's come back. I heard the shouting from here.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 442
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0443",
+     "text": "Somebody's been bargaining with old Mora. The ink went bad in every bottle I had.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 443
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0444",
+     "text": "My brother carried the new thane's bags. Got a whole septim for it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 444
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0445",
+     "text": "They say the Dragonborn's Voice can knock a cow over. Who'd do that to a cow?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 445
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0446",
+     "text": "If there's a Dragonborn, where are they when my roof's on fire?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 446
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0447",
+     "text": "The Greybeards called and I dropped a whole tray of eggs.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 447
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0448",
+     "text": "They named Talos Ysmir once. Now there's another one walking about.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 448
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0449",
+     "text": "I heard one word blew the snow clean off the mountain.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 449
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0450",
+     "text": "Don't read any book that reads you back. That's all I'll say.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 450
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0451",
+     "text": "They say old Mora keeps a new champion now. I say keep your shutters closed.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 451
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0452",
+     "text": "Nobody argues with the Harbinger. Well, Njada does.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 452
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0453",
+     "text": "The Companions seem livelier lately. New Harbinger, they say.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 453
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0454",
+     "text": "That new Arch-Mage hasn't sunk the rest of Winterhold yet. So that's something.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 454
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0455",
+     "text": "Would it kill the Arch-Mage to do something about the snow?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 455
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0456",
+     "text": "My purse was here a moment ago. That's the Guild for you, since they got their new master.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 456
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0457",
+     "text": "They say the Thieves Guild is back on its feet. Mostly on other people's roofs.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 457
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0458",
+     "text": "They say a Nightingale can walk between two candles and you'd never see the flames move.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 458
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0459",
+     "text": "I left the window open and lost the good silver. I'm blaming Nightingales.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 459
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0460",
+     "text": "They've found themselves a new Listener, I heard. No, I won't say where I heard it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 460
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0461",
+     "text": "If someone asks what music life makes, you say nothing and you walk away.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 461
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0462",
+     "text": "Killed on his own ship, with all those guards. Makes you wonder what guards are for.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 462
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0463",
+     "text": "I met a man who says he knows who killed the Emperor. He also says he's a horse.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 463
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0464",
+     "text": "The World-Eater's dead, they say. So why's bread still two septims?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 464
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0465",
+     "text": "I bolt the door twice now. The butcher is still out there somewhere.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 465
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0466",
+     "text": "Everybody says the butcher was a stranger. Nobody saw a face.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 466
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0467",
+     "text": "My cousin saw what was left after that one came through. He doesn't talk about it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 467
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0468",
+     "text": "There's still good people in Skyrim. I heard about one only yesterday.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 468
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0469",
+     "text": "A stranger paid my neighbour's debts and wouldn't give a name. Imagine that.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 469
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0470",
+     "text": "Spared their life, and got a knife for it. That's an Oathbreaker for you.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 470
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0471",
+     "text": "I don't lend tools anymore. Not since I heard about that Oathbreaker.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 471
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0472",
+     "text": "One person did all that? I can't even get my son out of bed.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 472
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0473",
+     "text": "The caravans are running again. We've someone to thank for that.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 473
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0474",
+     "text": "A whole camp of them, gone in a night. I slept through it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 474
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0475",
+     "text": "I've still got garlic over the door. No sense in wasting it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 475
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0476",
+     "text": "My wife walks home after dark again. First time in years.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 476
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0477",
+     "text": "Assassins, killed in their own beds. There's a word for that, but I can't spell it.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 477
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0478",
+     "text": "How do you get to be a thane, anyway? Is there a queue?",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 478
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0479",
+     "text": "A thane gets a house and a housecarl. I get a bad back.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 479
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0480",
+     "text": "If someone starts shouting, get behind something made of stone.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 480
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0481",
+     "text": "The Guild has a new master. If you see anyone smiling too much, search them.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 481
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0482",
+     "text": "Another body, not a mark on the door. The Brotherhood's busy again.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 482
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0483",
+     "text": "Whoever killed the Emperor is still out there. Eyes open.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 483
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0484",
+     "text": "Somebody killed Alduin. And I got a medal for finding a goat.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 484
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0485",
+     "text": "Someone's been helping folk round here for nothing. I checked. It's not a crime.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 485
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0486",
+     "text": "We were going to deal with that lot ourselves. We had a plan and everything.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 486
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0487",
+     "text": "Night watch is quiet since the vampires went. I almost miss them. Almost.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 487
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0488",
+     "text": "Someone did our job with those assassins. Saves on the paperwork.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 488
+      }
+     ]
+    },
+    {
+     "edid": "GB_VL0489",
+     "text": "Somebody sent a whole pack of Daedra back where they came from. I'd have moved house.",
+     "emotion": "Neutral",
+     "conditions": [
+      {
+       "function": "GetGlobalValue",
+       "param1": "GB_VoicePick",
+       "value": 489
       }
      ]
     }

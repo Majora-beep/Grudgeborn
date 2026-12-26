@@ -194,7 +194,7 @@ void World::log(EventKind kind, std::string text, std::vector<PersonId> who, Out
     if (onChronicle) onChronicle(chronicle_.back());
 }
 
-Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier, const std::string& hold) {
+Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier, const std::string& hold, std::string_view given) {
     const PersonId id = nextPersonId_++;
     Person& p = people_[id];
     p.id = id;
@@ -221,7 +221,8 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
         if (rng_.chance(odds)) p.quirks |= q;
     p.needs = { rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f, rng_.unit() * 0.5f };
 
-    const auto n = generateName(rng_, data_, race, female, {}, { tier, p.temper });
+    auto n = generateName(rng_, data_, race, female, {}, { tier, p.temper });
+    if (!given.empty()) n = splitName(given);
     p.first = n.first;
     p.last = n.last;
     p.epithet = n.epithet;
@@ -234,8 +235,9 @@ Person& World::createPerson(Race race, bool female, OutfitId outfitId, Tier tier
     return p;
 }
 
-Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase) {
-    Person& p = createPerson(race, female, outfitId, outfitId == kNoOutfit ? Tier::None : Tier::Soldier, hold);
+Person& World::meetStranger(Race race, bool female, OutfitId outfitId, const std::string& hold, std::uint32_t gameRef, std::uint32_t gameBase,
+                            std::string_view given) {
+    Person& p = createPerson(race, female, outfitId, outfitId == kNoOutfit ? Tier::None : Tier::Soldier, hold, given);
     p.gameRef = gameRef;
     p.gameBase = gameBase;
     p.metPlayer = true;

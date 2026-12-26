@@ -57,6 +57,7 @@ from list_factions import iter_records, subrecords  # noqa: E402
 
 TAUNTS = ROOT / "data" / "taunts.json"
 RULES = ROOT / "core" / "src" / "rules.h"
+MINDS = ROOT / "data" / "minds.json"
 REWRITES = ROOT / "data" / "voice_rewrites.json"
 CATALOGUE = ROOT / "data" / "voices.json"
 SPEC = ROOT / "data" / "plugin" / "voices.json"
@@ -96,11 +97,11 @@ RACE_TYPES = {
                "femaleeventoned"},
 }
 RACE_TYPES["bosmer"] = RACE_TYPES["altmer"]
-RACE_TYPES["outfit:thalmor"] = {"maleelfhaughty", "femaleelfhaughty", "malecondescending", "femalecondescending"}
+RACE_TYPES["outfit:thalmor"] = RACE_TYPES["fallen:thalmor"] = {"maleelfhaughty", "femaleelfhaughty", "malecondescending", "femalecondescending"}
 NON_HUMAN = set().union(RACE_TYPES["khajiit"], RACE_TYPES["argonian"], RACE_TYPES["orsimer"], RACE_TYPES["dunmer"],
                         {"maleelfhaughty", "femaleelfhaughty"})
 HUMAN = set(VOICE_TYPES) - NON_HUMAN
-for _race in ("nord", "imperial", "breton", "redguard", "outfit:forsworn"):
+for _race in ("nord", "imperial", "breton", "redguard", "outfit:forsworn", "fallen:forsworn"):
     RACE_TYPES[_race] = HUMAN
 
 # Values a finite placeholder takes (core/src/world_taunts.cpp, core/src/rules.h, data/world.json holds). A written line
@@ -114,14 +115,18 @@ FINITE = {
     "{defeats}": TIMES_OFTEN,  # "beatenOften": 2+
     "{wins}": TIMES_OFTEN,     # "beatPlayerOften": 2+
     "{scar}": ["a scar across the face", "the loss of an eye", "a limp", "a maimed hand", "a jaw that healed crooked",
-               "burns that never healed", "the scars you gave me"],
+               "burns that never healed", "these scars"],
 }
 FREE = ["{player}", "{name}", "{full}", "{epithet}", "{outfit}", "{leader}", "{rank}", "{kin}", "{item}", "{god}",
-        "{master}", "{brother}"]
+        "{master}", "{brother}", "{title}"]
 # Facial emotion of the response (TRDT): Neutral 0, Anger 1, Disgust 2, Fear 3, Sad 4, Happy 5, Surprise 6, Puzzled 7.
 EMOTION = {"taunt.intro": "Anger", "taunt.join": "Anger", "taunt.hurt": "Anger", "taunt.yield": "Fear",
            "taunt.lastWords": "Sad", "downed.plea": "Fear", "downed.hate": "Anger", "downed.again": "Fear",
-           "downed.kicked": "Anger", "taunt.rally": "Anger"}
+           "downed.kicked": "Anger", "taunt.rally": "Anger", "taunt.won": "Anger"}
+# The only passing remarks with a recording: those about the player's titles, the one worn ("greet") and the others
+# ("hear": talk of someone they don't know is standing there). Who can say one narrows its voices.
+PASSING = ("greet.title.", "hear.title.")
+GUARDS = {"maleguard", "malenordcommander", "malecommander", "malesoldier", "femalecommander", "malenord", "femalenord", "maleeventoned", "femaleeventoned"}
 
 
 def read_jsonc(path: Path):
@@ -137,6 +142,9 @@ def written_lines() -> list[dict]:
         for l in lines:
             l = {"text": l} if isinstance(l, str) else l
             out.append({"cat": f"taunt.{moment}", "text": l["text"], "when": l.get("when", [])})
+    for key, lines in read_jsonc(MINDS)["lines"].items():
+        if key.startswith(PASSING) and not key.endswith(".child"):  # no child's voice is ever cloned
+            out += [{"cat": key[:key.index(".title") + 6], "text": t, "when": ["guard"] if key.endswith(".guard") else []} for t in lines]
     src = RULES.read_text(encoding="utf-8")
     for table, cats in (("kDownedLines", ("downed.plea", "downed.hate")), ("kDownedAgain", ("downed.again",)),
                         ("kDownedKicked", ("downed.kicked",))):
@@ -159,6 +167,8 @@ def types_for(when: list[str]) -> list[str]:
             allowed = {v for v in allowed if v.startswith("male")}
         elif tag == "female":
             allowed = {v for v in allowed if v.startswith("female")}
+        elif tag == "guard":
+            allowed &= GUARDS
         elif tag in RACE_TYPES:
             allowed &= RACE_TYPES[tag]
     return [v for v in VOICE_TYPES if v in allowed]

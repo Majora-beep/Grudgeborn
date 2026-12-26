@@ -191,6 +191,12 @@ json papersJson(const std::vector<BroadsheetInfo>& owned) {
     return a;
 }
 
+json wearableJson(const std::vector<PlayerPage::Wearable>& rows) {
+    json out = json::array();
+    for (const auto& r : rows) out.push_back({ { "title", r.title }, { "how", r.how }, { "foe", r.foe } });
+    return out;
+}
+
 json defeatsJson(const std::vector<DefeatRow>& rows) {
     json a = json::array();
     for (const auto& d : rows)
@@ -234,6 +240,8 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
                          { "since", pp.title.since }, { "fame", pp.title.fame }, { "passes", pp.title.passes }, { "admirers", pp.title.admirers },
                          { "band", pp.title.band }, { "gateOpen", pp.title.gateOpen }, { "knownIn", pp.title.knownIn } } },
             { "titles", pp.titles },
+            { "wearable", wearableJson(pp.wearable) },
+            { "worn", pp.worn },
             { "earned", pp.earned },
             { "wipedOut", pp.wipedOut },
             { "openGround", pp.openGround },

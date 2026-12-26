@@ -23,6 +23,13 @@ struct NameHints {
 GeneratedName generateName(Rng& rng, const WorldData& data, Race race, bool female, const std::string& fatherFirst = {},
                            const NameHints& hints = {});
 
+// A whole name from another mod in our parts: "Shamar gro-Rush", "Nikulas the Tiny" (a byname), "Kharc".
+GeneratedName splitName(std::string_view name);
+
+// What another mod shows for a man, without the title it may add ("Kharc - Bandit", "Kharc (Bandit)"); "" when all that is
+// left is his role, or it can't be a name.
+std::string plainName(std::string_view shown, std::string_view role);
+
 // The name a spared man gets for an injury (bit index of Injury): rules::kInjuryEpithet ("One-Eye") half the time,
 // otherwise a variant from names.json Common.injuries ("Patch-Eye").
 std::string injuryEpithet(Rng& rng, const WorldData& data, int injury);

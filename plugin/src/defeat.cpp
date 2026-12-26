@@ -99,10 +99,19 @@ bool CallMethod(RE::TESForm* form, const char* cls, const char* fn, RE::BSScript
     std::unique_ptr<RE::BSScript::IFunctionArguments> own{ args };
     auto* vm = VM();
     auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
-    if (!form || !policy) return false;
+    auto* bind = vm ? vm->GetObjectBindPolicy() : nullptr;
+    if (!form || !policy || !bind) return false;
     const RE::VMHandle h = policy->GetHandleForObject(static_cast<RE::VMTypeID>(form->GetFormType()), form);
+    bool ok = h != policy->EmptyHandle();
+    // The call needs a script object on the form. The player has none of his own (nor has a faction, or a chest): with few
+    // mods nothing else puts one there, so the plain one is bound on first use, as in intel.cpp.
+    RE::BSTSmartPointer<RE::BSScript::Object> obj;
+    if (ok && (!vm->FindBoundObject(h, cls, obj) || !obj)) {
+        ok = vm->CreateObject2(cls, obj) && obj;
+        if (ok) bind->BindObject(obj, h);
+    }
     RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb;
-    const bool ok = h != policy->EmptyHandle() && vm->DispatchMethodCall(h, cls, fn, own.get(), cb);
+    ok = ok && vm->DispatchMethodCall(h, cls, fn, own.get(), cb);
     if (!ok) spdlog::warn("defeat: {}.{} on {:08X} not sent", cls, fn, form->GetFormID());
     return ok;
 }
@@ -237,6 +246,7 @@ void Detect() {
 // ---- essential: the catch ----------------------------------------------------------------------------------------------
 
 bool g_essential = false;  // ours at the moment
+bool g_mortal = false;     // a real death didn't take: he stays mortal, so the next one is the game's own (until a load or a defeat)
 
 // Only with a world to take the fall: until then (a save still being adapted, data that didn't load) a death is a death.
 bool CanCatch() { return g_mode != 0 && !g_others.trickDeath && S().worldReady && S().sim; }
@@ -246,28 +256,40 @@ void SetEssential(bool on) {
     auto* base = player ? player->GetActorBase() : nullptr;
     if (!base) return;
     g_essential = on;
-    if (on) base->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
-    else base->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
+    if (on) {
+        base->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
+    } else {
+        base->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
+        player->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kEssential);  // his own copy of it, or no death takes
+    }
 }
 
 // While a defeat is told and for a moment after he wakes, nothing hurts him: a second fall in the middle of the first
 // would go unheard, and a horde is still standing over him.
 bool g_shielded = false;
+bool g_guarded = false;  // a nemesis's camera shot has the controls (intro.cpp)
+bool g_flagOurs = false;  // the flag is on, and by us
 int g_shieldTicks = -1;  // counts down once he is up; -1 = until told otherwise
 constexpr int kShieldAfter = 8;  // 4 s
 
-void Shield(bool on) {
+void ApplyShield() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* base = player ? player->GetActorBase() : nullptr;
     if (!base) return;
     auto& flags = base->actorData.actorBaseFlags;
-    if (on && !g_shielded && !flags.any(RE::ACTOR_BASE_DATA::Flag::kInvulnerable)) {
+    const bool want = g_shielded || g_guarded;
+    if (want && !g_flagOurs && !flags.any(RE::ACTOR_BASE_DATA::Flag::kInvulnerable)) {
         flags.set(RE::ACTOR_BASE_DATA::Flag::kInvulnerable);
-        g_shielded = true;
-    } else if (!on && g_shielded) {
+        g_flagOurs = true;
+    } else if (!want && g_flagOurs) {
         flags.reset(RE::ACTOR_BASE_DATA::Flag::kInvulnerable);
-        g_shielded = false;
+        g_flagOurs = false;
     }
+}
+
+void Shield(bool on) {
+    g_shielded = on;
+    ApplyShield();
     g_shieldTicks = -1;
 }
 
@@ -280,7 +302,10 @@ void RealDeath(RE::Actor* killer, const std::string& why) {
     Shield(false);
     spdlog::info("defeat: the real death ({})", why);
     SetEssential(false);
-    CallMethod(player, "Actor", "KillEssential", RE::MakeFunctionArguments(static_cast<RE::Actor*>(killer)));
+    if (!CallMethod(player, "Actor", "KillEssential", RE::MakeFunctionArguments(static_cast<RE::Actor*>(killer))) && player) {
+        spdlog::warn("defeat: the script call for it failed - killed outright");
+        player->KillImmediate();
+    }
 }
 
 // ---- who hit him last; a captive's doings ------------------------------------------------------------------------------
@@ -448,6 +473,7 @@ gb::DefeatContext Describe(RE::Actor* killer) {
         c.killerRef = ai.gameRef;
         c.killerBase = ai.gameBase;
         c.killerName = ai.gameName;
+        c.killerRole = ai.role;
         c.killerFactions = ai.factions;
         c.killerRace = ai.race;
         c.killerFemale = ai.female;
@@ -938,7 +964,7 @@ void Apply() {
             if (!base) continue;  // never met in the game: only heard of
             const auto body = bodies::Take(f.who, 0, f.name, base, where);  // his own body if he has one
             if (auto* a = body.actor) {
-                a->SetDisplayName(f.name.c_str(), true);
+                othernames::Give(a, f.name);
                 for (auto* fac : g_captorFactions) a->AddToFaction(fac, 0);  // left alone by the captors, like him
                 spdlog::info("defeat: fellow captive {} placed as {:08X}", f.name, a->GetFormID());
             }
@@ -994,7 +1020,11 @@ void Finish(bool clear = false) {  // clear: the screen already is
 void OnBleedout() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
-    if (g_stage.step != Step::Idle || !s.worldReady || !s.sim || !player || g_mode == 0 || g_others.trickDeath) return;
+    if (!player || g_mode == 0 || g_others.trickDeath) return;
+    if (g_stage.step != Step::Idle || !s.worldReady || !s.sim) {
+        spdlog::info("defeat: he fell, not taken ({})", g_stage.step != Step::Idle ? "a defeat is still being told" : "no world yet");
+        return;
+    }
     if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); (brawl && brawl->IsRunning()) || street::Brawling()) return;  // a brawl ends itself
     OnFall();
 }
@@ -1031,7 +1061,10 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     g_stage.killer = killer ? killer->GetHandle() : RE::ActorHandle{};
     g_stage.step = Step::FadingOut;
     g_stage.at = Clock::now() + 1600ms;
+    g_mortal = false;  // told as a defeat after all
     NoteWhoIsThere(killer);  // before the fight is stopped: who was in it
+    if (killer)  // the title he wore, thrown in his face as he goes down (data/taunts.json "won")
+        voice::Line(killer, ctx.killerName, s.sim->taunt(killer->GetFormID(), gb::TauntMoment::Won), false, true);
     Controls(false);
     Shield(true);
     CalmFoes();
@@ -1058,9 +1091,18 @@ void WatchFall() {
     auto* ui = RE::UI::GetSingleton();
     if (!player || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
     if (g_shieldTicks > 0 && --g_shieldTicks == 0) Shield(false);  // first: a defeat told on Trick Death's Continue has it too
-    if (player->IsDead() || g_mode == 0 || g_others.trickDeath || g_stage.step != Step::Idle) return;
+    if (player->IsDead()) {  // it took; whoever raises him again, his next fall is caught like any other
+        g_fall = {};
+        g_mortal = false;
+        return;
+    }
+    if (g_mode == 0 || g_others.trickDeath || g_stage.step != Step::Idle) return;
     const bool down = OnHisKnees(player);
-    if (!down && !g_essential && CanCatch()) SetEssential(true);  // the world is ready (a save just adapted), or he outlived a death
+    // The world is ready (a save just adapted), or another mod raised him. Never while a real death is still owed: made
+    // essential again before it took, he could not die at all.
+    if (!down && !g_essential && !g_mortal && g_fall.last != gb::FallWatch::Did::Killed && CanCatch()) SetEssential(true);
+    if (!down && g_fall.last == gb::FallWatch::Did::Nothing && g_fall.ticks > 0)
+        spdlog::warn("defeat: he was down {} ticks and got up before anybody took it", g_fall.ticks);
     auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest");
     switch (g_fall.tick(down, (brawl && brawl->IsRunning()) || street::Brawling())) {
     case gb::FallWatch::Do::Nothing: break;
@@ -1077,6 +1119,11 @@ void WatchFall() {
         spdlog::warn("defeat: the real death didn't take - again");
         SetEssential(false);
         player->KillImmediate();
+        break;
+    case gb::FallWatch::Do::LeaveMortal:
+        spdlog::warn("defeat: he outlived the real death twice - left mortal, the next one is the game's own");
+        SetEssential(false);
+        g_mortal = true;
         break;
     case gb::FallWatch::Do::StandUp:
         spdlog::warn("defeat: still on his knees - back on his feet");
@@ -1801,11 +1848,17 @@ void Install() {
         }
 }
 
+void Guard(bool on) {
+    g_guarded = on;
+    ApplyShield();
+}
+
 void OnGameLoaded() {
     skyshot::End();
     if (g_stage.step != Step::Idle) Controls(true);  // loaded in the middle of a defeat
     g_stage = {};
     g_fall = {};
+    g_mortal = false;
     Shield(false);
     // This session's captive state belongs to the save just left: forget it without touching the new one.
     g_captorFactions.clear();

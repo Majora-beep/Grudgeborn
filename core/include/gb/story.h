@@ -27,11 +27,16 @@ struct StoryRule {
     std::uint32_t deadRef = 0;          // a unique actor reference (local FormID in plugin) that is dead
     std::string cell;                   // an interior cell (editor ID, for the reader) the player owns ...
     std::uint32_t cellForm = 0;         // ... found by its local FormID in plugin (cells may not keep editor IDs in game)
+    std::vector<std::uint32_t> words;   // or: all these words of power unlocked (local FormIDs in plugin)
+    std::vector<std::uint32_t> said;    // or: any of these dialogue lines spoken (local FormIDs in plugin)
     std::vector<std::string> needs, needsAny, unless;  // the json keys "requires", "requiresAny", "unless"
     std::vector<std::string> met;       // the game's own leaders and officers this step brings the player face to face with
     // "history": the rule is also a canon event in Skyrim's history (the World tab's banners), told in the world's voice.
     std::string historyTitle, historyText, historyHold;
     bool history() const { return !historyText.empty(); }
+    // "news": what the first papers after it print, that hold's or every one.
+    std::string newsTitle, newsText, newsHold;
+    bool newsEverywhere = false;
 };
 
 // One event of Skyrim's history before the game begins (data/history.json): canon, curated, never simulated.

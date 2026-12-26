@@ -6,7 +6,7 @@
 //
 //   * Rescues: when C dies, the one C was fighting (C's current combat target, B) was saved by C's killer (A), if B is
 //     not hostile to A. The player can be A or B. B on his knees or under a quarter health: a life saved. Anyone else
-//     around who saw it: word spreads.
+//     around who saw it: word spreads. Summons and the raised dead are no one's rescuers and owe nothing.
 //   * Crossing paths: every few seconds out of combat, debtors right there may repay in person (a purse, a tip).
 //   * Inn: entering a location with the LocTypeInn keyword; a debtor in the same cell may pay for room and drink.
 //   * Arrest: a guard opens dialogue while the player has a bounty with the guard's crime faction; a debtor with standing
@@ -78,6 +78,8 @@ float HealthShare(RE::Actor* a) {
 }
 
 bool Person(RE::Actor* a) { return a && (a == Player() || a->HasKeywordString("ActorTypeNPC")); }
+// Called up or raised from the dead, by anyone: a summoned Dremora has the people keyword too, but he owes no one his life.
+bool Conjured(RE::Actor* a) { return a && a != Player() && (a->IsSummoned() || a->IsCommandedActor()); }
 
 float GameHours() {
     auto* cal = RE::Calendar::GetSingleton();
@@ -551,10 +553,10 @@ void MakeAlly(RE::Actor* a) {
 
 void OnDeath(RE::Actor* dying, RE::Actor* killer) {
     auto* player = Player();
-    if (!dying || !killer || !player || dying == killer || killer->IsSummoned()) return;
+    if (!dying || !killer || !player || dying == killer || Conjured(killer)) return;
     auto savedPtr = dying->GetActorRuntimeData().currentCombatTarget.get();
     RE::Actor* saved = savedPtr.get();
-    if (!saved || saved == killer || saved->IsDead() || !Person(saved) || !Person(killer)) return;
+    if (!saved || saved == killer || saved->IsDead() || !Person(saved) || !Person(killer) || Conjured(saved)) return;
     // Followers get their own records later (the followers work): leave their rescues alone for now.
     if ((saved != player && saved->IsPlayerTeammate()) || (killer != player && killer->IsPlayerTeammate())) return;
     if (saved != player && killer != player && saved->GetPosition().GetDistance(player->GetPosition()) > kRescueRangeUnits) return;

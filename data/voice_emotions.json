@@ -1,0 +1,8 @@
+{
+ "_comment": ["Which of a voice type's own vanilla recordings each voiced line (data/voices.json ids) is cloned from: the delivery follows",
+              "the reference, and the calm ones made every line calm (user, 2026-12-23). Lines not listed are anger. tools/emotion_refs.py",
+              "makes the references. No sad set: the lines Skyrim.esm marks Sad are mostly spoken flat (\"Waste of time, then.\")."],
+ "fear": [99, 133, 137, 139, 140, 142, 144, 146, 150, 152, 153, 154, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 184, 185, 186, 190, 191, 192, 193,
+          195, 203, 204, 205, 206, 208, 209, 212, 213, 214, 220, 221, 222, 225,
+          350, 372, 377, 378]
+}

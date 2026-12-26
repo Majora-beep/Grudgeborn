@@ -40,6 +40,8 @@ void OnSave(SKSE::SerializationInterface* s) {
     carts::Save(s);
     minds::Save(s);
     street::Save(s);
+    rites::Save(s);
+    tendrils::Save(s);
     kidnap::Save(s);
 }
 
@@ -56,6 +58,8 @@ void OnLoad(SKSE::SerializationInterface* s) {
         if (carts::Load(s, type, version, length)) continue;
         if (minds::Load(s, type, version, length)) continue;
         if (street::Load(s, type, version, length)) continue;
+        if (rites::Load(s, type, version, length)) continue;
+        if (tendrils::Load(s, type, version, length)) continue;
         if (kidnap::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
@@ -68,6 +72,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
         std::string err;
         if (st.dataOk && st.sim->load(blob, &err)) {
             st.loadedFromSave = true;
+            othernames::Loaded();
             spdlog::info("load: world read ({:.1f} KB)", size / 1024.0);
         } else {
             spdlog::error("load: world unreadable ({}) - a new one starts", err);
@@ -87,10 +92,13 @@ void OnRevert(SKSE::SerializationInterface*) {
     portraits::Revert();
     bodies::Revert();
     scars::Revert();
+    othernames::Revert();
     alife::Revert();
     carts::Revert();
     minds::Revert();
     street::Revert();
+    rites::Revert();
+    tendrils::Revert();
     kidnap::Revert();
 }
 

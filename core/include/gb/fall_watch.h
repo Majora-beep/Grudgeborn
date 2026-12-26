@@ -1,6 +1,7 @@
 // The player is on his knees: does somebody end it? The engine tells of a fall once, and that one event can be missed (a
 // defeat still being told, a brawl, a save still being adapted), so the game layer also asks this twice a second while he
-// is down. However the fall was taken, it ends: a defeat, the real death, or back on his feet. Pure, so sim_test plays it.
+// is down. However the fall was taken, it ends: a defeat, the real death, or back on his feet. A real death that didn't take
+// is not forgotten when he gets up: tried once more, and then he is left mortal. Pure, so sim_test plays it.
 #pragma once
 
 #include <cstdint>
@@ -9,7 +10,7 @@ namespace gb {
 
 struct FallWatch {
     enum class Did : std::uint8_t { Nothing, Staged, LeftToOther, Killed };         // what was done about this fall so far
-    enum class Do : std::uint8_t { Nothing, TakeIt, Kill, KillOutright, StandUp };  // what to do now
+    enum class Do : std::uint8_t { Nothing, TakeIt, Kill, KillOutright, StandUp, LeaveMortal };  // what to do now
 
     static constexpr int kMissed = 4;     // ticks of half a second: down this long and nobody took it
     static constexpr int kBrawl = 24;     // a brawl ends itself, unless its quest is stuck
@@ -28,8 +29,15 @@ struct FallWatch {
 
     Do tick(bool down, bool brawl) {
         if (!down) {
+            if (last != Did::Killed) {
+                *this = {};
+                return Do::Nothing;
+            }
+            if (++ticks < kSettle) return Do::Nothing;  // up, with a death still owed him
+            ticks = 0;
+            if (++tries == 1) return Do::KillOutright;
             *this = {};
-            return Do::Nothing;
+            return Do::LeaveMortal;
         }
         ++ticks;
         const int wait = last == Did::Nothing ? (brawl ? kBrawl : kMissed) : last == Did::LeftToOther ? kOther : kSettle;

@@ -1,0 +1,55 @@
+// Titles the player can wear, one at a time (core/src/world_titles.cpp, docs/DESIGN.md "Wearing a title").
+// story: what the game's own quests made of him ("keys": any of these rules of player_story.json is done; "also": all of these too). The others are earned
+// in the world: wiping an outfit out ("title" in outfits.json; its kind here, "faction" if not listed), milestones, and
+// the names his deeds earn him (Butcher, Saint, Terror, Oathbreaker). A leading "the" is for sentences: shown without it.
+// kinds: what people say as he passes (minds.json "greet.title.<lines>"), and what it does to them ("mood": honoured,
+// wonder, feared, scorned, saluted, sacred, secret; "" = words only). away: spoken of outside its own hold too.
+{
+  "story": [
+    {"keys": ["thane_whiterun"], "title": "Thane of Whiterun", "kind": "thane", "hold": "Whiterun", "how": "Named thane by the jarl."},
+    {"keys": ["thane_haafingar"], "title": "Thane of Haafingar", "kind": "thane", "hold": "Haafingar", "how": "Named thane by the jarl."},
+    {"keys": ["thane_eastmarch"], "title": "Thane of Eastmarch", "kind": "thane", "hold": "Eastmarch", "how": "Named thane by the jarl."},
+    {"keys": ["thane_reach"], "title": "Thane of the Reach", "kind": "thane", "hold": "Reach", "how": "Named thane by the jarl."},
+    {"keys": ["thane_rift"], "title": "Thane of the Rift", "kind": "thane", "hold": "Rift", "how": "Named thane by the jarl."},
+    {"keys": ["thane_hjaalmarch"], "title": "Thane of Hjaalmarch", "kind": "thane", "hold": "Hjaalmarch", "how": "Named thane by the jarl."},
+    {"keys": ["thane_pale"], "title": "Thane of the Pale", "kind": "thane", "hold": "Pale", "how": "Named thane by the jarl."},
+    {"keys": ["thane_winterhold"], "title": "Thane of Winterhold", "kind": "thane", "hold": "Winterhold", "how": "Named thane by the jarl."},
+    {"keys": ["thane_falkreath"], "title": "Thane of Falkreath", "kind": "thane", "hold": "Falkreath", "how": "Named thane by the jarl."},
+    {"keys": ["greybeards", "firstsoul"], "title": "Dragonborn", "kind": "dragonborn", "how": "Took a dragon's soul, and the Greybeards called."},
+    {"keys": ["ysmir"], "title": "Ysmir", "kind": "ysmir", "how": "Mastered every shout the old Tongues knew."},
+    {"keys": ["mora_sworn"], "also": ["sol_miraak"], "title": "Champion of Hermaeus", "kind": "mora", "how": "Called Hermaeus Mora lord, and took Miraak's place. While you wear it, once a day, he reaches for three of your enemies when four or more are on you."},
+    {"keys": ["c_harbinger"], "title": "Harbinger", "kind": "harbinger", "how": "Leads the Companions."},
+    {"keys": ["mg_archmage"], "title": "Arch-Mage", "kind": "archmage", "how": "Leads the College of Winterhold."},
+    {"keys": ["tg_master"], "title": "Guild Master", "kind": "guildmaster", "how": "Leads the Thieves Guild."},
+    {"keys": ["tg_nightingale"], "title": "Nightingale", "kind": "nightingale", "how": "Swore the oath to Nocturnal."},
+    {"keys": ["db_listener"], "title": "the Listener", "kind": "listener", "how": "Heard the Night Mother speak."},
+    {"keys": ["db_emperor"], "title": "Emperor's End", "kind": "emperor", "how": "Killed the Emperor of Tamriel."},
+    {"keys": ["alduin"], "title": "Fatebreaker", "kind": "fatebreaker", "how": "Slew Alduin in Sovngarde."}
+  ],
+  "outfits": {"vampires": "vampires", "volkihar": "vampires", "dawnguard": "duskbringer", "largashbur": "orcs", "dushnikhyal": "orcs", "morkhazgur": "orcs", "narzulbur": "orcs", "darkbrotherhood": "killers", "moragtong": "killers"},
+  "milestones": {"Breaker of Bands": "breaker", "Scourge of Skyrim": "breaker", "Bane of the Daedra": "daedra", "Malacath's Curse": "orcs", "Last Dawn": "vampires", "Warden of Solstheim": "faction"},
+  "kinds": {
+    "thane": {"lines": ["thane"], "mood": "honoured", "away": true},
+    "dragonborn": {"lines": ["dragonborn"], "mood": "wonder"},
+    "ysmir": {"lines": ["ysmir"], "mood": "wonder"},
+    "mora": {"lines": ["mora"], "mood": "feared"},
+    "harbinger": {"lines": ["harbinger"], "mood": "honoured"},
+    "archmage": {"lines": ["archmage"], "mood": "honoured"},
+    "guildmaster": {"lines": ["guildmaster"], "mood": "secret"},
+    "nightingale": {"lines": ["guildmaster"], "mood": "secret"},
+    "listener": {"lines": ["listener"], "mood": "secret"},
+    "emperor": {"lines": ["emperor"], "mood": "secret"},
+    "fatebreaker": {"lines": ["fatebreaker"], "mood": "wonder"},
+    "butcher": {"lines": ["butcher"], "mood": "feared"},
+    "terror": {"lines": ["butcher"], "mood": "feared"},
+    "saint": {"lines": ["saint"], "mood": "wonder"},
+    "oathbreaker": {"lines": ["oathbreaker"], "mood": "scorned"},
+    "breaker": {"lines": ["slayer", "lot"], "mood": "saluted"},
+    "daedra": {"lines": ["daedra", "lot"], "mood": "sacred"},
+    "vampires": {"lines": ["vampires", "slayer", "lot"], "mood": "saluted"},
+    "duskbringer": {"lines": ["lot"], "mood": ""},
+    "orcs": {"lines": ["lot"], "mood": ""},
+    "killers": {"lines": ["lot"], "mood": "saluted"},
+    "faction": {"lines": ["slayer", "lot"], "mood": "saluted"}
+  }
+}

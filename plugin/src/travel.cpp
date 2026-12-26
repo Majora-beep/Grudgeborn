@@ -298,8 +298,7 @@ bool Place(const Queued& q) {
     // A man already in the world (his camp, the inn) comes himself, from wherever he is.
     if (req.existingRef) {
         auto* a = RE::TESForm::LookupByID<RE::Actor>(req.existingRef);
-        const char* n = a ? a->GetDisplayFullName() : nullptr;
-        if (a && !a->IsDead() && !a->IsDisabled() && n && (req.displayName.empty() || req.displayName == n)) {
+        if (a && !a->IsDead() && !a->IsDisabled() && (req.displayName.empty() || othernames::Answers(a, req.displayName))) {
             t.actor = a->GetHandle();
             t.ours = false;
             gear::Apply(a, req.gear);  // what he wears now: his tier, spoils, trophies

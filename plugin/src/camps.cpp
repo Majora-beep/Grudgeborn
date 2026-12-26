@@ -226,7 +226,7 @@ RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const
         a->SetPosition(pos, true);
         a->MoveToNearestNavmesh();
     }
-    a->SetDisplayName(req.displayName.c_str(), true);
+    othernames::Give(a, req.displayName);
     if (req.outlaw) ApplyOutlaw(a, req.outfitKey);
     recruit::Dress(a, req);
     gear::Apply(a, req.gear);

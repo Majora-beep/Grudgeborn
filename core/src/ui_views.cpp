@@ -498,6 +498,8 @@ std::optional<TitleCard> titleCard(const World& w, std::uint32_t gameRef) {
     t.join = w.taunt(p->id, TauntMoment::Join);
     if (t.join.empty()) t.join = t.taunt;
     t.person = p->id;
+    t.temper = std::string(toString(p->temper));
+    t.rival = p->hate == Hate::Murderous || p->encounters >= 4 || p->tier == Tier::Leader || w.title().holder == p->id;
     return t;
 }
 
@@ -1394,9 +1396,11 @@ PlayerPage playerPage(const World& w) {
             for (const auto& k : t.knownIn) pg.title.knownIn.push_back(holdName(k));
         }
     }
-    pg.titles = w.playerTitles();
-    for (const auto& t : w.earnedTitles())  // the wipe-out titles join the list of what he is called
-        if (std::ranges::find(pg.titles, t.title) == pg.titles.end()) pg.titles.push_back(t.title);
+    for (const auto& t : w.ownTitles()) {  // world_titles.cpp
+        pg.titles.push_back(t.shown());
+        pg.wearable.push_back({ t.shown(), t.how, bareTitle(t.foe) });
+    }
+    if (const auto t = w.wornTitle()) pg.worn = t->shown();
     const auto& pr = w.player();
     if (pr.mainQuestIndex >= 0 && pr.mainQuestIndex < static_cast<int>(w.data().mainQuest.size()))
         pg.mainQuest = w.data().mainQuest[static_cast<std::size_t>(pr.mainQuestIndex)].title + (pr.mainQuestDone ? " (done)" : "");

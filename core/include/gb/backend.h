@@ -56,7 +56,7 @@ namespace gb {
 struct ActorInfo {
     std::uint32_t gameRef = 0;
     std::uint32_t gameBase = 0;
-    std::string gameName;             // what the game calls him ("Bandit Marauder")
+    std::string gameName;             // what the game calls him ("Bandit Marauder"; with a naming mod, "Kharc")
     std::vector<std::string> factions;  // the game's faction keys he is in
     Race race = Race::Nord;
     bool female = false;
@@ -64,6 +64,7 @@ struct ActorInfo {
     std::string hold;
     bool modAdded = false;            // his own record comes from a mod, not the game: never one of the game's leaders, whatever his name
     std::vector<std::string> ways;    // what else his factions say of him: a bandit, an innkeeper (MindData villains and jobs)
+    std::string role;                 // what his kind is called, whatever name he goes by ("Reaver Marauder")
 };
 
 // One of the player's followers, as the game describes him.
@@ -184,6 +185,16 @@ struct BroadsheetInfo {
     std::string pageJson;             // the issue for the broadsheet page (news.h issueJson)
     std::string bookText;             // Skyrim book markup (the reader without Magelight UI)
     std::string plainText;            // for the log
+};
+
+// One paper in a courier's bundle: the last few of every paper in Skyrim, sold for their price like the new one.
+struct BackIssue {
+    std::string paper, name;          // key, "The Windhelm Bellman"
+    int number = 0;
+    int price = 0;
+    bool owned = false;
+    std::string date;                 // "Middas, 19th of Last Seed, 4E 201"
+    std::string lead;                 // its first headline
 };
 
 // ---- simulation -> game ------------------------------------------------------
@@ -434,6 +445,8 @@ public:
     // catalogue, the player's settings and the queue rules. The default keeps a GameApi without a UI working.
     virtual void notice(const NoticeMsg& m) { notice(m.text, m.level.value_or(Notice::Normal)); }
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
+    // The name another mod already gave him ("" = none): a stranger who becomes someone here keeps it.
+    virtual std::string nameGiven(std::uint32_t) { return {}; }
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     // Someone coming for (or to) the player: started out of sight and brought in on foot or horseback (async; answer
     // via Simulation::onSpawned). Everyone the sim sends goes through here. A game without travel may fall back to
@@ -480,6 +493,8 @@ public:
     // Beheadings and lost limbs (World::bodySevered): the fresh bodies the game should look at, and what it found
     // missing on one (LostPart flags).
     virtual std::vector<std::uint32_t> bodiesToCheck() const { return {}; }
+    // Everyone alive with a body in the game, and the name he goes by here.
+    virtual std::vector<std::pair<std::uint32_t, std::string>> namedRefs() const { return {}; }
     virtual void bodySevered(std::uint32_t gameRef, std::uint32_t lost) { (void)gameRef, (void)lost; }
     // The game resolved a man's heirloom ("burns", "freezes"...): he carries that form from now on.
     virtual void heirloomResolved(std::uint32_t person, std::uint32_t form, const std::string& effect) { (void)person, (void)form, (void)effect; }
@@ -540,6 +555,8 @@ public:
     // news (news.h): innkeepers' rumours and the broadsheet. Defaults: a backend without news says nothing.
     virtual std::optional<std::string> rumour(const std::string& hold) { (void)hold; return std::nullopt; }
     virtual std::optional<BroadsheetInfo> broadsheet(const std::string& hold) { (void)hold; return std::nullopt; }
+    virtual std::vector<BackIssue> backIssues(const std::string& hold) const { (void)hold; return {}; }  // this hold's paper first, each newest first
+    virtual std::optional<BroadsheetInfo> issue(const std::string& paper, int number) const { (void)paper; (void)number; return std::nullopt; }
     virtual void broadsheetBought(const std::string& paper, int number) { (void)paper; (void)number; }
     virtual std::vector<BroadsheetInfo> broadsheetsOwned() const { return {}; }  // bought issues still kept, newest first
     virtual std::string xrayText(std::size_t lastN = 0) const { (void)lastN; return {}; }  // the save's X-ray log, readable
@@ -588,6 +605,9 @@ public:
     virtual std::vector<ui::HistoryRow> historyRows() const { return {}; }  // Skyrim's canon history, oldest first
     virtual std::vector<ui::LedgerRow> ledgerRows() const { return {}; }           // debts the player is party to
     virtual std::vector<ui::FollowerRow> followerRows() const { return {}; }
+    virtual void wearTitle(const std::string& shown) { (void)shown; }              // "" = none (gb/titles.h)
+    virtual bool moraReady() const { return false; }  // Hermaeus Mora's blessing: his title worn, and not used today
+    virtual void moraUsed() {}
     virtual ui::PlayerPage playerPage() const { return {}; }
     // the player's defeat (gb/defeat.h). The default backend answers with the real death.
     virtual DefeatPlan playerDefeated(const DefeatContext& ctx) { (void)ctx; return {}; }
@@ -693,6 +713,8 @@ public:
     virtual std::optional<PortraitKey> portraitKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     // The same for a follower who is nobody else in the world: person is kFollowerFigure | id (gb/follower.h).
     virtual std::optional<PortraitKey> followerKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
+    // The same for someone on the "People you've met" page who is nobody else in the world: kMindFigure | id (gb/minds.h).
+    virtual std::optional<PortraitKey> mindKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
     virtual bool personAlive(std::uint32_t person) const { (void)person; return true; }      // unknown: taken as alive
@@ -760,6 +782,8 @@ public:
     virtual StreetAnswer brawlEnded(std::uint32_t id, bool won) { (void)id, (void)won; return {}; }
     virtual std::optional<PyreView> pyreTonight() const { return std::nullopt; }
     virtual std::string pyreLine() { return {}; }
+    virtual std::vector<RiteView> ritesAt(const std::string& hallTown) const { (void)hallTown; return {}; }
+    virtual std::vector<RiteStep> riteSteps(const RiteView& v, const std::vector<PersonId>& there, bool priest) const { (void)v, (void)there, (void)priest; return {}; }
     virtual std::vector<Hideout> hideouts() const { return {}; }
     virtual std::optional<StandoffView> standoff() const { return std::nullopt; }
     virtual StandoffStep standoffTick(const StandoffNow& n) { (void)n; return {}; }

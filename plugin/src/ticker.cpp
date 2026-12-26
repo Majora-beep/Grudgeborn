@@ -203,6 +203,8 @@ void Tick() {
     carts::Tick(st);
     minds::Tick(st);
     street::Tick();
+    rites::Tick();
+    tendrils::Tick();
     intel::Tick(st);
     kidnap::Tick();
     recruit::Tick();
@@ -232,6 +234,8 @@ void ResetClock() {
     townsfolk::Reset();
     minds::Reset();
     street::Reset();
+    rites::Reset();
+    tendrils::Reset();
     checkpoints::Reset();
     intel::Reset();
     kidnap::Reset();

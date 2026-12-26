@@ -26,6 +26,7 @@ struct StreetRules {
     bool kindness = true;               // what the player did for the poor comes back to him
     bool copycats = true;               // the young dress and talk like whoever they look up to
     bool pyre = true;                   // the Companions burn their dead on the Skyforge
+    bool funerals = true;               // in the Halls of the Dead the mourners stand round a coffin and speak (world_rites.cpp)
 };
 
 struct Holiday {
@@ -122,6 +123,32 @@ struct PyreView {
     std::string outfitKey;
     bool byPlayer = false;
     std::vector<std::uint32_t> mourners;  // those of them who are there (references)
+};
+
+// Rites under way in the Hall of the Dead the player stands in (World::ritesAt).
+struct RiteMourner {
+    PersonId who = kNoPerson;
+    std::uint32_t ref = 0;
+    std::string bond;                   // what he was to the dead: "sister", "friend"; empty = one of the same band
+    std::string tie;                    // "parent", "child", "spouse", "sibling": those have words of their own
+    bool kin = false;
+    int hate = 0;                       // for the player (Hate)
+};
+struct RiteView {
+    PersonId dead = kNoPerson;
+    std::string name, first;
+    bool female = false;
+    bool byPlayer = false;              // the player killed him, and people know
+    std::string outfitKey;
+    std::vector<RiteMourner> mourners;  // those of them who are there; nobody who has come to kill
+};
+// One thing said or done at them (World::riteSteps), in order.
+struct RiteStep {
+    PersonId who = kNoPerson;           // kNoPerson: the priest
+    bool all = false;                   // everyone, in silence
+    std::string line, gesture;
+    bool toPlayer = false;              // to his face, not to the coffin
+    float seconds = 0;                  // until the next
 };
 
 }  // namespace gb

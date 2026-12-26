@@ -290,6 +290,10 @@ void OpenMain(bool atPost) {
         buttons.push_back("Broadsheets");
         act.push_back(4);
     }
+    if (atPost) {
+        buttons.push_back("Older papers");  // to buy, one missed or not
+        act.push_back(5);
+    }
     buttons.push_back("Close");
     act.push_back(3);
     Show(body, buttons, [act, atPost](int b) {
@@ -298,6 +302,7 @@ void OpenMain(bool atPost) {
         case 1: WriteMenu(atPost); break;
         case 2: Collect(atPost); break;
         case 4: ReadPapers(atPost); break;
+        case 5: news::OlderPapers(); break;
         default: break;
         }
     });
@@ -347,7 +352,7 @@ void UpdatePost(RE::PlayerCharacter* player) {
     pos.x += std::cos(rot.z) * 110.0f;
     pos.y -= std::sin(rot.z) * 110.0f;
     placed->SetPosition(pos);
-    if (auto* a = placed->As<RE::Actor>()) a->SetDisplayName("Courier", true);
+    if (auto* a = placed->As<RE::Actor>()) othernames::Give(a, "Courier");
     g_post = placed->GetHandle();
     spdlog::info("letters: courier post in {} ({:08X})", cell->GetFullName() ? cell->GetFullName() : "an inn", placed->GetFormID());
 }

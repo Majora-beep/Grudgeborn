@@ -39,6 +39,53 @@ void AskStats() {
     }
 }
 
+// Words of power unlocked (Game.IsWordUnlocked, answered on the VM's thread): a word once unlocked stays so.
+std::set<RE::FormID> g_words;
+
+class WordAnswer final : public RE::BSScript::IStackCallbackFunctor {
+public:
+    explicit WordAnswer(RE::FormID word) : word_(word) {}
+    void operator()(RE::BSScript::Variable result) override {
+        if (!result.IsBool() || !result.GetBool()) return;
+        std::lock_guard lock(g_statsMx);
+        g_words.insert(word_);
+    }
+    void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+private:
+    RE::FormID word_;
+};
+
+bool AllWords(const gb::StoryRule& r) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+    if (!dh || !vm) return false;
+    int asked = 0;
+    bool all = true;
+    for (const auto local : r.words) {
+        auto* w = dh->LookupForm<RE::TESWordOfPower>(local, r.plugin);
+        if (!w) return false;
+        {
+            std::lock_guard lock(g_statsMx);
+            if (g_words.contains(w->GetFormID())) continue;
+        }
+        all = false;
+        if (++asked > 12) break;  // the rest once these are known
+        std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(std::move(w)) };
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb{ new WordAnswer(w->GetFormID()) };
+        vm->DispatchStaticCall("Game", "IsWordUnlocked", args.get(), cb);
+    }
+    return all;
+}
+
+bool Said(const gb::StoryRule& r) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    return dh && std::ranges::any_of(r.said, [&](std::uint32_t local) {
+        auto* i = dh->LookupForm<RE::TESTopicInfo>(local, r.plugin);
+        return i && i->saidOnce;
+    });
+}
+
 bool Loaded(const std::string& plugin) {
     auto* dh = RE::TESDataHandler::GetSingleton();
     return dh && (dh->LookupLoadedModByName(plugin) || dh->LookupLoadedLightModByName(plugin));
@@ -99,6 +146,8 @@ bool Holds(const gb::StoryRule& r) {
         return a && a->IsDead();
     }
     if (r.cellForm) return Owned(r);
+    if (!r.words.empty()) return AllWords(r);
+    if (!r.said.empty()) return Said(r);
     return false;
 }
 
@@ -118,6 +167,7 @@ void Reset() {
     g_asked = false;
     std::lock_guard lock(g_statsMx);
     g_stats.clear();
+    g_words.clear();
 }
 
 void Poll() {

@@ -38,6 +38,14 @@ void World::storyReport(const StoryReport& r) {
         if (std::ranges::any_of(rule.unless, seen)) continue;
         history_.push_back({ r.hour, !r.catchUp, rule.key });
     }
+    // News for the papers, story on or off: only what happened just now, never what was found already done after a load.
+    std::erase_if(questNews_, [&](const HistoryEntry& h) { return h.hour < r.hour - 21 * kHoursPerDay; });
+    for (const StoryRule& rule : data_.story.rules) {
+        if (rule.newsText.empty() || r.catchUp || !now.contains(rule.key) || storySeen_.contains(rule.key)) continue;
+        if (!std::ranges::all_of(rule.needs, seen) || std::ranges::any_of(rule.unless, seen)) continue;
+        if (!rule.needsAny.empty() && std::ranges::none_of(rule.needsAny, seen)) continue;
+        questNews_.push_back({ r.hour, true, rule.key });
+    }
     if (!settings_.playerStory) {
         storySeen_.insert(now.begin(), now.end());
         return;
@@ -141,6 +149,11 @@ void World::storyToJson(json& root) const {
         for (const HistoryEntry& e : history_) h.push_back({ e.hour, e.dated, e.key });
         root["canonHistory"] = h;
     }
+    if (!questNews_.empty()) {
+        json q = json::array();
+        for (const HistoryEntry& e : questNews_) q.push_back({ e.hour, e.dated, e.key });
+        root["questNews"] = q;
+    }
     if (story_.empty() && storySeen_.empty() && storySince_ < 0) return;
     json lines = json::array();
     for (const StoryEntry& e : story_) lines.push_back({ e.hour, e.dated, e.key, e.line, e.text, static_cast<int>(e.kind) });
@@ -150,6 +163,8 @@ void World::storyToJson(json& root) const {
 void World::storyFromJson(const json& root) {
     for (const auto& h : root.value("canonHistory", json::array()))
         history_.push_back({ h.at(0).get<std::int64_t>(), h.at(1).get<bool>(), h.at(2).get<std::string>() });
+    for (const auto& h : root.value("questNews", json::array()))
+        questNews_.push_back({ h.at(0).get<std::int64_t>(), h.at(1).get<bool>(), h.at(2).get<std::string>() });
     if (const auto a = root.find("arrived"); a != root.end()) arrived_ = a->get<std::int64_t>();
     else {
         // A save from before: the old genesis wrote "a stranger crosses into Skyrim" (a History line about the player) the
