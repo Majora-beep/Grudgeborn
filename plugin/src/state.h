@@ -44,6 +44,10 @@ bool ModAdded(RE::Actor* a);
 bool GaveUp(RE::Actor* a);   // he yielded for good (Combat Scars): out of the fight, though he stands
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
 bool IsFollower(RE::Actor* a);
+// On the player's side in a fight: himself, his followers, his summons, and whoever walks with him without the game's
+// follower marks (some mods' companions, someone he escorts). Neither debts nor grudges come of a fight among these.
+bool OnPlayerSide(RE::Actor* a);
+void TickFollowing();  // main thread: who walks with him now
 gb::FollowerInfo DescribeFollower(RE::Actor* a);
 float HealthFraction(RE::Actor* a);
 std::string PlaceOf(RE::TESObjectREFR* ref);  // the town he is in, or the hold outside towns
@@ -114,6 +118,7 @@ struct Loot {
 };
 RE::ObjectRefHandle LastLock();       // what the player last started picking
 RE::ObjectRefHandle LastContainer();  // what he last opened
+void FightOver(RE::FormID who);       // the player let him go: a follower's next blow on him is the follower's alone
 std::vector<Loot> RecentLoot();       // what he took from it in the last two minutes
 void Install();
 void Push(gb::GameEvent ev);
@@ -181,6 +186,7 @@ void Reset();
 void Tick();               // main thread, from the ticker (also while a dialogue is open)
 void GiveGold(int amount); // GameApi::courierGold
 void Open();               // the letters menu, as the L key opens it (the Grudgeborn menu's "Write a letter")
+bool IsPost(const RE::TESObjectREFR* ref);  // the courier standing in this inn: talking to him opens the letters menu
 }
 
 // persistence.cpp: the world rides in the SKSE co-save.
@@ -227,6 +233,7 @@ void Install();
 void ResetSession();
 std::string HallOf(RE::TESObjectREFR* ref);  // town of the Hall of the Dead ref stands in, "" if none
 int InnOf(RE::TESObjectREFR* ref);           // the inn (gb/inns.h kInns) ref stands in, -1 if none
+bool IsCourier(RE::Actor* a);                // the letters' courier and the road couriers, ours in the inns included: always at work
 void OlderPapers();                          // the courier's bundle of back issues, bought from his post in an inn
 void OpenBook(const std::string& bookText);   // the game's Book Menu with this text (the reader the broadsheet uses)
 }
@@ -266,6 +273,7 @@ void Install();                                   // hooks the free camera's upd
 bool Begin(RE::Actor* nemesis, const gb::ui::TitleCard& card);
 void Tick();                                      // main thread, twice a second: the shot's watchdog, lines in the fight
 void End();                                       // a shot under way stops here: camera, time and controls given back
+bool Filming();                                   // a shot has the camera and the controls
 void Reset();
 bool FreeCamReady();                              // the free camera's update is hooked
 void AimFreeCam(RE::FreeCameraState* cam, float pitch, float yaw);  // pitch as an actor's angle X: negative = up
@@ -394,6 +402,8 @@ struct FigureStill {
     std::uint32_t width = 0, height = 0;
     float standingPx = 0;  // how tall he stands in the picture
     bool silhouette = false;  // his blacked-out figure: the player hasn't seen him
+    std::uint32_t top = 0, bottom = 0, left = 0, right = 0;  // the box he fills in the picture
+    std::uint32_t turns = 0;  // pictures going round him, this one the first
 };
 struct FigureSource {
     void (*show)(bool on) = nullptr;  // the menu opened / closed
@@ -403,6 +413,8 @@ struct FigureSource {
     void (*orbit)(std::string_view slot, float yawDegrees, float pitchPixels) = nullptr;
     void (*zoom)(std::string_view slot, float wheel, float u, float v) = nullptr;
     std::optional<FigureStill> (*still)(std::uint32_t person, bool known) = nullptr;
+    bool (*coming)(std::uint32_t person) = nullptr;  // not drawn live yet, but in a moment
+    void (*turns)(std::uint32_t person, std::function<void(std::vector<std::string>)> done) = nullptr;
 };
 void SetFigureSource(const FigureSource& src);
 void FigureStatus(const std::string& slot, const std::string& state, const std::string& imageUrl);  // the live views' status sink
@@ -417,6 +429,7 @@ void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the s
 void Install();                         // kDataLoaded: other death mods, sinks
 void OnGameLoaded();                    // new game / save loaded
 void Tick();                            // every ticker pass
+bool Staging();                         // a defeat is being told (black, or the sky): the controls are taken
 void Guard(bool on);                    // nothing harms the player while a camera shot has his hands tied (intro.cpp)
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
 }
@@ -561,6 +574,8 @@ void Tick();   // every ticker pass (does its work every 2 s)
 // Everything here is a no-op returning false when Phantasm is absent, too old or off ([Phantasm] bEnabled=0).
 // Game thread only. Grudgeborn opens no view by itself: whoever opens one closes it before its page goes away.
 namespace phantasm {
+bool Drawing(RE::FormID actor);  // a view of ours is open on him
+bool Rebuild(RE::FormID actor);  // his 3D made again at once; only from SKSE's UI tasks
 struct ViewOptions {
     bool faceOn = false;   // camera on the face (aim=face, Phantasm 1.1.0+), else the whole figure
     bool live = true;      // their live pose and idles; false: the classic rest pose
@@ -619,7 +634,11 @@ void RefreshActor(RE::FormID actor);  // their look changed: our open views take
 // loaded (near the player); a far one answers "not-loaded".
 bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height, bool faceOn, PortraitFn done);
 // The whole figure standing on his own, transparent ground (Phantasm's Cutout), weapons drawn as carried.
-bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done);
+// `turn`: degrees round him from Phantasm's own slight turn (kCutoutTurn), positive towards his left.
+constexpr float kCutoutTurn = 14.0f;
+// Phantasm of its own would paint an effect on him that does not show in the game (phantasm.cpp, Quiet).
+bool DrawnWrong(RE::FormID actor);
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn = 0);
 }
 
 // liveview.cpp: Phantasm's live views of people in the menu page, each slot a Magelight texture image of Grudgeborn's
@@ -637,18 +656,34 @@ constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" f
 // slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
 // tokens: "not-loaded" = too far to draw, show his stored portrait instead), and with "shown..." the slot's image URL.
 using StatusFn = std::function<void(const std::string& slot, const std::string& state, const std::string& imageUrl)>;
+bool Standing(const RE::Actor* actor);  // on his feet and doing nothing: his body as it is makes a picture
 void Register();  // kDataLoaded, after phantasm::Connect
 bool Ready();     // Phantasm found, the drawing menu registered and Magelight takes GPU texture images
 void SetStatusSink(StatusFn fn);
 void Show(bool on);  // the menu opened / closed (closing ends every view)
 void Reset();        // a game load
+void LetGo();        // a save is about to be written: the bodies that stand in for people far away go first
 // Opens (or re-targets) a slot on a person: width/height in device pixels (CSS px x devicePixelRatio). False: he has
 // no actor in the world, or no Phantasm; show portraits::ImageUrl instead.
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt);
+bool Coming(std::uint32_t person);  // OpenPerson said no only because the body that stands in for him is still loading
 // The slot's size on the page in device pixels (its image is drawn at that size), its corner radius in device pixels,
 // and the stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the slot's size changes.
 void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view fillHex);
 void Close(std::string_view slot);
+}
+
+// standins.cpp: a body for someone too far away to have one, while the menu shows him, made from the look kept when he was met.
+namespace standins {
+constexpr std::uint32_t kRecord = 'LOOK';
+void Learn(std::uint32_t person, RE::Actor* actor);  // keep his look: he stands near the player, dressed
+// The body that stands in for him, 0: none. coming: one is on its way, ask again in a moment. ref: his own (0 = none known).
+RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming);
+bool Is(RE::FormID ref);   // one of these bodies: nobody the mod should know
+void Clear();              // the menu closed, or a save is about to be written
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
 }
 
 // portraits.cpp: portraits of known people taken with Phantasm during play, kept per save (co-save names the PNGs under
@@ -666,8 +701,14 @@ struct Figure {
     std::uint32_t width = 0, height = 0;
     float standingPx = 0;
     bool silhouette = false;
+    std::uint32_t top = 0, bottom = 0, left = 0, right = 0;  // the box he fills in the picture, inclusive
+    std::uint32_t turns = 0;  // how many pictures go round him, the first one this (0: only this one)
 };
 std::optional<Figure> FigureFor(std::uint32_t person, bool known = false);
+// The pictures round him, 1 .. turns - 1, as data: URLs: read off the game thread, `done` on it, once.
+void Turns(std::uint32_t person, std::function<void(std::vector<std::string>)> done);
+// Too big for a picture framed for people (a dragon): neither a still nor a live view shows more than a piece of him.
+bool TooBig(const RE::Actor* a);
 // Charcoal drawings for the papers (gb/sketch.h), made from the stored portraits, in the paper's ink (0xRRGGBB). `done` is
 // called on the game thread once per person: a data: URL, or "" (no portrait, or none that can be drawn from). A drawing is
 // made once, off the game thread, and kept beside its portrait ("-sketch.png"); a new portrait gets a new drawing.

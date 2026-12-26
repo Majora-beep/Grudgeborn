@@ -447,6 +447,7 @@ public:
     PlayerRecord& player() { return player_; }
     const PlayerRecord& player() const { return player_; }
     Standing& standing(const std::string& place) { return player_.places[place]; }
+    void dragonSlain(const std::string& hold);           // a dragon nobody had a name for, dead by his side's hand
     // Someone saw the player commit a crime. Roll what he does (by temper, crime and how he feels about the player),
     // then apply it: a report reaches the guards in a few hours unless the witness is intimidated or bribed first.
     WitnessReaction rollWitness(const Witness& w, Crime crime);
@@ -690,6 +691,8 @@ public:
     // ---- death threats (world_threats.cpp) ----
     bool threatened(const Person& p) const;
     void takeThreat(Person& p);                          // he takes the player's letter as a death threat
+    PersonId threatDue() const;                          // the threatened man who sets out next, kNoPerson if none
+    std::int64_t threatTried_ = -1000;                   // the hour the last one was sent (not saved: his journey is)
     void threatKept(Person& p, const std::string& hold); // the player killed him anyway
     std::string taunt(PersonId id, TauntMoment m) const;
     // Falmer captives below; freeing them all at a hive (the player cleared it, or broke out with them).
@@ -1547,6 +1550,8 @@ private:
     void startWar(OutfitId attacker, OutfitId defender, const std::string& hold);
     float warWeariness(OutfitId o) const;  // 1 = fresh; less for a war running elsewhere or each one fought lately (rules.h)
     void endWar(War& w, std::string outcome);
+    bool atPeaceAlways(const Outfit& a, const Outfit& b) const;  // one of them keeps out of armies' wars (Outfit::neutral)
+    void mendWars();  // a loaded save: wars that could not end before are over, and the armies they emptied have men again
     bool battle(War& w);  // settled off-screen; true: the attackers carried the day
     void battleAftermath(War& w, bool attackerWins, const std::vector<PersonId>& fallen, bool player);
     void killMembers(OutfitId o, int count, War* w, std::vector<PersonId>* named);
@@ -1981,6 +1986,7 @@ private:
     Rng captiveRng_{ 0x63617074ULL };                         // captivity's own rolls (saved), so the world's draws stay as they were
     DefeatHooks defeatHooks_;
     PlayerRenown playerRenown_;
+    std::vector<std::string> standingFor_;               // RenownQuest keys whose holds have thanked him
     TitleState title_;
     struct SureDeath {
         PersonId who = kNoPerson;

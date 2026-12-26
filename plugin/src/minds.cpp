@@ -198,6 +198,7 @@ gb::MindScene Look(const gb::PlayerState& st) {
             continue;
         }
         if (!a || a == player || a->IsDead() || !a->Is3DLoaded() || !a->HasKeywordString("ActorTypeNPC") || a->IsSummoned() || a->IsCommandedActor() || people::IsFollower(a)) continue;
+        if (news::IsCourier(a)) continue;  // at work: he brings letters and papers, never a quarrel, a favour or gossip of his own
         if (a->GetActorRuntimeData().currentCombatTarget.get().get() == player) sc.foes.push_back(a->GetFormID());
         const float d = a->GetPosition().GetDistance(player->GetPosition());
         if (d <= kLook) close.push_back({ d, a });
@@ -351,6 +352,12 @@ void Talk(Doing& d, RE::Actor* a) {
         d.step = Doing::Step::End;
         d.until = Seconds() + kWalkLimit;
         return;
+    }
+    // Nameless to us, but another mod may show a name over his head: one name for him in what he says and what we ask.
+    if (const char* n = a->GetDisplayFullName(); n && *n && d.act.who != n && d.act.who == people::RoleOf(a)) {
+        const std::string shown = n;
+        if (const auto at0 = d.act.ask.text.find(d.act.who); !d.act.who.empty() && at0 != std::string::npos) d.act.ask.text.replace(at0, d.act.who.size(), shown);
+        d.act.who = shown;
     }
     LookAt(a, at);
     Speak(a, d.act.who, d.act.line);

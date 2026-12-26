@@ -972,7 +972,7 @@ std::optional<MindAct> World::atInn(const MindScene& scene, const std::vector<St
         a.ask.text = std::format("{} wants to fight you. Fists, nothing else.", n.m->displayName());
         a.ask.buttons.push_back("Come on, then.");
         s.does.push_back(1);
-        if (scene.gold >= s.gold) a.ask.buttons.push_back(std::format("Sit down. I'll stand you a drink. ({} septims)", s.gold)), s.does.push_back(2);
+        if (scene.gold >= s.gold) a.ask.buttons.push_back(std::format("Sit down, I'll buy you a drink. ({} septims)", s.gold)), s.does.push_back(2);
         a.ask.buttons.push_back("Turn your back.");
         s.does.push_back(0);
         a.ask.id = newAsk(std::move(s));

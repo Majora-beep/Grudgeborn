@@ -224,6 +224,7 @@ struct LoadSink final : RE::BSTEventSink<RE::TESObjectLoadedEvent> {
 };
 
 bool LeaveAlone(RE::Actor* a) {
+    if (a && standins::Is(a->GetFormID())) return true;
     if (!a || a->IsDead() || a == RE::PlayerCharacter::GetSingleton() || a->IsPlayerTeammate() || a->IsSummoned() || a->IsCommandedActor()) return true;
     return people::IsNamed(a);  // named game NPCs keep the game's (and other mods') look
 }

@@ -71,6 +71,13 @@ void World::playerRenown(const PlayerRenown& r) {
     if (!was && titleGate())
         log(EventKind::Title, "The Greybeards have trained the Dragonborn. Whoever beats you now will be famous for it.", {}, kNoOutfit, kNoOutfit, {}, true);
     updateEpithet();  // tiers that need a deed
+    // What he did for a hold, its people know him for: once each, also what a save had done before this was counted.
+    for (const auto& q : data_.renown.quests) {
+        if (q.standing <= 0 || q.hold.empty() || !has(playerRenown_.questsDone, q.key) || has(standingFor_, q.key)) continue;
+        standingFor_.push_back(q.key);
+        for (const auto& h : data_.holds)
+            if (q.hold == "*" || q.hold == h) standing(h).renown += q.standing;
+    }
     alignmentFromRenown(r);  // reputation: quest outcomes and the misc stats (world_alignment.cpp)
     discoverByFactions(r.factions);  // world_discovery.cpp: an outfit he has joined in the game
 }
@@ -568,7 +575,7 @@ std::vector<PersonId> World::freeCaptivesAt(const std::string& location, bool wi
 // ---- persistence: inside the "defeat" block ----------------------------------------------------------------------------
 
 void World::titleToJson(json& block) const {
-    block["renown"] = { { "dragonborn", playerRenown_.dragonborn }, { "greybeards", playerRenown_.greybeards }, { "stats", playerRenown_.stats }, { "quests", playerRenown_.questsDone },
+    block["renown"] = { { "dragonborn", playerRenown_.dragonborn }, { "greybeards", playerRenown_.greybeards }, { "stats", playerRenown_.stats }, { "quests", playerRenown_.questsDone }, { "standing", standingFor_ },
                          { "gates", playerRenown_.openGates } };
     json fame = json::array();
     for (const auto& [id, f] : fame_) fame.push_back({ id, f });
@@ -592,6 +599,7 @@ void World::titleFromJson(const json& j, const std::vector<OutfitId>& remap) {
         playerRenown_.greybeards = r->value("greybeards", false);
         playerRenown_.stats = r->value("stats", std::map<std::string, int>{});
         playerRenown_.questsDone = r->value("quests", std::vector<std::string>{});
+        standingFor_ = r->value("standing", std::vector<std::string>{});
         playerRenown_.openGates = r->value("gates", std::vector<std::string>{});
     }
     for (const auto& f : j.value("fame", json::array())) fame_[f[0].get<PersonId>()] = f[1].get<float>();

@@ -36,6 +36,7 @@
 #include <fstream>
 #include <set>
 #include <utility>
+#include <unordered_set>
 
 namespace grudge::ui {
 namespace {
@@ -73,6 +74,9 @@ struct Watch {
     Clock::time_point until;
 };
 std::vector<Watch> g_watch;
+constexpr float kFoundRange = 1400;           // units (~20 m): a nemesis the player walks up to, wherever he is
+constexpr float kFoundAgainHours = 72;        // game hours before the same one is introduced again
+std::unordered_map<RE::FormID, float> g_introduced;  // his last title card, in the game's hours passed
 
 std::atomic<RE::FormID> g_aimRef{ 0 };
 PortraitUrlFn g_portraitUrl = nullptr;   // SetPortraitSource
@@ -321,6 +325,7 @@ void ShowTitle(RE::FormID ref) {
     auto card = S().sim->titleCard(ref);
     if (!card) return;
     spdlog::info("ui: title card {} ({})", card->display, card->subtitle);
+    if (auto* cal = RE::Calendar::GetSingleton()) g_introduced[ref] = cal->GetHoursPassed();
     if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref); a && intro::Begin(a, *card)) return;
     if (Pages() && g_hudReady) {
         Call(g_hud, "gbTitle", gb::ui::cardJson(*card));
@@ -330,7 +335,31 @@ void ShowTitle(RE::FormID ref) {
     RE::SendHUDMessage::ShowHUDMessage(card->line.c_str());
 }
 
+// A nemesis the player comes upon himself (his camp, his town): introduced like one who came for him.
+void LookForNemeses() {
+    static Clock::time_point last{};
+    const auto now = Clock::now();
+    if (now - last < std::chrono::seconds(1)) return;
+    last = now;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* lists = RE::ProcessLists::GetSingleton();
+    auto* cal = RE::Calendar::GetSingleton();
+    if (!S().sim || !S().worldReady || !player || !lists || !cal || !WorldOnScreen() || !g_set.showsTitleCard() || defeat::Staging()) return;
+    const float hours = cal->GetHoursPassed();
+    for (auto& h : lists->highActorHandles) {
+        auto ptr = h.get();
+        RE::Actor* a = ptr.get();
+        if (!a || a == player || a->IsDead() || a->IsDisabled() || !a->Is3DLoaded() || a->GetPosition().GetDistance(player->GetPosition()) > kFoundRange) continue;
+        if (const auto it = g_introduced.find(a->GetFormID()); it != g_introduced.end() && hours >= it->second && hours - it->second < kFoundAgainHours) continue;
+        if (std::ranges::any_of(g_watch, [&](const Watch& w) { return w.actor == a->GetHandle(); })) continue;
+        if (people::OnPlayerSide(a) || !S().sim->titleCard(a->GetFormID())) continue;
+        spdlog::info("ui: a nemesis found where he is: {:08X}", a->GetFormID());
+        g_watch.push_back({ a->GetHandle(), now + std::chrono::seconds(20) });
+    }
+}
+
 void PumpTitles() {
+    LookForNemeses();
     if (g_watch.empty()) return;
     auto* player = RE::PlayerCharacter::GetSingleton();
     const auto now = Clock::now();
@@ -358,14 +387,21 @@ bool FigureSlot(const std::string& s) { return s == "person" || s == "card0" || 
 // His stored full figure, or word that there is none (the page then shows his name only).
 // why: what kept him from being drawn live (Phantasm's reason, or "unplaced"). Most of those pass (Phantasm: "open it
 // again to retry"), so the page asks again while it shows him; before 0.1.6 his picture stood in until the page was left.
+std::unordered_set<std::string> g_liveSlots;  // the slots whose live view the page shows now
+
+nlohmann::json StillJson(const std::string& slot, std::uint32_t person, const FigureStill& f) {
+    return { { "slot", slot }, { "person", person }, { "state", "still" }, { "url", f.url }, { "width", f.width }, { "height", f.height },
+             { "top", f.top }, { "bottom", f.bottom }, { "left", f.left }, { "right", f.right }, { "turns", f.turns }, { "silhouette", f.silhouette } };
+}
+
 void SendStill(const std::string& slot, const std::string& why) {
     const auto it = g_slots.find(slot);
     if (it == g_slots.end()) return;
+    g_liveSlots.erase(slot);
     nlohmann::json j{ { "slot", slot }, { "person", it->second.first }, { "state", "none" } };
     if (g_fig.still)
         if (const auto f = g_fig.still(it->second.first, it->second.second); f && !f->url.empty())
-            j = { { "slot", slot },          { "person", it->second.first }, { "state", "still" },           { "url", f->url },
-                  { "width", f->width },     { "height", f->height },        { "standingPx", f->standingPx }, { "silhouette", f->silhouette } };
+            j = StillJson(slot, it->second.first, *f);
     j["why"] = why;
     static std::map<std::string, std::string> logged;  // the page asks again every few seconds: a line only for news
     if (const auto what = std::format("{} {}", it->second.first, why); logged[slot] != what) {
@@ -684,18 +720,22 @@ void JsFigure(const std::string& text) {
         const std::uint32_t person = j.value("person", 0u);
         if (!FigureSlot(slot) || !person) return;
         const bool known = j.value("known", false);
+        if (const auto it = g_slots.find(slot); it == g_slots.end() || it->second.first != person) g_liveSlots.erase(slot);
         g_slots[slot] = { person, known };
         // His stored picture at once: the live one takes its place when it is drawn (Phantasm may need a few frames).
         if (g_fig.still && g_fig.open)
             if (const auto f = g_fig.still(person, known); f && !f->url.empty())
-                Call(g_menu, "gbFigureState", nlohmann::json{ { "slot", slot }, { "person", person }, { "state", "still" }, { "pending", true }, { "url", f->url }, { "width", f->width },
-                                                              { "height", f->height }, { "standingPx", f->standingPx }, { "silhouette", f->silhouette } }.dump());
+            {
+                auto s = StillJson(slot, person, *f);
+                s["pending"] = true;
+                Call(g_menu, "gbFigureState", s.dump());
+            }
         bool live = false;
         if (g_fig.open && g_fig.stage) {
             live = g_fig.open(slot, person, std::max(1u, j.value("w", 1u)), std::max(1u, j.value("h", 1u)), j.value("faceOn", false), known);
             if (live) Stage(slot, j);
         }
-        if (!live) SendStill(slot, "unplaced");  // the status sink reports a live one ("shown...", or "ended:..." -> the still)
+        if (!live) SendStill(slot, g_fig.coming && g_fig.coming(person) ? "coming" : "unplaced");  // the status sink reports a live one ("shown...", or "ended:..." -> the still)
     } catch (const std::exception& ex) {
         spdlog::warn("ui: bad figure request: {}", ex.what());
     }
@@ -735,6 +775,16 @@ void JsOrbit(const std::string& text) {
     } catch (const std::exception&) {}
 }
 
+// The page shows someone's picture where he can be turned: his other sides, "gbFigureSides" {slot, person, urls}.
+void JsFigureRound(const std::string& slot) {
+    const auto it = g_slots.find(slot);
+    if (it == g_slots.end() || !g_fig.turns) return;
+    g_fig.turns(it->second.first, [slot, person = it->second.first](std::vector<std::string> urls) {
+        if (const auto now = g_slots.find(slot); !g_menuOpen || now == g_slots.end() || now->second.first != person) return;
+        Call(g_menu, "gbFigureSides", nlohmann::json{ { "slot", slot }, { "person", person }, { "urls", std::move(urls) } }.dump());
+    });
+}
+
 // The page's one live figure, which the right stick turns and zooms ("" = none).
 void JsPadFigure(const std::string& slot) {
     const std::scoped_lock lock(g_padFigLock);
@@ -764,7 +814,7 @@ struct PageCall {
 constexpr PageCall kPageCalls[] = {
     { "gbClose", JsClose },       { "gbRefresh", JsRefresh },   { "gbPage", JsPage },   { "gbSetting", JsSetting },
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
-    { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit },
+    { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit }, { "gbFigureRound", JsFigureRound },
     { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
 };
 
@@ -919,6 +969,8 @@ struct PadPoll {
                     const float wheel = ry * std::abs(ry) * 4.0f * t;  // wheel notches: up to 4 a second, up = closer
                     Task([fig, yaw, wheel] {
                         if (!g_menuOpen || !g_slots.contains(fig)) return;
+                        if (!g_liveSlots.contains(fig))  // his picture: the page turns it
+                            return Call(g_menu, "gbTurnStill", nlohmann::json{ { "slot", fig }, { "yaw", yaw }, { "wheel", wheel } }.dump());
                         if (yaw != 0.0f && g_fig.orbit) g_fig.orbit(fig, yaw, 0.0f);
                         if (wheel != 0.0f && g_fig.zoom) g_fig.zoom(fig, wheel, 0.5f, 0.25f);  // towards his face
                     });
@@ -976,11 +1028,45 @@ public:
 
 };
 
+// ---- another mod's box while our scenes have the controls ----------------------------------------------------------
+// A gamepad's A and B in a box are the menu mode's Accept and Cancel, and those belong to the game's "menu" controls
+// (controlmap.txt, group 0x8). The telling of a defeat takes those, so a box another mod put up meanwhile (SunHelm, as
+// the hours ran by) could only be answered on the keyboard, and the scene waited for it. So: given back while a box, or
+// anything else that stops the game, is up, and taken again after it if the scene still runs.
+struct BoxKeys {
+    static inline bool given = false;
+
+    static void Set(bool on) {
+        auto* cm = RE::ControlMap::GetSingleton();
+        if (!cm) return;
+        constexpr auto kMenu = static_cast<std::uint32_t>(RE::UserEvents::USER_EVENT_FLAG::kMenu);
+        std::uint32_t now = 0, stored = 0;
+        cm->GetControlsState(now, stored);
+        cm->SetControlsState(on ? now | kMenu : now & ~kMenu, stored);
+    }
+
+    static void Sync() {
+        auto* ui = RE::UI::GetSingleton();
+        auto* cm = RE::ControlMap::GetSingleton();
+        if (!ui || !cm) return;
+        const bool scene = defeat::Staging() || intro::Filming();
+        const bool box = ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || (ui->GameIsPaused() && !g_menuOpen);
+        if (scene && box) {
+            if (cm->IsMenuControlsEnabled()) return;
+            Set(true);
+            if (!std::exchange(given, true)) spdlog::info("ui: a box is up in one of our scenes: the menu controls are back until it is answered");
+        } else if (std::exchange(given, false) && scene) {
+            Set(false);
+        }
+    }
+};
+
 // A game menu opening or closing: hide the HUD view at once instead of at the next tick.
 class MenuSink final : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
 public:
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent*, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         Task([] {
+            BoxKeys::Sync();
             SyncHudVisibility();
             RefreshCard();
             PumpAsks();
@@ -1221,6 +1307,7 @@ void Reset() {
         g_queue.clear();  // a different game: its history too
     }
     g_watch.clear();
+    g_introduced.clear();
     g_aimRef = 0;
     {
         std::scoped_lock lock(g_askLock);
@@ -1245,6 +1332,7 @@ void Tick() {
             MakeViews();
         }
     }
+    BoxKeys::Sync();
     SyncHudVisibility();
     PumpLines();
     PumpTitles();
@@ -1370,6 +1458,8 @@ void FigureStatus(const std::string& slot, const std::string& state, const std::
         if (!g_menuOpen || !g_slots.contains(slot)) return;
         if (state.starts_with("ended")) return SendStill(slot, state.size() > 6 ? state.substr(6) : std::string("ended"));  // too far to draw ("not-loaded"), or it stopped
         nlohmann::json j{ { "slot", slot }, { "person", g_slots[slot].first }, { "state", state } };
+        if (state.starts_with("shown")) g_liveSlots.insert(slot);
+        else g_liveSlots.erase(slot);
         if (!imageUrl.empty()) j["url"] = imageUrl;  // shown: the live view's texture image
         Call(g_menu, "gbFigureState", j.dump());
     });

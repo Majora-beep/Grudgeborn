@@ -284,7 +284,7 @@ void World::alignmentFromRenown(const PlayerRenown& r) {
             scale = base != 0 ? q->weight / base : 1;
         }
         AlignContext ctx;
-        ctx.hold = alignHold_;
+        ctx.hold = q->hold.empty() ? alignHold_ : q->hold;
         ctx.scale = scale;
         ctx.what = q->what;
         ctx.witnesses = 1;

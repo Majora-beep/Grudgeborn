@@ -177,7 +177,7 @@ struct PlayerState {
 // The broadsheet on sale where the player is (news.h): for the broadsheet page, and the game's book reader without it.
 struct BroadsheetInfo {
     std::string paper;                // key ("bellman")
-    std::string name;                 // "The Windhelm Bellman"
+    std::string name;                 // "The Eastmarch Bellman"
     int number = 0;
     int price = 0;                    // septims
     bool owned = false;               // bought already: reading again is free
@@ -189,7 +189,7 @@ struct BroadsheetInfo {
 
 // One paper in a courier's bundle: the last few of every paper in Skyrim, sold for their price like the new one.
 struct BackIssue {
-    std::string paper, name;          // key, "The Windhelm Bellman"
+    std::string paper, name;          // key, "The Eastmarch Bellman"
     int number = 0;
     int price = 0;
     bool owned = false;
@@ -716,6 +716,7 @@ public:
     // The same for someone on the "People you've met" page who is nobody else in the world: kMindFigure | id (gb/minds.h).
     virtual std::optional<PortraitKey> mindKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
+    virtual std::uint32_t gameBaseOf(std::uint32_t person) const { (void)person; return 0; }  // his actor base; 0: never met, dead or unknown
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
     virtual bool personAlive(std::uint32_t person) const { (void)person; return true; }      // unknown: taken as alive
     // alliances between outfits (a backend without them returns nothing)

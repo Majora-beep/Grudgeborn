@@ -478,4 +478,8 @@ void GiveGold(int amount) {
 
 namespace grudge::letters {
 void Open() { OpenMain(false); }  // the menu's Letters tab: "Write a letter"
+bool IsPost(const RE::TESObjectREFR* ref) {
+    const auto post = g_post.get();
+    return ref && post.get() == ref;
+}
 }  // namespace grudge::letters

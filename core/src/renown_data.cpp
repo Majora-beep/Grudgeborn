@@ -66,6 +66,8 @@ RenownData loadRenownData(const std::filesystem::path& file) {
         r.weight = q.value("weight", 0.0f);
         r.category = q.value("category", "");
         r.what = q.value("what", "");
+        r.hold = q.value("hold", "");
+        r.standing = q.value("standing", 0.0f);
         if (r.quest.empty() && !r.deadRef) throw std::runtime_error(file.string() + ": quest '" + r.key + "' has neither a quest nor a deadRef");
         d.quests.push_back(std::move(r));
     }

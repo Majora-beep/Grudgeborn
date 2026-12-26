@@ -6,7 +6,8 @@
 // the notification area. No ESP, no dialogue edits: the vanilla line plays as always.
 //
 // The broadsheet: after talking to an innkeeper who told a rumour, or to a courier, a message box
-// offers the issue on sale in that hold. A bought (or owned) issue is handed over as a printed sheet:
+// offers the issue on sale in that hold (at a courier's post only one the player has neither bought nor
+// turned down: his letters menu, which opens next, has the older papers). A bought (or owned) issue is handed over as a printed sheet:
 // Grudgeborn's menu opens on it alone (ui::ShowBroadsheet, menu.html gbPaper: masthead, columns and
 // headlines in the menu's theme), and the Letters section keeps it to read again. Without Magelight UI
 // it opens in the game's own Book Menu with the issue as its text: the engine's open-book function
@@ -56,14 +57,6 @@ bool IsInnkeeper(RE::Actor* a) {
     return a && ((inn && a->IsInFaction(inn)) || (server && a->IsInFaction(server)));
 }
 
-bool IsCourier(RE::Actor* a) {
-    auto* base = a ? a->GetActorBase() : nullptr;
-    if (!base) return false;
-    for (RE::FormID id : kCouriers)
-        if (auto* npc = SkyrimForm<RE::TESNPC>(id); npc && npc == base) return true;
-    return false;
-}
-
 std::string HoldFor(RE::TESObjectREFR* ref) {
     std::string h = people::HoldOf(ref);
     if (h.empty()) h = people::HoldOf(RE::PlayerCharacter::GetSingleton());
@@ -111,7 +104,8 @@ void OpenReader(const std::string& bookText) {
 // ---- the offer -----------------------------------------------------------------------------------
 
 std::mutex g_mutex;
-RE::ObjectRefHandle g_seller;     // who offers the broadsheet once the dialogue closes
+RE::ObjectRefHandle g_seller;     // the innkeeper who told a rumour: offers the broadsheet once the dialogue closes
+RE::ObjectRefHandle g_partner;    // who the player is talking to
 std::set<std::string> g_declined;  // "bellman:1347": not offered again this session
 
 // The courier's bundle: every paper of the last weeks, to be bought and read however late (user: a failsafe for a missed
@@ -167,16 +161,16 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     const std::string tag = std::format("{}:{}", bs->paper, bs->number);
     const std::string sellerName = seller->GetName();
     const bool courier = IsCourier(seller->As<RE::Actor>());
-    if (g_declined.contains(tag) && !courier) return;  // a courier always has his bundle to show
+    // A courier on the road always has his bundle to show; everyone else speaks up only for one that is news to him.
+    if ((bs->owned || g_declined.contains(tag)) && (!courier || letters::IsPost(seller.get()))) return;
     const std::string hold = HoldFor(seller.get());
     const std::string page = bs->pageJson, text = bs->bookText;
     if (bs->owned) {
         ui::Ask({ .title = std::format("{}, No. {}", bs->name, bs->number), .text = "You already have this one.",
-                  .buttons = courier ? std::vector<std::string>{ "Read it", "Older papers", "Not now" } : std::vector<std::string>{ "Read it", "Not now" }, .cancel = courier ? 2 : 1,
-                  .then = [page, text, tag, courier, sellerHandle, hold](int b) {
+                  .buttons = { "Read it", "Older papers", "Not now" }, .cancel = 2,
+                  .then = [page, text, sellerHandle, hold](int b) {
                       if (b == 0) ui::ShowBroadsheet(page, text);
-                      else if (b == 1 && courier) Bundle(sellerHandle, hold, 0);
-                      else g_declined.insert(tag);
+                      else if (b == 1) Bundle(sellerHandle, hold, 0);
                   } });
         return;
     }
@@ -224,15 +218,13 @@ struct TopicSink : RE::BSTEventSink<RE::TESTopicInfoEvent> {
         if (!speaker || speaker == RE::PlayerCharacter::GetSingleton()) return RE::BSEventNotifyControl::kContinue;
         auto* info = RE::TESForm::LookupByID<RE::TESTopicInfo>(e->topicInfoFormID);
         const bool rumourTopic = info && info->parentTopic && info->parentTopic->data.subtype.get() == RE::DIALOGUE_DATA::Subtype::kRumors;
-        const bool inn = rumourTopic && IsInnkeeper(speaker);
-        const bool courier = IsCourier(speaker);
-        if (!inn && !courier) return RE::BSEventNotifyControl::kContinue;
+        // Couriers are not looked for here: the one standing in an inn talks to himself, and his lines end too.
+        if (!rumourTopic || !IsInnkeeper(speaker)) return RE::BSEventNotifyControl::kContinue;
         const RE::ObjectRefHandle handle = speaker->CreateRefHandle();
         {
             std::lock_guard lock(g_mutex);
             g_seller = handle;
         }
-        if (!inn) return RE::BSEventNotifyControl::kContinue;
         if (auto* tasks = SKSE::GetTaskInterface())
             tasks->AddTask([handle] {
                 auto& s = S();
@@ -247,12 +239,22 @@ struct TopicSink : RE::BSTEventSink<RE::TESTopicInfoEvent> {
 
 struct MenuSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
-        if (!e || e->opening || e->menuName != RE::DialogueMenu::MENU_NAME) return RE::BSEventNotifyControl::kContinue;
-        RE::ObjectRefHandle seller;
+        if (!e || e->menuName != RE::DialogueMenu::MENU_NAME) return RE::BSEventNotifyControl::kContinue;
+        if (e->opening) {
+            auto* topics = RE::MenuTopicManager::GetSingleton();
+            std::lock_guard lock(g_mutex);
+            g_seller = {};  // a rumour whose end came after the last conversation closed
+            g_partner = topics ? topics->speaker : RE::ObjectRefHandle{};
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        RE::ObjectRefHandle seller, partner;
         {
             std::lock_guard lock(g_mutex);
             seller = std::exchange(g_seller, {});
+            partner = std::exchange(g_partner, {});
         }
+        if (!seller)
+            if (auto who = partner.get(); who && IsCourier(who->As<RE::Actor>())) seller = partner;
         if (seller)
             if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([seller] { Offer(seller); });
         return RE::BSEventNotifyControl::kContinue;
@@ -273,7 +275,16 @@ void Install() {
 void ResetSession() {
     std::lock_guard lock(g_mutex);
     g_seller = {};
+    g_partner = {};
     g_declined.clear();
+}
+
+bool IsCourier(RE::Actor* a) {
+    auto* base = a ? a->GetActorBase() : nullptr;
+    if (!base) return false;
+    for (RE::FormID id : kCouriers)
+        if (auto* npc = SkyrimForm<RE::TESNPC>(id); npc && npc == base) return true;
+    return false;
 }
 
 std::string HallOf(RE::TESObjectREFR* ref) {

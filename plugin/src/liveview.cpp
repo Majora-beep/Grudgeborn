@@ -624,7 +624,7 @@ void Draw() {
         } else if (figure > total / 500) {
             pr.done = pr.seen = true;
             told.push_back(j.name);
-            g_drawn.insert(pr.ref);
+            if (!standins::Is(pr.ref)) g_drawn.insert(pr.ref);
             if (pr.step) g_helped[{ j.name, pr.person }] = pr.step;
             spdlog::info("liveview probe: {} shows the figure ({} of {} pixels) at draw {} {}", j.name, figure, total, pr.draws,
                          pr.applied.empty() ? std::string("as opened") : "after: " + pr.applied);
@@ -736,8 +736,28 @@ void Show(bool on) {
     }
     for (const auto& name : open) phantasm::CloseView(name);
     if (!on) g_helped.clear();
+    if (!on)  // after Phantasm has let go of them: its own work runs in the same queue
+        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] {
+            {
+                std::lock_guard lock(g_mutex);
+                if (g_shown) return;  // open again already
+            }
+            standins::Clear();
+        });
     if (!g_registered) return;
     if (auto* q = RE::UIMessageQueue::GetSingleton()) q->AddMessage(kMenuName, on ? RE::UI_MESSAGE_TYPE::kShow : RE::UI_MESSAGE_TYPE::kHide, nullptr);
+}
+
+void LetGo() {
+    std::vector<std::string> theirs;
+    for (const auto& [name, p] : g_probes)
+        if (standins::Is(p.ref)) theirs.push_back(name);
+    for (const auto& name : theirs) {
+        Close(name);
+        g_probes.erase(name);
+        Report(name, "ended:saving", "");  // his picture, and the page asks for him again
+    }
+    standins::Clear();
 }
 
 void Reset() {
@@ -799,10 +819,12 @@ static std::string CaughtDoing(const RE::Actor* actor) {
     return "";
 }
 
+bool Standing(const RE::Actor* actor) { return OnHisFeet(actor) && CaughtDoing(actor).empty(); }
+
 static std::string StandingIdle(RE::FormID ref) {
     auto* actor = RE::TESForm::LookupByID<RE::Actor>(ref);
     const bool up = OnHisFeet(actor);
-    const auto doing = up ? CaughtDoing(actor) : std::string("not on his feet");
+    const auto doing = standins::Is(ref) ? std::string("a stand-in, who has done nothing yet") : up ? CaughtDoing(actor) : std::string("not on his feet");
     if (doing.empty()) return "";
     spdlog::info("liveview: {:08X} is {}: the figure stands", ref, doing);
     // Held as he is, where no idle can be played: better than a loop of what he did. Beasts have a skeleton of their own.
@@ -862,17 +884,33 @@ static bool OtherSkeleton(const RE::Actor* actor) {
     return true;
 }
 
+static std::set<std::uint32_t> g_coming;
+bool Coming(std::uint32_t person) { return g_coming.contains(person); }
+
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt) {
     auto& s = S();
     if (!Ready() || !s.sim) return false;
     const bool isPlayer = person == kPlayerFigure;  // the Reputation page: the player himself
-    const std::uint32_t ref = isPlayer ? 0x14u : s.sim->gameRefOf(person);
-    if (!ref) return false;
+    const std::uint32_t own = isPlayer ? 0x14u : s.sim->gameRefOf(person);
+    std::uint32_t ref = own;
     const auto* actor = RE::TESForm::LookupByID<RE::Actor>(ref);
+    g_coming.erase(person);
+    if (!isPlayer && !(actor && actor->Is3DLoaded() && actor->Get3D(false))) {  // too far away: another body stands in for him
+        bool coming = false;
+        if (const auto stand = standins::For(person, own, &coming)) {
+            ref = stand;
+            actor = RE::TESForm::LookupByID<RE::Actor>(ref);
+        } else if (coming) {
+            g_coming.insert(person);
+            return false;
+        }
+    }
+    if (!ref) return false;
     // Too far away to have a body: Phantasm would hold an empty view for four seconds before saying so. Unless it has drawn
     // him since the load, and so kept his look.
     if (!isPlayer && !g_drawn.contains(ref) && !(actor && actor->Is3DLoaded() && actor->Get3D(false))) return false;
-    const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(ref);
+    if (!isPlayer && portraits::TooBig(actor)) return false;
+    const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(own);
     const bool seen = isPlayer || opt.known || portraits::Seen(person) || (key && key->met);
     phantasm::ViewOptions vo;
     vo.hostless = true;  // Phantasm hands us the SRV; we key it into the slot's own image

@@ -143,8 +143,10 @@ void Policy(int blocked) {
 
 // The real death under Trick Death: it would catch this death too and show its Game Over again. So it is turned off
 // first, and the death comes half a second later (td::Tick), after the policy call has run.
+// He has only just been put up again and something may still protect him, so it is looked at every tick until he is dead.
 struct Kill {
     bool pending = false;
+    int tries = 0;
     Clock::time_point at{};
     RE::ActorHandle killer;
     std::string why;
@@ -152,7 +154,7 @@ struct Kill {
 
 void Off(RE::Actor* killer, std::string why) {
     Policy(g_tdBlock | kOff);
-    g_kill = { true, Clock::now() + 500ms, killer ? killer->GetHandle() : RE::ActorHandle{}, std::move(why) };
+    g_kill = { true, 0, Clock::now() + 500ms, killer ? killer->GetHandle() : RE::ActorHandle{}, std::move(why) };
     spdlog::info("defeat: Trick Death turned off for the real death");
 }
 }  // namespace td
@@ -997,6 +999,11 @@ void Finish(bool clear = false) {  // clear: the screen already is
     plan.text += g_stage.where;
     if (!clear) Fade(false, 2.0f);
     Controls(true);
+    if (auto* cm = RE::ControlMap::GetSingleton()) {  // the menus at once: the call above goes through Papyrus, and a box may be up before it runs
+        std::uint32_t now = 0, stored = 0;
+        cm->GetControlsState(now, stored);
+        cm->SetControlsState(now | static_cast<std::uint32_t>(RE::UserEvents::USER_EVENT_FLAG::kMenu), stored);
+    }
     if (plan.outcome == gb::DefeatOutcome::Jailed) {
         auto* faction = plan.crimeFaction.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESFaction>(plan.crimeFaction);
         if (!faction)
@@ -1208,12 +1215,39 @@ void OnGameLoaded() {
                  g_mode != 0 ? g_tdBlock : 0);
 }
 
+// The real death he is owed. The script call alone can leave him standing (2026-12-26: told he was dead, he fought on
+// for 7 s until the same bandit killed him again), so from the second look on he is killed outright.
+void Owed() {
+    constexpr int kTries = 8;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || player->IsDead()) {
+        if (g_kill.tries > 1) spdlog::info("defeat: the real death took at try {}", g_kill.tries);
+        g_kill = {};
+        return;
+    }
+    if (g_kill.tries >= kTries) {
+        spdlog::warn("defeat: he outlived the real death {} times - left mortal, the next one is the game's own", kTries);
+        g_kill = {};
+        return;
+    }
+    g_kill.at = Clock::now() + 500ms;
+    auto* base = player->GetActorBase();
+    const auto flag = [&](RE::ACTOR_BASE_DATA::Flag f) { return base && base->actorData.actorBaseFlags.any(f); };
+    if (++g_kill.tries == 1) {
+        spdlog::info("defeat: before the real death - ghost {}, invulnerable {}, essential {}", player->IsGhost(),
+                     flag(RE::ACTOR_BASE_DATA::Flag::kInvulnerable), player->IsEssential());
+        RealDeath(g_kill.killer.get().get(), g_kill.why);
+        return;
+    }
+    spdlog::warn("defeat: the real death didn't take (try {}; ghost {}, invulnerable {}, essential {}) - killed outright", g_kill.tries,
+                 player->IsGhost(), flag(RE::ACTOR_BASE_DATA::Flag::kInvulnerable), player->IsEssential());
+    SetEssential(false);
+    player->KillImmediate();
+}
+
 // After Trick Death's own respawn (and the 1.2 s other mods take to settle him: the OoT bridge's continue hearts).
 void Tick() {
-    if (g_kill.pending && Clock::now() >= g_kill.at) {
-        g_kill.pending = false;
-        RealDeath(g_kill.killer.get().get(), g_kill.why);
-    }
+    if (g_kill.pending && Clock::now() >= g_kill.at) Owed();
     if (!g_up) return;
     if (!g_picked) {  // up without a continue: Load Last Save on its way, or an ally saved him (Borrowed Time)
         g_up = false;
@@ -1847,6 +1881,8 @@ void Install() {
             spdlog::info("defeat: Trick Death's mod events watched");
         }
 }
+
+bool Staging() { return g_stage.step != Step::Idle; }
 
 void Guard(bool on) {
     g_guarded = on;

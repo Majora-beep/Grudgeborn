@@ -565,7 +565,7 @@ std::string World::mindLine(const std::string& key, const Mind& m, const MindMem
 std::string World::mindSay(std::vector<std::string> pool, const MindMemory* about) {
     std::erase_if(pool, [&](const std::string& l) {
         return (l.find("{place}") != std::string::npos && (!about || about->place.empty())) || (l.find("{from}") != std::string::npos && (!about || about->from.empty())) ||
-               (l.find("{who}") != std::string::npos && (!about || about->who.empty()));
+               (l.find("{who}") != std::string::npos && (!about || about->who.empty() || (about->who == about->from && l.find("{from}") != std::string::npos)));
     });
     std::vector<std::string> fresh;
     for (const auto& l : pool)

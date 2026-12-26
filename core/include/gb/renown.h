@@ -38,6 +38,8 @@ struct RenownQuest {
     float weight = 0;
     std::string category;               // biggest, large, medium, story (for the docs and the log)
     std::string what;                   // "slew Alduin"
+    std::string hold;                   // whose people think better of him for it ("*" = every hold); "" = none
+    float standing = 0;                 // by how much (Standing::renown)
 };
 
 struct EpithetTier {

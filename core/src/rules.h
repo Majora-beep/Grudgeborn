@@ -130,6 +130,7 @@ inline std::string followerTitle(const F& f) {
     if (f.renown >= 60) return "the Bold";
     return {};
 }
+constexpr float kDragonRenown = 10;                   // a nameless dragon killed in a hold (a named one: 25)
 constexpr std::array<float, 3> kFameSteps{ 50, 120, 250 };  // renown + infamy that gets a chronicle mention
 
 inline float killHeat(Tier t) {
@@ -316,6 +317,9 @@ constexpr float kWarSpentGrievance = 0.7f;               // grievance left once 
 constexpr int kWarWearyDays = 240;                       // an outfit that fought a war in this window...
 constexpr float kWarWeary = 0.35f;                       // ...is this much as hungry for another, per war
 constexpr float kWarSecondFront = 0.15f;                 // already at war elsewhere
+constexpr float kWarTiring = 1.0f / 30.0f;               // a war cools this much more a day for every day it has lasted: months, not years
+constexpr int kWarRunaway = 200;                         // battles no war reaches now: one from an older save that could not end
+constexpr float kNeutralFloor = -10.0f;                  // Outfit::neutral and an army never sink below this
 constexpr float kWarStartChance = 0.25f;                 // a flashpoint between bitter, hungry neighbours becomes a war
 // Deep enmities don't fade to nothing: without fresh wrongs, a pair outfits.json starts at kOldHatredBelow or worse
 // (the Dawnguard and the Volkihar, the Forsworn and the holds) settles toward this share of it, so old enemies keep
@@ -387,6 +391,7 @@ constexpr int kMadMight = 2;               // the mad fight harder
 constexpr float kThreatTakenGrudge = 10;   // a threatened man's grudge: at least his breaking point plus this
 constexpr float kThreatTakenGear = 1.0f;   // gear xp: one step, readied for the player
 constexpr float kThreatWeight = 6;         // added to his weight among the nemeses who might come
+constexpr int kThreatGapHours = 12;        // between two threatened men setting out
 constexpr int kThreatAmbushMen = 2;        // the cold bring this many more to their ambush
 constexpr float kThreatKeptHeat = 10, kThreatKeptStress = 0.25f;  // kill him anyway: his outfit is shaken
 constexpr float kComebackNemesis = 0.015f;  // a nemesis whose death was not made sure (soul trap, fire) comes back this often (x temper): very rare

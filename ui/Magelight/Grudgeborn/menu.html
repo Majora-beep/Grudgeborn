@@ -30,6 +30,9 @@
 .slot, .face { background:#000; }
 #astage .slot { background-color:#000; }
 img.unseen { filter:brightness(0) invert(.13); }
+.fig .round { position:relative; flex:none; }
+.slot .fig .round img { position:absolute; left:0; top:0; width:100%; height:100%; visibility:hidden; }
+.slot .fig .round img.on { visibility:visible; }
 .slot.defeated .fig img.unseen { filter:brightness(0) invert(.08); }
 </style>
 <script src="icons.js"></script>
@@ -270,7 +273,7 @@ function askAgain(el, f) {
 function closeSlots() {
   Object.values(retries).forEach((r) => clearTimeout(r.timer)); retries = {};
   if (slotsOpen.size) call("gbFigureClose", "*");
-  slotsOpen.clear(); figs = {};
+  slotsOpen.clear(); figs = {}; looks = {};
 }
 function afterLayout() {
   const one = figuresOn && ($("pstage") || $("astage"));
@@ -282,7 +285,12 @@ function afterLayout() {
 // (the stick then moves around the page like the left one). The plugin reads the stick itself, every frame.
 let padFig = null;
 function padFigure(slot) { if (slot !== padFig) { padFig = slot; call("gbPadFigure", slot); } }
-const figHint = () => pad ? `<span class="chip">RS</span> turn and zoom` : `drag to turn &nbsp;-&nbsp; wheel to zoom`;
+// A single picture (no other sides taken yet) can only be looked at closer.
+const figHint = (turns = true) => pad ? `<span class="chip">RS</span> ${turns ? "turn and zoom" : "zoom"}` : `${turns ? "drag to turn &nbsp;-&nbsp; " : ""}wheel to zoom`;
+function hintOf(el, turns) {  // turns: null when there is nothing to look at
+  const h = el.querySelector(".hint");
+  if (h) h.innerHTML = turns === null ? "" : figHint(turns);
+}
 let restage = 0;
 function sendStages() {
   if (!slotsOpen.size) return;
@@ -295,7 +303,7 @@ function sendStages() {
 }
 window.addEventListener("resize", sendStages);
 // From the plugin: {slot, person, state: "shown"|"shown:silhouette"|"shown:last-seen"|"waiting:..."|"still"|"none", url,
-// standingPx, silhouette}. A shown one's url is its live image (the plugin redraws it every frame).
+// width, height, turns, silhouette, and the box he fills in the picture: top, bottom, left, right}. A shown one's url is its live image (the plugin redraws it every frame).
 function liveImg(el, url) {
   let img = [...el.children].find((c) => c.tagName === "IMG" && c.classList.contains("live"));
   if (!url) { if (img) img.remove(); return; }
@@ -317,36 +325,86 @@ window.gbFigureState = (s) => {
     if (!fig.firstChild || !live || live.complete) swap();
     else { live.addEventListener("load", swap, { once: true }); setTimeout(swap, 300); }
     if (f.state === "shown:silhouette") markUndiscovered(el);
+    hintOf(el, true);
   } else if (f.state === "still") {
     if (f.pending && el.classList.contains("live")) return;  // the live one was quicker
     if (!f.pending) askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null);
     const now = fig.querySelector("img");
-    if (!now || now.getAttribute("src") !== f.url) fig.innerHTML = `<img alt="" class="${f.silhouette ? "unseen" : ""}" src="${f.url}">`;  // a retry that failed: left as it is
+    if (!now || now.getAttribute("src") !== f.url) {  // else a retry that failed: left as it is
+      fig.innerHTML = `<div class="round"><img alt="" class="on ${f.silhouette ? "unseen" : ""}" src="${f.url}"></div>`;
+      fig.style.transform = "";
+      looks[f.slot] = { person: f.person, yaw: 0, zoom: 1, x: 0, y: 0, sides: false };
+    }
     if (f.silhouette) markUndiscovered(el);
     scaleStills();
+    const look = looks[f.slot];
+    hintOf(el, !!(look && look.sides));
+    if (f.turns > 1 && look && !look.sides && !look.asked && el.onwheel) {  // his other sides, once he is really looked at and not only passed in the list
+      look.asked = true;
+      setTimeout(() => { if (looks[f.slot] === look && slotsOpen.has(f.slot)) call("gbFigureRound", f.slot); }, 250);
+    }
   } else if (f.state === "none") {
     askAgain(el, f);
     el.classList.remove("live"); liveImg(el, null);
-    fig.innerHTML = `<div class="nopic">${["not-loaded", "unplaced"].includes(f.why) ? "Not nearby, and no picture taken yet" : "No picture"}</div>`;
+    fig.innerHTML = f.why === "coming" ? "" : `<div class="nopic">${["not-loaded", "unplaced"].includes(f.why) ? "Not nearby, and no picture taken yet" : "No picture"}</div>`;
+    fig.style.transform = ""; delete looks[f.slot];
+    hintOf(el, null);
   }
+};
+// A stored picture is turned and zoomed here on the page: his other sides lie over one another and one is shown.
+let looks = {};  // slot -> { person, yaw, zoom, x, y (how far it is moved, in shares of the slot), sides }
+window.gbFigureSides = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  const el = document.querySelector(`.slot[data-slot="${f.slot}"]`), look = looks[f.slot], round = el && el.querySelector(".round");
+  if (!round || !look || look.person !== f.person || look.sides) return;
+  f.urls.forEach((u) => { const i = document.createElement("img"); i.alt = ""; i.src = u; round.appendChild(i); });
+  look.sides = true;
+  hintOf(el, true);
+};
+// yaw: degrees, to the right with the pointer. wheel: notches, up is closer, towards (u, v) of the slot. dy: pixels.
+function turnStill(el, { yaw = 0, wheel = 0, u = 0.5, v = 0.25, dy = 0 }) {
+  const look = el && looks[el.dataset.slot], fig = el && el.querySelector(".fig"), round = fig && fig.querySelector(".round");
+  if (!round || !look) return;
+  if (yaw && look.sides) {
+    look.yaw = (look.yaw + yaw) % 360;
+    const n = round.children.length, at = ((Math.round(-look.yaw / 360 * n) % n) + n) % n;
+    [...round.children].forEach((c, i) => c.classList.toggle("on", i === at));
+  } else if (yaw && look.zoom > 1) look.x += yaw / 0.4 / Math.max(1, fig.clientWidth);
+  if (wheel) {
+    const z = Math.min(3, Math.max(1, look.zoom * Math.pow(1.16, wheel))), k = z / look.zoom;
+    look.x = (u - .5) - ((u - .5) - look.x) * k;  // what is under the pointer stays under it
+    look.y = (v - .5) - ((v - .5) - look.y) * k;
+    look.zoom = z;
+  }
+  if (dy) look.y += dy / Math.max(1, fig.clientHeight);
+  const m = (look.zoom - 1) / 2;  // never past the picture's edge
+  look.x = Math.min(m, Math.max(-m, look.x)); look.y = Math.min(m, Math.max(-m, look.y));
+  fig.style.transform = look.zoom > 1 ? `translate(${(look.x * 100).toFixed(2)}%, ${(look.y * 100).toFixed(2)}%) scale(${look.zoom.toFixed(3)})` : "";
+}
+window.gbTurnStill = (s) => {
+  let f; try { f = JSON.parse(s); } catch (e) { return; }
+  turnStill(document.querySelector(`.slot[data-slot="${f.slot}"]`), f);
 };
 function markUndiscovered(el) {
   if (el.classList.contains("defeated")) return;
   el.classList.add("undisc");  // his name stays: only his look is unknown
 }
-// Stored figures share one scale with the feet at the picture's foot: one factor for the page keeps true heights,
-// chosen so the tallest fills 96% of the room under the names.
+// Stored figures stand on the slot's floor, measured by what is drawn of them, head to foot (Phantasm's own standing
+// height left out a fifth of a tall man, and cut his head off): one factor for the page, chosen so the tallest fills 96%
+// of the room under the names. A figure alone on his page keeps his hands and weapon inside the slot too.
 function scaleStills() {
-  const stills = Object.values(figs).filter((f) => f.state === "still" && f.standingPx > 0);
+  const stills = Object.values(figs).filter((f) => f.state === "still" && f.height > 0).map((f) => {
+    const el = document.querySelector(`.slot[data-slot="${f.slot}"]`), fig = el && el.querySelector(".fig");
+    return { f, fig, round: fig && fig.querySelector(".round"), tall: (f.bottom - f.top + 1) || f.height, wide: (f.right - f.left + 1) || f.width };
+  }).filter((s) => s.round);
   if (!stills.length) return;
-  const tallest = Math.max(...stills.map((f) => f.standingPx));
-  stills.forEach((f) => {
-    const el = document.querySelector(`.slot[data-slot="${f.slot}"]`), img = el && el.querySelector(".fig img");
-    if (!img) return;
-    const k = el.querySelector(".fig").clientHeight * 0.96 / tallest;
-    img.style.height = Math.round((f.height || 640) * k) + "px";
-    img.style.width = Math.round((f.width || 320) * k) + "px";
+  const one = stills.length === 1 && !!stills[0].fig.closest("#pstage, #astage");
+  const k = Math.min(...stills.map((s) => Math.min(s.fig.clientHeight * (one ? 0.91 : 0.96) / s.tall, one ? s.fig.clientWidth * 0.98 / s.wide : Infinity)));
+  stills.forEach(({ f, fig, round }) => {
+    round.style.height = Math.round(f.height * k) + "px";
+    round.style.width = Math.round(f.width * k) + "px";
+    round.style.marginBottom = Math.round((one ? fig.clientHeight * 0.05 : 0) - (f.height - 1 - (f.bottom || f.height - 1)) * k) + "px";  // alone: above the hint
   });
 }
 window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
@@ -1208,20 +1266,21 @@ function personScreen(p) {
   footer([["nav", "Navigate"], ["b", "Back"]]);
   focusEl($("back"), true);
 }
-// Turning and zooming the live figure on the person page.
+// Turning and zooming the figure on a page of his own: the live view, or his stored picture.
 function dragFigure(el) {
   let down = null;
   el.onmousedown = (e) => { down = { x: e.clientX, y: e.clientY }; e.preventDefault(); };
   window.onmouseup = () => { down = null; };
   window.onmousemove = (e) => {
-    if (!down || !el.classList.contains("live")) return;
+    if (!down) return;
+    if (!el.classList.contains("live")) { turnStill(el, { yaw: (e.clientX - down.x) * 0.4, dy: e.clientY - down.y }); down = { x: e.clientX, y: e.clientY }; return; }
     call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, yaw: (e.clientX - down.x) * 0.4, pitch: e.clientY - down.y }));
     down = { x: e.clientX, y: e.clientY };
   };
   el.onwheel = (e) => {
-    if (!el.classList.contains("live")) return;
     const r = el.getBoundingClientRect();
-    call("gbOrbit", JSON.stringify({ slot: el.dataset.slot, wheel: -Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100)), u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height }));
+    const z = { slot: el.dataset.slot, wheel: -Math.sign(e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 100)), u: (e.clientX - r.left) / r.width, v: (e.clientY - r.top) / r.height };
+    if (el.classList.contains("live")) call("gbOrbit", JSON.stringify(z)); else turnStill(el, z);
     e.preventDefault();
   };
 }

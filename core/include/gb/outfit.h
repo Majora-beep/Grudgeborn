@@ -195,6 +195,7 @@ struct Outfit {
     bool loreLeaderFamous = false;      // known by sight across Skyrim (Ulfric, the jarls): never "Undiscovered" in the menu
     std::vector<LoreRank> loreRanks;    // the game's own officers under the lore leader, seated first (from the data)
     bool provokedOnly = false;          // Legion, Vigilants...: never hunt the player unprovoked
+    bool neutral = false;               // takes no side in the wars of armies (the Companions): no war, raid, pact or feud with one
     std::string storyWar;               // outfits sharing a story war ("civilwar", "dawnguard") fight it only in the game's quests
     std::string storyLine;              // player_story.json "line" of their quests ("companions"); default storyWar. A step of it makes them known
     // Kept to an island (Solstheim's outfits): never acts, seizes ground or recruits off it. abroad: the rare exceptions

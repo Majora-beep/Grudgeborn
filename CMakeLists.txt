@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.6 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.1.7 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -191,6 +191,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/travel.cpp
             plugin/src/phantasm.cpp
             plugin/src/portraits.cpp
+            plugin/src/standins.cpp
             plugin/src/liveview.cpp
             plugin/src/nightcrimes.cpp
             plugin/src/vampires.cpp

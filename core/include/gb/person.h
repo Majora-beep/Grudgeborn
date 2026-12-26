@@ -87,6 +87,7 @@ struct Person {
     float shame = 0;                    // face lost to the player (world_shame.cpp)
     bool mad = false;                   // his mind broke: erratic, frenzied in a fight
     std::int64_t threatenedAt = -1;     // the hour he took the player's death threat (world_threats.cpp); -1 = none
+    bool threatMet = false;             // he has come for the player over it since: no longer due
     int returns = 0;                    // times he came back from being left for dead (world_comeback.cpp)
     std::string returnedAs;             // how he came back the last time: "scarred", "briarheart", "bargain", "turned"
     bool presumedDead = false;          // the player "killed" him; he crawled away and will turn up again (restUntil)

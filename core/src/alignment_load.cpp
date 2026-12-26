@@ -61,6 +61,7 @@ AlignData loadAlignData(const std::filesystem::path& file) {
         num(q, "deed", a.deed);
         num(q, "weight", a.weight);
         num(q, "what", a.what);
+        num(q, "hold", a.hold);
         if (a.key.empty() || a.quest.empty()) throw std::runtime_error(file.string() + ": a quest without key or quest");
         if (!a.deed.empty() && !d.deeds.contains(a.deed)) throw std::runtime_error(file.string() + ": quest " + a.key + " names unknown deed " + a.deed);
         d.quests.push_back(std::move(a));

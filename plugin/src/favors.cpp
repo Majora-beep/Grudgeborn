@@ -558,7 +558,9 @@ void OnDeath(RE::Actor* dying, RE::Actor* killer) {
     RE::Actor* saved = savedPtr.get();
     if (!saved || saved == killer || saved->IsDead() || !Person(saved) || !Person(killer) || Conjured(saved)) return;
     // Followers get their own records later (the followers work): leave their rescues alone for now.
-    if ((saved != player && saved->IsPlayerTeammate()) || (killer != player && killer->IsPlayerTeammate())) return;
+    // Not only teammates: a mod's companion the game doesn't mark as one came to owe the player his life in every fight,
+    // and to hold the next stray blow against him.
+    if ((saved != player && people::OnPlayerSide(saved)) || (killer != player && people::OnPlayerSide(killer))) return;
     if (saved != player && killer != player && saved->GetPosition().GetDistance(player->GetPosition()) > kRescueRangeUnits) return;
     if (killer->IsHostileToActor(saved) || saved->IsHostileToActor(killer)) return;  // two enemies of the one who died
     const std::uint64_t pair = (static_cast<std::uint64_t>(killer->GetFormID()) << 32) | saved->GetFormID();

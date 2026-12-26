@@ -175,6 +175,10 @@ void World::playerKilled(const Person& victim, const std::string& hold, float ce
     } else if (!o || rules::outlaw(o->kind)) st.renown += 1.5f * certainty;
 }
 
+void World::dragonSlain(const std::string& hold) {
+    if (!hold.empty()) standing(hold).renown += rules::kDragonRenown;
+}
+
 void World::deed(Deed d, const std::string& place, PersonId helped, const std::string& campName) {
     Standing& st = standing(place);
     st.renown += rules::deedRenown(d);

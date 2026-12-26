@@ -3,6 +3,7 @@
 
 #include "gb/names.h"
 
+#include <unordered_set>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -172,6 +173,31 @@ bool IsFollower(RE::Actor* a) {
     if (a->IsPlayerTeammate()) return true;
     static auto* current = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
     return current && a->IsInFaction(current);
+}
+
+namespace {
+std::mutex g_followingMx;
+std::unordered_set<RE::FormID> g_following;  // the game's own list of who follows the player (ExtraFollower), no enemies
+}
+
+void TickFollowing() {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    std::unordered_set<RE::FormID> now;
+    if (player)
+        if (auto* x = player->extraList.GetByType<RE::ExtraFollower>())
+            for (auto& f : x->actorFollowers)
+                if (auto a = f.actor.get(); a && !a->IsHostileToActor(player)) now.insert(a->GetFormID());
+    std::lock_guard lock(g_followingMx);
+    g_following = std::move(now);
+}
+
+bool OnPlayerSide(RE::Actor* a) {
+    if (!a) return false;
+    if (a == RE::PlayerCharacter::GetSingleton() || a->IsPlayerTeammate() || a->IsCommandedActor()) return true;
+    static auto* current = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
+    if (current && a->IsInFaction(current)) return true;  // dead or alive (IsFollower: the living)
+    std::lock_guard lock(g_followingMx);
+    return g_following.contains(a->GetFormID());
 }
 
 gb::FollowerInfo DescribeFollower(RE::Actor* a) {

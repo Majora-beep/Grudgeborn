@@ -7,6 +7,7 @@
 #include "phantasm_abi.h"
 
 #include <fstream>
+#include <unordered_set>
 
 namespace grudge::phantasm {
 namespace {
@@ -18,15 +19,92 @@ Settings g_set;
 const abi::Interface1* g_api = nullptr;
 abi::ClientId g_client = 0;
 
+// Phantasm draws a ghost's glow on anyone the records call a ghost, from the first lasting ability with a shader it
+// finds, and never asks whether that ability is at work. The flag also protects ordinary people (Haming, the priests of
+// Vaermina), and a mod that gives everyone a blood or dirt ability waiting for its cue (Just Blood) then paints them red
+// from head to foot (user, 2026-12-26). While we have someone drawn, the abilities that are not at work on him, and those
+// without a glow, are no lasting effects: Phantasm passes over them. The game sees it only when such an effect begins in
+// that second or so. Game thread only.
+std::unordered_map<RE::EffectSetting*, int> g_quiet;
+class Quiet {
+public:
+    explicit Quiet(RE::FormID id, bool look = false) {
+        constexpr RE::FormID kActorTypeGhost = 0x000D205E;
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+        auto* npc = a ? a->GetActorBase() : nullptr;
+        if (!npc) return;
+        auto* source = npc;  // whose spells he has: up the templates, as Phantasm walks them
+        for (int i = 0; i < 16 && source->UsesTemplate() && source->actorData.templateUseFlags.any(RE::ACTOR_BASE_DATA::TEMPLATE_USE_FLAG::kSpells); ++i) {
+            auto* up = source->baseTemplateForm ? source->baseTemplateForm->As<RE::TESNPC>() : nullptr;
+            if (!up) break;
+            source = up;
+        }
+        auto* race = a->GetRace();
+        if (!npc->IsGhost() && !source->IsGhost() && !npc->HasKeywordID(kActorTypeGhost) && !(race && race->HasKeywordID(kActorTypeGhost))) return;
+        std::vector<RE::SpellItem*> spells;
+        const auto add = [&spells](const RE::TESSpellList::SpellData* l) {
+            for (std::uint32_t i = 0; l && l->spells && i < l->numSpells; ++i)
+                if (l->spells[i]) spells.push_back(l->spells[i]);
+        };
+        add(source->GetSpellList());
+        if (race) add(race->actorEffects);
+        for (auto* s : a->GetActorRuntimeData().addedSpells)
+            if (s) spells.push_back(s);
+        std::unordered_set<const RE::EffectSetting*> working;
+        bool any = false;
+        if (auto* mt = a->AsMagicTarget())
+            if (auto* list = mt->GetActiveEffectList())
+                for (auto* ae : *list) {
+                    if (!ae) continue;
+                    any = true;
+                    if (!ae->flags.any(RE::ActiveEffect::Flag::kInactive, RE::ActiveEffect::Flag::kDispelled)) working.insert(ae->GetBaseObject());
+                }
+        for (const auto* s : spells) {
+            if (s->GetSpellType() != RE::MagicSystem::SpellType::kAbility) continue;
+            for (const auto* e : s->effects) {
+                auto* fx = e ? e->baseEffect : nullptr;
+                const auto* shader = fx ? fx->data.effectShader : nullptr;
+                if (!shader || std::ranges::contains(held_, fx)) continue;
+                const bool held = g_quiet.contains(fx);  // another picture has it off already
+                if (!held && !fx->data.flags.any(RE::EffectSetting::EffectSettingData::Flag::kFXPersist)) continue;
+                const auto& d = shader->data;
+                const bool glow = d.edgeEffectPersistentAlphaRatio > 0.0f && (d.edgeEffectColor.red || d.edgeEffectColor.green || d.edgeEffectColor.blue);
+                if (glow && (!any || working.contains(fx))) continue;  // a ghost's own look
+                held_.push_back(fx);
+                if (g_quiet[fx]++ == 0) fx->data.flags.reset(RE::EffectSetting::EffectSettingData::Flag::kFXPersist);
+            }
+        }
+        if (held_.empty()) return;
+        if (look) return;
+        static std::unordered_set<RE::FormID> logged;
+        if (logged.insert(id).second) spdlog::info("phantasm: {:08X} is drawn without {} effect(s) that do not show on him", id, held_.size());
+    }
+    ~Quiet() {
+        for (auto* fx : held_)
+            if (const auto it = g_quiet.find(fx); it != g_quiet.end() && --it->second <= 0) {
+                fx->data.flags.set(RE::EffectSetting::EffectSettingData::Flag::kFXPersist);
+                g_quiet.erase(it);
+            }
+    }
+    bool any() const { return !held_.empty(); }
+    Quiet(const Quiet&) = delete;
+    Quiet& operator=(const Quiet&) = delete;
+
+private:
+    std::vector<RE::EffectSetting*> held_;
+};
+
 struct OpenView {
     std::string slot;
     RE::FormID actor = 0;
     ViewFn onChange;
+    std::shared_ptr<Quiet> quiet;
 };
 std::unordered_map<abi::ViewId, OpenView> g_views;  // by view id: events are matched by id, never by slot
 
 struct PendingStill {
     PortraitFn done;
+    std::shared_ptr<Quiet> quiet;
 };
 std::unordered_map<std::uint32_t, PendingStill> g_stills;
 
@@ -167,6 +245,8 @@ void OnGameLoad() {
     g_stills.clear();
 }
 
+bool DrawnWrong(RE::FormID actor) { return Quiet(actor, true).any(); }
+
 bool Available() { return g_api != nullptr; }
 
 std::uint32_t Version() { return g_api ? g_api->pluginVersion : 0; }
@@ -175,6 +255,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
                    ViewFn onChange) {
     if (!g_api || !ValidName(slot) || !actor || !width || !height) return false;
     const std::string s(slot);
+    auto quiet = std::make_shared<Quiet>(actor);  // before the view: it may load him at once
     abi::ViewId id = 0;
     const auto r = g_api->OpenView(g_client, s.c_str(), actor, width, height, abi::Framing::Figure, &id);
     if (r != abi::Result::Ok || !id) {
@@ -182,7 +263,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
         return false;
     }
     // Opening a held slot keeps its id and points it at the new actor; hints are set again either way.
-    g_views[id] = OpenView{s, actor, std::move(onChange)};
+    g_views[id] = OpenView{s, actor, std::move(onChange), std::move(quiet)};
     g_api->SetHint(id, "aim", opt.faceOn ? "face" : "figure");
     g_api->SetHint(id, "pose", opt.live ? "captured" : "classic");
     g_api->SetHint(id, "motion", opt.live && !opt.still ? "on" : "off");
@@ -224,6 +305,12 @@ void Hint(std::string_view slot, const char* key, const char* value) {
     if (const auto id = FindSlot(slot)) g_api->SetHint(id, key, value ? value : "");
 }
 
+bool Drawing(RE::FormID actor) {
+    return std::ranges::any_of(g_views, [actor](const auto& kv) { return kv.second.actor == actor; });
+}
+
+bool Rebuild(RE::FormID actor) { return g_api && g_api->RebuildActor3D(actor, "grudgeborn") == abi::Result::Ok; }
+
 void RefreshActor(RE::FormID actor) {
     if (!g_api) return;
     for (const auto& [id, v] : g_views)
@@ -235,25 +322,28 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
     // Hearth light, a slight turn: the renderer's defaults. `aim`/`zoom` are Portrait-only hints since 1.1.0 (ignored before).
     const char* hints = faceOn ? "aim=face;zoom=1" : nullptr;
     std::uint32_t req = 0;
+    auto quiet = std::make_shared<Quiet>(actor);
     const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Portrait, hints, &OnStill, nullptr, &req);
     if (r != abi::Result::Ok) {
         spdlog::warn("phantasm: portrait of {:08X} refused ({})", actor, static_cast<int>(r));
         return false;
     }
-    g_stills[req] = PendingStill{std::move(done)};
+    g_stills[req] = PendingStill{std::move(done), std::move(quiet)};
     return true;
 }
 
-bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done) {
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn) {
     if (!g_api || !actor || !width || !height || !GB_PHANTASM_HAS(g_api, RequestStillHinted)) return false;
     // The whole figure on his own: his standing idle, a neutral face, Phantasm's default light, what he carries.
+    const std::string hints = turn == 0.0f ? std::string("weapons=on") : fmt::format("weapons=on;turn={:.1f}", kCutoutTurn + turn);
     std::uint32_t req = 0;
-    const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Cutout, "weapons=on", &OnStill, nullptr, &req);
+    auto quiet = std::make_shared<Quiet>(actor);
+    const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Cutout, hints.c_str(), &OnStill, nullptr, &req);
     if (r != abi::Result::Ok) {
         spdlog::warn("phantasm: cutout of {:08X} refused ({})", actor, static_cast<int>(r));
         return false;
     }
-    g_stills[req] = PendingStill{std::move(done)};
+    g_stills[req] = PendingStill{std::move(done), std::move(quiet)};
     return true;
 }
 

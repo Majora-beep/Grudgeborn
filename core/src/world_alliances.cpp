@@ -133,6 +133,7 @@ const Affinity& World::staticAffinity(OutfitId aId, OutfitId bId) const {
     if (maxAllies(a) == 0 || maxAllies(b) == 0) f.veto = "they deal with no one";
     for (const auto& pair : d.never)
         if (pairIs(pair, a.key, b.key)) f.veto = "never";
+    if (atPeaceAlways(a, b)) f.veto = "never";  // no pact with an army either
 
     // Causes: stances multiply. Both for or both against binds; opposite sides divide, and far enough apart is a veto.
     static const OutfitStance kNone{};

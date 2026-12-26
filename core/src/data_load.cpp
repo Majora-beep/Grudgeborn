@@ -194,6 +194,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             o.loreRanks.push_back(std::move(r));
         }
         o.provokedOnly = oj.value("provokedOnly", false);
+        o.neutral = oj.value("neutral", false);
         o.storyWar = oj.value("storyWar", "");
         o.storyLine = oj.value("storyLine", o.storyWar);
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});

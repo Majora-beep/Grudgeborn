@@ -10,6 +10,8 @@
 // fSeenRange. Until then the menu gets his silhouette (his own picture from Phantasm, blacked out), the look of a locked
 // character. No picture of him (never near the player while loaded, only heard of): nothing; Grudgeborn draws no
 // stand-in of its own.
+// People the player knows are pictured from sixteen sides in one go ("-figure.png" and "-t01.png" .. "-t15.png"), so the
+// menu can turn them round while they are away. Phantasm keeps no look of someone it only took stills of.
 // The papers show faces drawn from these portraits (Sketches): "<portrait>-sketch.png", made the first time a paper asks.
 #include "state.h"
 
@@ -23,14 +25,17 @@
 
 #include <cmath>
 #include <fstream>
+#include <unordered_set>
 #pragma comment(lib, "windowscodecs.lib")
 
 namespace grudge::portraits {
 namespace {
 
-constexpr std::uint32_t kVersion = 2;  // 2: the full figure (Cutout) beside the portrait
+constexpr std::uint32_t kVersion = 3;  // 2: the full figure (Cutout) beside the portrait; 3: how many go round him
 constexpr std::uint32_t kWidth = 256, kHeight = 320;
-constexpr std::uint32_t kFigureWidth = 320, kFigureHeight = 640;
+constexpr std::uint32_t kFigureWidth = 400, kFigureHeight = 640;  // the shape of Phantasm's own shot
+constexpr std::uint32_t kTurns = 16;  // pictures going round someone, 22.5 degrees apart
+constexpr std::size_t kTurnedPeople = 80;  // people of one world whose other sides are kept on disk (some 1.5 MB each)
 constexpr std::int64_t kRetakeHours = 24 * 30;
 constexpr float kUnitsPerMetre = 70.0f;
 
@@ -43,7 +48,14 @@ struct Entry {
     bool seen = false;
     std::uint32_t figW = 0, figH = 0;  // the figure picture ("-figure.png"); 0: none yet (a v1 save)
     float standingPx = 0;
+    std::uint8_t turns = 0;  // pictures round him, the figure picture the first; 0: only that one
 };
+// Where the figure stands in his picture. empty: nobody in it; cut: he runs out of it broadside (a creature too big).
+struct Box {
+    std::uint32_t top = 0, bottom = 0, left = 0, right = 0;
+    bool empty = true, cut = false;
+};
+std::unordered_map<std::string, Box> g_boxes;  // figure file -> its box
 std::unordered_map<std::uint32_t, Entry> g_entries;  // by PersonId
 std::unordered_map<std::string, std::string> g_urls;  // file -> data URL, read once
 std::unordered_map<std::string, std::string> g_sketchUrls;  // portrait file + ink -> data URL ("": can't be drawn from)
@@ -53,6 +65,7 @@ std::chrono::steady_clock::time_point g_inFlightAt;
 std::chrono::steady_clock::time_point g_nextMet;  // people met (minds.h) one at a time, with a pause: a town has many
 std::uint32_t g_generation = 0;  // bumped on revert: results from before a load are dropped
 int g_tick = 0;
+std::unordered_set<std::uint32_t> g_caught;  // pictured on the move or at something, for want of better: again once he stands
 
 std::filesystem::path Root() {
     auto dir = SKSE::log::log_directory();
@@ -110,6 +123,25 @@ std::vector<std::uint8_t> ToBgra(const std::vector<std::uint8_t>& rgba, bool bla
         }
     }
     return out;
+}
+
+// Of a 4-byte-a-pixel picture with its alpha last. Fainter than a tenth is haze, not him.
+Box BoxOf(const std::vector<std::uint8_t>& px, std::uint32_t w, std::uint32_t h) {
+    Box b;
+    if (!w || !h || px.size() < static_cast<std::size_t>(w) * h * 4) return b;
+    b.top = h, b.left = w;
+    std::uint32_t onTop = 0, onLeft = 0, onRight = 0, all = 0;
+    for (std::uint32_t y = 0; y < h; ++y)
+        for (std::uint32_t x = 0; x < w; ++x) {
+            if (px[(static_cast<std::size_t>(y) * w + x) * 4 + 3] <= 25) continue;
+            ++all;
+            b.top = std::min(b.top, y), b.bottom = y;
+            b.left = std::min(b.left, x), b.right = std::max(b.right, x);
+            onTop += y == 0, onLeft += x == 0, onRight += x + 1 == w;
+        }
+    b.empty = all < w * h / 200;
+    b.cut = onTop * 2 > w || onLeft * 2 > h || onRight * 2 > h;  // a staff or a bow reaching the edge is not that
+    return b;
 }
 
 bool EncodePng(IWICImagingFactory* factory, IStream* stream, std::uint32_t w, std::uint32_t h, const std::vector<std::uint8_t>& bgra) {
@@ -209,14 +241,31 @@ struct Capture {
     std::uint32_t generation = 0;
     std::string name;
     phantasm::Portrait head, figure;
+    std::array<phantasm::Portrait, kTurns - 1> round;  // his other sides
     int pending = 2;
+    bool turned = false;  // his other sides were asked for
     bool figureOnly = false;  // someone met in the street: the menu shows him standing, never his face alone or blacked out
+    Box box;
     std::string failed;  // why a shot failed, "" if none
 };
+
+// The other sides are the bulk of what is on disk: a world keeps those of the people pictured last. Whoever loses them
+// still has his one picture, and is taken again when the player next stands near him.
+void Prune(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::vector<std::pair<std::filesystem::file_time_type, std::string>> sets;
+    for (const auto& f : std::filesystem::directory_iterator(dir, ec))
+        if (const auto n = f.path().filename().string(); n.ends_with("-t01.png")) sets.emplace_back(f.last_write_time(ec), n.substr(0, n.size() - 8));
+    if (sets.size() <= kTurnedPeople) return;
+    std::ranges::sort(sets);
+    for (std::size_t i = 0; i + kTurnedPeople < sets.size(); ++i)
+        for (std::uint32_t t = 1; t < kTurns; ++t) std::filesystem::remove(dir / fmt::format("{}-t{:02}.png", sets[i].second, t), ec);
+}
 
 // Off the game thread: encode and write the four PNGs, then hand the result back to the game thread.
 void WriteAsync(std::shared_ptr<Capture> c) {
     std::thread([c] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);  // sixteen pictures to pack, while the game runs
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         bool ok = false;
         try {
@@ -228,6 +277,14 @@ void WriteAsync(std::shared_ptr<Capture> c) {
             else ok = WritePng(base + ".png", h.width, h.height, ToBgra(h.rgba, false)) && WritePng(base + "-s.png", h.width, h.height, ToBgra(h.rgba, true)) &&
                  WritePng(base + "-figure.png", f.width, f.height, ToBgra(f.rgba, false)) &&
                  WritePng(base + "-figure-s.png", f.width, f.height, ToBgra(f.rgba, true));
+            // His other sides, all or none: a gap would jump.
+            if (ok && c->turned && std::ranges::all_of(c->round, [&](const auto& p) { return p.width == f.width && p.height == f.height && !p.rgba.empty(); })) {
+                bool all = true;
+                for (std::size_t i = 0; all && i < c->round.size(); ++i)
+                    all = WritePng(base + fmt::format("-t{:02}.png", i + 1), f.width, f.height, ToBgra(c->round[i].rgba, false));
+                if (all) c->next.turns = static_cast<std::uint8_t>(kTurns);
+                Prune(std::filesystem::path(base).parent_path());
+            }
         } catch (const std::exception& ex) {
             spdlog::warn("portrait: {}", ex.what());
         }
@@ -247,7 +304,12 @@ void WriteAsync(std::shared_ptr<Capture> c) {
             cur.figW = c->figure.width;
             cur.figH = c->figure.height;
             cur.standingPx = c->figure.standingPx;
-            spdlog::info("portrait: {} (person {}) -> {}.png and -figure.png{}", c->name, c->person, c->next.file, seen ? "" : ", unseen: silhouette");
+            g_urls.erase(cur.file + ".png"), g_urls.erase(cur.file + "-figure.png");  // taken twice in one hour: the same names
+            g_urls.erase(cur.file + "-s.png"), g_urls.erase(cur.file + "-figure-s.png");
+            g_boxes[cur.file + "-figure.png"] = c->box;
+            if (c->turned && !cur.turns) g_backoff[c->person] = std::chrono::steady_clock::now() + 10min;
+            spdlog::info("portrait: {} (person {}) -> {}.png and -figure.png{}{}", c->name, c->person, c->next.file, cur.turns ? ", from every side" : "",
+                         seen ? "" : ", unseen: silhouette");
         };
         if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask(done);
         else g_inFlight = false;
@@ -261,16 +323,37 @@ void Landed(const std::shared_ptr<Capture>& c) {
         g_inFlight = false;
         return;
     }
+    c->box = BoxOf(c->figure.rgba, c->figure.width, c->figure.height);
+    if (c->failed.empty() && c->box.empty) c->failed = "no one in the picture";  // he was not drawn yet, or unseen by magic
+    if (c->failed.empty() && c->box.cut) c->failed = "too big for the picture";
     if (!c->failed.empty() || (c->head.rgba.empty() && !c->figureOnly) || c->figure.rgba.empty()) {
         g_inFlight = false;
-        g_backoff[c->person] = std::chrono::steady_clock::now() + 60s;
+        g_backoff[c->person] = std::chrono::steady_clock::now() + (c->box.cut ? 60min : 1min);
         spdlog::info("portrait: {} not taken ({})", c->name, c->failed.empty() ? "empty" : c->failed);
         return;
     }
     WriteAsync(c);
 }
 
+// The figure picture's box; read from the file once for pictures of an earlier session.
+const Box& BoxFor(const Entry& e) {
+    const std::string file = e.file + "-figure.png";
+    if (const auto it = g_boxes.find(file); it != g_boxes.end()) return it->second;
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const Picture p = ReadPng(Root() / file);
+    if (SUCCEEDED(co)) CoUninitialize();
+    Box b = BoxOf(p.bgra, p.width, p.height);
+    if (p.bgra.empty() && e.figW && e.figH) b = { 0, e.figH - 1, 0, e.figW - 1, false, false };  // not read: all of it, so none of him is cut
+    return g_boxes[file] = b;
+}
+
 }  // namespace
+
+bool TooBig(const RE::Actor* a) {
+    constexpr RE::FormID kActorTypeDragon = 0x00035D59;
+    const auto* race = a ? a->GetRace() : nullptr;
+    return race && (race->HasKeywordID(kActorTypeDragon) || race->data.raceSize == RE::RACE_SIZE::kExtraLarge);
+}
 
 void Tick() {
     if (++g_tick % 2) return;  // the ticker runs twice a second
@@ -280,14 +363,15 @@ void Tick() {
     auto* lists = RE::ProcessLists::GetSingleton();
     if (!set.portraits || !phantasm::Available() || !s.worldReady || !s.sim || !player || !lists) return;
     const auto now = std::chrono::steady_clock::now();
-    if (g_inFlight && now - g_inFlightAt > 30s) g_inFlight = false;  // a still that never answered
+    if (g_inFlight && now - g_inFlightAt > 60s) g_inFlight = false;  // a still that never answered
     const float range = set.portraitRange * kUnitsPerMetre, seenRange = set.seenRange * kUnitsPerMetre;
     const std::int64_t hour = NowHour();
     RE::Actor* best = nullptr;
     gb::PortraitKey bestKey{};
     float bestDist = range;
-    bool bestMet = false;
-    const bool metToo = now >= g_nextMet && !player->IsInCombat();
+    bool bestMet = false, bestTurned = false;
+    const bool peace = !player->IsInCombat();
+    const bool metToo = now >= g_nextMet && peace;
     for (auto& handle : lists->highActorHandles) {
         auto a = handle.get();
         if (!a || a->IsPlayerRef() || a->IsDead() || !a->Is3DLoaded()) continue;
@@ -297,23 +381,30 @@ void Tick() {
         if (!key) key = s.sim->followerKey(a->GetFormID());  // the Followers tab: his picture when he is too far to draw live
         bool met = false;
         if (!key && metToo) met = (key = s.sim->mindKey(a->GetFormID())).has_value();  // "People you've met": the same
-        if (!key || !key->person) continue;
+        if (!key || !key->person || TooBig(a.get())) continue;
+        if (peace) standins::Learn(key->person, a.get());  // the look he is drawn with when he is far away
         auto& e = g_entries[key->person];
         bool los = false;
         if (!e.seen && (key->met || (d < seenRange && player->HasLineOfSight(a.get(), los)))) e.seen = true;
+        // Phantasm shows his live pose when it finds no idle of his to play: a man in mid-step stayed so in the menu for good.
+        const bool up = liveview::Standing(a.get());
+        if (!up && !e.file.empty() && e.tier == key->tier && e.outfit == key->outfit) continue;  // he has a picture: wait till he stands
         const bool stale = e.file.empty() || e.tier != key->tier || e.outfit != key->outfit || e.scars != key->scars ||
-                           e.figW == 0 || hour - e.taken > kRetakeHours;
+                           e.figW == 0 || (up && g_caught.contains(key->person)) || (peace && e.seen && !e.turns) || hour - e.taken > kRetakeHours;
         if (!stale || (best && met && !bestMet) || (d >= bestDist && !(bestMet && !met))) continue;  // the world's own people first
         if (auto b = g_backoff.find(key->person); b != g_backoff.end() && now < b->second) continue;
         best = a.get();
         bestKey = *key;
         bestDist = d;
         bestMet = met;
+        bestTurned = peace && e.seen;  // someone still black in the menu does not turn
     }
     if (!best || g_inFlight) return;
 
     auto c = std::make_shared<Capture>();
     c->person = bestKey.person;
+    if (liveview::Standing(best)) g_caught.erase(c->person);
+    else g_caught.insert(c->person);
     c->next.tier = bestKey.tier;
     c->next.outfit = bestKey.outfit;
     c->next.scars = bestKey.scars;
@@ -330,6 +421,22 @@ void Tick() {
         };
     };
     c->figureOnly = bestMet;
+    // His other sides, after the pictures that matter: Phantasm shoots one actor's stills in a row from one loaded look,
+    // a frame or two each. One that fails costs him only the turning.
+    const auto round = [&] {
+        if (!bestTurned) return;
+        c->turned = true;
+        for (std::uint32_t i = 1; i < kTurns; ++i) {
+            ++c->pending;
+            if (!phantasm::RequestCutout(best->GetFormID(), kFigureWidth, kFigureHeight, [c, i](const phantasm::Portrait& p) {
+                    if (p.ok) c->round[i - 1] = p;
+                    Landed(c);
+                }, 360.0f / kTurns * i)) {
+                --c->pending;
+                break;
+            }
+        }
+    };
     if (bestMet) {
         c->pending = 1;
         g_nextMet = now + 4s;
@@ -339,6 +446,7 @@ void Tick() {
         }
         g_inFlight = true;
         g_inFlightAt = now;
+        round();
         return;
     }
     const bool headAsked = phantasm::RequestPortrait(best->GetFormID(), kWidth, kHeight, true, take(c->head));
@@ -352,14 +460,22 @@ void Tick() {
     if (!figureAsked) {
         c->failed = "cutout refused";
         Landed(c);  // the portrait's answer still comes and finishes the capture
+        return;
     }
+    round();
 }
 
 std::optional<Figure> FigureFor(std::uint32_t person, bool known) {
     const auto it = g_entries.find(person);
     if (it == g_entries.end() || it->second.file.empty() || !it->second.figW) return std::nullopt;
-    const auto& e = it->second;
+    auto& e = it->second;
+    const auto& box = BoxFor(e);
+    if (box.empty || box.cut) return std::nullopt;
+    if (S().sim)
+        if (const auto* a = RE::TESForm::LookupByID<RE::Actor>(S().sim->gameRefOf(person)); a && (TooBig(a) || (!e.turns && phantasm::DrawnWrong(a->GetFormID()))))
+            return std::nullopt;  // a dragon's elbow, or a picture from before Phantasm was kept from painting him in blood
     Figure f;
+    f.top = box.top, f.bottom = box.bottom, f.left = box.left, f.right = box.right;
     f.silhouette = !(known || e.seen);
     const std::string file = e.file + (f.silhouette ? "-figure-s.png" : "-figure.png");
     if (const auto u = g_urls.find(file); u != g_urls.end()) f.url = u->second;
@@ -372,7 +488,31 @@ std::optional<Figure> FigureFor(std::uint32_t person, bool known) {
     f.width = e.figW;
     f.height = e.figH;
     f.standingPx = e.standingPx;
+    if (std::error_code ec; e.turns && !std::filesystem::exists(Root() / (e.file + "-t01.png"), ec)) e.turns = 0;  // cleared away: taken again when he is near
+    f.turns = f.silhouette ? 0 : e.turns;
     return f;
+}
+
+void Turns(std::uint32_t person, std::function<void(std::vector<std::string>)> done) {
+    const auto it = g_entries.find(person);
+    if (it == g_entries.end() || !it->second.turns) return;
+    std::thread([base = Root() / it->second.file, n = it->second.turns, done = std::move(done)] {
+        std::vector<std::string> urls;
+        try {
+            for (std::uint32_t i = 1; i < n; ++i) {
+                auto file = base;
+                file += fmt::format("-t{:02}.png", i);
+                std::ifstream in(file, std::ios::binary);
+                if (!in) return;
+                const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                urls.push_back("data:image/png;base64," + Base64(bytes));
+            }
+        } catch (const std::exception& ex) {
+            spdlog::warn("portrait: {}", ex.what());
+            return;
+        }
+        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([urls = std::move(urls), done] { done(urls); });
+    }).detach();
 }
 
 std::string ImageUrl(std::uint32_t person, bool known) {
@@ -459,13 +599,14 @@ void Save(SKSE::SerializationInterface* s) {
         s->WriteRecordData(&e.figW, sizeof(e.figW));
         s->WriteRecordData(&e.figH, sizeof(e.figH));
         s->WriteRecordData(&e.standingPx, sizeof(e.standingPx));
+        s->WriteRecordData(&e.turns, sizeof(e.turns));
     }
 }
 
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
     if (type != kRecord) return false;
     std::uint32_t n = 0;
-    if ((version != 1 && version != kVersion) || !s->ReadRecordData(&n, sizeof(n))) return true;
+    if (version < 1 || version > kVersion || !s->ReadRecordData(&n, sizeof(n))) return true;
     for (std::uint32_t i = 0; i < n; ++i) {
         std::uint32_t person = 0;
         Entry e;
@@ -480,6 +621,7 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
         if (version >= 2 && (!s->ReadRecordData(&e.figW, sizeof(e.figW)) || !s->ReadRecordData(&e.figH, sizeof(e.figH)) ||
                              !s->ReadRecordData(&e.standingPx, sizeof(e.standingPx))))
             break;
+        if (version >= 3 && !s->ReadRecordData(&e.turns, sizeof(e.turns))) break;
         e.seen = seen != 0;
         g_entries[person] = std::move(e);
     }
@@ -493,6 +635,7 @@ void Revert() {
     g_backoff.clear();
     g_inFlight = false;
     ++g_generation;
+    g_caught.clear();
 }
 
 }  // namespace grudge::portraits

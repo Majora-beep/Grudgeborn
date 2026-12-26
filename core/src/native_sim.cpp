@@ -161,6 +161,7 @@ public:
             // Elenwen, Harkon) is a Person here by name; anyone else in an outfit's factions is one of its men.
             p = loreLeaderOf(ev.actor);
             if (!p) {
+                if (ev.actor.race == Race::Dragon) world_->dragonSlain(ev.actor.hold);  // no secret, a dragon falling out of the sky
                 world_->recordUnnamedKill(outfitFor(ev.actor), ev.actor.hold, sightOf(ev));  // counted once his people know
                 return;
             }
@@ -848,6 +849,20 @@ public:
         return PortraitKey{ kMindFigure | m->id, 0, 0, 0, true };
     }
     std::uint64_t worldSeed() const override { return world_ ? world_->seed() : 0; }
+    std::uint32_t gameBaseOf(std::uint32_t person) const override {
+        if (!world_) return 0;
+        if (person & kFollowerFigure) {
+            const Follower* f = std::as_const(*world_).followerById(static_cast<FollowerId>(person & ~kFollowerFigure));
+            return f ? f->gameBase : 0;
+        }
+        if (person & kMindFigure) {
+            const Mind* m = world_->mind(person & ~kMindFigure);
+            return m ? m->base : 0;
+        }
+        const auto& people = world_->people();
+        const auto it = people.find(person);
+        return it != people.end() && it->second.alive ? it->second.gameBase : 0;
+    }
     std::uint32_t gameRefOf(std::uint32_t person) const override {
         if (!world_) return 0;
         if (person & kFollowerFigure) {
@@ -1082,9 +1097,9 @@ public:
         if (!world_) return out;
         const std::string here = paperFor(hold).key;
         auto place = [&](const std::string& key) {
-            if (key == here) return -1;
+            if (key == here) return -1;  // this hold's first, then the nearest
             const auto it = std::ranges::find_if(papers(), [&](const Paper& p) { return key == p.key; });
-            return static_cast<int>(it - papers().begin());
+            return (it == papers().end() ? 99 : holdDistance(it->holds[0], hold)) * 100 + static_cast<int>(it - papers().begin());
         };
         for (const auto& is : world_->news().issues) {
             BackIssue b{ .paper = is.paper, .name = is.masthead, .number = is.number, .price = kBroadsheetPrice, .owned = world_->news().owns(is.paper, is.number) };
@@ -1115,7 +1130,7 @@ public:
         if (!world_ || world_->news().owns(paper, number)) return;
         world_->news().bought.push_back(std::format("{}:{}", paper, number));
         if (const Issue* is = findIssue(*world_, paper, number)) learnFromIssue(*world_, *is);
-        if (world_->news().bought.size() > 64) world_->news().bought.erase(world_->news().bought.begin());
+        if (world_->news().bought.size() > 160) world_->news().bought.erase(world_->news().bought.begin());
     }
 
     // ---- camps ----

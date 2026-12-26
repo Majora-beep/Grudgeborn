@@ -34,6 +34,7 @@ void OnSave(SKSE::SerializationInterface* s) {
     DumpCopy(blob);
     camps::Save(s);
     portraits::Save(s);
+    standins::Save(s);
     bodies::Save(s);
     scars::Save(s);
     alife::Save(s);
@@ -52,6 +53,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
         st.savedWithUs = true;
         if (camps::Load(s, type, version, length)) continue;
         if (portraits::Load(s, type, version, length)) continue;
+        if (standins::Load(s, type, version, length)) continue;
         if (bodies::Load(s, type, version, length)) continue;
         if (scars::Load(s, type, version, length)) continue;
         if (alife::Load(s, type, version, length)) continue;
@@ -90,6 +92,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     camps::Revert();
     travel::Reset();
     portraits::Revert();
+    standins::Revert();
     bodies::Revert();
     scars::Revert();
     othernames::Revert();

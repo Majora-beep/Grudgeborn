@@ -30,6 +30,13 @@
       the holds) don't fade to nothing. They settle toward half of that, so old enemies keep simmering. Milder starts
       fade to neutral as before.
     - **Broken treaties.** A broken lore treaty (the Concordat) can sour the pair but never starts a war.
+    - **Wars end (2026-12-26, the user's paper told of wars nobody saw).** A side whose named men the sim may not kill never
+      "broke" and fought on with no men: three wars ran for up to six years, a battle a day, counting thousands of dead that
+      never lived, and held the Legion and the Stormcloaks at 0 men. Now a side with no men left gives up, a war cools faster
+      the longer it lasts (`kWarTiring`), only real dead are counted, and `World::mendWars` ends such wars (over `kWarRunaway`
+      battles) as a save is loaded and gives both sides half their starting men.
+    - **Neutral.** `"neutral": true` in outfits.json (the Companions) keeps an outfit out of armies' wars: no war, raid,
+      flashpoint or pact with an outfit of kind army, and no relation below `kNeutralFloor` with one.
     - **Checks.** `sim_test data N wars` prints wars per year and the number of bitter neighbours. sim_test checks:
       at most 6 wars in 120 days of play, no history year over 18, at least 2 in the history's last two years, and at
       most one pair back at war within 60 days of a peace.
@@ -498,6 +505,9 @@ Healing, Service, Loan), where it came from, when it was made and last paid on; 
 rate, a due date. An outfit's standing with someone (`World::standing`) is its own debt plus its members'. Every number
 is in `rules.h` (the favours section).
 
+Nobody on the player's side of a fight enters the ledger or bears him a grudge for a stray blow (`people::OnPlayerSide`:
+teammates, CurrentFollowerFaction, summons, and whoever the game itself lists as following him).
+
 **Earning it.**
 - A rescue: A kills C while C is fighting B (C's combat target at the moment of death), and B and A aren't hostile to
   each other. B owes A (x gratitude by temper); a life debt if B was in bleedout or under a quarter health. B's outfit
@@ -783,11 +793,13 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
     would be silent without Fuz Ro D-oh; a separate topic would also have to compete with every quest's rumour
     conditions. This way the vanilla voiced line still plays, quest rumours keep working, and nothing in
     the load order changes.
-- **The broadsheets.** Four regional papers, each printed every 3 days since 4E 190 (issue numbers in the
-  1400s by 4E 201), five septims: *The Solitude Crier* (Haafingar, Hjaalmarch, the Reach), *The Whiterun
-  Dispatch* (Whiterun, Falkreath), *The Windhelm Bellman* (Eastmarch, the Pale, Winterhold, the Rift) and *The
-  Raven Rock Ash-Sheet* (Solstheim). An issue is built from the chronicle as it stood at press time, then kept
-  in the save (the last six of each, eighteen days, about 100 KB in all; two before 0.1.6), so it reads the same later. All four
+- **The broadsheets.** One paper for each hold, named for it (0.1.7; before, four regional ones, and Riften's "Windhelm Bellman"
+  read like a mistake), each printed every 3 days since 4E 190 (issue numbers in the
+  1400s by 4E 201), five septims: the *Haafingar*, *Hjaalmarch* and *Reach Crier*, the *Whiterun* and *Falkreath Dispatch*, the
+  *Eastmarch*, *Pale*, *Winterhold* and *Rift Bellman* and the *Solstheim Ash-Sheet*. Its own hold's news comes first, then the
+  neighbours', then the rest of Skyrim's. In an older save the four papers go on as Haafingar's, Whiterun's, Eastmarch's and
+  Solstheim's under the new names (same keys), and the other six start with the issue of the day. An issue is built from the chronicle as it stood at press time, then kept
+  in the save (the last six of each, eighteen days, about 190 KB in all; two before 0.1.6), so it reads the same later. All ten
   are printed on their day whether or not anyone buys them (`printDuePaper`, one per tick, under a millisecond), and a long
   wait prints what was missed:
   - dated masthead and edition line (Tamrielic calendar);
@@ -829,7 +841,9 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   Framework needed. Not an inventory item yet: that hook is a small ESP with a "Broadsheet" BOOK whose text
   comes from `Simulation::broadsheet()` when the menu opens.
 - **Older papers (0.1.6).** So that nobody misses an issue for good: talking to a courier always offers "Older papers" (also
-  after the new one was bought or turned down), and so does the courier's post in every inn. `ui::Prompt::rows` lists the last six of every paper, this
+  after the new one was bought or turned down), and so does the courier's post in every inn. Only a talk with him, or an
+  innkeeper's rumour, brings an offer up: his muttering used to set it off when the player talked to someone else (Nexus,
+  2026-12-26), and a paper owned or turned down is not offered again at the post. `ui::Prompt::rows` lists the last six of every paper, this
   hold's first, with number, date and lead story, for the usual five septims; those he owns say "Read it". Buying keeps the
   list open. It is a list of the mod's own (menu.html `askScreen`, `.askl`) and wears the chosen theme; the game's box, without
   Magelight UI, shows the first eight. Core: `Simulation::backIssues`, `issue`.
@@ -859,7 +873,8 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   and so is a man whose pauldron, hand or haft only touches the edge.
   - The page asks when a sheet is opened (`gbSketches`: the sheet's ink and its people); `portraits::Sketches` answers one
     face at a time (`gbSketch`) from a background thread: about 0.7 s the first time, then from "<portrait>-sketch.png"
-    beside the portrait. A new portrait has a new name, so it gets a new drawing. The file is black with the charcoal in
+    beside the portrait. A new portrait has a new name, so it gets a new drawing. No picture is
+    taken of someone in mid-step or busy while he has one already, and one taken so is taken again once he stands. The file is black with the charcoal in
     its alpha; it is tinted with `--np-ink` on its way to the page, so every theme prints it in its own ink. Faces are on
     the papers only; the menu's portraits and silhouettes are as they were, and seeing a drawing is not seeing the man.
 - **Seam.** `Simulation` gained `setPlayerName`, `rumour(hold)`, `broadsheet(hold)` (`BroadsheetInfo`: paper,
@@ -1413,6 +1428,8 @@ which (`DefeatPlan`, no dice) and `plugin/src/defeat.cpp` ("where he comes to") 
   raised so the hours run by in 3-6.5 s, and it comes back down to him; then the note. Saving and menus are off
   meanwhile (a save would keep the raced timescale). A fight cuts it short and the rest passes at once. Indoors the hours
   pass under the black as before. INI [Defeat] SkyTimelapse=0 turns it off.
+- **Other mods' boxes** (Nexus, 2026-12-26). The scene locks the Menu control group, and the pad's A and B in a message box
+  belong to it. `BoxKeys` in `ui.cpp` gives the group back while a box is up, and `Finish()` always does.
 
 Not verified in game yet: the cell load under the fade, the robbers staying where they were sent, the sky shot.
 
@@ -1485,6 +1502,9 @@ Our own design (`core/src/world_title.cpp`, `gb/renown.h`, `data/renown.json`).
   Unseen Visions in the Ancestor Glade DLC1VQ06:200, and the story beats (MQ104, MQ105, Alduin's Wall MQ203:280, the
   Throat of the World MQ204:200, the Elder Scroll read at the Time-Wound MQ206:100). Quest completion counts, failure
   doesn't. A win over the player is worth `base x (1 + stat weights x counts (capped) + deed weights)`, capped.
+  Entries with `hold` and `standing` also raise his standing with that hold's people ("*" = every hold), once each, on old
+  saves too (`World::standingFor_`); a nameless dragon killed gives `kDragonRenown` where it fell. Main quests also count in
+  `alignment.json`, with the hold they were done for.
   Left out (could not be verified): the thanes (the Favor25x quests flag no completion stage), the civil-war quests
   themselves (CW, CWFinale, CWSiegeObj: no completion that names the war's end), sparing Paarthurnax (no event).
 - **The title.** After the gate whoever beats the player (not a named game NPC) holds it; a new victor takes it from
@@ -2685,6 +2705,18 @@ during play and kept per save. People the player has only heard of show black, l
   person, the file, what he looked like (tier, outfit, scars), when it was taken and whether the player has seen him,
   so each save shows the portraits taken by the time it was made. Files are never deleted (an older save still
   points at them). A file deleted by hand falls back to the generic silhouette.
+- *From every side* (2026-12-26): someone the player has seen is shot from 16 sides in one go (`-figure.png`, then
+  `-t01.png` .. `-t15.png`, 22.5 degrees apart; Phantasm draws a row of one actor's stills from one loaded look), because
+  Phantasm keeps no look of people it only took stills of, so nobody away from the player could be turned in the menu. The
+  page asks for the other sides 250 ms after it shows him (`gbFigureRound` -> `gbFigureSides`) and turns and zooms the
+  picture itself; the right stick reaches it as `gbTurnStill`. A world keeps the other sides of the 80 people pictured
+  last. Not in combat. People pictured before this are taken again when the player is next near them.
+- *Fitted by what is drawn*: the page scales a figure by the box he fills in the picture. Phantasm's `standingPx` is a
+  nominal height, a fifth short for a tall man: heads were cut off. An empty picture (he was not drawn yet) is not kept,
+  and dragons and other extra-large creatures get none, live or stored: the framing is for people.
+- *No blood that is not there*: Phantasm paints the first lasting ability shader it finds on anyone the records flag as a
+  ghost, which also protects ordinary people (Haming), without asking whether the ability is at work; Just Blood gives
+  everyone one. While we have someone drawn, such abilities are no lasting effects (`phantasm.cpp`, `Quiet`).
 - *Seen*: the player has seen someone once the sim says they met (`metPlayer` or an encounter) or he was in the
   player's line of sight within 25 m. A loaded person near but out of sight is still photographed, so the menu shows
   his own shape in black until the player sees him.
@@ -2732,6 +2764,18 @@ character part of the menu only:
   at true relative heights. The page shows the live view when `OpenPerson` reports "shown", and his stored figure
   when it ends "not-loaded" or was never opened. Never pictured by Phantasm: no figure (the slot stays empty or shows
   only his name).
+- *People far away are live too* (2026-12-26, the user: "they should be proper renders", "when you meet an npc you can save
+  their 3d render so you can just use that one when the npc is far away"; `plugin/src/standins.cpp`). Phantasm needs a body
+  near the player and can't keep one between sessions, so what makes up someone's look is kept when he is met: the actor base
+  of his face and body, and what he wore (`Learn`, at most once a minute per person, co-save `LOOK`). While the menu shows
+  someone who has no 3D, a body made from that stands 1500 units under the player, AI off, and the view draws it. The page
+  hears "coming" and asks again at once; his picture stands until then. At most 8 at a time.
+  - *Gone again:* when the menu closes, on `kSaveGame` (never written into a save), and with a load. The rest of the mod
+    doesn't know them (`standins::Is`), and the game is paused while they exist.
+  - *Whose face:* his own actor's base while the game holds it, else the kept look, else `gameBaseOf`. A base whose traits come
+    from a leveled list gives a face by chance, so it is never used by itself: a guard met before this (the Helgen guards of
+    Alternate Perspective) keeps his picture until he is met again.
+  - *Not covered:* what other mods put on an actor and not on his base (OBody's body shapes, scars) can differ.
 - *Seen before shown* (0.1.6, user's report 2026-12-24): the page hears of a live view only once the plugin has seen the
   figure in Phantasm's picture; until then, or if it never comes ("not-drawn"), his stored picture stands. Phantasm loops
   whatever clip a body was playing when the game paused, so whoever is not at ease (weapon half away, attacking, walking,
@@ -4772,6 +4816,9 @@ actors, the title card's line-of-sight test, and whether the game's fonts reach 
 From `docs/NEMESIS_IDEAS.md`, proposal 1. Built on grudgeborn-menu (merged into this branch): its title card is the
 moment.
 
+**Found where he lives** (2026-12-26). A nemesis the player walks up to himself, within 20 m and in sight, is introduced the
+same way (`LookForNemeses` in `ui.cpp`), the same one at most every 72 game hours. It starts no fight.
+
 **What he says** (`core/src/world_taunts.cpp`, `gb/taunts.h`, `data/taunts.json`). Lines in the data, our own words,
 by moment: `intro` (he has come for the player), `join` (the same, while the player is already fighting), `hurt`
 (first below a third of his health), `yield` (beaten down), `lastWords`. A line may ask for tags; `World::tauntTags`
@@ -4908,7 +4955,10 @@ already had (`LetterKind::Threat`), so there is no new menu: the stakes come fro
 - **By temper.** Cowards pay others to come (they become schemers at once). The cold lay an ambush: when they lead an
   encounter it brings two more men and is a road ambush or a sniper. Everyone else comes in person: grudge to his
   breaking point plus 10 (a nemesis), no resting, a gear step ("readied"). Each gets a story line and a chronicle line.
-- **When he comes.** He weighs 6 more among the nemeses who might come; his shield-brother always comes (not two in
+- **When he comes.** He sets out by himself (`World::threatDue`, Nexus 2026-12-26; before, only the tension decided, which
+  builds out of doors in small steps): the longest-threatened first, one every `kThreatGapHours` (12), wherever the player
+  is, never by proxy, again if he gave up on the road. Once he has got there (`Person::threatMet`, saved) he is done until
+  a new threat. He also weighs 6 more among the nemeses who might come; his shield-brother always comes (not two in
   three); his bodyguards ride with him as always. Taunt tag `threatened` with its own lines ("I got your letter").
 - **Kill him anyway.** "You promised X death in a letter, and kept your word." His outfit's heat rises 10 and every
   man of it gains 0.25 stress (the stressed snap, desert or quit by the rules already there).
@@ -5301,6 +5351,9 @@ The street reacts to what is done in it. Sim: `core/src/world_street.cpp`, `worl
 `plugin/src/street.cpp`. INI `[Street]`, one switch each. It has a random stream of its own (`streetRng_`), so the rest of
 the world rolls on as it did without it. Who does what in front of the player goes out as `MindAct`s, one at a time.
 
+- **Couriers are at work** (`news::IsCourier`: the letters' courier, the road couriers and ours in the inns). They are left out
+  of all of it: no fight, favour, gossip or opinion (2026-12-26: the inn's courier called the player out). Someone nameless
+  to us but named by another mod is called by that name in what he says and asks.
 - **Aftermath.** People come to a body: they look, kneel, pray or weep, one of the greedy goes through its pockets, and a
   guard has it carried off. They bind the wounded, the player too when he is badly hurt and they like him.
 - **Standoffs.** Two outfits that can't stand each other meet on a road near the player, under a truce (`truces_`), and

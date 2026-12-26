@@ -575,12 +575,20 @@ std::string holdTitle(const std::string& hold) {
 
 // ---- the papers -----------------------------------------------------------------------------------
 
+// One for each hold, named for it: with four regional papers, Riften sold "The Windhelm Bellman" and it read like a mistake
+// (Nexus, 2026-12-26). The first of each old region keeps its key, so what a save holds stays that paper's.
 const std::vector<Paper>& papers() {
     static const std::vector<Paper> p{
-        { "crier", "The Solitude Crier", "Solitude", "Cried from the Blue Palace steps to every hearth of the west", { "Haafingar", "Hjaalmarch", "Reach" } },
-        { "dispatch", "The Whiterun Dispatch", "Whiterun", "Carried from Dragonsreach across the plains and the pines", { "Whiterun", "Falkreath" } },
-        { "bellman", "The Windhelm Bellman", "Windhelm", "Rung in the Stone Quarter for the four holds of the east", { "Eastmarch", "Pale", "Winterhold", "Rift" } },
-        { "ashsheet", "The Raven Rock Ash-Sheet", "Raven Rock", "Set down under the eye of the Redoran Guard", { "Solstheim" } },
+        { "crier", "The Haafingar Crier", "Solitude", "Cried from the Blue Palace steps to every hearth in Haafingar", { "Haafingar" } },
+        { "hjaalmarch", "The Hjaalmarch Crier", "Morthal", "Cried across the marsh, to the last lantern", { "Hjaalmarch" } },
+        { "reach", "The Reach Crier", "Markarth", "Cried from the stone stairs of Markarth to every hill of the Reach", { "Reach" } },
+        { "dispatch", "The Whiterun Dispatch", "Whiterun", "Carried from Dragonsreach across the plains", { "Whiterun" } },
+        { "falkreath", "The Falkreath Dispatch", "Falkreath", "Carried through the pines, by daylight if it can be helped", { "Falkreath" } },
+        { "bellman", "The Eastmarch Bellman", "Windhelm", "Rung in the Stone Quarter for all of Eastmarch", { "Eastmarch" } },
+        { "pale", "The Pale Bellman", "Dawnstar", "Rung over the harbour at Dawnstar", { "Pale" } },
+        { "winterhold", "The Winterhold Bellman", "Winterhold", "Rung at the edge of the ice for those who stayed", { "Winterhold" } },
+        { "rift", "The Rift Bellman", "Riften", "Rung along the canal at Riften for all of the Rift", { "Rift" } },
+        { "ashsheet", "The Solstheim Ash-Sheet", "Raven Rock", "Set down under the eye of the Redoran Guard", { "Solstheim" } },
     };
     return p;
 }
@@ -588,10 +596,12 @@ const std::vector<Paper>& papers() {
 const Paper& paperFor(const std::string& hold) {
     for (const auto& p : papers())
         if (std::ranges::find(p.holds, hold) != p.holds.end()) return p;
-    return papers()[1];
+    return *std::ranges::find(papers(), std::string_view("dispatch"), [](const Paper& p) { return std::string_view(p.key); });
 }
 
 namespace {
+bool inRegion(const Paper& paper, const std::string& hold) { return std::ranges::find(paper.holds, hold) != paper.holds.end(); }
+
 // The presses have run every few days since 4E 190; an issue comes off at the sixth hour.
 std::int64_t pressEpoch() { return hourOf(190, 0, 1, 0) + 6; }
 }  // namespace
@@ -849,7 +859,7 @@ std::string witnessQuote(Rng& rng, const World& w, const ChronicleEntry& e, cons
     const float roll = rng.unit();
     if (std::string_view(paper.key) == "ashsheet") race = roll < 0.75f ? Race::Dunmer : Race::Nord;
     else if (roll < 0.15f) race = Race::Imperial;
-    else if (roll < 0.25f) race = std::string_view(paper.key) == "crier" ? Race::Breton : Race::Dunmer;
+    else if (roll < 0.25f) race = inRegion(paper, "Haafingar") || inRegion(paper, "Hjaalmarch") || inRegion(paper, "Reach") ? Race::Breton : Race::Dunmer;
     else if (roll < 0.30f) race = Race::Redguard;
     if (!w.data().names.contains(race)) race = Race::Nord;
     const bool female = rng.chance(0.45f);
@@ -882,8 +892,6 @@ Article makeArticle(Rng& rng, const World& w, const ChronicleEntry& e, const Pap
     if (withQuote) a.quote = witnessQuote(rng, w, e, town, paper, t.named, used);
     return a;
 }
-
-bool inRegion(const Paper& paper, const std::string& hold) { return std::ranges::find(paper.holds, hold) != paper.holds.end(); }
 
 const char* bondWord(BondKind k, bool female) {
     switch (k) {
@@ -1036,7 +1044,13 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
     struct Item {
         std::size_t index;
         float score;
-        bool local;
+        int dist;  // from the paper's hold: 0 in it, 1 next door
+    };
+    std::map<std::string, int> far;
+    const auto distance = [&](const std::string& place) {
+        const auto [it, fresh] = far.try_emplace(place, 0);
+        if (fresh) it->second = inRegion(paper, place) ? 0 : holdDistance(place, paper.holds[0]);
+        return it->second;
     };
     const auto& ch = w.chronicle();
     std::vector<Item> items;
@@ -1045,20 +1059,21 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         if (e.hour > pub) continue;
         if (e.hour <= pub - 7 * kHoursPerDay) break;
         const std::string place = placeOf(w, e);
-        const bool local = inRegion(paper, place);
+        const int dist = distance(place);
         const float age = static_cast<float>(pub - e.hour) / kHoursPerDay;
-        const float s = w.talkedOf(e) ? notability(e.kind) * (1.0f + tierBonus(w, e)) * std::exp(-age / 4.0f) * (local ? 1.0f : 0.35f) : 0.0f;
-        if (s > 0) items.push_back({ i, s, local });
+        const float s = w.talkedOf(e) ? notability(e.kind) * (1.0f + tierBonus(w, e)) * std::exp(-age / 4.0f) * (dist == 0 ? 1.0f : 0.35f) : 0.0f;
+        if (s > 0) items.push_back({ i, s, dist });
     }
     std::ranges::stable_sort(items, [](const Item& a, const Item& b) { return a.score > b.score; });
     std::set<std::size_t> used;
     std::set<std::string> phrasings;  // keeps one issue from telling two stories the same way
-    auto take = [&](auto pred, std::size_t max, bool localOnly, float maxAgeDays) {
+    constexpr int kHere = 0, kNextDoor = 1, kAnywhere = 99;
+    auto take = [&](auto pred, std::size_t max, int reach, float maxAgeDays) {
         std::vector<std::size_t> out;
         for (const auto& it : items) {
             if (out.size() >= max) break;
             const auto& e = ch[it.index];
-            if (used.contains(it.index) || (localOnly && !it.local) || !pred(e)) continue;
+            if (used.contains(it.index) || it.dist > reach || !pred(e)) continue;
             if (static_cast<float>(pub - e.hour) / kHoursPerDay > maxAgeDays) continue;
             used.insert(it.index);
             out.push_back(it.index);
@@ -1086,13 +1101,14 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         is.headlines.push_back(std::move(a));
     }
 
-    // The front page: the region's biggest news of the last four days, topped up from across Skyrim.
+    // The front page: the hold's biggest news of the last four days, topped up from its neighbours, then from across Skyrim.
     const std::size_t room = 3 - is.headlines.size();
-    auto front = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind) && !(e.kind == EventKind::Death && e.people.empty()); }, room, true, 4);
-    if (front.size() < room) {
-        auto more = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind); }, room - front.size(), false, 4);
-        front.insert(front.end(), more.begin(), more.end());
-    }
+    auto front = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind) && !(e.kind == EventKind::Death && e.people.empty()); }, room, kHere, 4);
+    for (const int reach : { kNextDoor, kAnywhere })
+        if (front.size() < room) {
+            auto more = take([](const ChronicleEntry& e) { return isHeadlineKind(e.kind); }, room - front.size(), reach, 4);
+            front.insert(front.end(), more.begin(), more.end());
+        }
     for (std::size_t i : front) {
         Article a = makeArticle(rng, w, ch[i], paper, pub, nameChance, true, phrasings);
         if (std::ranges::find(is.headlines, a.headline, &Article::headline) == is.headlines.end()) is.headlines.push_back(std::move(a));  // the same fight two days running: once
@@ -1109,10 +1125,10 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
     }
 
     // The stranger on the roads: the player's doings, wherever they were.
-    for (std::size_t i : take([](const ChronicleEntry& e) { return e.player && isDeedKind(e.kind); }, 2, false, 7))
+    for (std::size_t i : take([](const ChronicleEntry& e) { return e.player && isDeedKind(e.kind); }, 2, kAnywhere, 7))
         is.deeds.push_back(makeArticle(rng, w, ch[i], paper, pub, nameChance, rng.chance(0.5f), phrasings));
 
-    // Seen and reported: who did what in the region, by name; those the player has met first (the paper can show their faces).
+    // Seen and reported: who did what in the hold, or else next door, by name; those the player has met first (the paper can show their faces).
     {
         struct Seen {
             std::size_t index;
@@ -1124,11 +1140,13 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
             const auto& e = ch[i];
             if (e.hour > pub) continue;
             if (e.hour <= pub - 6 * kHoursPerDay) break;
-            if (e.player || used.contains(i) || !isSightingKind(e) || !inRegion(paper, placeOf(w, e))) continue;
+            if (e.player || used.contains(i) || !isSightingKind(e)) continue;
+            const int dist = distance(placeOf(w, e));
+            if (dist > kNextDoor) continue;
             const bool sworn = e.kind == EventKind::Robbery && e.people.empty();
             const Person* p = sworn ? swornTo(w, e, placeOf(w, e)) : e.people.empty() ? nullptr : w.person(e.people[0]);
             if (!p || !p->alive || !p->civilized() || (!sworn && e.text.find(p->first) == std::string::npos)) continue;
-            seen.push_back({ i, p->id, notability(e.kind) * (1.0f + tierBonus(w, e)) + (p->metPlayer ? 1.0f : 0.0f) + (p->nemesis ? 1.0f : 0.0f) });
+            seen.push_back({ i, p->id, notability(e.kind) * (1.0f + tierBonus(w, e)) + (p->metPlayer ? 1.0f : 0.0f) + (p->nemesis ? 1.0f : 0.0f) - (dist ? 10.0f : 0.0f) });
         }
         std::ranges::stable_sort(seen, [](const Seen& a, const Seen& b) { return a.score > b.score; });
         std::set<PersonId> shown;
@@ -1184,11 +1202,14 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         a.body += war->heat > 60 ? " Neither side shows any sign of tiring." : war->heat < 25 ? " Both sides are said to be weary of it." : "";
         is.war.push_back(std::move(a));
     }
-    for (std::size_t i : take([](const ChronicleEntry& e) { return e.kind == EventKind::Truce || e.kind == EventKind::Peace; }, 3 - std::min<std::size_t>(3, is.war.size()), false, 7))
+    for (std::size_t i : take([](const ChronicleEntry& e) { return e.kind == EventKind::Truce || e.kind == EventKind::Peace; }, 3 - std::min<std::size_t>(3, is.war.size()), kAnywhere, 7))
         is.war.push_back(makeArticle(rng, w, ch[i], paper, pub, nameChance, false, phrasings));
 
     // Overheard in the taverns.
-    for (std::size_t i : take([](const ChronicleEntry& e) { return !e.player && isGossipKind(e.kind); }, 3, true, 6)) {
+    const auto idle = [](const ChronicleEntry& e) { return !e.player && isGossipKind(e.kind); };
+    auto talk = take(idle, 3, kHere, 6);
+    for (std::size_t i : take(idle, 3 - talk.size(), kNextDoor, 6)) talk.push_back(i);  // a quiet hold talks of its neighbours
+    for (std::size_t i : talk) {
         Teller t{ w, rng, pub, nameChance };
         t.used = &phrasings;
         const auto& e = ch[i];
@@ -1289,7 +1310,8 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         if (!w.bodyFound(p->id)) continue;  // missing: no rites without a body (world_witness.cpp)
         const FuneralNotice f = noticeOf(w, e, *p);
         const bool pyre = f.hallTown == kSkyforgeTown;
-        if (!inRegion(paper, pyre ? std::string(kSkyforge.hold) : !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold)) continue;
+        // In the paper of the hold he fell in, and of the one that buries him (the Pale's dead lie in Windhelm).
+        if (f.hallTown != paper.town && !inRegion(paper, pyre ? std::string(kSkyforge.hold) : !e.hold.empty() ? e.hold : !p->homeHold.empty() ? p->homeHold : p->lastSeenHold)) continue;
         buried.insert(p->id);
         is.funerals.push_back(f);
     }
@@ -1645,6 +1667,7 @@ void newsFromJson(const json& j, NewsDesk& d) {
         is.number = ij.value("no", 0);
         is.hour = ij.value("h", std::int64_t{ 0 });
         is.masthead = ij.value("mast", "");
+        if (const Paper* p = paperByKey(is.paper)) is.masthead = upper(p->name);  // printed before every hold had a paper of its own
         is.edition = ij.value("ed", "");
         is.headlines = articlesFrom(ij, "head");
         is.deeds = articlesFrom(ij, "deeds");

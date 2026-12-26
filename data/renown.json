@@ -27,14 +27,14 @@
   // (not its failure) counts. "deadRef": done when that unique actor reference is dead.
   "quests": [
     // the biggest
-    { "key": "alduin", "quest": "MQ305", "stage": 200, "weight": 1.5, "category": "biggest", "what": "slew Alduin in Sovngarde" },
+    { "key": "alduin", "quest": "MQ305", "stage": 200, "weight": 1.5, "category": "biggest", "hold": "*", "standing": 40, "what": "slew Alduin in Sovngarde" },
     { "key": "miraak", "quest": "DLC2MQ06", "plugin": "Dragonborn.esm", "stage": 550, "weight": 1.2, "category": "biggest", "what": "defeated Miraak in Apocrypha" },
     { "key": "harkon", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "weight": 1.0, "category": "biggest", "what": "ended Harkon's prophecy (Kindred Judgment, either side)" },
     { "key": "ulfric", "deadRef": "01B131", "weight": 1.0, "category": "biggest", "what": "Ulfric Stormcloak is dead (the civil war won for the Empire)" },
     { "key": "tullius", "deadRef": "0198BA", "weight": 1.0, "category": "biggest", "what": "General Tullius is dead (the civil war won for the Stormcloaks)" },
     // large
-    { "key": "harbinger", "quest": "C06", "weight": 0.6, "category": "large", "what": "Harbinger of the Companions (Glory of the Dead)" },
-    { "key": "archmage", "quest": "MG08", "weight": 0.6, "category": "large", "what": "Arch-Mage, the Eye of Magnus contained" },
+    { "key": "harbinger", "quest": "C06", "weight": 0.6, "category": "large", "hold": "Whiterun", "standing": 25, "what": "Harbinger of the Companions (Glory of the Dead)" },
+    { "key": "archmage", "quest": "MG08", "weight": 0.6, "category": "large", "hold": "Winterhold", "standing": 25, "what": "Arch-Mage, the Eye of Magnus contained" },
     { "key": "listener", "quest": "DB11", "weight": 0.6, "category": "large", "what": "the Listener (Hail Sithis!)" },
     { "key": "dbdestroyed", "quest": "DBDestroy", "weight": 0.6, "category": "large", "what": "destroyed the Dark Brotherhood" },
     { "key": "guildmaster", "quest": "TGLeadership", "stage": 200, "weight": 0.5, "category": "large", "what": "Guild Master of the Thieves Guild" },
@@ -60,7 +60,10 @@
     { "key": "olaf", "quest": "MS05", "stage": 300, "weight": 0.2, "category": "medium", "what": "King Olaf's Verse recovered (Tending the Flames)" },
     { "key": "ancestorglade", "quest": "DLC1VQ06", "plugin": "Dawnguard.esm", "stage": 200, "weight": 0.15, "category": "medium", "what": "read the Elder Scroll in the Ancestor Glade (Unseen Visions)" },
     // story beats
-    { "key": "firstsoul", "quest": "MQ104", "stage": 160, "weight": 0.1, "category": "story", "what": "absorbed a dragon's soul (Dragon Rising)" },
+    // "hold" and "standing": whose people think better of him for it (the Standing list on his page), "*" = every hold.
+    { "key": "dragonstone", "quest": "MQ103", "stage": 190, "weight": 0, "category": "story", "hold": "Whiterun", "standing": 6, "what": "brought back the Dragonstone (Bleak Falls Barrow)" },
+    { "key": "kynesgrove", "quest": "MQ106", "stage": 200, "weight": 0, "category": "story", "hold": "Eastmarch", "standing": 15, "what": "killed the dragon at Kynesgrove (A Blade in the Dark)" },
+    { "key": "firstsoul", "quest": "MQ104", "stage": 160, "weight": 0.1, "category": "story", "hold": "Whiterun", "standing": 25, "what": "absorbed a dragon's soul (Dragon Rising)" },
     { "key": "wayofvoice", "quest": "MQ105", "stage": 160, "weight": 0.1, "category": "story", "what": "trained by the Greybeards (The Way of the Voice)" },
     { "key": "alduinswall", "quest": "MQ203", "stage": 280, "weight": 0.1, "category": "story", "what": "read Alduin's Wall" },
     { "key": "throat", "quest": "MQ204", "stage": 200, "weight": 0.15, "category": "story", "what": "met Paarthurnax on the Throat of the World" },

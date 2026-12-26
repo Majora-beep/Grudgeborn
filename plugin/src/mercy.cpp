@@ -79,7 +79,7 @@ bool MayGoDown(RE::Actor* a) {
     return base && !people::IsNamed(a) && !base->IsEssential() && !base->IsProtected();
 }
 
-bool PlayerSide(RE::Actor* a) { return a && (a == Player() || a->IsPlayerTeammate() || a->IsCommandedActor()); }
+bool PlayerSide(RE::Actor* a) { return people::OnPlayerSide(a); }
 
 void SetFlag(RE::Actor* a, Flags f, bool on) {
     auto& flags = a->GetActorRuntimeData().boolFlags;
@@ -215,12 +215,14 @@ void Kill(Down& d, RE::Actor* a) {
 
 void Spare(Down& d, RE::Actor* a) {
     Send(d);
+    events::FightOver(a->GetFormID());  // what a follower does to him from here on is not the player's wrong
     LetUp(a, false);
 }
 
 void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     d.report.heal = how;
     Send(d);
+    events::FightOver(a->GetFormID());
     LetUp(a, true);
     ui::Notice("mercy", std::format("You healed {}.", NameOf(a)));
 }

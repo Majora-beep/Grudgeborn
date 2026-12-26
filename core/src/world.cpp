@@ -568,10 +568,14 @@ void World::playerKillSettled(Person& dead, const std::string& hold, const KillS
 // ---- encounters ----------------------------------------------------------------------------
 
 std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, float dtHours) {
-    if (ctx.inQuestScene || dtHours <= 0) return std::nullopt;
-    if (auto m = meetingEncounter(ctx)) return m;  // a meeting agreed by letter (world_letters.cpp)
-    if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
-    if (auto j = jobEncounter(ctx, dtHours)) return j;  // hired blades, a job's mark (world_jobs.cpp)
+    if (dtHours <= 0) return std::nullopt;
+    if (!ctx.inQuestScene) {
+        if (auto m = meetingEncounter(ctx)) return m;  // a meeting agreed by letter (world_letters.cpp)
+        if (auto forFollower = followerEncounter(ctx, dtHours)) return forFollower;  // world_followers.cpp
+        if (auto j = jobEncounter(ctx, dtHours)) return j;  // hired blades, a job's mark (world_jobs.cpp)
+    }
+    const PersonId due = threatDue();  // he said he was coming: he sets out wherever the player is (world_threats.cpp)
+    if (due == kNoPerson && ctx.inQuestScene) return std::nullopt;
     float worst = 0;
     for (const auto& o : outfits_)
         if (o.present() && (!o.provokedOnly || o.playerHeat >= 30)) worst = std::max(worst, o.playerHeat);
@@ -581,17 +585,18 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         const auto& p = people_.at(id);
         if (p.nemesis && p.active() && !p.crippled && inSkyrim(p)) ++nemeses;
     }
-    if (nemeses == 0 && worst < 30) return std::nullopt;
-
-    const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;
-    tension_ += rate * dtHours;
-    // Enough on the road already (world_travel.cpp): the tension waits at its peak until one of them gets there.
-    if (hunting() >= rules::travel::kMaxJourneys) {
-        tension_ = std::min(tension_, 1.0f);
-        return std::nullopt;
+    if (due == kNoPerson) {
+        if (nemeses == 0 && worst < 30) return std::nullopt;
+        const float rate = rules::tensionPerHour(ctx.night, ctx.speed, worst, nemeses) * settings_.tensionScale;
+        tension_ += rate * dtHours;
+        // Enough on the road already (world_travel.cpp): the tension waits at its peak until one of them gets there.
+        if (hunting() >= rules::travel::kMaxJourneys) {
+            tension_ = std::min(tension_, 1.0f);
+            return std::nullopt;
+        }
+        if (tension_ < 1.0f) return std::nullopt;
+        tension_ = rng_.range(-0.3f, 0.1f);
     }
-    if (tension_ < 1.0f) return std::nullopt;
-    tension_ = rng_.range(-0.3f, 0.1f);
 
     // Who comes: a nemesis (weighted by hate) or an outfit that hunts the player.
     std::vector<PersonId> candidates;
@@ -611,8 +616,9 @@ std::optional<EncounterRequest> World::pollEncounter(const PlayerContext& ctx, f
         weights.push_back((1.0f + static_cast<float>(p.hate) * 1.5f + (p.lastSeenHold == ctx.hold ? 2.0f : 0.0f) + (threatened(p) ? rules::kThreatWeight : 0.0f)) * abroad);
     }
     EncounterRequest req{};
-    if (!candidates.empty() && (worst < 55 || rng_.chance(0.6f))) {
-        req.lead = candidates[rng_.weighted(weights)];
+    if (due != kNoPerson || (!candidates.empty() && (worst < 55 || rng_.chance(0.6f)))) {
+        req.lead = due != kNoPerson ? due : candidates[rng_.weighted(weights)];
+        if (due != kNoPerson) threatTried_ = now_;
         const Person& lead = people_.at(req.lead);
         req.outfit = lead.outfit;
         req.reason = std::format("{} ({}) comes for you", lead.displayName(), toString(lead.hate));

@@ -45,6 +45,32 @@ void World::relationsDrift() {
         const float target = old - r.grievance;
         r.value += (target - r.value) * 0.004f;
         r.value = std::clamp(r.value, -100.0f, 100.0f);
+        if (pair.first < outfits_.size() && pair.second < outfits_.size() && atPeaceAlways(outfits_[pair.first], outfits_[pair.second])) {
+            r.value = std::max(r.value, rules::kNeutralFloor);
+            r.grievance = 0;
+        }
+    }
+}
+
+bool World::atPeaceAlways(const Outfit& a, const Outfit& b) const {
+    return (a.neutral && b.kind == OutfitKind::Army) || (b.neutral && a.kind == OutfitKind::Army);
+}
+
+void World::mendWars() {
+    for (War& w : wars_) {
+        if (!w.running()) continue;
+        Outfit& a = outfits_[w.attacker];
+        Outfit& d = outfits_[w.defender];
+        const bool runaway = w.battles > rules::kWarRunaway;
+        if (!runaway && !atPeaceAlways(a, d)) continue;
+        endWar(w, "both sides laid it down");
+        if (!runaway) continue;
+        for (Outfit* o : { &a, &d }) {
+            const OutfitDef* def = nullptr;
+            for (const auto& x : data_.outfits)
+                if (x.outfit.key == o->key) def = &x;
+            if (def && o->alive && !o->lastStand()) o->men = std::max(o->men, def->startMen / 2);
+        }
     }
 }
 
@@ -57,6 +83,7 @@ void World::flashpoints() {
             auto raiders = [](const Outfit& o) { return o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde; };
             if (raiders(a) || raiders(b)) continue;
             if (a.power() || b.power()) continue;  // the Powers never go to war in the sim  // dragons and Falmer raid towns instead (World::raids)
+            if (atPeaceAlways(a, b)) continue;
             std::string hold;
             if (!sharesGround(a, b, &hold)) continue;
             Relation& r = relation(a.id, b.id);
@@ -83,7 +110,7 @@ void World::flashpoints() {
                     if (l->temper == Temper::Hothead || l->temper == Temper::Proud) h *= 2.0f;
                     if (l->temper == Temper::Coward) h *= 0.3f;
                 }
-                if (o.supplies < 25) h = 0;  // can't start a war without supplies
+                if (o.supplies < 25 || o.men < 4) h = 0;  // can't start a war without supplies, or men to send
                 return h * warWeariness(o.id);
             };
             const float ha = hunger(a), hb = hunger(b);
@@ -107,6 +134,7 @@ float World::warWeariness(OutfitId o) const {
 }
 
 void World::startWar(OutfitId attacker, OutfitId defender, const std::string& hold) {
+    if (atPeaceAlways(outfits_[attacker], outfits_[defender])) return;
     War w;
     w.id = nextWarId_++;
     w.attacker = attacker;
@@ -138,6 +166,7 @@ void World::endWar(War& w, std::string outcome) {
 
 void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* named) {
     Outfit& o = outfits_[oid];
+    int fell = 0;  // who really died: not the wounded, nor men the outfit no longer has
     for (int k = 0; k < count; ++k) {
         if (rng_.chance(0.22f)) {
             // A named man falls (never a locked lore leader, nor one of a wipeable outfit's last seats).
@@ -158,15 +187,18 @@ void World::killMembers(OutfitId oid, int count, War* w, std::vector<PersonId>* 
                 if (patronSaves(people_.at(victim))) continue;
                 if (named) named->push_back(victim);
                 recordDeath(victim, false, w ? w->hold : std::string{});
+                if (!people_.at(victim).alive) ++fell;
                 if (o.leader == victim && !people_.at(victim).alive) o.leader = kNoPerson;
                 continue;
             }
         }
         // A wipeable outfit always keeps a few men the sim can't take: only the player finishes it.
         const int floor = o.wipeable ? std::min(o.men, o.wipe.floorMen) : 0;
+        const int had = o.men;
         o.men = std::max(floor, o.men - 1);
+        fell += o.men < had;
     }
-    if (w) (oid == w->attacker ? w->deadAttacker : w->deadDefender) += count;
+    if (w) (oid == w->attacker ? w->deadAttacker : w->deadDefender) += fell;
 }
 
 bool World::battle(War& w) {
@@ -246,7 +278,16 @@ void World::warStep(War& w) {
         endWar(w, a.alive ? std::format("{} broke", d.name) : std::format("{} broke", a.name));
         return;
     }
-    w.heat = std::max(0.0f, w.heat - 2.5f);  // days of war wear it down
+    // No one left to send: his captains can't fight a war alone. (They did: a side whose named men the sim may not kill never
+    // "broke", and three wars went on for six years, a battle a day, with thousands of dead nobody had. 2026-12-26)
+    for (Outfit* o : { &a, &d })
+        if (o->men <= 0) {
+            noteDefeat(o->id, o == &a ? d.id : a.id);
+            endWar(w, std::format("{} broke", o->name));
+            return;
+        }
+    const std::int64_t days = (now_ - w.started) / kHoursPerDay;
+    w.heat = std::max(0.0f, w.heat - 2.5f - static_cast<float>(days) * rules::kWarTiring);  // days of war wear it down
     if (rng_.chance(w.heat / 100.0f * 0.6f) && !planFieldBattle(w)) battle(w);  // planned on its ground, or settled now
     if (!w.running()) return;
 
@@ -254,7 +295,6 @@ void World::warStep(War& w) {
     if (d.men + static_cast<int>(roster(d.id).size()) < 6) { noteDefeat(d.id, a.id); endWar(w, std::format("{} broke", d.name)); return; }
     if (w.heat < 4) { endWar(w, "it burned out"); return; }
 
-    const std::int64_t days = (now_ - w.started) / kHoursPerDay;
     if (days > 7 && w.heat < 35) {
         // Cowards sue for peace first.
         auto peaceOdds = [&](const Outfit& o) {

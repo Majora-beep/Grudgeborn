@@ -8,8 +8,12 @@ std::mutex g_mutex;
 std::vector<gb::GameEvent> g_queue;
 
 bool IsPlayerSide(RE::Actor* a) {
-    auto* player = RE::PlayerCharacter::GetSingleton();
-    return a && (a == player || a->IsPlayerTeammate() || a->IsCommandedActor());
+    return people::OnPlayerSide(a);
+}
+
+// Whose kill is the player's: narrower, or a guard who happens to walk with him would kill in his name.
+bool KillsForPlayer(RE::Actor* a) {
+    return a && (a == RE::PlayerCharacter::GetSingleton() || a->IsPlayerTeammate() || a->IsCommandedActor());
 }
 
 std::mutex g_timesMutex;
@@ -118,7 +122,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         if (!e || !e->actorDying || !e->dead) return RE::BSEventNotifyControl::kContinue;  // dead=false is the dying start
         auto* dying = e->actorDying->As<RE::Actor>();
         favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
-        raids::OnDeath(dying, IsPlayerSide(e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr));  // a raider, defender or courier
+        raids::OnDeath(dying, KillsForPlayer(e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr));  // a raider, defender or courier
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
         const int staged = hunts::OnDeath(dying, killer);  // -1: a body laid out for an event, 1: a man in one
@@ -126,7 +130,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         reputation::CheckRescue(dying, killer);  // wolves and bandits alike
         if (Creature(dying) && staged == 0) return RE::BSEventNotifyControl::kContinue;  // a werewolf of the sim's is still a man
         gb::GameEvent ev{ gb::GameEvent::Kind::Killed, people::Describe(dying) };
-        ev.byPlayer = IsPlayerSide(killer);
+        ev.byPlayer = KillsForPlayer(killer);
         if (killer && people::IsFollower(killer)) {  // the follower's kill; shared if the player was in the fight
             ev.follower = people::DescribeFollower(killer);
             ev.alsoPlayer = PlayerHitRecently(dying->GetFormID());
@@ -265,6 +269,11 @@ std::vector<gb::GameEvent> Drain() {
                 ev.ctx.lethal = a->IsDead() || (av && av->GetActorValue(RE::ActorValue::kHealth) <= 0);
             }
     return out;
+}
+
+void FightOver(RE::FormID who) {
+    std::lock_guard lock(g_timesMutex);
+    g_playerHits.erase(who);
 }
 
 void Install() {

@@ -602,6 +602,8 @@ bool Begin(RE::Actor* a, const gb::ui::TitleCard& card) {
 
 void End() { EndShot(); }
 
+bool Filming() { return g_shot.on; }
+
 void Tick() {
     // A watchdog: the frame hook ends the shot; if it can't (no frames, a menu took over), it ends here.
     if (g_shot.on) {

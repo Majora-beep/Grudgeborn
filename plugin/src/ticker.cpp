@@ -139,6 +139,7 @@ void Tick() {
         g_questPoll = 0;
         PollQuests();
         ScanFollowers();
+        people::TickFollowing();
         PollMainQuest();
         story::Poll();
     }

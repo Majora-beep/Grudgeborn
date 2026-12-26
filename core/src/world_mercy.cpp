@@ -87,7 +87,8 @@ void World::shapeEncounter(EncounterRequest& req) {
     if (!o || !o->alive || o->kind == OutfitKind::Brood || o->kind == OutfitKind::Horde) return;
     const std::size_t t = tierIndex(boss->tier);
     const bool wealthy = o->money >= kWealthyMoney || o->kind == OutfitKind::Family || (o->kind == OutfitKind::Guild && boss->tier == Tier::Leader);
-    const float send = t < 3 ? kSendOthers[t] + (wealthy ? kWealthySend : 0.0f) : 0.0f;
+    const bool promised = threatened(*boss) && !boss->threatMet;  // he said he would come himself (world_threats.cpp)
+    const float send = t < 3 && !promised ? kSendOthers[t] + (wealthy ? kWealthySend : 0.0f) : 0.0f;
     const int escort = kEscort[t] + (wealthy && t < 3 ? kWealthyEscort : 0);
     if (send <= 0 && escort <= 0) return;
     // His people, best first: rank, then strength.

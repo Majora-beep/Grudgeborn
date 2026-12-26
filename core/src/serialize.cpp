@@ -47,7 +47,7 @@ json personToJson(const Person& p) {
         { "met", p.metPlayer }, { "grudge", p.grudge }, { "hate", static_cast<int>(p.hate) }, { "nemesis", p.nemesis },
         { "defeats", p.defeats }, { "mercies", p.mercies }, { "debt", static_cast<int>(p.debt) }, { "debtUntil", p.debtUntil }, { "restUntil", p.restUntil }, { "framedAt", p.framedAt }, { "turnedOn", p.turnedOn },
         { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
-        { "presumedDead", p.presumedDead }, { "returns", p.returns }, { "threatened", p.threatenedAt }, { "shame", p.shame }, { "mad", p.mad }, { "returnedAs", p.returnedAs },
+        { "presumedDead", p.presumedDead }, { "returns", p.returns }, { "threatened", p.threatenedAt }, { "threatMet", p.threatMet }, { "shame", p.shame }, { "mad", p.mad }, { "returnedAs", p.returnedAs },
         { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
         { "wounds", xray::woundsToJson(p.wounds) },
     };
@@ -232,6 +232,7 @@ Person personFromJson(const json& j) {
     p.headless = j.value("headless", false);
     p.returns = j.value("returns", 0);
     p.threatenedAt = j.value("threatened", std::int64_t{ -1 });
+    p.threatMet = j.value("threatMet", false);
     p.shame = j.value("shame", 0.0f);
     p.mad = j.value("mad", false);
     p.returnedAs = j.value("returnedAs", std::string{});
@@ -612,6 +613,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     w->storyFromJson(root);  // last: an older save's story is filled from its chronicle and people
     if (olderThanDiscovery) w->discoverySweep(true);
     else if (root.value("discovery", 1) < 2) w->forgetFameOnly();  // world_discovery.cpp: fame alone no longer makes them known
+    w->mendWars();
     return w;
 }
 

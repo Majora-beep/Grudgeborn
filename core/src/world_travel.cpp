@@ -620,7 +620,10 @@ std::optional<Arrival> World::pollArrival(const PlayerContext& ctx) {
                 }
                 for (PersonId id : j.req.crew)
                     if (Person* p = person(id)) p->lastSeenHold = j.toHold;
-                if (Person* p = person(j.req.lead)) p->lastSeenHold = j.toHold;
+                if (Person* p = person(j.req.lead)) {
+                    p->lastSeenHold = j.toHold;
+                    p->threatMet = threatened(*p);  // what he promised, he has done
+                }
                 notes.push_back(std::format("{} {} {} after {:.0f} hours", nameOf(j), a.ambush ? "sprang an ambush in" : "found you in", j.toHold, a.hoursOnRoad));
                 out = std::move(a);
                 it = journeys_.erase(it);

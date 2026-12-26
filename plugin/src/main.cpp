@@ -342,7 +342,8 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
                 .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
                     auto f = portraits::FigureFor(p, known);
                     if (!f) return std::nullopt;
-                    return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette }; } });
+                    return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette, f->top, f->bottom, f->left, f->right, f->turns }; },
+                .coming = liveview::Coming, .turns = portraits::Turns });
             liveview::SetStatusSink(ui::FigureStatus);
             defeat::Install();
             gear::Install();
@@ -361,6 +362,9 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
         scars::Connect();     // optional: Procedural Combat Scars' API; logs and does nothing without it
         phantasm::Connect();  // optional; logs and does nothing when Phantasm.dll is absent
         liveview::Register();
+        break;
+    case SKSE::MessagingInterface::kSaveGame:  // bodies that only the menu needs are never written
+        liveview::LetGo();
         break;
     case SKSE::MessagingInterface::kPreLoadGame:  // before the save's own timescale and controls come in
         skyshot::End();

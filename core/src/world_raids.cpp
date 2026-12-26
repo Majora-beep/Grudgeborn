@@ -99,7 +99,7 @@ bool World::mayRaid(const Outfit& o) const {
 bool World::mayBeRaided(const Outfit& raiders, const Outfit& target) const {
     if (!target.present() || target.id == raiders.id) return false;
     if (!raiders.storyWar.empty() && raiders.storyWar == target.storyWar) return false;  // story wars: only the quests (and jobs)
-    return true;
+    return !atPeaceAlways(raiders, target);
 }
 
 float World::raidStanding(OutfitId o) const {

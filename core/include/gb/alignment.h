@@ -53,6 +53,7 @@ struct AlignQuest {
     std::string deed;          // AlignDeedType key; weight/what below override it when set
     float weight = 0;
     std::string what;
+    std::string hold;          // where it was done; "" = wherever he is when it is seen
 };
 
 // A misc stat (Game.QueryStat). The first time a save reports it, its count is the player's past (catch-up for saves

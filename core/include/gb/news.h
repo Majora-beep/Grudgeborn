@@ -25,10 +25,10 @@ class World;
 
 struct Paper {
     const char* key;      // "bellman"
-    const char* name;     // "The Windhelm Bellman"
+    const char* name;     // "The Eastmarch Bellman"
     const char* town;     // printed in
     const char* motto;
-    std::vector<std::string> holds;  // the holds it covers, its own first
+    std::vector<std::string> holds;  // the hold it covers (one each since 0.1.7)
 };
 const std::vector<Paper>& papers();
 const Paper& paperFor(const std::string& hold);   // the paper sold in this hold (Whiterun's if unknown)
@@ -104,7 +104,7 @@ struct Issue {
     std::string paper;                // key
     int number = 0;
     std::int64_t hour = 0;            // off the press
-    std::string masthead;             // "THE WINDHELM BELLMAN"
+    std::string masthead;             // "THE EASTMARCH BELLMAN"
     std::string edition;              // "No. 1347. Middas, 19th of Last Seed, 4E 201. Five septims."
     std::vector<Article> headlines;   // the front page
     std::vector<Article> deeds;       // "The Stranger on the Roads": the player's doings
