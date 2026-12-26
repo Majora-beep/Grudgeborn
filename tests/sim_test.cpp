@@ -3,6 +3,7 @@
 // Grows a world, plays a scripted player through a few weeks, round-trips the
 // save, and checks invariants. Exit code != 0 on any failure.
 #include "gb/fall_watch.h"
+#include "gb/quest_state.h"
 #include "gb/fort_watch.h"
 #include "gb/backend.h"
 #include "gb/calendar.h"
@@ -3717,8 +3718,10 @@ int main(int argc, char** argv) {
         check(stranger.regard > 0, "reputation: a kindness warms a stranger");
 
         rw.mainQuestProgress("MQ103", 50, false);
-        rw.mainQuestProgress("MQ101", 1000, true);  // an old step: no going back
         check(rw.player().mainQuestIndex == 2 && rw.player().mainQuestStage == 50, "player page: main quest progress is tracked");
+        rw.mainQuestProgress("MQ305", 0, false);  // what every save was told until 0.1.7.1
+        rw.mainQuestProgress("MQ103", 50, false);
+        check(rw.player().mainQuestIndex == 2 && rw.player().mainQuestStage == 50, "player page: a step that was wrong is put right");
 
         // A report still on its way survives a save, and saves round-trip.
         rw.witnessed(fresh(Temper::Loyal), Crime::Murder, WitnessReaction::Report, "Whiterun", "Whiterun");
@@ -13353,6 +13356,9 @@ int main(int argc, char** argv) {
         }
         W up = staged;
         for (int i = 0; i < 3; ++i) up.tick(true, false);
+        // The game's brawl quest as it lies in Skyrim.esm (flags 0x1000), never started: no brawl. Running it is one, and not
+        // while it is still starting or stopping.
+        check(!questRuns(0x1000, false) && questRuns(0x1001, false) && !questRuns(0x1001, true) && !questRuns(0, false) && !questRuns(0x1002, false), "fall: a quest that never started is not running");
         up.tick(false, false);
         check(up.last == W::Did::Nothing && up.ticks == 0, "fall: up again, and the next fall is a new one");
         // A real death that didn't take, and he got straight up: tried once more, then he is left mortal (never immortal).

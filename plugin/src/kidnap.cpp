@@ -246,7 +246,7 @@ bool QuestNeeds(RE::Actor* a) {
         const char* edid = d->quest->GetFormEditorID();
         for (const auto& q : g_ini.neverTakeQuests)
             if (edid && Lower(edid) == Lower(q)) return true;
-        if (!d->quest->IsRunning()) continue;
+        if (!quests::Running(d->quest)) continue;
         const auto type = d->quest->GetType();
         if (type != RE::QUEST_DATA::Type::kNone && type != RE::QUEST_DATA::Type::kMiscellaneous) return true;
         if (d->alias && d->alias->flags.all(RE::BGSBaseAlias::FLAGS::kQuestObject)) return true;
@@ -295,8 +295,8 @@ RE::TESQuest* HoldQuest() { return Local<RE::TESQuest>(forms::GB_KidnapHold); }
 bool Hold(RE::Actor* a) {
     auto* q = HoldQuest();
     if (!q) return false;
-    if (!q->IsRunning()) {
-        q->Start();
+    if (!quests::Running(q)) {
+        if (!q->IsStarting()) q->Start();
         return false;
     }
     auto* al = AliasOf(q, forms::GB_KidnapHold_Captive);
@@ -385,7 +385,7 @@ void Release(const gb::KidnapView* v) {
             }
         }
     }
-    if (auto* q = HoldQuest(); q && q->IsRunning()) q->Stop();
+    if (auto* q = HoldQuest(); q && q->IsEnabled()) q->Stop();
     spdlog::info("kidnap: {:08X} let go ({})", g_captive->ref, v ? gb::toString(v->state) : "no view");
     g_captive.reset();
     g.bound = false;

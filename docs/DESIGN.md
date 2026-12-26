@@ -1321,6 +1321,8 @@ later and hurt, or the **real death**.
 - **The real death** still happens when: DefeatMode is 0; a scripted scene runs on the player (`GetCurrentScene`);
   he falls in Sovngarde (`noDefeatLocations`); he was already beaten `maxDefeats` times inside `windowHours` (3 in
   72 h); `RealDeathChance` rolls; or the table's death chance rolls (below). A brawl (DGIntimidateQuest) is left alone.
+  Until 0.1.7.1 every fight counted as one: CommonLib's `TESQuest::IsRunning()` is true of a quest that never started, so without
+  Trick Death a defeat was only ever taken by the 12 s watch above (Nexus, 2026-12-26). `quests::Running` asks the flag instead.
 - **Death as an outcome of the table** (`"death"` on each rule, killer and stranger; `death` block for the rest).
   Dragons and daedra 0.95, drowning or lava 1, a long fall 0.8 (whoever lives always wakes injured), the Dark
   Brotherhood and the Morag Tong on a contract 0.95, a Murderous nemesis who doesn't gloat 0.85; vampires 0.6

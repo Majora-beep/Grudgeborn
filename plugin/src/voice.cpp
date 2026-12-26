@@ -69,7 +69,7 @@ void Pump() {
         if (h == policy->EmptyHandle()) continue;
         // Start Game Enabled (with Seq\Grudgeborn.seq), but a save made before the plugin was added may not have it
         // running: start it as actions.cpp does GB_ActionsQuest.
-        if (g_quest && !g_quest->IsRunning() && !g_quest->IsStarting()) {
+        if (g_quest && !quests::Running(g_quest) && !g_quest->IsStarting()) {
             g_quest->Start();
             spdlog::info("voice: started GB_Voices");
         }

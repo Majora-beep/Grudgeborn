@@ -246,7 +246,7 @@ void World::kindness(PersonId who, Offense kind, const std::string& place) {
 void World::mainQuestProgress(const std::string& quest, int stage, bool completed) {
     for (int i = 0; i < static_cast<int>(data_.mainQuest.size()); ++i) {
         if (data_.mainQuest[static_cast<std::size_t>(i)].quest != quest) continue;
-        if (i < player_.mainQuestIndex) return;  // an old step, already past it
+        // As the game has it, also when that is further back: until 0.1.7.1 every save was told it was at the last step.
         player_.mainQuestIndex = i;
         player_.mainQuestStage = stage;
         player_.mainQuestDone = completed;

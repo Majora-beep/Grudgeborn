@@ -2,6 +2,7 @@
 // Shared plugin state. Everything touching the simulation runs on Skyrim's main
 // thread (SKSE tasks); event sinks only queue GameEvents.
 #include "gb/backend.h"
+#include "gb/quest_state.h"
 #include "gb/world.h"
 
 struct ID3D11ShaderResourceView;  // phantasm::ViewState
@@ -30,6 +31,12 @@ std::vector<std::string> WaysOf(RE::Actor* a);  // villains' and jobs' factions 
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
 namespace kit {
 void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's weapon (or spells) and his heirloom
+}
+
+// Never TESQuest::IsRunning(): it is true of a quest that never started (gb/quest_state.h). The journal quests (intel.cpp,
+// job_journal.cpp, kidnap.cpp Journal) still ask it, so they go on as before: Papyrus' SetStage starts them.
+namespace quests {
+inline bool Running(const RE::TESQuest* q) { return q && gb::questRuns(q->data.flags.underlying(), static_cast<bool>(q->promoteTask)); }
 }
 
 namespace people {

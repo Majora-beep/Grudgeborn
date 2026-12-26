@@ -93,7 +93,7 @@ void SetRank(RE::Actor* a, RE::TESFaction* f, std::int8_t rank) {
 RE::BGSRefAlias* SlotOf(RE::Actor* a, bool take) {
     const Forms& f = F();
     if (!f.ok) return nullptr;
-    if (!f.quest->IsRunning()) {
+    if (!quests::Running(f.quest) && !f.quest->IsStarting()) {
         f.quest->Start();
         spdlog::info("actions: started GB_ActionsQuest");
     }

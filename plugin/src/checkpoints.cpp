@@ -455,7 +455,7 @@ void Tick(const gb::PlayerState& st) {
             // A questline at this very place (the civil war's siege at a city gate): the game's own soldiers own it.
             const bool questHere = std::ranges::any_of(v.site.quests, [](const std::string& q) {
                 auto* quest = RE::TESForm::LookupByEditorID<RE::TESQuest>(q);
-                return quest && (quest->IsRunning() || quest->IsStarting());
+                return quest && (quests::Running(quest) || quest->IsStarting());
             });
             if (questHere) continue;
             Place(v, player);

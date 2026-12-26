@@ -68,7 +68,7 @@ constexpr std::pair<const char*, RE::ActorValue> kSkills[]{
 // RelationshipMarriageFIN (Skyrim.esm 021382): its LoveInterest alias is the one he married.
 std::uint32_t SpouseRef() {
     auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>("RelationshipMarriageFIN");
-    if (!q || !q->IsRunning()) return 0;
+    if (!quests::Running(q)) return 0;
     for (auto* alias : q->aliases) {
         if (!alias || alias->aliasName != "LoveInterest") continue;
         auto* ref = static_cast<RE::BGSRefAlias*>(alias);

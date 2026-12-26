@@ -87,7 +87,7 @@ bool Wanted(RE::Actor* a) {
     if (!inst) return false;
     RE::BSReadLockGuard lock(inst->lock);
     for (auto* d : inst->aliases)
-        if (d && d->quest && d->quest->IsRunning() && ((d->instancedPackages && !d->instancedPackages->empty()) || (d->alias && d->alias->flags.all(RE::BGSBaseAlias::FLAGS::kQuestObject)))) return true;
+        if (d && quests::Running(d->quest) && ((d->instancedPackages && !d->instancedPackages->empty()) || (d->alias && d->alias->flags.all(RE::BGSBaseAlias::FLAGS::kQuestObject)))) return true;
     return false;
 }
 

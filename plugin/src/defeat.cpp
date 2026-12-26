@@ -204,7 +204,7 @@ void Keep(int mode) {
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb;
         const bool sent = vm && vm->DispatchMethodCall(handle, "ReferenceAlias", "Clear", args.get(), cb);
         spdlog::info("defeat: Respawn - Soulslike Edition muted while Grudgeborn has every death (its PlayerRef alias emptied{})", sent ? "" : " - NOT sent");
-    } else if (mode != 1 && player && quest->IsRunning() && !alias->GetReference()) {
+    } else if (mode != 1 && player && quests::Running(quest) && !alias->GetReference()) {
         alias->ForceRefTo(player);
         spdlog::info("defeat: Respawn - Soulslike Edition's PlayerRef alias filled again");
     }
@@ -1024,6 +1024,9 @@ void Finish(bool clear = false) {  // clear: the screen already is
     g_stage = {};
 }
 
+// Fists: the game's own brawl or ours (street.cpp). To lose one is no defeat, and it ends itself.
+bool Brawl() { return street::Brawling() || quests::Running(RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest")); }
+
 void OnBleedout() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1032,7 +1035,10 @@ void OnBleedout() {
         spdlog::info("defeat: he fell, not taken ({})", g_stage.step != Step::Idle ? "a defeat is still being told" : "no world yet");
         return;
     }
-    if (auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest"); (brawl && brawl->IsRunning()) || street::Brawling()) return;  // a brawl ends itself
+    if (Brawl()) {
+        spdlog::info("defeat: he fell in a brawl - no defeat");
+        return;
+    }
     OnFall();
 }
 
@@ -1109,9 +1115,8 @@ void WatchFall() {
     // essential again before it took, he could not die at all.
     if (!down && !g_essential && !g_mortal && g_fall.last != gb::FallWatch::Did::Killed && CanCatch()) SetEssential(true);
     if (!down && g_fall.last == gb::FallWatch::Did::Nothing && g_fall.ticks > 0)
-        spdlog::warn("defeat: he was down {} ticks and got up before anybody took it", g_fall.ticks);
-    auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest");
-    switch (g_fall.tick(down, (brawl && brawl->IsRunning()) || street::Brawling())) {
+        spdlog::warn("defeat: he was down {} ticks and got up before anybody took it{}", g_fall.ticks, Brawl() ? " (a brawl)" : "");
+    switch (g_fall.tick(down, Brawl())) {
     case gb::FallWatch::Do::Nothing: break;
     case gb::FallWatch::Do::TakeIt:
         if (CanCatch()) {

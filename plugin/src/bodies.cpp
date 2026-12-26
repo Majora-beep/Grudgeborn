@@ -110,7 +110,7 @@ RE::TESQuest* PeopleQuest() {
         if (auto* dh = RE::TESDataHandler::GetSingleton()) quest = dh->LookupForm<RE::TESQuest>(forms::GB_PeopleQuest, forms::kPlugin);
         if (!quest) spdlog::warn("bodies: GB_PeopleQuest not found in {}; kept bodies are not marked as a quest's", forms::kPlugin);
     }
-    if (quest && !quest->IsRunning()) {
+    if (quest && !quests::Running(quest) && !quest->IsStarting()) {
         quest->Start();
         spdlog::info("bodies: started GB_PeopleQuest");
     }

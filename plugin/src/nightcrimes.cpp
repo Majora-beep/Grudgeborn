@@ -68,7 +68,7 @@ void BuildPlaces() {
 
 bool Running(const std::string& quest) {
     auto* q = quest.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::TESQuest>(quest);
-    return q && q->IsRunning() && !q->IsCompleted();
+    return quests::Running(q) && !q->IsCompleted();
 }
 
 // ---- a scene in progress -------------------------------------------------------------------------------------------------

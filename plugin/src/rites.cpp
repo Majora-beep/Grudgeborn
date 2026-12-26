@@ -116,7 +116,7 @@ bool Taken(RE::Actor* a) {
     auto* aliases = a->extraList.GetByType<RE::ExtraAliasInstanceArray>();
     if (!aliases) return false;
     RE::BSReadLockGuard lock(aliases->lock);
-    return std::ranges::any_of(aliases->aliases, [](const auto* d) { return d && d->quest && d->quest->IsRunning() && d->instancedPackages && !d->instancedPackages->empty(); });
+    return std::ranges::any_of(aliases->aliases, [](const auto* d) { return d && quests::Running(d->quest) && d->instancedPackages && !d->instancedPackages->empty(); });
 }
 
 bool Free(RE::Actor* a) {

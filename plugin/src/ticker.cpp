@@ -56,7 +56,7 @@ void PollMainQuest() {
     const auto& steps = s.data.mainQuest;
     for (int i = static_cast<int>(steps.size()) - 1; i >= 0; --i) {
         auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(steps[static_cast<std::size_t>(i)].quest);
-        if (!q || !(q->IsRunning() || q->IsCompleted())) continue;
+        if (!q || !(quests::Running(q) || q->IsCompleted())) continue;
         const std::string tag = std::format("{}:{}:{}", q->GetFormEditorID(), q->GetCurrentStageID(), q->IsCompleted());
         if (tag == g_mqSent) return;
         g_mqSent = tag;
