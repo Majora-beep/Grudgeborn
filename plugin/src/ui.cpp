@@ -147,6 +147,7 @@ void Call(ML::ViewId view, const char* fn, const std::string& arg) {
 }
 
 Clock::time_point g_remarkUntil{};  // a remark is up: the HUD view stays shown over the conversation until then
+bool g_blackHeld = false;  // HoldBlack: the HUD view stays up over anything but a menu that pauses
 std::string g_hudTheme;  // the theme the HUD page was last told (the menu reads its own from the settings)
 
 void SyncHudVisibility() {
@@ -157,7 +158,8 @@ void SyncHudVisibility() {
     }
     auto* menus = RE::UI::GetSingleton();
     const bool talking = menus && (menus->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || menus->IsMenuOpen(RE::BarterMenu::MENU_NAME));
-    const bool want = WorldOnScreen() || (talking && !g_menuOpen && Clock::now() < g_remarkUntil);
+    const bool quit = menus && menus->IsMenuOpen(RE::MainMenu::MENU_NAME);  // left for the title screen in the middle of it
+    const bool want = WorldOnScreen() || (g_blackHeld && !g_menuOpen && !quit) || (talking && !g_menuOpen && Clock::now() < g_remarkUntil);
     if (want == g_hudShown) return;
     g_hudShown = want;
     g_ml->ShowView(g_hud, want);
@@ -429,9 +431,11 @@ std::string MenuJson() {
         if (const auto* held = a->GetEquippedObject(false)) j["weapon"] = held->GetName();
         live[std::to_string(f.figure)] = std::move(j);
     }
-    if (!live.empty() && out.ends_with('}')) {
+    if (out.ends_with('}')) {
         out.pop_back();
-        out += ",\"followersLive\":" + live.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "}";
+        out += ",\"game\":" + config::PageJson();
+        if (!live.empty()) out += ",\"followersLive\":" + live.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        out += '}';
     }
     return out;
 }
@@ -807,6 +811,18 @@ void JsWrite(const std::string&) {
     letters::Open();  // the courier's own menus decide where a letter can be sent from
 }
 
+// The Settings tab's gameplay part: {"id": "Raids.bEnabled", "value": "0"}, or {"reset": true}.
+void JsGameSetting(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return;
+    bool done = false;
+    if (j.contains("reset")) config::ClearPicks(), done = true;
+    else if (j.contains("id") && j["id"].is_string() && j.contains("value") && j["value"].is_string())
+        done = config::Pick(j["id"].get<std::string>(), j["value"].get<std::string>());
+    if (done) ApplySettings();
+    Call(g_menu, "gbGame", config::PageJson());
+}
+
 struct PageCall {
     const char* name;
     void (*fn)(const std::string& arg);
@@ -816,6 +832,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit }, { "gbFigureRound", JsFigureRound },
     { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
+    { "gbGameSetting", JsGameSetting },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.
@@ -1212,7 +1229,8 @@ bool MakeViews() {
 }  // namespace
 
 void LoadSettings() {
-    if (std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini"); in) {
+    {
+        auto in = config::Open();
         std::string line, section;
         while (std::getline(in, line)) {
             line = Trim(line.substr(0, line.find_first_of(";#")));
@@ -1435,6 +1453,13 @@ bool CanPaint() { return Pages() && g_hudReady; }
 
 void ShotFrame(bool on, bool bars, float edge, bool black, float fadeSeconds) {
     Call(g_hud, "gbShot", nlohmann::json{ { "on", on }, { "bars", bars }, { "edge", edge }, { "black", black }, { "fade", fadeSeconds } }.dump());
+}
+
+void HoldBlack(bool on, float fadeSeconds) {
+    if (on == g_blackHeld || (on && !CanPaint())) return;
+    g_blackHeld = on;
+    ShotFrame(on, false, 0.0f, on, fadeSeconds);
+    SyncHudVisibility();
 }
 
 void Say(const std::string& who, const std::string& text, bool cinematic) {

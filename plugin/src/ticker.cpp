@@ -9,7 +9,7 @@ namespace grudge::ticker {
 namespace {
 
 std::atomic_bool g_started{ false };
-std::atomic_bool g_queued{ false };
+std::atomic_bool g_queued{ false }, g_hurried{ false };
 float g_lastHours = -1;
 RE::NiPoint3 g_lastPos;
 std::chrono::steady_clock::time_point g_lastReal;
@@ -126,6 +126,7 @@ void Tick() {
     grudge::ui::Tick();  // lines, title cards, the name card (runs while paused too: it hides the HUD view)
     if (!s.worldReady || !s.sim || !player || !cal || !ui || ui->GameIsPaused() || !player->Is3DLoaded()) return;
 
+    removal::Tick();
     mercy::Tick();
     severed::Tick();
     voice::Tick();
@@ -250,8 +251,17 @@ void ResetClock() {
 void Start() {
     if (g_started.exchange(true)) return;
     std::thread([] {
-        for (;;) {
-            std::this_thread::sleep_for(500ms);
+        for (int pass = 0;; ++pass) {
+            std::this_thread::sleep_for(50ms);
+            if (pass % 10 != 0) {  // between two ticks: only a defeat being told
+                if (!defeat::Hurry() || g_hurried.exchange(true)) continue;
+                if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] {
+                    g_hurried = false;
+                    defeat::TellOn();
+                });
+                else g_hurried = false;
+                continue;
+            }
             if (g_queued.exchange(true)) continue;
             if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask(Tick);
             else g_queued = false;

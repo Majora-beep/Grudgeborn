@@ -54,6 +54,7 @@ TownsfolkData loadTownsfolkData(const std::filesystem::path& folder) {
     }
     try {
         d.residents = std::max(1.0f, root.value("residents", d.residents));
+        d.stay = std::clamp(root.value("stay", d.stay), 1, 12);
         d.radius = std::clamp(root.value("radius", d.radius), 200.0f, 3000.0f);
         for (const auto& r : root.value("menOnly", std::vector<std::string>{})) {
             auto race = raceFromString(r);

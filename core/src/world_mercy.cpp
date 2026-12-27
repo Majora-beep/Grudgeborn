@@ -164,6 +164,34 @@ bool World::mayGoDown(const Person& p, const DownContext& c) const {
     return downRoll(p, 0) < rules::kYieldChance[rules::ti(p.temper)] * r.yieldScale;
 }
 
+float World::yieldChance(const Person& p, const YieldAsk& c) const {
+    using namespace rules;
+    const float edge = std::clamp(settings_.surrenderHealth, 0.0f, 1.0f);
+    if (!settings_.demandSurrender || edge <= 0 || (c.health > edge && !c.kneeling) || !p.alive || p.quit || untouchable(p) || !p.civilized()) return 0;
+    if (c.kneeling) return settings_.surrenderScale > 0 ? 1.0f : 0.0f;
+    float chance = kAskedYield[ti(p.temper)] * (1.0f - (1.0f - kAskedAtEdge) * std::clamp(c.health / edge, 0.0f, 1.0f));
+    if (p.hate != Hate::None) chance *= kAskedHate;
+    if (p.nemesis) chance *= kAskedNemesis;
+    if (c.hostiles > 1) chance *= kAskedFriends;
+    if (c.playerHealth < kAskedPlayerHurt) chance *= kAskedPlayerHurtShare;
+    return std::clamp(chance * std::max(0.0f, settings_.surrenderScale), 0.0f, 1.0f);
+}
+
+std::optional<YieldAnswer> World::demandYield(const Person& p, const YieldAsk& c) const {
+    YieldAnswer a;
+    a.chance = yieldChance(p, c);
+    if (a.chance <= 0) return std::nullopt;
+    const auto day = static_cast<std::uint32_t>(now_ / kHoursPerDay);
+    a.yields = c.kneeling || downRoll(p, 104729u + day * 31u) < a.chance;
+    if (!a.yields) a.line = rules::kYieldRefused[rules::ti(p.temper)][(static_cast<std::uint32_t>(p.id) + day) % 2];
+    return a;
+}
+
+std::optional<YieldAnswer> World::demandYield(std::uint32_t gameRef, const YieldAsk& c) const {
+    const Person* p = personByGameRefConst(gameRef);
+    return p ? demandYield(*p, c) : std::nullopt;
+}
+
 int World::injure(Person& p, BeatenBy by) {
     using namespace rules;
     std::array<float, kInjuryKinds> w{};

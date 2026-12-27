@@ -300,6 +300,13 @@ constexpr const char* kInjuryEpithet[kInjuryKinds]{ "the Scarred", "One-Eye", "t
 // Strangers who yield when beaten (DownedYields only, and only men the player met before this fight): rare, so
 // Skyrim's own combat stays as it is. x YieldChanceScale.
 constexpr std::array<float, 7> kYieldChance{ 0.02f, 0.01f, 0.02f, 0.06f, 0.04f, 0.02f, 0.03f };
+// "Yield!" (World::yieldChance): the chance he gives up when the player demands it, by temper, at the edge of death. Just
+// under SurrenderHealth it is kAskedAtEdge of that. Less with hate in him, more men beside him, or the player as badly hurt.
+constexpr std::array<float, 7> kAskedYield{ 0.30f, 0.20f, 0.45f, 0.95f, 0.75f, 0.35f, 0.65f };
+constexpr float kAskedAtEdge = 0.5f;
+constexpr float kAskedHate = 0.6f, kAskedNemesis = 0.6f;  // both, for a nemesis who hates
+constexpr float kAskedFriends = 0.7f;                     // others still fighting beside him
+constexpr float kAskedPlayerHurt = 0.25f, kAskedPlayerHurtShare = 0.5f;
 // Global limits on the downed state (INI overrides: MaxHostiles, CooldownMinutes).
 constexpr int kDownedMaxHostiles = 4;           // more than this fighting the player: only a nemesis goes down
 constexpr float kDownedCooldownMinutes = 10;    // real minutes between downings (nemeses too)
@@ -577,6 +584,16 @@ inline constexpr std::array<std::array<Lines3, 2>, 7> kDownedLines{ {
         { "Curse you!", "Spare me... please.", "Go ahead, do it." } } },
 } };
 // Beaten by the player before: what he says the second time round.
+// "Yield!" - and he won't.
+inline constexpr std::array<std::array<std::string_view, 2>, 7> kYieldRefused{ {
+    { "Yield? To you? Never!", "I'll bleed on you first!" },
+    { "I kneel to no one.", "You'll have to take my life. I won't hand it to you." },
+    { "No.", "You haven't won yet." },
+    { "And let you cut my throat? No!", "Stay back! Stay back, I said!" },
+    { "My life's worth more than your word.", "Not for free, I won't." },
+    { "I won't shame my own by kneeling.", "They'd never kneel for you. Nor will I." },
+    { "I've come through worse than you.", "Not today, friend." },
+} };
 inline constexpr std::array<Lines3, 7> kDownedAgain{ {
     { "Again?! Curse you!", "You again... just end it.", "Every time. Every damned time." },
     { "Twice now. Don't shame me with mercy again.", "Finish it this time.", "You again. Do it properly." },

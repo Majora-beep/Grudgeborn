@@ -66,8 +66,7 @@ T* Form(RE::FormID id) {
 
 void Remove(RE::ObjectRefHandle& h) {
     if (auto r = h.get(); r && !r->IsDeleted()) {
-        r->Disable();
-        r->SetDelete(true);
+        removal::Take(r);
     }
     h = {};
 }
@@ -325,8 +324,7 @@ void Tick() {
     if (!s.sim || !s.worldReady || !Player()) return;
     for (const auto id : std::exchange(g_undo, {}))
         if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); r && !r->IsDeleted()) {
-            r->Disable();
-            r->SetDelete(true);
+            removal::Take(r);
         }
     if (!g_live.empty()) return;
     if (!Player()->IsInCombat()) {

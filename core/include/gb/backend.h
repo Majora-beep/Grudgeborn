@@ -50,6 +50,9 @@
 
 namespace gb {
 
+struct WorldData;
+struct WorldSettings;
+
 // ---- game -> simulation ------------------------------------------------------
 
 // The game identifies people by its own reference ids; the simulation by PersonId.
@@ -521,6 +524,8 @@ public:
     // Beaten, does he drop to his knees instead of dying? (rare: World::goesDown). The game snapshots grudgeOf and
     // knows() when a fight begins, and keeps a DownGate built from downRules for the global limits.
     virtual bool goesDown(std::uint32_t gameRef, const DownContext& c) const = 0;
+    // Activate by a badly hurt enemy: does he give up? (nullopt: not one to ask, or not hurt enough: World::demandYield)
+    virtual std::optional<YieldAnswer> demandYield(std::uint32_t gameRef, const YieldAsk& c) const = 0;
     virtual std::optional<float> grudgeOf(std::uint32_t gameRef) const = 0;
     virtual bool isNemesis(std::uint32_t gameRef) const = 0;
     virtual DownRules downRules() const = 0;
@@ -732,6 +737,9 @@ public:
     virtual std::optional<BloodView> bloodView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
 
     // hunts (gb/hunts.h): the moons, the menu, a raised Briarheart met again.
+    // The settings changed in the middle of the game (the menu's Settings tab). What a loaded save had stays; the moon's
+    // offset, which the plugin sets on its own, is kept.
+    virtual void applySettings(const WorldSettings&, const DefeatData&) {}
     virtual void setMoonDayOffset(float days) { (void)days; }            // the game's GameDaysPassed minus the sim's count
     virtual std::optional<HuntView> huntView(std::uint32_t person) const { (void)person; return std::nullopt; }  // the menu
     virtual std::optional<std::string> briarAbility(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }  // a raised Briarheart met again
@@ -803,8 +811,6 @@ public:
     virtual bool urgentMail() const { return false; }  // a captor's letter waits: the courier finds the player anywhere
 };
 
-struct WorldData;
-struct WorldSettings;
 std::unique_ptr<Simulation> makeNativeSimulation(GameApi& api, const WorldData& data, const WorldSettings& settings);
 
 }  // namespace gb

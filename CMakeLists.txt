@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.7.1 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.1.8 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -59,6 +59,7 @@ add_library(gb_core STATIC
     core/src/world_wipeout.cpp
     core/src/world_lore.cpp
     core/src/ui.cpp
+    core/src/game_settings.cpp
     core/src/ui_views.cpp
     core/src/world_defeat.cpp
     core/src/defeat_data.cpp
@@ -201,6 +202,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/raids.cpp
             plugin/src/alife.cpp
             plugin/src/hunts.cpp
+            plugin/src/removal.cpp
+            plugin/src/config.cpp
             plugin/src/townsfolk.cpp
             plugin/src/checkpoints.cpp
             plugin/src/intel.cpp

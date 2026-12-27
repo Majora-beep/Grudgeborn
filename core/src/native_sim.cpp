@@ -887,6 +887,9 @@ public:
         const Person* p = world_ ? world_->personByGameRefConst(gameRef) : nullptr;
         return p && p->alive && p->nemesis;
     }
+    std::optional<YieldAnswer> demandYield(std::uint32_t gameRef, const YieldAsk& c) const override {
+        return world_ ? world_->demandYield(gameRef, c) : std::nullopt;
+    }
     DownRules downRules() const override { return world_ ? world_->downRules() : DownRules{ settings_.downedMode }; }
 
     std::optional<std::string> downedLine(std::uint32_t gameRef, int kick) const override {
@@ -1701,6 +1704,13 @@ private:
         return id;
     }
     // ---- hunts (world_hunts.cpp) ----
+    void applySettings(const WorldSettings& s, const DefeatData& d) override {
+        const float moon = settings_.hunts.moonDayOffset;
+        settings_ = s;
+        settings_.hunts.moonDayOffset = moon;
+        data_.defeat = d;
+        if (world_) world_->applySettings(settings_, d);
+    }
     void setMoonDayOffset(float days) override {
         settings_.hunts.moonDayOffset = days;
         if (world_) world_->settings().hunts.moonDayOffset = days;

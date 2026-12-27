@@ -182,7 +182,7 @@ void Reset() {
 }
 
 void Tick() {
-    if (!S().settings.vampires.enabled || !D().loaded) return;
+    if ((!S().settings.vampires.enabled && g_feeders.empty()) || !D().loaded) return;  // a feeding underway is seen through
     TickFeeders();
     if (++g_poll >= 6) {  // every 3 s
         g_poll = 0;

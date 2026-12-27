@@ -37,11 +37,7 @@ bool g_askOnOldSave = true;  // [Saves] bAskOnOldSave: a save from before Grudge
 
 // Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini: a few switches over the defaults in rules.h. Missing file or keys: defaults.
 void LoadIni(gb::WorldSettings& st) {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
-    if (!in) {
-        spdlog::info("ini: none, defaults");
-        return;
-    }
+    auto in = config::Open();
     auto trim = [](std::string v) {
         constexpr const char* kSpace = " \t\r";
         const auto a = v.find_first_not_of(kSpace);
@@ -189,6 +185,9 @@ void LoadIni(gb::WorldSettings& st) {
             else if (key == "GrudgeChance") st.downedGrudgeChance = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
             else if (key == "MaxHostiles") st.downedMaxHostiles = std::stoi(value);
             else if (key == "CooldownMinutes") st.downedCooldownMinutes = std::stof(value);
+            else if (key == "DemandSurrender") st.demandSurrender = std::stoi(value) != 0;
+            else if (key == "SurrenderHealth") st.surrenderHealth = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
+            else if (key == "SurrenderScale") st.surrenderScale = std::max(0.0f, std::stof(value));
         } catch (const std::exception&) {
             spdlog::warn("ini: bad value for {}: {}", key, value);
         }
@@ -196,6 +195,7 @@ void LoadIni(gb::WorldSettings& st) {
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: a nemesis goes down {:.0f}% of the time, an old grudge {:.0f}%", st.downedNemesisChance * 100, st.downedGrudgeChance * 100);
+    spdlog::info("ini: DemandSurrender {}, at {:.0f}% health, scale {}", st.demandSurrender, st.surrenderHealth * 100, st.surrenderScale);
     spdlog::info("ini: Aid {}, Range {}, PatrolChance {}", st.aidEnabled, st.aidRangeMetres, st.patrolChance);
     spdlog::info("ini: Alliances {}, ChanceScale {}, MaxAllies {}, HeatShare {}, JointCrews {}, WarAid {}", st.alliancesEnabled, st.allianceChanceScale,
                  st.allianceMaxAllies, st.allianceHeatScale, st.allianceJointCrews, st.allianceWarAid);
@@ -410,6 +410,26 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
 }
 
 }  // namespace
+
+void ApplySettings() {
+    auto& s = S();
+    LoadIni(s.settings);
+    gear::LoadSettings();
+    nightcrimes::LoadSettings(s.settings.night);
+    raids::LoadSettings(s.settings.raids);
+    kidnap::LoadSettings(s.settings.kidnap);
+    minds::LoadSettings(s.settings.minds);
+    street::LoadSettings(s.settings.street);
+    intro::LoadSettings();
+    voice::LoadSettings();
+    traits::LoadSettings();
+    secondwind::LoadSettings();
+    checkpoints::LoadSettings();
+    defeat::LoadConfig(s.data.defeat);
+    defeat::ModeChanged();
+    if (s.sim) s.sim->applySettings(s.settings, s.data.defeat);
+}
+
 }  // namespace grudge
 
 SKSEPluginLoad(const SKSE::LoadInterface* skse) {

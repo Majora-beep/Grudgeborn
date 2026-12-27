@@ -201,8 +201,7 @@ void Delete(RE::TESObjectREFR* r) {
         r->SetDelete(true);  // a body stays to be looted; gone when its cell unloads
         return;
     }
-    r->Disable();
-    r->SetDelete(true);
+    removal::Take(r);
 }
 
 void Spawn(const gb::SquadOrder& o) {
@@ -669,6 +668,7 @@ void Save(SKSE::SerializationInterface* s) {
         for (std::size_t i = 0; i < l.men.size(); ++i)
             if (auto* a = Man(l, i)) ids.push_back(a->GetFormID());
     }
+    for (const auto id : removal::Waiting()) ids.push_back(id);  // hidden, not deleted yet
     if (!s->OpenRecord(kRecord, 1)) return;
     const auto n = static_cast<std::uint32_t>(ids.size());
     s->WriteRecordData(&n, sizeof(n));
@@ -691,6 +691,7 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
 }
 
 void Revert() {
+    removal::Reset();
     g_live.clear();
     g_leftover.clear();
     g_scorched.clear();

@@ -31,7 +31,7 @@
 namespace grudge::portraits {
 namespace {
 
-constexpr std::uint32_t kVersion = 3;  // 2: the full figure (Cutout) beside the portrait; 3: how many go round him
+constexpr std::uint32_t kVersion = 4;  // 2: the full figure (Cutout) beside the portrait; 3: how many go round him; 4: no blood in it
 constexpr std::uint32_t kWidth = 256, kHeight = 320;
 constexpr std::uint32_t kFigureWidth = 400, kFigureHeight = 640;  // the shape of Phantasm's own shot
 constexpr std::uint32_t kTurns = 16;  // pictures going round someone, 22.5 degrees apart
@@ -49,6 +49,7 @@ struct Entry {
     std::uint32_t figW = 0, figH = 0;  // the figure picture ("-figure.png"); 0: none yet (a v1 save)
     float standingPx = 0;
     std::uint8_t turns = 0;  // pictures round him, the figure picture the first; 0: only that one
+    bool clean = false;      // taken since blood is kept out (0.1.8)
 };
 // Where the figure stands in his picture. empty: nobody in it; cut: he runs out of it broadside (a creature too big).
 struct Box {
@@ -335,6 +336,25 @@ void Landed(const std::shared_ptr<Capture>& c) {
     WriteAsync(c);
 }
 
+// A picture from before 0.1.8 with a man's blood on him, by its red: nothing else in the game is so red, bar a dyed
+// kilt, whose wearer waits for a new picture too. Of 628 pictures looked at, 44 were over the line (2026-12-26).
+bool ShowsBlood(const std::string& file) {
+    static std::unordered_map<std::string, bool> known;
+    if (const auto it = known.find(file); it != known.end()) return it->second;
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const Picture p = ReadPng(Root() / file);
+    if (SUCCEEDED(co)) CoUninitialize();
+    std::size_t him = 0, red = 0;
+    for (std::size_t i = 0; i + 3 < p.bgra.size(); i += 4) {
+        const int b = p.bgra[i], g = p.bgra[i + 1], r = p.bgra[i + 2];
+        if (p.bgra[i + 3] <= 128) continue;
+        ++him;
+        if (r > 60 && g * 5 < r && b * 10 < r * 3) ++red;
+    }
+    return known[file] = red * 500 > him;
+}
+bool Spoiled(const Entry& e) { return !e.clean && !e.file.empty() && (ShowsBlood(e.file + ".png") || ShowsBlood(e.file + "-figure.png")); }
+
 // The figure picture's box; read from the file once for pictures of an earlier session.
 const Box& BoxFor(const Entry& e) {
     const std::string file = e.file + "-figure.png";
@@ -390,9 +410,11 @@ void Tick() {
         const bool up = liveview::Standing(a.get());
         if (!up && !e.file.empty() && e.tier == key->tier && e.outfit == key->outfit) continue;  // he has a picture: wait till he stands
         const bool stale = e.file.empty() || e.tier != key->tier || e.outfit != key->outfit || e.scars != key->scars ||
-                           e.figW == 0 || (up && g_caught.contains(key->person)) || (peace && e.seen && !e.turns) || hour - e.taken > kRetakeHours;
+                           e.figW == 0 || (up && g_caught.contains(key->person)) || (peace && e.seen && !e.turns) || hour - e.taken > kRetakeHours ||
+                           (!e.clean && peace && (up || Spoiled(e)));
         if (!stale || (best && met && !bestMet) || (d >= bestDist && !(bestMet && !met))) continue;  // the world's own people first
         if (auto b = g_backoff.find(key->person); b != g_backoff.end() && now < b->second) continue;
+        if (e.clean && !e.file.empty() && phantasm::Bloody(a->GetFormID())) continue;  // he has one: wait till he is clean, not wipe him in the player's sight
         best = a.get();
         bestKey = *key;
         bestDist = d;
@@ -409,6 +431,7 @@ void Tick() {
     c->next.outfit = bestKey.outfit;
     c->next.scars = bestKey.scars;
     c->next.taken = hour;
+    c->next.clean = true;
     c->next.seen = g_entries[bestKey.person].seen;
     c->next.file = fmt::format("{:016X}/{}-{}", s.sim->worldSeed(), bestKey.person, hour);
     c->generation = g_generation;
@@ -469,6 +492,7 @@ std::optional<Figure> FigureFor(std::uint32_t person, bool known) {
     const auto it = g_entries.find(person);
     if (it == g_entries.end() || it->second.file.empty() || !it->second.figW) return std::nullopt;
     auto& e = it->second;
+    if (Spoiled(e)) return std::nullopt;
     const auto& box = BoxFor(e);
     if (box.empty || box.cut) return std::nullopt;
     if (S().sim)
@@ -495,7 +519,7 @@ std::optional<Figure> FigureFor(std::uint32_t person, bool known) {
 
 void Turns(std::uint32_t person, std::function<void(std::vector<std::string>)> done) {
     const auto it = g_entries.find(person);
-    if (it == g_entries.end() || !it->second.turns) return;
+    if (it == g_entries.end() || !it->second.turns || Spoiled(it->second)) return;
     std::thread([base = Root() / it->second.file, n = it->second.turns, done = std::move(done)] {
         std::vector<std::string> urls;
         try {
@@ -517,7 +541,7 @@ void Turns(std::uint32_t person, std::function<void(std::vector<std::string>)> d
 
 std::string ImageUrl(std::uint32_t person, bool known) {
     const auto it = g_entries.find(person);
-    if (it == g_entries.end() || it->second.file.empty()) return {};
+    if (it == g_entries.end() || it->second.file.empty() || Spoiled(it->second)) return {};
     const bool seen = known || it->second.seen;
     const std::string file = it->second.file + (seen ? ".png" : "-s.png");
     if (const auto u = g_urls.find(file); u != g_urls.end()) return u->second;
@@ -536,7 +560,7 @@ void Sketches(const std::vector<ui::SketchAsk>& people, std::uint32_t ink, ui::S
     std::vector<Job> jobs;
     for (const auto& a : people) {
         const auto it = g_entries.find(a.person);
-        if (it == g_entries.end() || it->second.file.empty()) {
+        if (it == g_entries.end() || it->second.file.empty() || Spoiled(it->second)) {
             done(a.person, {});
             continue;
         }
@@ -600,6 +624,8 @@ void Save(SKSE::SerializationInterface* s) {
         s->WriteRecordData(&e.figH, sizeof(e.figH));
         s->WriteRecordData(&e.standingPx, sizeof(e.standingPx));
         s->WriteRecordData(&e.turns, sizeof(e.turns));
+        const std::uint8_t clean = e.clean ? 1 : 0;
+        s->WriteRecordData(&clean, sizeof(clean));
     }
 }
 
@@ -622,6 +648,9 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
                              !s->ReadRecordData(&e.standingPx, sizeof(e.standingPx))))
             break;
         if (version >= 3 && !s->ReadRecordData(&e.turns, sizeof(e.turns))) break;
+        std::uint8_t clean = 0;
+        if (version >= 4 && !s->ReadRecordData(&clean, sizeof(clean))) break;
+        e.clean = clean != 0;
         e.seen = seen != 0;
         g_entries[person] = std::move(e);
     }

@@ -520,7 +520,7 @@ void Remember(RE::Actor* a, const gb::ui::TitleCard& card) {
 }  // namespace
 
 void LoadSettings() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (in && std::getline(in, line)) {
         line = Trim(line.substr(0, line.find_first_of(";#")));

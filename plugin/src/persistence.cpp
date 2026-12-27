@@ -44,6 +44,7 @@ void OnSave(SKSE::SerializationInterface* s) {
     rites::Save(s);
     tendrils::Save(s);
     kidnap::Save(s);
+    defeat::Save(s);
 }
 
 void OnLoad(SKSE::SerializationInterface* s) {
@@ -63,6 +64,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
         if (rites::Load(s, type, version, length)) continue;
         if (tendrils::Load(s, type, version, length)) continue;
         if (kidnap::Load(s, type, version, length)) continue;
+        if (defeat::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
         if (!s->ReadRecordData(&size, sizeof(size)) || size == 0 || size > length) continue;
@@ -103,6 +105,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     rites::Revert();
     tendrils::Revert();
     kidnap::Revert();
+    defeat::Revert();
 }
 
 }  // namespace

@@ -1,0 +1,70 @@
+{
+  // The gameplay settings of the menu's Settings tab (gb/game_settings.h). "id" is a line of Grudgeborn.ini, Section.Key;
+  // "default" is what an INI
+  // without that line means; without "choices" it is on or off (1 / 0). The rest of the INI is for the file alone.
+  "groups": [
+    {
+      "name": "When you lose",
+      "settings": [
+        { "id": "Defeat.DefeatMode", "default": "-1", "label": "Defeat instead of death", "hint": "You are robbed, jailed, taken or left for dead instead. Automatic: every death; with Respawn - Soulslike Edition, only those to outfits and nemeses.",
+          "choices": [["-1", "Automatic"], ["1", "Always"], ["2", "Outfits only"], ["0", "Off"]] },
+        { "id": "Defeat.RealDeathChance", "default": "0", "label": "Chance it kills you anyway", "hint": "How often a defeat is simply your death.",
+          "choices": [["0", "None"], ["10", "10%"], ["25", "25%"], ["50", "50%"]] },
+        { "id": "Defeat.MaxDefeats", "default": "3", "label": "Defeats before the real death", "hint": "This many within three days, and the next one kills you.",
+          "choices": [["1", "1"], ["2", "2"], ["3", "3"], ["5", "5"], ["0", "No limit"]] },
+        { "id": "Defeat.SituationalDeath", "default": "1", "label": "Dragons, long falls and the like can kill you", "hint": "Off: only the two settings above decide." },
+        { "id": "Defeat.RobTakes", "default": "3", "label": "What robbers can take", "hint": "Rarely used: they leave what you wear, your favourites and anything you wore in the last three days.",
+          "choices": [["3", "Anything"], ["2", "Not worn"], ["1", "Rarely used"], ["0", "Only gold"]] },
+        { "id": "Defeat.RobGoldMin", "default": "40", "label": "Least gold you lose", "hint": "The share of your gold a robbery costs, at least.",
+          "choices": [["0", "None"], ["20", "20%"], ["40", "40%"], ["60", "60%"], ["80", "80%"]] },
+        { "id": "Defeat.RobGoldMax", "default": "80", "label": "Most gold you lose", "hint": "At most. If this is lower than the least, this one holds.",
+          "choices": [["0", "None"], ["20", "20%"], ["40", "40%"], ["80", "80%"], ["100", "All"]] },
+        { "id": "Defeat.SkyTimelapse", "default": "1", "label": "The sky runs by while you lie there", "hint": "Out of doors, the hours you were out pass overhead before you get up." }
+      ]
+    },
+    {
+      "name": "Your enemies",
+      "settings": [
+        { "id": "Downed.DemandSurrender", "default": "1", "label": "Demand surrender", "hint": "Activate a badly hurt enemy, even a stranger, and they may kneel. How you treat them can make a nemesis of them." },
+        { "id": "Downed.DownedMode", "default": "2", "label": "Who kneels unasked", "hint": "Beaten, they may kneel instead of dying.",
+          "choices": [["0", "Nobody"], ["1", "Nemeses"], ["2", "+ Old grudges"], ["3", "+ Rarely others"]] },
+        { "id": "SecondWind.bEnabled", "default": "1", "label": "Second wind", "hint": "A nemesis close to death may rally." },
+        { "id": "Traits.bEnabled", "default": "1", "label": "Strengths and weaknesses", "hint": "What an enemy fears, resists or is driven mad by." },
+        { "id": "Levels.bEnabled", "default": "1", "label": "People gain levels", "hint": "Everyone the world knows trains and grows stronger, as you do." },
+        { "id": "Gear.bEnabled", "default": "1", "label": "People change their gear", "hint": "They earn better arms and armour, and lose them." },
+        { "id": "Intro.bCinematic", "default": "1", "label": "Camera shot when a nemesis turns up", "hint": "Off: only the title card." }
+      ]
+    },
+    {
+      "name": "People",
+      "settings": [
+        { "id": "Minds.bEnabled", "default": "1", "label": "People have minds of their own", "hint": "They greet you, gossip, remember, and talk with each other." },
+        { "id": "Minds.fChatter", "default": "1.0", "label": "How often something happens", "hint": "Greetings, remarks and talk around you.",
+          "choices": [["0.5", "Seldom"], ["1.0", "Normal"], ["2.0", "Often"]] },
+        { "id": "Townsfolk.Enabled", "default": "1", "label": "More townsfolk", "hint": "Extra people in the towns, each with a name and a day of their own." },
+        { "id": "Townsfolk.Density", "default": "normal", "label": "How many are out", "hint": "About 5, 12 or 25 at once in a city.",
+          "choices": [["light", "Few"], ["normal", "Normal"], ["busy", "Many"]] },
+        { "id": "Alignment.bEnabled", "default": "1", "label": "Reputation changes how people treat you", "hint": "Prices, persuasion and what they say to you." },
+        { "id": "Voices.bEnabled", "default": "1", "label": "Spoken lines", "hint": "Off: text only." }
+      ]
+    },
+    {
+      "name": "The world",
+      "settings": [
+        { "id": "ALife.bEnabled", "default": "1", "label": "Squads on the roads (A-Life)", "hint": "Patrols, bandits, hunters, wolves and dragons that travel the land." },
+        { "id": "Raids.bEnabled", "default": "1", "label": "Raids", "hint": "Outfits plan attacks on each other's places." },
+        { "id": "Raids.bBattles", "default": "1", "label": "War battles you can walk into", "hint": "Off: battles are settled out of sight." },
+        { "id": "NightCrimes.bEnabled", "default": "1", "label": "Night crimes", "hint": "Burglaries, abductions, grave robbing and murders after dark." },
+        { "id": "Politics.Enabled", "default": "1", "label": "Politics", "hint": "Speeches, bribes, executions and sabotage." },
+        { "id": "Hunts.Enabled", "default": "1", "label": "Hunts", "hint": "Great hunts, werewolves and the Silver Hand, with you as the prey at times." },
+        { "id": "Vampires.Enabled", "default": "1", "label": "Vampire attacks", "hint": "They hunt at night, enter homes and turn people." },
+        { "id": "Alliances.Enabled", "default": "1", "label": "Alliances", "hint": "Outfits side with each other in feuds and wars." },
+        { "id": "Checkpoints.bEnabled", "default": "1", "label": "Checkpoints", "hint": "Roadblocks on the roads around a war." },
+        { "id": "Checkpoints.bStopPlayer", "default": "1", "label": "Checkpoint guards stop you", "hint": "Off: the posts stand, but let you by." },
+        { "id": "Membership.bEnabled", "default": "1", "label": "Join and lead outfits", "hint": "Trials, ranks and orders from the people you belong to." },
+        { "id": "Kidnapping.bEnabled", "default": "1", "label": "Kidnappings", "hint": "Your enemies can take a follower you left behind." },
+        { "id": "Kidnapping.bHardcore", "default": "0", "label": "The kidnapped can be killed", "hint": "If you leave every deadline unanswered. Off: they are kept until you come." }
+      ]
+    }
+  ]
+}

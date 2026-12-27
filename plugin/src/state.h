@@ -3,7 +3,10 @@
 // thread (SKSE tasks); event sinks only queue GameEvents.
 #include "gb/backend.h"
 #include "gb/quest_state.h"
+#include "gb/removal.h"
 #include "gb/world.h"
+
+#include <sstream>
 
 struct ID3D11ShaderResourceView;  // phantasm::ViewState
 
@@ -31,6 +34,28 @@ std::vector<std::string> WaysOf(RE::Actor* a);  // villains' and jobs' factions 
 // people.cpp: turning Skyrim actors into ActorInfo, and the GameApi.
 namespace kit {
 void Equip(RE::Actor* a, const gb::SpawnRequest& req);  // kit.cpp: his style's weapon (or spells) and his heirloom
+}
+
+// config.cpp: Grudgeborn.ini with what the player picked in the menu's Settings tab laid over it. Whoever reads the INI
+// reads it here. main.cpp's ApplySettings has everyone read it again after a pick.
+namespace config {
+std::istringstream Open();
+std::string PageJson();                                         // what the Settings tab shows
+bool Pick(const std::string& id, const std::string& value);     // "Section.Key"; false: not offered
+void ClearPicks();                                              // back to what the INI says
+}
+void ApplySettings();  // main.cpp: every part reads its settings again, and the running world gets them
+
+// removal.cpp: the one way out of the game for whoever or whatever we placed: hidden now, deleted a second or two later
+// (gb/removal.h: both at once crashes). Never Disable() and SetDelete(true) in one go.
+namespace removal {
+void Take(RE::TESObjectREFR* r);
+template <class T>
+void Take(const RE::NiPointer<T>& r) { Take(r.get()); }
+bool Going(const RE::TESObjectREFR* r);  // taken, and only waiting to be deleted
+std::vector<RE::FormID> Waiting();       // for the save (alife.cpp keeps them with its own)
+void Tick();                             // ticker, every pass of the running game
+void Reset();
 }
 
 // Never TESQuest::IsRunning(): it is true of a quest that never started (gb/quest_state.h). The journal quests (intel.cpp,
@@ -137,6 +162,7 @@ namespace mercy {
 void Install();
 void Tick();
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
+void OnDying(RE::Actor* a, RE::Actor* killer);                              // one of ours dies all the same: how, for the log
 }
 
 // othernames.cpp: one man, one name, with NPCs Names Distributor installed; without it only the display name is set.
@@ -376,6 +402,7 @@ void ShowTitleCard(const gb::ui::TitleCard& card, TitleStyle style, float second
 bool CanPaint();                                  // the HUD page is up
 // The frame of a camera shot: the bars, how dark the edges go (0..1), all black, and how fast that comes and goes.
 void ShotFrame(bool on, bool bars, float edge, bool black, float fadeSeconds);
+void HoldBlack(bool on, float fadeSeconds);  // the screen black under our own page until let go, whatever fades the game itself in
 void Say(const std::string& who, const std::string& text, bool cinematic);  // a spoken line, as a subtitle
 bool MenuOpen();
 // Faces for the menu (Nemeses rows, the life-story page): a data: URL for <img src>, and whether the player has seen
@@ -434,11 +461,19 @@ void Remark(const std::string& speaker, const std::string& text);
 namespace defeat {
 void LoadConfig(gb::DefeatData& data);  // Grudgeborn.ini [Defeat], before the simulation is made
 void Install();                         // kDataLoaded: other death mods, sinks
+void ModeChanged();                     // after LoadConfig, mid-game: who takes his deaths from now on
 void OnGameLoaded();                    // new game / save loaded
 void Tick();                            // every ticker pass
+void TellOn();                          // the telling of a defeat, every 50 ms while Hurry()
+bool Hurry();                           // any thread
 bool Staging();                         // a defeat is being told (black, or the sky): the controls are taken
 void Guard(bool on);                    // nothing harms the player while a camera shot has his hands tied (intro.cpp)
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
+constexpr std::uint32_t kRecord = 'USED';  // co-save record: when the player last wore each thing (a robber may leave those)
+constexpr std::uint32_t kRecordVersion = 1;
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
+void Revert();
 }
 
 // gear.cpp: what a known person wears (gb/gear.h): tiers, spoils, trophies; the load order's own items by material.
@@ -645,6 +680,7 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
 constexpr float kCutoutTurn = 14.0f;
 // Phantasm of its own would paint an effect on him that does not show in the game (phantasm.cpp, Quiet).
 bool DrawnWrong(RE::FormID actor);
+bool Bloody(RE::FormID actor);  // blood from a hit shows on him now
 bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn = 0);
 }
 
@@ -779,6 +815,7 @@ void Reset();
 // checkpoints.cpp: roadblocks in the game: the barricade and its soldiers where the world has a post, the guard who stops
 // the player, raids on posts, a post broken or sneaked round.
 namespace checkpoints {
+void LoadSettings();                    // Grudgeborn.ini [Checkpoints]
 void Install();
 void Reset();                           // new game / load: everything placed is gone with the old world
 void Tick(const gb::PlayerState& st);

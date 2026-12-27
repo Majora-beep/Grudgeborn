@@ -357,20 +357,23 @@ DefeatPlan World::playerDefeated(const DefeatContext& ctx, OutfitId killerOutfit
     case DefeatOutcome::Robbed: {
         plan.hours = rng_.range(d.wakeHoursMin, d.wakeHoursMax);
         plan.health = d.wakeHealth;
-        const int gold = static_cast<int>(static_cast<float>(ctx.gold) * rng_.range(d.goldMin, d.goldMax) + 0.5f);
+        const int gold = static_cast<int>(static_cast<float>(ctx.gold) * rng_.range(std::min(d.goldMin, d.goldMax), d.goldMax) + 0.5f);
         if (gold > 0) {
             plan.taken.push_back({ 0x0000000F, "Gold", gold, 1, ctx.killerRef, ItemKind::Gold });  // Gold001
             plan.goldTaken = gold;
         }
+        const auto fair = [&](const DefeatItem& it) {
+            return d.takes == RobTakes::Anything || (d.takes == RobTakes::Pack && !it.equipped) || (d.takes == RobTakes::Unused && !it.equipped && !it.used);
+        };  // (a stack he wears one of is left whole)
         std::vector<const DefeatItem*> pool;
         for (const auto& it : ctx.items)
-            if (it.kind == ItemKind::Valuable && !it.quest && it.value > 0 && it.count > 0) pool.push_back(&it);
+            if (it.kind == ItemKind::Valuable && !it.quest && it.value > 0 && it.count > 0 && fair(it)) pool.push_back(&it);
         std::ranges::sort(pool, [](const DefeatItem* a, const DefeatItem* b) { return a->value != b->value ? a->value > b->value : a->form < b->form; });
         for (std::size_t i = 0; i < pool.size() && static_cast<int>(i) < d.valuables; ++i) takeFromPlayer(*pool[i], pool[i]->count);
         if (rng_.chance(d.gearChance)) {
             const DefeatItem* gear = nullptr;
             for (const auto& it : ctx.items)
-                if ((it.kind == ItemKind::Weapon || it.kind == ItemKind::Armor) && !it.quest && it.count > 0 && (!gear || it.value > gear->value)) gear = &it;
+                if ((it.kind == ItemKind::Weapon || it.kind == ItemKind::Armor) && !it.quest && it.count > 0 && fair(it) && (!gear || it.value > gear->value)) gear = &it;
             if (gear) takeFromPlayer(*gear, 1);
         }
         break;

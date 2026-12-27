@@ -414,7 +414,7 @@ void TurnOffCrowdTestKeys() {
 void LoadSettings(gb::RaidRules& r) {
     int menMax = r.battleMenMax, menMaxCrowd = 30;
     bool crowdTestKeysOff = true;
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (std::getline(in, line)) {
         if (auto c = line.find(';'); c != std::string::npos) line.erase(c);
@@ -473,7 +473,7 @@ void Tick() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* ui = RE::UI::GetSingleton();
-    if (!s.worldReady || !s.sim || !player || !ui || !s.sim->raidsOn()) return;
+    if (!s.worldReady || !s.sim || !player || !ui || (!s.sim->raidsOn() && !g_scene.active)) return;  // one underway is seen through
     if (!g_placesBuilt) BuildPlaces();
     {
         std::lock_guard lock(g_deathMutex);

@@ -32,7 +32,7 @@ struct Settings {
 Settings g_ini;
 
 void ReadIni() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     auto trim = [](std::string s) {
         s.erase(0, s.find_first_not_of(" \t\r"));
@@ -156,15 +156,13 @@ RE::NiPoint3 Offset(const gb::CheckpointSite& s, float forward, float side) {
 void Tidy(Placed& p) {
     for (auto& h : p.props)
         if (auto r = h.get()) {
-            r->Disable();
-            r->SetDelete(true);
+            removal::Take(r);
         }
     for (auto* list : { &p.men, &p.raiders })
         for (auto& h : *list)
             if (auto a = h.get(); a && !a->IsDead()) bodies::Dismiss(a.get());  // a named man's body is kept
     if (auto r = p.anchor.get()) {
-        r->Disable();
-        r->SetDelete(true);
+        removal::Take(r);
     }
     p = {};
 }
@@ -407,6 +405,8 @@ void StartRaid(Placed& p, const gb::CheckpointView& v) {
 Clock::time_point g_lastTick{};
 
 }  // namespace
+
+void LoadSettings() { ReadIni(); }
 
 void Install() {
     ReadIni();

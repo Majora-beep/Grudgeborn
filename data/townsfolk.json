@@ -14,9 +14,12 @@
   //   picked per person), home (false: wanders between towns), night (also out after dark, a few), female/male (only
   //   that sex), cities (only in cities), hours (when he works, [from, to); [0, 0] = no work to go to), indoors (works
   //   inside the inn). What each does with the rest of his day is his own: core/src/world_lives.cpp.
+  // stay: hours at one place at most, then on: to the inn, or to another part of town. New spots go at the END of a
+  //   town's list (a save keeps a duel's or a debt's meeting place by its number).
   // menOnly: races Skyrim has no generic women of, so no face to give one (tools/resolve_townsfolk.py lists the faces).
   "menOnly": [ "Khajiit", "Argonian" ],
   "residents": 1.6,
+  "stay": 2,
   "radius": 900,
   "density": {
     "light":  { "city": 5,  "town": 2 },
@@ -35,7 +38,10 @@
         { "name": "the Temple of Kynareth", "door": "Skyrim.esm:01A700", "tags": [ "temple", "square" ] },
         { "name": "the Hall of the Dead", "door": "Skyrim.esm:01A6FB", "tags": [ "temple", "square" ] },
         { "name": "Jorrvaskr", "door": "Skyrim.esm:01A702", "tags": [ "square" ] },
-        { "name": "Dragonsreach", "door": "Skyrim.esm:01A704", "tags": [ "keep" ] }
+        { "name": "Dragonsreach", "door": "Skyrim.esm:01A704", "tags": [ "keep" ] },
+        { "name": "Arcadia's Cauldron", "door": "Skyrim.esm:01A6F3", "tags": [ "market" ] },
+        { "name": "House Gray-Mane", "door": "Skyrim.esm:01A6FF", "tags": [ "square" ] },
+        { "name": "Ysolda's house", "door": "Skyrim.esm:01A6FE", "tags": [ "gate" ] }
       ] },
     { "town": "Solitude", "hold": "Haafingar", "kind": "city",
       "races": [ "Nord", "Nord", "Nord", "Nord", "Imperial", "Imperial", "Imperial", "Breton", "Breton", "Altmer", "Redguard" ],
@@ -72,7 +78,8 @@
         { "name": "the Black-Briar Meadery", "door": "Skyrim.esm:04228B", "tags": [ "market", "docks" ] },
         { "name": "Haelga's Bunkhouse", "door": "Skyrim.esm:042278", "tags": [ "inn", "square" ] },
         { "name": "Honorhall Orphanage", "door": "Skyrim.esm:04227A", "tags": [ "square" ] },
-        { "name": "Elgrim's Elixirs, by the canal", "door": "Skyrim.esm:016C1B", "tags": [ "docks" ] }
+        { "name": "Elgrim's Elixirs, by the canal", "door": "Skyrim.esm:016C1B", "tags": [ "docks" ] },
+        { "name": "the Scorched Hammer", "door": "Skyrim.esm:053099", "tags": [ "smithy", "market" ] }
       ] },
     { "town": "Markarth", "hold": "Reach", "kind": "city",
       "races": [ "Nord", "Nord", "Nord", "Breton", "Breton", "Breton", "Breton", "Imperial", "Redguard", "Orsimer" ],
@@ -82,39 +89,83 @@
         { "name": "the Temple of Dibella", "door": "Skyrim.esm:016E3E", "tags": [ "temple" ] },
         { "name": "the Hall of the Dead", "door": "Skyrim.esm:016F70", "tags": [ "temple", "square" ] },
         { "name": "the smelter", "door": "Skyrim.esm:016E40", "tags": [ "smithy", "mine" ] },
-        { "name": "Understone Keep", "door": "Skyrim.esm:016E47", "tags": [ "keep", "mine" ] }
+        { "name": "Understone Keep", "door": "Skyrim.esm:016E47", "tags": [ "keep", "mine" ] },
+        { "name": "the Hag's Cure", "door": "Skyrim.esm:016E48", "tags": [ "market" ] },
+        { "name": "the Treasury House", "door": "Skyrim.esm:07BDBE", "tags": [ "square" ] },
+        { "name": "Ogmund's house", "door": "Skyrim.esm:016E43", "tags": [ "square" ] }
       ] },
     { "town": "Riverwood", "hold": "Whiterun", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Bosmer", "Khajiit" ],
       "spots": [
         { "name": "the Sleeping Giant Inn", "door": "Skyrim.esm:013424", "tags": [ "inn", "square" ] },
         { "name": "the Riverwood Trader", "door": "Skyrim.esm:01341F", "tags": [ "market" ] },
-        { "name": "Alvor's forge", "door": "Skyrim.esm:013420", "tags": [ "smithy" ] }
+        { "name": "Alvor's forge", "door": "Skyrim.esm:013420", "tags": [ "smithy" ] },
+        { "name": "Gerdur's house", "door": "Skyrim.esm:013423", "tags": [ "square" ] },
+        { "name": "Sven's house", "door": "Skyrim.esm:01CBB0", "tags": [ "square" ] }
       ] },
     { "town": "Dawnstar", "hold": "Pale", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Khajiit" ],
-      "spots": [ { "name": "the Windpeak Inn", "door": "Skyrim.esm:017636", "tags": [ "inn", "market", "docks", "mine" ] } ] },
+      "spots": [
+        { "name": "the Windpeak Inn", "door": "Skyrim.esm:017636", "tags": [ "inn", "market", "docks", "mine" ] },
+        { "name": "the Mortar and Pestle", "door": "Skyrim.esm:017750", "tags": [ "market" ] },
+        { "name": "Rustleif's forge", "door": "Skyrim.esm:01774A", "tags": [ "smithy", "market" ] },
+        { "name": "the White Hall", "door": "Skyrim.esm:01774C", "tags": [ "keep", "square" ] },
+        { "name": "Iron-Breaker Mine", "door": "Skyrim.esm:02DE27", "tags": [ "mine" ] }
+      ] },
     { "town": "Falkreath", "hold": "Falkreath", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Bosmer" ],
-      "spots": [ { "name": "Dead Man's Drink", "door": "Skyrim.esm:017762", "tags": [ "inn", "market", "temple" ] } ] },
+      "spots": [
+        { "name": "Dead Man's Drink", "door": "Skyrim.esm:017762", "tags": [ "inn", "market", "temple" ] },
+        { "name": "Gray Pine Goods", "door": "Skyrim.esm:017768", "tags": [ "market" ] },
+        { "name": "Grave Concoctions", "door": "Skyrim.esm:017638", "tags": [ "market" ] },
+        { "name": "the House of Arkay", "door": "Skyrim.esm:017766", "tags": [ "temple" ] },
+        { "name": "the Jarl's longhouse", "door": "Skyrim.esm:017764", "tags": [ "keep", "square" ] },
+        { "name": "Lod's forge", "door": "Skyrim.esm:01776E", "tags": [ "smithy" ] }
+      ] },
     { "town": "Morthal", "hold": "Hjaalmarch", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton" ],
-      "spots": [ { "name": "the Moorside Inn", "door": "Skyrim.esm:0177AF", "tags": [ "inn", "market" ] } ] },
+      "spots": [
+        { "name": "the Moorside Inn", "door": "Skyrim.esm:0177AF", "tags": [ "inn", "market" ] },
+        { "name": "the Thaumaturgist's Hut", "door": "Skyrim.esm:0177BD", "tags": [ "market" ] },
+        { "name": "Highmoon Hall", "door": "Skyrim.esm:0177C0", "tags": [ "keep", "square" ] },
+        { "name": "Thonnir's house", "door": "Skyrim.esm:0177BB", "tags": [ "square" ] }
+      ] },
     { "town": "Winterhold", "hold": "Winterhold", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Dunmer", "Altmer", "Breton" ],
-      "spots": [ { "name": "the Frozen Hearth", "door": "Skyrim.esm:0177FB", "tags": [ "inn", "market" ] } ] },
+      "spots": [
+        { "name": "the Frozen Hearth", "door": "Skyrim.esm:0177FB", "tags": [ "inn", "market" ] },
+        { "name": "the Jarl's longhouse", "door": "Skyrim.esm:0177FD", "tags": [ "keep", "square" ] },
+        { "name": "Korir's house", "door": "Skyrim.esm:0177EE", "tags": [ "square" ] }
+      ] },
     { "town": "Ivarstead", "hold": "Rift", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Bosmer", "Khajiit" ],
-      "spots": [ { "name": "the Vilemyr Inn", "door": "Skyrim.esm:017797", "tags": [ "inn", "market", "temple" ] } ] },
+      "spots": [
+        { "name": "the Vilemyr Inn", "door": "Skyrim.esm:017797", "tags": [ "inn", "market", "temple" ] },
+        { "name": "Fellstar Farm", "door": "Skyrim.esm:017793", "tags": [ "square" ] },
+        { "name": "Klimmek's house", "door": "Skyrim.esm:017790", "tags": [ "square" ] }
+      ] },
     { "town": "Rorikstead", "hold": "Whiterun", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard", "Khajiit" ],
-      "spots": [ { "name": "the Frostfruit Inn", "door": "Skyrim.esm:0177D1", "tags": [ "inn", "market" ] } ] },
+      "spots": [
+        { "name": "the Frostfruit Inn", "door": "Skyrim.esm:0177D1", "tags": [ "inn", "market" ] },
+        { "name": "Cowflop Farm", "door": "Skyrim.esm:0177CF", "tags": [ "square" ] },
+        { "name": "Rorik's Manor", "door": "Skyrim.esm:0177D5", "tags": [ "square" ] },
+        { "name": "Lemkil's farm", "door": "Skyrim.esm:0177CD", "tags": [ "square" ] }
+      ] },
     { "town": "Kynesgrove", "hold": "Eastmarch", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Dunmer", "Khajiit" ],
-      "spots": [ { "name": "the Braidwood Inn", "door": "Skyrim.esm:0177A5", "tags": [ "inn", "market", "mine" ] } ] },
+      "spots": [
+        { "name": "the Braidwood Inn", "door": "Skyrim.esm:0177A5", "tags": [ "inn", "market", "mine" ] },
+        { "name": "Steamscorch Mine", "door": "Skyrim.esm:0177A2", "tags": [ "mine" ] }
+      ] },
     { "town": "Dragon Bridge", "hold": "Haafingar", "kind": "town",
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Breton", "Khajiit" ],
-      "spots": [ { "name": "the Four Shields Tavern", "door": "Skyrim.esm:01775D", "tags": [ "inn", "market" ] } ] }
+      "spots": [
+        { "name": "the Four Shields Tavern", "door": "Skyrim.esm:01775D", "tags": [ "inn", "market" ] },
+        { "name": "Horgeir's house", "door": "Skyrim.esm:017755", "tags": [ "square" ] },
+        { "name": "the Penitus Oculatus outpost", "door": "Skyrim.esm:017759", "tags": [ "square" ] },
+        { "name": "the lumber camp", "door": "Skyrim.esm:017752", "tags": [ "square" ] }
+      ] }
   ],
 
   // errands: the odd jobs those without steady work do for the others ("was paid 9 septims by Hrolf to ...").

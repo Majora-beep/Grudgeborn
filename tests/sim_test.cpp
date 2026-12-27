@@ -2,8 +2,10 @@
 //   build/Release/sim_test.exe [data folder] [days]
 // Grows a world, plays a scripted player through a few weeks, round-trips the
 // save, and checks invariants. Exit code != 0 on any failure.
+#include "gb/game_settings.h"
 #include "gb/fall_watch.h"
 #include "gb/quest_state.h"
+#include "gb/removal.h"
 #include "gb/fort_watch.h"
 #include "gb/backend.h"
 #include "gb/calendar.h"
@@ -617,6 +619,227 @@ void checkVoices(World& tw, const std::filesystem::path& dataDir) {
           "a voice type with one recorded line gets that one");
     check(cat.pick("mercy.thanks", { 0x56, "MaleOrc", {} }, mem, now, 3) == nullptr, "a voice type with none: text");
     check(cat.pick("mercy.thanks", { 0x57, "MaleNord", { "proud" } }, mem, now, 3) != nullptr, "tags open lines up");
+}
+
+// Who goes down instead of dying, and who gives up when told to (world_mercy.cpp). `sim_test data N down` runs only this.
+void downChecks(const WorldData& data, std::int64_t start) {
+    // Only the fights below need a world with a history (genesis takes ~10 s); the rest is about one person at a time.
+    WorldSettings ws;
+    ws.downedMode = DownedYields;  // the most permissive mode
+    World d(77, data, ws);
+    const std::array<Temper, 7> all{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+    auto someone = [&](Temper t, float grudge, bool met) -> Person& {
+        Person& p = d.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        p.temper = t;
+        p.grudge = grudge;
+        p.metPlayer = met;
+        return p;
+    };
+    // A brawl: 50 strangers the player has met before, all hating him by the end of it (from this fight).
+    int downs = 0;
+    for (int i = 0; i < 50; ++i) {
+        Person& p = someone(all[static_cast<std::size_t>(i) % all.size()], 150, true);
+        downs += d.goesDown(p, DownContext{ true, 0.0f, 2 }) ? 1 : 0;
+    }
+    std::cout << std::format("  a brawl with 50 strangers met before: {} go down (mode 3)\n", downs);
+    check(downs <= 5, "in a brawl, at most a handful go down");
+    // A first meeting never goes down, however beaten.
+    int firsts = 0;
+    for (int i = 0; i < 200; ++i) firsts += d.goesDown(someone(Temper::Coward, 150, false), DownContext{ false, -1.0f, 1 }) ? 1 : 0;
+    check(firsts == 0, "a first meeting never goes down");
+    // A nemesis can, even in a big fight; how often is NemesisChance.
+    WorldSettings sure = ws;
+    sure.downedNemesisChance = sure.downedGrudgeChance = 1;
+    World e(77, data, sure);
+    Person& nem = someone(Temper::Hothead, 150, true);
+    nem.nemesis = true;
+    nem.hate = Hate::Vengeful;
+    check(e.goesDown(nem, DownContext{ true, 150.0f, 9 }), "NemesisChance 100: a nemesis always goes down, even in a big fight");
+    check(!e.goesDown(nem, DownContext{ true, 0.0f, 2, false }), "one who became a nemesis in this very fight doesn't");
+    {
+        int nems = 0, sores = 0;
+        for (int i = 0; i < 1000; ++i) {
+            Person& a = someone(Temper::Proud, 150, true);
+            sores += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
+            a.nemesis = true;
+            nems += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
+        }
+        std::cout << std::format("  beaten: {} of 1000 nemeses go down, {} of 1000 with an old grudge\n", nems, sores);
+        check(nems > 430 && nems < 570 && sores > 190 && sores < 310, "about half the nemeses, a quarter of the old grudges");
+    }
+    // A fight is one wrong, and only one who lives through it hates for it.
+    {
+        World f(83, data);
+        f.genesis(start);
+        OffenseContext blow;
+        blow.blow = true;
+        blow.hold = "Whiterun";
+        int during = 0, killedNem = 0, after = 0, back = 0;
+        for (int i = 0; i < 70; ++i) {
+            Person& p = f.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = all[static_cast<std::size_t>(i) % all.size()];
+            for (int b = 0; b < 12; ++b) f.recordOffense(p.id, Offense::Assault, blow);
+            during += p.nemesis;
+            if (i % 2) {
+                OffenseContext last = blow;
+                last.lethal = true;
+                const float g0 = p.grudge;
+                f.recordOffense(p.id, Offense::Assault, last);
+                check(p.grudge == g0, "the blow that kills adds no grudge");
+                f.recordDeath(p.id, true, "Whiterun");
+                killedNem += p.nemesis;
+                back += p.alive;
+            }
+        }
+        check(during == 0, std::format("twelve blows make no nemesis while the fight lasts ({})", during));
+        check(killedNem == 0 && back == 0, std::format("nor a dead one: {} nemeses, {} back from the dead", killedNem, back));
+        auto kept = World::fromJson(f.toJson(), data);
+        f.advanceTo(f.now() + 3);
+        for (const auto& [id, p] : f.people()) after += p.nemesis && p.fightAt < 0 && p.grudge > 0 && p.metPlayer;
+        std::cout << std::format("  35 strangers lived through a long fight: {} became nemeses\n", after);
+        check(after >= 1 && after <= 10, "of those who lived, only the hot-headed come for the player");
+        int loaded = 0;
+        if (kept) {
+            kept->advanceTo(kept->now() + 3);
+            for (const auto& [id, p] : kept->people()) loaded += p.nemesis && p.grudge > 0 && p.metPlayer;
+        }
+        check(kept && loaded == after, "the same after a save in the middle of it");
+    }
+    // The grudge must have been there before the fight.
+    Person& sore = someone(Temper::Proud, 150, true);
+    WorldSettings grudgeMode;
+    grudgeMode.downedGrudgeChance = 1;
+    World g(78, data, grudgeMode);
+    Person& sore2 = g.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+    sore2.temper = Temper::Proud;
+    sore2.grudge = 150;
+    sore2.metPlayer = true;
+    check(!g.goesDown(sore2, DownContext{ true, 0.0f, 1 }), "a grudge from this fight doesn't count");
+    check(g.goesDown(sore2, DownContext{ true, 150.0f, 1 }), "a grudge he carried into the fight does");
+    check(!g.goesDown(sore2, DownContext{ true, 150.0f, 5 }), "...but not in a fight with more than 4 enemies");
+    (void)sore;
+    // Creatures and the uncivilized never do.
+    Person& wyrm = d.createPerson(Race::Dragon, false, kNoOutfit, Tier::None, "Whiterun");
+    wyrm.nemesis = true;
+    wyrm.grudge = 200;
+    Person& falmer = d.createPerson(Race::Falmer, false, kNoOutfit, Tier::None, "Whiterun");
+    falmer.nemesis = true;
+    check(!d.goesDown(wyrm, DownContext{ true, 200.0f, 1 }) && !d.goesDown(falmer, DownContext{ true, 200.0f, 1 }), "a creature never goes down");
+    // Modes.
+    WorldSettings off, nemOnly;
+    off.downedMode = DownedOff;
+    nemOnly.downedMode = DownedNemeses;
+    nemOnly.downedNemesisChance = 1;
+    World o(79, data, off), n(80, data, nemOnly);
+    Person& on = o.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+    on.nemesis = true;
+    check(!o.goesDown(on, DownContext{ true, 150.0f, 1 }), "DownedMode 0: nobody goes down");
+    Person& nn = n.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+    nn.grudge = 150;
+    check(!n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: a strong grudge isn't enough");
+    nn.nemesis = true;
+    check(n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: nemeses still do");
+    // The global limits: one at a time, and a cooldown between downings, nemeses included.
+    const DownRules r = g.downRules();
+    check(r.maxHostiles == 4 && r.cooldownSeconds == 600 && r.atOnce == 1, "the default limits: 4 enemies, 10 minutes, one at a time");
+    DownGate gate(r);
+    check(gate.allows(0, 0), "the first downing is allowed");
+    gate.downed(0);
+    check(!gate.allows(60, 0), "not another one a minute later");
+    check(!gate.allows(601, 1), "never two at once");
+    check(gate.allows(601, 0), "after the cooldown, another may go down");
+    WorldSettings ini;
+    ini.downedMaxHostiles = 2;
+    ini.downedCooldownMinutes = 1;
+    ini.yieldChanceScale = 0;
+    World iw(81, data, ini);
+    check(iw.downRules().maxHostiles == 2 && iw.downRules().cooldownSeconds == 60 && iw.downRules().yieldScale == 0, "the INI overrides the limits");
+
+    // "Yield!": the player demands it of a badly hurt enemy.
+    WorldSettings def;
+    World y(91, data, def);
+    const auto foe = [&](Temper t) -> Person& {
+        Person& p = y.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        p.temper = t;
+        return p;
+    };
+    const YieldAsk dying{ 0.02f, 1.0f, 1 }, knelt{ 0.4f, 0.1f, 5, true };
+    std::array<int, 7> gave{};
+    for (int i = 0; i < 1000; ++i) {  // the same thousand in every temper (making people is the slow part)
+        Person& p = foe(Temper::Cold);
+        for (std::size_t t = 0; t < all.size(); ++t) {
+            p.temper = all[t];
+            const auto r = y.demandYield(p, dying);
+            check(r.has_value(), "a stranger badly hurt can be told to yield");
+            if (!r) return;
+            check(r->yields == r->line.empty(), "he has words when he won't");
+            gave[static_cast<std::size_t>(all[t])] += r->yields;
+        }
+    }
+    std::cout << std::format("  told to yield near death, of 1000: hothead {}, proud {}, cold {}, coward {}, greedy {}, loyal {}, drifter {}\n", gave[0], gave[1],
+                             gave[2], gave[3], gave[4], gave[5], gave[6]);
+    for (std::size_t t = 0; t < 7; ++t) {
+        const float want = rules::kAskedYield[t] * (1 - (1 - rules::kAskedAtEdge) * (dying.health / def.surrenderHealth)) * 1000;
+        check(std::abs(gave[t] - want) < 60, std::format("they give up as often as their temper says ({} for {:.0f})", gave[t], want));
+    }
+    check(gave[3] > gave[4] && gave[4] > gave[0] && gave[0] > gave[1], "cowards first, then the greedy, the hot-headed, the proud last");
+    {
+        Person& p = foe(Temper::Greedy);
+        const float alone = y.yieldChance(p, dying);
+        check(!y.demandYield(p, { 0.26f, 1, 1 }) && y.demandYield(p, { 0.25f, 1, 1 }), "only at a quarter of his health or less");
+        check(y.yieldChance(p, { 0.25f, 1, 1 }) < y.yieldChance(p, { 0.10f, 1, 1 }) && y.yieldChance(p, { 0.10f, 1, 1 }) < alone, "the worse hurt, the likelier");
+        check(y.yieldChance(p, { 0.02f, 1, 3 }) < alone, "less with others beside him");
+        check(y.yieldChance(p, { 0.02f, 0.1f, 1 }) < alone, "less when the player is as badly hurt");
+        const auto first = y.demandYield(p, dying);
+        bool same = true, kept = true;
+        for (int i = 0; i < 20; ++i) same &= y.demandYield(p, dying)->yields == first->yields;
+        check(same, "asking again changes nothing");
+        for (int i = 0; i < 300; ++i) {
+            Person& q = foe(Temper::Drifter);
+            if (y.demandYield(q, { 0.2f, 1, 1 })->yields) kept &= y.demandYield(q, { 0.05f, 1, 1 })->yields;
+        }
+        check(kept, "one who would give up still would when hurt worse");
+        p.hate = Hate::Vengeful;
+        const float hating = y.yieldChance(p, dying);
+        p.nemesis = true;
+        check(hating < alone && y.yieldChance(p, dying) < hating && y.yieldChance(p, dying) > 0, "less with hate in him, less yet for a nemesis, but never nothing");
+        // Giving up is a defeat like any other: his mercy is the player's.
+        p.gameRef = 0x00ABCDEF;
+        check(y.demandYield(p.gameRef, dying) && !y.demandYield(0x00ABCDEEu, dying), "found by his reference; nobody else is");
+        const int before = p.defeats;
+        y.recordDefeat(p.id);
+        MercyReport spared;
+        check(p.defeats == before + 1 && y.resolveMercy(p.id, spared) != MercyOutcome::Killed && p.alive, "he is beaten, and may be spared");
+        Person& beast = y.createPerson(Race::Falmer, false, kNoOutfit, Tier::None, "Whiterun");
+        check(!y.demandYield(beast, dying) && !y.demandYield(beast, knelt), "a creature never yields");
+        Person& dead = foe(Temper::Coward);
+        dead.alive = false;
+        check(!y.demandYield(dead, dying), "nor a dead man");
+        bool all_ = true;
+        for (int i = 0; i < 200; ++i) {
+            Person& q = foe(Temper::Proud);
+            q.hate = Hate::Vengeful;
+            q.nemesis = i % 2 == 0;
+            const auto r = y.demandYield(q, knelt);
+            all_ &= r && r->yields && r->line.empty();
+        }
+        check(all_, "on his knees already he always gives up, whoever he is");
+    }
+    {
+        WorldSettings no = def, never = def, off = def;
+        no.demandSurrender = false;
+        never.surrenderScale = 0;
+        off.downedMode = DownedOff;
+        World a(92, data, no), b(93, data, never), c(94, data, off);
+        const auto coward = [&](World& w) -> Person& {
+            Person& p = w.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            p.temper = Temper::Coward;
+            return p;
+        };
+        check(!a.demandYield(coward(a), knelt) && !b.demandYield(coward(b), knelt), "nor on his knees, when it is off");
+        check(!a.demandYield(coward(a), dying) && !b.demandYield(coward(b), dying), "DemandSurrender 0 and SurrenderScale 0 turn it off");
+        check(c.demandYield(coward(c), dying).has_value(), "DownedMode 0 leaves it on");
+    }
 }
 
 // Wearing a title (world_titles.cpp, data/titles.json). `sim_test data N titles` runs only this.
@@ -1704,6 +1927,12 @@ int main(int argc, char** argv) {
         World tw(77, data);
         tw.genesis(start);
         checkVoices(tw, dataDir);
+        std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+        return failures ? 1 : 0;
+    }
+
+    if (argc > 3 && std::string_view(argv[3]) == "down") {
+        downChecks(data, start);
         std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
         return failures ? 1 : 0;
     }
@@ -4824,6 +5053,47 @@ int main(int argc, char** argv) {
         check(std::ranges::any_of(robbed.taken, [](const HeldItem& h) { return h.form == 0x1001; }), "valuables first");
         check(robbed.foesLeave && !robbed.thrownOut && !robbed.dragsClear && contains(robbed.text, "gone when you came round"),
               "on the road he wakes where he fell, and they have gone: " + robbed.text);
+        // What a robber may take (INI [Defeat] RobTakes): anything, not what he wears, not what he uses often, or only gold; and how much gold.
+        {
+            WorldData careful = data;
+            careful.defeat.takes = RobTakes::Pack;
+            careful.defeat.gearChance = 1;
+            WorldData bold = careful;
+            bold.defeat.takes = RobTakes::Anything;
+            WorldData kind = careful;
+            kind.defeat.takes = RobTakes::Gold;
+            const auto tookWorn = [&](const WorldData& wd) {
+                World rw(77, wd);
+                rw.genesis(start);
+                Person* thief = &rw.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", 0x00ABC001, 0x0003DF08);
+                DefeatContext c = byPerson(thief, pack());
+                c.killerIsBandit = true;
+                c.items.push_back({ .form = 0x1F01, .name = "Worn Ring", .count = 1, .value = 9000, .kind = ItemKind::Valuable, .equipped = true });
+                c.items.push_back({ .form = 0x1F02, .name = "Sword in Hand", .count = 1, .value = 9000, .kind = ItemKind::Weapon, .equipped = true });
+                c.items.push_back({ .form = 0x1F03, .name = "Second Bow", .count = 1, .value = 8000, .kind = ItemKind::Weapon, .used = true });
+                const DefeatPlan r = rw.playerDefeated(c);
+                int worn = 0;
+                for (const auto& h : r.taken)
+                    for (const auto& it : c.items) worn += it.form == h.form && it.equipped;
+                const bool goldOnly = r.taken.size() == 1 && r.taken[0].kind == ItemKind::Gold;
+                const bool bow = std::ranges::any_of(r.taken, [](const HeldItem& h) { return h.form == 0x1F03; });
+                return std::tuple{ r.outcome == DefeatOutcome::Robbed && !r.taken.empty(), worn, goldOnly, bow, static_cast<float>(r.goldTaken) / static_cast<float>(c.gold) };
+            };
+            const auto [robbedA, wornA, goldA, bowA, shareA] = tookWorn(careful);
+            const auto [robbedB, wornB, goldB, bowB, shareB] = tookWorn(bold);
+            const auto [robbedC, wornC, goldC, bowC, shareC] = tookWorn(kind);
+            WorldData spared = careful, dear = careful, none = careful;
+            spared.defeat.takes = RobTakes::Unused;
+            const auto [robbedD, wornD, goldD, bowD, shareD] = tookWorn(spared);
+            check(robbedD && wornD == 0 && !bowD && !goldD && bowA, "RobTakes=1: what he uses often is left too, what he never uses is not");
+            dear.defeat.goldMin = 0.8f, dear.defeat.goldMax = 1.0f;
+            none.defeat.goldMin = 0.6f, none.defeat.goldMax = 0.2f;  // the most is less than the least: the most holds
+            const float dearShare = std::get<4>(tookWorn(dear)), lowShare = std::get<4>(tookWorn(none));
+            check(dearShare >= 0.79f && dearShare <= 1.0f && lowShare > 0.19f && lowShare < 0.21f, std::format("the gold taken keeps to its range ({:.2f}, {:.2f})", dearShare, lowShare));
+            check(robbedC && goldC && wornC == 0, "RobTakes=0: only gold");
+            check(robbedA && wornA == 0 && !goldA, std::format("RobTakes=2: robbed of gold and valuables from the pack, but nothing he wears or holds is gone ({})", wornA));
+            check(robbedB && wornB == 2 && !goldB, std::format("RobTakes=3: the ring off his finger and the sword from his hand ({})", wornB));
+        }
         const Person* robber = dw.person(bandit->id);
         int heldGold = 0;
         for (const auto& h : robber->held) heldGold += h.form == 0xF ? h.count : 0;
@@ -8885,143 +9155,7 @@ int main(int argc, char** argv) {
     }
 
     // ---- 7. going down is rare: ordinary combat stays ordinary ---------------------------------------
-    if (want("down")) {
-        WorldSettings ws;
-        ws.downedMode = DownedYields;  // the most permissive mode
-        World d(77, data, ws);
-        d.genesis(start);
-        const std::array<Temper, 7> all{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
-        auto someone = [&](Temper t, float grudge, bool met) -> Person& {
-            Person& p = d.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-            p.temper = t;
-            p.grudge = grudge;
-            p.metPlayer = met;
-            return p;
-        };
-        // A brawl: 50 strangers the player has met before, all hating him by the end of it (from this fight).
-        int downs = 0;
-        for (int i = 0; i < 50; ++i) {
-            Person& p = someone(all[static_cast<std::size_t>(i) % all.size()], 150, true);
-            downs += d.goesDown(p, DownContext{ true, 0.0f, 2 }) ? 1 : 0;
-        }
-        std::cout << std::format("  a brawl with 50 strangers met before: {} go down (mode 3)\n", downs);
-        check(downs <= 5, "in a brawl, at most a handful go down");
-        // A first meeting never goes down, however beaten.
-        int firsts = 0;
-        for (int i = 0; i < 200; ++i) firsts += d.goesDown(someone(Temper::Coward, 150, false), DownContext{ false, -1.0f, 1 }) ? 1 : 0;
-        check(firsts == 0, "a first meeting never goes down");
-        // A nemesis can, even in a big fight; how often is NemesisChance.
-        WorldSettings sure = ws;
-        sure.downedNemesisChance = sure.downedGrudgeChance = 1;
-        World e(77, data, sure);
-        e.genesis(start);
-        Person& nem = someone(Temper::Hothead, 150, true);
-        nem.nemesis = true;
-        nem.hate = Hate::Vengeful;
-        check(e.goesDown(nem, DownContext{ true, 150.0f, 9 }), "NemesisChance 100: a nemesis always goes down, even in a big fight");
-        check(!e.goesDown(nem, DownContext{ true, 0.0f, 2, false }), "one who became a nemesis in this very fight doesn't");
-        {
-            int nems = 0, sores = 0;
-            for (int i = 0; i < 1000; ++i) {
-                Person& a = someone(Temper::Proud, 150, true);
-                sores += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
-                a.nemesis = true;
-                nems += d.goesDown(a, DownContext{ true, 150.0f, 1 }) ? 1 : 0;
-            }
-            std::cout << std::format("  beaten: {} of 1000 nemeses go down, {} of 1000 with an old grudge\n", nems, sores);
-            check(nems > 430 && nems < 570 && sores > 190 && sores < 310, "about half the nemeses, a quarter of the old grudges");
-        }
-        // A fight is one wrong, and only one who lives through it hates for it.
-        {
-            World f(83, data);
-            f.genesis(start);
-            OffenseContext blow;
-            blow.blow = true;
-            blow.hold = "Whiterun";
-            int during = 0, killedNem = 0, after = 0, back = 0;
-            for (int i = 0; i < 70; ++i) {
-                Person& p = f.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-                p.temper = all[static_cast<std::size_t>(i) % all.size()];
-                for (int b = 0; b < 12; ++b) f.recordOffense(p.id, Offense::Assault, blow);
-                during += p.nemesis;
-                if (i % 2) {
-                    OffenseContext last = blow;
-                    last.lethal = true;
-                    const float g0 = p.grudge;
-                    f.recordOffense(p.id, Offense::Assault, last);
-                    check(p.grudge == g0, "the blow that kills adds no grudge");
-                    f.recordDeath(p.id, true, "Whiterun");
-                    killedNem += p.nemesis;
-                    back += p.alive;
-                }
-            }
-            check(during == 0, std::format("twelve blows make no nemesis while the fight lasts ({})", during));
-            check(killedNem == 0 && back == 0, std::format("nor a dead one: {} nemeses, {} back from the dead", killedNem, back));
-            auto kept = World::fromJson(f.toJson(), data);
-            f.advanceTo(f.now() + 3);
-            for (const auto& [id, p] : f.people()) after += p.nemesis && p.fightAt < 0 && p.grudge > 0 && p.metPlayer;
-            std::cout << std::format("  35 strangers lived through a long fight: {} became nemeses\n", after);
-            check(after >= 1 && after <= 10, "of those who lived, only the hot-headed come for the player");
-            int loaded = 0;
-            if (kept) {
-                kept->advanceTo(kept->now() + 3);
-                for (const auto& [id, p] : kept->people()) loaded += p.nemesis && p.grudge > 0 && p.metPlayer;
-            }
-            check(kept && loaded == after, "the same after a save in the middle of it");
-        }
-        // The grudge must have been there before the fight.
-        Person& sore = someone(Temper::Proud, 150, true);
-        WorldSettings grudgeMode;
-        grudgeMode.downedGrudgeChance = 1;
-        World g(78, data, grudgeMode);
-        g.genesis(start);
-        Person& sore2 = g.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-        sore2.temper = Temper::Proud;
-        sore2.grudge = 150;
-        sore2.metPlayer = true;
-        check(!g.goesDown(sore2, DownContext{ true, 0.0f, 1 }), "a grudge from this fight doesn't count");
-        check(g.goesDown(sore2, DownContext{ true, 150.0f, 1 }), "a grudge he carried into the fight does");
-        check(!g.goesDown(sore2, DownContext{ true, 150.0f, 5 }), "...but not in a fight with more than 4 enemies");
-        (void)sore;
-        // Creatures and the uncivilized never do.
-        Person& wyrm = d.createPerson(Race::Dragon, false, kNoOutfit, Tier::None, "Whiterun");
-        wyrm.nemesis = true;
-        wyrm.grudge = 200;
-        Person& falmer = d.createPerson(Race::Falmer, false, kNoOutfit, Tier::None, "Whiterun");
-        falmer.nemesis = true;
-        check(!d.goesDown(wyrm, DownContext{ true, 200.0f, 1 }) && !d.goesDown(falmer, DownContext{ true, 200.0f, 1 }), "a creature never goes down");
-        // Modes.
-        WorldSettings off, nemOnly;
-        off.downedMode = DownedOff;
-        nemOnly.downedMode = DownedNemeses;
-        nemOnly.downedNemesisChance = 1;
-        World o(79, data, off), n(80, data, nemOnly);
-        o.genesis(start);
-        n.genesis(start);
-        Person& on = o.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-        on.nemesis = true;
-        check(!o.goesDown(on, DownContext{ true, 150.0f, 1 }), "DownedMode 0: nobody goes down");
-        Person& nn = n.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
-        nn.grudge = 150;
-        check(!n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: a strong grudge isn't enough");
-        nn.nemesis = true;
-        check(n.goesDown(nn, DownContext{ true, 150.0f, 1 }), "DownedMode 1: nemeses still do");
-        // The global limits: one at a time, and a cooldown between downings, nemeses included.
-        const DownRules r = g.downRules();
-        check(r.maxHostiles == 4 && r.cooldownSeconds == 600 && r.atOnce == 1, "the default limits: 4 enemies, 10 minutes, one at a time");
-        DownGate gate(r);
-        check(gate.allows(0, 0), "the first downing is allowed");
-        gate.downed(0);
-        check(!gate.allows(60, 0), "not another one a minute later");
-        check(!gate.allows(601, 1), "never two at once");
-        check(gate.allows(601, 0), "after the cooldown, another may go down");
-        WorldSettings ini;
-        ini.downedMaxHostiles = 2;
-        ini.downedCooldownMinutes = 1;
-        ini.yieldChanceScale = 0;
-        World iw(81, data, ini);
-        check(iw.downRules().maxHostiles == 2 && iw.downRules().cooldownSeconds == 60 && iw.downRules().yieldScale == 0, "the INI overrides the limits");
-    }
+    if (want("down")) downChecks(data, start);
 
     // ---- 8. patrols come to the player's aid, by how much their outfit likes him -------------------------
     if (want("patrols")) {
@@ -13324,6 +13458,69 @@ int main(int argc, char** argv) {
     }
 
     // ---- the player on his knees: somebody always ends it (gb/fall_watch.h) ------------------------------------------
+    if (want("gamesettings")) {
+        auto text = [](const std::filesystem::path& p) {
+            std::ifstream f(p);
+            return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        };
+        const std::string ini = text(dataDir / "Grudgeborn.ini"), page = text(dataDir / "settings_page.json");
+        GameSettings gs;
+        std::string err;
+        check(gs.load(page, &err), "gamesettings: the list reads (" + err + ")");
+        int n = 0;
+        for (const auto& g : gs.groups())
+            for (const auto& e : g.entries) {
+                ++n;
+                const auto own = iniGet(ini, e.section, e.key);
+                bool offered = own && e.choices.empty() && (*own == "0" || *own == "1");
+                for (const auto& c : e.choices) offered |= own && sameValue(c.first, *own);
+                check(offered && sameValue(*own, e.standard), "gamesettings: " + e.id + " is a line of the INI, its value offered and the default right");
+            }
+        check(n > 20, "gamesettings: the main settings are there");
+        check(gs.laidOver(ini) == ini, "gamesettings: nothing picked, nothing changed");
+        check(gs.pick(ini, "Raids.bEnabled", "0") && gs.pick(ini, "Downed.DownedMode", "3"), "gamesettings: picks taken");
+        check(!gs.pick(ini, "Raids.bEnabled", "7") && !gs.pick(ini, "Raids.fRate", "2"), "gamesettings: only what is offered");
+        const std::string laid = gs.laidOver(ini);
+        check(iniGet(laid, "Raids", "bEnabled") == "0" && iniGet(laid, "Downed", "DownedMode") == "3" && iniGet(laid, "Kidnapping", "bEnabled") == "1",
+              "gamesettings: laid over the right lines, a key of the same name elsewhere left alone");
+        check(std::ranges::count(laid, '\n') == std::ranges::count(ini, '\n'), "gamesettings: no line added or lost");
+        GameSettings again;
+        again.load(page);
+        again.loadPicks(gs.picksText());
+        check(again.laidOver(ini) == laid, "gamesettings: kept in the file and read back");
+        const std::string byHand = iniSet(ini, "Downed", "DownedMode", "1");
+        check(iniGet(again.laidOver(byHand), "Downed", "DownedMode") == "1" && iniGet(again.laidOver(byHand), "Raids", "bEnabled") == "0",
+              "gamesettings: a line changed by hand since then wins, the other picks stay");
+        check(gs.pick(ini, "Raids.bEnabled", "1") && gs.picksText().find("Raids") == std::string::npos, "gamesettings: back to the INI's own value is no pick");
+        gs.clearPicks();
+        check(gs.laidOver(ini) == ini, "gamesettings: put back");
+        const std::string old = "[Raids]\nfRate=1.0 ; an INI from before";  // no line for it, and no line break at the end
+        check(iniGet(gs.laidOver(old), "Raids", "bEnabled") == "1" && gs.pick(old, "Raids.bEnabled", "0") && iniGet(gs.laidOver(old), "Raids", "bEnabled") == "0" &&
+                  iniGet(gs.laidOver(old), "Raids", "fRate") == "1.0",
+              "gamesettings: an older INI without the line has the default, and takes a pick");
+        check(gs.pageText(iniSet(ini, "Minds", "fChatter", "1.7")).find("\"own\":true") != std::string::npos, "gamesettings: a number of his own is shown");
+        World w(77, data, {});
+        WorldSettings off;
+        off.downedMode = 0;
+        off.raids.enabled = false;
+        DefeatData d = data.defeat;
+        d.repeatMax = 0;
+        w.applySettings(off, d);
+        check(w.downRules().mode == 0 && !w.raidsOn() && w.data().defeat.repeatMax == 0, "gamesettings: the running world takes them");
+    }
+    if (want("removal")) {
+        Removals r;
+        r.add(7);
+        r.add(7);
+        r.add(0);
+        check(r.has(7) && r.waiting().size() == 1, "removal: taken once, however often he is asked for");
+        for (int i = 1; i < Removals::kWait; ++i) check(r.pass().empty() && r.has(7), "removal: hidden first, never deleted in the same breath");
+        r.add(9);
+        check(r.pass() == std::vector<std::uint32_t>{ 7 } && !r.has(7) && r.has(9), "removal: then deleted, the later one still waiting");
+        check(r.waiting() == std::vector<std::uint32_t>{ 9 }, "removal: the save knows who is still to be deleted");
+        for (int i = 0; i < Removals::kWait; ++i) r.pass();
+        check(r.waiting().empty() && r.pass().empty(), "removal: nobody is forgotten or deleted twice");
+    }
     if (want("fall")) {
         using W = FallWatch;
         // Ticks until each thing is done, while he stays down whatever is tried.
@@ -13673,6 +13870,49 @@ int main(int argc, char** argv) {
         check(noonN >= 6 && noonN <= static_cast<std::size_t>(td.outAtOnce(*td.town("Whiterun"), Density::Normal)), "Whiterun's streets fill by day, never past the density");
         check(noonSpots >= 3, "by day they are spread over the town's spots, not gathered at one door");
         check(nightN == 0 && lateN < noonN, "nobody out in the small hours, a few late in the evening");
+        // Never a knot of people at one door, any hour of a week; nobody stands about one place for hours; and they do find
+        // their way to the inn.
+        {
+            World cw(616, data);
+            cw.genesis(start);
+            const std::int64_t first = (cw.now() / 24 + 1) * 24;
+            int knots = 0, longest = 0, atInn = 0, seen = 0;
+            std::string knot;
+            for (int hour = 6; hour < 7 * 24; ++hour) {
+                cw.advanceTo(first + hour);
+                for (const auto& t : td.towns) {
+                    std::map<int, int> at;
+                    for (const auto& tp : cw.townsfolkOut(t.town)) {
+                        const bool meets = tp.doing != Doing::Work && tp.doing != Doing::Break && tp.doing != Doing::Hang && tp.doing != Doing::Stroll && tp.doing != Doing::Travel && tp.doing != Doing::Market;
+                        ++seen;
+                        atInn += tp.inside && hour % 24 < 17;
+                        if (!tp.inside && !meets) ++at[tp.spot];
+                    }
+                    for (const auto& [spot, n] : at)
+                        if (n > td.atOneDoor(t, Density::Normal, cw.townStreet(t.town).crowd)) ++knots, knot = std::format(" ({} at {})", n, t.spots[static_cast<std::size_t>(spot)].name);
+                }
+            }
+            for (const auto& t : td.towns)
+                for (PersonId id : cw.townsfolkOf(t.town)) {
+                    const Person& p = *cw.person(id);
+                    const TradeDef* tr = td.trade(p.trade);
+                    if (tr && tr->indoors) continue;
+                    for (int d = 0; d < 7; ++d) {
+                        int spot = -1, since = 0, last = 0;
+                        for (const auto& st : cw.stopsFor(p, t, first / 24 + d)) {
+                            const bool about = st.doing == Doing::Work || st.doing == Doing::Hang || st.doing == Doing::Stroll || st.doing == Doing::Travel;
+                            if (!about || st.spot != spot || st.from != last) since = st.from;
+                            spot = about ? st.spot : -1;
+                            last = st.to;
+                            if (about) longest = std::max(longest, st.to - since);
+                        }
+                    }
+                }
+            std::cout << std::format("townsfolk: a week of every town: {} seen out, {} of them in an inn by day, {} knots at a door{}, at most {} hours about one place\n", seen, atInn, knots, knot, longest);
+            check(knots == 0, "townsfolk: never a crowd at one door" + knot);
+            check(longest <= td.stay * 2, std::format("townsfolk: nobody stands about one place for long ({} hours at most)", longest));
+            check(atInn * 20 > seen, "townsfolk: by day some are in the inns");
+        }
         // Each person keeps several stops a day.
         int several = 0, people = 0;
         for (PersonId id : tw.townsfolkOf("Whiterun")) {

@@ -110,7 +110,7 @@ bool Queue(RE::Actor* a, const gb::VoiceLine& l, bool urgent = false) {
 }  // namespace
 
 void LoadSettings() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     auto trim = [](std::string v) {
         const auto a = v.find_first_not_of(" \t\r\n");
@@ -138,7 +138,7 @@ void LoadSettings() {
     }
     g_mem.speakerCooldown = g_set.cooldown;
     g_mem.lineRepeat = g_set.repeat;
-    try {
+    if (g_book.empty()) try {  // read once: the settings are read again when the player changes one
         g_book = gb::loadVoiceBook("Data/SKSE/Plugins/Grudgeborn/voices.json", "Data/SKSE/Plugins/Grudgeborn/voice_clips.json");
     } catch (const std::exception& e) {
         spdlog::error("voice: {} - no voices", e.what());

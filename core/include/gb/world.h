@@ -206,6 +206,9 @@ struct WorldSettings {
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
     int downedMode = DownedGrudges;
     float yieldChanceScale = 1.0f;
+    bool demandSurrender = true;        // Activate by a badly hurt enemy: he may give up
+    float surrenderHealth = 0.25f;      // ...at this share of his health or less
+    float surrenderScale = 1.0f;        // ...times his chance (rules.h kAskedYield)
     int downedMaxHostiles = 0;
     float downedCooldownMinutes = -1;
     float downedNemesisChance = 0.5f, downedGrudgeChance = 0.25f;
@@ -307,6 +310,7 @@ public:
     PersonId closestFriend(const Person& p) const;  // of the same town; kNoPerson = nobody that close
     // Lives of their own (world_lives.cpp): how he lives, the odd jobs of a day, and what he is about right now.
     Life lifeOf(const Person& p, const TownDef& t) const;
+    bool awayFromWork(const Person& p, int hour) const;  // an hour at the inn or about town, then back
     std::vector<TownErrand> errandsOn(const TownDef& t, std::int64_t day) const;
     std::optional<TownStop> stopNow(const Person& p) const;  // none: at home
     float howClose(PersonId a, PersonId b) const;           // -100 can't stand each other .. 100
@@ -382,6 +386,11 @@ public:
     bool inFight(const Person& p) const { return p.fightAt >= 0 && now_ - p.fightAt <= 1; }  // blows traded with the player lately
     void fightsOver();  // hourly: who lived through a fight with the player hates him for it now
     bool goesDown(std::uint32_t gameRef, const DownContext& c) const;
+    // The player demands he give up: his chance (0: not one to ask, or not hurt enough), and his answer. One roll for one
+    // day and defeat, against a chance that grows as he bleeds: asking again changes nothing, hurting him more may.
+    float yieldChance(const Person& p, const YieldAsk& c) const;
+    std::optional<YieldAnswer> demandYield(const Person& p, const YieldAsk& c) const;
+    std::optional<YieldAnswer> demandYield(std::uint32_t gameRef, const YieldAsk& c) const;
     DownRules downRules() const;  // rules.h, with the INI's overrides
     void recordDefeat(PersonId victim);                                   // he went down at the player's hand
     MercyOutcome resolveMercy(PersonId victim, const MercyReport& report);  // what the player did before walking away
@@ -1319,6 +1328,7 @@ public:
     const WorldData& data() const { return data_; }
     WorldSettings& settings() { return settings_; }
     const WorldSettings& settings() const { return settings_; }
+    void applySettings(const WorldSettings& s, const DefeatData& d) { settings_ = s, data_.defeat = d; }
     Rng& rng() { return rng_; }
 
     // ---- persistence (serialize.cpp) ----

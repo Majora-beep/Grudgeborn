@@ -143,6 +143,19 @@ struct DownContext {
     int hostiles = 1;           // actors fighting the player right now
     bool nemesisAtStart = true; // a nemesis already when this fight began
 };
+// "Yield!": the player presses Activate by a badly hurt enemy (World::yieldChance). It works whatever DownedMode says:
+// the player asked for it, so there is no cooldown between downings either.
+struct YieldAsk {
+    float health = 0;        // his, 0..1
+    float playerHealth = 1;  // the player's, 0..1: a man who smells blood fights on
+    int hostiles = 1;        // actors fighting the player right now, him included
+    bool kneeling = false;   // on his knees already: he has nothing left to refuse with
+};
+struct YieldAnswer {
+    bool yields = false;
+    float chance = 0;        // for the log
+    std::string line;        // what he says to it when he won't
+};
 struct DownRules {
     int mode = DownedGrudges;
     float yieldScale = 1;

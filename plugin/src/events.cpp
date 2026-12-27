@@ -114,6 +114,7 @@ SureMarks ReadSure(RE::Actor* a) {
 
 struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override {
+        if (e && e->actorDying && !e->dead) mercy::OnDying(e->actorDying->As<RE::Actor>(), e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);
         if (e && e->actorDying && !e->dead)  // the dying start
             if (auto* a = e->actorDying->As<RE::Actor>(); a && !IsPlayerSide(a)) {
                 if (const SureMarks m = ReadSure(a); m.soul || m.fire) g_sure[a->GetFormID()] = m;

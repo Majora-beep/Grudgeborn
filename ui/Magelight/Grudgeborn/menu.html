@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
-     gbSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
      gbNotices(json), gbPortrait, gbSketch(json), gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
      gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
@@ -1153,10 +1153,16 @@ function notices() {
   footer([["nav", "Navigate"], ["a", "Open"], ["view", "Section"], ["b", "Close"]]);
 }
 
+let setPart = "Gameplay", putBack = false;
 function settings() {
+  const parts = D.game && (D.game.groups || []).length ? ["Gameplay", "Display"] : ["Display"];
+  if (!parts.includes(setPart)) setPart = parts[0];
+  const chooseParts = () => { if (parts.length > 1) strip(parts, parts.indexOf(setPart), (i) => { setPart = parts[i]; putBack = false; render(); }); };
+  if (setPart === "Gameplay") { gameSettings(); chooseParts(); return; }
   const s = D.settings;
   if (!GB_THEMES.some((x) => x.id === s.theme)) s.theme = GB_THEME.id;  // none saved yet, or a theme since removed
-  frame("Settings", "What Grudgeborn shows you, and how you open it");
+  frame("Settings", "What you see, and how you open it");
+  chooseParts();
   const opt = (k, t) => `<div class="opt ${s[k] ? "on" : ""}" data-nav data-k="${k}"><span class="bx"></span>${t}</div>`;
   const seg = (k, opts) => `<div class="seg">${opts.map(([v, t]) => `<span class="${s[k] === v ? "on" : ""}" data-nav data-seg="${k}" data-v="${v}">${t}</span>`).join("")}</div>`;
   let grp = "";
@@ -1191,8 +1197,48 @@ function settings() {
     c.on = !c.on; e.classList.toggle("on", c.on); call("gbSetting", JSON.stringify({ notice: { key: c.key, on: c.on } }));
   });
   $("rebind").onclick = () => { capturing = !capturing; render(); focusEl($("rebind"), true); };
-  footer([["nav", "Navigate"], ["a", "Change"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Change"], ...(parts.length > 1 ? [["lr", "Gameplay / Display"]] : []), ["view", "Section"], ["b", "Close"]]);
 }
+
+// How the world plays: the plugin's list (data/settings_page.json over Grudgeborn.ini). A pick takes hold at once; the
+// plugin answers with the list as it now stands (gbGame).
+function gameSettings() {
+  frame("Settings", "How the world plays");
+  const seg = (e) => `<div class="seg">${e.choices.map((c) => `<span class="${c.on ? "on" : ""}" ${c.own ? "" : `data-nav data-gid="${esc(e.id)}" data-gv="${esc(c.value)}"`}>${esc(c.label)}</span>`).join("")}</div>`;
+  const words = (e) => `<div class="gw"><div class="gn">${esc(e.label)}</div><div class="gh">${esc(e.hint)}</div></div>`;
+  const one = (e) => e.choices ? `<div class="gset"><span class="bx none"></span>${words(e)}${seg(e)}</div>`
+    : `<div class="opt sm gset ${e.on ? "on" : ""}" data-nav data-gid="${esc(e.id)}" data-gv="${e.on ? 0 : 1}"><span class="bx"></span>${words(e)}</div>`;
+  const group = (g) => `<h3>${esc(g.name)}</h3>${g.settings.map(one).join("")}`;
+  const n = D.game.changed, half = Math.ceil(D.game.groups.length / 2), gs = D.game.groups;
+  $("body").innerHTML = `<div class="cols gsets"><div>${gs.slice(0, half).map(group).join("")}</div><div>${gs.slice(half).map(group).join("")}</div></div>
+    <p class="gfoot">A change takes hold at once; a hunt, a raid or a kidnapping already underway is seen through. The finer settings are in Grudgeborn.ini.</p>
+    ${n ? `<div class="opt sm gback" data-nav data-gid="reset"><span class="bx"></span>${putBack ? "Select again to put them back" : `Put ${n === 1 ? "your change" : `your ${n} changes`} back to what Grudgeborn.ini says`}</div>` : ""}`;
+  $("body").querySelectorAll("[data-gid]").forEach((e) => e.onclick = () => {
+    const id = e.dataset.gid;
+    if (id === "reset") {
+      if (!putBack) { putBack = true; return keepPlace(render); }
+      putBack = false;
+      return call("gbGameSetting", JSON.stringify({ reset: true }));
+    }
+    putBack = false;
+    call("gbGameSetting", JSON.stringify({ id, value: e.dataset.gv }));
+  });
+  footer([["nav", "Navigate"], ["a", "Change"], ["lr", "Gameplay / Display"], ["view", "Section"], ["b", "Close"]]);
+}
+// Drawn anew with the same line picked and the page where it was.
+function keepPlace(draw) {
+  const id = cur && cur.dataset.gid, v = cur && cur.dataset.gv, seg = cur && !!cur.closest(".seg"), top = $("body").scrollTop;
+  draw();
+  $("body").scrollTop = top;
+  if (!id) return;
+  const same = [...$("body").querySelectorAll(`[data-gid="${id}"]`)];
+  const e = (seg && same.find((x) => x.dataset.gv === v)) || same[0] || $("body").querySelector("[data-gid]");
+  if (e) focusEl(e, true);
+}
+window.gbGame = (s) => {
+  try { if (D) D.game = JSON.parse(s); } catch (e) { return; }
+  if (sec === "Settings" && !person && !ask && !paper && setPart === "Gameplay") keepPlace(render);
+};
 
 // he, him, his; she, her, her: every page about someone says it right
 const pronouns = (p) => p && p.female ? ["she", "her", "her"] : ["he", "him", "his"];

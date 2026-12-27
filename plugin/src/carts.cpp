@@ -111,8 +111,7 @@ RE::TESObjectREFR* Put(RE::FormID base, const RE::NiPoint3& at, const RE::NiPoin
 
 void Delete(RE::FormID id) {
     if (auto* r = Ref(id)) {
-        r->Disable();
-        r->SetDelete(true);
+        removal::Take(r);
     }
 }
 

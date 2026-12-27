@@ -61,7 +61,7 @@ float GameHours() {
     return cal ? cal->GetHoursPassed() : 0.0f;
 }
 
-bool Usable(RE::Actor* a) { return a && !a->IsDead() && !a->IsMarkedForDeletion() && !a->IsDeleted(); }
+bool Usable(RE::Actor* a) { return a && !removal::Going(a) && !a->IsDead() && !a->IsMarkedForDeletion() && !a->IsDeleted(); }
 
 bool InView(RE::Actor* a) {
     auto* pc = Player();
@@ -96,8 +96,7 @@ RE::Actor* Existing(const gb::SpawnRequest& req) {
 
 void Delete(RE::Actor* a) {
     scars::Forget(a);
-    a->Disable();
-    a->SetDelete(true);
+    removal::Take(a);
 }
 
 // ---- GB_PeopleQuest's Body slots ----

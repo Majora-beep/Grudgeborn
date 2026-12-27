@@ -436,6 +436,14 @@ in `rules.h`, switches in `Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini` [Downed]
   down, past the cooldown. Now a fight's first blow counts in full, the rest 15%, at most 1.5 assaults in all, and he
   becomes a nemesis only once the fight has been over for an hour or two and he is alive (`World::fightsOver`) or he was
   spared. The blow that kills adds nothing (`lethal`), and what the fight gave him can't help him cheat death.
+- **Demand surrender** (`World::demandYield`, `kAskedYield`; INI `DemandSurrender`, `SurrenderHealth` 25, `SurrenderScale`):
+  Activate by an enemy fighting the player with a quarter of his health or less, and he may give up: cowards about 95% at
+  the edge of death, the proud 20%, half that at a quarter; less with hate, as a nemesis, with others beside him, or with
+  the player badly hurt too. One roll a day, so asking again changes nothing but hurting him more may. First meetings
+  count, DownedMode doesn't matter, and it neither waits for the cooldown nor starts it. Then he is down like any other.
+  One already on his knees gives up for certain (user, 2026-12-26: a bandit at 3% knelt, was told to yield three times, and got up to hit him
+  after each): Skyrim has badly hurt people drop, rise for a blow and drop again. `Watch` (mercy.cpp) sees it twice a second by the
+  life state, the bleedout flags or how low his head is; it holds for 20 s, so the blows between don't count as standing. A prompt says so.
 - **DownedMode**: 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus the rare yields.
 - Measured (sim_test): men met before with no grudge, mode 3: 62 of 1000 cowards and 13 of 1000 proud men yield; a
   brawl of 50 strangers met before, all hating the player by its end: 2 go down; first meetings: 0 of 200.
@@ -443,13 +451,16 @@ in `rules.h`, switches in `Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini` [Downed]
 The plugin sets the engine's per-actor essential flag on those who qualify right now, and pins their health at 1: a blow that takes one to 1 or below sets him to exactly 1 and puts him in bleedout
 (`Actor::SetLifeState`), and while he lies there he is held at 1 every tick, so a burning or poison tick or a follower's
 blow can't kill him and he can't regenerate. The essential flag stays as the backstop for a blow that lands before the
-hit sink runs. `kNoBleedoutRecovery` holds him down while the player decides:
+hit sink runs. One already in the game's own bleedout (life state 8) keeps the health and the state he has: pinned from 6% to
+1 and switched to the essential kind he was dead a frame later (2026-12-27; the exact cause inside the engine is not proven).
+The world hears of the defeat (`Tell`) only 0.25 s later, so one who dies of going down makes no nemesis. `kNoBleedoutRecovery` holds him down while the player decides:
 
 - **Strike** with a weapon or spell: he dies. A punch or shield bash only kicks him while he's down (`strikes`).
 - **Walk away** (25 m) or leave him two minutes: spared; he gets up with some health and runs.
 - **Heal** him: a restoring spell cast on him, or a potion given from the choice box (counts for more).
 - **Rob** him: anything taken from his inventory, by pickpocket or "Search" in the choice box.
-- Activate near him opens the choice box (Finish it / Search / Give a potion / Let live).
+- The choice box (Finish it / Search / Give a potion / Let live) opens by itself 1.2 s after he goes down (0.1.8; a player
+  on Nexus took the missing box for a bug), or once the screen is free. Left unanswered, Activate near him opens it again.
 - **He talks** (`World::downedLine`, tables in `rules.h`): by temper, and by whether he hates you. A coward begs ("Spare
   me, please!", "I won't ever come after you again, I swear it!"), a proud man won't ("Go ahead, do it."), a hothead
   curses you. Beaten before, he says so ("You again..."); kicked, he answers that too. Spoken in his own voice type
@@ -1370,7 +1381,7 @@ later and hurt, or the **real death**.
   - A nemesis whose outfit holds a camp takes him alive to gloat (`nemesisCapture`).
   - Place and relations: waking near a town, with a follower near (`followerChance`) or a debtor near (hook) becomes
     being carried to the hold's temple, else an inn (`safePlaces`, real Locations). No camp with a Location: robbed instead. No hold jail: safety instead.
-  - Robbed: part of the gold, the best valuables, maybe one weapon or armour piece, never quest items. They go to the
+  - Robbed (INI [Defeat] RobTakes, also on the Gameplay page: 3 anything, 2 not what he wears or holds, 1 nor what he uses often: worn in the last three days (`UsedLately`, co-save record USED) or a favourite, 0 only gold; RobGoldMin and RobGoldMax: the share of his gold): part of the gold, the best valuables, maybe one weapon or armour piece, never quest items. They go to the
     robber's actor and his Person record (`Person::held`); if he is placed again they go onto the new actor; when the
     player kills him they are on his corpse (`reclaimHeld`, `GameApi::giveItems`).
   - Captured: the camp comes from the camps hook (camps-hideouts), then the camp's own `location`, then the fallback
@@ -2202,8 +2213,18 @@ INI `[Townsfolk] Enabled` and `Density` = light / normal (default) / busy.
   to a spot with one of the trade's tags (its first tag most often), the rest anywhere in town, never the same spot
   twice running. One day in seven, a person with a home and steady work stays in. Night trades (beggars, wanderers)
   sometimes keep one more stop after 21:00. Nobody is out in the small hours.
-- **Who is out** (`townsfolkOut(town)`): everyone whose stop covers this hour, capped at the density. Those already in
-  the street go first, the rest by a lot drawn fresh each hour.
+- **Never long in one place** (2026-12-27; a player's report: five to ten people stuck in front of Belethor's shop. It was
+  the only market spot in Whiterun that is no inn, so nearly every market trade worked and idled at that one door: five
+  or more there in 60% of the hours of a day). After `stay` (2) hours at a place, on: a third of the time into the inn, else
+  to another part of town. A working man is off for one hour after every `stay` at his work (`awayFromWork`, each at his own
+  hours; `errandsOn` waits until the giver is back). An errand, a friend, a fight and the evening's drink keep their
+  hours; cooks and serving girls stay inside. A market day draws people to any of the market spots, not all to one.
+- **More spots**: Whiterun, Markarth, Riften and every village got more, so there is somewhere to go. New ones go at the
+  END of a town's list: duels and debts are saved with their spot's number.
+- **Who is out** (`townsfolkOut(town)`): everyone whose stop covers this hour, capped at the density, and at one door at
+  most a fifth of that (`atOneDoor`: 3 in a city, 5 when busy, 2 in a village; twice that on a market day). The rest are
+  indoors; whoever is there to meet another is let through. Those already in the street go first, the rest by a lot drawn
+  fresh each hour.
 - **No world Rng in the choices**: arrivals, trades, schedules and lots are hashes of the world seed, person and day.
   `createPerson` (name, temper) still draws on the world's Rng, so filling the towns changes later rolls; worlds stay
   deterministic.
@@ -2246,6 +2267,18 @@ Every 3 s while the player is outdoors in a town of townsfolk.json (`people::Pla
 Faces from the leveled templates (UseTraits on an LVLN), voices, the packages and the linked-ref sandbox, placing
 actors at exterior load doors, `SetDefaultOutfit` by editor ID, the crime faction set through ExtraFactionChanges,
 PlaceOf names matching townsfolk.json, and the performance of a busy city.
+
+**Settings in the menu** (gb/game_settings.h): the Settings tab's Gameplay page offers the lines of Grudgeborn.ini listed in
+data/settings_page.json (on/off, or a few values). A pick is kept in GrudgebornGameplay.json with what the INI said at the time, and laid
+over the INI's text (plugin/src/config.cpp `config::Open`, which every reader uses). A line changed by hand afterwards wins. `ApplySettings`
+(main.cpp) has every part read its settings again and hands them to the running world, so a pick needs no restart; scenes underway (a hunt,
+a raid, a feeding, a kidnapping) are seen through. A new setting: a line in settings_page.json with the INI's own default, and its reader in
+`ApplySettings`. Test: `only alone,gamesettings`.
+
+**Out of the game in two steps** (`removal::Take`, gb/removal.h): whoever or whatever we placed is hidden at once and deleted three passes
+(about 1.5 s) later; the ones still waiting are in A-Life's co-save record and deleted after a load. The game only queues a Disable, and a
+reference deleted in the same breath whose cell had just unloaded was gone when the queue got to it: a crash on walking into the Bannered
+Mare with townsfolk out in the street (Nexus, 2026-12-26, 1.5.97; from the crash log, not seen here). Nothing calls Disable and SetDelete together.
 
 ## Witnesses and investigations (`core/src/world_witness.cpp`, `plugin/src/witness.cpp`, 2026-12-09)
 
@@ -2716,6 +2749,10 @@ during play and kept per save. People the player has only heard of show black, l
 - *Fitted by what is drawn*: the page scales a figure by the box he fills in the picture. Phantasm's `standingPx` is a
   nominal height, a fifth short for a tall man: heads were cut off. An empty picture (he was not drawn yet) is not kept,
   and dragons and other extra-large creatures get none, live or stored: the framing is for people.
+- *No blood at all* (user, 2026-12-26): a hit leaves its blood as shapes of their own in his 3D (geometry decals under decal nodes).
+  Phantasm leaves out what is hidden, so those are hidden while a view of him is open or a still is being taken, and shown again
+  after (`Wiped`, phantasm.cpp). Someone hit again while his still is being taken gets it retaken. Pictures from before 0.1.8 that show
+  blood, by their red, are not shown and are taken anew when he is near (`Spoiled`, portraits.cpp; save record version 4 `clean`).
 - *No blood that is not there*: Phantasm paints the first lasting ability shader it finds on anyone the records flag as a
   ghost, which also protects ordinary people (Haming), without asking whether the ability is at work; Just Blood gives
   everyone one. While we have someone drawn, such abilities are no lasting effects (`phantasm.cpp`, `Quiet`).

@@ -312,8 +312,7 @@ void OpenMain(bool atPost) {
 
 void RemovePost() {
     if (auto ref = g_post.get()) {
-        ref->Disable();
-        ref->SetDelete(true);
+        removal::Take(ref);
     }
     g_post.reset();
 }

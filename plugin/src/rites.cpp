@@ -88,8 +88,7 @@ RE::Actor* Living(RE::FormID ref) {
 
 void Remove(RE::ObjectRefHandle& h) {
     if (auto r = h.get(); r && !r->IsDeleted()) {
-        r->Disable();
-        r->SetDelete(true);
+        removal::Take(r);
     }
     h = {};
 }
@@ -426,8 +425,7 @@ void Tick() {
     if (!S().sim || !S().worldReady || !Player()) return;
     for (const auto id : std::exchange(g_undoThings, {}))
         if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); r && !r->IsDeleted()) {
-            r->Disable();
-            r->SetDelete(true);
+            removal::Take(r);
         }
     for (const auto id : std::exchange(g_undoPeople, {}))
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id)) actions::Done(a, 0), actions::Done(a, 0xFFFFFFFF);

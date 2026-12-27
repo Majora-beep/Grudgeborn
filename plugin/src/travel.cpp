@@ -373,8 +373,7 @@ void Hop(Traveller& t, RE::Actor* a) {
     if (best.door) a->MoveToNearestNavmesh();
     if (horse && !horse->IsDead()) {
         if (best.door) {
-            horse->Disable();  // no horse through the gate
-            horse->SetDelete(true);
+            removal::Take(horse);  // no horse through the gate
             t.horse = {};
         } else {
             horse->SetPosition({ a->GetPosition().x + 120.0f, a->GetPosition().y + 60.0f, a->GetPosition().z }, true);
@@ -393,7 +392,7 @@ void Remove(Traveller& t, const char* why) {
     auto h = t.horse.get();
     if (t.ours) {
         if (a && !a->IsDead()) bodies::Dismiss(a.get());  // a named man's body is kept: hidden once out of sight
-        if (h && !h->IsDead()) { h->Disable(); h->SetDelete(true); }
+        if (h && !h->IsDead()) removal::Take(h);
     } else if (a) {
         LetGo(a.get());
         bodies::Release(a.get());  // a kept body: hidden once out of sight (no-op for the game's own people)

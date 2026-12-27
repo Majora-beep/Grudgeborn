@@ -30,8 +30,7 @@ RE::Actor* Living(RE::FormID ref) {
 
 void Remove(RE::ObjectRefHandle& h) {
     if (auto r = h.get(); r && !r->IsDeleted()) {
-        r->Disable();
-        r->SetDelete(true);
+        removal::Take(r);
     }
     h = {};
 }
@@ -215,8 +214,7 @@ void PyreOut() {
     Remove(g_pyre->pyre);
     Remove(g_pyre->fire);
     if (auto b = g_pyre->body.get()) {
-        b->Disable();
-        b->SetDelete(true);
+        removal::Take(b);
     }
     g_pyre.reset();
 }
@@ -404,8 +402,7 @@ void WatchHome() {
     for (auto& h : g_town.watch)
         if (auto a = h.get(); a && !a->IsDeleted() && !a->IsDead()) {
             actions::Free(a.get());
-            a->Disable();
-            a->SetDelete(true);
+            removal::Take(a);
         }
     g_town.watch.clear();
 }
@@ -463,8 +460,7 @@ constexpr float kCampSeen = 6500.0f, kCampLeft = 9500.0f;
 
 void Strike(Camp& c, bool marker) {
     if (auto a = c.man.get(); a && !a->IsDeleted() && !a->IsDead() && !a->IsPlayerTeammate() && S().sim->townsfolkGone(c.who)) {
-        a->Disable();
-        a->SetDelete(true);
+        removal::Take(a);
     }
     c.man = {};
     Remove(c.fire);
@@ -533,7 +529,7 @@ std::string Trim(std::string v) {
 }  // namespace
 
 void LoadSettings(gb::StreetRules& r) {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (std::getline(in, line)) {
         if (auto c = line.find(';'); c != std::string::npos) line.erase(c);
@@ -590,8 +586,7 @@ void Tick() {
     if (!S().sim || !S().worldReady || !Player()) return;
     for (const auto id : std::exchange(g_undoThings, {}))
         if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); r && !r->IsDeleted()) {
-            r->Disable();
-            r->SetDelete(true);
+            removal::Take(r);
         }
     for (const auto id : std::exchange(g_undoPeople, {}))
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id)) {

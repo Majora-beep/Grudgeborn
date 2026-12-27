@@ -17,6 +17,8 @@
 
 namespace gb {
 
+// What a robber may take: gold alone; what the player seldom uses too; anything he is not wearing; or that as well.
+enum class RobTakes : std::uint8_t { Gold, Unused, Pack, Anything };
 enum class DefeatOutcome : std::uint8_t { RealDeath, Robbed, Captured, Jailed, Safety, Wake, PassOn, Count };
 // PassOn: not Grudgeborn's death (DefeatMode 2 and the killer is not one of its people): the game leaves it to the
 // other death mod, or to the real death.
@@ -37,6 +39,7 @@ struct DefeatItem {
     ItemKind kind = ItemKind::Other;
     bool quest = false;
     bool equipped = false;
+    bool used = false;                  // he wore it lately, or it is one of his favourites
 };
 
 // Taken from the player and kept by someone in the world: the robber has it, and the player can take it back.
@@ -361,6 +364,7 @@ struct DefeatData {
     // robbery
     float goldMin = 0.4f, goldMax = 0.8f, gearChance = 0.35f;
     int valuables = 3;
+    RobTakes takes = RobTakes::Anything;  // INI [Defeat] RobTakes
     // waking where he fell
     float wakeHoursMin = 4, wakeHoursMax = 10, wakeHealth = 0.15f, injuryChance = 0.35f, scavengeChance = 0.3f, diseaseChance = 0.25f;
     int foesAwayHours = 12;             // the ones who beat him stay away from there this long after he wakes

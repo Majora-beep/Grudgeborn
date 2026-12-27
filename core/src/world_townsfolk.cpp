@@ -153,16 +153,21 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
         }
     }
     // Who already stands in the street stays there; the rest by lot.
-    std::ranges::sort(cand, [](const auto& a, const auto& b) {
+    const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Collect || t.doing == Doing::Mourn || t.doing == Doing::Fight || t.doing == Doing::Report; };
+    std::ranges::sort(cand, [&](const auto& a, const auto& b) {
         if ((a.second.gameRef != 0) != (b.second.gameRef != 0)) return a.second.gameRef != 0;
-        const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Collect || t.doing == Doing::Mourn || t.doing == Doing::Fight || t.doing == Doing::Report; };
         if (business(a.second) != business(b.second)) return business(a.second);  // whoever has something to do with another
         return a.first < b.first;
     });
     auto cap = static_cast<std::size_t>(data_.townsfolk.outAtOnce(*t, settings_.townsfolk.density));
-    if (const TownStreet s = townStreet(town); s.crowd) cap += cap / 2;  // a market day, a festival
+    const bool crowd = townStreet(town).crowd;  // a market day, a festival
+    if (crowd) cap += cap / 2;
+    // Never a knot of people at one door: the rest are indoors. Whoever is there to meet another is let through.
+    const int most = data_.townsfolk.atOneDoor(*t, settings_.townsfolk.density, crowd);
+    std::vector<int> at(t->spots.size(), 0);
     for (auto& [k, tp] : cand) {
         if (out.size() >= cap) break;
+        if (!tp.inside && ++at[static_cast<std::size_t>(tp.spot)] > most && !business(tp)) continue;
         out.push_back(std::move(tp));
     }
     return out;

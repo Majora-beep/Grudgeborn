@@ -663,8 +663,7 @@ public:
                 a->SetPosition(pos, true);
                 Later(secs, [h = a->GetHandle()] {
                     if (auto x = h.get()) {
-                        x->Disable();
-                        x->SetDelete(true);
+                        removal::Take(x);
                     }
                 });
             }

@@ -260,9 +260,8 @@ void Tick(const gb::PlayerState& st) {
     auto& s = S();
     if (!player || !s.sim) return;
     if (!g_moonSet) SetMoon();
-    if (!s.settings.hunts.enabled) return;
-
     std::scoped_lock lock(g_mutex);
+    if (!s.settings.hunts.enabled && g_events.empty()) return;  // one underway is seen through
     bool live = false;
     for (auto& e : g_events)
         if (!e.ended) {

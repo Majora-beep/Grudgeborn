@@ -78,3 +78,16 @@ html.asking #ask { position:fixed; inset:0; display:flex; align-items:center; ju
   color:var(--cb); text-shadow:0 0 1vh #000, 0 0 2vh #000, 0 .1vh .2vh #000; }
 .wear { display:grid; grid-template-columns:5.2vw 1fr; column-gap:1.2vw; align-items:center; margin:.5vh 0; padding:.45vh .5vw; cursor:pointer; }
 .wear .tag { width:auto; min-width:0; margin:0; text-align:center; }
+
+/* the Settings tab's gameplay part (menu.html gameSettings()) */
+.gsets { align-items:start; }
+.gsets h3:not(:first-child) { margin-top:2.6vh; }
+.gset, .opt.sm.gset { display:flex; align-items:center; gap:.9vw; margin:0; padding:.55vh .5vw; }
+.gset .bx.none { width:1.25vh; margin:0 .3vw; flex:none; }
+.gset .gw { flex:1; min-width:0; }
+.gset .gn { font-size:1.55vh; line-height:1.4; color:var(--ci); }
+.gset .gh { font-size:1.25vh; line-height:1.35; color:var(--cd); }
+.gset .seg { margin:0; flex:none; flex-wrap:nowrap; justify-content:flex-end; }
+.gset .seg span { white-space:nowrap; padding-left:.65vw; padding-right:.65vw; }
+.gfoot { color:var(--cd); font-size:1.35vh; margin-top:2.4vh; }
+.gback { width:fit-content; }

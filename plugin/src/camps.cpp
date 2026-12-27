@@ -26,7 +26,7 @@ struct Settings {
 Settings g_ini;
 
 void ReadIni() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (std::getline(in, line)) {
         if (auto c = line.find_first_of(";#"); c != std::string::npos) line.erase(c);

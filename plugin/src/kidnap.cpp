@@ -621,7 +621,7 @@ void Upkeep(const gb::KidnapView& v) {
 }  // namespace
 
 void LoadSettings(gb::KidnapRules& r) {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (std::getline(in, line)) {
         if (auto c = line.find(';'); c != std::string::npos) line.erase(c);

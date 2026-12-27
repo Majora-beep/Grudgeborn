@@ -54,7 +54,7 @@ std::string Trim(std::string s) {
 bool g_skyTimelapse = true;  // SkyTimelapse: out of doors the hours he lay there run by in the sky
 
 void ReadIni(gb::DefeatData& data) {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     while (std::getline(in, line)) {
         if (auto c = line.find(';'); c != std::string::npos) line.erase(c);
@@ -73,6 +73,9 @@ void ReadIni(gb::DefeatData& data) {
             else if (key == "SituationalDeath") data.situationalDeath = std::stoi(value) != 0;
             else if (key == "MaxDefeats") data.repeatMax = std::max(0, std::stoi(value));
             else if (key == "DefeatWindowHours") data.repeatWindowHours = std::max(1, std::stoi(value));
+            else if (key == "RobTakes") data.takes = static_cast<gb::RobTakes>(std::clamp(std::stoi(value), 0, 3));
+            else if (key == "RobGoldMin") data.goldMin = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
+            else if (key == "RobGoldMax") data.goldMax = std::clamp(std::stof(value) / 100.0f, 0.0f, 1.0f);
             else if (key == "SkyTimelapse") g_skyTimelapse = std::stoi(value) != 0;
             else if (key == "TrickDeathOptions") g_tdOptions = std::clamp(std::stoi(value), 0, 7);
             else if (key == "TrickDeathBlock") g_tdBlock = std::clamp(std::stoi(value), 0, 7);
@@ -154,7 +157,7 @@ struct Kill {
 
 void Off(RE::Actor* killer, std::string why) {
     Policy(g_tdBlock | kOff);
-    g_kill = { true, 0, Clock::now() + 500ms, killer ? killer->GetHandle() : RE::ActorHandle{}, std::move(why) };
+    g_kill = { true, 0, Clock::now() + 1400ms, killer ? killer->GetHandle() : RE::ActorHandle{}, std::move(why) };
     spdlog::info("defeat: Trick Death turned off for the real death");
 }
 }  // namespace td
@@ -211,6 +214,9 @@ void Keep(int mode) {
 }
 }  // namespace rs
 
+// Trick Death: its Game Over's Continue is Grudgeborn's (every death, auto); Respawn alone: only Grudgeborn's own.
+int ModeOf() { return g_modeIni >= 0 ? g_modeIni : g_others.trickDeath ? 1 : g_others.respawn ? 2 : 1; }
+
 void Detect() {
     auto* dh = RE::TESDataHandler::GetSingleton();
     auto loaded = [&](const char* name) { return dh && (dh->LookupLoadedModByName(name) || dh->LookupLoadedLightModByName(name)); };
@@ -230,8 +236,7 @@ void Detect() {
                 low.find("bleedout") != std::string::npos)
                 g_others.maybe.push_back(n);
         }
-    // Trick Death: its Game Over's Continue is Grudgeborn's (every death, auto); Respawn alone: only Grudgeborn's own.
-    g_mode = g_modeIni >= 0 ? g_modeIni : g_others.trickDeath ? 1 : g_others.respawn ? 2 : 1;
+    g_mode = ModeOf();
     if (g_others.trickDeath)
         spdlog::info("defeat: Trick Death (TrickDeath.dll) has the bleedout and its Game Over menu - {}", g_mode == 0
                          ? "Grudgeborn stays out (DefeatMode 0)"
@@ -465,6 +470,37 @@ gb::ItemKind ItemKindOf(RE::TESBoundObject* obj) {
     return gb::ItemKind::Other;
 }
 
+// ---- what the player uses ----------------------------------------------------------------------------------------------
+// When he last put each thing on or took it off, in game days: a robber told to leave what he uses often (RobTakes 1)
+// leaves those of the last few days, whatever he wears now, and his favourites.
+constexpr float kUsedDays = 3.0f;
+std::mutex g_usedLock;  // equip events may come from any thread
+std::unordered_map<RE::FormID, float> g_used;
+
+float Today() {
+    auto* cal = RE::Calendar::GetSingleton();
+    return cal ? cal->GetDaysPassed() : 0.0f;
+}
+
+struct EquipSink : RE::BSTEventSink<RE::TESEquipEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESEquipEvent* e, RE::BSTEventSource<RE::TESEquipEvent>*) override {
+        if (e && e->actor && e->baseObject && e->actor->IsPlayerRef()) {
+            auto* form = RE::TESForm::LookupByID(e->baseObject);
+            if (form && (form->IsWeapon() || form->IsArmor() || form->IsAmmo() || form->Is(RE::FormType::Light))) {
+                std::scoped_lock l(g_usedLock);
+                g_used[e->baseObject] = Today();
+            }
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+bool UsedLately(RE::FormID id) {
+    std::scoped_lock l(g_usedLock);
+    const auto it = g_used.find(id);
+    return it != g_used.end() && Today() - it->second < kUsedDays;
+}
+
 gb::DefeatContext Describe(RE::Actor* killer) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     gb::DefeatContext c;
@@ -521,6 +557,7 @@ gb::DefeatContext Describe(RE::Actor* killer) {
         it.kind = kind;
         it.quest = entry.second && entry.second->IsQuestObject();
         it.equipped = entry.second && entry.second->IsWorn();
+        it.used = UsedLately(it.form) || (entry.second && entry.second->IsFavorited());
         c.items.push_back(std::move(it));
     }
     c.onlyOurs = g_mode == 2;
@@ -530,6 +567,7 @@ gb::DefeatContext Describe(RE::Actor* killer) {
 // ---- staging -----------------------------------------------------------------------------------------------------------
 
 enum class Step { Idle, FadingOut, FadingIn, Sky };
+std::atomic_bool g_telling{ false };  // for Hurry, read on the ticker's thread
 struct Stage {
     Step step = Step::Idle;
     Clock::time_point at{};
@@ -778,11 +816,28 @@ bool OutThroughDoors() {
     return false;
 }
 
+// Someone who would go for him already stands there, as far as the game has the place loaded.
+bool TakenBy(RE::TESObjectREFR* spot) {
+    bool taken = false;
+    auto* ws = spot->GetWorldspace();
+    if (auto* pl = RE::ProcessLists::GetSingleton(); pl && ws)
+        pl->ForEachHighActor([&](RE::Actor* a) {
+            if (!AgainstHim(a) || a->GetWorldspace() != ws || a->GetPosition().GetDistance(spot->GetPosition()) > kDanger) return RE::BSContainer::ForEachResult::kContinue;
+            taken = true;
+            return RE::BSContainer::ForEachResult::kStop;
+        });
+    return taken;
+}
+
 bool ThrowOut() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* loc = player->GetCurrentLocation();
     for (auto* l = loc; l; l = l->parentLoc)
         if (auto* r = SpecialRef(l, kOutsideEntrance); r && (r->GetWorldspace() || (r->GetParentCell() && r->GetParentCell() != player->GetParentCell()))) {
+            if (TakenBy(r)) {  // straight on, not there first and then on
+                spdlog::info("defeat: thrown out, but enemies stand at the outside marker {:08X}", r->GetFormID());
+                if (CrawlAway()) return true;
+            }
             MovePlayer(r);
             spdlog::info("defeat: thrown out, to the outside marker {:08X}", r->GetFormID());
             return true;
@@ -880,7 +935,7 @@ bool Settled() {
             for (const auto& h : plan.outcome == gb::DefeatOutcome::Captured ? std::vector<RE::ActorHandle>{} : g_stage.friends)  // a captive's wait where he fell
                 if (auto a = h.get(); a && !a->IsDead() && (a->GetParentCell() != cell || a->GetPosition().GetDistance(player->GetPosition()) > 1500.0f)) a->MoveTo(player);
         }
-        if (now - g_stage.arrivedAt < 1500ms) return false;  // the ones who live here load in
+        if (now - g_stage.arrivedAt < 1000ms) return false;  // the ones who live here load in
     }
     if (!freeToGo) return true;
     RE::Actor* standing = nullptr;
@@ -998,6 +1053,7 @@ void Finish(bool clear = false) {  // clear: the screen already is
     auto& plan = g_stage.plan;
     plan.text += g_stage.where;
     if (!clear) Fade(false, 2.0f);
+    ui::HoldBlack(false, 1.2f);
     Controls(true);
     if (auto* cm = RE::ControlMap::GetSingleton()) {  // the menus at once: the call above goes through Papyrus, and a box may be up before it runs
         std::uint32_t now = 0, stored = 0;
@@ -1073,7 +1129,8 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     g_stage.plan = std::move(plan);
     g_stage.killer = killer ? killer->GetHandle() : RE::ActorHandle{};
     g_stage.step = Step::FadingOut;
-    g_stage.at = Clock::now() + 1600ms;
+    g_telling = true;
+    g_stage.at = Clock::now() + 900ms;
     g_mortal = false;  // told as a defeat after all
     NoteWhoIsThere(killer);  // before the fight is stopped: who was in it
     if (killer)  // the title he wore, thrown in his face as he goes down (data/taunts.json "won")
@@ -1081,7 +1138,8 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     Controls(false);
     Shield(true);
     CalmFoes();
-    Fade(true, 1.5f);
+    Fade(true, 0.8f);
+    ui::HoldBlack(true, 0.35f);  // the game's own fade can be taken off under us (Trick Death lets him up, a far move): he was seen being moved (2026-12-26)
 }
 
 bool OnHisKnees(RE::Actor* a) {
@@ -1250,15 +1308,18 @@ void Owed() {
     player->KillImmediate();
 }
 
-// After Trick Death's own respawn (and the 1.2 s other mods take to settle him: the OoT bridge's continue hearts).
+// After Trick Death's own respawn. The 1.2 s other mods take to settle him (the OoT bridge's continue hearts) pass under
+// the fade: Apply sets his health after it, and a real death waits its own while (Off).
+constexpr std::int64_t kUpWait = 300;
 void Tick() {
     if (g_kill.pending && Clock::now() >= g_kill.at) Owed();
     if (!g_up) return;
     if (!g_picked) {  // up without a continue: Load Last Save on its way, or an ally saved him (Borrowed Time)
+        if (NowMs() - g_upAt.load() < 1000) return;  // unless word of the pick is only late
         g_up = false;
         return;
     }
-    if (NowMs() - g_upAt.load() < 1200 || g_stage.step != Step::Idle) return;
+    if (NowMs() - g_upAt.load() < kUpWait || g_stage.step != Step::Idle) return;
     g_up = g_picked = false;
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1877,6 +1938,8 @@ void Install() {
     events->AddEventSink<RE::TESHitEvent>(&hit);
     events->AddEventSink<RE::TESEnterBleedoutEvent>(&bleed);
     events->AddEventSink<RE::TESContainerChangedEvent>(&container);
+    static EquipSink equip;
+    events->AddEventSink<RE::TESEquipEvent>(&equip);
     static InputSink input;
     if (auto* devices = RE::BSInputDeviceManager::GetSingleton()) devices->AddEventSink(&input);  // Activate while held: the choices
     spdlog::info("defeat: bleedout, hit and container sinks installed");
@@ -1885,6 +1948,49 @@ void Install() {
             mods->AddEventSink(&td::g_mods);
             spdlog::info("defeat: Trick Death's mod events watched");
         }
+}
+
+void Save(SKSE::SerializationInterface* s) {
+    std::scoped_lock l(g_usedLock);
+    std::erase_if(g_used, [now = Today()](const auto& u) { return now - u.second >= kUsedDays; });
+    if (!s->OpenRecord(kRecord, kRecordVersion)) return;
+    const auto n = static_cast<std::uint32_t>(g_used.size());
+    s->WriteRecordData(&n, sizeof(n));
+    for (const auto& [id, day] : g_used) {
+        s->WriteRecordData(&id, sizeof(id));
+        s->WriteRecordData(&day, sizeof(day));
+    }
+}
+
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
+    if (type != kRecord) return false;
+    std::scoped_lock l(g_usedLock);
+    g_used.clear();
+    if (version != kRecordVersion) return true;
+    std::uint32_t n = 0;
+    if (!s->ReadRecordData(&n, sizeof(n))) return true;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        RE::FormID id = 0, now = 0;
+        float day = 0;
+        if (!s->ReadRecordData(&id, sizeof(id)) || !s->ReadRecordData(&day, sizeof(day))) break;
+        if (s->ResolveFormID(id, now)) g_used[now] = day;
+    }
+    return true;
+}
+
+void Revert() {
+    std::scoped_lock l(g_usedLock);
+    g_used.clear();
+}
+
+void ModeChanged() {
+    if (ModeOf() == g_mode) return;
+    g_mode = ModeOf();
+    spdlog::info("defeat: DefeatMode {} from now on", g_mode);
+    if (g_others.trickDeath) return td::Policy(g_mode != 0 ? g_tdBlock : 0);
+    if (CanCatch()) SetEssential(true);
+    else if (!g_others.respawn) SetEssential(false);
+    if (g_others.respawn) rs::Keep(g_mode);
 }
 
 bool Staging() { return g_stage.step != Step::Idle; }
@@ -1941,15 +2047,19 @@ void OnGameLoaded() {
     if (g_others.trickDeath) td::OnGameLoaded();
 }
 
-void Tick() {
+// The telling itself, step by step. Every 50 ms while there is one (ticker.cpp): at the ticker's own half second, each
+// step could wait that long for nothing (2026-12-26: 5 s from Trick Death's Continue to the sky).
+void TellOn() {
+    if (g_others.trickDeath) td::Tick();
     if (g_stage.step == Step::FadingOut && Clock::now() >= g_stage.at) {
         Apply();
         g_stage.step = Step::FadingIn;
-        g_stage.at = Clock::now() + 1000ms;
+        g_stage.at = Clock::now() + (g_stage.moved ? 300ms : 600ms);  // where he fell: only the ones sent off have to be gone
     } else if (g_stage.step == Step::FadingIn && Clock::now() >= g_stage.at && Settled()) {
         if (g_stage.hours > 0 && skyshot::Begin(g_stage.hours)) {
             g_stage.step = Step::Sky;
             Fade(false, 1.5f);
+            ui::HoldBlack(false, 1.5f);
         } else {
             PassHours(g_stage.hours);
             Finish();
@@ -1958,9 +2068,16 @@ void Tick() {
         PassHours(skyshot::End());  // none left, unless something cut it short
         Finish(true);
     }
+    g_telling = g_stage.step != Step::Idle;
+    if (!g_telling) ui::HoldBlack(false, 0.5f);  // nothing being told: never left in the dark (a game loaded in the middle)
+}
+
+bool Hurry() { return g_telling || td::g_up; }
+
+void Tick() {
+    TellOn();
     SampleHeight();
     WatchFall();
-    if (g_others.trickDeath) td::Tick();
     if (g_stage.step == Step::Idle && S().worldReady && S().sim) {
         WatchCaptivity();
         if (++g_renownPoll >= 10) {  // every 5 s

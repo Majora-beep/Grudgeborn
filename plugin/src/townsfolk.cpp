@@ -148,8 +148,7 @@ RE::TESObjectREFR* MillAt(RE::TESObjectREFR* door) {
 void ClearSpots() {
     for (auto& [door, h] : g_spots)
         if (auto m = h.get()) {
-            m->Disable();
-            m->SetDelete(true);
+            removal::Take(m);
         }
     g_spots.clear();
 }
@@ -283,14 +282,15 @@ bool TakeAway(gb::PersonId person, Out& o) {
     auto a = o.actor.get();
     const bool keep = !S().sim->townsfolkGone(person) || (a && a->IsPlayerTeammate());
     if (a && !keep && !a->IsDead()) {
-        a->Disable();
-        a->SetDelete(true);
+        removal::Take(a);
     }
     return !keep;
 }
 
 void AllIn() {
-    for (auto& [person, o] : g_out) TakeAway(person, o);
+    int n = 0;
+    for (auto& [person, o] : g_out) n += TakeAway(person, o) && !o.inside;
+    if (n) spdlog::info("townsfolk: {} went in, the player left their street", n);
     g_out.clear();
     ClearSpots();
 }
@@ -441,10 +441,9 @@ void Sweep(RE::PlayerCharacter* player) {
     int n = 0;
     for (auto& handle : lists->highActorHandles) {
         auto a = handle.get();
-        if (!a || a.get() == player || a->IsDead() || a->IsPlayerTeammate() || !a->IsInFaction(f) || ours.contains(a->GetFormID())) continue;
+        if (!a || a.get() == player || a->IsDead() || removal::Going(a.get()) || a->IsPlayerTeammate() || !a->IsInFaction(f) || ours.contains(a->GetFormID())) continue;
         if (!S().sim->townsfolkGoneRef(a->GetFormID())) continue;  // someone's now (an outfit took him): he stays
-        a->Disable();
-        a->SetDelete(true);
+        removal::Take(a);
         ++n;
     }
     if (n) spdlog::info("townsfolk: {} left over from the save went in", n);
@@ -457,10 +456,9 @@ void Sweep(RE::PlayerCharacter* player) {
     int m = 0;
     if (auto* tes = RE::TES::GetSingleton(); tes && base && kw)
         tes->ForEachReferenceInRange(player, 12000.0f, [&](RE::TESObjectREFR* r) {
-            if (r && r->GetFormID() >= 0xFF000000 && r->GetBaseObject() == base && !spots.contains(r->GetFormID()) && !r->IsDeleted() &&
+            if (r && r->GetFormID() >= 0xFF000000 && r->GetBaseObject() == base && !removal::Going(r) && !spots.contains(r->GetFormID()) && !r->IsDeleted() &&
                 r->GetLinkedRef(kw)) {
-                r->Disable();
-                r->SetDelete(true);
+                removal::Take(r);
                 ++m;
             }
             return RE::BSContainer::ForEachResult::kContinue;

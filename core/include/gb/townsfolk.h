@@ -8,6 +8,7 @@
 
 #include "gb/types.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -74,6 +75,7 @@ struct TownsfolkData {
     bool loaded = false;
     float residents = 1.6f;           // people kept per one out at a time
     float radius = 900;               // sandbox radius around a spot, game units
+    int stay = 2;                     // hours at one place at most, then on (world_lives.cpp)
     int out[static_cast<int>(Density::Count)][2]{ { 2, 5 }, { 4, 12 }, { 8, 25 } };  // [density][city?]
     std::vector<Race> menOnly;        // races the game has no generic women of (no face to lend): men only
     std::vector<TownDef> towns;
@@ -81,6 +83,8 @@ struct TownsfolkData {
     std::vector<std::string> errands; // what odd jobs there are: "carry a crate of ale"
     const TownDef* town(const std::string& name) const;
     const TradeDef* trade(const std::string& key) const;
+    // Most that stand about one door at a time (inside an inn: no limit): a crowd only on a market day.
+    int atOneDoor(const TownDef& t, Density d, bool crowd) const { return std::max(2, (outAtOnce(t, d) + 4) / 5) * (crowd ? 2 : 1); }
     int outAtOnce(const TownDef& t, Density d) const { return out[static_cast<int>(d)][t.city ? 1 : 0]; }
 };
 // data/townsfolk.json; a missing file: loaded = false (no townsfolk).

@@ -230,7 +230,7 @@ bool LeaveAlone(RE::Actor* a) {
 }
 
 void ReadIni() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     auto trim = [](std::string s) {
         s.erase(0, s.find_first_not_of(" \t\r"));

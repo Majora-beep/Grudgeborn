@@ -75,8 +75,7 @@ bool AnyArmour(const std::vector<RE::FormID>& ids) {
 
 void Remove(const Copy& c) {
     if (auto a = c.actor.get(); a && !a->IsDeleted()) {
-        a->Disable();
-        a->SetDelete(true);
+        removal::Take(a);
     }
 }
 

@@ -94,17 +94,86 @@ private:
     std::vector<RE::EffectSetting*> held_;
 };
 
+// No blood in any picture (user, 2026-12-26). A hit leaves its blood on a man as shapes of their own: copies of what he
+// wears where the blow fell, painted with a splash, under decal nodes in his 3D. Phantasm draws whatever hangs there and
+// leaves out what is hidden, so his are hidden for as long as he is being drawn. Game thread only.
+bool Under(const RE::NiAVObject* o, const RE::NiAVObject* root) {
+    for (int i = 0; o && i < 64; o = o->parent, ++i)
+        if (o == root) return true;
+    return false;
+}
+
+std::vector<RE::NiAVObject*> BloodOn(RE::FormID id) {
+    std::vector<RE::NiAVObject*> found;
+    const auto add = [&found](RE::NiAVObject* o) {
+        if (o && !o->GetFlags().any(RE::NiAVObject::Flag::kHidden) && !std::ranges::contains(found, o)) found.push_back(o);
+    };
+    auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+    auto* root = a ? a->Get3D(false) : nullptr;
+    if (!root) return found;
+    if (auto* lists = RE::ProcessLists::GetSingleton()) {
+        RE::BSSpinLockGuard lock(lists->globalEffectsLock);
+        for (const auto& e : lists->globalTempEffects) {
+            if (!e || e->GetType() != RE::TEMP_EFFECT_TYPE::kGeometryDecal) continue;
+            const auto* d = static_cast<const RE::BSTempEffectGeometryDecal*>(e.get());
+            if (Under(d->decal.get(), root) || Under(d->attachedGeometry.get(), root)) add(d->decal.get());
+        }
+    }
+    const auto walk = [&](const auto& self, RE::NiAVObject* o, int depth) -> void {
+        auto* n = o ? o->AsNode() : nullptr;
+        if (!n || depth > 64) return;
+        if (netimmerse_cast<RE::BGSDecalNode*>(n)) {
+            if (std::ranges::any_of(n->GetChildren(), [](const auto& c) { return c != nullptr; })) add(n);
+            return;
+        }
+        for (const auto& c : n->GetChildren()) self(self, c.get(), depth + 1);
+    };
+    walk(walk, root, 0);
+    return found;
+}
+
+std::unordered_map<RE::NiAVObject*, int> g_wiped;  // hidden by us -> by how many pictures at once
+class Wiped {
+public:
+    explicit Wiped(RE::FormID id) {
+        for (const auto& [o, n] : g_wiped)  // another picture of him has them hidden already: longer, then
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && Under(o, a->Get3D(false))) held_.emplace_back(o);
+        for (auto* o : BloodOn(id)) {
+            o->GetFlags().set(RE::NiAVObject::Flag::kHidden);
+            held_.emplace_back(o);
+        }
+        for (const auto& o : held_) ++g_wiped[o.get()];
+        static int logged = 0;
+        if (!held_.empty() && ++logged <= 20) spdlog::info("phantasm: {:08X} is drawn without the blood on him ({} piece(s))", id, held_.size());
+    }
+    ~Wiped() {
+        for (const auto& o : held_)
+            if (const auto it = g_wiped.find(o.get()); it != g_wiped.end() && --it->second <= 0) {
+                o->GetFlags().reset(RE::NiAVObject::Flag::kHidden);
+                g_wiped.erase(it);
+            }
+    }
+    Wiped(const Wiped&) = delete;
+    Wiped& operator=(const Wiped&) = delete;
+
+private:
+    std::vector<RE::NiPointer<RE::NiAVObject>> held_;
+};
+
 struct OpenView {
     std::string slot;
     RE::FormID actor = 0;
     ViewFn onChange;
     std::shared_ptr<Quiet> quiet;
+    std::shared_ptr<Wiped> wiped;
 };
 std::unordered_map<abi::ViewId, OpenView> g_views;  // by view id: events are matched by id, never by slot
 
 struct PendingStill {
     PortraitFn done;
     std::shared_ptr<Quiet> quiet;
+    std::shared_ptr<Wiped> wiped;
+    RE::FormID actor = 0;
 };
 std::unordered_map<std::uint32_t, PendingStill> g_stills;
 
@@ -157,11 +226,12 @@ void OnStill(const abi::Still* s, void*) {
     const auto it = g_stills.find(s->requestId);
     if (it == g_stills.end()) return;
     auto done = std::move(it->second.done);
+    const bool struck = !BloodOn(it->second.actor).empty();  // hit again since it was asked for: that blood may be in it
     g_stills.erase(it);
     Portrait p;
-    p.ok = s->ok;
-    p.reason = s->reason ? s->reason : "";
-    if (s->ok && s->rgba && s->width && s->height) {
+    p.ok = s->ok && !struck;
+    p.reason = struck ? "fresh blood on him" : s->reason ? s->reason : "";
+    if (p.ok && s->rgba && s->width && s->height) {
         p.width = s->width;
         p.height = s->height;
         p.rgba.assign(s->rgba, s->rgba + static_cast<std::size_t>(s->width) * s->height * 4);
@@ -173,7 +243,7 @@ void OnStill(const abi::Still* s, void*) {
 }  // namespace
 
 void LoadSettings() {
-    std::ifstream in("Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini");
+    auto in = config::Open();
     std::string line, section;
     auto trim = [](std::string s) {
         const auto a = s.find_first_not_of(" \t\r\n");
@@ -247,6 +317,8 @@ void OnGameLoad() {
 
 bool DrawnWrong(RE::FormID actor) { return Quiet(actor, true).any(); }
 
+bool Bloody(RE::FormID actor) { return !BloodOn(actor).empty(); }
+
 bool Available() { return g_api != nullptr; }
 
 std::uint32_t Version() { return g_api ? g_api->pluginVersion : 0; }
@@ -256,6 +328,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
     if (!g_api || !ValidName(slot) || !actor || !width || !height) return false;
     const std::string s(slot);
     auto quiet = std::make_shared<Quiet>(actor);  // before the view: it may load him at once
+    auto wiped = std::make_shared<Wiped>(actor);
     abi::ViewId id = 0;
     const auto r = g_api->OpenView(g_client, s.c_str(), actor, width, height, abi::Framing::Figure, &id);
     if (r != abi::Result::Ok || !id) {
@@ -263,7 +336,7 @@ bool OpenActorView(std::string_view slot, RE::FormID actor, std::uint32_t width,
         return false;
     }
     // Opening a held slot keeps its id and points it at the new actor; hints are set again either way.
-    g_views[id] = OpenView{s, actor, std::move(onChange), std::move(quiet)};
+    g_views[id] = OpenView{s, actor, std::move(onChange), std::move(quiet), std::move(wiped)};
     g_api->SetHint(id, "aim", opt.faceOn ? "face" : "figure");
     g_api->SetHint(id, "pose", opt.live ? "captured" : "classic");
     g_api->SetHint(id, "motion", opt.live && !opt.still ? "on" : "off");
@@ -323,12 +396,13 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
     const char* hints = faceOn ? "aim=face;zoom=1" : nullptr;
     std::uint32_t req = 0;
     auto quiet = std::make_shared<Quiet>(actor);
+    auto wiped = std::make_shared<Wiped>(actor);
     const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Portrait, hints, &OnStill, nullptr, &req);
     if (r != abi::Result::Ok) {
         spdlog::warn("phantasm: portrait of {:08X} refused ({})", actor, static_cast<int>(r));
         return false;
     }
-    g_stills[req] = PendingStill{std::move(done), std::move(quiet)};
+    g_stills[req] = PendingStill{std::move(done), std::move(quiet), std::move(wiped), actor};
     return true;
 }
 
@@ -338,12 +412,13 @@ bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, 
     const std::string hints = turn == 0.0f ? std::string("weapons=on") : fmt::format("weapons=on;turn={:.1f}", kCutoutTurn + turn);
     std::uint32_t req = 0;
     auto quiet = std::make_shared<Quiet>(actor);
+    auto wiped = std::make_shared<Wiped>(actor);
     const auto r = g_api->RequestStillHinted(g_client, actor, width, height, abi::Framing::Cutout, hints.c_str(), &OnStill, nullptr, &req);
     if (r != abi::Result::Ok) {
         spdlog::warn("phantasm: cutout of {:08X} refused ({})", actor, static_cast<int>(r));
         return false;
     }
-    g_stills[req] = PendingStill{std::move(done), std::move(quiet)};
+    g_stills[req] = PendingStill{std::move(done), std::move(quiet), std::move(wiped), actor};
     return true;
 }
 

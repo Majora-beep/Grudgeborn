@@ -99,6 +99,15 @@ Life World::lifeOf(const Person& p, const TownDef& t) const {
     return l;
 }
 
+// Nobody stands at his work all day: after `stay` hours there (data/townsfolk.json) he is off for one, at the inn or about
+// town, and back again. Each at his own hours, so a street is never emptied or filled all at once.
+bool World::awayFromWork(const Person& p, int hour) const {
+    const TradeDef* tr = data_.townsfolk.trade(p.trade);
+    if (tr && tr->indoors) return false;  // cooks and serving girls stay inside with theirs
+    const int turn = data_.townsfolk.stay + 1;
+    return (hour + static_cast<int>(mix(seed_ ^ mix(0xa3a7ULL + p.id)) % static_cast<std::uint64_t>(turn))) % turn == 0;
+}
+
 // Who does what for whom today: each of those who live by odd jobs asks at a workplace or two, and most get something.
 std::vector<TownErrand> World::errandsOn(const TownDef& t, std::int64_t day) const {
     std::vector<TownErrand> out;
@@ -124,6 +133,7 @@ std::vector<TownErrand> World::errandsOn(const TownDef& t, std::int64_t day) con
                 hour += 2;
                 continue;
             }
+            for (int wait = 0; wait < 3 && hour + 3 < gl.to && (awayFromWork(*g, hour) || awayFromWork(*g, hour + 2)); ++wait) ++hour;  // when he is there, to ask and to pay
             TownErrand e;
             e.taker = p->id;
             e.giver = g->id;
@@ -259,17 +269,59 @@ std::vector<World::TownStop> World::stopsFor(const Person& p, const TownDef& t, 
         const int at = std::max(0, spotWith(t, chance(h ^ 20, 50) ? "inn" : "market", h ^ 21));
         stop(at, 21 + static_cast<int>(mix(h ^ 22) % 2), 24, Doing::Travel);
     }
+    // Nobody stands about one place for long: after an hour or two (data/townsfolk.json "stay") on to the inn or another
+    // part of town, and a working man back again after it. What he has with another (an errand, a friend, his evening's
+    // drink) keeps its hours.
+    if (n > 1) {
+        const int stay = data_.townsfolk.stay;
+        std::vector<TownStop> moving;
+        const auto on = [&](int spot, int from, int to, Doing d, PersonId with) {
+            if (!moving.empty() && moving.back().to == from && moving.back().spot == spot && moving.back().doing == d) moving.back().to = to;
+            else moving.push_back({ spot, from, to, d, with });
+        };
+        const auto elsewhere = [&](int from, int to, int not_) {  // into the inn, or about town
+            const std::uint64_t k = mix(h ^ (0x90a1ULL + static_cast<std::uint64_t>(from)));
+            if (l.inn >= 0 && l.inn != not_ && chance(k ^ 1, 35)) return on(l.inn, from, to, Doing::Break, kNoPerson);
+            int spot = static_cast<int>(mix(k ^ 2) % static_cast<std::uint64_t>(n));
+            if (spot == not_) spot = (spot + 1) % n;
+            on(spot, from, to, Doing::Stroll, kNoPerson);
+        };
+        for (const auto& s : out) {
+            if (s.doing == Doing::Work && !(trade && trade->indoors)) {
+                for (int t0 = s.from; t0 < s.to; ++t0)
+                    if (awayFromWork(p, t0)) elsewhere(t0, t0 + 1, s.spot);
+                    else on(s.spot, t0, t0 + 1, s.doing, s.with);
+            } else if (s.doing == Doing::Hang || s.doing == Doing::Stroll || s.doing == Doing::Travel) {
+                int t0 = s.from;
+                for (int leg = 0; t0 < s.to; ++leg) {
+                    const int until = std::min(s.to, t0 + range(h ^ (0x57a7ULL + static_cast<std::uint64_t>(t0)), 1, stay));
+                    const int last = moving.empty() ? -1 : moving.back().spot;
+                    if (leg % 2 == 0 && last != s.spot) on(s.spot, t0, until, s.doing, s.with);
+                    else elsewhere(t0, until, last);
+                    t0 = until;
+                }
+            } else {
+                on(s.spot, s.from, s.to, s.doing, s.with);
+            }
+        }
+        out = std::move(moving);
+    }
     // A market day or a festival draws him to the stalls; and where people were murdered nobody stays out after dark
     // (world_street.cpp).
     if (streetOn()) {
         const TownStreet noon = townStreet(t.town, day * kHoursPerDay + 13), dusk = townStreet(t.town, day * kHoursPerDay + 18);
         if (noon.crowd) {
-            const int fair = noon.solemn && !noon.market ? std::max(0, spotWith(t, "temple", 1)) : std::max(0, spotWith(t, "market", 1) >= 0 ? spotWith(t, "market", 1) : spotWith(t, "square", 1));
+            const auto fairAt = [&](int from) {  // not all at the same stall
+                const std::uint64_t k = mix(h ^ (0xfa12ULL + static_cast<std::uint64_t>(from)));
+                if (noon.solemn && !noon.market) return std::max(0, spotWith(t, "temple", k));
+                const int m = spotWith(t, "market", k);
+                return std::max(0, m >= 0 ? m : spotWith(t, "square", k));
+            };
             const bool feast = !noon.festival.empty();
             for (auto& s : out)
                 if (s.from >= 9 && s.to <= 19 && (s.doing == Doing::Hang || s.doing == Doing::Stroll || s.doing == Doing::Travel || s.doing == Doing::Break || (feast && s.doing == Doing::Work)) &&
                     chance(h ^ (0x3a7ULL + static_cast<std::uint64_t>(s.from)), feast ? 80 : 60)) {
-                    s.spot = fair;
+                    s.spot = fairAt(s.from);
                     s.doing = noon.solemn && !noon.market ? Doing::Temple : Doing::Market;
                 }
         }
@@ -419,8 +471,8 @@ void World::livesDaily() {
             Person& p = people_.at(id);
             Townlife& life = p.townlife;
             const std::uint64_t h = mix(seed_ ^ mix(0x9a1dULL + id) ^ mix(static_cast<std::uint64_t>(day)));
+            if (std::ranges::any_of(days[id], [](const TownStop& s) { return s.doing == Doing::Work; })) life.coin += range(h ^ 1, 5, 9);  // a day's pay
             for (const auto& s : days[id]) {
-                if (s.doing == Doing::Work && s.from == days[id].front().from) life.coin += range(h ^ 1, 5, 9);
                 if (s.doing == Doing::Tavern) life.coin = std::max(0, life.coin - range(h ^ 2, 2, p.hasQuirk(QDrunk) ? 9 : 5));
             }
             const Livelihood by = lifeOf(p, t).work;
