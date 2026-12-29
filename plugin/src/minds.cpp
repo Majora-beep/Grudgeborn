@@ -186,7 +186,7 @@ gb::MindScene Look(const gb::PlayerState& st) {
             gb::BodySeen b;
             b.ref = a->GetFormID();
             b.base = known.base;
-            if (const std::string shown = a->GetDisplayFullName(); known.named || shown != known.name) b.name = shown;  // not "Bandit"
+            if (const std::string shown = people::Shown(a); known.named || shown != known.name) b.name = shown;  // not "Bandit"
             b.x = a->GetPositionX();
             b.y = a->GetPositionY();
             b.metres = d / kUnitsPerMetre;
@@ -208,6 +208,11 @@ gb::MindScene Look(const gb::PlayerState& st) {
     if (g_known.size() > 300) g_known.clear();
     for (auto& [d, a] : close) {
         gb::MindSeen s = Known(a);
+        if (s.named) {  // a name learned and a friendship made since the last look
+            auto now = people::MindNow(a);
+            if (!now.name.empty()) s.name = std::move(now.name);
+            s.bond = now.bond;
+        }
         s.hold = st.hold;
         s.metres = d / kUnitsPerMetre;
         s.x = a->GetPositionX();
@@ -283,7 +288,7 @@ void PumpBoxes() {
     ui::Prompt q;
     q.text = b.text;
     if (auto* a = b.from ? RE::TESForm::LookupByID<RE::Actor>(b.from) : nullptr) {
-        q.title = a->GetDisplayFullName();
+        q.title = people::Shown(a);
         q.person = ui::PersonOf(a);
         q.name = q.title;
     }
@@ -354,7 +359,7 @@ void Talk(Doing& d, RE::Actor* a) {
         return;
     }
     // Nameless to us, but another mod may show a name over his head: one name for him in what he says and what we ask.
-    if (const char* n = a->GetDisplayFullName(); n && *n && d.act.who != n && d.act.who == people::RoleOf(a)) {
+    if (const char* n = people::Shown(a); n && *n && d.act.who != n && d.act.who == people::RoleOf(a)) {
         const std::string shown = n;
         if (const auto at0 = d.act.ask.text.find(d.act.who); !d.act.who.empty() && at0 != std::string::npos) d.act.ask.text.replace(at0, d.act.who.size(), shown);
         d.act.who = shown;
@@ -470,7 +475,7 @@ void Go() {
     for (auto& l : std::exchange(g_later, {})) {
         auto* a = Get(l.ref);
         if (now < l.at) g_later.push_back(std::move(l));
-        else if (a) LookAt(a, RE::PlayerCharacter::GetSingleton()), Speak(a, a->GetDisplayFullName(), l.line);
+        else if (a) LookAt(a, RE::PlayerCharacter::GetSingleton()), Speak(a, people::Shown(a), l.line);
     }
     PumpBoxes();
     std::erase_if(g_doing, [&](Doing& d) {
@@ -565,7 +570,7 @@ void Answered(const gb::StreetAnswer& r) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* a = Get(r.speaker);
     auto* b = Get(r.other);
-    if (a && !r.line.empty()) LookAt(a, player), Speak(a, a->GetDisplayFullName(), r.line);
+    if (a && !r.line.empty()) LookAt(a, player), Speak(a, people::Shown(a), r.line);
     if (b && !r.reply.empty()) g_later.push_back({ Seconds() + (r.line.empty() ? 0.0 : kReplyAfter), r.other, r.reply });
     if (r.gold > 0) S().game->giveGold(r.gold);
     else if (r.gold < 0) Pay(-r.gold);
@@ -573,7 +578,7 @@ void Answered(const gb::StreetAnswer& r) {
     if (r.runs)
         if (auto* x = Get(r.runs)) {
             std::erase_if(g_doing, [&](Doing& d) { return (d.act.ref == r.runs || d.act.other == r.runs) && (LetGo(d), true); });
-            gb::MindAct off{ .ref = r.runs, .kind = gb::MindActKind::Hurry, .who = x->GetDisplayFullName() };
+            gb::MindAct off{ .ref = r.runs, .kind = gb::MindActKind::Hurry, .who = people::Shown(x) };
             Begin(std::move(off));
         }
     if (r.brawl && !r.foes.empty()) {
@@ -606,6 +611,7 @@ void Save(SKSE::SerializationInterface* s) {
         if (d.to || d.held) sent.push_back({ d.act.ref, d.held ? 0 : d.to });
         if (d.otherHeld) sent.push_back({ d.act.other, 0 });
     }
+    mercy::Runners(sent);
     if (sent.empty() || !s->OpenRecord(kRecord, 1)) return;
     const auto n = static_cast<std::uint32_t>(sent.size());
     s->WriteRecordData(&n, sizeof(n));

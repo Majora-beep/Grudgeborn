@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -70,9 +71,16 @@ struct Mind {
     std::vector<MindTie> ties;
     std::string work;                   // what the game has him do: "keeps an inn" ("" = nothing known)
     bool avenged = false;               // he has already paid someone to come for the player
+    int bond = 0;                       // a named one: the game's own relationship rank with the player, -4 archnemesis .. 4 lover
     PersonId person = kNoPerson;        // he is this Person of the world (then his grudge and regard are the Person's)
 
     std::string displayName() const { return name.empty() ? role : name; }
+};
+
+// How the game has a named one stand to the player now: the menu asks, for everyone he met (Backend::mindNow).
+struct MindNow {
+    std::string name;                   // what the game shows for him ("" = he isn't to be found)
+    int bond = 0;
 };
 
 std::string mindClause(const Mind& m, const MindMemory& x);  // "saw you cut down a bandit in Riverwood"
@@ -121,6 +129,7 @@ struct MindSeen {
     bool free = false;                  // nothing better to do: not talking, fighting, asleep, or in a scene
     bool movable = false;               // nameless, on his feet, and no quest wants him: he may be sent about
     bool sitting = false;
+    std::optional<int> bond;            // a named one: the game's relationship rank with the player, if it was looked up
     float x = 0, y = 0;
     float health = 1;                   // a wounded one is tended (gb/street.h)
 };

@@ -455,9 +455,21 @@ hit sink runs. One already in the game's own bleedout (life state 8) keeps the h
 1 and switched to the essential kind he was dead a frame later (2026-12-27; the exact cause inside the engine is not proven).
 The world hears of the defeat (`Tell`) only 0.25 s later, so one who dies of going down makes no nemesis. `kNoBleedoutRecovery` holds him down while the player decides:
 
-- **Strike** with a weapon or spell: he dies. A punch or shield bash only kicks him while he's down (`strikes`).
-- **Walk away** (25 m) or leave him two minutes: spared; he gets up with some health and runs.
-- **Heal** him: a restoring spell cast on him, or a potion given from the choice box (counts for more).
+- **Strike** him, fists and shield too: he dies.
+- **Leave him**: through a door to another cell, 25 m away outdoors, or two minutes: spared (user, 2026-12-28).
+- **Spared, he stays down** (`TickSpared`; user, 2026-12-28: in a fight with a group the spared were back at him at once, a new nemesis
+  among them): held at 1 health and out of combat until the player has left (another cell indoors, some 115 m outdoors, or he is no longer
+  loaded; 70 m when nobody fights the player). Then he makes his escape (`TickEscaping`; user, same day): up with some health, running for
+  the nearest map marker away from the player, and gone (disabled, never deleted; a kept body is hidden) once out of sight. Those the place
+  needs only get up: guards and anyone with a crime faction, a running quest's man, one with a location ref type (a camp's boss). While others fight on, their blows
+  do nothing to him; the player's own finishes him (`killed_beaten`). A save made meanwhile: his two marks (essential,
+  no bleedout recovery) find him again. He no longer blocks the next one from going down or yielding.
+- **Heal** him: any healing spell for others cast at him, or a potion given from the choice box (counts for more). He gets up at
+  once with full health, fight or not, and runs (`TickRising`, `Flee`; user, 2026-12-28): outdoors to a map marker, indoors or in a
+  walled town to the nearest door. Works on one already spared too (then only a good deed: his verdict is in). The spell need not
+  land: the cast itself counts for the one under the crosshair or right in front, within 10 m (`MendAimed`). A spell that heals only
+  the caster doesn't count, nor a perk's aura (`Casting`, `g_mendCast`). The game reports healing as a hit as well, so magic that takes no
+  health is never a blow on one who is down (`Harms`; "NPCs Take Cover" also marks whoever is aimed at with a fake damage spell).
 - **Rob** him: anything taken from his inventory, by pickpocket or "Search" in the choice box.
 - The choice box (Finish it / Search / Give a potion / Let live) opens by itself 1.2 s after he goes down (0.1.8; a player
   on Nexus took the missing box for a bug), or once the screen is free. Left unanswered, Activate near him opens it again.
@@ -480,6 +492,16 @@ How it lands (`rules::mercyDelta`, tables `[temper][hate]` in `rules.h`):
 - Outcomes: Softened, Rested, Humiliated, Enraged, LifeDebt (sworn off the hunt; void if you wrong him), ResentedDebt
   (the proud: honour holds his blade for 30+ days), Broken (cowards leave the life), Forgiven. Strangers spared can owe
   you their lives too.
+- **No enemy for nothing** (`World::takesGrudge`, `grudgeTaken`, the `kTakes*` tables; user, 2026-12-28): the blows of one fight are
+  enough anger to pass anyone's breaking point, so everyone let live became a nemesis once he had mended. Now, for one who was
+  no enemy before the fight, that anger waits (`Person::beatenFrom`) until the player is done with him, and is weighed once: his
+  nature and what he bore before; how he was beaten (one-sided shames the proud and cows the rest; what with, seen by his own,
+  maimed, beaten before); what was done to him on the ground (robbed, kicked, threatened); healed (x0.25 a coward or a loyal man,
+  x0.9 a proud one, a potion further); what he believes of the player's name (cowards would rather not cross one reviled); and the
+  player's ties (`factionTies`): how his faction feels about him, and whether he stands with its friends or its enemies. An even
+  fight, spared, a player nobody knows: from about 1 in 3 of the proud to 1 in 20 cowards. If he takes it badly he mends first and
+  then comes (most cowards pay others). Otherwise a quarter of the anger is left. Healed after he was let live, he may think better
+  of it (`healedAfter`). One who hated the player already follows the outcomes above. The log gives the reasons ("holds it against you").
 - **Marks for life**: a spared man may carry an injury chosen by what beat him (blade: scarred face, maimed hand; mace:
   limp, crooked jaw; fire: burns; frost: frostbitten fingers). Healing lowers the odds, kicking raises them, every
   beating risks more. He gets a name for it ("One-Eye", "the Lame") if he has none, and a limp, a maimed hand or one eye
@@ -530,6 +552,9 @@ teammates, CurrentFollowerFaction, summons, and whoever the game itself lists as
 - Saved by the one he hates: most soften; the proud and hotheads owe it resentfully (see below).
 - A gift or help to someone the player doesn't owe: he owes a little.
 - The mercy debts are ledger entries (sworn 100, resented 60); old saves get theirs converted on load.
+- Someone fighting the player owes him nothing for being healed or "saved" in that fight (a healing aura reaches enemies
+  too): `people::Foe` in the game, `helpsFoe` in native_sim.cpp. Without it every such enemy ended as "You wronged X, who
+  owed you" (a Nexus report, 2026-12-28). Healed while he lies beaten still counts.
 - An honourable enemy who spares the beaten player (`recordSparedPlayer`) is owed a life.
 - Off-screen: comrades in a war save each other; a third outfit holding the contested hold and friendly to the defender
   relieves it, and the defender owes it.
@@ -1782,7 +1807,11 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   **kill** (the mark dies by the player's hand; the mark is put in the player's path on his own ground,
   `EncounterKind::JobMark`, not hostile), **clear** (the Location's cleared flag comes on; see *Forts* below), **meet** (the player opens
   dialogue with the mark: shakedowns, intimidation, orders). Rewards: gold, sometimes an item, standing (hook) or less
-  heat. Working against an outfit earns its hostility if it finds out (hook: `JobHooks::witnessed`, else 35%).
+  heat. **Finding the mark** (2026-12-28, a player on Nexus asked): he has no spot of his own. In the job's hold, out of doors, he
+  turns up near the player: a 50% chance an hour, and for sure once two hours have passed there, waited out or not; missed,
+  again after 12 hours. He is in that hold already (`EncounterRequest::here`), so he doesn't set off after the player on old
+  word, nobody comes in his place and no debtor calls him off. The journal's objective names the hold and the Jobs tab says
+  how to find him and what to do then (`World::markComes`, `jobNotes`). Working against an outfit earns its hostility if it finds out (hook: `JobHooks::witnessed`, else 35%).
   Refusing costs a little standing; ten days undone is a failure and costs more; a mark killed by someone else ends the
   job without blame. Kill and meet marks must have a known actor base (`World::jobsNeedPlaceable`) until spawning uses
   per-outfit bases (camps-hideouts' SpawnBaseFor), so most early offers are clearings and artifacts.
@@ -1854,9 +1883,45 @@ in `core/src/rules_jobs.h`, the game side in `plugin/src/jobs.cpp`.
   Location), the giver walking up, the dialogue that completes a meet job, and payouts. Forsworn work for the player
   (MS02's side with Madanach) is left out.
 
+### Work in the papers (branch paper-jobs, 2026-12-28)
+
+Asked for by the user: jobs printed in the newspaper, picked there, and ten kinds of work the mod did not have. Core:
+`core/src/world_notices.cpp`; the game side: `plugin/src/jobfield.cpp` and `plugin/src/beasts.cpp`; the page: `menu.html`
+`paperScreen()` and `jobs()`.
+
+- **The notices.** Every issue prints two or three under "Work Offered" (`kNoticesMin/Max`), each a real job of the world's
+  with someone behind it, standing six days. They are drawn with the news' own dice: printing one changes nothing else in
+  the world. An unanswered notice is not among the player's jobs; four from the papers at a time.
+- **Taking one.** Notices are picked like anything else on the page. The one picked lies larger over the sheet with its pay
+  and danger, "Take the job" or "Leave it" (`gbTakeJob` -> `Simulation::takeNotice` -> `gbTaken`). Taken, it is stamped on
+  the sheet and stands in the Jobs tab. One somebody else saw to is stamped "Filled".
+- **The quest log is the player's choice** (the user's rule). No job goes into it by itself: "Add to the quest log" on its card
+  (`gbTrackJob`, `PlayerJob::tracked`), and out again the same way. Eight at most, one for each GB_Job quest.
+- **Danger and pay.** Every job has a difficulty (easy, fair, hard, deadly) from what stands against the player: the level and
+  number of the beasts, the camp's strength, the target's rank and guards, the distance. The pay is the type's own from
+  jobs.json, through the same payout rules as every other job, and grows with the difficulty.
+- **The kinds.** Each is a `JobPlan`, played in stages:
+  - *Assassination*: the notice says only that a quiet errand is to be had, never whose or what. The one behind it is met in
+    town and hands over a sealed letter (Letters tab) with the name; only then do the job and the quest log say it. It is a
+    crime: it costs reputation, and a declined letter is no crime.
+  - *Creature hunt*: a lair of the game's own (done when the game calls the place cleared) or a pack in the wilds near a town
+    (`jobfield` places it out of sight and counts the dead).
+  - *Defend / assault*: a camp of an outfit's, held against an attack on its way or taken with its people.
+  - *Hostage rescue*: a prisoner bound among his captors. The guards first, then "Cut the ropes", then home on foot.
+  - *Extraction*: someone in disguise who wears the enemy's colours until he is out. Three blows of the player's and he is
+    lost to the job (`escortStruck`). Never printed: only a faction's own people offer it.
+  - *Bodyguard*, *supplies*, *creature parts*, *parcel*: a walk with somebody of rank, goods counted in the player's pack, and
+    a carrier's errand between towns.
+- **Beasts of the load order.** `beasts::AddFromLoadOrder` reads the leveled lists for creatures other mods add: hostile, not
+  unique, on foot, with a plain name, one for each race, sixty at most. `[Jobs] sSkipCreaturesFrom` leaves plugins out.
+- **Their drawings.** The creature itself is stood out of sight and pictured from in front by Phantasm in its own standing
+  pose, so replacers show as they are in the game, and drawn like the faces. One that stands upright is cut below the chest,
+  one on all fours is shown whole. Kept under "beasts/" beside the portraits and made once for each creature.
+
 ### Jobs in the journal (branch job-quests, 2026-12-21)
 
-Every job the player takes on gets its own entry in the quest log, as leads and kidnappings do.
+A job the player puts into his quest log (Jobs tab, since 2026-12-28; until then every job) gets its own entry there, as
+leads and kidnappings do.
 
 - **The pool.** Grudgeborn.esp carries **GB_Job00..07** (`data/plugin/job_quests.json`, Side Quest type, no scripts),
   each with a **Place**, a **Target** and a **Giver** alias, two objectives (**10** the job, aimed at Place and Target;
@@ -1864,6 +1929,13 @@ Every job the player takes on gets its own entry in the quest log, as leads and 
   Stages: 10 opens it; **20** the item is found (objective 10 done, 20 shown); **100** done (Complete Quest); **200**
   failed: the deadline missed or the man in the player's keeping dead; **210** came to nothing: someone else got there
   first or the one it was for is gone (both Fail Quest).
+- **Really in the log** (2026-12-28, the user: jobs never reached his quest log). The three journals asked
+  `TESQuest::IsRunning()`, true of a quest that never started, so none was started: stage and objective went to a quest that
+  was not on, and it was noted as shown. Now the quest is started, then stage and objective are sent on every pass until the
+  quest itself has them (`journalStep`, `gb/quest_state.h`); a job from an older save gets its entry on the first load. The
+  log says "in the journal", or "still not in the journal" with the quest's state after ten seconds.
+- **Goods in hand** (2026-12-28). `TESDataHandler::LookupForm<TESBoundObject>` never finds anything (it compares the exact
+  form type), so goods to deliver or plant and item rewards were never given: jobs.cpp looks the form up and casts it.
 - **Slots (core).** `PlayerJob::slot` (saved as `"slot"`) names the job's quest. `World::jobJournal()` (seam:
   `Simulation::jobJournal`) gives every active job without one a quest (the lowest free, else the one held longest by
   an ended job; a running job never loses its own) and returns every job holding a quest, with the journal's words:
@@ -1886,6 +1958,11 @@ Every job the player takes on gets its own entry in the quest log, as leads and 
   kept, a camp's marker, the deadline in the objective, a job failing within the hour of its deadline, twelve jobs taken
   on sharing eight quests with running jobs first, slots surviving a save. **Not yet seen in game:** the quests starting,
   the markers, the texts, the stage-20 hand-over.
+
+**Fixed 2026-12-28 (a player's report on 0.1.8.1: "item JewelryNecklaceGold for job 4 not found").** No job item was ever found: the
+lookup asked for the exact form type. What he should hand over was never in his bag either, so a job from such a save is done
+without it (`PlayerJob::itemGiven`, `JobWatch::forgive`). Someone waiting for the player to come back is out from 8 to 22
+(`World::jobReturnsTo`), and the marker is his own town when he isn't about.
 
 ## The Grudgeborn plugin file (branch action-layer, 2026-12-09)
 
@@ -2239,7 +2316,14 @@ INI `[Townsfolk] Enabled` and `Density` = light / normal (default) / busy.
 - `GB_TownsfolkFaction` (hidden). Its rank picks the package: 1 is `GB_TownWalk` (walk to the linked ref,
   GB_LinkTarget), 2 is `GB_TownSandbox` (sandbox within 900 units of it, no sleeping), anything else `GB_TownStay`.
   These packages sit on the citizens' own base, so townsfolk take none of GB_ActionsQuest's 16 action slots.
-- Per race and sex, `GB_TownFaces<Race><M/F>` (LVLN) lists up to 24 of the game's generic people of that race and sex.
+- **Whose face** (user, 2026-12-28: they all looked alike, and should look like the player's own modlist): `SetFace` in
+  plugin/src/townsfolk.cpp searches the running load order once per race and sex for nameless people with a face of their
+  own, leaves out everyone with a name (unique, or a name fewer than three share) and whoever looks just like one of
+  them, war paint, ghosts, presets, the watch's voices and those with no head model, and keeps one of any who pass for
+  each other. A mod's own people with the plain game's features come in only if there are fewer than 12 others.
+  `World::townsfolkFace` gives each person one for good ("Plugin.esp:00ABCD" in the save), the least worn in his town;
+  if that mod is gone he gets another. Before he is placed, every entry of his race's list below is set to that one.
+- Per race and sex, `GB_TownFaces<Race><M/F>` (LVLN) lists up to 24 of the game's generic people of that race and sex. Those are used as they stand only when no face was found.
   They come from Skyrim.esm, Dawnguard.esm and Dragonborn.esm: encounter, world-encounter and point-of-interest bases,
   never the painted, robed, undead, named or unique ones. Thalmor soldiers give the High Elves their faces.
 - `GB_Townsfolk<Race><M/F>` (NPC_) takes only its traits from that list (UseTraits: face, race, sex, voice, build).
@@ -2811,6 +2895,38 @@ character part of the menu only:
   hears "coming" and asks again at once; his picture stands until then. At most 8 at a time.
   - *Gone again:* when the menu closes, on `kSaveGame` (never written into a save), and with a load. The rest of the mod
     doesn't know them (`standins::Is`), and the game is paused while they exist.
+  - Someone the player has never stood before is shown too, as a shadow (user, 2026-12-28; before that most of a hierarchy was
+    empty). `Simulation::figureBody` says what is known of him: a leader's actor base (`loreLeaderBase` in outfits.json,
+    from `tools/resolve_leaders.py`), an officer's references (`loreRanks`), and for the invented his race, sex, outfit and
+    kit. One of the game's own stands there in his own shape; for anyone else it is a citizen of his race and sex in that kit
+    (hold guards: one of their own list), and then he is always a silhouette, however well he is known. Dragons are not drawn.
+    An outfit whose people come from a leveled list (LVLN) has one picked out of it first (`camps::SpawnBaseFor`): the game
+    cannot place the list itself, it makes an empty reference.
+  - *The dead* (user, 2026-12-28) stand whole with their backs to the page, heads bowed, dimmed, "Defeated" in dark red
+    (`kBowed`, `kBowedTurn` in liveview.cpp; the stance is ours, `tools/make_defeated_pose.py`). One whose look was never
+    kept has someone like him there, who cannot be turned round. Looks are kept from the first fight on.
+  - *Marks for life* show on faces: `facepaint.cpp` paints a cut, a lost eye or burns into a copy of the face's colour map
+    while the view is open (Procedural Combat Scars draws in the game's own shader, which Phantasm does not use). In the
+    world a new mark goes on the body he has within seconds (`scars::Tick`).
+  - Both lineups (Hierarchy, Nemeses) go through everyone, four at a time (`stagePages`): a diamond for each person along the
+    bottom, those on the stage between two posts, seven pages shown at once. "People you've met" uses the page of a person
+    (`personPage`) with everyone's names beside it.
+  - On his own page (and there) he is seen from the hips up (user, 2026-12-28, after Odyssey's mercenary page): Phantasm
+    frames him head to knee, and `liveview` shows two thirds of that, from a little over his head as the probe measured it
+    ("near:" in `SetStage`). `liveview::Zoom` widens to the whole picture before it moves Phantasm's camera. The stored
+    picture does the same on the page (`scaleStills`, `kCloseUp`). The shader compiles in the game: `D3DCompile` it first.
+- *Beaten people* (2026-12-28, user): what one says when pressed comes in a box of its own (`mercy.cpp` `ShowAnswer`), then the
+  choices again. Any blow of the player's kills one who is down, spared or not, fists too, the same as "Finish it"; others'
+  blows still do nothing. The kill waits until the menu is gone and the game runs, and `TickFalling` sees that the body
+  falls (she had died at once and knelt on for seconds); the log says when it needed help.
+- *The reputation gauge* (2026-12-28; the user had never seen a reputation message): the lines (`NoticeQueue`) wait out a fight and
+  throw away what waited 45 s, and reputation moves in fights. A deed now carries a `RepShift` and goes to `gbRep` (hud.html) at
+  once, small ones too: the change, the slider moving, his rank, and why. More while it is up is added to it. Half way up the side
+  the notices are on. `repGauge` switches it off (Settings, Display; INI [UI] bReputation), whatever the lines are set to.
+- *Races are read from their records* (2026-12-28, the user's Bosmer was "a Nord man"): by the race's form ID, then its
+  editor ID, and only then its name (`people.cpp` `RaceOfRecord`). LoreRim names the elves and orcs Bosmer, Dunmer, Altmer,
+  Orsimer, and translations have names of their own; by name alone they all counted as Nords. People already in a save are
+  put right when their body is next seen (`bodyKnown`).
   - *Whose face:* his own actor's base while the game holds it, else the kept look, else `gameBaseOf`. A base whose traits come
     from a leveled list gives a face by chance, so it is never used by itself: a guard met before this (the Helgen guards of
     Alternate Perspective) keeps his picture until he is met again.
@@ -3625,6 +3741,12 @@ Code: `core/include/gb/intel.h` (types), `core/src/world_intel.cpp` (rules), `co
 
 ### Making him talk
 
+**Anyone beaten can be asked** (2026-12-28, the user: a downed man gave no such choice). The land's ordinary bandits are in
+no outfit (`BanditFaction` belongs only to Solstheim's named gangs), and only an outfit's man was offered it. A man of no
+outfit tells what he has heard (`World::plansHeardBy`): real plans, caravans and hideouts of the outfits in the hold he was
+beaten in, or a lie about one of its outlaws. He talks sooner (+15%), no one waits in ambush for his lie, and no one
+punishes him for it.
+
 A downed man at the player's mercy (see "Downed") gets a fifth choice, **Make him talk** (`Simulation::interrogable`:
 a living, civilised member of a living outfit that isn't a power, not untouchable, not a captive, not pressed out). It
 opens a second box: **Promise him his life**, **Threaten him**, **Hurt him**, **Threaten his family** (`Pressure`), or
@@ -3843,7 +3965,18 @@ enRAGE's honour and KOTOR's light and dark side, built from scratch (no enRAGE c
   - Grudgeborn's own events: sparing or killing the beaten (`world_mercy.cpp`), freeing captives, rescues, charity,
     healing, cleared camps, kindness, and jobs: a job for a bad or good purpose (`jobs` weights per job key), kept
     or broken word.
-  - Quests: 56 verified outcomes (`quests`), checked once each in `defeat.cpp`'s renown poll. Choice outcomes are
+  - Added 2026-12-28 (user: "more ways to gain and lose reputation"). Dungeons: `camp_cleared` is worth 5 to 30 by the enemies
+    slain there and the zone's level (`reputation_events.cpp` Worth). Dragons +20 (`dragon_slain`; not those a main quest
+    counts, nor Paarthurnax, Odahviing, Durnehviir, Alduin). Jail: a day served +2, a fine paid +5, breaking out -20.
+    Family: married +15, a child adopted +25 (the adoption quest's Child1/Child2 aliases), a broken engagement -15, a blow at
+    spouse or child -10, killing one -40. Followers: one dies -12, killed by the player -30 (not Boethiah's), left behind and
+    taken -8. Dark magic only before onlookers: raising a dead person -8, trapping a person's soul -6. Fair fights: sparing
+    one who yielded 18 instead of 12, killing one -25 instead of -15, killing one let live -27, striking one on his way out
+    -12, killing one who flees -3.
+  - Quests: verified outcomes (`quests`; 45 more on 2026-12-28, among them Thane of each hold), checked once each. `story` outcomes come
+    from the player's story instead of a quest: Mora's champion (-100) is he who called him lord, once Miraak is dead. An
+    outcome a save had finished before an update brought it counts as the past, by rumour and without a notice (`watched`).
+    They are looked at in `defeat.cpp`'s renown poll. Choice outcomes are
     **exact**: the stage was done (`GetStageDone` through a condition item), because the old `current stage >= n`
     matches both branches (DA05 kill 100 / spare 105). DA16 also reads `DA16ErandurDead` (001052EC). Stage 0 means
     completed and not failed.
@@ -3881,8 +4014,8 @@ enRAGE's honour and KOTOR's light and dark side, built from scratch (no enRAGE c
   Terror of <hold>" at -700, each only where his own deeds there moved the area at least half `areaMaxShift` (not in
   every hold his name reached), added to his titles and the chronicle. The page's header shows the latest three.
 - **The page** ("Reputation", the second part of the You section, Q/E or LB/RB): his live Phantasm figure in the middle (`liveview::OpenPerson`
-  with the player sentinel `kPlayerFigure`, `glow`: the shader keys him over a glow in the stage's fill, blue / grey /
-  red by his overall reputation, no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
+  with the player sentinel `kPlayerFigure`, `glow`: keyed off his backdrop with a rim in his reputation's colour, before the
+  page's own smoke, light and mist ("What stands behind the page"), no floor, studio light; drag to turn, wheel to zoom through `phantasm::Orbit/Zoom`), the vertical
   slider beside him with the rank marks (gold arrow: his overall reputation, "Across Skyrim"; grey: this hold's), "Here in <hold>" with the shift for what he did there, each hold
   (bars from the centre, "never heard"), the last deeds (the same deed the same day folded into one row, the unknown
   ones marked "no one knows"; a kindness the atonement cap left at 0 is not logged) and what each faction makes of him (with its shift). Without Magelight UI the book has the same page.
@@ -3891,10 +4024,31 @@ enRAGE's honour and KOTOR's light and dark side, built from scratch (no enRAGE c
   man and for a woman, which the figure loops through Phantasm's `idle` hint (`file:<path>`; it needs `pose` captured
   and `motion` on, which live views have, and Phantasm drops it when the view closes, so his idles elsewhere are
   untouched). Paragon: Arm Movement Animations' "priest or noble" (formal); Honourable: its "right hand on top folded
-  arms"; Decent and Neutral: his own idles; Ruthless: its hands on hips; Wicked: its arms crossed on the chest; Dreaded:
+  arms"; Decent: [CATA] Goetia Animations' unarmoured standing idle; Neutral: [CATA] Vanargand Animations II's light-armour
+  one (both since 2026-12-28, so that every rank has a stance of its own); Ruthless: its hands on hips; Wicked: its arms crossed on the chest; Dreaded:
   [CATA] Leviathan Animations II's heavy-armour standing idle. All are LoreRim's loose files (Phantasm reads loose files;
   it does not promise BSAs), enabled in every LoreRim profile, checked as Skyrim SE 64-bit packfiles. A file missing
   from Data (the mod not installed) falls back to his own idles, logged (`liveview::PlayerStance`).
+- **What people know of you** (`core/src/world_public.cpp`, data `alignment.json` "known"; the user, 2026-12-28): who he
+  is, what he fights with, what he is skilled in, who he openly stands with, his known deeds and crimes, where he is
+  wanted. Only what somebody could know:
+  - *Arms and fighting skills*: the plugin sends a sight (`playerSeenFighting`) when he strikes with a weapon, casts or
+    Shouts, at most one each 8 seconds per weapon or spell, with the people near who detect him and are not fighting
+    him (`reputation::Onlookers`). No onlookers, or his face covered: it counts for nothing. After `seenNeeded` (3)
+    sights people speak of it. The weapon's own name shows when it was most of what they saw of that kind; a second
+    arm when seen half as often as the first. Past `memory` (200) sights all counts are halved, so recent habits win.
+  - *Crafts and Speech*: from skill `tradeMin` (50), the work gets about. *Thief's skills*: once `thiefMin` (3) thefts,
+    picked pockets, trespasses or horse thefts came out. How good he is comes from his own skill (`words`); under 25 is
+    not worth a word. The best `maxSkills` (4) are shown.
+  - *Company*: the game factions he is in, armies, orders, guilds and clans only: never a covert one (the Brotherhood,
+    the Thieves Guild, the Thalmor, the Blades), a cult, or a hold's own guard.
+  - *Deeds*: renown.json quests everyone hears of (`deeds`); *crimes*: only deeds that came out (`alignmentDeed` seen,
+    `alignmentFoundOut`). A vampire is called one only once a feeding is known.
+  - On the page (`knownFacts`): a tile a fact with an icon of our own (`SIGNS`), two to a row; who he is and
+    stands with, his arms, his skills and his name apart by a hairline; crimes and bounties in red (the user, 2026-12-28). The
+    Voice only beside a single arm; the highest bounty, then the second or the rest summed up.
+  - An older save starts from the deeds already known and the fights in its X-ray log, weighed by his fame (`catchUp`,
+    once). Saves: root key `publicKnowledge`. The book has the same list.
 - **INI** `[Alignment]`: bEnabled, bPrices, bSpeech, bRemarks, bAreaNotice, bStance. Saves: root key `alignment`
   (`buried` and `local` included), round-trips exactly.
 
@@ -3907,7 +4061,8 @@ following the wicked and telling him to move on; a jarl refusing or stripping Th
 Only the game can verify: the GMST change taking effect before the barter list prices its items; the speech globals
 and the temporary Speech modifier reaching persuade/intimidate checks (and Requiem's SilverTongue on top); the
 condition-item GetStageDone; FaceHidden on LoreRim's helms and hoods; the HUD balloon showing over dialogue; the Necks
-Bitten bystander count; the temple gift detection; the player's live figure keyed over the glow; each rank's stance
+Bitten bystander count; the temple gift detection; the player's live figure keyed over the glow; who counts as watching
+a fight, and the spell and Shout events behind "What people know of you"; each rank's stance
 (the Arm Movement files were made as OAR's arms-crossed offset: whether Phantasm plays them as a whole standing pose or
 only moves the arms, and how each one reads, needs a look in game).
 
@@ -4709,7 +4864,7 @@ switch between outfits (or a section's parts); a footer of button hints that fol
   raise it). Hatred makes the card red, a debt blue; empty seats since the last shake-up are "Vacant". The chosen
   card gets a note beside it ("Leader of the Forsworn. Remembers you robbed him."). Below: the Fallen, newest first,
   "by you" where the player killed them. The sim has ranks but no "serves under" link, so the tree is by rank.
-- **A person's page** (A on a card): who he is (role, race, age, temper, trade, faith, home), ties as tagged rows,
+- **A person's page** (A on a card; laid out anew on 2026-12-28, "What stands behind the page"): who he is (role, race, age, temper, trade, faith, home), ties as tagged rows,
   marks, then what he holds against the player (hatred, grudge, threat), what he remembers, meetings / beaten /
   spared / scars as number tiles, and his story by year. B or Back returns to the card it came from.
 - **Nemeses**: a list on the left, the chosen one's face, grudge and record on the right. **World**: the chronicle
@@ -4735,7 +4890,8 @@ switch between outfits (or a section's parts); a footer of button hints that fol
 
 **Settings.** Each element switches off on its own (`bNameCard`, `bNotices`, `bTitleCard`), and `bQuiet` keeps only
 the nemesis title card (and prompts). Notices have their own section, `[Notices]`: `sShow` (all | important | off),
-`sPosition` (topleft | top | topright | bottomleft | bottomright), `fSeconds`, and `<key>=0` for any category. The
+`sPosition` (topleft | top | topright | bottomleft | bottomright), `fSeconds`, `sTalkPosition` (those and bottom) and
+`fTalkSeconds` for the balloons people speak in, and `<key>=0` for any category. The
 menu's Settings tab sets all of it, a switch per category included, and writes `GrudgebornUI.json` next to the data.
 
 **Opening it.** Keyboard: `iMenuKey`, a DirectInput scan code, default 0x16 (U). U is bound by no vanilla control,
@@ -4769,6 +4925,9 @@ A save from when fame was enough (no `discovery` key, 2026-12-17..19) forgets th
 (no "You learned of" line), and quietly finds again those it crossed, met or followed the quest line of
 (`World::forgetFameOnly`).
 
+The Hierarchy page has a Tree / Lineup button at the right of its bars (the user, 2026-12-28; also T, or Y on a pad, and a
+click on the hint at the foot).
+
 **The lineups** (the user, 2026-12-09; after Assassin's Creed Odyssey's mercenary screen, arrangement only). People
 standing side by side on a dark stage, a diamond badge (his threat) and his name above each. Y on a gamepad or T on the
 keyboard switches view; the tree and the Nemeses list stay as they were:
@@ -4787,7 +4946,7 @@ Grudgeborn draws no figures of its own (the user):
   lines in main.cpp when it is merged) and `liveview::SetStatusSink(ui::FigureStatus)`. Unset, as on this branch, the
   lineup and the page show names only.
 - *Per slot* (`card0`..`card3`, `person`, `you`; four live at most): the page sends `gbFigure` with the slot's size in
-  device pixels (CSS px x devicePixelRatio), its corner radius and colour; the plugin calls `OpenPerson` then
+  device pixels (CSS px x devicePixelRatio), its corner radius and his light; the plugin calls `OpenPerson` then
   `SetStage`. "shown" carries the slot's image URL, which the page puts in an `<img>` filling the slot under its name;
   "ended:..." or a false `OpenPerson` sends his stored figure (`FigureFor`), drawn in the slot; none: his name only.
   The answer comes back as `gbFigureState`.
@@ -4797,10 +4956,43 @@ Grudgeborn draws no figures of its own (the user):
   slots' sizes (`gbStage`, on resize; the image follows), and every way the menu closes (B, Esc, Tab, the menu key, Start, a load, UI mode ending) closes
   the slots and calls `Show(false)`; opening calls `Show(true)`.
 
-**The look.** Skyrim's palette, CSS only (no game assets): smoke-blue backdrop with mist at the edges and a
+**The look.** (The classic theme; the backdrop is now the scenes' below.) Skyrim's palette, CSS only: smoke-blue backdrop with mist at the edges and a
 vignette; bone-white text; aged gold for rules, frames, rank labels and the threat diamonds; dragon-blood red for
 hatred; frost blue for debts; the title in a spaced serif (Sovngarde or Trajan when installed, else Georgia), the rest
 in Futura Condensed when installed (else Bahnschrift Condensed, which every Windows has). Letters are shown on parchment.
+
+**What stands behind the page** (the user, 2026-12-28, after Assassin's Creed Odyssey's mercenary and cultist screens and
+KOTOR's character sheet: their mood, none of their art). `scenes/scenes.css`, the same scenes in every theme; `sceneOf()` in
+menu.html sets `<html data-scene>`. The scene fills the page between the line under the bar and the one over the foot,
+edge to edge (`#scene`, `placeScene`); the bar and the foot keep the chosen theme's own backdrop, like a frame round it
+(the user, 2026-12-28):
+- *wall*, the lineups only: Alduin's Wall over a stone floor in a very dark blue, shown a third darker than its picture (`--dusk`).
+  16:9 shows nearly all of the Wall too, going off into the dark at the sides, as an ultrawide does (both the user). No boxes round the people; the track under
+  them has a fixed height, so their feet are at one height on the page, on the picture's floor. Each has a faint light
+  coming down on him and a soft shadow at his feet; the chosen one's light is stronger.
+- *hall*, a person's page and a follower's: the nave of a Nordic barrow with a word wall at its end; the text's side is darker.
+- *A person's page* (`personScreen`) follows Odyssey's cultist page (the user): his name at the head of a narrow column of
+  one-line rows with round signs (toward you, what you know of him, about him, on record), and the row picked opens a card
+  beside it with all there is to say; the figure, close, fills the right down to the line at the foot. Up / down or the
+  mouse picks a row, left / right reads on in a long card, Back is in the footer. The tab he was reached from stays lit.
+- *none*, everything else (the tree, letters, settings ...) and Reputation: the theme's own page and colours throughout.
+  A plain blue haze over the tree left the theme only at the borders (the user, 2026-12-28). On Reputation only inside the player's frame are there
+  smoke, light and mist round his figure (`aura(t)`). Up to 150 either way bare
+  grey smoke; below, a fire's glow with soot and embers; above, blue with shafts of light and motes; the further, the
+  stronger. Mist lies before his feet in all of them. The slider is a bent bow in the theme's own
+  colours (`bendTube`).
+- *Light on the figures.* Phantasm offers lighting presets but no light to place, so the light from above is made from the
+  keyed picture: what has nothing of the figure right above it (helmet, shoulders, a shield's rim) keeps its colours, the
+  rest falls into a cool shadow, darker to the feet; someone undiscovered is a black shape with that rim. Twice, to be
+  kept alike: liveview.cpp's shader for live figures, `lightStill` in menu.html (a canvas) for stored ones. The page
+  sends the light as the slot's `fill` (`liveview::SetStage`): "top:1" in a lineup, "top:0.3" on his page (seen clearly,
+  fading out at the foot, where the close view cuts him off), "back:#rrggbb" for the player. The image is see-through
+  round the figure.
+- *The pictures* come from `tools/backdrops` (Python and Blender; each file says how to run it). The hall is modelled
+  there. The Wall is a render of the game's own mesh and texture (skyhaventempletemplayout01.nif, skyhavenremanswall02),
+  the latter from Cleaned Skyrim SE Textures (Nexus 38775, free to use); only the finished picture is shipped, no game file.
+- *Unverified in game* (seen in a browser, with stored pictures): the live figures' light and see-through ground, whether
+  live figures' feet meet the floor, and what the drifting smoke costs in Ultralight.
 
 **Controls.** Mouse; keyboard: arrows move between cards, Enter opens, Esc goes back or closes, Q/E switch outfit, V
 the section, T the lineups, Z/C the lineup's page, the menu key closes; gamepad: d-pad moves, A opens, B goes back or
@@ -5132,6 +5324,20 @@ graph of Skyrim whether or not the player is there, and turn into real actors wh
 `data/alife_graph.json` (generated), `data/alife.json` (squad kinds, by hand over verified forms); plugin:
 `plugin/src/alife.cpp`; INI `[ALife]`.
 
+**Switched on for real 2026-12-28.** Until then no squad ever stood in anyone's game: the plugin looked XMarker up with
+`TESDataHandler::LookupForm<TESBoundObject>`, which wants the exact record type and so never finds anything (`look::Up` in
+`state.h` is the way). The same lookup had also kept away: remains, wrecks and dragon bones, attackers and goods of the
+road carts, market stalls, roadside camps of debtors, the coffin and the pyre of a funeral, gifts, planted evidence,
+arson's fire, and the spot in the street where townsfolk mill about (they stood at the door). Every form they name was
+checked against the masters by type. What the review of the code that had never run changed:
+- The dead and what is laid out (`Litter` in `alife.cpp`) are no longer marked deleted at once: nobody could mourn, tint
+  or pick over them. They lie on, across a load too, until the player is 12000 units off (or a game day out of the world).
+- A squad's man who is beaten, talked to by the player, in a scene or on an errand is left alone (`Taken`); one who joins
+  the player leaves the squad and is never deleted; one with a body for life keeps it (`bodies::Dismiss`).
+- A squad in a fight within 20000 units is not taken away before it is over (dragons circle wider than the 9500 limit).
+- The leader's marker is a kept reference: its road runs past the loaded cells. The men are set on the navmesh.
+- One fight's remains are laid out per pass (2 s).
+
 ### What it reuses, and what it adds
 
 Grudgeborn already had the "who" and "why": outfits with men, coin, wars and camps; raids and hunts as planned events;
@@ -5247,7 +5453,8 @@ connectivity, across cells too. So the graph is baked from navmesh, not guessed 
 
 - **Outfit camps** (`camps.json`): `world_camps.cpp` and the wars stay the only owners. A-Life only follows: a squad
   whose home camp changed hands goes to the nearest camp its outfit still holds, or breaks up. Garrisons are never
-  brought online at their own camp: the game's own placed occupants already are them.
+  brought online at their own camp: the game's own placed occupants already are them (except the new owners of a
+  captured camp, below).
 - **Bandit camps** (`camp_proposals.json`): owned by A-Life (they had no owner). Bandits hold them; hold guards clear
   them (empty for some days); bandits move back in. As with raids, emptying a camp in the sim empties it in the world
   only: the game's own occupants stay until its respawn. When the player clears one (the game's cleared flag, the
@@ -5334,6 +5541,61 @@ their kit), the aftermath (the char tint and smoke on burnt dead, the dragon bon
 scavengers by the bodies, the cleared camps' own occupants found and laid dead, whether that sets the game's cleared
 flag), deleting leftover refs after a load,
 dragons placed in the air flying on their own AI, the camera-facing test for "in sight".
+
+### The same men, their loot, half-fought fights, captured camps (2026-12-28)
+
+`core/src/world_squadmen.cpp`, with the fights in `world_alife.cpp`. The spirit of S.T.A.L.K.E.R.'s A-Life; the design is ours.
+
+- **Lasting men** (`bLastingMembers`). Everyone in a squad on two legs has a number, a name (his race's name set), a
+  race, a sex, a purse, his kills and what he carries, for as long as he lives. All of it is worked out from his number,
+  never from A-Life's own dice, so naming a man changes nothing that follows. In the game he keeps **one body for life**
+  (`plugin/src/alife.cpp` `g_kept`, as `bodies.cpp` does for the named people): hidden while his squad is a record,
+  shown again when it comes by, at most 80 waiting. The first time he is placed the game decides his face, race and sex,
+  and the sim takes those over (and the name NPCs Names Distributor gave him, where it names him).
+- **Loot** (`bLooting`). Whoever keeps the field strips the dead: what the game saw on them, else a piece or two of
+  their outfit's gear (`data/gear.json`), and their coin. At most 6 pieces a man. Law and travellers sell in the towns
+  they come to; bandits and war bands with 120 septims' worth or more go to a road outside the nearest town (`Sell`).
+  Half its worth in coin, part of that to the outfit's chest. Kill them first and it is on their bodies.
+- **Half-fought fights** (`bMidFight`). An off-screen fight is a `SquadBattle`: a round every quarter of an hour, slower
+  within 25000 units of the player. Come near while it lasts and both sides are placed, at each other, the fallen so far
+  on the ground. Both or neither: if one side has no room the fight is settled as it stands.
+- **Captured camps** (`bCampOwners`). When a camp's new holders are not who the game placed there (a war band in a
+  bandit camp, a camp won in a war or raid), the game's own occupants are laid dead out of sight, then the new owners
+  stand in it. Never in a place a running quest or a job of the player's points at, never in gated or underground camps.
+  After 10 days (the game's respawn) it is done again.
+- **World log:** a big sale (250 septims' worth), a man who makes a name for himself (every 5 kills), a bandit camp taken
+  over, and the fights as before ("You were there." when he was).
+- **Crowd Engine:** with it loaded, up to 12 squads and 60 actors at once (`iMaxSquadsCrowd`, `iMaxActorsCrowd`); the
+  squads' men get the `GB_PeopleQuest` slots the named people leave free, so its corpse merge leaves their bodies alone.
+
+### The squad map and the rankings (2026-12-28)
+
+`core/src/world_squadmap.cpp`; menu, World > Squads and World > Rankings (`bSquadMap`). **Only what the player's
+character could know** (user, 2026-12-28).
+
+| Source | How exact | Kept for |
+|---|---|---|
+| What he sees himself (line of sight, 8192 units) | the spot, how many stand | 24 h |
+| His own outfit | the higher his rank the more exact and frequent; the lowest rank hears of its own hold only | 48 h |
+| Its allies (from the second rank) | a rough area | 48 h |
+| A prisoner who talks | close; a liar names a false place | 48 h |
+| A hold's guard, a traveller | a rough area, up to 8 hours old; a guard's own patrols closer | 72 h |
+| An innkeeper's rumour (every third) | a wide area, up to 8 hours old, no numbers | 72 h |
+
+A mark shows what was known when he learned it and fades; it is not corrected when the squad moves or dies. Green is a
+friend, yellow neutral, red a foe. A row of filters (user, 2026-12-28) switches kinds,
+sides and word older than a day on and off; beasts start off, and the choice is kept with the menu's settings
+(`mapHide`). The land is drawn from the road graph. 
+The rankings: factions by men, camps and money; the 20 best fighters and the player wherever he stands. The first three
+stand on a podium, the rest below, and whoever is picked is told of beside them (user, 2026-12-28: a plain list was too
+simple): a faction's bars, leader, holds, wars and sworn allies (never a secret pact), its best fighters; a fighter's face,
+stars, kills and what lies between him and the player; and the last three things heard, by the Chronicle's rule. A picks a
+faction's Hierarchy or a man's page. Crests are the letters' wax seals (`SEALS`), with `CRESTS` for those that send none.
+"Unknown" for the rest: a faction is known as in the Hierarchy, nobody from the start (user, 2026-12-19). Seeing a squad,
+or being told of one, is hearing of its outfit (`discoverOutfit`).
+
+**Unverified in game:** all of the plugin side of both sections: kept bodies shown and hidden, names with NPCs Names
+Distributor, loot on the men, both sides placed at each other, the owners of a taken camp, the pages in Magelight.
 
 ## Carts on the roads (2026-12-23)
 
@@ -5488,6 +5750,16 @@ them (a death, a theft, a beast) goes first and may be up to three at once.
   `[Alignment]` off these stay as they were.
 - A nameless man the player talks to gives his name.
 - The menu: You, "People you've met"; the name card under the crosshair.
+
+**The game's own friendships (2026-12-28, asked by a Nexus user).** For a named one the game's relationship rank with the
+player (`GetRelationshipRank`) is part of his opinion (`bondOpinion`): friend +35, confidant +60, ally +75, lover +90;
+rival -20, foe -40, enemy -60, archnemesis -90. It adds to his regard and doesn't fade; murder his friend and he may still turn.
+It is read as he is looked at, as he is talked to, and for everyone met when the menu opens (`Backend::mindNow`), and
+kept in the save ("bond"). The page shows the game's word for it.
+
+**Names a mod hides.** NPCs Names Distributor shows "Female Nord" for someone the player hasn't been introduced to. A named
+one's name is therefore taken anew on the same three occasions (`World::mindIsNow`), never only at the first meeting. A
+nameless one is what his record says ("Farmer") until he gives his name.
 
 Not proven without the game: that each gesture plays on every body and in every pose, how the walks look, and whether the
 default pace feels right.

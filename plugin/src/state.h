@@ -2,6 +2,7 @@
 // Shared plugin state. Everything touching the simulation runs on Skyrim's main
 // thread (SKSE tasks); event sinks only queue GameEvents.
 #include "gb/backend.h"
+#include "gb/text.h"
 #include "gb/quest_state.h"
 #include "gb/removal.h"
 #include "gb/world.h"
@@ -9,6 +10,9 @@
 #include <sstream>
 
 struct ID3D11ShaderResourceView;  // phantasm::ViewState
+
+struct ID3D11Device;
+struct ID3D11DeviceContext;
 
 namespace grudge {
 
@@ -58,18 +62,41 @@ void Tick();                             // ticker, every pass of the running ga
 void Reset();
 }
 
-// Never TESQuest::IsRunning(): it is true of a quest that never started (gb/quest_state.h). The journal quests (intel.cpp,
-// job_journal.cpp, kidnap.cpp Journal) still ask it, so they go on as before: Papyrus' SetStage starts them.
+// A form of a plugin by its own ID there. Never TESDataHandler::LookupForm<T> for a T that stands for several record types
+// (TESBoundObject, TESObjectREFR...): that wants the exact type, no record is a plain "bound object", and it found nothing,
+// ever (until 2026-12-28: no A-Life squads, no goods for a delivery, no market stalls, no coffins).
+namespace look {
+template <class T>
+T* Up(RE::FormID id, std::string_view plugin) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    auto* form = dh && id ? dh->LookupForm(id, plugin) : nullptr;
+    return form ? form->As<T>() : nullptr;
+}
+}
+
+// Never TESQuest::IsRunning(): it is true of a quest that never started (gb/quest_state.h).
 namespace quests {
 inline bool Running(const RE::TESQuest* q) { return q && gb::questRuns(q->data.flags.underlying(), static_cast<bool>(q->promoteTask)); }
+// What a journal quest of ours still needs before it can be read in the quest log (intel.cpp, job_journal.cpp, kidnap.cpp).
+inline gb::JournalStep Step(const RE::TESQuest* q, const RE::BGSQuestObjective* first, int open) {
+    return gb::journalStep(q->data.flags.underlying(), static_cast<bool>(q->promoteTask), q->currentStage, open, first ? static_cast<int>(first->state.underlying()) : 1);
+}
+inline std::string Told(const RE::TESQuest* q, const RE::BGSQuestObjective* first) {  // for the log
+    return std::format("flags {:X}, stage {}, objective {}", q->data.flags.underlying(), q->currentStage, first ? static_cast<int>(first->state.underlying()) : -1);
+}
+constexpr int kAskAgain = 5;  // passes (2 s each) an entry may take to show before the log says so
 }
 
 namespace people {
 gb::ActorInfo Describe(RE::Actor* a);
+const char* Shown(RE::TESObjectREFR* a);  // the name the game shows for him, as UTF-8 (gb/text.h); null when he has none
+// An animal, a monster or a machine (Dwarven automatons carry neither of the others' keywords): no name, no grudge, no debt.
+bool Creature(RE::Actor* a);
 std::string RoleOf(RE::Actor* a);  // his base's name ("Bandit"), whatever he goes by
 // One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
 // "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
 bool IsNamed(RE::Actor* a);
+gb::MindNow MindNow(RE::Actor* a);  // a named one: the name the game shows for him, his relationship rank with the player
 // Made by a mod: neither his reference nor his base comes from the game's own masters. A mod that changes one of the
 // game's people leaves him the game's.
 bool ModAdded(RE::Actor* a);
@@ -79,9 +106,11 @@ bool IsFollower(RE::Actor* a);
 // On the player's side in a fight: himself, his followers, his summons, and whoever walks with him without the game's
 // follower marks (some mods' companions, someone he escorts). Neither debts nor grudges come of a fight among these.
 bool OnPlayerSide(RE::Actor* a);
+bool Foe(RE::Actor* a);  // hostile to the player, or fighting him right now: whatever helps him then is no kindness
 void TickFollowing();  // main thread: who walks with him now
 gb::FollowerInfo DescribeFollower(RE::Actor* a);
 float HealthFraction(RE::Actor* a);
+gb::Race RaceOf(RE::Actor* a);
 std::string PlaceOf(RE::TESObjectREFR* ref);  // the town he is in, or the hold outside towns
 std::string HoldOf(RE::TESObjectREFR* ref);
 bool InTown(RE::TESObjectREFR* ref);
@@ -113,6 +142,7 @@ void Dismiss(RE::Actor* a);  // where a spawner used to delete a body: a kept on
 bool Kept(RE::Actor* a);
 bool Has(RE::Actor* a);      // anyone's body here, the game's own NPCs we dress included
 bool Made(RE::Actor* a, RE::ActorValue av, float& value);  // a kept body's stat as it was made (before anything of ours)
+void Protect(std::vector<RE::FormID> men);  // others of ours out in the world (A-Life's squads): slots left over go to them
 void Tick();  // hides bodies left behind, removes those of the dead
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
@@ -163,6 +193,9 @@ void Install();
 void Tick();
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
 void OnDying(RE::Actor* a, RE::Actor* killer);                              // one of ours dies all the same: how, for the log
+bool Lying(RE::Actor* a);  // beaten and on the ground: undecided, or spared and the player still about
+void Runners(std::vector<std::pair<RE::FormID, RE::FormID>>& out);  // for the save (minds.cpp gives them back after a load): who runs, and where to
+void Revert();
 }
 
 // othernames.cpp: one man, one name, with NPCs Names Distributor installed; without it only the display name is set.
@@ -197,6 +230,13 @@ void NoteHit(RE::Actor* target);  // the player hit him: no safe haven for a whi
 namespace reputation {
 void Install();
 void CheckRescue(RE::Actor* dying, RE::Actor* killer);
+void OnDying(RE::Actor* dying, RE::Actor* killer);               // the dying start: who follows the player, who was running
+void OnDeath(RE::Actor* dying, RE::Actor* killer, bool byPlayer);  // dead: a follower lost, the family, a place's dead counted
+void OnHit(RE::Actor* target, const RE::TESHitEvent& e);         // the player's blow: his spouse, his children
+bool QuestDragon(RE::Actor* a);                                  // the main quest counts this dragon itself, or he is no foe
+void DeedSoon(std::string key, std::string what = {});           // from any thread: seen by whoever stands about
+int Adopted();                                                   // the player's adopted children (-1: no Hearthfire)
+constexpr const char* kAdopted = "Children Adopted";             // alignment.json "stats": our own count, not one of the game's
 }
 
 // alignment.cpp: reputation in the game (gb/alignment.h): deeds, a hidden face, and the world's answer in dialogue
@@ -204,7 +244,7 @@ void CheckRescue(RE::Actor* dying, RE::Actor* killer);
 namespace alignment {
 void Install();                                   // kDataLoaded: the dialogue and barter sink
 void Reset();                                     // new game / load: anything still changed is put back
-void Deed(const std::string& key, int witnesses); // a deed where the player stands, seen by this many
+void Deed(const std::string& key, int witnesses, const std::string& what = {}); // a deed where the player stands, seen by this many
 void TempleGift(int gold);                        // gold handed to a priest in dialogue
 void Threat(RE::Actor* who);                      // the player just intimidated him: what he says about it
 gb::Nature NatureOf(RE::Actor* a);
@@ -284,7 +324,7 @@ namespace camps {
 constexpr std::uint32_t kRecord = 'CAMP';  // co-save record: wary men's own aggression
 void Install();
 void Tick(const gb::PlayerState& st);
-RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // a leveled list from forms.json, or null
+RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // someone out of the outfit's lists in forms.json, or null
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
 RE::Actor* Place(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos);  // his body, name, dress and gear; told to the sim
 // A camp a questline seals (Blackreach before Elder Knowledge, Castle Volkihar before Bloodline...): false until the
@@ -324,6 +364,7 @@ float End();                                      // everything given back; the 
 namespace voice {
 void LoadSettings();                              // Grudgeborn.ini [Voices]; voices.json and voice_clips.json
 void Install();                                   // kDataLoaded: Grudgeborn.esp's topic and global, the voice types
+const std::unordered_map<std::string, std::string>& Types();  // "MaleNord" -> "Skyrim.esm:013AE6"
 void Tick();                                      // main thread: the next queued line
 void Reset();
 // Speak this written line in his voice if his voice type has a recording of it; true = voiced (queued).
@@ -419,13 +460,15 @@ struct SketchAsk {
 using SketchDoneFn = std::function<void(std::uint32_t person, const std::string& url)>;
 using SketchFn = void (*)(const std::vector<SketchAsk>& people, std::uint32_t ink, SketchDoneFn done);
 void SetSketchSource(SketchFn sketches);
+using BeastFn = void (*)(const std::string& key, std::uint32_t ink, std::function<void(const std::string& url, bool coming)> done);
+void SetBeastSource(BeastFn beasts);
 // Figures for the character lineup and the person page (mod-197470-compat: Phantasm's live views shown on the page,
 // and its stored full-figure stills for people too far to draw). Unset, the lineup shows names only: Grudgeborn draws
 // no stand-in figures of its own. Wired in main.cpp (kDataLoaded, after ui::Install):
 //   ui::SetFigureSource({ .show = liveview::Show,
 //       .open = [](std::string_view s, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
 //           return liveview::OpenPerson(s, p, w, h, { .faceOn = faceOn, .known = known }); },
-//       .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
+//       .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = liveview::Zoom,
 //       .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
 //           auto f = portraits::FigureFor(p, known);
 //           if (!f) return std::nullopt;
@@ -442,7 +485,7 @@ struct FigureStill {
 struct FigureSource {
     void (*show)(bool on) = nullptr;  // the menu opened / closed
     bool (*open)(std::string_view slot, std::uint32_t person, std::uint32_t wDevicePx, std::uint32_t hDevicePx, bool faceOn, bool known) = nullptr;
-    void (*stage)(std::string_view slot, std::uint32_t wDevicePx, std::uint32_t hDevicePx, float radiusDevicePx, std::string_view fillHex) = nullptr;
+    void (*stage)(std::string_view slot, std::uint32_t wDevicePx, std::uint32_t hDevicePx, float radiusDevicePx, std::string_view light) = nullptr;
     void (*close)(std::string_view slot) = nullptr;
     void (*orbit)(std::string_view slot, float yawDegrees, float pitchPixels) = nullptr;
     void (*zoom)(std::string_view slot, float wheel, float u, float v) = nullptr;
@@ -482,6 +525,7 @@ void LoadSettings();                    // Grudgeborn.ini [Gear], before the sim
 void PrepareData(gb::GearData& gear);   // kDataLoaded, before the world: cut lines at missing masters, runtime form ids
 void Install();                         // kDataLoaded: the material pools, the actor-loaded sink
 void Apply(RE::Actor* a, const gb::Loadout& l);
+std::vector<RE::FormID> Pieces(const gb::Loadout& l);      // what Apply would dress him in
 void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);  // after they were put in his pack
 void Tick();                            // actors that loaded in: dress the ones we know
 void Reset();                           // new game / load
@@ -526,6 +570,7 @@ void Resume(RE::Actor* a);  // back to what he was about, if he is one of the to
 void Brawls(RE::Actor* a, bool on);  // in the game's own brawl faction: the guard and passers-by keep out of it
 void Fists(RE::Actor* a, bool on);   // the same, his weapons away, and he can't die of it
 void Unarm(RE::Actor* a);
+RE::TESNPC* Citizen(gb::Race race, bool female);  // the plain citizen of that race and sex, or null
 RE::Actor* Settle(const gb::TownPresence& who, RE::TESObjectREFR* at);  // one of them put down at `at`, to live around it (a camp in the wilds)
 void Reset();
 }
@@ -604,6 +649,27 @@ namespace jobs {
 void Install();
 void Reset();
 void Tick(const gb::PlayerState& st);
+RE::TESBoundObject* ItemOf(const std::string& key);  // jobs.json's itemForms
+}
+
+// jobfield.cpp: the jobs that need something put into the world: a hunt's pack, a prisoner, someone in disguise.
+namespace jobfield {
+constexpr std::uint32_t kRecord = 'JFLD';  // co-save record: whom we placed for which job
+void Install();
+void Tick();   // every ticker pass
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+}
+
+// beasts.cpp: the load order's creatures for hunting notices, and their drawings for the papers.
+namespace beasts {
+void AddFromLoadOrder(gb::JobsData& jobs);  // once, before the simulation is made
+using DoneFn = std::function<void(const std::string& url, bool coming)>;
+void Sketch(const std::string& key, std::uint32_t ink, DoneFn done);  // coming: ask again in a moment
+bool Is(RE::FormID ref);  // one standing for its picture: nobody the mod should know
+void Tick();
+void Clear();             // before a save is written, a load, the menu closed
 }
 
 // The player's jobs in the journal: one quest of GB_Job00..07 per job (job_journal.cpp).
@@ -682,6 +748,7 @@ constexpr float kCutoutTurn = 14.0f;
 bool DrawnWrong(RE::FormID actor);
 bool Bloody(RE::FormID actor);  // blood from a hit shows on him now
 bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn = 0);
+bool RequestFromInFront(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done);  // facing us, in the pose it stands in
 }
 
 // liveview.cpp: Phantasm's live views of people in the menu page, each slot a Magelight texture image of Grudgeborn's
@@ -693,7 +760,7 @@ struct PersonViewOptions {
     bool faceOn = false;   // head and shoulders, else the whole figure
     std::string lighting;  // seen people only; "" = Phantasm's default. Silhouettes use studio.
     bool known = false;    // the caller knows the player has seen him
-    bool glow = false;     // keyed off its flat backdrop over a glow in the stage's colour (the Reputation page)
+    bool glow = false;     // he stands against a glow (the Reputation page): drawn in Phantasm's studio light
 };
 constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" for the player himself
 // slot, then "shown", "shown:last-seen", "shown:silhouette", "waiting:<reason>" or "ended:<reason>" (Phantasm's
@@ -711,9 +778,22 @@ void LetGo();        // a save is about to be written: the bodies that stand in 
 bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width, std::uint32_t height, const PersonViewOptions& opt);
 bool Coming(std::uint32_t person);  // OpenPerson said no only because the body that stands in for him is still loading
 // The slot's size on the page in device pixels (its image is drawn at that size), its corner radius in device pixels,
-// and the stage's colour "#rrggbb" (what shows around a silhouette). Send it on open and whenever the slot's size changes.
-void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view fillHex);
+// and his light: "top:1" in shadow under a light from above (the lineups), "top:0.3" seen clearly and fading out at the
+// foot, "near:0.3" the same and close, from the hips up (his own page), "back:#rrggbb" against a glow of that colour. Round him the image is see-through. Send it on open
+// and whenever the slot's size changes.
+void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view light);
+// The wheel: notches, up is closer, towards (u, v) of the slot. Close up, out shows more of the picture before the camera moves.
+void Zoom(std::string_view slot, float wheel, float u, float v);
+void Orbit(std::string_view slot, float yawDegrees, float pitchPixels);  // but not someone shown from behind for want of his face
 void Close(std::string_view slot);
+}
+
+// facepaint.cpp: the marks a man carries for life, painted on his face while a view of him is open.
+namespace facepaint {
+void Put(std::string_view slot, RE::Actor* actor, std::uint32_t injuries, std::uint32_t person);  // before the view opens; main thread
+void Off(std::string_view slot);  // his own face again
+void AllOff();
+void Paint(ID3D11Device* device, ID3D11DeviceContext* ctx);  // inside liveview's draw: changes shaders, target, viewport, blending
 }
 
 // standins.cpp: a body for someone too far away to have one, while the menu shows him, made from the look kept when he was met.
@@ -721,7 +801,10 @@ namespace standins {
 constexpr std::uint32_t kRecord = 'LOOK';
 void Learn(std::uint32_t person, RE::Actor* actor);  // keep his look: he stands near the player, dressed
 // The body that stands in for him, 0: none. coming: one is on its way, ask again in a moment. ref: his own (0 = none known).
-RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming);
+// shape: his looks are not known, so this is only someone of his race, sex and kit: to be shown as a shadow, never as him.
+// fallen: he is dead, and no picture of him stands in for a body.
+RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming, bool* shape, bool fallen = false);
+bool Knows(std::uint32_t person);  // his look is kept
 bool Is(RE::FormID ref);   // one of these bodies: nobody the mod should know
 void Clear();              // the menu closed, or a save is about to be written
 void Save(SKSE::SerializationInterface* s);
@@ -756,6 +839,9 @@ bool TooBig(const RE::Actor* a);
 // called on the game thread once per person: a data: URL, or "" (no portrait, or none that can be drawn from). A drawing is
 // made once, off the game thread, and kept beside its portrait ("-sketch.png"); a new portrait gets a new drawing.
 void Sketches(const std::vector<ui::SketchAsk>& people, std::uint32_t ink, ui::SketchDoneFn done);
+// A creature's picture from in front, cut to its head and shoulders (or all of it, low as it goes) and kept on disk.
+bool KeepBeast(const std::string& key, const phantasm::Portrait& picture);
+void BeastSketch(const std::string& key, std::uint32_t ink, std::function<void(const std::string& url, bool coming)> done);  // "": none kept
 bool Seen(std::uint32_t person);
 bool HasPicture(std::uint32_t person);
 void Save(SKSE::SerializationInterface* s);

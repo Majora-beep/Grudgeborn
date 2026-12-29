@@ -1363,7 +1363,14 @@ const Issue& currentIssue(World& w, const std::string& hold) {
     int last = 0;
     for (const auto& i : issues)
         if (i.paper == paper.key) last = std::max(last, i.number);
-    for (int n = last > 0 ? std::max(last + 1, number - kIssuesKept + 1) : number; n <= number; ++n) issues.push_back(makeIssue(w, paper, n));
+    for (int n = last > 0 ? std::max(last + 1, number - kIssuesKept + 1) : number; n <= number; ++n) {
+        issues.push_back(makeIssue(w, paper, n));
+        if (n == number) {  // nobody answers a back number
+            Issue is = std::move(issues.back());
+            w.postNotices(is);
+            issues.back() = std::move(is);
+        }
+    }
     std::map<std::string, int> kept;
     for (auto it = issues.rbegin(); it != issues.rend(); ++it) ++kept[it->paper];
     for (auto it = issues.begin(); it != issues.end();) {
@@ -1477,9 +1484,28 @@ BookText renderIssue(const Issue& is, const World& w) {
         b.rule().heading("NOTICES OF THE DEAD");
         for (const auto& f : is.funerals) b.para(funeralLine(f, is, w));
     }
+    if (!is.notices.empty()) {
+        b.rule().heading("WORK OFFERED");
+        for (const auto& n : is.notices) {
+            b.center(upper(n.heading));
+            b.para(n.body);
+            b.fine(std::format("{} septims. {}.", n.reward, n.discreet ? "Terms in person" : std::format("The work is {}", difficultyWord(n.difficulty))));
+        }
+    }
     b.rule().fine(imprintLine(paper));
     return b;
 }
+
+namespace {
+// The work offered, each with where it stands now: open, taken by the player, done, or gone.
+nlohmann::json noticesJson(const Issue& is, const World& w) {
+    auto out = nlohmann::json::array();
+    for (const auto& n : is.notices)
+        out.push_back({ { "job", n.job }, { "heading", n.heading }, { "body", n.body }, { "reward", n.reward }, { "difficulty", difficultyWord(n.difficulty) },
+                        { "beast", n.creature }, { "beastName", n.creatureName }, { "discreet", n.discreet }, { "state", w.postedState(n.job) } });
+    return out;
+}
+}  // namespace
 
 std::string issueJson(const Issue& is, const World& w) {
     using nlohmann::json;
@@ -1526,6 +1552,7 @@ std::string issueJson(const Issue& is, const World& w) {
                   { "gossip", stories(is.gossip) },
                   { "wanted", wanted },
                   { "funerals", dead },
+                  { "notices", noticesJson(is, w) },
                   { "imprint", imprintLine(paper) } };
     return j.dump(-1, ' ', false, json::error_handler_t::replace);
 }
@@ -1651,6 +1678,8 @@ json newsToJson(const NewsDesk& d) {
         issues.push_back({ { "paper", is.paper }, { "no", is.number }, { "h", is.hour }, { "mast", is.masthead }, { "ed", is.edition },
                            { "head", articlesJson(is.headlines) }, { "deeds", articlesJson(is.deeds) }, { "seen", articlesJson(is.seen) }, { "war", articlesJson(is.war) },
                            { "gossip", articlesJson(is.gossip) }, { "wanted", wanted }, { "funerals", funerals } });
+        for (const auto& n : is.notices)
+            issues.back()["work"].push_back({ { "j", n.job }, { "t", n.type }, { "hl", n.heading }, { "b", n.body }, { "r", n.reward }, { "d", n.difficulty }, { "c", n.creature }, { "cn", n.creatureName }, { "q", n.discreet } });
     }
     return { { "issues", issues }, { "bought", d.bought }, { "held", d.funeralsHeld }, { "recent", d.toldRecently }, { "told", d.told } };
 }
@@ -1680,6 +1709,8 @@ void newsFromJson(const json& j, NewsDesk& d) {
         for (const auto& f : ij.value("funerals", json::array()))
             is.funerals.push_back({ f.value("p", kNoPerson), f.value("n", ""), f.value("o", ""), f.value("hall", ""), f.value("town", ""),
                                     f.value("h", std::int64_t{ 0 }), f.value("m", std::vector<PersonId>{}), f.value("pk", false), f.value("k", false), f.value("d", std::int64_t{ 0 }) });
+        for (const auto& n : ij.value("work", json::array()))
+            is.notices.push_back({ n.value("j", JobId{ 0 }), n.value("t", ""), n.value("hl", ""), n.value("b", ""), n.value("r", 0), n.value("d", 0.0f), n.value("c", ""), n.value("cn", ""), n.value("q", false) });
         d.issues.push_back(std::move(is));
     }
 }

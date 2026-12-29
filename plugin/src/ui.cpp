@@ -82,6 +82,7 @@ std::atomic<RE::FormID> g_aimRef{ 0 };
 PortraitUrlFn g_portraitUrl = nullptr;   // SetPortraitSource
 PortraitSeenFn g_portraitSeen = nullptr;
 SketchFn g_sketches = nullptr;            // SetSketchSource
+BeastFn g_beasts = nullptr;               // SetBeastSource
 FigureSource g_fig;                       // SetFigureSource
 std::map<std::string, std::pair<std::uint32_t, bool>> g_slots;  // open figure slots: person, known
 std::string g_cardShown;  // the name card JSON on screen ("" = none)
@@ -181,6 +182,23 @@ void ShowLine(const gb::NoticeShown& n, bool styled) {
 bool InCombat() {
     auto* player = RE::PlayerCharacter::GetSingleton();
     return player && player->IsInCombat();
+}
+
+// The reputation gauge: what moved it, as soon as the world is on screen, fight or not; nothing waits too long to be told.
+// Several at once go to the page one after the other, which adds them up.
+std::vector<gb::NoticeMsg> g_repWaiting;  // under g_lineLock
+
+void PumpRep() {
+    if (!WorldOnScreen()) return;
+    std::vector<gb::NoticeMsg> out;
+    {
+        std::scoped_lock lock(g_lineLock);
+        out.swap(g_repWaiting);
+    }
+    for (const auto& m : out)
+        if (Pages() && g_hudReady) Call(g_hud, "gbRep", gb::ui::repJson(m, g_set));
+        else RE::SendHUDMessage::ShowHUDMessage((m.title + ": " + m.text).c_str());
+    if (!out.empty()) spdlog::info("ui: reputation shown, {} change(s), now {:.0f}", out.size(), out.back().rep->to);
 }
 
 void PumpLines() {
@@ -401,7 +419,7 @@ void SendStill(const std::string& slot, const std::string& why) {
     if (it == g_slots.end()) return;
     g_liveSlots.erase(slot);
     nlohmann::json j{ { "slot", slot }, { "person", it->second.first }, { "state", "none" } };
-    if (g_fig.still)
+    if (g_fig.still && !(why == "coming" && S().sim && S().sim->personFallen(it->second.first)))
         if (const auto f = g_fig.still(it->second.first, it->second.second); f && !f->url.empty())
             j = StillJson(slot, it->second.first, *f);
     j["why"] = why;
@@ -708,13 +726,46 @@ void JsSketches(const std::string& text) {
     }
 }
 
+// The creature of a hunting notice: {"beast":"troll","ink":"#24201b"}. "coming": it is being drawn, the page asks again.
+void JsBeast(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!g_beasts || !j.is_object()) return;
+    const std::string key = j.value("beast", std::string{}), ink = j.value("ink", std::string("#24201b"));
+    if (key.empty()) return;
+    g_beasts(key, static_cast<std::uint32_t>(std::strtoul(ink.c_str() + (ink.starts_with('#') ? 1 : 0), nullptr, 16)) & 0xFFFFFF,
+             [key, ink](const std::string& url, bool coming) {
+                 if (g_menuOpen) Call(g_menu, "gbSketch", nlohmann::json{ { "beast", key }, { "ink", ink }, { "url", url }, { "coming", coming } }.dump());
+             });
+}
+
+// A notice in the paper being read, answered: {"job": 12}. The page is told how it went, and the Jobs tab has it.
+void JsTakeJob(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !S().sim) return;
+    const std::uint32_t job = j.value("job", 0u);
+    const auto a = S().sim->takeNotice(job);
+    Call(g_menu, "gbData", MenuJson());
+    Call(g_menu, "gbTaken", gb::dumpText(nlohmann::json{ { "job", job }, { "ok", a.ok }, { "text", a.text } }));
+}
+
+// A job put into the game's quest log, or taken out of it, from the Jobs tab: {"job": 12, "on": true}.
+void JsTrackJob(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !S().sim) return;
+    const std::uint32_t job = j.value("job", 0u);
+    const bool on = j.value("on", false), ok = S().sim->trackJob(job, on);
+    spdlog::info("ui: job {} {} the quest log{}", job, on ? "into" : "out of", ok ? "" : " (no room, or it is over)");
+    Call(g_menu, "gbData", MenuJson());
+    Call(g_menu, "gbTracked", nlohmann::json{ { "job", job }, { "on", on }, { "ok", ok } }.dump());
+}
+
 void Stage(const std::string& slot, const nlohmann::json& st) {
     g_fig.stage(slot, std::max(1u, st.value("w", 1u)), std::max(1u, st.value("h", 1u)), st.value("radius", 0.0f),
-                st.value("fill", std::string("#0d1012")));
+                st.value("fill", std::string("top:1")));
 }
 
 // A figure slot on the page: {"slot":"card0","person":12,"w":300,"h":600 (device px),"radius":0 (device px),
-// "fill":"#0d1012","faceOn":false,"known":true}. The live view if it can draw him (FigureStatus then hands the page
+// "fill":"top:1" (his light: liveview::SetStage),"faceOn":false,"known":true}. The live view if it can draw him (FigureStatus then hands the page
 // its image); else his stored figure; else "none".
 void JsFigure(const std::string& text) {
     if (!g_menuOpen) return;
@@ -727,12 +778,13 @@ void JsFigure(const std::string& text) {
         if (const auto it = g_slots.find(slot); it == g_slots.end() || it->second.first != person) g_liveSlots.erase(slot);
         g_slots[slot] = { person, known };
         // His stored picture at once: the live one takes its place when it is drawn (Phantasm may need a few frames).
-        if (g_fig.still && g_fig.open)
+        const bool fallen = S().sim && S().sim->personFallen(person);  // his picture is of him alive, often in a fight: not even for a moment
+        if (g_fig.still && g_fig.open && !fallen)
             if (const auto f = g_fig.still(person, known); f && !f->url.empty())
             {
                 auto s = StillJson(slot, person, *f);
                 s["pending"] = true;
-                Call(g_menu, "gbFigureState", s.dump());
+                Call(g_menu, "gbFigureState", gb::dumpText(s));
             }
         bool live = false;
         if (g_fig.open && g_fig.stage) {
@@ -745,7 +797,7 @@ void JsFigure(const std::string& text) {
     }
 }
 
-// A slot changed size: [{"slot":"card0","w":..,"h":.. (device px),"radius":0,"fill":"#rrggbb"},...]
+// A slot changed size: [{"slot":"card0","w":..,"h":.. (device px),"radius":0,"fill":"top:1"},...]
 void JsStage(const std::string& text) {
     if (!g_fig.stage) return;
     try {
@@ -832,7 +884,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit }, { "gbFigureRound", JsFigureRound },
     { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
-    { "gbGameSetting", JsGameSetting },
+    { "gbGameSetting", JsGameSetting }, { "gbBeast", JsBeast }, { "gbTakeJob", JsTakeJob }, { "gbTrackJob", JsTrackJob },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.
@@ -1247,6 +1299,8 @@ void LoadSettings() {
                     if (key == "sShow") gb::ui::applySettings(g_set, nlohmann::json{ { "noticeShow", value } }.dump());
                     else if (key == "sPosition") gb::ui::applySettings(g_set, nlohmann::json{ { "noticePos", value } }.dump());
                     else if (key == "fSeconds") g_set.noticeSeconds = std::clamp(std::stof(value), 2.0f, 20.0f);
+                    else if (key == "sTalkPosition") gb::ui::applySettings(g_set, nlohmann::json{ { "talkPos", value } }.dump());
+                    else if (key == "fTalkSeconds") g_set.talkSeconds = std::clamp(std::stof(value), 2.0f, 20.0f);
                     else if (std::stoi(value) == 0) g_set.noticeOff.insert(key);
                     else g_set.noticeOff.erase(key);
                     continue;
@@ -1254,6 +1308,7 @@ void LoadSettings() {
                 if (key == "bNameCard") g_set.nameCard = std::stoi(value) != 0;
                 else if (key == "bNotices") g_set.noticeShow = std::stoi(value) != 0 ? g_set.noticeShow : gb::ui::NoticeShow::Off;
                 else if (key == "bTitleCard") g_set.titleCard = std::stoi(value) != 0;
+                else if (key == "bReputation") g_set.repGauge = std::stoi(value) != 0;
                 else if (key == "bQuiet") g_set.quiet = std::stoi(value) != 0;
                 else if (key == "fNoticeGapSeconds") g_set.noticeGap = std::clamp(std::stof(value), 1.0f, 30.0f);
                 else if (key == "iMenuKey") g_set.menuKey = static_cast<std::uint32_t>(std::stoul(value, nullptr, 0));
@@ -1323,6 +1378,7 @@ void Reset() {
     {
         std::scoped_lock lock(g_lineLock);
         g_queue.clear();  // a different game: its history too
+        g_repWaiting.clear();
     }
     g_watch.clear();
     g_introduced.clear();
@@ -1352,6 +1408,7 @@ void Tick() {
     }
     BoxKeys::Sync();
     SyncHudVisibility();
+    PumpRep();
     PumpLines();
     PumpTitles();
     PumpAsks();
@@ -1369,7 +1426,9 @@ void Notice(gb::NoticeMsg m) {
     gb::NoticeShown prompt;
     {
         std::scoped_lock lock(g_lineLock);
+        const gb::NoticeMsg rep = m.rep ? m : gb::NoticeMsg{};
         r = g_queue.push(g_cat, std::move(m), g_set, Seconds(), when);
+        if (r == gb::NoticeQueue::Push::Gauge) g_repWaiting.push_back(rep);
         if (r == gb::NoticeQueue::Push::Now) prompt = g_queue.prompt();
     }
     if (r != gb::NoticeQueue::Push::Now) return;
@@ -1421,9 +1480,10 @@ void Remark(const std::string& speaker, const std::string& text) {
     if (text.empty()) return;
     spdlog::info("remark: {}: {}", speaker, text);
     if (Pages() && g_hudReady) {
-        g_remarkUntil = Clock::now() + std::chrono::milliseconds(5200);
+        g_remarkUntil = Clock::now() + std::chrono::milliseconds(static_cast<int>(g_set.talkSeconds * 1000) + 500);  // and its fade
         SyncHudVisibility();
-        Call(g_hud, "gbRemark", nlohmann::json{ { "speaker", speaker }, { "text", text } }.dump());
+        Call(g_hud, "gbRemark", gb::dumpText(nlohmann::json{ { "speaker", speaker }, { "text", text }, { "pos", g_set.talkPos }, { "seconds", g_set.talkSeconds },
+                                                               { "notices", g_set.noticePos } }));
         return;
     }
     RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", speaker, text).c_str());
@@ -1486,7 +1546,7 @@ void FigureStatus(const std::string& slot, const std::string& state, const std::
         if (state.starts_with("shown")) g_liveSlots.insert(slot);
         else g_liveSlots.erase(slot);
         if (!imageUrl.empty()) j["url"] = imageUrl;  // shown: the live view's texture image
-        Call(g_menu, "gbFigureState", j.dump());
+        Call(g_menu, "gbFigureState", gb::dumpText(j));
     });
 }
 
@@ -1497,6 +1557,7 @@ void SetPortraitSource(PortraitUrlFn url, PortraitSeenFn seen) {
 }
 
 void SetSketchSource(SketchFn sketches) { g_sketches = sketches; }
+void SetBeastSource(BeastFn beasts) { g_beasts = beasts; }
 
 }  // namespace grudge::ui
 

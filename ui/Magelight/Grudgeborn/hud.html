@@ -12,6 +12,8 @@
                         during a camera shot, with his line under it) or "compact" (small, top centre: he joins a fight)
        gbShot(json)     the frame of a camera shot (plugin/src/intro.cpp): {on, bars, edge 0..1, black, fade seconds}
        gbSay(json)      a line he speaks: {who, text, cinematic}, as a subtitle low in the middle
+       gbRep(json)      his reputation moved (gb/notices.h RepShift): the gauge, at the side of the screen where the
+                        notices are, half way up. More while it is up is added to it.
        gbTheme("id")    the look the player picked (themes/themes.js) -->
 <html lang="en">
 <head>
@@ -21,6 +23,30 @@
   #edge, #black { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; pointer-events: none; }
   #edge { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 38%, rgba(0,0,0,.55) 74%, rgba(0,0,0,.95) 100%); transition: opacity .35s ease; }
   #black { background: #000; transition: opacity .2s linear; }
+  /* the balloon someone speaks in, where the player wants it (the theme draws it at the top) */
+  #remark[data-pos$="left"], #remark[data-pos$="right"] { transform: none; max-width: 30vw; }
+  #remark[data-pos$="left"] { left: 3.2vw; right: auto; }
+  #remark[data-pos$="right"] { left: auto; right: 3.2vw; }
+  #remark[data-pos="topleft"], #remark[data-pos="topright"] { top: 7.5vh; }
+  #remark[data-pos^="bottom"] { top: auto; bottom: 24vh; }
+  /* the reputation gauge, in the theme's own colours */
+  #rep { --acc:#a9cad8; position:absolute; top:42vh; width:23vw; box-sizing:border-box; padding:1.1vh 1.1vw 1.2vh; color:var(--ink);
+         background:var(--plate, rgba(10,12,14,.88)); border:1px solid var(--edge, rgba(205,191,158,.35)); opacity:0; transition:opacity .4s ease, transform .4s cubic-bezier(.2,.8,.25,1); }
+  #rep.right { right:3.2vw; transform:translateX(3vw); } #rep.left { left:3.2vw; transform:translateX(-3vw); }
+  #rep.on { opacity:1; transform:none; }
+  #rep .top { display:flex; align-items:center; justify-content:space-between; }
+  #rep .lab { display:flex; align-items:center; font-size:1.45vh; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); font-family:var(--head, inherit); }
+  #rep .lab svg { width:2.1vh; height:2.1vh; margin-right:.6vw; stroke:var(--acc); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  #rep .num { font-size:3.1vh; line-height:1; font-weight:600; color:var(--acc); }
+  #rep .track { position:relative; height:.8vh; margin:1.2vh 0 .8vh; background:linear-gradient(90deg, rgba(196,74,54,.6), rgba(120,120,120,.28) 45%, rgba(120,120,120,.28) 55%, rgba(120,176,204,.6)); }
+  #rep .track i { position:absolute; left:50%; top:-.35vh; width:1px; height:1.5vh; background:var(--dim); }
+  #rep .moved { position:absolute; top:0; height:100%; min-width:3px; background:var(--acc); transition:left .9s ease .35s, width .9s ease .35s; }
+  #rep .at { position:absolute; top:-.45vh; width:4px; height:1.7vh; margin-left:-2px; background:#fff; box-shadow:0 0 5px #000; transition:left .9s ease .35s; }
+  #rep .rank { display:flex; justify-content:space-between; font-size:1.45vh; color:var(--dim); }
+  #rep .rank b { font-weight:600; color:var(--ink); } #rep.turn .rank b { color:var(--acc); }
+  #rep .why { margin-top:.6vh; font-size:1.7vh; line-height:1.3; } #rep .know { font-size:1.4vh; color:var(--dim); margin-top:.2vh; }
+  body.bars #rep { opacity:0; }
+  #remark[data-pos$="left"]::after { left: 3vh; } #remark[data-pos$="right"]::after { left: auto; right: 3vh; }
 </style>
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
@@ -28,6 +54,7 @@
 <body>
   <div id="edge"></div>
   <div id="notices" data-pos="topleft"></div>
+  <div id="rep"><div class="top"><div class="lab"></div><div class="num"></div></div><div class="track"><i></i><div class="moved"></div><div class="at"></div></div><div class="rank"><span></span><b></b></div><div class="why"></div><div class="know"></div></div>
   <div id="banner"><div class="ic"></div><div class="tl"></div><div class="rule"></div><div class="ln"></div><div class="mo"></div></div>
   <div id="remark"><div class="who"></div><div class="say"></div></div>
   <div id="card"><div class="outfit"><span class="where"></span><span class="hate"></span></div><div class="name"><span class="nm"></span><span class="lv"></span></div><div class="line"></div></div>
@@ -88,6 +115,36 @@
     setTimeout(() => drop(el), ms);
   };
 
+  let repUp = null, repTimer = 0;  // the change on screen: {from, to, delta, n, turn}
+  window.gbRep = (s) => {
+    const r = parse(s); if (!r) return;
+    const el = $("#rep"), pct = (v) => Math.max(0, Math.min(100, (v + 1000) / 20));
+    const more = repUp;
+    repUp = more ? { from: more.from, to: r.to, delta: more.delta + r.delta, n: more.n + 1, turn: more.turn || r.turn }
+                 : { from: r.from, to: r.to, delta: r.delta, n: 1, turn: r.turn };
+    const up = repUp.delta >= 0, acc = gbAccent(up ? "#a9cad8" : "#e8836b");
+    el.style.setProperty("--acc", acc);
+    el.className = (r.right ? "right" : "left") + (more ? " on" : "") + (repUp.turn ? " turn" : "");
+    el.querySelector(".lab").innerHTML = icon(up ? "repup" : "repdown") + "<span>Reputation</span>";
+    el.querySelector(".num").textContent = (repUp.delta > 0 ? "+" : repUp.delta < 0 ? "\u2212" : "") + Math.abs(repUp.delta);
+    el.querySelector(".rank span").textContent = repUp.turn > 0 ? "You have risen to" : repUp.turn < 0 ? "You have fallen to" : "Your standing";
+    el.querySelector(".rank b").textContent = r.rank;
+    el.querySelector(".why").textContent = r.text + (repUp.n > 1 ? ` (and ${repUp.n - 1} more)` : "");
+    el.querySelector(".know").textContent = r.sub || "";
+    el.querySelector(".know").style.display = r.sub ? "" : "none";
+    const at = el.querySelector(".at"), moved = el.querySelector(".moved"), a = pct(repUp.from), b = pct(repUp.to);
+    if (!more) {  // it starts where his name stood, then slides
+      at.style.transition = moved.style.transition = "none";
+      at.style.left = moved.style.left = a + "%"; moved.style.width = "0";
+      void el.offsetWidth;
+      at.style.transition = moved.style.transition = "";
+    }
+    el.classList.add("on");
+    at.style.left = b + "%"; moved.style.left = Math.min(a, b) + "%"; moved.style.width = Math.abs(b - a) + "%";
+    clearTimeout(repTimer);
+    repTimer = setTimeout(() => { el.classList.remove("on"); repUp = null; }, Math.max(4, r.seconds || 5) * 1000);
+  };
+
   window.gbNoticeDone = (s) => {
     const key = parse(s);
     [...document.querySelectorAll("#notices .nt.prompt")].filter((c) => c.dataset.key === key).forEach(drop);
@@ -117,15 +174,31 @@
     cardShow();
   };
 
-  let remarkTimer = 0;
+  let remarkTimer = 0, roomTimer = 0;
+  // Notices in the same place stand clear of the balloon while it is up. `where`: the notices' own place, with a balloon.
+  function makeRoom(where) {
+    const box = $("#notices"), b = $("#remark");
+    box.style.marginTop = box.style.marginBottom = "";
+    if (!where) return;
+    if (!box.children.length) box.dataset.pos = where;
+    if (box.dataset.pos !== b.dataset.pos) return;
+    const gap = innerHeight * 0.02, r = b.getBoundingClientRect(), n = getComputedStyle(box);
+    const vh = (px) => Math.max(0, px / innerHeight * 100).toFixed(2) + "vh";
+    if (b.dataset.pos.startsWith("top")) box.style.marginTop = vh(r.bottom + gap - parseFloat(n.top));
+    else box.style.marginBottom = vh(innerHeight - r.top + gap - parseFloat(n.bottom));
+  }
   window.gbRemark = (s) => {
     const r = parse(s); if (!r) return;
     const el = $("#remark");
     el.querySelector(".who").textContent = r.speaker;
     el.querySelector(".say").textContent = "“" + r.text + "”";
+    el.dataset.pos = r.pos || "top";
+    makeRoom(r.notices);
     el.classList.add("on");
     clearTimeout(remarkTimer);
-    remarkTimer = setTimeout(() => el.classList.remove("on"), 4800);
+    clearTimeout(roomTimer);
+    roomTimer = setTimeout(() => makeRoom(r.notices), 300);  // again once the font is in: until then the line may wrap otherwise
+    remarkTimer = setTimeout(() => { el.classList.remove("on"); clearTimeout(roomTimer); makeRoom(); }, Math.max(2, r.seconds || 5) * 1000);
   };
 
   window.gbTitle = (s) => {

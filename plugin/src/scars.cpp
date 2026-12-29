@@ -17,6 +17,7 @@
 
 #include "../../third_party/CombatScarsAPI/CombatScarsAPI.h"
 
+#include <chrono>
 #include <unordered_map>
 #include <vector>
 
@@ -29,12 +30,14 @@ using Place = CombatScarsAPI::Place;
 
 constexpr std::uint32_t kRecordVersion = 1;
 constexpr int kTickEvery = 4;     // ticker passes (every 2 s)
+constexpr auto kTryAgain = std::chrono::seconds(60);
 constexpr float kHealed = 2.5f;  // between pink and healed: an old wound, still plain to see
 
 API* g_api = nullptr;
 // Everyone kept for us, and the injuries already put on that body (Injury bits); main thread only.
 std::unordered_map<RE::FormID, std::uint32_t> g_given;
 int g_tick = 0;
+std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> g_later;  // no bare skin there: when to try again
 
 struct Mark {
     std::uint32_t injury;
@@ -96,9 +99,20 @@ void Tick() {
     auto* sim = S().sim.get();
     if (!g_api || !sim || ++g_tick < kTickEvery) return;
     g_tick = 0;
+    const auto now = std::chrono::steady_clock::now();
     if (auto* lists = RE::ProcessLists::GetSingleton())
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
+            // Someone beaten and let go carries his mark from then on, in the body he has.
+            if (a && !a->IsDead() && !a->IsPlayerRef() && a->Is3DLoaded() && !standins::Is(a->GetFormID()))
+                if (const auto key = sim->portraitKey(a->GetFormID()))
+                    if (const auto all = sim->injuriesOf(key->person)) {
+                        const auto had = g_given.find(a->GetFormID());
+                        std::uint32_t ours = 0;
+                        for (const auto& m : kMarks) ours |= m.injury;
+                        if ((all & ours & ~(had == g_given.end() ? 0u : had->second)) != 0)
+                            if (auto& at = g_later[a->GetFormID()]; now >= at) at = now + kTryAgain, Dress(a.get(), all);
+                    }
             if (!a || a->IsDead() || g_api->IsKept(a.get()) || !sim->isNemesis(a->GetFormID())) continue;
             Keep(a.get());
             g_given.try_emplace(a->GetFormID(), 0u);
@@ -138,6 +152,6 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
     return true;
 }
 
-void Revert() { g_given.clear(); }
+void Revert() { g_given.clear(), g_later.clear(); }
 
 }  // namespace grudge::scars

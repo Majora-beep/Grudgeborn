@@ -1,6 +1,7 @@
 // World <-> JSON. The static data (outfits.json etc.) is not saved; only what
 // changed in this save's world. Field names are stable: bump "format" on change.
 #include "gb/world.h"
+#include "gb/text.h"
 #include "news_json.h"
 #include "xray_json.h"
 
@@ -53,6 +54,7 @@ json personToJson(const Person& p) {
     };
     if (p.regard != 0) out["regard"] = p.regard;
     if (p.fightAt >= 0) out["fight"] = { p.fightAt, p.fightGrudge };
+    if (p.beatenFrom >= 0) out["beaten"] = { p.beatenFrom, p.beatenHealed ? 1 : 0 };
     if (p.headless) out["headless"] = true;
     if (p.lore) {
         out["lore"] = true;
@@ -69,6 +71,7 @@ json personToJson(const Person& p) {
     if (!p.leads.empty()) out["leads"] = p.leads;
     if (p.horseRank >= 0) out["horse"] = { p.horse, p.horseRank };  // world_travel.cpp; older saves lack it
     if (p.townlife.resident()) out["town"] = { p.townlife.town, p.townlife.wanders, p.townlife.movesAt, p.townlife.look };  // townsfolk
+    if (p.townlife.resident() && !p.townlife.face.empty()) out["face"] = p.townlife.face;
     if (p.townlife.resident() && p.townlife.coin >= 0) {  // world_lives.cpp
         json diary = json::array();
         for (const auto& [h, t] : p.townlife.diary) diary.push_back({ h, t });
@@ -165,6 +168,7 @@ Person personFromJson(const json& j) {
         p.townlife.wanders = (*t)[1].get<bool>();
         p.townlife.movesAt = (*t)[2].get<std::int64_t>();
         p.townlife.look = (*t)[3].get<std::uint8_t>();
+        p.townlife.face = j.value("face", "");
         if (auto l = j.find("life"); l != j.end() && l->is_array() && l->size() == 4) {
             p.townlife.coin = (*l)[0].get<int>();
             p.townlife.odd = (*l)[1].get<int>();
@@ -216,6 +220,7 @@ Person personFromJson(const json& j) {
     p.lore = j.value("lore", false);
     p.loreRole = j.value("loreRole", std::string{});
     if (auto it = j.find("fight"); it != j.end() && it->is_array() && it->size() == 2) p.fightAt = (*it)[0].get<std::int64_t>(), p.fightGrudge = (*it)[1].get<float>();
+    if (auto it = j.find("beaten"); it != j.end() && it->is_array() && it->size() == 2) p.beatenFrom = (*it)[0].get<float>(), p.beatenHealed = (*it)[1].get<int>() != 0;
     p.encounters = j.value("encounters", 0);
     p.defeats = j.value("defeats", 0);
     p.mercies = j.value("mercies", 0);
@@ -379,6 +384,7 @@ std::string World::toJson() const {
     root["townsfolk"] = { { "seeded", townsSeeded_ } };  // world_townsfolk.cpp
     intelToJson(root);  // world_intel.cpp
     alignToJson(&root);  // the player's reputation (world_alignment.cpp)
+    publicToJson(&root);  // ...and what people know of him (world_public.cpp)
     recruitToJson(root);  // world_recruit.cpp
     membershipToJson(root);  // world_membership.cpp
     storyToJson(root);  // world_story.cpp
@@ -386,7 +392,7 @@ std::string World::toJson() const {
     if (!wornTitle_.empty()) root["wornTitle"] = wornTitle_;
     if (moraDay_ >= 0) root["moraDay"] = moraDay_;
     kidnapToJson(root);  // world_kidnap.cpp (only once there was one)
-    return root.dump();
+    return dumpText(root);  // a name in another encoding never costs the save (gb/text.h)
 }
 
 std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, WorldSettings settings) {
@@ -590,6 +596,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
     }
     w->favoursFromJson(&root);  // the ledger; older saves get their mercy debts converted
     w->alignFromJson(&root);  // the player's reputation; absent in older saves (the catch-up comes from the game's stats)
+    w->publicFromJson(&root);
     w->hideoutsFromJson(root, remap);
     w->plannedFromJson(root, remap);  // world_planned.cpp; absent in older saves
     w->alliancesFromJson(root);  // by outfit key; a save from before alliances gets the lore's pacts

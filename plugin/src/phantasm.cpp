@@ -406,10 +406,8 @@ bool RequestPortrait(RE::FormID actor, std::uint32_t width, std::uint32_t height
     return true;
 }
 
-bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn) {
+static bool Cutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, const std::string& hints) {
     if (!g_api || !actor || !width || !height || !GB_PHANTASM_HAS(g_api, RequestStillHinted)) return false;
-    // The whole figure on his own: his standing idle, a neutral face, Phantasm's default light, what he carries.
-    const std::string hints = turn == 0.0f ? std::string("weapons=on") : fmt::format("weapons=on;turn={:.1f}", kCutoutTurn + turn);
     std::uint32_t req = 0;
     auto quiet = std::make_shared<Quiet>(actor);
     auto wiped = std::make_shared<Wiped>(actor);
@@ -420,6 +418,15 @@ bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, 
     }
     g_stills[req] = PendingStill{std::move(done), std::move(quiet), std::move(wiped), actor};
     return true;
+}
+
+// The whole figure on his own: his standing idle, a neutral face, Phantasm's default light, what he carries.
+bool RequestCutout(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done, float turn) {
+    return Cutout(actor, width, height, std::move(done), turn == 0.0f ? std::string("weapons=on") : fmt::format("weapons=on;turn={:.1f}", kCutoutTurn + turn));
+}
+
+bool RequestFromInFront(RE::FormID actor, std::uint32_t width, std::uint32_t height, PortraitFn done) {
+    return Cutout(actor, width, height, std::move(done), "weapons=on;turn=0;pose=captured");
 }
 
 }  // namespace grudge::phantasm

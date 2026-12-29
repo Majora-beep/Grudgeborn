@@ -4,6 +4,10 @@
 :root { --cp:var(--panel, rgba(20,22,24,.94)); --ce:var(--edge, rgba(190,170,130,.35)); --ce2:var(--edge2, rgba(205,185,145,.6)); --cb:var(--bone, #f2ece0);
         --cd:var(--dim, #9a9a9a); --ci:var(--ink, #ebebeb); --chead:var(--head, inherit); --cr:var(--r, .3vh); }
 
+/* the tree: "Guard" and "Sworn" stand at the right of the byname's line, not over the end of a long name (user, 2026-12-28) */
+.card.marked .mark { top:auto; bottom:2.1vh; line-height:1; }
+.card.marked .ce { padding-right:3.4vw; }
+
 .face { position:relative; }
 .face > img { position:relative; }
 
@@ -23,6 +27,8 @@
 .jn { font-family:var(--chead); font-size:2.3vh; line-height:1.2; letter-spacing:.05em; text-transform:uppercase; color:var(--cb); margin:.4vh 0 .7vh; }
 .jo { font-size:1.6vh; line-height:1.4; color:var(--ci); }
 .jx { font-size:1.35vh; margin-top:.5vh; color:var(--tan, var(--ci)); }
+.jlog { display:flex; align-items:center; gap:1.2vw; margin-top:1.3vh; padding-top:1.2vh; border-top:1px solid var(--ce); font-size:1.35vh; color:var(--cd); }
+.jlog .btn { margin:0; flex:none; }
 .jbody { margin-top:1.3vh; padding-top:1.2vh; border-top:1px solid var(--ce); }
 .jrows { display:grid; grid-template-columns:7vw 1fr; row-gap:.6vh; font-size:1.45vh; line-height:1.35; color:var(--ci); }
 .jrows .k { font-size:1.1vh; letter-spacing:.12em; text-transform:uppercase; color:var(--cd); padding-top:.25vh; }

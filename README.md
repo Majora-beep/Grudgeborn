@@ -7,14 +7,14 @@ the Silver Hand, the Vigilants, the vampire covens, bandit gangs) have leaders, 
 supplies and ground. They feud, go to war, make truces and pick new leaders whether you watch or not,
 and everything goes into a chronicle.
 
-**Status: alpha (0.1.8-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
+**Status: alpha (0.1.9-alpha).** Playable and in daily use, but young: expect rough edges, and keep a save from
 before you install it. Bug reports are welcome; the log is `Documents\My Games\Skyrim Special Edition\SKSE\Grudgeborn.log`.
 
 ## Requirements
 
 - Skyrim Anniversary Edition 1.6.1170, SKSE and Address Library. The installer also has a version for Skyrim SE
   1.5.97 (a second build, `-DGB_SKYRIM_SE=ON`); see `docs/README-1.5.97.txt`. For Skyrim 1.7 it
-  installs the 1.6 build, which nobody has tried there yet.
+  installs the 1.6 build, which players have confirmed works.
 - **Magelight UI 1.6.0 or later** (1.10.0+ tested) for Grudgeborn's HUD and menu pages. Optional: without it (or with
   `[UI] bUseMagelightUI=0` in `Grudgeborn.ini`) notices and title cards go to the game's notifications and the menu
   opens in the game's Book Menu.
@@ -114,7 +114,9 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE.txt](LICENSE.t
 - The plugin links [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), which is GPL-3.0-or-later, so
   Grudgeborn as distributed (DLL, plugin, data, pages) is GPL-3.0-or-later.
 - Fork it, patch it, port it: keep the licence and offer your source.
-- One file is not covered: `ui/Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint from The
-  Elder Scrolls V: Skyrim, is Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
+- Two pictures are not covered: `ui/Magelight/Grudgeborn/db_hand.png`, the Dark Brotherhood's black handprint, and
+  `ui/Magelight/Grudgeborn/scenes/wall.jpg`, a picture rendered from Alduin's Wall, are Bethesda Softworks' artwork from
+  The Elder Scrolls V: Skyrim, used as Skyrim mods use the game's own art. The Wall's texture is from Cleaned Skyrim SE
+  Textures (Nexus Mods 38775).
 - Fonts: SIL Open Font License 1.1. Magelight UI and Phantasm API declarations: MIT (Severause). Combat Scars API
   header: MIT (nozarashi001).

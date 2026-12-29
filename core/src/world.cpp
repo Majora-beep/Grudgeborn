@@ -492,6 +492,7 @@ void World::fightsOver() {
     std::ranges::sort(done);  // the same order after a load
     for (const PersonId id : done) {
         Person& p = people_.at(id);
+        if (p.beatenFrom >= 0 && p.alive && !p.nemesis) takesGrudge(p, MercyReport{}, false), p.beatenFrom = -1;  // the verdict never came: as if let go
         p.fightAt = -1;
         p.fightGrudge = 0;
         if (p.alive && !p.presumedDead) updateHate(p);

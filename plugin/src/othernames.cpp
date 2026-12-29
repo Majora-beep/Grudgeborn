@@ -101,7 +101,7 @@ std::string NameOf(RE::Actor* a) {
     if (n.empty()) return n;
     spdlog::info("names: {:08X} is {}, as NPCs Names Distributor has it", a->GetFormID(), n);
     g_its[a->GetFormID()] = n;
-    return n;
+    return gb::utf8(n);  // put right, it isn't what NND shows: Give sets it
 }
 
 void Give(RE::Actor* a, const std::string& name) {

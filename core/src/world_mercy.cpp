@@ -219,6 +219,14 @@ void World::recordDefeat(PersonId victim) {
     if (!p || !p->alive) return;
     ++p->defeats;
     p->metPlayer = true;
+    // No enemy of the player before this fight: what he makes of it waits for the verdict (takesGrudge).
+    if (const float from = p->grudge - (inFight(*p) ? p->fightGrudge : 0.0f);
+        !p->nemesis && p->hate == Hate::None && !biding(*p) && p->resolve == Resolve::Hunts && from < rules::breakingPoint(p->temper)) {
+        if (!inFight(*p)) p->fightGrudge = 0;
+        p->beatenFrom = std::max(0.0f, from);
+        p->beatenHealed = false;
+        p->fightAt = now_;
+    }
     p->grudge = std::clamp(p->grudge + rules::kDefeatDelta[rules::ti(p->temper)] * settings_.grudgeScale, 0.0f, 200.0f);
     p->memories.push_back({ now_, "beaten by the player", 1.0f });
     leadsOnDown(p->id);  // world_intel.cpp: one of the men at a lead's place
@@ -228,11 +236,106 @@ void World::recordDefeat(PersonId victim) {
     updateHate(*p);
 }
 
+float World::factionTies(OutfitId his, std::string* why) const {
+    using namespace rules;
+    const Outfit* mine = outfit(his);
+    if (!mine) return 0;
+    const auto feels = [&](const Outfit& o) {  // about the player, -1..1
+        const bool in = std::ranges::find(profile_.inFactions, o.key) != profile_.inFactions.end();
+        return std::clamp((aidStanding(o.id, {}) + o.regard) / 100.0f + (in ? kTiesMember : 0.0f), -1.0f, 1.0f);
+    };
+    const float own = feels(*mine);
+    float others = 0, most = 0;
+    std::string who;
+    for (const auto& o : outfits_) {
+        if (o.id == his || !o.alive) continue;
+        const float f = feels(o);
+        if (std::abs(f) < kTiesFloor) continue;
+        const float w = f * std::clamp(std::max(relationValue(his, o.id) / 100.0f, allied(his, o.id) ? kTiesAlly : -1.0f), -1.0f, 1.0f);
+        others += w;
+        if (std::abs(w) > most) most = std::abs(w), who = o.name;
+    }
+    others = std::clamp(others, -1.0f, 1.0f);
+    if (why) *why = std::format("{} {:+.2f}, others {:+.2f}{}", mine->name, own, others, who.empty() ? "" : " mostly " + who);
+    return std::clamp(kTiesOwn * own + kTiesOthers * others, -1.0f, 1.0f);
+}
+
+float World::grudgeTaken(const Person& p, const MercyReport& r, bool maimed, std::string* why) const {
+    using namespace rules;
+    const std::size_t t = ti(p.temper);
+    const float brk = breakingPoint(p.temper), scale = std::max(0.01f, settings_.grudgeScale);
+    const bool proud = p.temper == Temper::Proud || p.temper == Temper::Hothead;
+    // who he is, and what lay between them before
+    const float nature = kTakesBase[t] + kTakesOld * std::clamp(p.beatenFrom / brk, 0.0f, 1.0f);
+    // how he was beaten
+    float beaten = kTakesOneSided[t] * (1 - 2 * closeness(r)) + kTakesBy[static_cast<std::size_t>(r.beatenBy) % kTakesBy.size()] +
+                   std::min(kTakesAgainCap, kTakesAgain * static_cast<float>(std::max(0, p.defeats - 1)));
+    if (r.witnessed) beaten += proud ? kTakesWitnessedProud : kTakesWitnessed;
+    if (maimed) beaten += kTakesMaimed;
+    // what was done to him as he lay there
+    float done = std::min(kTakesKickCap, kTakesKick * static_cast<float>(r.strikes));
+    if (r.robbed) done += kTakesRobbed + (r.tookWeapon ? kTakesWeapon : 0.0f) + std::min(kTakesValueCap, static_cast<float>(r.robbedValue) * kTakesPerSeptim);
+    const float mercy = mercyDelta(p.temper, Hate::None, r, std::max(0, p.mercies - 1)).total() * scale;  // told on its own, above
+    const float pressed = p.grudge - std::max(0.0f, p.beatenFrom) - p.fightGrudge - kDefeatDelta[t] * scale - mercy - (maimed ? kInjuryGrudge[t] * scale : 0.0f);
+    done += std::min(kTakesPressedCap, kTakesPressed * std::max(0.0f, pressed) / brk);
+    float chance = std::max(kTakesMin, nature + beaten + done);
+    const float healed = r.heal == HealKind::None ? 1.0f : kTakesHealed[t] * (r.heal == HealKind::Potion ? kTakesPotion : 1.0f);
+    // what he believes of the player
+    const float name = std::clamp((p.outfit != kNoOutfit ? outfitBelief(p.outfit) : believedIn(p.lastSeenHold)) / kAlignMax, -1.0f, 1.0f);
+    float known = 1;
+    if (name > 0) known = 1 - kTakesGoodName * name * (natureOf(p).moral < 0 ? 0.5f : 1.0f);
+    else known = 1 + (p.temper == Temper::Coward || p.temper == Temper::Drifter ? kTakesFeared : -kTakesBadName) * name;
+    std::string factions;
+    const float ties = 1 - kTakesTies * factionTies(p.outfit, why ? &factions : nullptr);
+    chance = std::clamp(chance * healed * known * ties * std::clamp(settings_.grudgeScale, 0.0f, 2.0f), 0.0f, kTakesMax);
+    if (why)
+        *why = std::format("{:.0f}% ({}, bore {:.0f} of {:.0f} before: {:+.0f}; how he was beaten {:+.0f}; done to him since {:+.0f}; healed x{:.2f}; your name {:+.0f} x{:.2f}; factions x{:.2f}{})",
+                           chance * 100, toString(p.temper), std::max(0.0f, p.beatenFrom), brk, nature * 100, beaten * 100, done * 100, healed, name * kAlignMax, known, ties, factions.empty() ? "" : ": " + factions);
+    return chance;
+}
+
+// He bears no more than a sore memory of it.
+void World::letsGo(Person& p) {
+    const float brk = rules::breakingPoint(p.temper), from = std::max(0.0f, p.beatenFrom);
+    if (p.grudge > from) p.grudge = std::min(from + rules::kTakesLeft * (p.grudge - from), std::max(from, rules::kTakesLeftCap * brk));
+    p.beatenFrom = -1;
+    p.restUntil = 0;
+}
+
+bool World::takesGrudge(Person& p, const MercyReport& r, bool maimed) {
+    std::string why;
+    const bool takes = rng_.chance(grudgeTaken(p, r, maimed, &why));
+    lastWeigh_ = std::format("{} holds it against you: {} -> {}", p.displayName(), why, takes ? "yes" : "no");
+    p.beatenHealed = r.heal != HealKind::None;
+    p.fightAt = -1;
+    p.fightGrudge = 0;
+    if (takes) p.grudge = std::max(p.grudge, rules::breakingPoint(p.temper) + 1);
+    else letsGo(p);
+    return takes;
+}
+
+void World::healedAfter(Person& p) {
+    if (p.beatenFrom < 0 || p.fightAt >= 0 || p.beatenHealed || p.nemesis || !biding(p)) return;
+    p.beatenHealed = true;
+    if (!rng_.chance(1 - rules::kTakesHealed[rules::ti(p.temper)])) {
+        p.grudge = std::max(p.grudge, rules::breakingPoint(p.temper) + 1);  // the kindness has taken some of it off
+        updateHate(p);
+        return;
+    }
+    letsGo(p);
+    updateHate(p);
+    log(EventKind::Forgiven, std::format("You healed {} after all. {} will not hold the beating against you.", p.displayName(), He(p)), { p.id }, p.outfit, kNoOutfit,
+        p.lastSeenHold, true);
+}
+
 MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     Person* p = person(victim);
     if (!p || !p->alive) return MercyOutcome::Killed;
     using namespace rules;
-    if (!r.killed) p->fightAt = -1;  // spared: he lived through it, and hates (or not) from here
+    lastWeigh_.clear();
+    const bool fresh = p->beatenFrom >= 0 && inFight(*p) && !p->nemesis;  // no enemy before: takesGrudge decides below
+    if (!fresh) p->beatenFrom = -1;
+    if (!r.killed && !fresh) p->fightAt = -1;  // spared: he lived through it, and hates (or not) from here
     const std::size_t t = ti(p->temper);
     const float brk = breakingPoint(p->temper);
     const Hate h0 = p->hate;
@@ -242,7 +345,8 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
     const std::string what = deeds(*p, r);
 
     if (r.killed) {
-        p->story.push_back({ year, "Beaten by the one he hunted, and finished where he lay.", now_ });
+        p->beatenFrom = -1;
+        p->story.push_back({ year, fresh ? "Beaten by the player, and finished where he lay." : "Beaten by the one he hunted, and finished where he lay.", now_ });
         log(EventKind::PlayerDeed, what.empty() ? std::format("You finished {} where {} lay.", p->displayName(), he(*p))
                                                 : std::format("You {}, then finished {}.", what, him(*p)),
             { p->id }, p->outfit, kNoOutfit, p->lastSeenHold, true);
@@ -252,6 +356,10 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
             ac.hold = p->lastSeenHold;
             ac.witnesses = r.witnessed ? 2 : 0;
             ac.victim = p->id;
+            // Worse if he had given up when told to, or had been let live already.
+            ac.scale = 1.0f + (r.yielded ? rules::kKilledYielded : 0.0f) + (r.letGo ? rules::kKilledLetGo : 0.0f);
+            if (r.letGo) ac.what = "killed someone you had let live";
+            else if (r.yielded) ac.what = "killed someone who had surrendered to you";
             alignmentDeed("killed_beaten", ac);
         }
         sureDeath_ = { p->id, false, false, true, (r.severed & LostHead) != 0 };  // finished where he lay: only plain luck saves him now
@@ -269,7 +377,13 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
         ac.hold = p->lastSeenHold;
         ac.witnesses = 1;
         ac.victim = p->id;
+        if (r.yielded) {  // he gave up when told to, and the word was kept
+            ac.scale = 1.5f;
+            ac.what = "spared an enemy who had surrendered";
+        }
         alignmentDeed("spared", ac);
+        ac.scale = 1;
+        ac.what.clear();
         if (r.robbed || r.strikes > 0) {
             ac.scale = static_cast<float>(std::min(3, (r.robbed ? 1 : 0) + r.strikes));
             alignmentDeed("cruelty", ac);
@@ -336,8 +450,9 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
         p->nemesis = false;
         p->hate = Hate::None;
         p->goal = {};
+        if (fresh) p->fightAt = -1, letsGo(*p);
         return finish(MercyOutcome::Broken, std::format("{}. {} has had enough: {} threw down {} weapons and left the life.", you, p->displayName(), he(*p), his(*p)),
-                      "Beaten and spared by the one he hunted, he gave up the sword.");
+                      fresh ? "Beaten and spared by the player, he gave up the sword." : "Beaten and spared by the one he hunted, he gave up the sword.");
     }
 
     // ---- utterly beaten, he may abandon hope of ever harming you himself
@@ -380,10 +495,11 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
             p->nemesis = false;
             p->hate = Hate::None;
             p->restUntil = 0;
+            if (fresh) p->fightAt = -1, p->beatenFrom = -1;
             if (p->goal.kind == GoalKind::Revenge) p->goal = {};
             return finish(MercyOutcome::LifeDebt,
                           std::format("{}. {} owes you {} life and knows it; {} will not raise a hand against you again.", you, p->displayName(), his(*p), he(*p)),
-                          "Owes his life to the one he swore to kill, and has sworn off the hunt.");
+                          fresh ? "Owes his life to the player, who beat him and let him go." : "Owes his life to the one he swore to kill, and has sworn off the hunt.");
         }
         if (h0 != Hate::None && rng_.chance(std::min(1.0f, (kResentedDebtBase[t] + kResentedDebtPer[t] * static_cast<float>(n)) * scale))) {
             p->debt = Debt::Resented;
@@ -394,6 +510,21 @@ MercyOutcome World::resolveMercy(PersonId victim, const MercyReport& r) {
                           std::format("{}. {} owes you {} life and hates you for it. Honour holds {} blade, for now.", you, p->displayName(), his(*p), his(*p)),
                           "Owes his life to the one he hates most, and cannot bear it.");
         }
+    }
+
+    // ---- no enemy of yours till now: whether he becomes one is weighed, not given
+    if (fresh) {
+        const bool takes = takesGrudge(*p, r, injured);
+        if (takes) p->restUntil = now_ + static_cast<std::int64_t>(std::max(1.0f, (r.heal != HealKind::None ? kRestDaysHealed : kRestDaysUnhealed) + rng_.range(0.0f, kRestDaysSpread) + kRestTemperDays[t]) * kHoursPerDay);
+        updateHate(*p);
+        if (takes)
+            return finish(cruel ? MercyOutcome::Enraged : MercyOutcome::Humiliated,
+                          std::format("{}. {} means to make you pay for it, once {} has mended ({}).", you, p->displayName(), he(*p), toString(hateFor(p->grudge, brk))),
+                          cruel ? "Beaten by the player and treated worse on the ground. Swore he would answer it." : "Beaten and let go by the player. Swore he would answer it.");
+        if (cruel)
+            return finish(MercyOutcome::Rested, std::format("{}. {} won't forget it, but {} isn't coming after you.", you, p->displayName(), he(*p)),
+                          "Beaten and ill used by the player, and thought better of a feud.");
+        return finish(MercyOutcome::Softened, std::format("{}. {} holds nothing against you for it.", you, p->displayName()), "Beaten by the player and let go, and left it at that.");
     }
 
     // ---- a Murderous man softened may drop a whole step
@@ -529,7 +660,9 @@ void World::wakeBiding() {
         }
         if (!woke || biding(p)) continue;
         const float brk = rules::breakingPoint(p.temper);
-        if (p.grudge >= brk && !p.nemesis) {
+        const bool first = p.beatenFrom >= 0;  // mended, and only now his enemy: updateHate says so (and most cowards pay others)
+        p.beatenFrom = -1;
+        if (p.grudge >= brk && !p.nemesis && !first) {
             p.nemesis = true;
             p.goal = { GoalKind::Revenge, kNoPerson };
             p.hate = hateFor(p.grudge, brk);

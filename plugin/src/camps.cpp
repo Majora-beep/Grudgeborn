@@ -257,7 +257,7 @@ RE::TESObjectREFR* FindStrongbox(const gb::CampView& v, RE::BGSLocation* loc) {
     cell->ForEachReference([&](RE::TESObjectREFR* r) {
         auto* b = r ? r->GetBaseObject() : nullptr;
         if (!b || !b->Is(RE::FormType::Container) || !InCampLoc(r, loc)) return RE::BSContainer::ForEachResult::kContinue;
-        const std::string_view n = r->GetDisplayFullName() ? r->GetDisplayFullName() : "";
+        const std::string_view n = people::Shown(r) ? people::Shown(r) : "";
         if (n.find("Chest") == n.npos && n.find("Strongbox") == n.npos) return RE::BSContainer::ForEachResult::kContinue;
         if (!best || (r->IsLocked() && !best->IsLocked())) best = r;
         return RE::BSContainer::ForEachResult::kContinue;
@@ -328,7 +328,7 @@ Cache g_cache;
 bool IsSupplyContainer(RE::TESObjectREFR* r) {
     auto* b = r ? r->GetBaseObject() : nullptr;
     if (!b || !b->Is(RE::FormType::Container)) return false;
-    const std::string_view n = r->GetDisplayFullName() ? r->GetDisplayFullName() : "";
+    const std::string_view n = people::Shown(r) ? people::Shown(r) : "";
     return n.find("Barrel") != n.npos || n.find("Sack") != n.npos || n.find("Crate") != n.npos;
 }
 
@@ -538,10 +538,37 @@ void Drain(const std::vector<gb::CampView>& views) {
 
 }  // namespace
 
+// One man out of a leveled list. The game cannot place the list itself: it makes an empty reference, not an actor (user's log,
+// 2026-12-28: a Vigilant's figure in the menu, asked for again and again, and nobody came). As the game picks: any entry up to the player's level, or
+// only the highest of those; below all of them, the lowest.
+static RE::TESBoundObject* OneOf(const RE::TESLevCharacter* list, std::uint16_t level, int depth = 0) {
+    if (!list || depth > 8) return nullptr;
+    std::uint16_t best = 0, least = 0xFFFF;
+    for (const auto& e : list->entries)
+        if (e.form) {
+            least = std::min(least, e.level);
+            if (e.level <= level) best = std::max(best, e.level);
+        }
+    const bool every = (list->llFlags & RE::TESLeveledList::kCalculateFromAllLevelsLTOrEqPCLevel) != 0;
+    std::vector<RE::TESForm*> fit;
+    for (const auto& e : list->entries)
+        if (e.form && (least > level ? e.level == least : every ? e.level <= level : e.level == best)) fit.push_back(e.form);
+    std::ranges::shuffle(fit, Rng());
+    for (auto* f : fit) {
+        if (auto* npc = f->As<RE::TESNPC>()) return npc;
+        if (auto* b = OneOf(f->As<RE::TESLevCharacter>(), level, depth + 1)) return b;
+    }
+    return nullptr;
+}
+
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey) {
     auto it = g_forms.spawn.find(outfitKey);
     if (it == g_forms.spawn.end() || it->second.empty()) return nullptr;
-    return it->second[std::uniform_int_distribution<std::size_t>(0, it->second.size() - 1)(Rng())];
+    auto* form = it->second[std::uniform_int_distribution<std::size_t>(0, it->second.size() - 1)(Rng())];
+    const auto* list = form->As<RE::TESLevCharacter>();
+    if (!list) return form;
+    const auto* pc = RE::PlayerCharacter::GetSingleton();
+    return OneOf(list, pc && pc->GetActorBase() ? std::max<std::uint16_t>(pc->GetLevel(), 1) : std::uint16_t{ 1 });
 }
 
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey) { ApplyOutlaw(a, outfitKey); }

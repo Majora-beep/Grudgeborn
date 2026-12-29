@@ -130,6 +130,8 @@ inline std::string followerTitle(const F& f) {
     if (f.renown >= 60) return "the Bold";
     return {};
 }
+// Added to what finishing a beaten man weighs (alignment.json killed_beaten, 15 points): he had given up (10), or been let live (12).
+constexpr float kKilledYielded = 0.67f, kKilledLetGo = 0.8f;
 constexpr float kDragonRenown = 10;                   // a nameless dragon killed in a hold (a named one: 25)
 constexpr std::array<float, 3> kFameSteps{ 50, 120, 250 };  // renown + infamy that gets a chronicle mention
 
@@ -354,6 +356,36 @@ inline float growChance(Temper t, const MercyReport& r, int defeats) {
     return std::min(0.9f, kGrowBase[static_cast<std::size_t>(t)] * (0.4f + 1.2f * closeness(r)) + kGrowPerDefeat * static_cast<float>(std::max(0, defeats - 1)));
 }
 inline float wiltChance(Temper t, const MercyReport& r) { return std::min(0.9f, kWiltBase[static_cast<std::size_t>(t)] * (1.6f - 1.2f * closeness(r))); }
+
+// Beaten and let live, and no enemy of the player before that fight: does he become one? (World::grudgeTaken; user, 2026-12-28:
+// healing or sparing someone must not make a nemesis of him by itself.) The anger of the fight is not enough: it is weighed
+// once, when the player is done with him. Temper order: Hothead Proud Cold Coward Greedy Loyal Drifter.
+constexpr std::array<float, 7> kTakesBase{ 0.28f, 0.32f, 0.14f, 0.06f, 0.14f, 0.10f, 0.06f };  // plainly spared by a player nobody knows
+constexpr float kTakesOld = 0.40f;          // x the share of his breaking point he already bore before the fight
+// One-sided (+) or close (-): being swatted aside shames the proud, and tells the rest to leave it be.
+constexpr std::array<float, 7> kTakesOneSided{ 0.05f, 0.12f, -0.06f, -0.05f, -0.06f, -0.04f, -0.05f };
+constexpr std::array<float, 7> kTakesBy{ 0, 0.02f, 0.03f, 0.08f, 0.03f, 0.05f, -0.08f };  // BeatenBy: fire hurts longest, fists are a brawl
+constexpr float kTakesWitnessed = 0.08f, kTakesWitnessedProud = 0.15f;  // his own people saw it
+constexpr float kTakesAgain = 0.08f, kTakesAgainCap = 0.24f;            // each beating before this one
+constexpr float kTakesMaimed = 0.20f;
+constexpr float kTakesRobbed = 0.22f, kTakesWeapon = 0.10f, kTakesPerSeptim = 1.0f / 3000.0f, kTakesValueCap = 0.12f;
+constexpr float kTakesKick = 0.12f, kTakesKickCap = 0.36f;
+constexpr float kTakesPressed = 0.30f, kTakesPressedCap = 0.25f;  // threatened as he lay there: x that grudge / his breaking point
+constexpr std::array<float, 7> kTakesHealed{ 0.55f, 0.90f, 0.45f, 0.25f, 0.55f, 0.25f, 0.35f };  // x, healed; a potion of the player's own a little further
+constexpr float kTakesPotion = 0.85f;
+constexpr float kTakesGoodName = 0.6f;      // x (1 - this) for one revered; half of that for the wicked, who like him no better for it
+constexpr float kTakesBadName = 0.6f;       // x (1 + this) for one reviled...
+constexpr float kTakesFeared = 0.5f;        // ...but cowards and drifters would rather not: x (1 - this)
+// The player's ties to the factions (World::factionTies, -1..1; user, 2026-12-28): x (1 - this x ties), so a friend of his own
+// people is halved, and a friend of their enemies half as much again.
+constexpr float kTakesTies = 0.5f;
+constexpr float kTiesOwn = 0.6f, kTiesOthers = 0.4f;  // what his own faction thinks of the player, and the company the player keeps
+constexpr float kTiesMember = 0.6f;         // the player is one of them (the game's own factions)
+constexpr float kTiesFloor = 0.15f;         // weaker feelings than this about the player are not worth counting
+constexpr float kTiesAlly = 0.6f;           // sworn allies: at least this close
+constexpr float kTakesMin = 0.01f, kTakesMax = 0.95f;
+constexpr float kTakesLeft = 0.25f;         // let go: what is left of the anger of that fight...
+constexpr float kTakesLeftCap = 0.55f;      // ...at most this share of his breaking point (or what he bore before)
 
 // Abandoning hope: only after an utterly one-sided fight (closeness under kAbandonCloseness); a low chance.
 constexpr float kAbandonCloseness = 0.25f, kAbandonBase = 0.12f, kAbandonPerDefeat = 0.05f, kAbandonCap = 0.35f;

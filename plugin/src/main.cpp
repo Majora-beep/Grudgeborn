@@ -45,6 +45,7 @@ void LoadIni(gb::WorldSettings& st) {
         return a == std::string::npos ? std::string{} : v.substr(a, b - a + 1);
     };
     std::string line, section;
+    int squadsCrowd = 12, actorsCrowd = 60;  // [ALife] with Crowd Engine loaded
     while (std::getline(in, line)) {
         line = trim(line.substr(0, line.find_first_of(";#")));
         if (line.empty()) continue;
@@ -84,8 +85,15 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bRemains") a.remains = on;
                 else if (key == "bNamedDeaths") a.namedDeaths = on;
                 else if (key == "bAftermath") a.aftermath = on;
-                else if (key == "iMaxSquads") a.maxSquads = std::clamp(std::stoi(value), 0, 12);
-                else if (key == "iMaxActors") a.maxActors = std::clamp(std::stoi(value), 0, 48);
+                else if (key == "bLastingMembers") a.members = on;
+                else if (key == "bLooting") a.looting = on;
+                else if (key == "bMidFight") a.midFight = on;
+                else if (key == "bCampOwners") a.campOwners = on;
+                else if (key == "bSquadMap") a.map = on;
+                else if (key == "iMaxSquads") a.maxSquads = std::clamp(std::stoi(value), 0, 16);
+                else if (key == "iMaxActors") a.maxActors = std::clamp(std::stoi(value), 0, 80);
+                else if (key == "iMaxSquadsCrowd") squadsCrowd = std::clamp(std::stoi(value), 0, 16);
+                else if (key == "iMaxActorsCrowd") actorsCrowd = std::clamp(std::stoi(value), 0, 80);
                 else if (key == "fSpawnScale") a.spawnScale = std::clamp(std::stof(value), 0.0f, 5.0f);
                 else if (key == "fOnlineRadius") a.onlineRadius = std::clamp(std::stof(value), 0.0f, 12000.0f);
                 continue;
@@ -192,6 +200,12 @@ void LoadIni(gb::WorldSettings& st) {
             spdlog::warn("ini: bad value for {}: {}", key, value);
         }
     }
+    if (GetModuleHandleW(L"CrowdEngine.dll")) {  // it lifts the engine's limits on crowds (docs/CROWD_ENGINE_COMPAT.md)
+        st.alife.maxSquads = std::max(st.alife.maxSquads, squadsCrowd);
+        st.alife.maxActors = std::max(st.alife.maxActors, actorsCrowd);
+    }
+    spdlog::info("ini: A-Life {} (in the game {}), at most {} squads and {} actors; lasting men {}, looting {}, half-fought fights {}, camp owners {}, map {}", st.alife.enabled,
+                 st.alife.online, st.alife.maxSquads, st.alife.maxActors, st.alife.members, st.alife.looting, st.alife.midFight, st.alife.campOwners, st.alife.map);
     spdlog::info("ini: DownedMode {}, YieldChanceScale {}, MaxHostiles {}, CooldownMinutes {}", st.downedMode, st.yieldChanceScale, st.downedMaxHostiles,
                  st.downedCooldownMinutes);
     spdlog::info("ini: a nemesis goes down {:.0f}% of the time, an old grudge {:.0f}%", st.downedNemesisChance * 100, st.downedGrudgeChance * 100);
@@ -246,6 +260,9 @@ void DropMissingContent() {
     for (const auto& d : dropped) spdlog::info("data: dropped {}", d);
     gear::PrepareData(s.data.gear);  // lines cut at missing masters; each line's runtime forms
     spdlog::info("data: {} outfits in play", s.data.outfits.size());
+    beasts::AddFromLoadOrder(s.data.jobs);
+    for (const auto& d : s.data.outfits)  // whose camps we can people for a job
+        if (camps::SpawnBaseFor(d.outfit.key)) s.data.jobs.spawnable.insert(d.outfit.key);
     s.sim = gb::makeNativeSimulation(*s.game, s.data, s.settings);  // no world exists yet: rebuild on the trimmed data
 }
 
@@ -335,10 +352,11 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             // Faces and figures for the menu: Phantasm portraits, live views and stored stills (mod-197470-compat).
             ui::SetPortraitSource(portraits::ImageUrl, portraits::Seen);
             ui::SetSketchSource(portraits::Sketches);
+            ui::SetBeastSource(beasts::Sketch);
             ui::SetFigureSource({ .show = liveview::Show,
                 .open = [](std::string_view sl, std::uint32_t p, std::uint32_t w, std::uint32_t h, bool faceOn, bool known) {
                     return liveview::OpenPerson(sl, p, w, h, { .faceOn = faceOn, .known = known, .glow = sl == "you" }); },
-                .stage = liveview::SetStage, .close = liveview::Close, .orbit = phantasm::Orbit, .zoom = phantasm::Zoom,
+                .stage = liveview::SetStage, .close = liveview::Close, .orbit = liveview::Orbit, .zoom = liveview::Zoom,
                 .still = [](std::uint32_t p, bool known) -> std::optional<ui::FigureStill> {
                     auto f = portraits::FigureFor(p, known);
                     if (!f) return std::nullopt;
@@ -348,6 +366,7 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
             defeat::Install();
             gear::Install();
             jobs::Install();
+            jobfield::Install();
             alignment::Install();
             actions::Install();
             witness::Install();

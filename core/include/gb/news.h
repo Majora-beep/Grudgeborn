@@ -10,6 +10,7 @@
 // (hold, issue number, how many rumours were told), never from the world's own Rng, so asking
 // for news never changes how the world unfolds.
 #include "gb/book_text.h"
+#include "gb/jobs.h"
 #include "gb/types.h"
 
 #include <cstdint>
@@ -113,6 +114,7 @@ struct Issue {
     std::vector<Article> gossip;      // "Overheard in the Taverns"
     std::vector<WantedNotice> wanted;
     std::vector<FuneralNotice> funerals;
+    std::vector<JobNotice> notices;   // "Work Offered" (World::postNotices)
 };
 
 // Builds an issue from the chronicle as it stood when the issue came off the press. Pure.

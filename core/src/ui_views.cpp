@@ -158,7 +158,7 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
         const std::string race(toString(p.race));
         const bool vowel = !race.empty() && std::string("AEIOU").find(race[0]) != std::string::npos;
         std::string t = std::format("{} {} {}, {}", vowel ? "An" : "A", race, p.female ? "woman" : "man",
-                                    p.alive ? std::format("about {}", p.age(year) / 5 * 5) : std::string("dead now"));
+                                    p.alive ? std::format("about {}", (p.age(year) + 2) / 5 * 5) : std::string("dead now"));
         if (!marks.empty()) t += ": " + joinWords(marks);
         add(Fact::Look, "look", "Look", t + ".");
     }
@@ -169,6 +169,9 @@ std::vector<FactRow> factsOf(const World& w, const Person& p) {
         if (p.injuries & ILimp) v.emplace_back("slow on his feet (a limp)"), tone = -1;
         if (p.injuries & IMaimedHand) v.emplace_back("weaker with a blade (a maimed hand)"), tone = -1;
         if (p.injuries & IOneEye) v.emplace_back("a poor shot (one eye)"), tone = -1;
+        if (p.injuries & IScarredFace) v.emplace_back("a scar across the face");
+        if (p.injuries & IBrokenJaw) v.emplace_back("a jaw that healed crooked");
+        if (p.injuries & IBurned) v.emplace_back("old burns");
         if (p.might < 0) v.emplace_back("lost his nerve: weaker than he was"), tone = -1;
         if (p.might > 0) v.emplace_back(std::format("stronger for his fights with you ({:+})", p.might));
         if (p.scars > 0) v.emplace_back(p.scars == 1 ? std::string("carries a scar from you") : std::format("carries {} scars from you", p.scars));
@@ -427,6 +430,7 @@ std::pair<std::string, std::string> mindFeeling(const World& w, const Mind& m) {
     if (m.fear >= 35) return { "is afraid of you", "fear" };
     if (o <= -30) return { "dislikes you", "bad" };
     if (o <= -12) return { "is wary of you", "bad" };
+    if (o >= 60 && m.bond == 4) return { "loves you", "good" };
     if (o >= 60) return { "is your friend", "good" };
     if (o >= 30) return { "likes you", "good" };
     if (o >= 12) return { "is warming to you", "good" };
@@ -587,6 +591,15 @@ std::vector<std::string> jobNotes(const World& w, const PlayerJob& j, const Pers
         if (!mark->alive) out.push_back(std::format("{} is dead.", name));
         else if (mark->metPlayer) out.push_back(std::format("You have met {}.", him));
         else out.push_back(k == Known::BySight ? std::format("You have never spoken, but you would know {} on sight.", him) : std::format("You have never met {}.", him));
+        // Where he is, and what is to be done when he is found: he has no place of his own to stand in (World::markComes).
+        const JobType* t = w.data().jobs.type(j.type);
+        if (mark->alive && t && !j.hold.empty() && w.markComes(j) && w.jobAwaited(j) == mark->id) {
+            const std::string he = mark->female ? "she" : "he";
+            out.push_back(std::format("{} is somewhere in {}. Stay out of doors there for a couple of hours{} and {} will cross your path.", He, holdName(j.hold),
+                                      t->objective == JobObjective::Kill ? ", away from the towns," : "", he));
+            if (t->objective == JobObjective::Meet) out.push_back(std::format("Speaking to {} is enough. Dead, {} earns you nothing.", him, he));
+            if (t->objective == JobObjective::Deliver) out.push_back(std::format("Speak to {} to hand it over.", him));
+        }
         const TownDebt* owed = nullptr;
         for (const auto& d : w.townDebts())
             if (j.type == "plea_collect" && d.id == j.plea) owed = &d;
@@ -601,6 +614,7 @@ std::vector<std::string> jobNotes(const World& w, const PlayerJob& j, const Pers
         for (const auto& l : mark->leads)
             if (n < 6) out.push_back(up(l) + (l.ends_with('.') ? "" : ".")), ++n;
     }
+    for (auto& line : w.plannedNotes(j)) out.push_back(std::move(line));  // world_notices.cpp
     if (std::string pay = w.jobPayNote(j); !pay.empty()) out.push_back(std::move(pay));
     if (j.type == "plea_find" && j.stage == 0) {
         std::vector<std::string> names;
@@ -614,7 +628,7 @@ std::vector<std::string> jobNotes(const World& w, const PlayerJob& j, const Pers
     }
     if (j.ambushes > 0) out.push_back(j.ambushes == 1 ? std::string("They have come for your charge once already.") : std::format("They have come for your charge {} times.", j.ambushes));
     if (j.purse > 0) out.push_back(std::format("You have a purse of {} septims that is not yours.", j.purse));
-    if (j.targetOutfit != kNoOutfit && j.targetOutfit != j.employer) out.push_back(std::format("{} will not forgive it, if they learn it was you.", up(outfitName(w, j.targetOutfit))));
+    if (j.targetOutfit != kNoOutfit && j.targetOutfit != j.employer && !(j.stage < 0 && j.type == "assassination")) out.push_back(std::format("{} will not forgive it, if they learn it was you.", up(outfitName(w, j.targetOutfit))));
     return out;
 }
 
@@ -980,6 +994,22 @@ const char* pileOf(EventKind k) {
 // outfits that know him do anywhere). The simulation's back-story before his arrival is left out: it is the world's
 // memory, not history. A death is one row with the line that told how it happened; two outfits clashing again and again
 // in one hold in one month are one row; so is small news that comes in numbers (pileOf).
+std::vector<StandingNews> newsOf(const World& w, OutfitId outfit, PersonId person, const std::string& name, std::size_t max) {
+    std::vector<StandingNews> out;
+    const auto& ch = w.chronicle();
+    for (auto it = ch.rbegin(); it != ch.rend() && out.size() < max && it->hour >= w.arrived(); ++it) {
+        const bool his = outfit != kNoOutfit ? it->a == outfit || it->b == outfit
+                                             : (person != kNoPerson && std::ranges::find(it->people, person) != it->people.end()) || (!name.empty() && it->text.find(name) != std::string::npos);
+        const bool everywhere = it->hold.empty() && (it->kind == EventKind::WarDeclared || it->kind == EventKind::Peace || it->kind == EventKind::Truce);
+        if (!his || it->kind == EventKind::Discovered || (!it->player && !everywhere && !isHoldVisited(w, it->hold))) continue;
+        std::string month = monthOf(it->hour);
+        month = month.substr(0, month.find(','));
+        std::string text = sentence(it->text);
+        if (out.empty() || out.back().text != text) out.push_back({ std::format("{} of {}", dayOf(it->hour), month), std::move(text) });
+    }
+    return out;
+}
+
 std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max) {
     std::set<OutfitId> known;  // outfits that know the player: their news reaches him wherever it happened
     for (const auto& o : w.outfits())
@@ -1261,6 +1291,8 @@ std::vector<MetRow> metRows(const World& w) {
                                                      { m.needs.coin, "is short of coin" }, { m.needs.violence, "is itching for a fight" }, { m.stress, "is on edge" } };
         const auto top = *std::ranges::max_element(moods, {}, &std::pair<float, const char*>::first);
         r.mood = top.first >= 0.65f ? top.second : "is content";
+        static constexpr const char* kBond[]{ "Archnemesis", "Enemy", "Foe", "Rival", "", "Friend", "Confidant", "Ally", "Lover" };  // the game's words
+        r.bond = kBond[std::clamp(m.bond, -4, 4) + 4];
         r.opinion = static_cast<int>(std::lround(w.mindOpinion(m)));
         r.fear = static_cast<int>(std::lround(m.fear));
         r.meetings = m.meetings;
@@ -1313,12 +1345,16 @@ PlayerPage playerPage(const World& w) {
         r.item = v.item;
         r.reward = v.reward;
         r.personal = v.personal;
+        r.difficulty = v.difficultyWord;
+        r.tracked = j.tracked;
         w.dressJob(j, v);
         r.title = v.title;
         r.objective = j.stage == 1 && !v.returnText.empty() ? v.returnText : v.objectiveText;
         if (const Person* g = w.person(j.giver)) r.giverRole = roleLine(w, *g);
         if (j.state == JobState::Active) {
-            const Person* m = w.person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
+            const JobType* kind = w.data().jobs.type(j.type);
+            const bool secret = kind && kind->plan == JobPlan::Assassinate && j.stage < 0;  // the name is in a letter he has yet to be given
+            const Person* m = secret ? nullptr : w.person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
             if (m && m->id == j.giver) m = nullptr;  // a traveller asking for himself: his face is there already
             if (m) {
                 r.mark = m->id;
@@ -1332,9 +1368,10 @@ PlayerPage playerPage(const World& w) {
         }
         if (j.state == JobState::Offered || j.state == JobState::Active) r.deadline = v.deadline > 0 ? formatDate(v.deadline) : std::string{};
         if (j.state == JobState::Active && v.stage == 1) r.note = "Done: bring back what you found.";
+        else if (j.state == JobState::Active && j.stage < 0) r.note.clear();
         else if (j.state == JobState::Active && !v.carryName.empty()) r.note = "You carry " + v.carryName + ".";
         else if (j.state == JobState::Active && !v.dest.empty()) {
-            const Person* who = w.person(j.targetPerson);
+            const Person* who = w.person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
             r.note = std::format("Bring {} to {}.", who && who->female ? "her" : "him", v.dest);
         }
         return r;
@@ -1458,6 +1495,32 @@ AlignPage alignPage(const World& w) {
     for (const auto& r : w.data().align.ranks) {
         a.ranks.push_back(r.name);
         a.rankMins.push_back(static_cast<int>(r.min));
+    }
+    // What people know of him, fact by fact.
+    if (const PublicView v = w.publicKnowledge(); v.heard) {
+        const auto line = [&](const char* kind, const std::vector<std::string>& list) {  // one fact: "The Companions, the Bards College"
+            std::string all;
+            for (const auto& x : list) all += (all.empty() ? "" : ", ") + x;
+            if (all.empty()) return;
+            all[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(all[0])));
+            a.known.push_back({ kind, kind, all, "" });
+        };
+        if (!v.who.empty() || v.dragonborn) a.known.push_back({ "who", "who", v.who.empty() ? "The Dragonborn" : v.who, !v.who.empty() && v.dragonborn ? "The Dragonborn" : "" });
+        a.seenFight = !v.arms.empty();
+        for (const auto& x : v.arms) a.known.push_back({ "arm", x.key, x.what, x.name });
+        if (v.voice && v.arms.size() < 2) a.known.push_back({ "voice", "voice", "The Voice", "" });
+        for (const auto& x : v.skills) a.known.push_back({ "skill", x.key, x.what, x.word });
+        line("with", v.standsWith);
+        for (const auto& d : v.deeds) a.known.push_back({ "deed", "deed", d, "" });
+        line("crime", v.crimes);
+        // The highest bounty, then the other one or the rest in one.
+        if (!v.wanted.empty()) a.known.push_back({ "wanted", "wanted", v.wanted[0].first, std::format("{} gold", v.wanted[0].second) });
+        if (v.wanted.size() == 2) a.known.push_back({ "wanted", "wanted", v.wanted[1].first, std::format("{} gold", v.wanted[1].second) });
+        else if (v.wanted.size() > 2) {
+            int rest = 0;
+            for (std::size_t i = 1; i < v.wanted.size(); ++i) rest += v.wanted[i].second;
+            a.known.push_back({ "wanted", "wanted", std::format("{} more holds", v.wanted.size() - 1), std::format("{} gold", rest) });
+        }
     }
     a.hereHold = holdName(w.alignHold());
     const float here = w.believedIn(w.alignHold());

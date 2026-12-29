@@ -85,11 +85,14 @@ json alignJson(const AlignPage& a) {
         holds.push_back({ { "name", r.name }, { "rank", r.rank }, { "believed", r.believed }, { "heard", r.heard }, { "here", r.here }, { "shift", r.shift } });
     for (const auto& r : a.outfits)
         outfits.push_back({ { "name", r.name }, { "rank", r.rank }, { "word", r.word }, { "believed", r.believed }, { "shift", r.shift }, { "favoursBad", r.favoursBad } });
+    json known = json::array();
+    for (const auto& k : a.known) known.push_back({ { "kind", k.kind }, { "icon", k.icon }, { "text", k.text }, { "note", k.note } });
     for (const auto& d : a.deeds) deeds.push_back({ { "date", d.date }, { "what", d.what }, { "hold", d.hold }, { "delta", d.delta }, { "known", d.known } });
     return { { "on", a.on },       { "truth", a.truth },     { "overall", a.overall }, { "trueRank", a.trueRank },
              { "rank", a.rank },   { "line", a.line },         { "band", a.band },
              { "hereHold", a.hereHold }, { "here", a.here }, { "hereRank", a.hereRank }, { "hereHeard", a.hereHeard },
-             { "ranks", a.ranks }, { "rankMins", a.rankMins }, { "holds", holds }, { "outfits", outfits }, { "deeds", deeds }, { "titles", a.titles } };
+             { "ranks", a.ranks }, { "rankMins", a.rankMins }, { "holds", holds }, { "outfits", outfits }, { "deeds", deeds }, { "titles", a.titles },
+             { "known", known },   { "seenFight", a.seenFight } };
 }
 
 json rowJson(const ChronicleRow& r) {
@@ -130,7 +133,7 @@ json rowJson(const MetRow& r) {
         for (const auto& n : v) out.push_back({ { "date", n.date }, { "text", n.text } });
         return out;
     };
-    return { { "figure", r.figure }, { "person", r.person }, { "name", r.name }, { "role", r.role }, { "place", r.place }, { "seen", r.seen }, { "feeling", r.feeling },
+    return { { "figure", r.figure }, { "person", r.person }, { "name", r.name }, { "role", r.role }, { "place", r.place }, { "seen", r.seen }, { "feeling", r.feeling }, { "bond", r.bond },
              { "tone", r.tone }, { "temper", r.temper }, { "mood", r.mood }, { "opinion", r.opinion }, { "fear", r.fear }, { "meetings", r.meetings }, { "talks", r.talks },
              { "female", r.female }, { "named", r.named }, { "memories", notes(r.memories) }, { "life", r.life }, { "diary", notes(r.diary) }, { "ties", notes(r.ties) } };
 }
@@ -175,7 +178,7 @@ json jobsJson(const std::vector<JobRow>& rows) {
                       { "text", r.text }, { "why", r.why }, { "hold", r.hold }, { "item", r.item }, { "deadline", r.deadline }, { "note", r.note },
                       { "reward", r.reward }, { "personal", r.personal }, { "title", r.title }, { "objective", r.objective }, { "giverRole", r.giverRole },
                       { "daysLeft", r.daysLeft }, { "mark", r.mark }, { "markName", r.markName }, { "markRole", r.markRole }, { "markKnown", r.markKnown },
-                      { "markDead", r.markDead }, { "notes", r.notes } });
+                      { "markDead", r.markDead }, { "notes", r.notes }, { "difficulty", r.difficulty }, { "tracked", r.tracked } });
     return a;
 }
 
@@ -195,6 +198,65 @@ json wearableJson(const std::vector<PlayerPage::Wearable>& rows) {
     json out = json::array();
     for (const auto& r : rows) out.push_back({ { "title", r.title }, { "how", r.how }, { "foe", r.foe } });
     return out;
+}
+
+// The squad map (world_squadmap.cpp): the land as SVG paths, 100 game units to the pixel, north up, and the marks on it.
+json squadMapsJson(const Simulation& sim) {
+    json out = json::array();
+    const auto maps = sim.squadMaps();
+    if (maps.empty()) return out;
+    constexpr float kUnit = 100.0f, kEdge = 9000.0f;
+    for (const auto& g : sim.squadGround()) {
+        const auto m = std::ranges::find(maps, g.world, &SquadMap::world);
+        if (m == maps.end()) continue;
+        const auto x = [&](float v) { return static_cast<int>(std::lround((v - g.x0 + kEdge) / kUnit)); };
+        const auto y = [&](float v) { return static_cast<int>(std::lround((g.y1 + kEdge - v) / kUnit)); };
+        std::string roads;
+        for (const auto& r : g.roads)
+            for (std::size_t i = 0; i < r.size(); ++i) roads += std::format("{}{} {}", i ? "L" : "M", x(r[i].x), y(r[i].y));
+        json land = json::array();
+        for (const auto& l : g.land) {
+            std::string d;
+            for (const auto& p : l) d += std::format("M{} {}h0", x(p.x), y(p.y));
+            land.push_back(std::move(d));
+        }
+        const auto places = [&](const std::vector<SquadGround::Place>& v) {
+            json a = json::array();
+            for (const auto& p : v) a.push_back({ { "name", p.name }, { "kind", p.kind }, { "x", x(p.x) }, { "y", y(p.y) } });
+            return a;
+        };
+        json marks = json::array();
+        for (const auto& k : m->marks)
+            marks.push_back({ { "id", k.squad }, { "name", k.name }, { "side", k.side }, { "outfit", k.outfit }, { "icon", k.icon }, { "beast", k.beast }, { "place", k.place }, { "count", k.count },
+                              { "doing", k.doing }, { "when", k.when }, { "hours", k.hours }, { "source", k.source }, { "x", x(k.x) }, { "y", y(k.y) }, { "r", std::lround(k.radius / kUnit) },
+                              { "fresh", std::round(k.fresh * 100.0f) / 100.0f }, { "now", k.now } });
+        out.push_back({ { "name", g.name }, { "here", m->here }, { "px", x(m->x) }, { "py", y(m->y) }, { "w", x(g.x1 + kEdge) }, { "h", y(g.y0 - kEdge) },
+                        { "roads", roads }, { "land", land }, { "towns", places(g.towns) }, { "holds", places(g.holds) }, { "marks", marks } });
+    }
+    return out;
+}
+
+json rankingsJson(const Rankings& r) {
+    json f = json::array(), p = json::array();
+    const auto news = [](const std::vector<StandingNews>& list) {
+        json a = json::array();
+        for (const auto& n : list) a.push_back({ { "day", n.day }, { "text", n.text } });
+        return a;
+    };
+    const auto names = [](const std::vector<std::pair<std::string, std::string>>& list) {
+        json a = json::array();
+        for (const auto& [key, name] : list) a.push_back({ { "key", key }, { "name", name } });
+        return a;
+    };
+    for (const auto& x : r.factions)
+        if (!x.known) f.push_back({ { "place", x.place }, { "known", false } });
+        else f.push_back({ { "place", x.place }, { "known", true }, { "key", x.key }, { "name", x.name }, { "side", x.side }, { "share", x.share }, { "men", x.men }, { "camps", x.camps }, { "word", x.word }, { "moved", x.moved },
+                           { "leader", x.leader }, { "leaderName", x.leaderName }, { "foes", names(x.foes) }, { "friends", names(x.friends) }, { "news", news(x.news) } });
+    for (const auto& x : r.fighters)
+        if (!x.known) p.push_back({ { "place", x.place }, { "known", false } });
+        else p.push_back({ { "place", x.place }, { "known", true }, { "player", x.player }, { "name", x.name }, { "outfit", x.outfit }, { "outfitKey", x.outfitKey }, { "title", x.title }, { "person", x.person }, { "kills", x.kills }, { "where", x.where },
+                           { "threat", x.threat }, { "bySight", x.bySight }, { "nemesis", x.nemesis }, { "met", x.met }, { "beaten", x.beaten }, { "beatYou", x.beatYou }, { "news", news(x.news) } });
+    return { { "factions", f }, { "fighters", p } };
 }
 
 json defeatsJson(const std::vector<DefeatRow>& rows) {
@@ -228,6 +290,8 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "followers", list(sim.followerRows()) },
         { "met", list(sim.metRows()) },
         { "talk", list(sim.townTalk()) },
+        { "squadMaps", squadMapsJson(sim) },
+        { "rankings", rankingsJson(sim.rankings()) },
         { "player",
           { { "jobs", jobsJson(pp.jobs) },
             { "bounties", pp.bounties },
@@ -313,6 +377,20 @@ BookText menuBook(const Simulation& sim, std::size_t chronicleMax) {
         if (!al.hereHold.empty())
             b.para(std::format("In {} you are {}.", e(al.hereHold), e(al.hereRank)));
         if (al.trueRank != al.rank) b.para(std::format("Only you know you are {}.", e(al.trueRank)));
+        if (!al.known.empty()) {
+            b.para("What people know of you:");
+            static constexpr std::pair<const char*, const char*> kLabels[]{ { "who", "Who you are" }, { "arm", "You fight with" }, { "voice", "You fight with" },
+                { "skill", "Skilled in" }, { "with", "You stand with" }, { "deed", "Known for" }, { "crime", "Crimes" }, { "wanted", "Wanted in" } };
+            std::string line, last;
+            for (const auto& k : al.known) {
+                const auto it = std::ranges::find(kLabels, std::string_view(k.kind), [](const auto& l) { return std::string_view(l.first); });
+                const std::string label = it == std::end(kLabels) ? "" : it->second;
+                if (label != last && !line.empty()) b.para(line + "."), line.clear();
+                line += (label == last ? ", " : label + ": ") + e(k.text) + (k.note.empty() ? "" : " (" + e(k.note) + ")");
+                last = label;
+            }
+            b.para(line + ".");
+        }
         for (const auto& r : al.outfits) b.para(std::format("{} {}.", e(r.name), e(r.word)));
         for (std::size_t i = 0; i < al.deeds.size() && i < 8; ++i)
             b.para(std::format("{}: you {}{}.", e(al.deeds[i].date), e(al.deeds[i].what), al.deeds[i].known ? "" : " (no one knows)"));

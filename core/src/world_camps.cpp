@@ -361,6 +361,7 @@ void World::campTaken(Camp& c, OutfitId from, OutfitId to) {
     c.stocked = c.taken = 0;
     c.strongboxRef = 0;
     c.suppliesLost = 0;
+    alifeCampCaptured(static_cast<int>(&c - camps_.data()), to);  // its new owners move in (world_squadmen.cpp)
 }
 
 // ---- the player at the strongbox and the supply cache ---------------------------------------------------------------

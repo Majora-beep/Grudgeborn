@@ -118,7 +118,7 @@ void Say(Scene& s) {
     for (auto& a : s.actors)
         if (a.side == 0)
             if (RE::Actor* actor = Get(a); actor && !actor->IsDead()) {
-                const char* n = actor->GetDisplayFullName();
+                const char* n = people::Shown(actor);
                 who = n ? n : "";
                 break;
             }

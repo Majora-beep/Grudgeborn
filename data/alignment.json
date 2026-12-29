@@ -7,7 +7,8 @@
   // a man and for a woman (played by Phantasm's idle hint; no stance, or a file not installed: his own idles). These
   // are LoreRim's loose files, checked on disk on 2026-12-09 (Skyrim SE 64-bit packfiles, hk_2010.2.0-r1): Arm Movement
   // Animations (OAR) for the folded and formal stances, [CATA] Leviathan Animations II's heavy-armour idle for the
-  // Dreaded. Their M / F files are the man's and the woman's (each set's config.json gives DefaultMale the M file).
+  // Dreaded, Goetia Animations' unarmoured idle for the Decent and Vanargand Animations II's light-armour idle for the
+  // Neutral (these two checked on 2026-12-28: full-body loops, hands at the sides). Their M / F files are the man's and the woman's (each set's config.json gives DefaultMale the M file).
   "ranks": [
     { "min": 700,   "name": "Paragon",    "line": "Bards sing of you, and mothers name their sons after you.",
       "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\144priestO\\_variants_offsetarmscrossed\\longformalM.hkx",
@@ -15,8 +16,12 @@
     { "min": 400,   "name": "Honourable", "line": "Your word is good from Solitude to Riften.",
       "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\02oneoverO\\_variants_offsetarmscrossed\\longoneoverM.hkx",
                   "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\02oneoverO\\_variants_offsetarmscrossed\\longoneoverF.hkx" } },
-    { "min": 150,   "name": "Decent",     "line": "Folk are glad to see you on the road." },
-    { "min": -150,  "name": "Neutral",    "line": "Just another sellsword, as far as anyone can tell." },
+    { "min": 150,   "name": "Decent",     "line": "Folk are glad to see you on the road.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\No armor Mage\\male\\mt_idle.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\No armor Mage\\female\\mt_idle.hkx" } },
+    { "min": -150,  "name": "Neutral",    "line": "Just another sellsword, as far as anyone can tell.",
+      "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\Light Armor\\male\\mt_idle.hkx",
+                  "female": "actors\\character\\animations\\OpenAnimationReplacer\\CATA\\Light Armor\\female\\mt_idle.hkx" } },
     { "min": -400,  "name": "Ruthless",   "line": "People count their coin twice after you've passed.",
       "stance": { "male":   "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\143hhipsO\\_variants_offsetarmscrossed\\longhonhipsM.hkx",
                   "female": "actors\\character\\animations\\OpenAnimationReplacer\\AMA\\143hhipsO\\_variants_offsetarmscrossed\\longhonhipsF.hkx" } },
@@ -60,6 +65,22 @@
     "job_good":      { "weight": 1,   "what": "did honest work" },
     "quest_good":    { "weight": 1,   "what": "did a great good", "loud": true },
     "temple_gift":    { "weight": 10,  "what": "gave to the temple", "atonement": true },
+    "served_time":    { "weight": 2,   "what": "served your time in jail", "atonement": true },
+    "paid_fine":      { "weight": 5,   "what": "paid what you owed the law", "atonement": true },
+    "jail_break":     { "weight": -20, "what": "broke out of jail" },
+    "dragon_slain":   { "weight": 20,  "what": "brought down a dragon" },
+    "family_good":    { "weight": 15,  "what": "did right by your family" },
+    "family_bad":     { "weight": -15, "what": "wronged your family" },
+    "adopted":        { "weight": 25,  "what": "gave an orphan a home" },
+    "hurt_family":    { "weight": -10, "what": "raised a hand against your family", "discover": 0.1, "discoverDays": 5 },
+    "killed_family":  { "weight": -40, "what": "killed your own family", "discover": 0.15, "discoverDays": 20 },
+    "lost_follower":  { "weight": -12, "what": "led a follower to their death" },
+    "killed_follower":{ "weight": -30, "what": "killed someone who followed you", "discover": 0.08, "discoverDays": 20 },
+    "left_behind":    { "weight": -8,  "what": "left a follower behind to be taken" },
+    "raised_dead":    { "weight": -8,  "what": "raised the dead before others' eyes" },
+    "trapped_soul":   { "weight": -6,  "what": "trapped a person's soul before others' eyes" },
+    "struck_let_go":  { "weight": -12, "what": "attacked someone you had let go", "discover": 0.05, "discoverDays": 5 },
+    "killed_fleeing": { "weight": -3,  "what": "cut down someone who was running away", "discover": 0.03, "discoverDays": 5 },
     "cured":          { "weight": 30,  "what": "cured yourself of vampirism", "atonement": true }
   },
 
@@ -125,7 +146,56 @@
     { "key": "dibella_sybil",   "quest": "T01", "stage": 200, "exact": true, "weight": 40, "what": "brought Dibella's new Sybil home" },
     { "key": "dibella_statue",  "quest": "T01", "stage": 205, "exact": true, "weight": -20, "what": "robbed Dibella's temple" },
     { "key": "lights_out",      "quest": "MS07", "stage": 100, "weight": -60, "what": "put out the Solitude lighthouse to wreck a ship" },
-    { "key": "darklight",       "quest": "dunDarklightQST", "weight": 40, "what": "stopped the Hagravens' sacrifice at Darklight Tower" }
+    { "key": "darklight",       "quest": "dunDarklightQST", "weight": 40, "what": "stopped the Hagravens' sacrifice at Darklight Tower" },
+    // Added 2026-12-28 (user's picks). An old save that finished one of these long ago counts it quietly, as his past.
+    { "key": "saadia_escaped", "quest": "MS08", "stage": 200, "exact": true, "weight": -20, "what": "helped Saadia escape the Alik'r" },
+    { "key": "saadia_alikr", "quest": "MS08", "stage": 201, "exact": true, "weight": 20, "what": "handed Saadia to the Alik'r" },
+    { "key": "eldergleam_sapling", "quest": "T03", "stage": 105, "exact": true, "weight": 30, "hold": "Whiterun", "what": "brought Whiterun a sapling and spared the Eldergleam" },
+    { "key": "eldergleam_cut", "quest": "T03", "stage": 100, "exact": true, "weight": -10, "what": "cut the Eldergleam for its sap" },
+    { "key": "brandshei", "quest": "TG00", "stage": 30, "exact": true, "deed": "secret_bad", "weight": -25, "what": "framed Brand-Shei for the Thieves Guild" },
+    { "key": "guildmaster", "quest": "TGLeadership", "stage": 200, "exact": true, "deed": "secret_bad", "weight": -40, "what": "became master of the Thieves Guild" },
+    { "key": "beast_blood", "quest": "C03", "stage": 25, "exact": true, "deed": "secret_bad", "weight": -30, "what": "took the beast blood" },
+    { "key": "kodlak_rest", "quest": "C06", "stage": 200, "exact": true, "weight": 50, "what": "gave Kodlak his rest, Harbinger" },
+    { "key": "companion_cured", "quest": "CR13", "stage": 100, "exact": true, "weight": 20, "what": "cured a Companion of the beast blood" },
+    { "key": "ancano", "quest": "MG08", "stage": 200, "exact": true, "weight": 80, "hold": "Winterhold", "what": "stopped Ancano, saved Winterhold" },
+    { "key": "war_over", "quest": "CWObj", "stage": 255, "exact": true, "weight": 60, "what": "ended the civil war" },
+    { "key": "butcher_wrong", "quest": "MS11b", "stage": 15, "exact": true, "weight": -30, "what": "jailed the wrong man for the Butcher's murders" },
+    { "key": "butcher_real", "quest": "MS11b", "stage": 20, "exact": true, "weight": 40, "what": "caught the real Butcher, cleared Wuunferth" },
+    { "key": "white_phial", "quest": "MS12b", "stage": 100, "exact": true, "weight": 15, "what": "mended the White Phial for a dying man" },
+    { "key": "ogmund", "quest": "FreeformMarkarthM", "stage": 20, "exact": true, "weight": -30, "hold": "Reach", "what": "turned Ogmund in to the Thalmor" },
+    { "key": "largashbur", "quest": "DA06", "stage": 200, "exact": true, "weight": 30, "hold": "Rift", "what": "lifted the curse on Largashbur" },
+    { "key": "orchendor", "quest": "DA13", "stage": 75, "exact": true, "deed": "secret_bad", "weight": -20, "what": "killed Orchendor for Peryite" },
+    { "key": "vighar", "quest": "FreeformFalkreathQuest03B", "stage": 200, "exact": true, "weight": 30, "what": "destroyed the vampire Vighar" },
+    { "key": "golldir", "quest": "dunHillgrundsTombQST", "stage": 95, "exact": true, "weight": 20, "what": "saved Golldir's family tomb" },
+    { "key": "hevnoraak", "quest": "dunValthumeQST", "stage": 60, "exact": true, "weight": 20, "what": "put down Hevnoraak" },
+    { "key": "gauldur", "quest": "dunGauldursonQST", "stage": 150, "exact": true, "weight": 30, "what": "laid the Gauldur brothers to rest" },
+    { "key": "leifnarr", "quest": "FreeformHeartwoodMill", "stage": 200, "exact": true, "weight": 10, "what": "brought Leifnarr's family the truth" },
+    { "key": "narfi_necklace", "quest": "FreeformIvarstead02", "stage": 200, "exact": true, "weight": 10, "what": "brought Narfi his sister's necklace" },
+    { "key": "torygg_horn", "quest": "SolitudeFreeform07", "stage": 30, "exact": true, "weight": 10, "what": "laid Torygg's war horn at Talos's shrine for Elisif" },
+    { "key": "harkon_killed", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "exact": true, "global": "DLC1PlayingVampireLine", "globalValue": 0, "weight": 100, "what": "killed Lord Harkon for the Dawnguard" },
+    { "key": "harkon_court", "quest": "DLC1VQ08", "plugin": "Dawnguard.esm", "stage": 200, "exact": true, "global": "DLC1PlayingVampireLine", "globalValue": 1, "weight": -75, "what": "killed Harkon and took his court" },
+    { "key": "raven_rock_ash", "quest": "DLC2RR01", "plugin": "Dragonborn.esm", "stage": 200, "exact": true, "weight": 30, "what": "ended the ash spawn attacks" },
+    { "key": "morvayn", "quest": "DLC2RR02", "plugin": "Dragonborn.esm", "stage": 200, "exact": true, "weight": 40, "what": "saved Councilor Morvayn" },
+    { "key": "gratian", "quest": "DLC2RR03", "plugin": "Dragonborn.esm", "stage": 200, "exact": true, "weight": 10, "what": "found the truth about Gratian" },
+    { "key": "baldor", "quest": "DLC2SV02", "plugin": "Dragonborn.esm", "stage": 200, "exact": true, "weight": 30, "what": "rescued Baldor from the Thalmor" },
+    { "key": "skaal_freed", "quest": "DLC2MQ03", "plugin": "Dragonborn.esm", "stage": 70, "exact": true, "weight": 40, "what": "freed the Skaal from Miraak" },
+    { "key": "miraak", "quest": "DLC2MQ06", "plugin": "Dragonborn.esm", "stage": 550, "exact": true, "weight": 120, "what": "killed Miraak, the First Dragonborn" },
+    { "key": "ralis_killed", "quest": "DLC2dunKolbjornQST", "plugin": "Dragonborn.esm", "stage": 485, "exact": true, "weight": 10, "what": "killed Ralis for the miners" },
+    { "key": "ralis_spared", "quest": "DLC2dunKolbjornQST", "plugin": "Dragonborn.esm", "stage": 490, "exact": true, "weight": 20, "what": "let Ralis go" },
+    { "key": "mora_bargain", "quest": "DLC2MQ05", "plugin": "Dragonborn.esm", "stage": 1000, "exact": true, "weight": -50, "what": "gave Hermaeus Mora the secrets of the Skaal, and Storn with them" },
+    // story: player_story.json keys, all seen. He called Mora lord (his choice of words), and Miraak is dead: as titles.json "Champion of Hermaeus".
+    { "key": "mora_champion", "story": [ "mora_sworn", "sol_miraak" ], "weight": -100, "hold": "Solstheim", "what": "took Miraak's place as Hermaeus Mora's champion" },
+    { "key": "thane_reach", "quest": "Favor250", "stage": 25, "exact": true, "weight": 30, "hold": "Reach", "what": "were named Thane" },
+    { "key": "thane_haafingar", "quest": "Favor252", "stage": 25, "exact": true, "weight": 30, "hold": "Haafingar", "what": "were named Thane" },
+    { "key": "thane_whiterun", "quest": "Favor253", "stage": 25, "exact": true, "weight": 30, "hold": "Whiterun", "what": "were named Thane" },
+    { "key": "thane_eastmarch", "quest": "Favor254", "stage": 25, "exact": true, "weight": 30, "hold": "Eastmarch", "what": "were named Thane" },
+    { "key": "thane_hjaalmarch", "quest": "Favor255", "stage": 25, "exact": true, "weight": 30, "hold": "Hjaalmarch", "what": "were named Thane" },
+    { "key": "thane_pale", "quest": "Favor256", "stage": 25, "exact": true, "weight": 30, "hold": "Pale", "what": "were named Thane" },
+    { "key": "thane_winterhold", "quest": "Favor257", "stage": 25, "exact": true, "weight": 30, "hold": "Winterhold", "what": "were named Thane" },
+    { "key": "thane_falkreath", "quest": "Favor258", "stage": 25, "exact": true, "weight": 30, "hold": "Falkreath", "what": "were named Thane" },
+    { "key": "thane_rift", "quest": "FreeformRiftenThane", "stage": 200, "exact": true, "weight": 30, "hold": "Rift", "what": "were named Thane" },
+    { "key": "married", "quest": "RelationshipMarriageFIN", "stage": 10, "exact": true, "weight": 15, "deed": "family_good", "what": "married" },
+    { "key": "engagement_broken", "quest": "RelationshipMarriageBreakUp", "stage": 100, "weight": -15, "deed": "family_bad", "what": "broke a promise of marriage" }
   ],
 
   // Misc stats (Game.QueryStat; names exactly as in SkyrimSE.exe). The first count a save reports is the player's past
@@ -140,7 +210,13 @@
     { "stat": "Necks Bitten",     "deed": "feed",        "perCount": -8,  "cap": 40,  "live": false },
     { "stat": "Bribes",           "deed": "bribe",       "perCount": -4,  "cap": 20 },
     { "stat": "Intimidations",    "deed": "intimidate",  "perCount": -2,  "cap": 30 },
-    { "stat": "Vampirism Cures",  "deed": "cured",       "perCount": 25,  "cap": 2 }
+    { "stat": "Vampirism Cures",  "deed": "cured",       "perCount": 25,  "cap": 2 },
+    // The past of these is not counted (perCount 0). once: a sum of gold, so any rise is one payment. Children Adopted is
+    // our own count (reputation_events.cpp Adopted), not one of the game's.
+    { "stat": "Days Jailed",      "deed": "served_time", "perCount": 0 },
+    { "stat": "Jail Escapes",     "deed": "jail_break",  "perCount": 0 },
+    { "stat": "Fines Paid",       "deed": "paid_fine",   "perCount": 0, "once": true },
+    { "stat": "Children Adopted", "deed": "adopted",     "perCount": 25, "cap": 2 }
   ],
 
   // Moral leaning of outfits, -1 wicked .. +1 good. Kinds give the rest. Powers judge for themselves (world_powers.cpp).
@@ -171,7 +247,9 @@
     "smuggling": -5, "smuggle_run": -5, "bribe": -6, "sabotage": -10, "intercept_courier": -10, "tribute": -8, "fencing": -5,
     "monster_hunt": 15, "clear_camp": 12, "hunt_vampire": 20, "hunt_necro": 20, "hunt_daedric": 20, "hunt_werewolf": 10,
     "hunt_brotherhood": 20, "dragon_bounty": 25, "giant_hunt": 5, "bounty": 10, "escort": 8, "safe_passage": 10, "family_errand": 10,
-    "heirloom": 10, "supply_run": 4, "mead_delivery": 2, "prisoner_outlaw": 6
+    "heirloom": 10, "supply_run": 4, "mead_delivery": 2, "prisoner_outlaw": 6,
+    "assassination": -45, "creature_hunt": 12, "defend_camp": 14, "hostage_rescue": 22, "extraction": 10, "bodyguard": 8, "supply_fetch": 5,
+    "creature_parts": 1, "parcel": 3
   },
 
   // What people say. "<attitude>.<kind>[.bad|.good]": attitude admire, trust, fear, dislike, scorn; kind greet,
@@ -210,6 +288,39 @@
     "admire.barter.good":  [ "Your coin's no good here. Well, almost." ],
     "scorn.barter.good":   [ "Saints pay full price. Plus a bit." ],
     "dislike.barter.good": [ "Don't expect charity from me." ]
+  },
+
+  // What people know of the player besides his name (the Reputation page). A sight: someone who is not fighting him
+  // watched him strike or cast with his face uncovered (at most one each few seconds for each arm).
+  "known": {
+    "seenNeeded": 3, "memory": 200, "catchUp": 20, "tradeMin": 50, "thiefMin": 3, "maxSkills": 4, "maxDeeds": 2,
+    "arms": {
+      "sword": "The sword", "dagger": "The dagger", "axe": "The war axe", "mace": "The mace", "greatsword": "The greatsword", "battleaxe": "The battleaxe",
+      "warhammer": "The warhammer", "bow": "The bow", "crossbow": "The crossbow", "staff": "The staff", "fists": "Bare fists",
+      "fire": "Fire", "frost": "Frost", "shock": "Lightning", "spells": "Destruction magic"
+    },
+    // how: seen (he was watched using it), trade (the work gets about at skill tradeMin), thief (thiefMin of thiefCrimes came out)
+    "skills": [
+      { "skill": "OneHanded", "what": "One-handed arms" }, { "skill": "TwoHanded", "what": "Two-handed arms" }, { "skill": "Archery", "what": "Archery" },
+      { "skill": "HeavyArmor", "what": "Heavy armour" }, { "skill": "LightArmor", "what": "Light armour" },
+      { "skill": "Destruction", "what": "Destruction magic" }, { "skill": "Conjuration", "what": "Conjuration" }, { "skill": "Restoration", "what": "Restoration" },
+      { "skill": "Alteration", "what": "Alteration" }, { "skill": "Illusion", "what": "Illusion" },
+      { "skill": "Smithing", "what": "Smithing", "how": "trade" }, { "skill": "Alchemy", "what": "Alchemy", "how": "trade" },
+      { "skill": "Enchanting", "what": "Enchanting", "how": "trade" }, { "skill": "Speechcraft", "what": "A quick tongue", "how": "trade" },
+      { "skill": "Pickpocket", "what": "Picking pockets", "how": "thief" }, { "skill": "Sneak", "what": "Going unseen", "how": "thief" }, { "skill": "Lockpicking", "what": "Picking locks", "how": "thief" }
+    ],
+    "words": [ { "min": 85, "word": "Master" }, { "min": 65, "word": "Expert" }, { "min": 45, "word": "Skilled" }, { "min": 25, "word": "Capable" } ],
+    // renown.json quest keys everyone hears of, the greatest first
+    "deeds": [
+      { "key": "alduin", "what": "Slew Alduin" }, { "key": "harkon", "what": "Ended Harkon's prophecy" }, { "key": "archmage", "what": "Arch-Mage of Winterhold" },
+      { "key": "harbinger", "what": "The Harbinger" }, { "key": "dbdestroyed", "what": "Destroyed the Dark Brotherhood" },
+      { "key": "kynesgrove", "what": "Killed the dragon at Kynesgrove" }, { "key": "olaf", "what": "Recovered King Olaf's Verse" }, { "key": "dragonstone", "what": "Brought back the Dragonstone" }
+    ],
+    "crimes": [
+      { "keys": [ "murder" ], "min": 1, "what": "Murder" }, { "keys": [ "theft", "pickpocket", "horse_theft" ], "min": 3, "what": "Thieving" },
+      { "keys": [ "feed" ], "min": 1, "what": "Drinking blood" }, { "keys": [ "broke_word" ], "min": 2, "what": "Broken promises" }
+    ],
+    "thiefCrimes": [ "theft", "pickpocket", "trespass", "horse_theft" ]
   },
 
   "rules": {

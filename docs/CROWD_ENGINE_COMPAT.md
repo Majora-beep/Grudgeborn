@@ -34,6 +34,16 @@ that, so this applies now, not only to future wars.
 Crowd Engine has **no API for other plugins**. Its only cross-mod hooks are the ones it uses itself (Precision, SCAR).
 None of its engine patches collide with Grudgeborn's single engine hook (the vfunc in `intro.cpp`).
 
+## Looked at again for 2.3.23 (2026-12-28)
+
+From its README, INI and log only (2.3.23 came without source; the 2.3.14 VR beta zip has none either).
+
+- Nothing in it stops A-Life's 12 squads / 60 actors. Its battle rules (Balanced) start at 25 fighters or 100 active NPCs.
+- Bodies still merge only in a mass battle, within about 10 m, never one held by a quest alias. A-Life's men get the
+  `Body` slots the named people leave free (`bodies::Protect`), the nearest first. They last a lifetime now, so a merged
+  body would lose the loot he carries.
+- New NPCs are let in 6 a frame, so a squad may take a moment to stand complete.
+
 ## Plan
 
 1. **Protect named bodies from merging (needed now, even for raids).** Pick one:

@@ -166,6 +166,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             o.races.push_back(*race);
         }
         o.loreLeader = oj.value("loreLeader", "");
+        o.loreLeaderBase = oj.value("loreLeaderBase", "");
         o.loreLeaderFamous = oj.value("loreLeaderFamous", false);
         o.loreLeaderFemale = oj.value("loreLeaderFemale", false);
         // The game's own officers: { name, rank (captain|lieutenant|soldier), role, race, female, ref "Plugin.esm:XXXXXX" }.

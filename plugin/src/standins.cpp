@@ -7,7 +7,10 @@
 // when the menu closes, before a save is written and before a load, and nothing in the world ever meets it.
 //
 // Someone drawn from a leveled list (most guards) gets a face by chance each time he is made: his real one is known only
-// from what was kept of him, or from his own actor while the game still holds it. Known from neither, he keeps his picture.
+// from what was kept of him, or from his own actor while the game still holds it. Known from neither, he keeps his picture;
+// and with no picture either (nobody the player has stood before: most of a hierarchy), someone of his race, sex and kit
+// stands in to be shown as a shadow (user, 2026-12-28: "it should still show a render of the npc but they should be blacked
+// out by shadow"). The game's own officers are known by their records, so theirs is their own shape.
 #include "state.h"
 
 #include <chrono>
@@ -39,6 +42,8 @@ struct Copy {
     RE::FormID ref = 0;
     Clock::time_point made, asked;
     enum class Step { Loading, Dressing, Ready, Failed } step = Step::Loading;
+    bool shape = false;                // not his looks, only someone like him
+    std::vector<RE::FormID> kit;       // a shape: what he is dressed in
 };
 std::map<std::uint32_t, Copy> g_copies;
 std::map<std::uint32_t, Clock::time_point> g_learnt;
@@ -97,15 +102,49 @@ bool Dress(RE::Actor* a, const std::vector<RE::FormID>& want) {
     return true;
 }
 
-bool Make(std::uint32_t person, RE::Actor* real) {
+// The base of one of the game's own (a leader, an officer) by what the data knows of him.
+RE::TESNPC* OwnBase(const gb::Simulation::FigureBody& b) {
+    if (auto* f = b.base.empty() ? nullptr : alife::BaseOf(b.base))
+        if (auto* npc = FaceOf(f->As<RE::TESNPC>())) return npc;
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    for (const auto& r : b.refs)
+        if (auto* a = dh ? dh->LookupForm<RE::Actor>(r.ref, r.plugin) : nullptr)
+            if (auto* npc = FaceOf(a->GetActorBase())) return npc;
+    return nullptr;
+}
+
+// Someone who could pass for him in the dark: a citizen of his race and sex in his own kit; for the hold guards (whose
+// uniform is their outfit's) and for those who are no citizens, one of his outfit's own.
+RE::TESBoundObject* ShapeOf(const gb::Simulation::FigureBody& b, std::vector<RE::FormID>& kit) {
+    if (b.race == gb::Race::Dragon) return nullptr;  // too big to be drawn
+    auto* citizen = townsfolk::Citizen(b.race, b.female);
+    if (citizen && !b.gear.weaponsOnly) kit = gear::Pieces(b.gear);
+    std::ranges::sort(kit);  // as WornBy has them
+    if (!citizen || !AnyArmour(kit))
+        if (auto* own = b.outfitKey.empty() ? nullptr : camps::SpawnBaseFor(b.outfitKey)) {
+            kit.clear();
+            return own;
+        }
+    return citizen;
+}
+
+bool Make(std::uint32_t person, RE::Actor* real, bool fallen) {
     auto* pc = RE::PlayerCharacter::GetSingleton();
     if (!pc || !pc->GetParentCell() || !pc->GetParentCell()->IsAttached()) return false;
     const auto look = g_looks.find(person);
-    RE::TESNPC* base = real ? FaceOf(real->GetActorBase()) : nullptr;
+    RE::TESBoundObject* base = real ? FaceOf(real->GetActorBase()) : nullptr;
+    std::vector<RE::FormID> kit;
+    bool shape = false;
     if (!base && look != g_looks.end()) base = FaceOf(RE::TESForm::LookupByID<RE::TESNPC>(look->second.face));
     if (!base) base = FaceOf(RE::TESForm::LookupByID<RE::TESNPC>(S().sim->gameBaseOf(person)));
+    if (!base && (fallen || !portraits::HasPicture(person)))
+        if (const auto body = S().sim->figureBody(person)) {
+            base = OwnBase(*body);
+            if (!base) shape = (base = ShapeOf(*body, kit)) != nullptr;
+        }
     if (!base) {
-        spdlog::info("standins: {:#x}'s own face is not known; his picture stands", person);
+        static std::uint32_t told = 0;  // the page asks again every few seconds
+        if (std::exchange(told, person) != person) spdlog::info("standins: {:#x}'s own face is not known; {}", person, portraits::HasPicture(person) ? "his picture stands" : "nothing to show of him");
         return false;
     }
     while (g_copies.size() >= kMost) {
@@ -116,20 +155,24 @@ bool Make(std::uint32_t person, RE::Actor* real) {
     }
     const auto placed = pc->PlaceObjectAtMe(base, false);
     auto* a = placed ? placed->As<RE::Actor>() : nullptr;
-    if (!a) return false;
+    if (!a) {
+        spdlog::warn("standins: {:08X} for {:#x} makes no body", base->GetFormID(), person);
+        if (placed) removal::Take(placed);
+        return false;
+    }
     a->EnableAI(false);
     auto at = pc->GetPosition();
     at.z -= kUnder;
     a->SetPosition(at, true);
-    g_copies[person] = { a->GetHandle(), a->GetFormID(), Clock::now(), Clock::now(), Copy::Step::Loading };
-    spdlog::info("standins: {:#x} is far away; {:08X} stands in for him (base {:08X})", person, a->GetFormID(), base->GetFormID());
+    g_copies[person] = { a->GetHandle(), a->GetFormID(), Clock::now(), Clock::now(), Copy::Step::Loading, shape, std::move(kit) };
+    spdlog::info("standins: {:#x} is far away; {:08X} stands in for him (base {:08X}{})", person, a->GetFormID(), base->GetFormID(), shape ? ", a shadow only" : "");
     return true;
 }
 
 }  // namespace
 
 bool Is(RE::FormID ref) {
-    return ref && std::ranges::any_of(g_copies, [ref](const auto& kv) { return kv.second.ref == ref; });
+    return beasts::Is(ref) || ref && std::ranges::any_of(g_copies, [ref](const auto& kv) { return kv.second.ref == ref; });
 }
 
 void Learn(std::uint32_t person, RE::Actor* a) {
@@ -146,19 +189,22 @@ void Learn(std::uint32_t person, RE::Actor* a) {
     kept = std::move(l);
 }
 
-RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming) {
-    *coming = false;
+bool Knows(std::uint32_t person) { return g_looks.contains(person); }
+
+RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming, bool* shape, bool fallen) {
+    *coming = *shape = false;
     if (!person || !S().sim) return 0;
     auto* real = ref ? RE::TESForm::LookupByID<RE::Actor>(ref) : nullptr;
     if (real && (real->IsDead() || portraits::TooBig(real))) return 0;
     auto it = g_copies.find(person);
     if (it == g_copies.end()) {
-        if (!Make(person, real)) return 0;
+        if (!Make(person, real, fallen)) return 0;
         *coming = true;
         return 0;
     }
     auto& c = it->second;
     c.asked = Clock::now();
+    *shape = c.shape;
     auto a = c.actor.get();
     if (c.step == Copy::Step::Failed) return 0;
     if (!a || a->IsDeleted()) {
@@ -175,8 +221,8 @@ RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming) {
     }
     *coming = true;
     if (c.step == Copy::Step::Dressing || !a->Is3DLoaded() || !a->Get3D(false)) return 0;
-    std::vector<RE::FormID> want = real ? WornBy(real) : std::vector<RE::FormID>{};
-    if (!AnyArmour(want))
+    std::vector<RE::FormID> want = c.shape ? c.kit : real ? WornBy(real) : std::vector<RE::FormID>{};
+    if (!c.shape && !AnyArmour(want))
         if (const auto l = g_looks.find(person); l != g_looks.end()) want = l->second.worn;
     if (!Dress(a.get(), want)) {
         spdlog::info("standins: {:08X} for {:#x} ready after {} ms", c.ref, person, waited);
@@ -197,6 +243,7 @@ RE::FormID For(std::uint32_t person, std::uint32_t ref, bool* coming) {
 }
 
 void Clear() {
+    beasts::Clear();
     ++g_round;
     for (const auto& [person, c] : g_copies) Remove(c);
     if (!g_copies.empty()) spdlog::info("standins: {} gone", g_copies.size());
@@ -204,7 +251,7 @@ void Clear() {
 }
 
 void Save(SKSE::SerializationInterface* s) {
-    std::erase_if(g_looks, [](const auto& kv) { return !S().sim || !S().sim->gameBaseOf(kv.first); });  // dead or forgotten
+    std::erase_if(g_looks, [](const auto& kv) { return !S().sim || (!S().sim->gameBaseOf(kv.first) && !S().sim->personFallen(kv.first)); });  // forgotten; the dead are still shown
     if (g_looks.empty() || !s->OpenRecord(kRecord, kVersion)) return;
     const auto n = static_cast<std::uint32_t>(g_looks.size());
     s->WriteRecordData(&n, sizeof(n));

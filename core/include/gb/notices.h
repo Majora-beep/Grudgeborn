@@ -46,6 +46,16 @@ private:
     std::vector<NoticeCategory> cats_;
 };
 
+// His reputation moved (the slider, -1000..1000): shown at once on a gauge of its own, in a fight too, not in the queue of
+// lines. That one waits out a fight and throws away what waited 45 s, and reputation moves in fights: the player had never
+// seen it (user, 2026-12-28).
+struct RepShift {
+    float from = 0, to = 0;
+    std::string rank;     // what he is now
+    bool risen = false, fallen = false;  // a rank up or down by this
+    bool slight = false;  // under noticeMin: the gauge only, not the history
+};
+
 // One notice, as a sender gives it. Only key and text are needed.
 struct NoticeMsg {
     std::string key = "general";
@@ -55,6 +65,7 @@ struct NoticeMsg {
     std::optional<Notice> level;   // unset = the category's
     std::uint32_t person = 0;      // the page it opens in the menu (0 = none)
     std::string section;           // "" = the category's
+    std::optional<RepShift> rep;   // set: the gauge, not a line
 };
 
 // What the HUD paints, and what the history page lists.
@@ -79,12 +90,13 @@ struct NoticeContext {
 
 class NoticeQueue {
 public:
-    enum class Push { Dropped, Hidden, Queued, Merged, Now };
+    enum class Push { Dropped, Hidden, Queued, Merged, Now, Gauge };
     static constexpr std::size_t kMaxQueued = 5, kHistory = 60;
     static constexpr double kStaleSeconds = 45, kStaleMajorSeconds = 120;
 
     // Dropped: empty, minor, a category the player switched off, or the same line already waiting. Hidden: in the
     // history only (the player's "important only" / "off" / quiet). Now: a prompt, to be shown at once (shown()).
+    // Gauge: a RepShift, for the caller to show (repJson).
     Push push(const NoticeCatalogue& cat, NoticeMsg m, const ui::Settings& s, double now, std::string when = {});
     // The next line to paint, if the gap has passed and the world allows it.
     std::optional<NoticeShown> next(const ui::Settings& s, NoticeContext ctx, double now);
@@ -120,6 +132,8 @@ std::string settingsText(const Settings& s);
 void applySettings(Settings& s, std::string_view json);
 // What the HUD paints: {key, title, text, more, icon, accent, level, seconds, pos}.
 std::string noticeJson(const NoticeShown& n, const Settings& s);
+// The reputation gauge: {delta, from, to, rank, turn: 1 | 0 | -1, text, sub, right, seconds}.
+std::string repJson(const NoticeMsg& m, const Settings& s);
 // The menu's Notices page: {history: [...], categories: [{key, group, label, icon, accent, important, on}]}.
 std::string noticesJson(const NoticeQueue& q, const NoticeCatalogue& c, const Settings& s);
 }  // namespace ui

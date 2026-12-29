@@ -108,6 +108,8 @@ struct MercyReport {
     int robbedValue = 0;       // septims' worth taken
     bool tookWeapon = false;   // took his weapon
     int strikes = 0;           // hit again without killing him (a kick, a punch)
+    bool yielded = false;      // he had given up when the player told him to
+    bool letGo = false;        // killed: the player had let him live already
     std::uint32_t severed = 0; // LostPart flags: what the player's blow cut off him
     bool witnessed = false;    // his own people saw it
     // how the fight went

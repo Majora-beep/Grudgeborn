@@ -62,7 +62,8 @@ AlignData loadAlignData(const std::filesystem::path& file) {
         num(q, "weight", a.weight);
         num(q, "what", a.what);
         num(q, "hold", a.hold);
-        if (a.key.empty() || a.quest.empty()) throw std::runtime_error(file.string() + ": a quest without key or quest");
+        num(q, "story", a.story);
+        if (a.key.empty() || (a.quest.empty() && a.story.empty())) throw std::runtime_error(file.string() + ": a quest without key or quest");
         if (!a.deed.empty() && !d.deeds.contains(a.deed)) throw std::runtime_error(file.string() + ": quest " + a.key + " names unknown deed " + a.deed);
         d.quests.push_back(std::move(a));
     }
@@ -73,6 +74,7 @@ AlignData loadAlignData(const std::filesystem::path& file) {
         num(s, "perCount", a.perCount);
         num(s, "cap", a.cap);
         num(s, "live", a.live);
+        num(s, "once", a.once);
         if (!a.deed.empty() && !d.deeds.contains(a.deed)) throw std::runtime_error(file.string() + ": stat " + a.stat + " names unknown deed " + a.deed);
         d.stats.push_back(std::move(a));
     }
@@ -86,6 +88,30 @@ AlignData loadAlignData(const std::filesystem::path& file) {
     fmap("jobs", d.jobs);
     d.seesHidden = j.value("seesHidden", std::vector<std::string>{});
     for (const auto& [k, v] : j.value("remarks", json::object()).items()) d.remarks[k] = v.get<std::vector<std::string>>();
+    if (const auto k = j.find("known"); k != j.end()) {
+        PublicRules& p = d.known;
+        num(*k, "seenNeeded", p.seenNeeded);
+        num(*k, "memory", p.memory);
+        num(*k, "catchUp", p.catchUp);
+        num(*k, "tradeMin", p.tradeMin);
+        num(*k, "thiefMin", p.thiefMin);
+        num(*k, "maxSkills", p.maxSkills);
+        num(*k, "maxDeeds", p.maxDeeds);
+        num(*k, "arms", p.arms);
+        num(*k, "thiefCrimes", p.thiefCrimes);
+        for (const auto& s : k->value("skills", json::array())) {
+            const std::string how = s.value("how", "seen");
+            p.skills.push_back({ s.value("skill", ""), s.value("what", ""),
+                                 how == "trade" ? PublicSkill::How::Trade : how == "thief" ? PublicSkill::How::Thief : PublicSkill::How::Seen });
+        }
+        for (const auto& w : k->value("words", json::array())) p.words.push_back({ w.value("min", 0), w.value("word", "") });
+        std::ranges::sort(p.words, std::ranges::greater{}, &std::pair<int, std::string>::first);
+        for (const auto& q : k->value("deeds", json::array())) p.deeds.push_back({ q.value("key", ""), q.value("what", "") });
+        for (const auto& c : k->value("crimes", json::array())) p.crimes.push_back({ c.value("keys", std::vector<std::string>{}), c.value("min", 1), c.value("what", "") });
+        for (const auto& c : p.crimes)
+            for (const auto& key : c.keys)
+                if (!d.deeds.contains(key)) throw std::runtime_error(file.string() + ": known crime names unknown deed " + key);
+    }
     if (auto r = j.find("rules"); r != j.end()) {
         num(*r, "noticeMin", d.noticeMin);
         num(*r, "badScale", d.badScale);

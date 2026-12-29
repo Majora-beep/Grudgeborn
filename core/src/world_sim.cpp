@@ -378,6 +378,7 @@ void World::grudgeDecay() {
     favoursDaily();
     for (auto& [id, p] : people_) {
         if (!p.alive || p.grudge <= 0) continue;
+        if (p.beatenFrom >= 0 && p.fightAt < 0 && biding(p)) continue;  // made up his mind as he lay there (takesGrudge): it keeps till he has mended
         const bool hating = p.nemesis || biding(p);
         const float fade = rules::grudgeFadePerDay(p.temper) * (hating ? 0.25f : 1.0f);
         p.grudge = std::max(0.0f, p.grudge - fade);

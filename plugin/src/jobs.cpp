@@ -22,6 +22,9 @@ struct Watch {
     int count = 0;
     std::string itemKey;
     std::string destHold;                // Escort
+    std::string itemName;                // Fetch: "eight bear pelts"
+    bool captive = false;                // Meet: jobfield.cpp sees to it
+    bool forgive = false;                // Deliver: he was never given the item
 };
 
 std::mutex g_queueMutex;
@@ -46,7 +49,8 @@ template <class T>
 T* LookupForm(const std::string& pluginForm) {
     auto [plugin, id] = SplitForm(pluginForm);
     auto* dh = RE::TESDataHandler::GetSingleton();
-    return dh && id ? dh->LookupForm<T>(id, plugin) : nullptr;
+    auto* form = dh && id ? dh->LookupForm(id, plugin) : nullptr;
+    return form ? form->As<T>() : nullptr;  // not LookupForm<T>: it wants the exact type, and no form is a plain TESBoundObject
 }
 
 RE::TESBoundObject* ItemFor(const std::string& key) {
@@ -167,13 +171,16 @@ void PollWatches(const gb::PlayerState& st) {
             x.item = w.item.empty() ? nullptr : ItemFor(w.item);
             x.count = w.count;
             x.destHold = w.destHold;
+            x.itemName = w.itemName;
+            x.captive = w.captive;
+            x.forgive = w.forgive;
             if (!w.item.empty() && !x.item) spdlog::warn("jobs: item {} for job {} not found", w.item, w.id);
         }
         if (w.objective == gb::JobObjective::Escort && w.targetRef && player) {
             auto* a = RE::TESForm::LookupByID<RE::Actor>(w.targetRef);
             if (a && !a->IsDead() && a->Is3DLoaded()) {
                 KeepEscort(a, player);
-                if (st.hold == w.destHold && a->GetPosition().GetDistance(player->GetPosition()) < 1500.0f && g_arrived.insert(w.id).second) {
+                if (st.hold == w.destHold && (!w.townOnly || people::InTown(a)) && a->GetPosition().GetDistance(player->GetPosition()) < 1500.0f && g_arrived.insert(w.id).second) {
                     PushMet(a);
                     spdlog::info("jobs: escort {} arrived in {}", w.id, w.destHold);
                 }
@@ -239,12 +246,34 @@ void HandleQueued() {
             continue;
         }
         switch (w->second.objective) {
-        case gb::JobObjective::Meet: PushMet(a); break;
+        case gb::JobObjective::Meet:
+            if (!w->second.captive) PushMet(a);
+            break;
+        case gb::JobObjective::Fetch: {
+            auto* item = w->second.item;
+            const int have = item ? player->GetInventoryCounts()[item] : 0;
+            if (!item || have < w->second.count) {
+                if (have > 0) RE::SendHUDMessage::ShowHUDMessage(std::format("You have {} of the {} asked for.", have, w->second.count).c_str());
+                PushMet(a);  // it settles nothing: the simulation waits for the goods
+                break;
+            }
+            s.sim->jobGoods(w->second.job, true);
+            player->RemoveItem(item, w->second.count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, a);
+            RE::SendHUDMessage::ShowHUDMessage(std::format("You hand over {}.", w->second.itemName).c_str());
+            PushMet(a);
+            break;
+        }
         case gb::JobObjective::Deliver: {
             auto* item = w->second.item;
             const int have = item ? player->GetInventoryCounts()[item] : 0;
             const std::string name = ItemName(item, w->second.itemKey);
-            if (!item || have < w->second.count) {
+            if (!item || (have < w->second.count && w->second.forgive)) {
+                // Our own failing, never his: up to 0.1.8.1 the item was never found, and never put in his bag.
+                spdlog::warn("jobs: job {} done without its {} ({})", w->second.job, w->second.itemKey, item ? "never given" : "no such item in the game");
+                PushMet(a);
+                break;
+            }
+            if (have < w->second.count) {
                 RE::SendHUDMessage::ShowHUDMessage(std::format("You no longer have the {} to hand over.", name).c_str());
                 break;
             }
@@ -303,7 +332,8 @@ void ShowOffer(const gb::JobView& v) {
     if (v.carryCount > 0) q.facts.emplace_back("You carry", v.carryName);
     q.facts.emplace_back("Pay", std::format("{} septims{}", v.reward, v.item.empty() ? "" : ", and something extra"));
     if (!v.hold.empty()) q.facts.emplace_back("Where", v.hold);
-    q.facts.emplace_back("Time", "Ten days");
+    if (!v.difficultyWord.empty()) q.facts.emplace_back("Danger", up(v.difficultyWord));
+    q.facts.emplace_back("Time", v.timeText);
     if (!v.targetOutfit.empty() && v.targetOutfit != v.employer) q.facts.emplace_back("Against", v.targetOutfit);
     if (!v.why.empty()) q.note = up(v.why) + ".";
     if (!v.payNote.empty()) q.note += (q.note.empty() ? "" : " ") + v.payNote;
@@ -344,6 +374,8 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
 };
 
 }  // namespace
+
+RE::TESBoundObject* ItemOf(const std::string& key) { return ItemFor(key); }
 
 void Install() {
     static DialogueSink dialogue;

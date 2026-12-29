@@ -14,11 +14,15 @@
 //     burning or poison tick nor a follower's blow can kill him, and he can't regenerate. The essential flag stays on as
 //     the backstop for a blow that lands before our hit sink runs.
 //   * Once he is down (and the player put him there): kNoBleedoutRecovery keeps him down while the player chooses.
-//       - strike him with a weapon or spell: he dies (a kick or punch only humiliates him: MercyReport::strikes)
-//       - walk away (or wait): he is spared, gets up and runs
-//       - heal him: a restoring spell on him, or a potion given from the choice box
+//       - strike him, with anything: he dies, the same as "Finish it" (until 2026-12-28 a kick or punch only humiliated him)
+//       - walk away, leave the place, or wait: he is spared
+//       - heal him: any spell that heals others cast at him, or a potion given from the choice box
 //       - rob him: anything taken from his inventory (pickpocket, or "Search him" in the choice box)
 //     The choice box opens by itself a moment after he goes down (kKneel); left unanswered, Activate by him opens it again.
+//   * Spared, he stays on the ground until the player has left the place (LeftBehind); healed, he is up at once and runs. He used
+//     to get up at once, and with his friends still fighting he was back in it within seconds (user, 2026-12-28). Others'
+//     blows do him nothing; the player's kill him, as they do one who still waits for the verdict. Then he makes his escape: up, running from
+//     the player, and gone once out of sight (TickEscaping), not standing there when the player comes back.
 //   * "Yield!" (INI DemandSurrender): Activate by a badly hurt enemy who is fighting the player. He may give up (by temper:
 //     World::demandYield) and goes down as above, whoever hurt him and whatever knocked him over. If he won't, he says so and fights on.
 //     One who has dropped to his knees by himself (Watch) always gives up, and a prompt says he is there.
@@ -29,6 +33,8 @@
 // callback are all called by the game on its main thread.
 #include "state.h"
 
+#include "plugin_forms.h"
+
 #include <unordered_set>
 
 namespace grudge::mercy {
@@ -38,7 +44,9 @@ using Clock = std::chrono::steady_clock;
 using Flags = RE::Actor::BOOL_FLAGS;
 
 constexpr float kWalkAwayUnits = 1800.0f;  // ~25 m: the player has walked away
-constexpr auto kWindow = 120s;             // left lying this long, he crawls off by himself (spared)
+constexpr float kFarUnits = 5000.0f;       // outdoors (~70 m): far enough for the spared to try their luck, if nobody fights the player
+constexpr float kLeftUnits = 8192.0f;      // ...and two cells (~115 m): the player has left the place, fight or not
+constexpr auto kWindow = 120s;             // left lying this long, he is spared
 constexpr auto kCooldown = 180s;           // after the verdict, the next fight with him is to the death
 constexpr auto kFightGap = 30s;            // blows further apart than this start a new fight
 constexpr auto kDownedByPlayer = 10s;      // the player must have hit him this recently for it to be his defeat
@@ -75,8 +83,19 @@ std::unordered_map<RE::FormID, Clock::time_point> g_asked;           // "Yield!"
 std::optional<std::pair<RE::FormID, Clock::time_point>> g_boxAt;     // he is beaten: his choice box opens by itself then
 std::unordered_map<RE::FormID, Fight> g_fights;
 std::unordered_map<RE::FormID, Down> g_down;
+std::unordered_map<RE::FormID, Down> g_spared;                       // let live, and still on the ground
+struct Escape { RE::ActorHandle actor; RE::FormID to = 0; Clock::time_point since = Clock::now(); bool struck = false; };
+std::unordered_map<RE::FormID, Escape> g_escaping;                   // up again, and on their way out (to: the map marker they run for)
 std::unordered_set<RE::FormID> g_flagged;  // essential flag set by us
 std::unordered_map<RE::FormID, Clock::time_point> g_cooldown;
+// Killed at the player's feet: until his body lies there. The kill itself waits until the game runs again: chosen in a menu, it
+// came while the game still stood still, and the dead woman knelt on for seconds (user, 2026-12-28).
+struct Falling { RE::ActorHandle actor; Clock::time_point since; bool killed = false; int step = 0; };
+std::unordered_map<RE::FormID, Falling> g_falling;
+struct Rising { RE::ActorHandle actor; Clock::time_point since; };
+std::unordered_map<RE::FormID, Rising> g_rising;                     // healed: up as soon as no menu holds the game
+bool g_riseQueued = false;
+bool g_fallQueued = false;
 gb::DownGate g_gate;  // one at a time, and a cooldown between downings
 const Clock::time_point g_epoch = Clock::now();
 double Seconds(Clock::time_point t) { return std::chrono::duration<double>(t - g_epoch).count(); }
@@ -139,7 +158,7 @@ void KnockDown(RE::Actor* a) {
 }
 
 std::string NameOf(RE::Actor* a) {
-    const char* n = a->GetDisplayFullName();
+    const char* n = people::Shown(a);
     return n && *n ? n : "him";
 }
 
@@ -226,38 +245,136 @@ void Release(RE::Actor* a) {
     g_cooldown[id] = Clock::now() + std::chrono::seconds(static_cast<long long>(g_gate.rules().againSeconds));
 }
 
-// Spared (or healed): back on his feet with some health, and he runs.
+// Out of the fight, and in no mood for another. (A per-actor change; spawned encounter actors are temporary anyway.)
+void Calm(RE::Actor* a) {
+    a->StopCombat();
+    auto* av = a->AsActorValueOwner();
+    av->SetActorValue(RE::ActorValue::kConfidence, 0);
+    av->SetActorValue(RE::ActorValue::kAggression, 0);
+}
+
+// Back on his feet with some health, and he runs.
 void LetUp(RE::Actor* a, bool healed) {
     auto* av = a->AsActorValueOwner();
     const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
     av->RestoreActorValue(RE::ActorValue::kHealth, max * (healed ? 1.0f : 0.3f));  // health first, then the essential flag goes
     Release(a);
-    a->StopCombat();
-    // He has had enough for today. (A per-actor change; spawned encounter actors are temporary anyway.)
-    av->SetActorValue(RE::ActorValue::kConfidence, 0);
-    av->SetActorValue(RE::ActorValue::kAggression, 0);
+    if (IsDown(a)) {  // on his feet now, not when his own bleedout has run its course
+        a->SetLifeState(RE::ACTOR_LIFE_STATE::kAlive);
+        a->NotifyAnimationGraph("BleedoutStop");
+    }
+    Calm(a);
     a->EvaluatePackage(true, false);
+}
+
+// The verdict is in and he lives: he stays where he lies (TickSpared).
+void LieStill(const Down& d, RE::Actor* a) {
+    const auto id = a->GetFormID();
+    g_flagged.erase(id);  // his mark is g_spared's now: nobody else's turn takes it off him
+    SetFlag(a, Flags::kEssential, true);
+    SetFlag(a, Flags::kNoBleedoutRecovery, true);
+    Calm(a);
+    g_spared[id] = d;
+}
+
+// Lying, not kneeling: the ragdoll has him, or his head is down by the ground.
+bool Fallen(RE::Actor* a) {
+    if (!a->Is3DLoaded() || a->IsInRagdollState()) return true;
+    auto* root = a->Get3D(false);
+    auto* head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
+    return !head || head->world.translate.z - a->GetPositionZ() < 35.0f * root->world.scale;
+}
+
+void TickFalling();
+void QueueFalling() {
+    auto* tasks = SKSE::GetTaskInterface();
+    if (!tasks || g_fallQueued) return;
+    g_fallQueued = true;
+    tasks->AddTask([] {
+        g_fallQueued = false;
+        TickFalling();
+    });
+}
+
+// Every frame while someone is to fall: the kill as soon as no menu holds the game, then a look whether he fell. One who
+// kneels on, dead, is helped along, the gentlest way first. The log says what it took.
+void TickFalling() {
+    static constexpr std::chrono::milliseconds kHelp[]{ 150ms, 450ms, 800ms };
+    auto* ui = RE::UI::GetSingleton();
+    const auto now = Clock::now();
+    const bool still = !ui || ui->GameIsPaused() || ui::Asking();
+    for (auto it = g_falling.begin(); it != g_falling.end();) {
+        auto& f = it->second;
+        auto ptr = f.actor.get();
+        RE::Actor* a = ptr.get();
+        if (!a) {
+            it = g_falling.erase(it);
+            continue;
+        }
+        if (still) {  // his time counts from when the game goes on
+            f.since = now;
+            ++it;
+            continue;
+        }
+        if (!f.killed) {
+            Release(a);
+            if (!Gone(a)) a->KillImmediate();
+            f.killed = true;
+            f.since = now;
+            ++it;
+            continue;
+        }
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - f.since);
+        const bool fell = ms > 100ms && Fallen(a);
+        if (fell || ms > 1500ms) {
+            if (f.step || !fell)
+                spdlog::info("mercy: {} {} {} ms after the kill (life state {}, helped {} time(s))", NameOf(a), fell ? "fell" : "still kneels", ms.count(),
+                             static_cast<int>(a->AsActorState()->GetLifeState()), f.step);
+            it = g_falling.erase(it);
+            continue;
+        }
+        if (f.step < static_cast<int>(std::size(kHelp)) && ms >= kHelp[f.step]) {
+            switch (f.step++) {
+            case 0: a->NotifyAnimationGraph("RagdollInstant"); break;
+            case 1: a->PotentiallyFixRagdollState(); break;
+            default:
+                if (auto* process = a->GetActorRuntimeData().currentProcess) {  // a nudge, not a throw
+                    auto from = a->GetPosition();
+                    from.z -= 20.0f;
+                    process->KnockExplosion(a, from, 0.1f);
+                }
+            }
+        }
+        ++it;
+    }
+    if (!g_falling.empty()) QueueFalling();
 }
 
 void Kill(Down& d, RE::Actor* a) {
     d.report.killed = true;
     Send(d);
-    Release(a);
-    a->KillImmediate();
+    g_flagged.erase(a->GetFormID());
+    g_falling[a->GetFormID()] = { a->GetHandle(), Clock::now() };
+    QueueFalling();
 }
 
 void Spare(Down& d, RE::Actor* a) {
     Send(d);
     events::FightOver(a->GetFormID());  // what a follower does to him from here on is not the player's wrong
-    LetUp(a, false);
+    LieStill(d, a);
 }
+
+void QueueRising();
+bool Female(RE::Actor* a);
 
 void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     d.report.heal = how;
-    Send(d);
+    if (!g_spared.contains(a->GetFormID())) Send(d);  // let live already: the world has the verdict, and hears of the healing as of any other
     events::FightOver(a->GetFormID());
-    LetUp(a, true);
-    ui::Notice("mercy", std::format("You healed {}.", NameOf(a)));
+    g_flagged.erase(a->GetFormID());
+    g_rising[a->GetFormID()] = { a->GetHandle(), Clock::now() };  // up and away at once, fight or not (user, 2026-12-28)
+    ui::Notice("mercy", std::format("You healed {}. {} gets up and runs.", NameOf(a), Female(a) ? "She" : "He"));
+    QueueRising();
 }
 
 // What he says on his knees (by temper and hate: the sim picks it): in his own voice when it's recorded for his voice
@@ -283,6 +400,7 @@ void Begin(RE::Actor* a, Clock::time_point now, bool gaveUp = false) {
     d.report.playerHealth = HealthShare(Player());
     if (f != g_fights.end()) d.report.fightSeconds = std::chrono::duration<float>(now - f->second.start).count();
     d.report.witnessed = Witnessed(a, d.info);
+    d.report.yielded = gaveUp;
     SetFlag(a, Flags::kNoBleedoutRecovery, true);
     if (!gaveUp) g_gate.downed(Seconds(now));  // asked for, he doesn't use up the next one's chance
     // One at a time: nobody else is spared death while he lies there.
@@ -296,7 +414,7 @@ void Begin(RE::Actor* a, Clock::time_point now, bool gaveUp = false) {
         }
     }
     Say(a, 0);
-    ui::Notice("mercy", std::format("{} is beaten. Strike to finish, Activate to choose, or walk away.", NameOf(a)));
+    ui::Notice("mercy", std::format("{} is beaten. Strike to finish, heal to send {} off, Activate to choose, or walk away.", NameOf(a), Female(a) ? "her" : "him"));
     spdlog::info("mercy: {} down (by {}, player at {:.0f}%, {:.0f}s fight{}; life state {}, health {:.1f})", NameOf(a), static_cast<int>(d.report.beatenBy),
                  d.report.playerHealth * 100, d.report.fightSeconds, d.report.witnessed ? ", witnessed" : "",
                  static_cast<int>(a->AsActorState()->GetLifeState()), Health(a));
@@ -344,8 +462,34 @@ bool CanTalk(RE::Actor* a) {
     return a && s.sim && s.settings.intel.enabled && s.sim->interrogable(a->GetFormID());
 }
 
-// He is pressed one way; what he says goes on the HUD, what came of it in a notification. He stays down: the player
-// still decides what happens to him (the choice box comes back).
+// What he said, in a box of its own (it went by as small text at the edge of the screen until 2026-12-28), then back to the choices.
+void ShowAnswer(RE::FormID id, const gb::InterrogationResult& r) {
+    auto it = g_down.find(id);
+    if (it == g_down.end()) return;
+    auto ptr = it->second.actor.get();
+    RE::Actor* a = ptr.get();
+    if (!a) return;
+    const bool f = Female(a), told = r.lead != 0;
+    ui::Prompt q;
+    q.title = NameOf(a);
+    q.sub = told ? (f ? "What she told you" : "What he told you") : r.outcome == gb::TalkOutcome::Nothing ? (f ? "She knows nothing" : "He knows nothing") : (f ? "She won't talk" : "He won't talk");
+    if (!r.line.empty()) q.text = std::format("\"{}\"", r.line);
+    if (!r.text.empty()) q.text += (q.text.empty() ? "" : "\n\n") + r.text;
+    q.person = ui::PersonOf(a);
+    q.name = NameOf(a);
+    const bool again = r.again && CanTalk(a);
+    if (again) q.buttons.emplace_back(f ? "Press her again" : "Press him again");
+    q.buttons.emplace_back(again ? "Leave it" : "Continue");
+    q.cancel = static_cast<int>(q.buttons.size()) - 1;
+    q.then = [id, again](int button) {
+        if (again && button == 0) ShowTalk(id);
+        else ShowChoices(id);
+    };
+    ui::Ask(std::move(q));
+}
+
+// He is pressed one way, and a box says what came of it. He stays down: the player still decides what happens to him (the
+// choice box comes back).
 void Press(RE::FormID id, gb::Pressure how) {
     auto it = g_down.find(id);
     auto& s = S();
@@ -363,10 +507,8 @@ void Press(RE::FormID id, gb::Pressure how) {
     const auto r = s.sim->interrogate(a->GetFormID(), ctx);
     if (!r) return;
     it->second.since = Clock::now();  // he does not crawl off while he is being questioned
-    if (!r->line.empty()) RE::SendHUDMessage::ShowHUDMessage(std::format("{}: \"{}\"", NameOf(a), r->line).c_str());
-    if (!r->text.empty()) RE::SendHUDMessage::ShowHUDMessage(r->text.c_str());
     spdlog::info("mercy: {} pressed ({}): {}{}", NameOf(a), gb::toString(how), gb::toString(r->outcome), r->lead ? std::format(", lead {}", r->lead) : std::string{});
-    if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { ShowChoices(id); });
+    if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id, r = *r] { ShowAnswer(id, r); });
 }
 
 void ShowTalk(RE::FormID id) {
@@ -379,7 +521,7 @@ void ShowTalk(RE::FormID id) {
     ui::Prompt q;
     q.title = NameOf(a);
     q.sub = "At your mercy";
-    q.text = std::format("What does {} know of {} people's plans? Make {} tell you.", NameOf(a), f ? "her" : "his", f ? "her" : "him");
+    q.text = std::format("What does {} know? Plans, hideouts, where the coin is kept: make {} tell you.", NameOf(a), f ? "her" : "him");
     q.person = ui::PersonOf(a);
     q.name = NameOf(a);
     std::vector<int> actions;
@@ -485,9 +627,164 @@ int Hostiles() {
     if (auto* lists = RE::ProcessLists::GetSingleton())
         for (auto& h : lists->highActorHandles) {
             auto ptr = h.get();
-            if (ptr && !ptr->IsDead() && FightsPlayer(ptr.get())) ++n;
+            if (ptr && !ptr->IsDead() && !g_spared.contains(ptr->GetFormID()) && FightsPlayer(ptr.get())) ++n;
         }
     return n;
+}
+
+// The player has left the place where he is: through a door, or `beyond` that far outdoors.
+bool LeftBehind(RE::Actor* a, float beyond) {
+    auto* here = Player()->GetParentCell();
+    auto* there = a->GetParentCell();
+    if (!here) return false;  // between two places
+    if (!there || !a->Is3DLoaded()) return true;
+    if (here->IsInteriorCell() || there->IsInteriorCell()) return here != there;
+    return a->GetWorldspace() != Player()->GetWorldspace() || a->GetPosition().GetDistance(Player()->GetPosition()) > beyond;
+}
+
+// Someone the place needs: the law and the townsfolk, a quest's man, a camp's leader (it counts as cleared by his death).
+// He gets up like the others, but stays about.
+bool Needed(RE::Actor* a) {
+    if (a->IsGuard() || a->GetCrimeFaction() || a->extraList.HasType(RE::ExtraDataType::kLocationRefType)) return true;
+    auto* inst = a->extraList.GetByType<RE::ExtraAliasInstanceArray>();
+    if (!inst) return false;
+    RE::BSReadLockGuard lock(inst->lock);
+    return std::ranges::any_of(inst->aliases, [](const auto* d) {
+        if (!d || !quests::Running(d->quest) || d->quest->GetType() == RE::QUEST_DATA::Type::kNone) return false;
+        const auto* file = d->quest->GetFile(0);
+        return !file || file->GetFilename() != forms::kPlugin;
+    });
+}
+
+// Where he runs: the nearest place on the map that takes him away from the player.
+RE::TESObjectREFR* WayOut(RE::Actor* a) {
+    auto* cell = a->GetParentCell();
+    auto* ws = cell && !cell->IsInteriorCell() ? a->GetWorldspace() : nullptr;
+    if (!ws) return nullptr;
+    const auto at = a->GetPosition();
+    auto from = at - Player()->GetPosition();
+    from.z = 0;
+    const float fl = std::max(1.0f, from.Length());
+    RE::TESObjectREFR* best = nullptr;
+    float least = 1e9f;
+    for (const auto& h : travel::MapMarkers(ws)) {
+        auto m = h.get();
+        if (!m) continue;
+        auto way = m->GetPosition() - at;
+        way.z = 0;
+        const float d = way.Length();
+        if (d < kFarUnits || d >= least || (way.x * from.x + way.y * from.y) / (d * fl) < 0.3f) continue;
+        least = d;
+        best = m.get();
+    }
+    return best;
+}
+
+// Under a roof, or inside a town's walls: the nearest door out of here, one past the player only for want of another.
+RE::TESObjectREFR* DoorOut(RE::Actor* a) {
+    auto* tes = RE::TES::GetSingleton();
+    if (!tes) return nullptr;
+    const auto at = a->GetPosition(), him = Player()->GetPosition();
+    RE::TESObjectREFR* best = nullptr;
+    float least = 1e9f;
+    tes->ForEachReferenceInRange(a, 10000.0f, [&](RE::TESObjectREFR* r) {
+        if (!r || r->IsDisabled() || !r->GetBaseObject() || r->GetBaseObject()->GetFormType() != RE::FormType::Door || !r->extraList.HasType(RE::ExtraDataType::kTeleport))
+            return RE::BSContainer::ForEachResult::kContinue;
+        const float d = at.GetDistance(r->GetPosition()) * (him.GetDistance(r->GetPosition()) < at.GetDistance(r->GetPosition()) ? 3.0f : 1.0f);
+        if (d < least) least = d, best = r;
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    return best;
+}
+
+// Up, and away from here.
+void Flee(RE::Actor* a, bool healed) {
+    LetUp(a, healed);
+    Escape e{ a->GetHandle() };
+    if (a->Is3DLoaded())
+        if (auto* to = WayOut(a); (to || (to = DoorOut(a))) && actions::Send(a, to, true)) e.to = to->GetFormID();
+    g_escaping[a->GetFormID()] = e;
+}
+
+void TickRising() {
+    auto* ui = RE::UI::GetSingleton();
+    const bool still = !ui || ui->GameIsPaused() || ui::Asking();
+    for (auto it = g_rising.begin(); it != g_rising.end() && !still;) {
+        auto ptr = it->second.actor.get();
+        RE::Actor* a = ptr.get();
+        if (a && !Gone(a)) {
+            Flee(a, true);
+            const auto to = g_escaping[a->GetFormID()].to;
+            spdlog::info("mercy: {}, healed, gets up and runs (life state {}, to {:08X})", NameOf(a), static_cast<int>(a->AsActorState()->GetLifeState()), to);
+        }
+        it = g_rising.erase(it);
+    }
+    if (!g_rising.empty()) QueueRising();
+}
+void QueueRising() {
+    auto* tasks = SKSE::GetTaskInterface();
+    if (!tasks || g_riseQueued) return;
+    g_riseQueued = true;
+    tasks->AddTask([] {
+        g_riseQueued = false;
+        TickRising();
+    });
+}
+
+// The ones getting away: gone as soon as the player can't see them go.
+void TickEscaping() {
+    for (auto it = g_escaping.begin(); it != g_escaping.end();) {
+        auto ptr = it->second.actor.get();
+        RE::Actor* a = ptr.get();
+        if (!a || Gone(a) || a->IsDisabled() || PlayerSide(a)) {
+            it = g_escaping.erase(it);
+            continue;
+        }
+        const auto* way = it->second.to ? RE::TESForm::LookupByID<RE::TESObjectREFR>(it->second.to) : nullptr;
+        const bool out = way && Clock::now() - it->second.since > 4s && way->extraList.HasType(RE::ExtraDataType::kTeleport) && a->GetPosition().GetDistance(way->GetPosition()) < 160.0f;  // through the door
+        if (!out && !LeftBehind(a, kLeftUnits)) {
+            if (IsDown(a)) LetUp(a, false);  // still on his knees
+            else if (a->IsInCombat()) {      // his friends fight on: he has had enough of it
+                Calm(a);
+                a->EvaluatePackage(true, false);
+            }
+            ++it;
+            continue;
+        }
+        if (it->second.to) actions::Done(a, it->second.to);
+        const bool stays = Needed(a);
+        spdlog::info("mercy: {} {}", NameOf(a), stays ? "is back on his feet, and stays about (the law's, a quest's or a camp's own)" : "got away");
+        if (!stays && !bodies::Release(a)) a->Disable();  // never deleted: if the sim sends him again, he comes as himself
+        it = g_escaping.erase(it);
+    }
+}
+
+// The spared: held where they lie, whatever their friends do, until the player has left. One he heals gets up at once (Heal).
+void TickSpared() {
+    if (g_spared.empty()) return;
+    const bool fighting = Hostiles() > 0;
+    for (auto it = g_spared.begin(); it != g_spared.end();) {
+        auto ptr = it->second.actor.get();
+        RE::Actor* a = ptr.get();
+        if (!a || Gone(a)) {
+            it = g_spared.erase(it);
+            continue;
+        }
+        const bool left = LeftBehind(a, fighting ? kLeftUnits : kFarUnits);
+        if (left) {
+            spdlog::info("mercy: {} gets up and makes off (the player has left)", NameOf(a));
+            Flee(a, false);
+            it = g_spared.erase(it);
+            continue;
+        }
+        if (a->IsInCombat()) Calm(a);  // his friends pull him back in
+        PinHealth(a);
+        if (!IsDown(a)) {
+            spdlog::info("mercy: {}, spared, got up by himself (life state {}); down again", NameOf(a), static_cast<int>(a->AsActorState()->GetLifeState()));
+            KnockDown(a);
+        }
+        ++it;
+    }
 }
 
 // How he is on the ground, "" when he isn't: by the game's own word, or by his head being no higher than a kneeling man's
@@ -514,7 +811,7 @@ bool MayDemand(RE::Actor* a) {
     const auto& st = S().settings;
     if (!st.demandSurrender || !a || a->IsDead() || PlayerSide(a) || a->IsInKillMove() || !MayGoDown(a)) return false;
     const auto id = a->GetFormID();
-    if (g_down.contains(id) || g_cooldown.contains(id) || (a->IsEssential() && !g_flagged.contains(id))) return false;
+    if (g_down.contains(id) || g_spared.contains(id) || g_falling.contains(id) || g_rising.contains(id) || g_cooldown.contains(id) || (a->IsEssential() && !g_flagged.contains(id))) return false;
     const bool down = IsDown(a);
     return (down || HealthShare(a) <= st.surrenderHealth) && (FightsPlayer(a) || ((down || Knelt(id)) && a->IsHostileToActor(Player())));
 }
@@ -611,17 +908,96 @@ struct ContainerSink : RE::BSTEventSink<RE::TESContainerChangedEvent> {
     }
 };
 
+// ---- healing by magic -------------------------------------------------------------------------------------------
+
+// Gives health back. Not what only pretends to touch it: "NPCs Take Cover" marks whoever the player aims at with a hostile
+// effect on health that does no harm ("Fake Damage Spell").
+bool Mends(const RE::EffectSetting* e) {
+    if (!e || e->IsDetrimental() || e->IsHostile()) return false;
+    const auto av = e->data.primaryAV;  // the rates: Requiem's healing auras
+    return av == RE::ActorValue::kHealth || av == RE::ActorValue::kHealRate || av == RE::ActorValue::kHealRateMult || e->HasKeywordString("MagicRestoreHealth");
+}
+bool Mends(const RE::MagicItem* m) {
+    return m && std::ranges::any_of(m->effects, [](const RE::Effect* e) { return e && Mends(e->baseEffect); });
+}
+bool AtOthers(const RE::MagicItem* m) { return Mends(m) && m->GetDelivery() != RE::MagicSystem::Delivery::kSelf; }
+
+// Magic that does harm: it takes health. The rest of what flies about (a calming spell, a healing one) is no blow.
+bool Harms(const RE::MagicItem* m) {
+    return m && std::ranges::any_of(m->effects, [](const RE::Effect* e) {
+               return e && e->baseEffect && e->baseEffect->IsDetrimental() && (e->baseEffect->data.primaryAV == RE::ActorValue::kHealth || e->baseEffect->data.secondaryAV == RE::ActorValue::kHealth);
+           });
+}
+
+std::optional<Clock::time_point> g_mendCast;  // the player last cast something that heals
+
+const RE::MagicItem* Casting() {  // what heals and is in the player's hands right now, going
+    for (const auto src : { RE::MagicSystem::CastingSource::kLeftHand, RE::MagicSystem::CastingSource::kRightHand, RE::MagicSystem::CastingSource::kOther }) {
+        const auto* c = Player()->GetMagicCaster(src);
+        if (c && c->currentSpell && c->state.all(RE::MagicCaster::State::kCasting) && Mends(c->currentSpell)) return c->currentSpell;
+    }
+    return nullptr;
+}
+
+void MendHim(RE::FormID id) {
+    if (auto it = g_down.find(id); it != g_down.end()) {
+        if (auto ptr = it->second.actor.get(); ptr && !Gone(ptr.get())) {
+            Heal(it->second, ptr.get(), gb::HealKind::Spell);
+            g_down.erase(it);
+        }
+    } else if (auto sp = g_spared.find(id); sp != g_spared.end()) {
+        if (auto ptr = sp->second.actor.get(); ptr && !Gone(ptr.get())) {
+            Heal(sp->second, ptr.get(), gb::HealKind::Spell);
+            g_spared.erase(sp);
+        }
+    }
+}
+
+// Cast at one on the ground: the one under the crosshair, or the one right in front of the player, for a man that low often
+// isn't under it, and the spell then reaches nobody.
+void MendAimed() {
+    if (g_down.empty() && g_spared.empty()) return;
+    if (auto* cross = RE::CrosshairPickData::GetSingleton())
+        if (auto on = cross->GetActiveTarget().get(); on && on->As<RE::Actor>()) {
+            if (g_down.contains(on->GetFormID()) || g_spared.contains(on->GetFormID())) return MendHim(on->GetFormID());
+            if (!on->As<RE::Actor>()->IsDead()) return;  // meant for someone else
+        }
+    const auto at = Player()->GetPosition();
+    RE::FormID pick = 0;
+    float best = 0.45f;  // radians to either side
+    for (const auto* lying : { &g_down, &g_spared })
+        for (const auto& [id, d] : *lying) {
+            auto ptr = d.actor.get();
+            if (!ptr || !ptr->Is3DLoaded()) continue;
+            const auto to = ptr->GetPosition() - at;
+            if (to.Length() > 700.0f) continue;  // 10 m
+            float off = std::abs(std::remainder(std::atan2(to.x, to.y) - Player()->GetAngleZ(), 2 * std::numbers::pi_v<float>));
+            if (std::hypot(to.x, to.y) < 80.0f) off = 0;  // standing over him
+            if (off < best) best = off, pick = id;
+        }
+    if (pick) MendHim(pick);
+}
+
+struct CastSink : RE::BSTEventSink<RE::TESSpellCastEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESSpellCastEvent* e, RE::BSTEventSource<RE::TESSpellCastEvent>*) override {
+        if (!e || e->object.get() != Player()) return RE::BSEventNotifyControl::kContinue;
+        const auto* m = RE::TESForm::LookupByID<RE::MagicItem>(e->spell);
+        if (!Mends(m)) return RE::BSEventNotifyControl::kContinue;
+        g_mendCast = Clock::now();
+        if (auto* tasks = SKSE::GetTaskInterface(); tasks && AtOthers(m)) tasks->AddTask([] { MendAimed(); });
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
 struct MagicSink : RE::BSTEventSink<RE::TESMagicEffectApplyEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESMagicEffectApplyEvent* e, RE::BSTEventSource<RE::TESMagicEffectApplyEvent>*) override {
         if (!e || !e->target || !e->caster || e->caster.get() != Player()) return RE::BSEventNotifyControl::kContinue;
-        auto it = g_down.find(e->target->GetFormID());
-        if (it == g_down.end()) return RE::BSEventNotifyControl::kContinue;
-        auto* mgef = RE::TESForm::LookupByID<RE::EffectSetting>(e->magicEffect);
-        if (!mgef || mgef->IsDetrimental() || mgef->data.primaryAV != RE::ActorValue::kHealth) return RE::BSEventNotifyControl::kContinue;
-        if (auto* a = e->target->As<RE::Actor>()) {
-            Heal(it->second, a, gb::HealKind::Spell);
-            g_down.erase(it);
-        }
+        const auto id = e->target->GetFormID();
+        if (!g_down.contains(id) && !g_spared.contains(id)) return RE::BSEventNotifyControl::kContinue;
+        if (!Mends(RE::TESForm::LookupByID<RE::EffectSetting>(e->magicEffect))) return RE::BSEventNotifyControl::kContinue;
+        // Only from a spell he casts: a perk's aura that heals whoever is near is no choice of his.
+        if (!Casting() && (!g_mendCast || Clock::now() - *g_mendCast > 4s)) return RE::BSEventNotifyControl::kContinue;
+        if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([id] { MendHim(id); });  // not while the lists are being gone through
         return RE::BSEventNotifyControl::kContinue;
     }
 };
@@ -693,6 +1069,24 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
         Touch(g_fights[cause->GetFormID()], now, cause->GetFormID());
         return false;
     }
+    if (g_falling.contains(target->GetFormID())) return true;  // killed already
+    if (const auto* m = RE::TESForm::LookupByID<RE::MagicItem>(e.source); m && !Harms(m) && (g_down.contains(target->GetFormID()) || g_spared.contains(target->GetFormID()) || g_rising.contains(target->GetFormID())))
+        return true;  // healing, calming, a mod's marker: the game calls that a hit too
+    // One the player let live: the others' blows do him nothing, the player's own kills him.
+    if (auto sp = g_spared.find(target->GetFormID()); sp != g_spared.end()) {
+        PinHealth(target);
+        if (cause != Player()) return true;
+        spdlog::info("mercy: {} was spared, and is struck down after all", NameOf(target));
+        Down d = sp->second;
+        g_spared.erase(sp);
+        d.report.letGo = true;
+        Kill(d, target);
+        return true;
+    }
+    if (auto run = g_escaping.find(target->GetFormID()); run != g_escaping.end() && cause == Player() && !run->second.struck) {
+        run->second.struck = true;
+        reputation::DeedSoon("struck_let_go");
+    }
     if (!PlayerSide(cause)) return false;
     auto& f = g_fights[target->GetFormID()];
     Touch(f, now, target->GetFormID());
@@ -713,12 +1107,6 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
     }
     PinHealth(target);
     if (cause != Player()) return true;  // a follower's blow on a beaten man changes nothing: the choice is the player's
-    if (blow == gb::BeatenBy::Unarmed || e.flags.any(RE::TESHitEvent::Flag::kBashAttack)) {
-        ++it->second.report.strikes;
-        ui::Notice(std::format("You kick {} while {} is down.", NameOf(target), it->second.info.female ? "she" : "he"), gb::Notice::Minor);
-        Say(target, it->second.report.strikes);
-        return true;
-    }
     Kill(it->second, target);
     g_down.erase(it);
     return true;
@@ -726,6 +1114,7 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
 
 void OnDying(RE::Actor* a, RE::Actor* killer) {
     if (!a) return;
+    if (g_spared.contains(a->GetFormID())) spdlog::info("mercy: {}, spared, dies where he lies (killer {})", NameOf(a), killer ? NameOf(killer) : "nobody");
     const auto it = g_down.find(a->GetFormID());
     if (it == g_down.end() && !g_flagged.contains(a->GetFormID())) return;
     const auto ms = it != g_down.end() ? std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - it->second.since).count() : -1;
@@ -756,7 +1145,7 @@ void Tick() {
     for (auto& h : lists->highActorHandles) {
         auto ptr = h.get();
         RE::Actor* a = ptr.get();
-        if (a && !a->IsDead() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) ++hostiles;
+        if (a && !a->IsDead() && !g_spared.contains(a->GetFormID()) && a->GetActorRuntimeData().currentCombatTarget.get().get() == player) ++hostiles;
     }
 
     // Who goes down instead of dying, and who just went down.
@@ -765,9 +1154,17 @@ void Tick() {
         RE::Actor* a = ptr.get();
         if (!a || a->IsDead() || PlayerSide(a) || !Humanoid(a)) continue;
         const auto id = a->GetFormID();
-        if (g_down.contains(id)) continue;
+        if (g_down.contains(id) || g_spared.contains(id) || g_falling.contains(id) || g_rising.contains(id) || g_escaping.contains(id)) continue;
         auto* base = a->GetActorBase();
         if (!base || people::IsNamed(a)) continue;
+        // On the ground by our hand when the game was saved: he lies there still.
+        if (a->GetActorRuntimeData().boolFlags.all(Flags::kEssential, Flags::kNoBleedoutRecovery) && !base->IsEssential() && !Gone(a) && s.sim->nameFor(id)) {
+            spdlog::info("mercy: {} was on the ground in this save (life state {})", NameOf(a), static_cast<int>(a->AsActorState()->GetLifeState()));
+            Down d{ a->GetHandle(), people::Describe(a), {}, now };
+            d.told = true;
+            LieStill(d, a);
+            continue;
+        }
         // Ours: flagged this session, or essential at runtime though his base isn't and the sim knows him (a reload).
         const bool ours = g_flagged.contains(id) || (a->IsEssential() && !base->IsEssential() && s.sim->nameFor(id));
         if (!ours && a->IsEssential()) continue;  // the game's own (quest aliases)
@@ -796,6 +1193,9 @@ void Tick() {
     }
 
     Watch(lists, now);
+    if (const auto* m = Casting(); AtOthers(m)) MendAimed();  // held on him, or brought round to him
+    TickSpared();
+    TickEscaping();
 
     if (g_boxAt && now >= g_boxAt->second) {
         const auto id = g_boxAt->first;
@@ -810,7 +1210,15 @@ void Tick() {
     for (auto it = g_down.begin(); it != g_down.end();) {
         auto ptr = it->second.actor.get();
         RE::Actor* a = ptr.get();
-        if (!a || Gone(a)) {  // gone, or killed some other way (the death sink reports that)
+        if (!a) {  // unloaded: the player went through a door and left him there
+            spdlog::info("mercy: {} spared (left behind, and no longer loaded)", it->second.info.gameName);
+            Send(it->second);
+            events::FightOver(it->first);
+            g_flagged.erase(it->first);
+            it = g_down.erase(it);
+            continue;
+        }
+        if (Gone(a)) {  // killed some other way (the death sink reports that)
             it = g_down.erase(it);
             grudge::ui::NoticeDone("mercy");
             continue;
@@ -829,7 +1237,7 @@ void Tick() {
             it = g_down.erase(it);
             continue;
         }
-        if (!choosing && (a->GetPosition().GetDistance(player->GetPosition()) > kWalkAwayUnits || now - it->second.since > kWindow)) {
+        if (!choosing && (LeftBehind(a, kWalkAwayUnits) || now - it->second.since > kWindow)) {  // another place, or out of reach here
             spdlog::info("mercy: {} spared ({}{})", NameOf(a), it->second.report.robbed ? "robbed" : "untouched", it->second.report.strikes ? ", kicked" : "");
             Spare(it->second, a);
             it = g_down.erase(it);
@@ -842,12 +1250,38 @@ void Tick() {
     anyDown = !g_down.empty();
 }
 
+bool Lying(RE::Actor* a) { return a && (g_down.contains(a->GetFormID()) || g_spared.contains(a->GetFormID()) || g_falling.contains(a->GetFormID())); }
+
+void Runners(std::vector<std::pair<RE::FormID, RE::FormID>>& out) {
+    for (const auto& [id, e] : g_escaping)
+        if (e.to) out.push_back({ id, e.to });
+}
+
+void Revert() {  // another save: its actors are its own (who lay on the ground is found again by his marks)
+    g_down.clear();
+    g_spared.clear();
+    g_falling.clear();
+    g_rising.clear();
+    g_mendCast.reset();
+    g_escaping.clear();
+    g_flagged.clear();
+    g_fights.clear();
+    g_knelt.clear();
+    g_low.clear();
+    g_asked.clear();
+    g_cooldown.clear();
+    g_boxAt.reset();
+    g_prompted = 0;
+}
+
 void Install() {
     if (auto* holder = RE::ScriptEventSourceHolder::GetSingleton()) {
         static ContainerSink container;
         static MagicSink magic;
         holder->AddEventSink<RE::TESContainerChangedEvent>(&container);
         holder->AddEventSink<RE::TESMagicEffectApplyEvent>(&magic);
+        static CastSink cast;
+        holder->AddEventSink<RE::TESSpellCastEvent>(&cast);
     }
     if (auto* input = RE::BSInputDeviceManager::GetSingleton()) {
         static InputSink sink;

@@ -8,41 +8,65 @@
 #include <array>
 #include <cctype>
 #include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
 namespace grudge::people {
+
 namespace {
+
+// One of ours by the race's record, not by the name shown: mods rename the races (LoreRim: Bosmer, Dunmer, Altmer, Orsimer)
+// and other languages translate them, and until 2026-12-28 every elf and orc there was taken for a Nord.
+std::optional<gb::Race> RaceOfRecord(const RE::TESRace* race) {
+    if (!race) return std::nullopt;
+    struct Known {
+        RE::FormID id, vampire;  // Skyrim.esm
+        std::string_view edid;   // part of the editor ID, for a mod's or a DLC's own copies
+        std::string_view name, lore;
+        gb::Race race;
+    };
+    static constexpr Known kRaces[]{
+        { 0x013740, 0x08883A, "ArgonianRace", "Argonian", "Saxhleel", gb::Race::Argonian },
+        { 0x013741, 0x08883C, "BretonRace", "Breton", "Breton", gb::Race::Breton },
+        { 0x013742, 0x08883D, "DarkElfRace", "Dark Elf", "Dunmer", gb::Race::Dunmer },
+        { 0x013743, 0x088840, "HighElfRace", "High Elf", "Altmer", gb::Race::Altmer },
+        { 0x013744, 0x088844, "ImperialRace", "Imperial", "Cyrodiil", gb::Race::Imperial },
+        { 0x013745, 0x088845, "KhajiitRace", "Khajiit", "Khajiit", gb::Race::Khajiit },
+        { 0x013746, 0x088794, "NordRace", "Nord", "Nord", gb::Race::Nord },
+        { 0x013747, 0x0A82B9, "OrcRace", "Orc", "Orsimer", gb::Race::Orsimer },
+        { 0x013748, 0x088846, "RedguardRace", "Redguard", "Redguard", gb::Race::Redguard },
+        { 0x013749, 0x088884, "WoodElfRace", "Wood Elf", "Bosmer", gb::Race::Bosmer },
+    };
+    const auto id = race->GetFormID();
+    for (const auto& k : kRaces)
+        if (id == k.id || id == k.vampire) return k.race;
+    const std::string_view e = race->GetFormEditorID() ? race->GetFormEditorID() : "", n = race->GetFullName() ? race->GetFullName() : "";
+    if (e.contains("SnowElf")) return gb::Race::Altmer;  // the game names them High Elf
+    if (e.contains("FalmerRace") || n.contains("Falmer")) return gb::Race::Falmer;
+    if (e.contains("RieklingRace") || n.contains("Riekling")) return gb::Race::Riekling;
+    for (const auto& k : kRaces)
+        if (e.contains(k.edid)) return k.race;
+    for (const auto& k : kRaces)
+        if (n.contains(k.name) || n.contains(k.lore)) return k.race;
+    return std::nullopt;
+}
+
+}  // namespace
 
 gb::Race RaceOf(RE::Actor* a) {
     if (a && a->HasKeywordString("ActorTypeDragon")) return gb::Race::Dragon;
-    const auto* race = a ? a->GetRace() : nullptr;
-    const char* name = race ? race->GetFullName() : nullptr;
-    const std::string_view n = name ? name : "";
-    // Full names cover the vampire variants too ("Nord" for NordRaceVampire).
-    if (n.find("Falmer") != n.npos) return gb::Race::Falmer;
-    if (n.find("Riekling") != n.npos) return gb::Race::Riekling;
-    if (n.find("Imperial") != n.npos) return gb::Race::Imperial;
-    if (n.find("Breton") != n.npos) return gb::Race::Breton;
-    if (n.find("Redguard") != n.npos) return gb::Race::Redguard;
-    if (n.find("Dark Elf") != n.npos) return gb::Race::Dunmer;
-    if (n.find("High Elf") != n.npos) return gb::Race::Altmer;
-    if (n.find("Wood Elf") != n.npos) return gb::Race::Bosmer;
-    if (n.find("Orc") != n.npos) return gb::Race::Orsimer;
-    if (n.find("Khajiit") != n.npos) return gb::Race::Khajiit;
-    if (n.find("Argonian") != n.npos) return gb::Race::Argonian;
-    return gb::Race::Nord;
+    return RaceOfRecord(a ? a->GetRace() : nullptr).value_or(gb::Race::Nord);
 }
 
-// His race only when the game's race is one of ours by name (Nord included); a werewolf, a draugr: none.
+namespace {
+
+// His race only when the game's race is one of ours (Nord included); a werewolf, a draugr: none.
 bool KnownRace(RE::Actor* a, gb::Race& out) {
-    const auto* race = a ? a->GetRace() : nullptr;
-    const char* name = race ? race->GetFullName() : nullptr;
-    const std::string_view n = name ? name : "";
     out = RaceOf(a);
-    return out != gb::Race::Nord || n.find("Nord") != n.npos;
+    return out == gb::Race::Dragon || RaceOfRecord(a ? a->GetRace() : nullptr).has_value();
 }
 
 // The base to spawn him again from: the leveled list he came out of, if any.
@@ -110,11 +134,25 @@ bool InTown(RE::TESObjectREFR* ref) {
     return false;
 }
 
+const char* Shown(RE::TESObjectREFR* a) {
+    const char* n = a ? a->GetDisplayFullName() : nullptr;
+    if (!n || gb::validUtf8(n)) return n;
+    static std::mutex mx;
+    static std::unordered_set<std::string> mended;  // kept: callers hold the pointer. Few: only names in another encoding
+    std::lock_guard lock(mx);
+    return mended.insert(gb::utf8(n)).first->c_str();
+}
+
+bool Creature(RE::Actor* a) {
+    return !a->HasKeywordString("ActorTypeDragon") &&
+           (a->HasKeywordString("ActorTypeAnimal") || a->HasKeywordString("ActorTypeCreature") || a->HasKeywordString("ActorTypeDwarven"));
+}
+
 // "Bandit", "Reaver Marauder": the name on his base, whatever name he was given.
 std::string RoleOf(RE::Actor* a) {
     auto* base = a ? a->GetActorBase() : nullptr;
     const char* n = base ? base->GetFullName() : nullptr;
-    return n ? n : "";
+    return n ? gb::utf8(n) : "";
 }
 
 gb::ActorInfo Describe(RE::Actor* a) {
@@ -122,7 +160,7 @@ gb::ActorInfo Describe(RE::Actor* a) {
     if (!a) return info;
     info.gameRef = a->GetFormID();
     info.gameBase = SpawnBaseOf(a);
-    if (const char* n = a->GetDisplayFullName()) info.gameName = n;
+    if (const char* n = people::Shown(a)) info.gameName = n;
     info.role = RoleOf(a);
     info.factions = factions::KeysOf(a);
     info.ways = factions::WaysOf(a);
@@ -152,6 +190,19 @@ bool ModAdded(RE::Actor* a) {
     return ref != 1 && base != 1 && (ref == 0 || base == 0);
 }
 
+// A named one as the game has him now: the name it shows (a naming mod's titles left off; while such a mod hides him it is
+// "Female Nord"), and GetRelationshipRank: 4 lover .. -4 archnemesis.
+gb::MindNow MindNow(RE::Actor* a) {
+    gb::MindNow n;
+    if (!a) return n;
+    if (const char* s = Shown(a)) n.name = gb::plainName(s, "");
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* base = a->GetActorBase();
+    if (player && base)
+        if (auto* rel = RE::BGSRelationship::GetRelationship(base, player->GetActorBase())) n.bond = std::clamp(4 - static_cast<int>(rel->level.get()), -4, 4);
+    return n;
+}
+
 bool IsNamed(RE::Actor* a) {
     auto* base = a ? a->GetActorBase() : nullptr;
     return base && (base->IsUnique() || HasOwnName(base));
@@ -161,6 +212,7 @@ bool IsNamed(RE::Actor* a) {
 // by a temporary modifier, for three days, and he puts his weapon away. A townsman is peaceful by his base values, so he
 // never counts; nor does a man who only runs, who may turn and fight again.
 bool GaveUp(RE::Actor* a) {
+    if (mercy::Lying(a)) return true;
     auto* av = a && !a->IsDead() && !a->IsInCombat() ? a->AsActorValueOwner() : nullptr;
     if (!av) return false;
     const auto taken = [&](RE::ActorValue v) { return av->GetBaseActorValue(v) >= 1.0f && av->GetActorValue(v) < 0.5f; };
@@ -200,13 +252,19 @@ bool OnPlayerSide(RE::Actor* a) {
     return g_following.contains(a->GetFormID());
 }
 
+bool Foe(RE::Actor* a) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!a || !player || a == player) return false;
+    return a->IsHostileToActor(player) || (a->IsInCombat() && a->GetActorRuntimeData().currentCombatTarget.get().get() == player);
+}
+
 gb::FollowerInfo DescribeFollower(RE::Actor* a) {
     gb::FollowerInfo f;
     if (!a) return f;
     f.gameRef = a->GetFormID();
     auto* base = a->GetActorBase();
     f.gameBase = base ? base->GetFormID() : 0;
-    f.name = a->GetDisplayFullName() ? a->GetDisplayFullName() : "";
+    f.name = people::Shown(a) ? people::Shown(a) : "";
     f.female = base && base->GetSex() == RE::SEX::kFemale;
     if (auto* loc = a->GetCurrentLocation(); loc && loc->GetName() && *loc->GetName()) f.where = loc->GetName();
     else f.where = HoldOf(a);
@@ -536,6 +594,12 @@ public:
         if (auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef)) othernames::Give(a, name);
     }
 
+    std::optional<gb::MindNow> mindNow(std::uint32_t gameRef, std::uint32_t gameBase) override {
+        auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef);
+        if (!a || (gameBase && SpawnBaseOf(a) != gameBase)) return std::nullopt;
+        return people::MindNow(a);
+    }
+
     std::string nameGiven(std::uint32_t gameRef) override { return othernames::NameOf(RE::TESForm::LookupByID<RE::Actor>(gameRef)); }
 
     // Only the funeral's mourners (already gathered in the hall) and backends without travel still come this way;
@@ -565,6 +629,12 @@ public:
     void courierGold(int amount) override { letters::GiveGold(amount); }
 
     void log(const std::string& line) override { spdlog::info("sim: {}", line); }
+
+    bool locationCleared(const std::string& form) override {
+        const auto sep = form.find_last_of(":|");
+        auto* loc = sep == std::string::npos ? nullptr : look::Up<RE::BGSLocation>(static_cast<RE::FormID>(std::strtoul(form.c_str() + sep + 1, nullptr, 16)), form.substr(0, sep));
+        return loc && loc->IsCleared();
+    }
 
     void giveGold(int amount) override {
         auto* player = RE::PlayerCharacter::GetSingleton();

@@ -402,7 +402,8 @@ void Tick() {
         bool met = false;
         if (!key && metToo) met = (key = s.sim->mindKey(a->GetFormID())).has_value();  // "People you've met": the same
         if (!key || !key->person || TooBig(a.get())) continue;
-        if (peace) standins::Learn(key->person, a.get());  // the look he is drawn with when he is far away
+        // The look he is drawn with when he is far away, or dead. In a fight too, the first time: he may not live to the end of it.
+        if (peace || !standins::Knows(key->person)) standins::Learn(key->person, a.get());
         auto& e = g_entries[key->person];
         bool los = false;
         if (!e.seen && (key->met || (d < seenRange && player->HasLineOfSight(a.get(), los)))) e.seen = true;
@@ -435,7 +436,7 @@ void Tick() {
     c->next.seen = g_entries[bestKey.person].seen;
     c->next.file = fmt::format("{:016X}/{}-{}", s.sim->worldSeed(), bestKey.person, hour);
     c->generation = g_generation;
-    c->name = s.sim->nameFor(best->GetFormID()).value_or(best->GetDisplayFullName());
+    c->name = s.sim->nameFor(best->GetFormID()).value_or(people::Shown(best));
     auto take = [c](phantasm::Portrait& slot) {
         return [c, &slot](const phantasm::Portrait& p) {
             if (p.ok && !p.rgba.empty()) slot = p;
@@ -587,6 +588,82 @@ void Sketches(const std::vector<ui::SketchAsk>& people, std::uint32_t ink, ui::S
                     done(person, url);
                 });
         }
+        if (SUCCEEDED(co)) CoUninitialize();
+    }).detach();
+}
+
+// ---- creatures (beasts.cpp) -----------------------------------------------------------------------------------------------
+
+namespace {
+std::string BeastFile(const std::string& key) {
+    std::string f = "beasts/";
+    for (const unsigned char c : key) f += std::isalnum(c) ? static_cast<char>(std::tolower(c)) : '_';
+    return f;
+}
+}  // namespace
+
+bool KeepBeast(const std::string& key, const phantasm::Portrait& pic) {
+    const auto bgra = ToBgra(pic.rgba, false);
+    const Box b = BoxOf(bgra, pic.width, pic.height);
+    if (b.empty) return false;
+    // One that stands up is cut below the chest, so its face is large enough to draw; one on all fours is shown whole.
+    const float wide = static_cast<float>(b.right - b.left + 1), tall = static_cast<float>(b.bottom - b.top + 1);
+    const float keep = tall > wide * 1.15f ? tall * 0.62f : tall;
+    float w = wide, h = keep;
+    if (w / h > static_cast<float>(kWidth) / kHeight) h = w * kHeight / kWidth;
+    else w = h * kWidth / kHeight;
+    w *= 1.06f, h *= 1.06f;
+    const float x0 = (b.left + b.right) / 2.0f - w / 2, y0 = b.top + keep / 2 - h / 2;
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(kWidth) * kHeight * 4, 0);
+    const float step = w / kWidth;
+    for (std::uint32_t y = 0; y < kHeight; ++y)
+        for (std::uint32_t x = 0; x < kWidth; ++x) {  // the mean of what falls on each point, by its cover
+            const int ax = static_cast<int>(std::floor(x0 + x * step)), bx = std::max(ax + 1, static_cast<int>(std::ceil(x0 + (x + 1) * step)));
+            const int ay = static_cast<int>(std::floor(y0 + y * step)), by = std::max(ay + 1, static_cast<int>(std::ceil(y0 + (y + 1) * step)));
+            float sum[3]{}, cover = 0;
+            for (int py = ay; py < by; ++py)
+                for (int px = ax; px < bx; ++px) {
+                    if (px < 0 || py < 0 || px >= static_cast<int>(pic.width) || py >= static_cast<int>(pic.height) || py > static_cast<int>(b.top + keep)) continue;
+                    const auto* p = &bgra[(static_cast<std::size_t>(py) * pic.width + px) * 4];
+                    for (int c = 0; c < 3; ++c) sum[c] += static_cast<float>(p[c]) * p[3];
+                    cover += p[3];
+                }
+            auto* o = &out[(static_cast<std::size_t>(y) * kWidth + x) * 4];
+            if (cover <= 0) continue;
+            for (int c = 0; c < 3; ++c) o[c] = static_cast<std::uint8_t>(std::min(255.0f, sum[c] / cover));
+            o[3] = static_cast<std::uint8_t>(std::min(255.0f, cover / static_cast<float>((bx - ax) * (by - ay))));
+        }
+    if (!gb::sketchable(out, kWidth, kHeight)) return false;
+    const auto file = BeastFile(key);
+    const auto path = Root() / (file + ".png");
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool ok = WritePng(path, kWidth, kHeight, out);
+    if (SUCCEEDED(co)) CoUninitialize();
+    std::filesystem::remove(Root() / (file + "-sketch.png"), ec);  // drawn again from the new one
+    std::erase_if(g_sketchUrls, [&](const auto& kv) { return kv.first.starts_with(file + "#"); });
+    return ok;
+}
+
+void BeastSketch(const std::string& key, std::uint32_t ink, std::function<void(const std::string&, bool)> done) {
+    const auto file = BeastFile(key);
+    const std::string cache = fmt::format("{}#{:06x}", file, ink);
+    if (const auto u = g_sketchUrls.find(cache); u != g_sketchUrls.end()) return done(u->second, false);
+    std::thread([file, cache, ink, done = std::move(done)] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        std::string url;
+        try {
+            url = SketchUrl(file, 7, false, ink);
+        } catch (const std::exception& ex) {
+            spdlog::warn("portrait: sketch of {}: {}", file, ex.what());
+        }
+        if (auto* tasks = SKSE::GetTaskInterface())
+            tasks->AddTask([cache, url = std::move(url), done] {
+                if (!url.empty()) g_sketchUrls[cache] = url;
+                done(url, false);
+            });
         if (SUCCEEDED(co)) CoUninitialize();
     }).detach();
 }

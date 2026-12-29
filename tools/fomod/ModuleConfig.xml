@@ -38,10 +38,8 @@ You need SKSE and Address Library for your game version.</description>
                                 </dependencyType>
                             </typeDescriptor>
                         </plugin>
-                        <plugin name="Skyrim 1.7 (untested)">
-                            <description>For game version 1.7. The same files as for 1.6: they should load on 1.7, but nobody has tried it there yet.
-
-Keep a save from before you install it. Please report how it goes, and send Grudgeborn.log if something breaks.
+                        <plugin name="Skyrim 1.7">
+                            <description>For game version 1.7.
 
 You need the SKSE, Address Library and Magelight UI versions for your game version.</description>
                             <files>

@@ -33,7 +33,7 @@ T* Form(const std::string& s) {  // "Skyrim.esm:088794"
     auto* dh = RE::TESDataHandler::GetSingleton();
     if (!dh || colon == std::string::npos) return nullptr;
     const auto id = static_cast<RE::FormID>(std::strtoul(s.c_str() + colon + 1, nullptr, 16));
-    return id ? dh->LookupForm<T>(id, s.substr(0, colon)) : nullptr;
+    return id ? look::Up<T>(id, s.substr(0, colon)) : nullptr;
 }
 
 const gb::VampireData& D() { return S().data.vampires; }

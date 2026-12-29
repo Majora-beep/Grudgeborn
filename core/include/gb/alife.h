@@ -106,12 +106,30 @@ AlifeData loadAlifeData(const std::filesystem::path& folder);
 
 // ---- squads (saved in the world JSON "alife") ---------------------------------------------------------------------
 
-enum class SquadGoal : std::uint8_t { Hold, Patrol, Travel, Watch, Take, Clear, Hunt, Return, March, Roam, Count };
+enum class SquadGoal : std::uint8_t { Hold, Patrol, Travel, Watch, Take, Clear, Hunt, Return, March, Roam, Sell, Count };
 std::string_view toString(SquadGoal);
 
+// A thing one of a squad's men wears, or carries off the dead.
+struct SquadItem {
+    std::string form;                   // "Skyrim.esm:013982"
+    int count = 1;
+    int value = 0;                      // septims each
+    bool loot = false;                  // taken off the dead: sold when they reach a town
+};
+
+// One man of a squad, the same man for as long as he lives (world_squadmen.cpp): who he is, his kills, what he carries.
 struct SquadMember {
     std::uint8_t base = 0;              // index into its kind's bases (0 = the leader's when there is one)
     float health = 1;                   // 0..1; a dead member is removed
+    std::uint32_t id = 0;               // his own number for life (0: not given yet, or a beast's)
+    std::string name;
+    Race race = Race::Nord;
+    bool female = false;
+    bool seen = false;                  // the game placed him once: race, sex and name are its own from then on
+    bool known = false;                 // the player has seen or heard of him by name
+    int kills = 0;
+    int gold = 0;
+    std::vector<SquadItem> items;       // his own gear as the game last saw it, and loot
 };
 
 struct Squad {
@@ -138,9 +156,32 @@ struct Squad {
     bool online = false;                // real actors in the game now
     std::int64_t retryAt = 0;           // the game could not place it: not before this hour
     std::uint32_t raid = 0;             // RaidParty: the planned raid it marches to (PlannedId)
-    int loot = 0;                       // septims' worth taken on the road
+    int loot = 0;                       // septims' worth of loot its men carry now (the sum over them)
+    std::uint32_t battle = 0;           // the fight it is in (SquadBattle::id; 0: none): it stays where it is
+    GraphPoint was;                     // where it stood some hours ago (what a rumour still says)
+    std::int64_t wasAt = -1;            // ...the hour of that (-1: not noted yet)
     int startSize = 0;                  // members it set out with (a raid party cut below a share of it is broken)
     bool arrived = false;               // reached the end of its path (goal handled next round)
+};
+
+// An offline fight under way: a round every so often, so the player can walk into the middle of it.
+struct SquadBattle {
+    std::uint32_t id = 0;
+    SquadId a = 0, b = 0;               // a fell on b
+    std::uint8_t world = 0;
+    GraphPoint p;                       // between them
+    std::string aName, bName;           // as they were when it began
+    float aStart = 0, bStart = 0;       // their strength then
+    int round = 0;
+    double next = 0;                    // the game hour of its next round
+    std::int64_t at = 0;                // the hour it began
+    bool aRout = false, bRout = false;
+    int aDead = 0, bDead = 0;           // in all, so far
+    std::vector<SquadMember> aFell, bFell;  // the dead not laid out as Remains yet
+    std::vector<PersonId> named;        // the named dead, both sides
+    bool met = false;                   // the player came upon it: the game fights it out now
+    bool dragonDown = false;
+    bool stripped = false;              // not saved: the winners robbed the dead they are laying now
 };
 
 // Bodies of an offline fight, for the game to lay out when the spot loads.
@@ -152,6 +193,8 @@ struct Remains {
     OutfitId outfit = kNoOutfit;
     std::vector<std::uint8_t> bases;    // one per body (index into the kind's bases)
     std::vector<PersonId> named;        // the named dead among them (laid out in their own looks, by name)
+    std::vector<std::uint32_t> men;     // the squad men's own numbers, one per body (0: nobody in particular)
+    bool stripped = false;              // the winners went through their pockets and took what was worth taking
     std::int64_t at = 0;                // the hour of the fight
     std::int64_t until = 0;
     bool laid = false;
@@ -169,6 +212,28 @@ struct SiteHold {
     std::int64_t emptyUntil = 0;        // cleared: nobody moves in before this hour
     bool byGuards = false;              // the guards cleared it off-screen: the game's own occupants still stand there
     bool settled = false;               // ... and the game has laid them dead (once per clearing)
+    bool taken = false;                 // its new holders are not the game's own occupants: they are placed there themselves
+    std::int64_t settledAt = 0;         // the hour the game laid them dead (its respawn brings them back: laid again)
+};
+
+// ---- what the player knows of the squads (world_squadmap.cpp; saved) -------------------------------------------------
+
+enum class SquadSource : std::uint8_t { Seen, Own, Ally, Prisoner, Guard, Traveller, Rumour, Count };
+std::string_view toString(SquadSource);
+
+// What he last saw or heard of one squad: right when he learned it, not since.
+struct SquadSighting {
+    SquadId squad = 0;
+    std::string kind, name;             // "bandits", "the guards of Whiterun"
+    OutfitId outfit = kNoOutfit;
+    std::uint8_t world = 0;
+    GraphPoint p;
+    float radius = 0;                   // 0: seen on the spot; else somewhere within this
+    std::int64_t hour = 0;              // the hour they were there
+    int count = 0;                      // 0: he does not know how many
+    std::string doing;                  // "on the road to Riften" ("" = he does not know)
+    SquadSource source = SquadSource::Seen;
+    std::string from;                   // "a guard of Whiterun", "the innkeeper"
 };
 
 // ---- across the seam --------------------------------------------------------------------------------------------
@@ -183,6 +248,11 @@ struct AlifeRules {
     bool aftermath = true;              // INI bAftermath: scorched dead, dragon bones, scavengers, cleared camps' dead
     bool dragons = true;                // INI bDragons: dragons from their lairs, once Dragon Rising is done
     int maxSquads = 4, maxActors = 16;
+    bool members = true;                // INI bLastingMembers: the same men each time, by name, with what they carry
+    bool looting = true;                // INI bLooting: squads strip the dead and sell it in town
+    bool midFight = true;               // INI bMidFight: fights take a while off-screen and can be walked into
+    bool campOwners = true;             // INI bCampOwners: a captured camp shows its new owners
+    bool map = true;                    // INI bSquadMap: the squad map and the rankings in the menu
     float spawnScale = 1.0f;
     float onlineRadius = 0;             // game units; 0 = rules_alife.h
 };
@@ -199,6 +269,8 @@ struct AlifeContext {
         SquadId squad = 0;
         float x = 0, y = 0, z = 0;
         bool valid = false;             // false: its actors are unloaded or gone
+        bool seen = false;              // the player can see one of them
+        int standing = 0;               // how many are alive (0 with seen false: not told)
     };
     std::vector<Live> live;
 };
@@ -207,6 +279,10 @@ struct SquadMemberOrder {
     int index = 0;                      // the member's index in the squad (reports use it)
     std::string base;                   // "Skyrim.esm:039CFC" ("" = its outfit's spawn base)
     float health = 1;
+    std::uint32_t man = 0;              // his own number: the game keeps one body for him (0: anyone)
+    std::string name;
+    int gold = 0;
+    std::vector<SquadItem> loot;        // what he took off the dead and still carries
 };
 
 // What the game should do with one squad now.
@@ -224,6 +300,8 @@ struct SquadOrder {
     bool sandbox = false;               // loiter at the goal instead of travelling (Hold, Watch, Roam at the spot)
     bool ownAi = false;                 // no packages: its own AI (dragons); placed high and far, left to fly
     bool truce = false;                 // they attack nobody (world_standoffs.cpp)
+    SquadId foe = 0;                    // Spawn: in the middle of a fight with this squad
+    bool camp = false;                  // Spawn: the new owners of a captured camp, at home in it
 };
 
 // ---- standoffs (world_standoffs.cpp) ----
@@ -255,6 +333,18 @@ struct SquadReport {
     int member = -1;                    // Died
     bool byPlayer = false;              // Died: the player or a follower
     std::vector<float> health;          // Offline: every member placed, in order (0: dead)
+    SquadId killer = 0;                 // Died: the squad of whoever killed him (0: none of them)
+    int killerMember = -1;
+    struct Man {                        // Spawned: who the game made of him; Offline: what he carries
+        bool valid = false;
+        std::uint32_t ref = 0;          // Spawned: his reference in the game
+        Race race = Race::Nord;
+        bool female = false;
+        std::string name;               // another mod's name for him ("" = none)
+        int gold = 0;
+        std::vector<SquadItem> items;
+    };
+    std::vector<Man> men;               // by member index (empty: not told)
     GraphPoint p;                       // Offline: where the leader is (snapped to the graph)
     bool valid = false;                 // Offline: p is good
 };
@@ -274,6 +364,8 @@ struct RemainsView {
         bool female = false;
     };
     std::vector<Named> named;
+    std::vector<std::uint32_t> men;     // one per base: the squad man's own number (0: anyone)
+    bool stripped = false;              // robbed: no coin, no weapon worth taking left on them
     bool scorched = false;              // burnt (a dragon's kill)
     bool smoke = false;                 // still smouldering (scorched and fresh)
     bool bones = false;                 // a dragon's bones: no bodies
@@ -287,6 +379,70 @@ struct RemainsView {
 struct ClearedCampView {
     std::string location;               // its Location editor ID
     GraphPoint p;                       // its node
+};
+
+// ---- for the menu (world_squadmap.cpp): only what the player's character would know ----
+struct SquadMark {
+    SquadId squad = 0;
+    std::string name, side;             // side: "friend", "neutral", "foe"
+    std::string outfit;                 // its outfit's name ("" = none, or he does not know whose they are)
+    bool beast = false;
+    int hours = 0;                      // how old the word is
+    std::string icon;                   // "bandits", "guards", "warband", "travellers", "beast", "dragon"
+    std::string place, count, doing;    // "near Riverwood", "4 men" / "a few", "on the road to Riften"
+    std::string when, source;           // "3 hours ago", "seen by you"
+    float x = 0, y = 0, radius = 0;
+    float fresh = 1;                    // 1 now .. 0 forgotten
+    bool now = false;                   // in sight at this moment
+};
+struct SquadMap {
+    std::string world, name;            // graph key, "Skyrim"
+    bool here = false;                  // the player is on it
+    float x = 0, y = 0;                 // ...there
+    std::vector<SquadMark> marks;       // freshest last (drawn on top)
+};
+// The land the marks lie on: drawn from the road graph.
+struct SquadGround {
+    std::string world, name;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;                   // game units
+    std::vector<std::vector<GraphPoint>> roads;
+    std::vector<std::vector<GraphPoint>> land;              // dots by height: low, middle, high
+    struct Place { std::string name, kind; float x = 0, y = 0; };
+    std::vector<Place> towns, holds;                        // kind: "city", "town"; holds: where their names go
+};
+struct StandingNews {
+    std::string day, text;              // "20th of Last Seed", what he heard
+};
+struct FactionStanding {
+    int place = 0;
+    OutfitId id = kNoOutfit;            // of one he knows
+    std::string key, name, side;        // name "" with known false: "unknown"
+    bool known = false;
+    float share = 0;                    // its strength against the strongest, 0..1
+    int men = 0, camps = 0;
+    std::string word;                   // "Strong"...
+    int moved = 0;                      // places won (+) or lost (-) this last week
+    PersonId leader = kNoPerson;        // whoever leads them, if he knows him
+    std::string leaderName;
+    std::vector<std::pair<std::string, std::string>> foes, friends;  // key and name: the wars they are in, their sworn allies
+    std::vector<StandingNews> news;     // the last he heard of them
+};
+struct FighterStanding {
+    int place = 0;
+    bool known = false, player = false;
+    std::string name, outfit, title;    // title: "captain of the Forsworn", "a bandit"
+    PersonId person = kNoPerson;        // a named man's page
+    int score = 0, kills = 0;
+    std::string where;                  // last he was heard of ("" = unknown)
+    std::string outfitKey;
+    int threat = 0;                     // 1..5, the stars on his card
+    bool bySight = false, nemesis = false;  // bySight: his face may be shown
+    int met = 0, beaten = 0, beatYou = 0;   // between him and the player
+    std::vector<StandingNews> news;
+};
+struct Rankings {
+    std::vector<FactionStanding> factions;
+    std::vector<FighterStanding> fighters;  // the twenty best
 };
 
 // One squad, for the console and the log.

@@ -563,6 +563,7 @@ void OnDeath(RE::Actor* dying, RE::Actor* killer) {
     if ((saved != player && people::OnPlayerSide(saved)) || (killer != player && people::OnPlayerSide(killer))) return;
     if (saved != player && killer != player && saved->GetPosition().GetDistance(player->GetPosition()) > kRescueRangeUnits) return;
     if (killer->IsHostileToActor(saved) || saved->IsHostileToActor(killer)) return;  // two enemies of the one who died
+    if ((killer == player && people::Foe(saved)) || (saved == player && people::Foe(killer))) return;
     const std::uint64_t pair = (static_cast<std::uint64_t>(killer->GetFormID()) << 32) | saved->GetFormID();
     const auto now = Clock::now();
     if (auto it = g_pairs.find(pair); it != g_pairs.end() && now - it->second < kPairCooldown) return;

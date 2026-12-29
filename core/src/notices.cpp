@@ -1,5 +1,6 @@
 // On-screen notices (gb/notices.h, docs/DESIGN.md "Notices").
 #include "gb/notices.h"
+#include "gb/text.h"
 
 #include "gb/outfit.h"
 #include "gb/person.h"
@@ -121,6 +122,12 @@ NoticeQueue::Push NoticeQueue::push(const NoticeCatalogue& catalogue, NoticeMsg 
     n.msg = std::move(m);
     n.when = std::move(when);
     n.at = now;
+    if (n.msg.rep && !s.noticeOff.contains(n.cat.key)) {
+        const bool show = s.showsRepGauge();
+        n.shown = show;
+        if (!n.msg.rep->slight) record(n);
+        return show ? Push::Gauge : Push::Hidden;
+    }
     if (n.level == Notice::Minor || s.noticeOff.contains(n.cat.key)) return Push::Dropped;  // the log only
     if (n.level != Notice::Prompt) {
         if (std::ranges::any_of(queue_, [&](const NoticeShown& q) { return q.msg.text == n.msg.text; })) return Push::Dropped;
@@ -245,16 +252,18 @@ std::optional<NoticeMsg> noticeFor(const World& w, const ChronicleEntry& e) {
 namespace ui {
 namespace {
 constexpr const char* kPositions[] = { "topleft", "topright", "top", "bottomleft", "bottomright" };
+constexpr const char* kTalkPositions[] = { "topleft", "topright", "top", "bottomleft", "bottomright", "bottom" };
 }
 
 std::string settingsText(const Settings& s) {
     nlohmann::json off = nlohmann::json::array();
     for (const auto& k : s.noticeOff) off.push_back(k);
-    const nlohmann::json j{ { "nameCard", s.nameCard },       { "titleCard", s.titleCard },          { "quiet", s.quiet },
+    const nlohmann::json j{ { "nameCard", s.nameCard },       { "titleCard", s.titleCard },          { "repGauge", s.repGauge }, { "quiet", s.quiet },
                             { "noticeShow", toString(s.noticeShow) }, { "noticePos", s.noticePos }, { "noticeSeconds", s.noticeSeconds },
+                            { "talkPos", s.talkPos },         { "talkSeconds", s.talkSeconds },
                             { "noticeOff", off },             { "noticeGap", s.noticeGap },          { "menuKey", s.menuKey },
-                            { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds }, { "theme", s.theme } };
-    return j.dump();
+                            { "gamepadHold", s.gamepadHold }, { "holdSeconds", s.holdSeconds }, { "theme", s.theme }, { "mapHide", s.mapHide } };
+    return dumpText(j);
 }
 
 void applySettings(Settings& s, std::string_view text) {
@@ -264,10 +273,12 @@ void applySettings(Settings& s, std::string_view text) {
     auto num = [&](const char* k, float& v, float lo, float hi) { if (j.contains(k) && j[k].is_number()) v = std::clamp(j[k].get<float>(), lo, hi); };
     flag("nameCard", s.nameCard);
     flag("titleCard", s.titleCard);
+    flag("repGauge", s.repGauge);
     flag("quiet", s.quiet);
     flag("gamepadHold", s.gamepadHold);
     num("noticeGap", s.noticeGap, 1.0f, 30.0f);
     num("noticeSeconds", s.noticeSeconds, 2.0f, 20.0f);
+    num("talkSeconds", s.talkSeconds, 2.0f, 20.0f);
     num("holdSeconds", s.holdSeconds, 0.2f, 3.0f);
     if (j.contains("notices") && j["notices"].is_boolean())  // the old switch (GrudgebornUI.json from before)
         s.noticeShow = j["notices"].get<bool>() ? NoticeShow::All : NoticeShow::Off;
@@ -280,6 +291,15 @@ void applySettings(Settings& s, std::string_view text) {
     if (j.contains("noticePos") && j["noticePos"].is_string()) {
         const auto v = j["noticePos"].get<std::string>();
         if (std::ranges::find(kPositions, v) != std::end(kPositions)) s.noticePos = v;
+    }
+    if (j.contains("talkPos") && j["talkPos"].is_string()) {
+        const auto v = j["talkPos"].get<std::string>();
+        if (std::ranges::find(kTalkPositions, v) != std::end(kTalkPositions)) s.talkPos = v;
+    }
+    if (j.contains("mapHide") && j["mapHide"].is_array()) {
+        s.mapHide.clear();
+        for (const auto& k : j["mapHide"])
+            if (k.is_string() && std::ranges::find(Settings::kMapFilters, k.get<std::string>()) != std::end(Settings::kMapFilters)) s.mapHide.insert(k.get<std::string>());
     }
     if (j.contains("theme") && j["theme"].is_string()) {  // a theme's folder name: a-z, 0-9, '-' and '_' only (it becomes a path)
         const auto v = j["theme"].get<std::string>();
@@ -320,6 +340,15 @@ std::string noticeJson(const NoticeShown& n, const Settings& s) {
     j["seconds"] = secs;
     j["pos"] = s.noticePos;
     return j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+std::string repJson(const NoticeMsg& m, const Settings& s) {
+    const RepShift r = m.rep.value_or(RepShift{});
+    const int from = static_cast<int>(std::lround(r.from)), to = static_cast<int>(std::lround(r.to));
+    return nlohmann::json{ { "delta", static_cast<int>(std::lround(r.to - r.from)) }, { "from", from }, { "to", to }, { "rank", r.rank },
+                           { "turn", r.risen ? 1 : r.fallen ? -1 : 0 }, { "text", m.text }, { "sub", m.sub.starts_with("Your name across") ? "" : m.sub },
+                           { "right", !s.noticePos.ends_with("left") }, { "seconds", s.noticeSeconds + 1 } }
+        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
 std::string noticesJson(const NoticeQueue& q, const NoticeCatalogue& c, const Settings& s) {

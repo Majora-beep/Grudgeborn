@@ -72,7 +72,7 @@ T* Lookup(const std::string& s) {
     if (sep == std::string::npos) return nullptr;
     auto* dh = RE::TESDataHandler::GetSingleton();
     const auto id = static_cast<RE::FormID>(std::strtoul(s.c_str() + sep + 1, nullptr, 16));
-    return dh && id ? dh->LookupForm<T>(id, s.substr(0, sep)) : nullptr;
+    return dh && id ? look::Up<T>(id, s.substr(0, sep)) : nullptr;
 }
 
 // ---- the toolkit ---------------------------------------------------------------------------------

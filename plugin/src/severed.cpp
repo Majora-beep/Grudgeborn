@@ -117,7 +117,7 @@ void Tick() {
         static std::pair<RE::FormID, std::uint32_t> told;
         if (told != std::pair{ a->GetFormID(), lost }) {
             told = { a->GetFormID(), lost };
-            spdlog::info("severed: {} ({:08X}) lost{}{}{}", a->GetDisplayFullName(), a->GetFormID(), lost & gb::LostHead ? " his head" : "",
+            spdlog::info("severed: {} ({:08X}) lost{}{}{}", people::Shown(a), a->GetFormID(), lost & gb::LostHead ? " his head" : "",
                          lost & gb::LostArm ? " an arm" : "", lost & gb::LostLeg ? " a leg" : "");
         }
         s.sim->bodySevered(ref, lost);

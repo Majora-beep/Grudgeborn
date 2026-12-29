@@ -26,8 +26,17 @@ constexpr float kLoreEnemy = -40;                 // outfits.json relations at o
 constexpr float kPlayerOfferChance = 0.3f;        // per day, when someone is eligible
 constexpr int kOfferCooldownDays = 4;
 constexpr int kOfferLifetimeDays = 3;             // an offer nobody put in front of the player lapses
+constexpr int kMarkSureHours = 2;       // hours in the hold after which the one a job is about turns up for sure...
+constexpr float kMarkPerHour = 0.5f;    // ...and the chance an hour that he does before
+constexpr int kMarkAgainHours = 12;     // missed him: he turns up again after this long
 constexpr int kJobDeadlineDays = 10;
 constexpr int kMaxActivePlayerJobs = 2;
+// Work in the papers (world_notices.cpp).
+constexpr int kNoticesMin = 2, kNoticesMax = 3;  // to an issue
+constexpr int kNoticeDays = 6;                   // how long a notice stands: this issue and the next
+constexpr int kMaxPaperJobs = 4;                 // taken on from the papers at one time, beside the others
+constexpr float kLairShare = 0.4f;               // creature hunts that are a lair rather than a pack in the wilds
+constexpr int kEscortHits = 3;                   // blows from the player before one he escorts will have no more of him
 constexpr int kJournalSlots = 8;                 // job quests in the plugin's pool (GB_Job00..07)
 constexpr float kNeutralHeat = 10;                // heat below this counts as neutral
 constexpr int kNeutralMinMoney = 400;             // ...and the outfit must be paying

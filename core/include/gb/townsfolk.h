@@ -103,6 +103,7 @@ struct Townlife {
     bool wanders = false;             // moves on to another town at movesAt
     std::int64_t movesAt = 0;
     std::uint8_t look = 0;            // which of his trade's outfits he wears
+    std::string face;                 // whose face he has, for good: a base in the game ("Plugin.esp:00ABCD"; "" = none yet)
     // his life so far (world_lives.cpp; saved in "life", older saves lack it)
     int coin = -1;                    // what he has put by; -1 = not decided yet
     int odd = 0;                      // odd jobs done since he last had steady work

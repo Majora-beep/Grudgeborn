@@ -62,6 +62,9 @@ if (Test-Path 'build\plugin\Seq\Grudgeborn.seq') {
 if (-not (Test-Path 'ui\Magelight\Grudgeborn\menu.html')) { throw 'ui\Magelight\Grudgeborn\menu.html not found' }
 $pages = New-Item -ItemType Directory -Force (Join-Path $stage 'Magelight')
 Copy-Item 'ui\Magelight\Grudgeborn' $pages -Recurse
+# The stance of the dead in the menu, and the small textures their marks are painted on (liveview.cpp, facepaint.cpp).
+foreach ($f in 'ui\meshes\Grudgeborn\defeated.hkx', 'ui\textures\Grudgeborn\face0.dds') { if (-not (Test-Path $f)) { throw "$f not found" } }
+foreach ($d in 'meshes', 'textures') { $to = New-Item -ItemType Directory -Force (Join-Path $stage $d); Copy-Item "ui\$d\Grudgeborn" $to -Recurse }
 if (-not (Test-Path 'assets\Sound\FX\Grudgeborn\GB_NemesisIntro.wav')) { throw 'assets\Sound is missing its sound' }
 Copy-Item 'assets\Sound' $stage -Recurse
 $docs = New-Item -ItemType Directory -Force (Join-Path $stage 'Docs\Grudgeborn')

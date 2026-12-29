@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.8 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.1.9 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -74,14 +74,17 @@ add_library(gb_core STATIC
     core/src/alignment_load.cpp
     core/src/world_alignment.cpp
     core/src/world_jobs.cpp
+    core/src/world_notices.cpp
     core/src/world_plans.cpp
     core/src/night_load.cpp
     core/src/world_intel.cpp
     core/src/world_planned.cpp
     core/src/world_witness.cpp
+    core/src/world_public.cpp
     core/src/world_nightcrimes.cpp
     core/src/vampire_load.cpp
     core/src/world_vampires.cpp
+    core/src/text.cpp
     core/src/politics_load.cpp
     core/src/world_politics.cpp
     core/src/raids_load.cpp
@@ -89,6 +92,8 @@ add_library(gb_core STATIC
     core/src/world_battles.cpp
     core/src/alife_load.cpp
     core/src/world_alife.cpp
+    core/src/world_squadmen.cpp
+    core/src/world_squadmap.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
     core/src/townsfolk_load.cpp
@@ -186,6 +191,8 @@ if (GB_BUILD_PLUGIN)
             plugin/src/defeat.cpp
             plugin/src/gear.cpp
             plugin/src/jobs.cpp
+            plugin/src/jobfield.cpp
+            plugin/src/beasts.cpp
             plugin/src/job_journal.cpp
             plugin/src/actions.cpp
             plugin/src/witness.cpp
@@ -194,6 +201,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/portraits.cpp
             plugin/src/standins.cpp
             plugin/src/liveview.cpp
+            plugin/src/facepaint.cpp
             plugin/src/nightcrimes.cpp
             plugin/src/vampires.cpp
             plugin/src/planned.cpp

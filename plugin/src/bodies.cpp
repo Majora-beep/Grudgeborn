@@ -53,6 +53,7 @@ struct Body {
     float takenAt = 0;                        // game hours he was last sent somewhere (Take)
 };
 std::unordered_map<RE::FormID, Body> g_bodies;  // main thread only
+std::vector<RE::FormID> g_others;               // A-Life's men in the game now (Protect), told anew every few seconds
 
 RE::PlayerCharacter* Player() { return RE::PlayerCharacter::GetSingleton(); }
 
@@ -136,7 +137,7 @@ void Guard() {
 
     struct Want {
         RE::Actor* a;
-        bool loaded;
+        int rank;  // 0 a named man near, 1 one of a squad near, 2 far away
         float dist;
     };
     std::vector<Want> want;
@@ -144,9 +145,12 @@ void Guard() {
     for (const auto& [id, b] : g_bodies)
         if (auto* a = OutBody(id, b)) {
             const bool loaded = a->Is3DLoaded();
-            want.push_back({ a, loaded, pc && loaded ? a->GetPosition().GetDistance(pc->GetPosition()) : 1e9f });
+            want.push_back({ a, loaded ? 0 : 2, pc && loaded ? a->GetPosition().GetDistance(pc->GetPosition()) : 1e9f });
         }
-    std::sort(want.begin(), want.end(), [](const Want& x, const Want& y) { return x.loaded != y.loaded ? x.loaded : x.dist < y.dist; });
+    for (const auto id : g_others)
+        if (auto* a = g_bodies.contains(id) ? nullptr : RE::TESForm::LookupByID<RE::Actor>(id); a && pc && a->Is3DLoaded() && !a->IsDeleted() && !a->IsMarkedForDeletion() && !a->IsDisabled())
+            want.push_back({ a, 1, a->GetPosition().GetDistance(pc->GetPosition()) });
+    std::sort(want.begin(), want.end(), [](const Want& x, const Want& y) { return x.rank != y.rank ? x.rank < y.rank : x.dist < y.dist; });
     std::uint32_t short_ = 0;
     if (want.size() > slots.size()) {
         short_ = static_cast<std::uint32_t>(want.size() - slots.size());
@@ -217,6 +221,8 @@ Taken Take(gb::PersonId person, std::uint32_t knownRef, const std::string& name,
     req.displayName = name;
     return Take(req, base, at);
 }
+
+void Protect(std::vector<RE::FormID> men) { g_others = std::move(men); }
 
 bool Release(RE::Actor* a) {
     if (!a) return false;

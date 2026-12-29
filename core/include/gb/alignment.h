@@ -54,6 +54,7 @@ struct AlignQuest {
     float weight = 0;
     std::string what;
     std::string hold;          // where it was done; "" = wherever he is when it is seen
+    std::vector<std::string> story;  // instead of a quest: player_story.json keys, all of them seen (what he said counts so)
 };
 
 // A misc stat (Game.QueryStat). The first time a save reports it, its count is the player's past (catch-up for saves
@@ -65,10 +66,70 @@ struct AlignStat {
     float perCount = 0;        // catch-up weight per count (sign included)
     int cap = 0;               // counts beyond this add nothing to the catch-up
     bool live = true;
+    bool once = false;         // any rise counts as one deed (a sum of gold, not a count)
+};
+
+// What people at large know of the player besides his name (world_public.cpp, docs/DESIGN.md "What people know of you").
+struct PublicSkill {
+    std::string key, what;     // the game's skill ("OneHanded"), what folk call it ("One-handed arms")
+    // Seen: known once enough have watched him use it. Trade: once the work is good enough to be talked about. Thief:
+    // once he is known for a thief.
+    enum class How : std::uint8_t { Seen, Trade, Thief } how = How::Seen;
+};
+struct PublicCrime {
+    std::vector<std::string> keys;  // deed keys counted together
+    int min = 1;               // this many came out
+    std::string what;          // "Murder"
+};
+struct PublicRules {           // data/alignment.json "known"
+    float seenNeeded = 3;      // sights before people speak of it
+    float memory = 200;        // past this many sights the counts are halved: what he does now outweighs the past
+    float catchUp = 20;        // most sights an older save's X-ray log is worth
+    int tradeMin = 50, thiefMin = 3;
+    std::size_t maxSkills = 4, maxDeeds = 3;
+    std::map<std::string, std::string> arms;           // "sword" -> "The sword"
+    std::vector<PublicSkill> skills;
+    std::vector<std::pair<int, std::string>> words;    // skill at least -> "Master", highest first
+    std::vector<std::pair<std::string, std::string>> deeds;  // renown.json quest key -> "Slew Alduin", greatest first
+    std::vector<PublicCrime> crimes;
+    std::vector<std::string> thiefCrimes;
+};
+
+// The player fighting or casting before others, as the game saw it.
+struct PublicSight {
+    std::string kind;          // PublicRules::arms key ("bow", "fire"); "" none (a ward, a healing spell)
+    std::string name;          // the weapon's own name
+    std::string skill, armour; // the skills it shows ("Archery", "HeavyArmor"); "" none
+    int witnesses = 0;
+    bool masked = false;       // his face was covered: they saw someone
+    bool voice = false;        // a Shout
+};
+struct PublicArm {
+    float seen = 0;
+    std::map<std::string, float> names;
+};
+struct PublicState {
+    std::map<std::string, PublicArm> arms;
+    std::map<std::string, float> skills;
+    std::map<std::string, int> crimes;         // deed key -> how many came out
+    float voice = 0;
+    bool caughtUp = false;
+};
+struct PublicView {
+    struct Arm { std::string key, what, name; };           // key: PublicRules::arms (its icon)
+    struct Skill { std::string key, what, word; int level = 0; };
+    bool heard = false;        // anyone knows anything
+    std::string who;           // "A Nord woman"
+    bool dragonborn = false, voice = false;
+    std::vector<Arm> arms;
+    std::vector<Skill> skills;
+    std::vector<std::string> deeds, crimes, standsWith;
+    std::vector<std::pair<std::string, int>> wanted;  // hold, gold
 };
 
 struct AlignData {
     bool loaded = false;
+    PublicRules known;
     std::vector<AlignRank> ranks;                      // highest min first
     std::map<std::string, AlignDeedType> deeds;
     std::vector<AlignQuest> quests;
@@ -180,6 +241,7 @@ struct AlignmentState {
     std::vector<AlignLog> recent;              // newest last
     std::map<std::string, int> stats;          // the counts last seen (catch-up done for those present)
     std::vector<std::string> quests;           // quest outcome keys already counted
+    std::vector<std::string> watched;          // outcome keys this save has looked at: one new to it and long done is the past
     float atonedToday = 0;
     std::int64_t atoneDay = -1;
     std::uint32_t nextId = 1;

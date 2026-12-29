@@ -54,6 +54,7 @@ struct Slot {
     bool shown = false;        // stage 10 and the objective sent
     bool ended = false;        // the outcome sent
     int waits = 0;             // passes spent waiting for the quest to start
+    int asks = 0;              // passes since stage and objective were sent, and the quest still doesn't show them
 };
 std::array<Slot, kQuests.size()> g_slots;
 int g_poll = 0;
@@ -155,7 +156,7 @@ void Dress(std::size_t i, RE::TESQuest* q, const gb::LeadView& v) {
     if (q->fullName != name.c_str()) q->fullName = name.c_str();
     if (auto* o = ObjectiveOf(q); o && o->displayText != text.c_str()) o->displayText = text.c_str();
     if (auto* g = GlobalOf(i)) g->value = static_cast<float>(DaysPassedAt(v.until));
-    if (!q->IsRunning() || v.state != gb::LeadState::Active) return;
+    if (!quests::Running(q) || v.state != gb::LeadState::Active) return;
     for (auto* base : q->aliases) {
         auto* a = base && base->GetVMTypeID() == RE::BGSRefAlias::VMTYPEID ? static_cast<RE::BGSRefAlias*>(base) : nullptr;
         if (!a) continue;
@@ -182,20 +183,18 @@ void Sync(std::size_t i, const gb::LeadView* v) {
     const bool active = v->state == gb::LeadState::Active;
     if (!sl.adopted) {  // just loaded: the save already holds the quest as it was
         sl = Slot{ .lead = v->id, .adopted = true };
-        sl.shown = q->IsRunning() || q->IsCompleted();
-        sl.startAsked = sl.shown;
-        sl.ended = !active && (q->IsCompleted() || q->data.flags.any(RE::QuestFlag::kFailed) || !q->IsRunning());
+        sl.shown = quests::Step(q, ObjectiveOf(q), kStageOpen) == gb::JournalStep::Shown || q->IsCompleted();
+        sl.startAsked = quests::Running(q);
+        sl.ended = !active && (q->IsCompleted() || q->data.flags.any(RE::QuestFlag::kFailed) || !quests::Running(q));
     }
     if (sl.lead != v->id) {  // a new lead takes the slot: clear the old one out of the journal first
-        if (q->IsRunning() || q->IsCompleted() || q->IsStopped()) {
-            q->Stop();
-            q->Reset();
-        }
+        q->Stop();
+        q->Reset();
         sl = Slot{ .lead = v->id, .adopted = true };
     }
     Dress(i, q, *v);
     if (active) {
-        if (!q->IsRunning()) {
+        if (!quests::Running(q)) {
             if (!sl.startAsked || ++sl.waits > 20) {  // ~40 s without starting: ask again
                 sl.startAsked = true;
                 sl.waits = 0;
@@ -203,10 +202,14 @@ void Sync(std::size_t i, const gb::LeadView* v) {
             }
             return;
         }
-        if (!sl.shown) {
-            Dress(i, q, *v);  // aliases now that it runs
-            SetStage(q, kStageOpen);
-            ShowObjective(q);
+        if (!sl.shown) {  // sent until the quest itself says it shows
+            const auto* first = ObjectiveOf(q);
+            if (quests::Step(q, first, kStageOpen) != gb::JournalStep::Shown) {
+                if (q->currentStage < kStageOpen) SetStage(q, kStageOpen);
+                ShowObjective(q);
+                if (++sl.asks == quests::kAskAgain) spdlog::warn("intel: {} still not in the journal: {}", NameFor(*v), quests::Told(q, first));
+                return;
+            }
             sl.shown = true;
             Notice(v->deadline.empty() ? std::format("New lead: {}.", NameFor(*v)) : std::format("New lead: {}, {}.", NameFor(*v), v->deadline));
         }
@@ -215,7 +218,7 @@ void Sync(std::size_t i, const gb::LeadView* v) {
     if (sl.ended) return;
     sl.ended = true;
     if (!sl.shown) return;  // ended before it ever reached the journal
-    if (!q->IsRunning()) q->Start();  // stopped meanwhile: the stage needs it running
+    if (!quests::Running(q)) q->Start();  // stopped meanwhile: the stage needs it running
     if (v->state == gb::LeadState::Foiled) CompleteObjective(q);
     else FailObjective(q);
     SetStage(q, StageOf(v->state));

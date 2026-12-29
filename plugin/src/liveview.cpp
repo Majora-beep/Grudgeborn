@@ -10,11 +10,15 @@
 //
 // The locked-character look: someone the player has not seen yet is drawn as a black figure. Phantasm's live views come
 // on an opaque backdrop (one flat clear colour per lighting preset; no floor drawn), so the shader takes the backdrop
-// colour from the offscreen's top corners and paints every pixel that differs from it dark grey, dilated by a texel to
-// close pinholes where the figure is as dark as the backdrop, over the stage's own colour. Live: his idles move.
+// colour from the offscreen's top corners and paints every pixel that differs from it as a black shape, dilated by a
+// texel to close pinholes where the figure is as dark as the backdrop. Live: his idles move.
 //
-// Everyone else is keyed the same way and keeps his colours: Phantasm's backdrop is a dark brown it has no setting for,
-// and the stage is black (user, 2026-12-23). Its floor is brown too, so it stays off.
+// Everyone else is keyed the same way and keeps his colours: Phantasm's backdrop is a dark brown it has no setting for.
+// Its floor is brown too, so it stays off. Round the figure the image is see-through (user, 2026-12-28): the page draws
+// what he stands before (scenes/scenes.css). Phantasm has lighting presets but no light of one's own to place, so the
+// light from above is made here, from the keyed picture: what has nothing of the figure right above it (a helmet, the
+// shoulders, a shield's rim) is open to the light and keeps its colours, the rest falls into a cool shadow, darker to
+// the feet. menu.html's lightStill does the same to a stored picture; keep the two alike.
 #include "state.h"
 
 #include "magelight.h"
@@ -25,9 +29,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <format>
+#include <array>
 #include <fstream>
 #include <map>
 #include <set>
@@ -44,14 +50,22 @@ namespace ML = MAGELIGHT_API;
 constexpr const char* kMenuName = "GrudgebornLiveView";
 constexpr std::int8_t kDepth = 5;  // only its PostDisplay matters: it draws into our textures, not onto the screen
 constexpr std::uint32_t kMaxSide = 4096;
+constexpr float kCloseUp = 1.5f;      // someone's own page: from Phantasm's head to knee to the hips up
+constexpr float kHeadroom = 0.075f;   // of the slot's height left free over his head there
 
 struct Slot {
     std::uint32_t w = 0, h = 0;                    // the slot on the page in device pixels: its image's size
     float radius = 0;                              // corner radius, device pixels
-    float fill[3] = { 0.08f, 0.08f, 0.09f };       // the stage's colour as the page shows it (sRGB 0..1)
+    float top = 1;                                 // how far he stands in shadow under a light from above, 0..1 (SetStage "top:")
+    float back[3]{};                               // or the colour of the glow behind him (sRGB 0..1; "back:#rrggbb")
+    bool lit = false;                              // back is meant, not top
     bool silhouette = false;
+    bool closeUp = false;                          // his own page ("near:"): only a part of the offscreen is shown, from over his head
+    float crop = kCloseUp;                         // how much nearer than the offscreen that is; the wheel takes it back to 1
+    float camera = 0;                              // notches Phantasm's own camera has been moved by, up = closer
+    float headTop = 0;                             // where his head begins in the offscreen, 0..1, as the probe saw it
     bool logged = false;                           // its first Shown has been logged
-    bool glow = false;                             // the player's figure on the Reputation page: keyed over a glow in fill
+    bool fixed = false;                            // not to be turned: his face is not known
     ComPtr<ID3D11ShaderResourceView> srv;  // Phantasm's offscreen: AddRef'd from Shown, dropped at Waiting / Ended / close
     std::uint32_t texW = 0, texH = 0;
 };
@@ -80,9 +94,10 @@ constexpr const char* kShader = R"(
 cbuffer Params : register(b0)
 {
     float4 rect;    // x, y, w, h in target pixels
-    float4 target;  // target w, h, corner radius, mode (0 fill, 1 figure, 2 silhouette, 3 figure over a glow, 4 glow alone)
-    float4 fill;    // the stage's colour
+    float4 target;  // target w, h, corner radius, mode (0 nothing, 1 lit from above, 2 silhouette, 3 against a glow)
+    float4 light;   // mode 1: x how much shadow; mode 3: the glow's colour
     float4 tex;     // 1/offscreen w, 1/offscreen h, key tolerance, dilation in texels
+    float4 view;    // the part of the offscreen shown: left, top, width, height (0..1)
 };
 Texture2D    pic  : register(t0);
 SamplerState samp : register(s0);
@@ -123,30 +138,50 @@ float4 PS(VOut i) : SV_Target
     float  r = target.z;
     float2 q = abs(i.uv * rect.zw - halfSize) - (halfSize - r);
     float  cov = saturate(0.5 - (length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r));
-    float4 col = float4(fill.rgb, 1.0);
-    // The alignment's glow behind the figure, brightest at its chest (KOTOR's character sheet).
-    float2 gd = (i.uv - float2(0.5, 0.42)) * float2(1.7, 1.05);
-    float  gl = saturate(1.0 - length(gd));
-    float3 glow = fill.rgb * (1.9 * gl * gl);  // black at the edges
-    if (target.w > 3.5) {
-        col = float4(glow, 1.0);
-    } else if (target.w > 2.5) {
-        float3 key = Backdrop();
-        float m = Figure(i.uv, key);
-        col = float4(lerp(glow, pic.Sample(samp, i.uv).rgb, m), 1.0);
-    } else if (target.w > 1.5) {
-        float2 t = tex.xy;
-        float3 key = Backdrop();
-        float2 s = t * tex.w;
-        float m = Figure(i.uv, key);
+    if (target.w < 0.5) return 0.0;
+    float2 at = i.uv;             // on the slot; from here on i.uv is on the offscreen
+    i.uv = view.xy + at * view.zw;
+    if (any(i.uv < 0.0) || any(i.uv > 1.0)) return 0.0;
+    float3 key = Backdrop();
+    float  m = Figure(i.uv, key);
+    float3 c = pic.Sample(samp, i.uv).rgb;
+    if (target.w > 2.5) {  // the player against his name's glow: it catches his edges
+        float round = 0.0;
+        [unroll] for (int k = 0; k < 8; ++k) {
+            float a = k * 0.7853982;
+            round += Figure(i.uv + float2(cos(a) * rect.w / rect.z, sin(a)) * 0.011, key);
+        }
+        float rim = pow(saturate(1.0 - round / 8.0), 1.2);
+        return float4((c * 0.9 + light.rgb * rim * 0.55) * m, m) * cov;
+    }
+    // Open to the light: how little of him is within a tenth of the picture's height right above.
+    float over = 0.0;
+    [unroll] for (int y = 1; y <= 8; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            over += Figure(i.uv - float2(x * 0.009 * rect.w / rect.z, y * 0.0115), key);
+    float open = pow(saturate(1.0 - over / 24.0), 1.7);
+    float fall = 1.0 - 0.78 * smoothstep(0.12, 1.0, i.uv.y);
+    if (target.w > 1.5) {
+        float2 s = tex.xy * tex.w;
         m = max(m, Figure(i.uv + float2(s.x, 0), key));
         m = max(m, Figure(i.uv - float2(s.x, 0), key));
         m = max(m, Figure(i.uv + float2(0, s.y), key));
         m = max(m, Figure(i.uv - float2(0, s.y), key));
-        col = float4(lerp(fill.rgb, float3(0.13, 0.13, 0.13), m), 1.0);  // on black: grey, not black
-    } else if (target.w > 0.5) {
-        col = float4(lerp(fill.rgb, pic.Sample(samp, i.uv).rgb, Figure(i.uv, Backdrop())), 1.0);
+        float3 shape = float3(0.012, 0.020, 0.031) + float3(0.227, 0.306, 0.361) * (open * open * fall);
+        // What shines on him (a helmet, a shoulder, a shield's rim) still glints where the light falls; nothing of his face.
+        float glint = pow(saturate(dot(sqrt(max(c, 0.0)), float3(0.3, 0.59, 0.11)) - 0.35), 1.5) * open * fall;
+        shape += float3(0.42, 0.52, 0.60) * glint;
+        return float4(shape * m, m) * cov;
     }
+    float3 up = pic.SampleLevel(samp, i.uv - float2(0, 0.006), 0).rgb;
+    const float3 w = float3(0.3, 0.59, 0.11);
+    float  l = dot(c, w), edge = saturate((l - dot(up, w) * Figure(i.uv - float2(0, 0.006), key)) * 7.0);
+    float  catches = (open * 1.75 + edge * 0.55) * fall;
+    float3 cool = lerp(l.xxx, c, 0.62);
+    float3 shade = cool * (float3(0.13, 0.19, 0.28) + catches * float3(0.94, 1.0, 1.14));
+    float4 col = float4(lerp(c * 1.05, shade, light.x) * m, m);
+    // Seen clearly, on his own page, he is drawn near and cut off at the knees: let him fade there, not end in a line.
+    if (light.x < 0.6) col *= 1.0 - smoothstep(0.86, 1.0, at.y);
     return col * cov;
 }
 )";
@@ -154,8 +189,9 @@ float4 PS(VOut i) : SV_Target
 struct Params {
     float rect[4];
     float target[4];
-    float fill[4];
+    float light[4];
     float tex[4];
+    float view[4];
 };
 static_assert(sizeof(Params) % 16 == 0);
 
@@ -371,7 +407,7 @@ std::uint8_t Byte(float f, bool encode) {
 
 // The figure pixels in a texture (those that differ from its top-left corner, the backdrop), -1 when it cannot be read;
 // with save, also written to SKSE\Grudgeborn\liveview-<n>-<what>.bmp and summed up in the log.
-long long DumpTexture(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* srv, const char* what, bool save = true) {
+long long DumpTexture(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11ShaderResourceView* srv, const char* what, bool save = true, float* headTop = nullptr) {
     if (!srv) return -1;
     ComPtr<ID3D11Resource> res;
     srv->GetResource(&res);
@@ -461,6 +497,20 @@ long long DumpTexture(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11Shad
                 x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
             }
         }
+    if (headTop) {  // the first row that holds more than a blade's width of him, in the middle where his head is
+        const UINT left = d.Width * 2 / 5 / stride * stride, right = d.Width * 3 / 5;
+        const UINT enough = std::max(2u, (right - left) / stride / 12);
+        for (UINT y = 0; y < floorTop; y += stride) {
+            UINT n = 0;
+            for (UINT x = left; x < right; x += stride) {
+                const std::uint8_t* p = &rgb[(static_cast<std::size_t>(y) * d.Width + x) * 3];
+                n += std::abs(p[0] - k[0]) + std::abs(p[1] - k[1]) + std::abs(p[2] - k[2]) > 6;
+            }
+            if (n < enough) continue;
+            *headTop = static_cast<float>(y) / d.Height;
+            break;
+        }
+    }
     if (!save) return static_cast<long long>(aboveFloor) * stride * stride;  // the probe: the figure itself
     const auto path = SKSE::log::log_directory().value_or(std::filesystem::path(".")) / "Grudgeborn" /
                       std::format("liveview-{}-{}.bmp", g_dumps.load(), what);
@@ -531,6 +581,15 @@ const char* StepValue(const ProbeStep& st, bool faceOn) { return st.value ? st.v
 
 void Report(const std::string& slot, const std::string& state, const std::string& url);
 
+// The part of the offscreen a slot shows: left, top, width, height. All of it, unless he is seen close: then his head and
+// body to the hips, with a little room over his head when the offscreen has it whole.
+std::array<float, 4> ViewOf(const Slot& s) {
+    if (!s.closeUp || s.crop <= 1.001f) return { 0, 0, 1, 1 };
+    const float part = 1 / s.crop, near01 = std::min(1.0f, (s.crop - 1) / (kCloseUp - 1));
+    const float top = s.headTop > 0.004f ? std::min(s.headTop - kHeadroom * part, 1 - part) : 0.0f;  // his head cut off by the edge: keep to it
+    return { 0.5f - part / 2, top * near01, part, part };
+}
+
 void Draw() {
     struct Job {
         std::string name;
@@ -579,6 +638,11 @@ void Draw() {
     ctx->OMSetBlendState(g_gpu.blend.Get(), zero, 0xFFFFFFFF);
     ctx->OMSetDepthStencilState(g_gpu.depth.Get(), 0);
     ctx->RSSetState(g_gpu.raster.Get());
+    facepaint::Paint(device, ctx);
+    ctx->VSSetShader(g_gpu.vs.Get(), nullptr, 0);
+    ctx->PSSetShader(g_gpu.ps.Get(), nullptr, 0);
+    ctx->PSSetConstantBuffers(0, 1, &cb);
+    ctx->OMSetBlendState(g_gpu.blend.Get(), zero, 0xFFFFFFFF);
 
     std::vector<ML::ImageId> drawn;
     for (const auto& j : jobs) {
@@ -591,11 +655,13 @@ void Draw() {
         Params p{};
         p.rect[0] = 0, p.rect[1] = 0, p.rect[2] = j.w, p.rect[3] = j.h;
         p.target[0] = j.w, p.target[1] = j.h, p.target[2] = s.radius;
-        p.target[3] = !s.srv ? (s.glow ? 4.0f : 0.0f) : s.glow ? 3.0f : s.silhouette ? 2.0f : 1.0f;
-        std::copy_n(s.fill, 3, p.fill);
+        p.target[3] = !s.srv ? 0.0f : s.silhouette ? 2.0f : s.lit ? 3.0f : 1.0f;
+        if (s.lit) std::copy_n(s.back, 3, p.light);
+        else p.light[0] = s.top;
         p.tex[0] = s.texW ? 1.0f / s.texW : 0.0f;
         p.tex[1] = s.texH ? 1.0f / s.texH : 0.0f;
         p.tex[2] = 0.008f;  // backdrop tolerance, on square roots: the backdrop is one exact clear colour
+        std::ranges::copy(ViewOf(s), p.view);
         p.tex[3] = 1.5f;   // dilation in offscreen texels (supersampled ~2x: under a screen pixel)
         D3D11_MAPPED_SUBRESOURCE m{};
         if (FAILED(ctx->Map(g_gpu.cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) continue;
@@ -615,7 +681,8 @@ void Draw() {
         auto& pr = g_probes[j.name];
         if (pr.done) continue;
         if (++pr.draws < pr.next) continue;
-        const auto figure = DumpTexture(device, ctx, j.slot.srv.Get(), "probe", false);
+        float headTop = 0;
+        const auto figure = DumpTexture(device, ctx, j.slot.srv.Get(), "probe", false, &headTop);
         const long long total = static_cast<long long>(j.slot.texW) * j.slot.texH;
         if (figure < 0) {
             pr.done = pr.seen = true;
@@ -624,9 +691,13 @@ void Draw() {
         } else if (figure > total / 500) {
             pr.done = pr.seen = true;
             told.push_back(j.name);
+            {
+                std::lock_guard lock(g_mutex);
+                if (const auto it = g_slots.find(j.name); it != g_slots.end()) it->second.headTop = headTop;
+            }
             if (!standins::Is(pr.ref)) g_drawn.insert(pr.ref);
             if (pr.step) g_helped[{ j.name, pr.person }] = pr.step;
-            spdlog::info("liveview probe: {} shows the figure ({} of {} pixels) at draw {} {}", j.name, figure, total, pr.draws,
+            spdlog::info("liveview probe: {} shows the figure ({} of {} pixels, his head from {:.3f}) at draw {} {}", j.name, figure, total, headTop, pr.draws,
                          pr.applied.empty() ? std::string("as opened") : "after: " + pr.applied);
         } else if (pr.looks < kProbeSettle) {
             ++pr.looks;
@@ -656,9 +727,8 @@ void Draw() {
                 for (const auto& [name, img] : g_images)
                     if (img.id == j->id) mine = img.srv;
             }
-            spdlog::info("liveview dump {}: slot {}x{}, mode {}, fill {:.3f} {:.3f} {:.3f}", g_dumps.load(), j->w, j->h,
-                         j->slot.glow ? "glow" : j->slot.silhouette ? "silhouette" : "picture",
-                         j->slot.fill[0], j->slot.fill[1], j->slot.fill[2]);
+            spdlog::info("liveview dump {}: slot {}x{}, mode {}, top {:.2f}", g_dumps.load(), j->w, j->h,
+                         j->slot.lit ? "against a glow" : j->slot.silhouette ? "silhouette" : "lit from above", j->slot.top);
             DumpTexture(device, ctx, j->slot.srv.Get(), "phantasm");
             DumpTexture(device, ctx, mine.Get(), "slot");
         }
@@ -735,6 +805,7 @@ void Show(bool on) {
         }
     }
     for (const auto& name : open) phantasm::CloseView(name);
+    if (!on) facepaint::AllOff();
     if (!on) g_helped.clear();
     if (!on)  // after Phantasm has let go of them: its own work runs in the same queue
         if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] {
@@ -762,6 +833,7 @@ void LetGo() {
 
 void Reset() {
     // A game load: Phantasm ended every view itself and its Ended events are dropped (phantasm::OnGameLoad).
+    facepaint::AllOff();
     g_helped.clear();
     g_drawn.clear();
     std::lock_guard lock(g_mutex);
@@ -884,6 +956,11 @@ static bool OtherSkeleton(const RE::Actor* actor) {
     return true;
 }
 
+// The dead stand with their heads bowed, turned away from the player (user, 2026-12-28, with the mercenaries page of
+// Assassin's Creed Odyssey: "defeated npcs should look like this"). Our own stance: tools/make_defeated_pose.py.
+constexpr const char* kBowed = "Grudgeborn\\defeated.hkx";
+constexpr float kBowedTurn = 155.0f;  // degrees: his back to the player, a little to the side so the bowed head still shows (user, 2026-12-28)
+
 static std::set<std::uint32_t> g_coming;
 bool Coming(std::uint32_t person) { return g_coming.contains(person); }
 
@@ -895,9 +972,11 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     std::uint32_t ref = own;
     const auto* actor = RE::TESForm::LookupByID<RE::Actor>(ref);
     g_coming.erase(person);
+    const bool fallen = !isPlayer && s.sim->personFallen(person);
+    bool shape = false;  // not his looks, only someone like him: a shadow, however well he is known
     if (!isPlayer && !(actor && actor->Is3DLoaded() && actor->Get3D(false))) {  // too far away: another body stands in for him
         bool coming = false;
-        if (const auto stand = standins::For(person, own, &coming)) {
+        if (const auto stand = standins::For(person, own, &coming, &shape, fallen)) {
             ref = stand;
             actor = RE::TESForm::LookupByID<RE::Actor>(ref);
         } else if (coming) {
@@ -911,17 +990,23 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     if (!isPlayer && !g_drawn.contains(ref) && !(actor && actor->Is3DLoaded() && actor->Get3D(false))) return false;
     if (!isPlayer && portraits::TooBig(actor)) return false;
     const auto key = isPlayer ? std::nullopt : s.sim->portraitKey(own);
-    const bool seen = isPlayer || opt.known || portraits::Seen(person) || (key && key->met);
+    const bool seen = isPlayer || fallen || !shape && (opt.known || portraits::Seen(person) || (key && key->met));
     phantasm::ViewOptions vo;
     vo.hostless = true;  // Phantasm hands us the SRV; we key it into the slot's own image
-    vo.faceOn = opt.faceOn || (!isPlayer && Adrift(actor));
+    vo.faceOn = !fallen && (opt.faceOn || (!isPlayer && Adrift(actor)));
     vo.live = true;
     vo.floor = false;  // keyed on a flat backdrop
     vo.lighting = seen && !opt.glow ? opt.lighting : "studio";  // lit from the camera: the figure stands clear of the backdrop
     vo.still = isPlayer && OtherSkeleton(RE::PlayerCharacter::GetSingleton());
     vo.idle = isPlayer && !vo.still ? PlayerStance() : "";
     if (vo.idle->empty() && !vo.still) vo.idle = StandingIdle(ref);  // the player too, when his rank has no stance of its own
+    std::error_code ec;
+    auto* body = fallen ? RE::TESForm::LookupByID<RE::Actor>(ref) : nullptr;
+    const bool bowed = body && body->HasKeywordString("ActorTypeNPC") && std::filesystem::exists(std::filesystem::path("Data") / "meshes" / kBowed, ec);
+    if (bowed) vo.idle = std::string("file:") + kBowed, vo.still = false;
     const std::string name(slot);
+    if (!isPlayer && !(shape && fallen)) facepaint::Put(name, RE::TESForm::LookupByID<RE::Actor>(ref), s.sim->injuriesOf(person), person);
+    else facepaint::Off(name);
     auto& probe = g_probes[name] = {};  // a fresh view: the probe starts over from the hints above
     probe.person = person;
     probe.ref = ref;
@@ -932,7 +1017,8 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
         auto& st = g_slots[name];
         st.w = width, st.h = height;
         st.silhouette = !seen;
-        st.glow = opt.glow;
+        st.fixed = fallen && shape;
+        st.crop = kCloseUp, st.camera = 0, st.headTop = 0;
         st.srv.Reset();
     }
     const bool ok = phantasm::OpenActorView(slot, ref, width, height, vo, [name](const phantasm::ViewState& v) {
@@ -958,6 +1044,7 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
                 break;
             }
             if (it->second.silhouette && state.starts_with("shown")) state += ":silhouette";
+            else if (it->second.fixed && state.starts_with("shown")) state += ":fixed";
             if (state.starts_with("shown")) {
                 if (const auto img = g_images.find(name); img != g_images.end()) url = img->second.url;
             }
@@ -977,10 +1064,12 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
         Report(name, state, url);
     });
     if (!ok) {
+        facepaint::Off(name);
         std::lock_guard lock(g_mutex);
         g_slots.erase(name);
         return false;
     }
+    if (fallen) phantasm::Orbit(slot, kBowedTurn, 0.0f);
     if (const auto it = g_helped.find({ name, person }); it != g_helped.end())  // what it took to see him a moment ago
         for (; probe.step < it->second; ++probe.step) {
             const auto& st = kProbeSteps[probe.step];
@@ -990,7 +1079,7 @@ bool OpenPerson(std::string_view slot, std::uint32_t person, std::uint32_t width
     return true;
 }
 
-void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view fillHex) {
+void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, float radius, std::string_view light) {
     std::lock_guard lock(g_mutex);
     const auto it = g_slots.find(slot);
     if (it == g_slots.end()) return;
@@ -1000,11 +1089,49 @@ void SetStage(std::string_view slot, std::uint32_t width, std::uint32_t height, 
         s.w = width, s.h = height;
     }
     s.radius = radius;
-    if (fillHex.size() == 7 && fillHex[0] == '#')
-        for (int c = 0; c < 3; ++c) s.fill[c] = Hex(fillHex, 1 + c * 2);
+    if (light.starts_with("back:#") && light.size() == 12) {
+        s.lit = true;
+        for (int c = 0; c < 3; ++c) s.back[c] = Hex(light, 6 + c * 2);
+    } else if (light.starts_with("top:") || light.starts_with("near:")) {
+        s.lit = false;
+        s.closeUp = light.starts_with("near:");
+        float v = 1;
+        if (std::from_chars(light.data() + light.find(':') + 1, light.data() + light.size(), v).ec == std::errc{}) s.top = std::clamp(v, 0.0f, 1.0f);
+    }
+}
+
+void Zoom(std::string_view slot, float wheel, float u, float v) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (const auto it = g_slots.find(slot); it != g_slots.end() && it->second.closeUp) {
+            auto& s = it->second;
+            // Out: the camera's own way back first, then the part shown widens to all of the offscreen, then the camera
+            // again. In: the same, the other way round.
+            const bool ours = wheel < 0 ? s.camera <= 0.001f && s.crop > 1.001f : s.camera >= -0.001f && s.crop < kCloseUp - 0.001f;
+            if (ours) {
+                s.crop = std::clamp(s.crop * std::pow(1.16f, wheel), 1.0f, kCloseUp);
+                return;
+            }
+            const auto view = ViewOf(s);
+            u = view[0] + u * view[2], v = view[1] + v * view[3];
+            // Never through nought in one go, so that the next notch finds the part shown again.
+            wheel = s.camera > 0.001f ? std::max(wheel, -s.camera) : s.camera < -0.001f ? std::min(wheel, -s.camera) : wheel;
+            s.camera += wheel;
+        }
+    }
+    phantasm::Zoom(slot, wheel, u, std::clamp(v, 0.0f, 1.0f));
+}
+
+void Orbit(std::string_view slot, float yawDegrees, float pitchPixels) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (const auto it = g_slots.find(slot); it != g_slots.end() && it->second.fixed) return;
+    }
+    phantasm::Orbit(slot, yawDegrees, pitchPixels);
 }
 
 void Close(std::string_view slot) {
+    facepaint::Off(slot);
     {
         std::lock_guard lock(g_mutex);
         if (const auto it = g_slots.find(slot); it != g_slots.end()) g_slots.erase(it);

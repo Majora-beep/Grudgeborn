@@ -11,6 +11,8 @@ std::vector<NemesisRow> nemesisList(const World& w);
 std::optional<PersonPage> personPage(const World& w, PersonId id);
 std::vector<FactionRow> factionList(const World& w);
 std::vector<ChronicleRow> chronicleRows(const World& w, std::size_t max);
+// The last lines about an outfit or a man that reached the player (the Chronicle's rule).
+std::vector<StandingNews> newsOf(const World& w, OutfitId outfit, PersonId person, const std::string& name, std::size_t max);
 std::vector<ChronicleRow> logRows(const World& w, std::size_t max);  // everything since arrival, everywhere, as written
 std::vector<HistoryRow> historyRows(const World& w);
 std::vector<LedgerRow> ledgerRows(const World& w);

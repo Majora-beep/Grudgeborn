@@ -180,7 +180,7 @@ void World::alignLog(const AlignDeed& d, bool known) {
 }
 
 // A notice for a deed that moved his name: "Reputation +10", what and where, then what the world now calls him or
-// that no one knows. Small ones (under noticeMin) only reach the notice history; old deeds known by rumour (an old
+// that no one knows. It shows on the gauge (RepShift), small ones too; those under noticeMin leave no history. Old deeds known by rumour (an old
 // save's catch-up) send nothing.
 void World::alignNotice(const AlignDeed& d, bool rumour) {
     if (!onNotice || rumour || std::abs(d.delta) < 0.5f) return;
@@ -194,7 +194,15 @@ void World::alignNotice(const AlignDeed& d, bool rumour) {
     if (!d.hold.empty()) m.text += ", " + holdTitle(d.hold);
     m.sub = d.masked ? "Seen, but no one knew it was you." : d.hidden ? "No one knows. Only you."
                                                                    : "Your name across Skyrim: " + rankOf(alignmentOverall()).name;
-    if (std::abs(d.delta) < data_.align.noticeMin) m.level = Notice::Minor;
+    RepShift r;
+    r.to = align_.truth;
+    r.from = clampAlign(r.to - d.delta);
+    r.rank = rankOf(r.to).name;
+    const bool turned = r.rank != rankOf(r.from).name;
+    r.risen = turned && d.delta > 0;
+    r.fallen = turned && d.delta < 0;
+    r.slight = std::abs(d.delta) < data_.align.noticeMin;
+    m.rep = r;
     onNotice(m);
 }
 
@@ -236,6 +244,7 @@ std::uint32_t World::alignmentDeed(const std::string& key, const AlignContext& c
         d.masked = ctx.faceHidden && ctx.witnesses > 0;
     }
     if (!d.hidden && (key == "murder") && !ctx.place.empty()) ++align_.placeKills[ctx.place];
+    publicCrime(d, ctx.scale);
     alignLog(d, !d.hidden);
     alignNotice(d, ctx.rumour);
     align_.deeds.push_back(std::move(d));
@@ -252,6 +261,7 @@ bool World::alignmentFoundOut(std::uint32_t deedId, const std::string& hold, flo
         if (!h.empty()) d.reach[h] = std::max(d.reach[h], std::min(1.0f, data_.align.witnessReach * firmness));
         for (auto& r : align_.recent)
             if (r.id == d.id) r.known = true;
+        if (was) publicCrime(d, 1);
         if (was && d.key == "murder" && !d.hold.empty()) ++align_.placeKills[d.hold];
         return was;
     }
@@ -265,30 +275,47 @@ bool World::alignmentFoundOutVictim(PersonId victim, const std::string& hold, fl
     return false;
 }
 
+void World::alignmentOutcome(const AlignQuest& q, bool rumour) {
+    const AlignData& a = data_.align;
+    if (has(align_.quests, q.key)) return;
+    align_.quests.push_back(q.key);
+    std::string deed = q.deed;
+    float scale = 1;
+    if (deed.empty()) {
+        deed = q.weight >= 0 ? "quest_good" : "quest_bad";
+        scale = std::abs(q.weight);
+    } else if (q.weight != 0) {
+        const float base = a.deeds.at(deed).weight;
+        scale = base != 0 ? q.weight / base : 1;
+    }
+    AlignContext ctx;
+    ctx.hold = q.hold.empty() ? alignHold_ : q.hold;
+    ctx.scale = scale;
+    ctx.what = q.what;
+    ctx.witnesses = 1;
+    ctx.rumour = rumour;
+    alignmentDeed(deed, ctx);
+}
+
+// What only his story knows (words he said, storyReport). One not looked at yet waits for the renown poll, which can tell
+// the past from the news.
+void World::alignmentFromStory() {
+    if (!alignmentOn()) return;
+    for (const auto& q : data_.align.quests)
+        if (!q.story.empty() && has(align_.watched, q.key) && std::ranges::all_of(q.story, [&](const std::string& k) { return storySeen_.contains(k); })) alignmentOutcome(q, false);
+}
+
 void World::alignmentFromRenown(const PlayerRenown& r) {
     if (!alignmentOn()) return;
     const AlignData& a = data_.align;
-    // Quest outcomes, each once.
-    for (const auto& key : r.alignQuests) {
-        if (has(align_.quests, key)) continue;
-        align_.quests.push_back(key);
-        const auto q = std::ranges::find(a.quests, key, &AlignQuest::key);
-        if (q == a.quests.end()) continue;
-        std::string deed = q->deed;
-        float scale = 1;
-        if (deed.empty()) {
-            deed = q->weight >= 0 ? "quest_good" : "quest_bad";
-            scale = std::abs(q->weight);
-        } else if (q->weight != 0) {
-            const float base = a.deeds.at(deed).weight;
-            scale = base != 0 ? q->weight / base : 1;
-        }
-        AlignContext ctx;
-        ctx.hold = q->hold.empty() ? alignHold_ : q->hold;
-        ctx.scale = scale;
-        ctx.what = q->what;
-        ctx.witnesses = 1;
-        alignmentDeed(deed, ctx);
+    // Quest outcomes, each once. One added by an update that this save finished long ago is his past (rumour, no notice).
+    const bool before = !align_.stats.empty() || !align_.quests.empty() || !align_.watched.empty();
+    for (const auto& key : r.alignQuests)
+        if (const auto q = std::ranges::find(a.quests, key, &AlignQuest::key); q != a.quests.end()) alignmentOutcome(*q, before && !has(align_.watched, key));
+    for (const auto& q : a.quests) {
+        if (has(align_.watched, q.key)) continue;
+        if (!q.story.empty() && std::ranges::all_of(q.story, [&](const std::string& k) { return storySeen_.contains(k); })) alignmentOutcome(q, true);
+        align_.watched.push_back(q.key);
     }
     // Stats: the first count a save reports is the past (rumour everywhere); later increments are deeds.
     for (const auto& s : a.stats) {
@@ -313,7 +340,7 @@ void World::alignmentFromRenown(const PlayerRenown& r) {
         if (count <= before || !s.live || s.deed.empty()) continue;
         AlignContext ctx;
         ctx.hold = alignHold_;
-        ctx.scale = static_cast<float>(count - before);
+        ctx.scale = s.once ? 1.0f : static_cast<float>(count - before);
         ctx.witnesses = 1;  // the one bribed, threatened or cured knows
         alignmentDeed(s.deed, ctx);
     }
@@ -599,7 +626,7 @@ void World::alignToJson(void* rootPtr) const {
     for (const auto& r : align_.recent)
         recent.push_back({ { "h", r.hour }, { "what", r.what }, { "hold", r.hold }, { "d", r.delta }, { "known", r.known }, { "id", r.id } });
     root["alignment"] = { { "truth", align_.truth }, { "settled", align_.settled }, { "deeds", deeds }, { "recent", recent }, { "stats", align_.stats },
-                          { "quests", align_.quests }, { "atoned", align_.atonedToday }, { "atoneDay", align_.atoneDay }, { "nextId", align_.nextId },
+                          { "quests", align_.quests }, { "watched", align_.watched }, { "atoned", align_.atonedToday }, { "atoneDay", align_.atoneDay }, { "nextId", align_.nextId },
                           { "titles", align_.titles }, { "placeKills", align_.placeKills }, { "here", alignHold_ },
                           { "buried", align_.buried }, { "local", align_.local } };
 }
@@ -636,6 +663,7 @@ void World::alignFromJson(const void* rootPtr) {
         align_.recent.push_back({ r.value("h", std::int64_t{ 0 }), r.value("what", ""), r.value("hold", ""), r.value("d", 0.0f), r.value("known", false), r.value("id", 0u) });
     align_.stats = j.value("stats", std::map<std::string, int>{});
     align_.quests = j.value("quests", std::vector<std::string>{});
+    align_.watched = j.value("watched", std::vector<std::string>{});
     align_.atonedToday = j.value("atoned", 0.0f);
     align_.atoneDay = j.value("atoneDay", std::int64_t{ -1 });
     align_.nextId = j.value("nextId", 1u);

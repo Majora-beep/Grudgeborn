@@ -43,7 +43,7 @@ bool On() {
     return s.worldReady && s.sim && s.sim->alignmentOn();
 }
 std::string NameOf(RE::Actor* a) {
-    const char* n = a ? a->GetDisplayFullName() : nullptr;
+    const char* n = a ? people::Shown(a) : nullptr;
     return n && *n ? n : "Someone";
 }
 
@@ -215,7 +215,7 @@ bool FaceHidden(RE::Actor* a) {
     return false;
 }
 
-void Deed(const std::string& key, int witnesses) {
+void Deed(const std::string& key, int witnesses, const std::string& what) {
     if (!On()) return;
     auto* player = RE::PlayerCharacter::GetSingleton();
     gb::AlignContext ctx;
@@ -223,6 +223,7 @@ void Deed(const std::string& key, int witnesses) {
     ctx.place = people::PlaceOf(player);
     ctx.witnesses = witnesses;
     ctx.faceHidden = witnesses > 0 && FaceHidden(player);
+    ctx.what = what;
     const std::uint32_t id = S().sim->alignmentDeed(key, ctx);
     spdlog::info("alignment: deed {} at {} ({} witnesses{}) -> #{}", key, ctx.place, witnesses, ctx.faceHidden ? ", face hidden" : "", id);
 }
@@ -260,6 +261,7 @@ void Reset() {
 // A quest outcome (data/alignment.json "quests"): the stage itself ran (exact, GetStageDone), or the quest reached it
 // (current stage), or with stage 0 the quest is completed; and the global, if one is named, has its value.
 bool QuestOutcome(const gb::AlignQuest& q) {
+    if (q.quest.empty()) return false;  // the world tells by his story
     auto* dh = RE::TESDataHandler::GetSingleton();
     if (!dh || !(dh->LookupLoadedModByName(q.plugin) || dh->LookupLoadedLightModByName(q.plugin))) return false;
     auto* quest = RE::TESForm::LookupByEditorID<RE::TESQuest>(q.quest);

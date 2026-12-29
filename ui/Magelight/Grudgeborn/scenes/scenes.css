@@ -1,0 +1,198 @@
+/* What stands behind the menu, whatever the theme (user, 2026-12-28). <html data-scene> picks it (menu.html sceneOf):
+     wall   the lineups: Alduin's Wall over a stone floor, the people before it in shadow under a slight light
+     hall   a person's own page and a follower's: the nave of a barrow, going off into the haze
+     none   every other page (the tree, letters ...): the theme's own page. A plain blue haze here left the theme only at
+            the borders (user, 2026-12-28). On Reputation the player's figure alone stands in smoke and light
+   The pictures are 8:3: an ultrawide sees all of one, 16:9 its middle. tools/backdrops makes them.
+   :root before the selectors: this must win over the themes, which are loaded before it. */
+:root { --night:#060a0f; --dusk:rgba(4,7,11,.34); }  /* --dusk: how much darker than graded the Wall is shown (user, 2026-12-28) */
+/* It lies between the bar's line and the foot's, edge to edge; above and below, the theme's own backdrop frames it (the user,
+   2026-12-28). --st, --sb: where those lines are (menu.html placeScene). The picture keeps to the window, not to that band. */
+:root[data-scene] body { background:transparent; }  /* lets the theme's backdrop show in every theme */
+#scene { position:fixed; left:0; right:0; top:var(--st, 0); bottom:var(--sb, 0); z-index:-1; overflow:hidden; pointer-events:none; }
+#scene::before { content:""; position:absolute; left:0; width:100vw; top:calc(0px - var(--st, 0px)); height:100vh; background-color:var(--night);
+  background-repeat:no-repeat; background-position:center; background-size:cover; }
+#scene::after { content:""; position:absolute; inset:0; border:solid var(--ce); border-width:1px 0; box-shadow:inset 0 2.4vh 2.6vh -1.6vh rgba(0,0,0,.75), inset 0 -2.4vh 2.6vh -1.6vh rgba(0,0,0,.75); }
+html.asking #scene, :root[data-scene="none"] #scene { display:none; }
+:root[data-scene="wall"] #scene::before { background-image:linear-gradient(var(--dusk), var(--dusk)), url("wall.jpg"); background-position:center bottom; }
+/* 16:9 sees the Wall as an ultrawide does: nearly all of it, going off into the dark at the sides and above (the user preferred
+   that look, 2026-12-28). A seventh taller than drawn, so it still stands above the people; the floor's edge stays where it was. */
+@media (max-aspect-ratio:21/10) { :root[data-scene="wall"] #scene::before {
+  background-image:linear-gradient(var(--dusk), var(--dusk)), linear-gradient(90deg, var(--night), rgba(6,10,15,.45) 9%, transparent 24%, transparent 76%, rgba(6,10,15,.45) 91%, var(--night)),
+    linear-gradient(var(--night) 11%, transparent 24%, transparent 78%, var(--night) 94.5%), url("wall.jpg");
+  background-size:100% 100%, 100% 100%, 100% 100%, 110vw 84vh; background-position:0 0, 0 0, 0 0, center 10.8vh; } }
+:root[data-scene="hall"] #scene::before { background-image:linear-gradient(90deg, rgba(4,8,12,.72), rgba(4,8,12,.54) 45%, rgba(4,8,12,.22) 72%), url("hall.jpg");
+  background-size:100% 100%, cover; }
+
+/* ---- the lineups: no boxes, one floor. The stage takes the room there is and the track under it always the same, so
+   feet stand at the same height on the page, on the picture's floor, in the Hierarchy and the Nemeses alike. */
+:root[data-scene="wall"] #body { display:flex; flex-direction:column; overflow:hidden; padding:0; }
+:root[data-scene="wall"] #stage { flex:1; height:auto; min-height:0; margin:0; gap:0; }
+:root[data-scene="wall"] .track { flex:none; height:12.6vh; margin-top:1vh; }
+:root[data-scene="wall"] #stage .slot { background:none; border:none; border-radius:0; box-shadow:none; }
+/* the light that comes down on each, and the shadow he throws at his feet */
+:root[data-scene="wall"] #stage .slot::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.8;
+  background:radial-gradient(ellipse 27% 2.1vh at 50% calc(100% - 2.7vh), rgba(0,2,5,.95), rgba(0,2,5,.6) 48%, transparent 100%),
+             radial-gradient(ellipse 48% 4.6vh at 50% calc(100% - 3.4vh), rgba(120,168,198,.17), transparent 100%),
+             radial-gradient(ellipse 40% 74% at 50% 4%, rgba(132,178,206,.11), rgba(132,178,206,.04) 55%, transparent 100%); }
+:root[data-scene="wall"] #stage .slot.empty::before { display:none; }
+:root[data-scene="wall"] #stage .slot.sel::before { opacity:1.0; background:
+             radial-gradient(ellipse 27% 2.1vh at 50% calc(100% - 2.7vh), rgba(0,2,5,.95), rgba(0,2,5,.6) 48%, transparent 100%),
+             radial-gradient(ellipse 50% 5vh at 50% calc(100% - 3.4vh), rgba(150,196,224,.34), transparent 100%),
+             radial-gradient(ellipse 42% 80% at 50% 2%, rgba(150,196,224,.22), rgba(150,196,224,.08) 55%, transparent 100%); }
+:root[data-scene="wall"] #stage .slot > img.live { bottom:2.2vh; height:calc(100% - 2.2vh); }
+:root[data-scene="wall"] #stage .slot .fig { bottom:2.2vh; }
+:root[data-scene="wall"] #stage .slot.sel > img.live, :root[data-scene="wall"] #stage .slot.sel .fig canvas { filter:brightness(1.4); }
+:root[data-scene="wall"] #stage .slot.defeated > img.live, :root[data-scene="wall"] #stage .slot.defeated .fig canvas { filter:saturate(.72) brightness(.78); }
+:root[data-scene="wall"] #stage .slot.defeated.sel > img.live, :root[data-scene="wall"] #stage .slot.defeated.sel .fig canvas { filter:saturate(.8) brightness(1.05); }
+:root[data-scene="wall"] #stage .slot.defeated::before { opacity:.45; }
+:root[data-scene="wall"] #stage .slot.defeated .sn { color:#8f3a33; }
+:root[data-scene="wall"] #stage .slot.defeated .ss { color:#a5443b; letter-spacing:.12em; text-transform:uppercase; }
+:root[data-scene="wall"] #stage .slot.defeated .slab { opacity:.95; }
+:root[data-scene="hall"] #pstage .slot.defeated > img.live { filter:saturate(.75) brightness(.8); }
+:root[data-scene="wall"] #stage .slot .fig .round.lit img { visibility:hidden; }
+.fig .round canvas { position:absolute; left:0; top:0; width:100%; height:100%; }
+:root[data-scene="wall"] #stage .slot .slab { top:.6vh; opacity:.88; }
+:root[data-scene="wall"] #stage .slot.sel .slab { opacity:1; }
+:root[data-scene="wall"] #stage .slot .sn, :root[data-scene="wall"] #stage .slot .ss { text-shadow:0 0 .5vh #000, 0 0 1.4vh #000; }
+:root[data-scene="wall"] #stage .slot.undisc .sn { color:#9aa7b1; }
+:root[data-scene="wall"] #stage .slot.undisc .ss { color:#94a1ab; }
+:root[data-scene="wall"] #stage .slot .badge { background:rgba(10,18,26,.82); }
+/* the track: a hairline of diamonds, the page you are on held between two lit posts */
+:root[data-scene="wall"] .track .line { position:relative; }
+:root[data-scene="wall"] .track .line::before { content:""; position:absolute; left:18%; right:18%; top:50%; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(150,180,200,.3) 20%, rgba(150,180,200,.3) 80%, transparent); }
+:root[data-scene="wall"] .track .grp.on { border:none; padding:1vh 1.6vw;
+  background:linear-gradient(rgba(205,226,240,.85), rgba(205,226,240,.85)) left / 1px 100% no-repeat, linear-gradient(rgba(205,226,240,.85), rgba(205,226,240,.85)) right / 1px 100% no-repeat,
+             linear-gradient(90deg, rgba(110,150,178,.10), rgba(110,150,178,.26), rgba(110,150,178,.10)); }
+:root[data-scene="wall"] .track .grp i { background:#0a1219; position:relative; }
+:root[data-scene="wall"] .track .grp i.on { background:var(--bone, #f0ead8); }
+:root[data-scene="wall"] .track .pn { margin-top:1.2vh; }
+/* a group of diamonds for each page */
+.track .line.pages { gap:.5vw; }
+.track .line.pages .grp { gap:.9vw; padding:1vh 1.1vw; cursor:pointer; }
+.track .line.pages .grp:not(.on) { opacity:.6; } .track .line.pages .grp:not(.on):hover { opacity:1; }
+.track .line.pages .grp i, .track .line.pages .grp i.on { flex:none; width:.8vh; height:.8vh; box-sizing:border-box; }
+.track .line.pages .grp i.gone { border-color:var(--redb, #7a2a24); background:var(--redb, #7a2a24); }
+.track .line.pages em { font-style:normal; color:var(--dim); font-size:1.4vh; position:relative; }
+/* the pad's pick: the light on him says it, with a thinner frame than on the cards */
+:root[data-scene="wall"] #cursor .wash { opacity:.04; }
+:root[data-scene="wall"] #cursor .edge { border-width:.2vh; opacity:.75; }
+
+/* ---- a person's page: he stands in the nave, not in a box */
+:root[data-scene="hall"] #pstage .slot { background:none; border:none; box-shadow:none; }
+:root[data-scene="hall"] #pstage .slot::before { content:""; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse 34% 1.8vh at 50% calc(100% - 4.4vh), rgba(0,2,5,.85), transparent 100%); }
+:root[data-scene="hall"] #pstage .slot .fig img { filter:brightness(1.2) saturate(.72); }
+:root[data-scene="hall"] #pstage .slot .fig img.unseen { filter:brightness(0) invert(.07); }
+:root[data-scene="hall"] #pstage .hint { z-index:3; }
+
+/* ---- a person's own page (menu.html personScreen), after Odyssey's cultist page: a narrow column of rows, a card beside the
+   one picked, and he himself close by, down to the line at the foot */
+header, footer { position:relative; z-index:3; }
+.pp { position:relative; height:100%; }
+.pcol { position:absolute; z-index:2; left:0; top:0; bottom:0; width:25vw; overflow-y:auto; scrollbar-width:none; }
+.pcol::-webkit-scrollbar { display:none; }
+.pcol h2 { margin:0; font-family:var(--chead); font-weight:500; font-size:3vh; line-height:1.15; letter-spacing:.05em; color:#fff; }
+.psub { font-size:1.45vh; letter-spacing:.1em; text-transform:uppercase; color:var(--cd); margin-top:.3vh; } .psub.red { color:#c4574c; }
+.pcol h3 { display:block; margin:2.1vh 0 .5vh; padding:0; border:none; background:none; font-size:1.5vh; letter-spacing:.06em; text-transform:none; color:#fff; }
+.pcol h3::before, .pcol h3::after { display:none; }
+.pcol h3 .count { float:none; margin-left:.5vw; font-size:1.3vh; color:var(--cd); }
+.prow { display:flex; align-items:center; gap:.7vw; padding:.4vh .5vw .4vh .25vw; cursor:pointer; font-size:1.55vh; line-height:1.3; color:var(--ci); }
+.prow .px { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .prow em { font-style:normal; color:#fff; } .prow > i { font-style:normal; font-size:1.3vh; color:var(--cd); }
+.sg { flex:none; box-sizing:border-box; width:3vh; height:3vh; border-radius:50%; border:1px solid rgba(170,192,208,.5); background:rgba(8,14,20,.6); color:#c9d5de;
+  display:flex; align-items:center; justify-content:center; font-size:1.5vh; line-height:1; }
+.sg svg { width:62%; height:62%; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.prow.red .sg, .pl.red .sg { color:#ff8d80; border-color:rgba(238,93,80,.7); } .prow.red .px { color:#ffb3a8; }
+.prow.blue .sg { color:#a9d2ea; border-color:rgba(140,190,220,.75); } .prow.bone .sg { color:#f3e6c0; border-color:rgba(230,205,140,.75); }
+.prow.unknown { color:#8b98a3; } .prow.unknown .sg { color:#8b98a3; border-color:rgba(140,155,168,.4); }
+.prow.sel { background:linear-gradient(90deg, rgba(150,185,208,.24), rgba(150,185,208,.1)); color:#fff; } .prow.sel .sg { background:#dfe9ef; color:#0b1218; border-color:#dfe9ef; }
+.prec { display:flex; gap:.45vw; padding:.4vh .25vw; cursor:pointer; }
+.prec > div { flex:1; min-width:0; padding:.7vh 0 .6vh; text-align:center; background:rgba(12,19,26,.8); border:1px solid rgba(150,175,192,.32); }
+.prec b { display:block; font-weight:400; font-size:2.5vh; line-height:1.1; color:#fff; } .prec b.red, .pkv b.red { color:#ff8071; } .prec span { font-size:1.15vh; color:#a3afb9; }
+.prec.sel > div { border-color:rgba(205,226,240,.8); }
+.pcard { position:absolute; z-index:2; left:26.2vw; top:0; width:21vw; max-height:100%; display:flex; flex-direction:column; background:rgba(12,18,24,.95); border:1px solid rgba(160,185,202,.3);
+  box-shadow:0 1vh 4vh rgba(0,0,0,.55); font-size:1.55vh; line-height:1.42; color:#d7dfe5; --band:112,132,146; }
+.pcard.red { --band:150,42,32; } .pcard.blue { --band:58,108,138; } .pcard.bone { --band:158,122,54; }
+.pband { flex:none; padding:1.1vh 1.1vw 1vh; font-family:var(--chead); font-size:2.1vh; line-height:1.2; letter-spacing:.03em; color:#fff; border-bottom:1px solid rgba(255,255,255,.3);
+  background:linear-gradient(100deg, rgba(var(--band),.95), rgba(var(--band),.6) 70%, rgba(var(--band),.85)); }
+.pband small { display:block; font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; color:rgba(255,255,255,.86); margin-top:.2vh; }
+.pin { flex:1 1 auto; min-height:0; overflow-y:auto; scrollbar-width:none; padding:1.3vh 1.1vw 1.5vh; } .pin::-webkit-scrollbar { display:none; }
+.pin p { margin:.5vh 0; } .pin .dim { color:#9aa7b1; } .pin h4 { margin:1.4vh 0 .5vh; padding-top:1.1vh; border-top:1px solid rgba(160,185,202,.22); font-weight:500; font-size:1.4vh; color:#fff; }
+.pbig { display:flex; align-items:center; justify-content:space-between; font-size:1.4vh; color:#aab6bf; } .pbig b { font-weight:500; font-size:4vh; line-height:1.1; color:#fff; }
+.pbig .stars { position:static; display:inline; margin-left:.4vw; font-size:1.5vh; color:#4a5660; } .pbig .stars b { font-size:inherit; font-weight:400; }
+.pl { display:flex; align-items:center; gap:.8vw; padding:.45vh 0; } .pl i { font-style:normal; color:#9aa7b1; }
+.pd { padding:.5vh 0; } .pd b { display:block; font-weight:500; font-size:1.25vh; letter-spacing:.06em; color:#9aa7b1; }
+.pkv { flex:1; display:grid; grid-template-columns:auto 1fr; column-gap:1.2vw; row-gap:.45vh; } .pkv span { color:#9aa7b1; } .pkv b { font-weight:500; color:#fff; text-align:right; }
+.pwho { display:flex; gap:1vw; align-items:flex-start; } .pwho .face { width:12vh; flex:none; }
+.pmore { display:none; flex:none; align-items:center; justify-content:center; gap:.4vw; padding:.6vh; font-size:1.2vh; color:#9aa7b1; border-top:1px solid rgba(160,185,202,.22); } .pcard.long .pmore { display:flex; }
+#back { cursor:pointer; }
+/* the people he met: the same page with everyone's names down its left side */
+.pp.met .plist { position:absolute; z-index:2; left:0; top:0; bottom:0; width:13.5vw; overflow-y:auto; scrollbar-width:none; }
+.pp.met .plist::-webkit-scrollbar { display:none; }
+.pp.met .plist .li .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pp.met .pcol { left:15vw; width:21.5vw; }
+.pp.met .pcard { left:37.5vw; width:18vw; }
+:root .pp.met #pstage { width:44vw; }
+/* the figure: from the bar's line to the foot's, his middle at two thirds and a little of its width */
+:root .pp #pstage { position:fixed; z-index:1; top:calc(var(--st, 13vh) + 1px); right:0; bottom:calc(var(--sb, 7vh) + 1px); width:54vw; height:auto; }
+:root .pp #pstage .fig { top:1vh; align-items:flex-start; }
+:root[data-scene="hall"] .pp #pstage .slot::before { inset:auto 0 0; height:22%; z-index:2; background:linear-gradient(transparent, rgba(4,8,12,.7)); }
+:root .pp #pstage .slot { -webkit-mask-image:linear-gradient(90deg, transparent, #000 16%); mask-image:linear-gradient(90deg, transparent, #000 16%); }  /* what he holds goes off into the dark */
+:root .pp #pstage .hint { bottom:1.8vh; }
+
+/* ---- Reputation: smoke and light behind the player by his name (after KOTOR's character sheet): fire and soot for the
+   reviled, bare smoke for the neutral, shafts of light for the revered, and mist about his feet.
+   --bad, --plain, --good: how much of each (menu.html aura). */
+#astage .slot { isolation:isolate; }
+:root[data-scene] #astage .slot { background:#04060a; }
+.aura, .aura div, .aura i, .veil, .veil div, .veil i { position:absolute; inset:0; pointer-events:none; }
+.aura { z-index:0; overflow:hidden; } .veil { z-index:2; overflow:hidden; }
+#astage .slot > img.live, #astage .slot .fig { z-index:1; }
+#astage .slot .rk, #astage .slot .worn, #astage .slot .hint { z-index:3; }
+#astage .slot .rk::before { content:""; position:absolute; z-index:-1; left:0; right:0; top:-2vh; height:15vh; background:linear-gradient(rgba(2,4,8,.78), rgba(2,4,8,.45) 55%, transparent); }
+.aura .bad { opacity:var(--bad); background:radial-gradient(ellipse 46% 40% at 50% 44%, rgba(255,206,104,.95), rgba(246,112,34,.88) 38%, rgba(178,34,14,.7) 74%, transparent 125%), linear-gradient(#4a0a05, #8a1a0a 40%, #2a1210 74%, #101722); }
+.aura .plain { opacity:var(--plain); background:radial-gradient(ellipse 70% 55% at 50% 42%, #3d4146, #15181b 80%); }
+.aura .good { opacity:var(--good); background:radial-gradient(ellipse 55% 60% at 50% 40%, #6fa9e6, #24508f 55%, #0b1c40 100%); }
+.aura .shafts { background:
+    linear-gradient(90deg, transparent 22%, rgba(255,255,255,.55) 25%, transparent 28.5%, transparent 34%, rgba(255,255,255,.7) 37%, rgba(255,255,255,.3) 41%, transparent 44%,
+      rgba(235,246,255,.5) 50%, transparent 55%, rgba(255,255,255,.8) 60%, rgba(255,255,255,.4) 64%, transparent 67%, transparent 72%, rgba(255,255,255,.5) 75.5%, transparent 79%);
+  -webkit-mask-image:linear-gradient(#000 35%, rgba(0,0,0,.55)); mask-image:linear-gradient(#000 35%, rgba(0,0,0,.55)); animation:breathe 5s ease-in-out infinite alternate; }
+.aura .glare { background:radial-gradient(ellipse 34% 46% at 50% 46%, rgba(255,255,255,.75), rgba(200,228,255,.3) 55%, transparent 100%); }
+/* the smoke itself: the slot is 62vh tall and one length of the picture 99.2vh; it drifts by that much and begins again unseen */
+.aura i.s, .veil i.s { right:auto; width:240vh; background-repeat:repeat-x; background-size:99.2vh 100%; animation:drift 46s linear infinite; }
+.aura i.s.b, .veil i.s.b { animation-duration:71s; animation-direction:reverse; transform:scaleY(-1); }
+.aura .bad i.s { background-image:url("soot.png"); opacity:.62; } .aura .bad i.s.b { opacity:.4; } .aura .plain i.s { background-image:url("smoke.png"); opacity:.42; }
+.aura .plain i.s.b { opacity:.25; } .aura .good i.s { background-image:url("smoke.png"); opacity:.35; }
+.veil i.s { top:auto; height:46%; background-image:url("mist.png"); }
+.veil i.s.b { transform:none; height:32%; animation-name:drift; }
+.veil .bad { opacity:var(--bad); } .veil .bad i.s { opacity:.34; } .veil .bad::before { content:""; position:absolute; left:0; right:0; bottom:0; height:40%; background:linear-gradient(transparent, rgba(24,34,50,.8) 70%, rgba(24,34,50,.95)); }
+.veil .plain { opacity:var(--plain); } .veil .plain i.s { opacity:.36; }
+.veil .good { opacity:var(--good); } .veil .good i.s { opacity:.95; } .veil .good i.s.b { opacity:.8; }
+#astage .slot .hint { left:50%; right:auto; bottom:1.2vh; transform:translateX(-50%); white-space:nowrap; padding:.35vh .9vw; border-radius:1vh; background:rgba(4,8,14,.62); color:#c3ccd4; }
+/* embers, or motes of light */
+.aura b { position:absolute; width:.36vh; height:.36vh; border-radius:50%; animation:rise 7s linear infinite; }
+.aura .bad b { background:#ffc27a; box-shadow:0 0 .9vh .2vh #ff6a1e; } .aura .good b { background:#fff; box-shadow:0 0 1vh .2vh #bfe0ff; }
+@keyframes drift { from { left:0; } to { left:-99.2vh; } }
+@keyframes breathe { from { opacity:.7; } to { opacity:1; } }
+@keyframes rise { 0% { margin-top:0; opacity:0; } 15% { opacity:.95; } 80% { opacity:.6; } 100% { margin-top:-22vh; opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .aura *, .veil * { animation:none !important; } }
+/* the slider bends like a drawn bow, in the theme's own colours (aura's --bow moves what is on it) */
+.gauge .tube.bent { background:none !important; border:none !important; box-shadow:none !important; } .gauge .tube .rim { stroke:var(--ce); }
+.gauge .tube svg { position:absolute; right:0; top:0; width:3.4vh; height:100%; overflow:visible; }
+.gauge .tube .tick { margin-left:var(--bow); } .gauge .tube .mark { margin-left:var(--bow); }
+
+/* ---- Reputation: what people know of him, a tile a fact ---- */
+.akn { margin-bottom:1.2vh; } .akn ~ .arow { margin:.3vh 0; }
+.kg { display:grid; grid-template-columns:1fr 1fr; gap:.6vh 1vw; padding:.6vh 0; } .kg + .kg { border-top:1px solid var(--sep, rgba(255,255,255,.08)); } .kg:first-child { padding-top:0; }
+.kt { display:flex; align-items:center; gap:.65vw; min-width:0; } .kt.wide { grid-column:1 / -1; } .kt > div { min-width:0; }
+.kt b { display:block; font-weight:400; font-size:1.4vh; line-height:1.25; color:var(--ink); } .kt i { display:block; font-style:normal; font-size:1.1vh; line-height:1.3; color:var(--dim); }
+.kt .sg { width:3.1vh; height:3.1vh; border-color:var(--ce); background:rgba(0,0,0,.25); color:var(--ink); } .kt .rbad .sg, .kt .rgood .sg { color:inherit; border-color:currentColor; }
+.kt.unseen .sg, .kt.unseen b { color:var(--dim); }
+
+/* ---- Hierarchy: the button that turns the tree into the lineup and back ---- */
+.barrow:has(.vsw) { position:relative; }
+.vsw { position:absolute; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:center; cursor:pointer; font-size:1.2vh; letter-spacing:.08em; text-transform:uppercase; }
+.vsw > span:not(.chip):not(.glyph) { padding:.3vh .8vw; border:1px solid var(--ce); color:var(--dim); } .vsw > span + span:not(.chip):not(.glyph) { border-left:none; }
+.vsw > span.on { background:rgba(255,255,255,.1); color:var(--ink); } .vsw:hover > span:not(.on):not(.chip):not(.glyph) { color:var(--ink); background:rgba(255,255,255,.05); }
+.vsw .chip, .vsw .glyph { margin-left:.6vw; }

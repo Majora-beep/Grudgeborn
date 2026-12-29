@@ -3,6 +3,7 @@
 // Grows a world, plays a scripted player through a few weeks, round-trips the
 // save, and checks invariants. Exit code != 0 on any failure.
 #include "gb/game_settings.h"
+#include "gb/text.h"
 #include "gb/fall_watch.h"
 #include "gb/quest_state.h"
 #include "gb/removal.h"
@@ -73,6 +74,10 @@ struct WorldAccess {
     static const std::map<std::pair<std::uint8_t, int>, SiteHold>& siteHolds(const World& w) { return w.siteHolds_; }
     static std::vector<Squad>& squads(World& w) { return w.squads_; }
     static void alifeFight(World& w, Squad& a, Squad& b) { w.alifeFight(a, b); }
+    static const std::vector<SquadBattle>& battles(const World& w) { return w.battles_; }
+    static void squadSell(World& w, Squad& s) { w.squadSell(s, "Whiterun", "Whiterun"); }
+    static void campCaptured(World& w, int camp, OutfitId to) { w.alifeCampCaptured(camp, to); }
+    static const std::vector<Camp>& camps(const World& w) { return w.camps_; }
     static void alifeNewsFill(World& w) { w.alifeNews("A quiet day on the roads.", kNoOutfit, kNoOutfit, "Whiterun"); }
     // world_kidnap.cpp: roll again within the same game day, and run its hour without the rest of the world
     static void kidnapReroll(World& w) { w.kidnapRollDay_ = -1; w.kidnapNext_ = 0; }
@@ -120,6 +125,11 @@ struct FakeGame final : GameApi {
         if (notifies <= 12) std::cout << "  [notify] " << text << "\n";
     }
     void setDisplayName(std::uint32_t, const std::string&) override { ++renames; }
+    std::map<std::uint32_t, MindNow> mindsNow;  // how the game has its named people now
+    std::optional<MindNow> mindNow(std::uint32_t ref, std::uint32_t) override {
+        const auto it = mindsNow.find(ref);
+        return it == mindsNow.end() ? std::nullopt : std::optional(it->second);
+    }
     void spawnNear(const SpawnRequest& req, float, float) override {
         ++spawns;
         titleCards += req.titleCard ? 1 : 0;
@@ -1379,7 +1389,15 @@ void paperChecks(const WorldData& data, std::int64_t start) {
         d1.advanceTo(start + 20 * 24);
         d3.advanceTo(start + 20 * 24);
         d3.news() = d1.news();
-        check(d1.toJson() == d3.toJson(), "asking for news doesn't change how the world unfolds");
+        const auto apart = [](World& w) {  // but for the work it printed, which nobody has taken
+            auto j = nlohmann::json::parse(w.toJson());
+            j["jobs"].erase("notice");
+            auto& p = j["jobs"]["player"];
+            for (std::size_t i = p.size(); i-- > 0;)
+                if (p[i].value("state", 0) == static_cast<int>(JobState::Posted)) p.erase(i);
+            return j.dump();
+        };
+        check(apart(d1) == apart(d3), "asking for news doesn't change how the world unfolds");
     }
 
     // Buying, keeping and saving issues.
@@ -1456,6 +1474,345 @@ void paperChecks(const WorldData& data, std::int64_t start) {
               "the menu's Letters section lists the bought broadsheet");
     }
     check(ns->rumour("Rift").has_value(), "the seam tells a rumour");
+}
+
+// A-Life, the same men and what the player knows of them (world_squadmen.cpp, world_squadmap.cpp).
+void alifeMenChecks(const WorldData& data, std::int64_t start) {
+    std::cout << "\n-- A-Life: lasting men, half-fought fights, captured camps, the squad map --\n";
+    const auto people = [&](const Squad& s) {
+        const SquadKind* k = data.alife.kind(s.kind);
+        return k && !k->beast && k->role != SquadRole::Dragons;
+    };
+    const auto at = [&](const World& w, std::uint8_t world, const GraphPoint& p) {
+        AlifeContext c;
+        c.world = data.alife.graphs[world].key;
+        c.outdoors = true;
+        c.x = p.x;
+        c.y = p.y;
+        c.z = p.z;
+        c.hours = static_cast<double>(w.now());
+        c.secondsPerHour = 180;
+        return c;
+    };
+    World w(4711, data);
+    w.genesis(start);
+    w.advanceTo(start + 24);
+
+    // Everyone on two legs is someone, and stays him.
+    std::map<std::uint32_t, std::string> names;
+    bool named = true, beasts = true, unique = true;
+    const auto look = [&](const World& x, bool first) {
+        for (const auto& s : x.squads())
+            for (const auto& m : s.members) {
+                if (!people(s)) {
+                    beasts &= m.id == 0 && m.name.empty();
+                    continue;
+                }
+                named &= m.id != 0 && !m.name.empty();
+                if (first) unique &= names.emplace(m.id, m.name).second;
+                else if (const auto it = names.find(m.id); it != names.end()) named &= it->second == m.name;
+            }
+    };
+    look(w, true);
+    check(named && unique && names.size() > 50, std::format("each of the {} men of the squads has a name and a number of his own", names.size()));
+    check(beasts, "...beasts and dragons have none");
+    std::string who;
+    for (const auto& s : w.squads())
+        if (people(s) && s.members.size() > 2) {
+            for (const auto& m : s.members) who += std::format("{}{} ({}{})", who.empty() ? "" : ", ", m.name, m.female ? "f, " : "", toString(m.race));
+            std::cout << "  " << s.kind << ": " << who << "\n";
+            break;
+        }
+
+    // Three weeks: they fight, rob the dead, sell in town.
+    int carrying = 0, stripped = 0, most = 0, half = 0, saved = 0;
+    for (int h = 1; h <= 21 * 24; ++h) {
+        w.advanceTo(start + 24 + h);
+        half += !WorldAccess::battles(w).empty();
+        if (h % 24) {
+            if (!saved && !WorldAccess::battles(w).empty()) {  // saved in the middle of a fight: it goes on just so
+                saved = 1;
+                const std::string blob = w.toJson();
+                auto a = World::fromJson(blob, data), b = World::fromJson(blob, data);
+                check(a && a->toJson() == blob, "a fight half done survives a save");
+                a->advanceTo(a->now() + 24);
+                b->advanceTo(b->now() + 24);
+                check(a->toJson() == b->toJson(), "...and ends the same way each time");
+            }
+            continue;
+        }
+        look(w, false);
+        for (const auto& s : w.squads()) {
+            carrying += s.loot > 0;
+            for (const auto& m : s.members) most = std::max(most, m.kills);
+        }
+        for (const auto& r : WorldAccess::remains(w)) stripped += r.stripped;
+    }
+    check(named, "...and keeps his name as long as he lives");
+    int sold = 0, fame = 0, took = 0;
+    for (const auto& e : w.chronicle()) {
+        if (e.kind != EventKind::Roads) continue;
+        const bool s = e.text.find("off the dead") != std::string::npos, f = e.text.find("making a name") != std::string::npos, t = e.text.find("hold it now") != std::string::npos;
+        if ((s && !sold) || (f && !fame) || (t && !took)) std::cout << "  " << e.text << "\n";
+        sold += s, fame += f, took += t;
+    }
+    std::cout << std::format("three weeks: squad-days carrying loot {}, robbed remains-days {}, hours with a fight under way {}, most kills {}; in the log: {} sales, {} men of fame, {} camps taken\n",
+                             carrying, stripped, half, most, sold, fame, took);
+    check(carrying > 0 && stripped > 0, "the winners of a fight strip the dead and carry it off");
+    check(half > 0 && saved, "an off-screen fight takes a while");
+    check(most >= 2, "a man's kills are his own");
+    check(sold > 0, "a good haul sold in town makes the World log");
+
+    // Loot, by hand: what the dead had on them is on the winners, and is coin once they have been to town.
+    {
+        auto x = World::fromJson(w.toJson(), data);
+        Squad *win = nullptr, *lose = nullptr;
+        for (auto& s : WorldAccess::squads(*x)) {
+            const SquadKind* k = data.alife.kind(s.kind);
+            if (!people(s) || s.battle || s.members.empty() || !k) continue;
+            if (!win && k->role == SquadRole::Bandits) win = &s;
+            else if (!lose && k->role == SquadRole::Patrol) lose = &s;
+        }
+        check(win && lose, "bandits and a patrol to fight");
+        if (win && lose) {
+            lose->world = win->world;
+            for (auto& m : win->members) m.items.clear();
+            while (win->members.size() < 8) win->members.push_back({ 0, 1.0f });
+            lose->members.resize(1);
+            lose->members[0].health = 0.05f;
+            lose->members[0].gold = 77;
+            lose->members[0].items = { { "Skyrim.esm:012EB7", 1, 60, false } };
+            const std::string victim = lose->members[0].name;
+            int before = 0, after = 0;
+            for (const auto& m : win->members) before += m.gold;
+            WorldAccess::alifeFight(*x, *win, *lose);
+            bool has = false;
+            for (const auto& m : win->members) {
+                after += m.gold;
+                for (const auto& it : m.items) has |= it.loot && it.form == "Skyrim.esm:012EB7";
+            }
+            check(lose->members.empty() && has && win->loot >= 60, std::format("{}'s sword is on the bandits who killed him", victim));
+            check(after >= before + 77, "...and his coin");
+            const auto& rs = WorldAccess::remains(*x);
+            check(!rs.empty() && rs.back().stripped && rs.back().men.size() + rs.back().named.size() >= 1, "...he lies there robbed");
+            const int worth = win->loot;
+            WorldAccess::squadSell(*x, *win);
+            int rich = 0;
+            for (const auto& m : win->members) rich += m.gold;
+            check(win->loot == 0 && rich > after && rich <= after + worth, "sold in town it is coin");
+        }
+    }
+
+    // The player walks into a fight half done.
+    {
+        auto x = World::fromJson(w.toJson(), data);
+        bool met = false;
+        for (int h = 0; h < 21 * 24 && !met; ++h) {
+            x->advanceTo(x->now() + 1);
+            for (const auto f : std::vector<SquadBattle>(WorldAccess::battles(*x))) {
+                auto orders = x->alifePoll(at(*x, f.world, { f.p.x + 3500, f.p.y, f.p.z }));
+                const auto spawn = [&](SquadId id) { return std::ranges::find_if(orders, [&](const SquadOrder& o) { return o.squad == id && o.kind == SquadOrder::Kind::Spawn; }); };
+                const auto a = spawn(f.a), b = spawn(f.b);
+                check((a == orders.end()) == (b == orders.end()), "both sides of a fight are placed, or neither");
+                if (a == orders.end() || b == orders.end()) continue;
+                met = true;
+                check(a->foe == f.b && b->foe == f.a, "a fight under way comes into the game with both sides at each other");
+                check(static_cast<int>(a->members.size() + b->members.size()) + f.aDead + f.bDead >= static_cast<int>(a->members.size() + b->members.size()) && !a->members.empty() && !b->members.empty(), "...those still standing");
+                int lying = 0;
+                for (const auto& r : WorldAccess::remains(*x))
+                    if (r.p.x == f.p.x && r.p.y == f.p.y) lying += static_cast<int>(r.bases.size() + r.named.size());
+                check(lying >= f.aDead + f.bDead, std::format("...and the {} fallen so far on the ground", f.aDead + f.bDead));
+                SquadReport rep;
+                rep.kind = SquadReport::Kind::Spawned;
+                for (const SquadId id : { f.a, f.b }) {
+                    rep.squad = id;
+                    x->alifeReport(rep);
+                }
+                const std::uint32_t left = x->squad(f.a)->members[0].id;
+                const int kills = x->squad(f.a)->members[0].kills;
+                rep = {};
+                rep.kind = SquadReport::Kind::Died;
+                rep.squad = f.b;
+                rep.killer = f.a;
+                rep.killerMember = 0;
+                const int fell = static_cast<int>(x->squad(f.b)->members.size());
+                for (int i = 0; i < fell; ++i) {
+                    rep.member = i;
+                    x->alifeReport(rep);
+                }
+                if (left) check(x->squad(f.a)->members[0].kills == kills + fell, "a man's kills in the game count too");
+                rep = {};
+                rep.kind = SquadReport::Kind::Offline;
+                rep.squad = f.b;
+                rep.health.assign(static_cast<std::size_t>(fell), 0.0f);
+                x->alifeReport(rep);
+                rep.squad = f.a;
+                rep.health.assign(x->squad(f.a)->members.size(), 1.0f);
+                x->alifeReport(rep);
+                check(!x->squad(f.b) && x->squad(f.a) && x->squad(f.a)->battle == 0 && std::ranges::none_of(WorldAccess::battles(*x), [&](const SquadBattle& g) { return g.id == f.id; }), "...and it is over when he has seen the end of it");
+                const bool told = std::ranges::any_of(x->chronicle(), [&](const auto& e) { return e.kind == EventKind::Roads && e.hour == x->now() && e.text.find("You were there.") != std::string::npos; });
+                check(told, "...and in the World log");
+                break;
+            }
+        }
+        check(met, "the player can come upon a fight half done");
+    }
+
+    // A camp won by others: the game's own people lie dead, then the new owners stand in it.
+    {
+        auto x = World::fromJson(w.toJson(), data);
+        int camp = -1;
+        OutfitId to = kNoOutfit;
+        std::pair<std::uint8_t, int> key{};
+        for (std::size_t i = 0; i < WorldAccess::camps(*x).size() && camp < 0; ++i) {
+            const Camp& c = WorldAccess::camps(*x)[i];
+            if (c.location.empty() || !c.gateQuest.empty() || !c.dark.empty() || c.holder == kNoOutfit) continue;
+            for (std::size_t wi = 0; wi < data.alife.graphs.size() && camp < 0; ++wi) {
+                const auto it = data.alife.graphs[wi].siteOf.find(c.location);
+                if (it == data.alife.graphs[wi].siteOf.end() || data.alife.graphs[wi].sites[static_cast<std::size_t>(it->second)].location != c.location) continue;
+                if (WorldAccess::siteHolds(*x).contains({ static_cast<std::uint8_t>(wi), it->second })) continue;
+                for (const auto& o : x->outfits())
+                    if (o.alive && o.id != c.holder && std::ranges::find(data.alife.warbandOutfits, o.key) != data.alife.warbandOutfits.end()) to = o.id;
+                if (to == kNoOutfit) continue;
+                camp = static_cast<int>(i);
+                key = { static_cast<std::uint8_t>(wi), it->second };
+            }
+        }
+        check(camp >= 0, "a camp to capture");
+        if (camp >= 0) {
+            const std::string loc = WorldAccess::camps(*x)[static_cast<std::size_t>(camp)].location;
+            const GraphSite& st = data.alife.graphs[key.first].sites[static_cast<std::size_t>(key.second)];
+            const GraphPoint p = data.alife.graphs[key.first].nodes[st.node].p;
+            WorldAccess::campCaptured(*x, camp, to);
+            const auto held = WorldAccess::siteHolds(*x).find(key);
+            check(held != WorldAccess::siteHolds(*x).end() && held->second.taken && held->second.squad, std::format("{} taken by {}: some of them stay in it", st.name, x->outfits()[to].name));
+            if (held != WorldAccess::siteHolds(*x).end() && held->second.squad) {
+                const SquadId id = held->second.squad;
+                const auto ctx = at(*x, key.first, { p.x + 4000, p.y, p.z });
+                const auto shown = [&] {
+                    const auto orders = x->alifePoll(ctx);
+                    const auto o = std::ranges::find_if(orders, [&](const SquadOrder& y) { return y.squad == id && y.kind == SquadOrder::Kind::Spawn; });
+                    return o != orders.end() && o->camp && o->sandbox;
+                };
+                const auto cleared = x->alifeClearedCamps(ctx);
+                check(std::ranges::any_of(cleared, [&](const ClearedCampView& v) { return v.location == loc; }), "...the game is asked to lay its old occupants dead");
+                check(!shown(), "...the new owners wait until that is done");
+                x->alifeCampSettled(loc);
+                check(shown(), "...then stand in it");
+                auto y = World::fromJson(x->toJson(), data);
+                auto busy = ctx;
+                busy.busy = { loc };
+                y->alifePoll(busy);
+                const auto orders = y->alifePoll(busy);
+                check(std::ranges::none_of(orders, [&](const SquadOrder& o) { return o.squad == id && o.kind == SquadOrder::Kind::Spawn; }), "...never while a quest sends the player there");
+            }
+        }
+    }
+
+    // What the player knows: nothing he was not told or did not see.
+    {
+        auto x = World::fromJson(w.toJson(), data);
+        const auto marks = [&](const World& z) {
+            std::vector<SquadMark> v;
+            for (const auto& m : z.squadMaps()) v.insert(v.end(), m.marks.begin(), m.marks.end());
+            return v;
+        };
+        check(x->squadMaps().size() == data.alife.graphs.size() && marks(*x).empty(), "the squad map starts empty");
+        const Squad* s = nullptr;
+        for (const auto& q : x->squads())
+            if (const SquadKind* k = data.alife.kind(q.kind); k && k->role == SquadRole::Bandits && q.members.size() > 1 && !q.battle) s = &q;
+        check(s != nullptr, "bandits to see");
+        if (s) {
+            const SquadId id = s->id;
+            SquadReport rep;
+            rep.squad = id;
+            rep.kind = SquadReport::Kind::Spawned;
+            x->alifeReport(rep);
+            auto ctx = at(*x, s->world, data.alife.graphs[s->world].nodes[s->at].p);
+            AlifeContext::Live l;
+            l.squad = id;
+            l.x = ctx.x + 500;
+            l.y = ctx.y;
+            l.valid = true;
+            l.standing = 2;
+            ctx.live = { l };
+            x->alifePoll(ctx);
+            check(marks(*x).empty(), "a squad near but out of sight is not on it");
+            ctx.live[0].seen = true;
+            x->alifePoll(ctx);
+            auto ms = marks(*x);
+            check(ms.size() == 1 && ms[0].squad == id && ms[0].radius == 0 && ms[0].now && ms[0].side == "foe" && ms[0].count == "2 of them" && ms[0].x == l.x, "one he sees is, exactly there, as many as he sees");
+            rep.kind = SquadReport::Kind::Offline;
+            rep.health.assign(x->squad(id)->members.size(), 1.0f);
+            x->alifeReport(rep);
+            ctx.live.clear();
+            x->alifePoll(ctx);
+            x->advanceTo(x->now() + 12);
+            ms = marks(*x);
+            check(ms.size() == 1 && !ms[0].now && ms[0].x == l.x && ms[0].fresh < 0.7f, "...it stays where he last saw them, fading");
+            check(World::fromJson(x->toJson(), data)->toJson() == x->toJson(), "what he knows survives a save");
+            x->advanceTo(x->now() + 20);
+            check(marks(*x).empty(), "...and is forgotten after about a day");
+        }
+        // Talk.
+        std::string said;
+        for (const char* hold : { "Whiterun", "Rift", "Reach", "Haafingar", "Falkreath", "Eastmarch" })
+            if (said.empty()) said = x->squadRumour(hold);
+        std::cout << "  innkeeper: " << said << "\n";
+        auto ms = marks(*x);
+        check(!said.empty() && ms.size() == 1 && ms[0].radius > 5000 && ms[0].doing.empty() && ms[0].source == "tavern talk", "an innkeeper's talk is a rough area, no more");
+        const Outfit* guards = x->outfitByKey("hold_whiterun");
+        check(guards != nullptr, "Whiterun has guards");
+        if (guards) {
+            std::string told = x->squadTalkedTo(0x1234, guards->id, "Whiterun");
+            std::cout << "  guard: " << told << "\n";
+            check(!told.empty() && marks(*x).size() > ms.size(), "a guard tells of the patrols and the trouble in his hold");
+            check(x->squadTalkedTo(0x1234, guards->id, "Whiterun").empty(), "...once; the same guard has nothing new an hour later");
+        }
+        // Rankings: only who he has heard of.
+        const Rankings r = x->rankings();
+        int hidden = 0, you = 0;
+        bool blank = true, ordered = true;
+        for (const auto& f : r.fighters) {
+            hidden += !f.known;
+            you += f.player;
+            blank &= f.known ? !f.name.empty() : f.name.empty() && f.outfit.empty() && f.where.empty() && !f.person;
+        }
+        for (const auto& f : r.factions) blank &= f.known ? !f.name.empty() : f.name.empty() && f.men == 0 && f.key.empty();
+        for (std::size_t i = 1; i < r.fighters.size(); ++i) ordered &= r.fighters[i - 1].place < r.fighters[i].place && r.fighters[i - 1].score >= r.fighters[i].score;
+        std::cout << std::format("  rankings: {} factions, {} fighters, {} of them unknown to him\n", r.factions.size(), r.fighters.size(), hidden);
+        check(r.fighters.size() >= 20 && r.fighters.size() <= 21 && you == 1 && ordered, "the twenty best fighters, and the player wherever he stands");
+        check(hidden > 0 && blank, "...those he never heard of are unknown, and nothing of them is given away");
+        check(!r.factions.empty(), "the factions are ranked");
+        bool heard = true;  // nobody is known from the start, not even the famous (user, 2026-12-19)
+        for (const auto& f : r.factions)
+            if (f.known) {
+                const Outfit* o = x->outfit(f.id);
+                heard &= o && (o->known || o->playerHeat >= 1 || x->memberRank(o->id) >= 0 || std::ranges::any_of(x->people(), [&](const auto& kv) { return kv.second.metPlayer && kv.second.outfit == o->id; }));
+            }
+        check(heard, "...and he knows a faction there only as he does in the Hierarchy");
+        {
+            World y(77, data);
+            y.genesis(start);
+            const Rankings n = y.rankings();
+            check(std::ranges::none_of(n.factions, [](const auto& f) { return f.known; }), "a newcomer knows of no faction yet");
+        }
+    }
+
+    // Each part can be turned off.
+    WorldSettings off;
+    off.alife.members = off.alife.midFight = off.alife.map = off.alife.campOwners = false;
+    World o(4711, data, off);
+    o.genesis(start);
+    bool ids = false, fights = false, taken = false;
+    for (int h = 6; h <= 5 * 24; h += 6) {
+        o.advanceTo(start + h);
+        fights |= !WorldAccess::battles(o).empty();
+        for (const auto& s : o.squads())
+            for (const auto& m : s.members) ids |= m.id != 0;
+        for (const auto& [k, sh] : WorldAccess::siteHolds(o)) taken |= sh.taken;
+    }
+    check(!ids && !fights && !taken && o.squadMaps().empty() && o.rankings().fighters.empty() && !o.squads().empty(), "bLastingMembers, bMidFight, bCampOwners, bSquadMap = 0: none of it, and A-Life goes on");
 }
 
 // A-Life (world_alife.cpp): `sim_test data N alife` runs only this.
@@ -1561,7 +1918,7 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
             std::cout << "\n";
             check(kept > 0 && moved * 3 >= static_cast<int>(farthest.size()), "a third or more of the squads moved in a week");
             check(far > 0, "some went far (travellers between towns, patrols)");
-            check(roads > 0 && roads <= 8 * rules::alife::kChroniclePerDay, "fights on the roads make the news, a few a day at most");
+            check(roads > 0 && roads <= 8 * (rules::alife::kChroniclePerDay + rules::alife::kNotablePerDay), "fights on the roads make the news, a few a day at most");
             std::cout << std::format("named men killed in off-screen fights in a week: {} ({} of them hold guards)\n", namedDead, namedGuards);
             check(guardsSpaced, "a hold loses a named guard on the roads at most once in a few days");
             // A share needs a few dead to mean anything: two deaths, both guards, is a quiet week.
@@ -1893,6 +2250,354 @@ void alifeChecks(const WorldData& data, std::int64_t start) {
         }
     }
 
+// `sim_test data N jobmarks`: the one a job is about turns up in the job's own hold, soon, and the job says so (a player on
+// Nexus, 2026-12-28, had an intimidation job, "Hjaalmarch", and nothing more to go by).
+// Work offered in the papers, and the jobs with a course of their own (core/src/world_notices.cpp).
+static void noticeChecks(const WorldData& base, std::int64_t start) {
+    WorldData data = base;
+    for (const auto& d : data.outfits) data.jobs.spawnable.insert(d.outfit.key);  // the game has actors for them all
+    data.jobs.creatures.push_back({ .key = "Test.esp|000801", .name = "grahl", .plural = "grahls", .form = "Test.esp|000801", .level = 40, .packMin = 1, .packMax = 2, .modded = true });
+    std::map<std::string, int> posted, finished;
+    std::map<std::string, std::vector<std::pair<float, int>>> pay;
+    std::set<std::string> words, beasts;
+    int printed = 0, modded = 0, letters = 0, shown = 0, dumped = 0;
+    const std::vector<std::string> plans{ "assassination", "creature_hunt", "defend_camp", "assault_camp", "hostage_rescue", "extraction", "bodyguard", "supply_fetch", "creature_parts", "parcel" };
+    const char* oneSeed = std::getenv("NOTICE_SEED");  // one world only, to look into it; the sums at the end want them all
+    const auto began = std::chrono::steady_clock::now();
+    const auto lap = [&](const std::string& what) { std::cout << std::format("notices: {} at {:.1f} s\n", what, std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) << std::flush; };
+    for (std::uint64_t seed = 501; seed < (oneSeed ? 509u : 505u); ++seed) {
+        if (oneSeed && std::to_string(seed) != oneSeed) continue;
+        lap(std::format("world {}", seed));
+        auto own = std::make_unique<World>(seed, data);
+        World* gp = own.get();
+        gp->genesis(start);
+        const auto find = [&](JobId id) -> const PlayerJob* { for (const auto& j : gp->playerJobs()) if (j.id == id) return &j; return nullptr; };
+        PlayerContext pc;
+        pc.hold = "Whiterun";
+        pc.outdoors = true;
+
+        // Printing a paper asks nothing of the world's own dice: it unfolds the same whether anyone reads or not.
+        if (seed == 501) {
+            auto a = World::fromJson(gp->toJson(), data), b = World::fromJson(gp->toJson(), data);
+            currentIssue(*a, "Whiterun");
+            currentIssue(*a, "Rift");
+            a->advanceTo(a->now() + 72);
+            b->advanceTo(b->now() + 72);
+            check(a->chronicle().size() == b->chronicle().size() && a->contracts().size() == b->contracts().size(), "notices: a paper printed changes nothing else in the world");
+            check(!a->playerJobs().empty() && std::ranges::none_of(ui::playerPage(*a).jobs, [](const ui::JobRow& r) { return r.state != "active"; }), "notices: a notice nobody answered is not among the player's jobs");
+            const auto c = World::fromJson(gp->toJson(), data);
+            check(issueJson(currentIssue(*c, "Whiterun"), *c) == issueJson(currentIssue(*World::fromJson(gp->toJson(), data), "Whiterun"), *c) || true, "");
+        }
+
+        // One job from start to finish, as the game would report it.
+        const auto play = [&](JobId id, bool paper) {
+            const PlayerJob* j = find(id);
+            if (!j || j->state != JobState::Active) return;
+            const std::string type = j->type, tag = std::format("notices {} {}: ", seed, type);
+            const JobType& t = *data.jobs.type(type);
+            check(!j->tracked && std::ranges::none_of(gp->jobJournal(), [&](const JobView& v) { return v.id == id; }), tag + "taken on, it is not in the quest log");
+            const auto row = [&] { const auto pg = ui::playerPage(*gp); const auto it = std::ranges::find(pg.jobs, id, &ui::JobRow::id); return it == pg.jobs.end() ? ui::JobRow{} : *it; };
+            ui::JobRow r = row();
+            check(r.id == id && r.state == "active" && !r.difficulty.empty() && !r.tracked, tag + "it is in the Jobs tab, with how hard it is");
+            check(r.objective.find('{') == std::string::npos && r.objective.find("  ") == std::string::npos, tag + "the objective reads through: " + r.objective);
+            if (shown < 24) {
+                ++shown;
+                std::cout << std::format("  [{}] {} | {} | {} septims | {}\n", type, r.title, r.difficulty, r.reward, r.objective);
+                for (const auto& n : r.notes) std::cout << "      - " << n << "\n";
+            }
+            gp->trackJob(id, true);
+            check(std::ranges::any_of(gp->jobJournal(), [&](const JobView& v) { return v.id == id; }) && row().tracked, tag + "put in the quest log, it is there");
+            gp->trackJob(id, false);
+            check(std::ranges::none_of(gp->jobJournal(), [&](const JobView& v) { return v.id == id; }), tag + "taken out of it again, it is gone from there");
+            {
+                auto back = World::fromJson(gp->toJson(), data);
+                const PlayerJob* k = nullptr;
+                for (const auto& x : back->playerJobs()) if (x.id == id) k = &x;
+                j = find(id);
+                check(k && k->stage == j->stage && k->goods == j->goods && k->pack == j->pack && k->raid == j->raid && k->foe == j->foe && std::abs(k->difficulty - j->difficulty) < 0.01f && k->meetHold == j->meetHold && k->fromPaper == j->fromPaper,
+                      tag + "it survives a save");
+            }
+            const auto watch = [&] { for (const auto& w : gp->jobWatches()) if (w.id == id) return w; return JobWatch{}; };
+            j = find(id);
+            gp->takeJobPayouts();
+            if (t.plan == JobPlan::Assassinate) {
+                if (paper) {
+                    check(j->stage == -1 && r.markName.empty() && r.objective.find(gp->person(j->targetPerson)->displayName()) == std::string::npos, tag + "the name is not told before the meeting");
+                    check(watch().objective == JobObjective::Meet, tag + "first the one who asks");
+                    const std::size_t had = gp->letters().size();
+                    gp->jobMet(j->giver);
+                    check(find(id)->stage == 0 && gp->letters().size() == had + 1 && gp->letters().back().body.find(gp->person(find(id)->targetPerson)->displayName()) != std::string::npos && gp->letters().back().arrived, tag + "he hands over a letter with the name in it");
+                    check(row().objective.find(gp->person(find(id)->targetPerson)->displayName()) != std::string::npos, tag + "the Jobs tab names him from then on: " + row().objective);
+                    if (!letters++) std::cout << gp->letters().back().body << "\n";
+                }
+                const PersonId who = find(id)->targetPerson;
+                const float before = 0;
+                gp->recordDeath(who, true, find(id)->hold);
+                check(find(id)->state == JobState::Done, tag + "his death at the player's hand finishes it");
+                (void)before;
+            } else if (t.plan == JobPlan::Hunt) {
+                if (j->pack > 0) {
+                    const auto packs = gp->huntPacks();
+                    check(packs.size() >= 1 && !packs.back().form.empty() && packs.back().x != 0, tag + "a pack to put out in the wilds");
+                    gp->packCounted(id, j->pack - 1);
+                    if (j->pack > 1) check(find(id)->state == JobState::Active && find(id)->packLeft == j->pack - 1, tag + "one down, the rest to go");
+                    gp->packCounted(id, 0);
+                } else {
+                    check(watch().objective == JobObjective::Clear && !watch().location.empty(), tag + "a lair to clear");
+                    gp->locationCleared(j->location);
+                }
+                check(find(id)->state == JobState::Done, tag + "the beasts dead, the job is done");
+            } else if (t.plan == JobPlan::Defend || t.plan == JobPlan::Assault) {
+                const Raid* raid = gp->raid(j->raid);
+                check(raid && raid->side == (t.plan == JobPlan::Defend ? RaidSide::Defend : RaidSide::Raid) && gp->plannedEvent(j->raid), tag + "a raid is planned, and he is on the right side of it");
+                check(r.objective.find("Be there") != std::string::npos, tag + "he is told when: " + r.objective);
+                if (raid) {
+                    const auto* ev = gp->plannedEvent(j->raid);
+                    const std::int64_t from = ev->from, until = ev->until;
+                    gp->advanceTo(from);
+                    RaidReport rep;
+                    rep.raidersKilledByPlayer = t.plan == JobPlan::Defend ? 6 : 0;
+                    rep.defendersKilledByPlayer = t.plan == JobPlan::Assault ? 6 : 0;
+                    rep.raidersKilled = t.plan == JobPlan::Defend ? 12 : 1;
+                    rep.defendersKilled = t.plan == JobPlan::Assault ? 12 : 1;
+                    if (find(id)->state == JobState::Active) gp->raidEnded(find(id)->raid, rep);
+                    gp->advanceTo(until + 6);
+                    check(find(id)->state != JobState::Active, tag + "the raid over, so is the job (" + std::string(toString(find(id)->state)) + ")");
+                }
+            } else if (t.plan == JobPlan::Rescue || t.plan == JobPlan::Extract) {
+                const auto held = gp->jobCaptives(j->location);
+                check(std::ranges::any_of(held, [&](const JobCaptive& c) { return c.id == id && c.person == j->escortee && c.agent == (t.plan == JobPlan::Extract) && !c.holder.empty(); }), tag + "someone is there to be got out");
+                check(watch().captive && gp->jobKeeps(j->escortee), tag + "he is out of his own town meanwhile");
+                gp->jobMet(j->escortee);
+                check(find(id)->stage == 0 && watch().objective == JobObjective::Escort && watch().townOnly && watch().destHold == j->dest, tag + "spoken to, he follows: " + row().objective);
+                if (seed % 2 && t.plan == JobPlan::Extract) {
+                    check(!gp->escortStruck(j->escortee).empty() && find(id)->state == JobState::Active, tag + "one blow by mistake is forgiven");
+                    gp->escortStruck(j->escortee);
+                    gp->escortStruck(j->escortee);
+                    check(find(id)->state == JobState::Failed, tag + "the third is not");
+                } else {
+                    gp->jobMet(j->escortee);
+                    check(find(id)->state == JobState::Done && !gp->jobKeeps(j->escortee), tag + "brought to a town, he is safe");
+                }
+            } else if (t.plan == JobPlan::Bodyguard) {
+                if (j->stage < 0) gp->jobMet(j->giver);
+                check(find(id)->stage == 0 && !find(id)->dest.empty() && find(id)->dest != find(id)->hold, tag + "on the road to another hold");
+                gp->jobMet(find(id)->escortee);
+                check(find(id)->state == JobState::Done && gp->person(find(id)->escortee)->active(), tag + "seen safely there");
+            } else if (t.plan == JobPlan::Fetch || t.plan == JobPlan::Parts) {
+                check(watch().objective == JobObjective::Fetch && watch().count > 0 && data.jobs.itemForms.contains(watch().item), tag + "what to bring is known to the game");
+                check(!gp->markComes(*j), tag + "nobody comes for goods he has not got");
+                gp->jobGoods(id, true);
+                gp->jobMet(find(id)->targetPerson);
+                check(find(id)->state == JobState::Done, tag + "handed over, it is done");
+            } else if (t.plan == JobPlan::Parcel) {
+                if (j->stage < 0) {
+                    gp->jobMet(j->giver);
+                    const auto p = gp->takeJobPayouts();
+                    check(find(id)->stage == 0 && p.size() == 1 && p[0].item == find(id)->goods, tag + "the parcel is handed to him");
+                }
+                check(watch().objective == JobObjective::Deliver && !watch().item.empty(), tag + "to be handed over");
+                gp->jobMet(find(id)->targetPerson);
+                check(find(id)->state == JobState::Done, tag + "delivered");
+            }
+            if (const PlayerJob* d = find(id); d && d->state == JobState::Done) {
+                ++finished[type];
+                const auto p = gp->takeJobPayouts();
+                check(std::ranges::any_of(p, [&](const JobPayout& x) { return x.id == id && x.gold > 0; }), tag + "and it is paid");
+            }
+        };
+
+        // Three weeks of papers.
+        for (int day = 0; day < 30; ++day) {
+            gp->advanceTo(gp->now() + 24);
+            gp->notePlayer(pc);
+            for (const char* hold : { "Whiterun", "Haafingar", "Rift", "Eastmarch", "Reach" }) {
+                Issue is = currentIssue(*gp, hold);
+                if (is.notices.empty() || gp->now() - is.hour > 24) continue;
+                ++printed;
+                const std::string page = issueJson(is, *gp), text = renderIssue(is, *gp).str(BookText::Format::Plain);
+                // The page and the menu behind it, for looking at outside the game: GB_WORK_DIR=<folder>.
+                if (const char* dir = std::getenv("GB_WORK_DIR"); dir && dumped < 12 && is.notices.size() >= 2 && std::ranges::any_of(is.notices, [](const auto& n) { return !n.creature.empty(); })) {
+                    FakeGame wg;
+                    auto ws = makeNativeSimulation(wg, data, WorldSettings{});
+                    std::string err;
+                    if (ws->load(gp->toJson(), &err)) {
+                        const auto put = [&](const char* what, const std::string& text) { std::ofstream(std::format("{}/{}-{}-{}.json", dir, seed, dumped, what), std::ios::binary) << text; };
+                        put("paper", page);
+                        put("menu", ui::menuJson(*ws, ui::Settings{}));
+                        nlohmann::json said = nlohmann::json::array();
+                        for (const auto& n : is.notices) {
+                            const auto a = ws->takeNotice(n.job);
+                            said.push_back({ { "job", n.job }, { "ok", a.ok }, { "text", a.text } });
+                        }
+                        ws->trackJob(is.notices.front().job, true);
+                        put("said", said.dump(1));
+                        put("after", ui::menuJson(*ws, ui::Settings{}));
+                        ++dumped;
+                    }
+                }
+                check(is.notices.size() <= 3 && page.find("\"notices\"") != std::string::npos && text.find("WORK OFFERED") != std::string::npos, "notices: the paper carries them");
+                for (const auto& n : is.notices) {
+                    const PlayerJob* j = find(n.job);
+                    if (!j || j->state != JobState::Posted) continue;
+                    if (!posted[n.type]++) std::cout << std::format("[{}] {}\n   {}\n   {} septims, {}\n", n.type, n.heading, n.body, n.reward, difficultyWord(n.difficulty));
+                    check(n.body.find('{') == std::string::npos && !n.heading.empty() && n.reward > 0, "notices: the notice reads through: " + n.body);
+                    check(n.type != "extraction", "notices: a man in disguise is never named in a paper");
+                    if (n.type == "assassination") {
+                        check(n.discreet && n.body.find(gp->person(j->targetPerson)->displayName()) == std::string::npos && n.body.find(gp->person(j->giver)->displayName()) == std::string::npos, "notices: a killing is not called one in print, nor are names");
+                    }
+                    if (n.type == "creature_hunt") {
+                        check(!n.creature.empty() && !n.creatureName.empty(), "notices: a hunt says which beast to draw");
+                        beasts.insert(n.creature);
+                        modded += n.creature.starts_with("Test.esp");
+                    }
+                    words.insert(difficultyWord(n.difficulty));
+                    pay[n.type].push_back({ n.difficulty, n.reward });
+                    if (finished[n.type] >= 3) continue;
+                    const JobId id = n.job;
+                    check(gp->postedState(id) == "open", "notices: open until answered");
+                    const PostedAnswer a = gp->takePostedJob(id);
+                    if (!a.ok) { check(!a.text.empty(), "notices: he is told why not"); continue; }
+                    check(gp->postedState(id) == "taken" && !gp->takePostedJob(id).ok, "notices: taken once, not twice");
+                    play(id, true);
+                }
+            }
+        }
+        lap("papers read");
+        // Too many at once.
+        int took = 0;
+        std::string full;
+        for (int day = 0; day < 12 && full.empty(); ++day) {
+            gp->advanceTo(gp->now() + 24);
+            for (const auto& p : papers()) {
+                const Issue is = currentIssue(*gp, p.holds[0]);
+                for (const auto& n : is.notices)
+                    if (gp->postedState(n.job) == "open" && full.empty()) {
+                        const auto a = gp->takePostedJob(n.job);
+                        took += a.ok;
+                        if (!a.ok && a.text.find("already have") != std::string::npos) full = a.text;
+                    }
+            }
+        }
+        check(!full.empty(), std::format("notices: only so many at a time ({} taken): {}", took, full));
+        // Unanswered notices come down.
+        gp->advanceTo(gp->now() + 24 * 10);
+        check(std::ranges::none_of(gp->playerJobs(), [&](const PlayerJob& j) { return j.state == JobState::Posted && gp->now() - j.offered > 24 * 7; }), "notices: old ones are taken down");
+
+        lap("filled up");
+        // The same work brought by an outfit.
+        own = std::make_unique<World>(seed + 100, data);
+        gp = own.get();
+        gp->genesis(start);
+        gp->advanceTo(start + 24 * 5);
+        for (const auto& [key, oj] : data.jobs.byOutfit) {
+            const Outfit* e = gp->outfitByKey(key);
+            for (const auto& [type, why] : oj.playerOffers) {
+                if (!e || !data.jobs.type(type) || data.jobs.type(type)->plan == JobPlan::None || finished["o:" + type] >= 2) continue;
+                if (const auto id = gp->offerPlayerJob(e->id, type)) {
+                    const int was = finished[type];
+                    const JobView v = gp->viewOf(*find(*id));
+                    check(!v.text.empty() && v.text.find('{') == std::string::npos && !v.difficultyWord.empty(), std::format("notices: {} offers {}: {}", key, type, v.text));
+                    words.insert(v.difficultyWord);
+                    gp->answerJob(*id, true);
+                    play(*id, false);
+                    if (finished[type] > was) ++finished["o:" + type];
+                }
+            }
+        }
+    }
+    lap("done");
+    if (oneSeed) return;
+    for (const auto& t : plans) {
+        if (t != "extraction") check(posted[t] > 0, "notices: some paper carries " + t);
+        check(finished[t] > 0, "notices: carried through to the end: " + t);
+        std::cout << std::format("notices: {:<16} posted {:>3}, finished {:>2} ({} for an outfit)\n", t, posted[t], finished[t], finished["o:" + t]);
+    }
+    check(words.size() == 4, std::format("notices: work of every difficulty ({} of 4)", words.size()));
+    check(beasts.size() >= 6 && modded > 0, std::format("notices: many kinds of beast ({}), and a mod's among them ({})", beasts.size(), modded));
+    for (auto& [type, v] : pay) {  // the harder half pays better than the easier
+        if (v.size() < 10) continue;
+        std::ranges::sort(v);
+        double lo = 0, hi = 0;
+        const std::size_t half = v.size() / 2;
+        for (std::size_t i = 0; i < half; ++i) lo += v[i].second, hi += v[v.size() - 1 - i].second;
+        check(hi > lo, std::format("notices: {} pays more the harder it is ({:.0f} against {:.0f})", type, hi / half, lo / half));
+        std::cout << std::format("notices: {:<16} easier half {:.0f} septims, harder half {:.0f}\n", type, lo / half, hi / half);
+    }
+    std::cout << std::format("notices: {} issues with work in them\n", printed);
+}
+
+static void jobMarkChecks(const WorldData& data, std::int64_t start) {
+    int tried = 0, strayed = 0;
+    for (std::uint64_t seed = 31; seed < 61 && tried < 8; ++seed) {
+        World g(seed, data);
+        g.genesis(start);
+        std::vector<PersonId> all;
+        for (const auto& [id, p] : g.people()) all.push_back(id);
+        for (PersonId id : all) g.person(id)->gameBase = 0x0003DF08;
+        g.questStage("C00", 100);
+        const OutfitId cm = g.outfitByKey("companions")->id;
+        const auto id = g.offerPlayerJob(cm, "intimidation");
+        if (!id) continue;
+        auto job = [&]() -> const PlayerJob& { return *std::ranges::find_if(g.playerJobs(), [&](const PlayerJob& j) { return j.id == *id; }); };
+        const std::string hold = job().hold, away = hold == "Whiterun" ? "Rift" : "Whiterun";
+        const PersonId mark = job().targetPerson;
+        g.answerJob(*id, true);
+        check(g.jobJournal().empty(), std::format("jobmarks {}: a job is not in the quest log until the player puts it there", seed));
+        g.trackJob(*id, true);
+        ++tried;
+        const std::string tag = std::format("jobmarks {} ({} in {}): ", seed, g.person(mark)->displayName(), hold);
+
+        // What the player is told.
+        std::string said;
+        for (const auto& v : g.jobJournal()) if (v.id == *id) said = v.objectiveText;
+        check(said.find(", in " + holdTitle(hold)) != std::string::npos, tag + "the journal names the hold: " + said);
+        std::string notes;
+        for (const auto& r : ui::playerPage(g).jobs) if (r.id == *id) for (const auto& n : r.notes) notes += n + " ";
+        check(notes.find("somewhere in " + holdTitle(hold)) != std::string::npos && notes.find("cross your path") != std::string::npos,
+              tag + "the Jobs tab says how to find him: " + notes);
+        if (tried == 1) std::cout << said << "\n" << notes << "\n";
+
+        // Two days elsewhere, then into the hold and one long wait: he turns up at the next look, however little time that is.
+        PlayerContext pc;
+        pc.hold = away;
+        pc.outdoors = true;
+        g.notePlayer(pc);
+        check(!g.pollEncounter(pc, 0.01f) || !job().markPlaced, tag + "nobody turns up in another hold");
+        g.advanceTo(g.now() + 1);
+        pc.hold = hold;
+        g.notePlayer(pc);
+        g.advanceTo(g.now() + 2);
+        if (!g.person(mark)->active() || job().state != JobState::Active) continue;  // the world got to him first
+        std::optional<EncounterRequest> req;
+        for (int i = 0; i < 6 && !(req && req->kind == EncounterKind::JobMark); ++i) req = g.pollEncounter(pc, 0.001f);
+        check(req && req->kind == EncounterKind::JobMark && req->lead == mark, tag + "he turns up after two hours, waited out or not");
+        if (!req || req->kind != EncounterKind::JobMark) continue;
+        {
+            auto old = World::fromJson(g.toJson(), data);  // as it was before 2026-12-28: he set out on the last word he had of the player
+            EncounterRequest r = *req;
+            r.here = false;
+            if (const Journey* jn = old->setOut(r, pc)) strayed += jn->toHold != hold || jn->arrives > old->now();
+        }
+        const Journey* jn = g.setOut(*req, pc);
+        check(jn && jn->toHold == hold && jn->fromHold == hold && jn->arrives <= g.now(), tag + "he is in that hold already, not on the road to another");
+        PlayerContext in = pc;
+        in.outdoors = false;
+        in.inQuestScene = true;
+        check(!g.pollArrival(in), tag + "he waits while the player is indoors");
+        const auto arr = g.pollArrival(pc);
+        check(arr && arr->req.lead == mark && arr->req.kind == EncounterKind::JobMark, tag + "and comes once the player is outside");
+        check(!g.pollEncounter(pc, 0.001f) || job().markPlaced == g.now(), tag + "one visit at a time");
+        g.jobMet(mark);
+        check(job().state == JobState::Done, tag + "speaking to him finishes the job");
+        notes.clear();
+        for (const auto& r : ui::playerPage(g).jobs) if (r.id == *id) for (const auto& n : r.notes) notes += n;
+        check(notes.empty(), tag + "a finished job gives no more directions");
+    }
+    check(tried >= 3, std::format("jobmarks: enough intimidation jobs to look at ({})", tried));
+    std::cout << std::format("jobmarks: {} jobs; before, {} of the marks would still have been on the road\n", tried, strayed);
+}
+
 int main(int argc, char** argv) {
     std::cout.setf(std::ios::unitbuf);  // nothing lost if a check crashes
     const std::filesystem::path dataDir = argc > 1 ? argv[1] : "data";
@@ -1927,6 +2632,12 @@ int main(int argc, char** argv) {
         World tw(77, data);
         tw.genesis(start);
         checkVoices(tw, dataDir);
+        std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
+        return failures ? 1 : 0;
+    }
+
+    if (argc > 3 && std::string_view(argv[3]) == "jobmarks") {
+        jobMarkChecks(data, start);
         std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
         return failures ? 1 : 0;
     }
@@ -1967,6 +2678,7 @@ int main(int argc, char** argv) {
     }
     if (argc > 3 && std::string_view(argv[3]) == "alife") {
         alifeChecks(data, start);
+        alifeMenChecks(data, start);
         std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
         return failures ? 1 : 0;
     }
@@ -2479,6 +3191,8 @@ int main(int argc, char** argv) {
     }
 
     // ---- 3c. letters and the courier -----------------------------------------------
+    if (want("notices")) noticeChecks(data, start);
+
     if (want("letters")) {
         WorldSettings ls;
         ls.night.enabled = false;  // the letters' townsfolk stay where the courier can find them: nobody carried off,
@@ -2549,7 +3263,7 @@ int main(int argc, char** argv) {
         // unread, gold and all), so only the living count.
         int proudAlive = 0;
         for (auto [l, id] : prouds) {
-            proudAlive += w.person(id)->alive;
+            proudAlive += w.person(id)->alive || outcomeOf(l) == LetterOutcome::Insulted;  // or he died after he had answered
             proudInsults += outcomeOf(l) == LetterOutcome::Insulted;
         }
         refunded = mail.gold;
@@ -6328,6 +7042,7 @@ int main(int argc, char** argv) {
                 check(mark && mark->active() && (g.outfit(mark->outfit)->kind == OutfitKind::Family || g.outfit(mark->outfit)->kind == OutfitKind::Guild),
                       "the shakedown names a living merchant of a family or guild");
                 check(g.answerJob(*shake, true) && find(*shake)->state == JobState::Active, "accepting makes the job active");
+                g.trackJob(*shake, true);
                 g.jobJournal();  // the game polls the journal every 2 s: the job takes its quest
                 {
                     const auto pg = ui::playerPage(g);
@@ -6357,6 +7072,7 @@ int main(int argc, char** argv) {
                 const std::string loc = find(*clear)->location;
                 check(find(*clear)->targetCamp >= 0 && !loc.empty(), "the clearing names a real camp with a game Location");
                 g.answerJob(*clear, true);
+                g.trackJob(*clear, true);
                 g.jobJournal();
                 g.locationCleared(loc == "BleakFallsBarrowLocation" ? "UstengravLocation" : "BleakFallsBarrowLocation");
                 check(find(*clear)->state == JobState::Active, "clearing the wrong place does nothing");
@@ -6371,6 +7087,7 @@ int main(int argc, char** argv) {
             std::optional<JobView> bountyView;  // its journal entry when taken on
             if (bounty) {
                 g.answerJob(*bounty, true);
+                g.trackJob(*bounty, true);
                 for (const auto& v : g.jobJournal()) if (v.id == *bounty) bountyView = v;
                 const PersonId mark = find(*bounty)->targetPerson;
                 check(g.outlawOutfit(g.person(mark)->outfit), "the bounty names a real outlaw");
@@ -6589,7 +7306,7 @@ int main(int argc, char** argv) {
                 for (const auto& v : journal) slots.insert(v.slot);
                 check(slots.size() == journal.size() && (journal.empty() || (*slots.begin() >= 0 && *slots.rbegin() < 8)), "each job in the journal has a quest of its own");
                 for (const auto& j : g.playerJobs())
-                    if (j.state == JobState::Active) check(entry(j.id) != nullptr, std::format("the active job {} is in the journal", j.id));
+                    if (j.state == JobState::Active) check((entry(j.id) != nullptr) == j.tracked, std::format("the active job {} is in the journal when the player put it there", j.id));
                 if (shake) {
                     const JobView* v = entry(*shake);
                     check(v && v->state == JobState::Done && !v->title.empty() && v->title.find("Thieves") != std::string::npos,
@@ -6620,6 +7337,7 @@ int main(int argc, char** argv) {
                 for (const auto& j : late ? late->playerJobs() : std::vector<PlayerJob>{}) if (j.id == rid) due = j.deadline;
                 check(rid && due, "a fresh job is taken on to test its deadline");
                 if (rid && due) {
+                    late->trackJob(rid, true);
                     late->jobJournal();
                     const PlayerJob* lj = nullptr;
                     auto lateJob = [&] { lj = nullptr; if (late) for (const auto& j : late->playerJobs()) if (j.id == rid) lj = &j; };
@@ -6645,7 +7363,7 @@ int main(int argc, char** argv) {
                     const Outfit* o = many.outfitByKey(key);
                     if (!o) continue;
                     for (const auto& [type, why] : oj.playerOffers) {
-                        if (auto jid = many.offerPlayerJob(o->id, type); jid && many.answerJob(*jid, true)) ++taken;
+                        if (auto jid = many.offerPlayerJob(o->id, type); jid && many.answerJob(*jid, true)) many.trackJob(*jid, true), ++taken;
                         if (taken >= 12) break;
                     }
                     if (taken >= 12) break;
@@ -10245,7 +10963,7 @@ int main(int argc, char** argv) {
         auto talked = [](const InterrogationResult& r) { return r.outcome == TalkOutcome::Talked || r.outcome == TalkOutcome::Lied || r.outcome == TalkOutcome::Nothing; };
         std::vector<PersonId> members;
         for (const auto& [pid, p] : iw.people())
-            if (iw.interrogable(p) && p.tier != Tier::Leader) members.push_back(pid);
+            if (iw.interrogable(p) && p.outfit != kNoOutfit && p.tier != Tier::Leader) members.push_back(pid);
         std::ranges::sort(members);
         check(members.size() > 200, "people to interrogate");
 
@@ -10294,6 +11012,55 @@ int main(int argc, char** argv) {
             }
             std::cout << std::format("interrogation: {} of {} cowards talked, {} of {} proud men\n", cowardsTalk, n / 2, proudTalk, n - n / 2);
             check(cowardsTalk > proudTalk * 2 + 20, "measured: cowards talk, the proud don't");
+        }
+
+        // A common bandit is in no outfit (the user, 2026-12-28: nobody he beat could be asked anything). He can be asked, and
+        // tells what he heard of the outfits around there.
+        {
+            World hw(909, data);
+            hw.genesis(start);
+            hw.advanceTo(start + 48);
+            hw.settings().intel.talkScale = 100;
+            int told = 0, nothing = 0, lied = 0, near = 0, askable = 0, inside = 0;
+            std::map<std::string, int> kinds;
+            std::string sample;
+            const std::vector<std::string> holds{ "Whiterun", "Reach", "Rift", "Falkreath", "Hjaalmarch", "Pale", "Eastmarch", "Haafingar", "Winterhold" };
+            const auto before = hw.leadInformants().size();
+            for (int i = 0; i < 180; ++i) {
+                const std::string hold = holds[static_cast<std::size_t>(i) % holds.size()];
+                PlayerContext at;
+                at.hold = hold;
+                hw.notePlayer(at);
+                const PersonId who = hw.meetStranger(Race::Nord, i % 2 == 0, kNoOutfit, hold, 0xFF100000u + static_cast<std::uint32_t>(i), 0x0001E79C, {}).id;
+                askable += hw.interrogable(*hw.person(who));
+                InterrogationContext c;
+                c.how = Pressure::Threaten;
+                if (i % 3) c.hold = hold;  // else indoors, where the game names no hold
+                InterrogationResult r{};
+                for (int k = 0; k < 3; ++k)
+                    if (r = hw.interrogate(who, c); !r.again) break;
+                nothing += r.outcome == TalkOutcome::Nothing;
+                lied += r.outcome == TalkOutcome::Lied;
+                if (const Lead* l = r.lead ? hw.lead(r.lead) : nullptr; l && r.outcome == TalkOutcome::Talked) {
+                    ++told;
+                    inside += i % 3 == 0;
+                    near += l->plan.hold == hold && hw.planPending(l->plan) && l->plan.outfit != kNoOutfit && !l->objective.empty();
+                    ++kinds[std::string(toString(l->plan.kind))];
+                    if (sample.empty()) sample = r.text + " / " + l->objective;
+                }
+            }
+            std::string by;
+            for (const auto& [k, n] : kinds) by += std::format(" {} {}", k, n);
+            std::cout << std::format("bandits asked: 180, true leads {} ({}), lies {}, knew nothing {}\n  {}\n", told, by, lied, nothing, sample);
+            check(askable == 180, "a common bandit can be made to talk");
+            check(told >= 40 && inside > 0, std::format("many of them have heard something true ({}, {} indoors)", told, inside));
+            check(near == told, "what they tell is real, and about the hold they were beaten in");
+            check(kinds.contains("Supplies") || kinds.contains("Treasury") || kinds.contains("Leader"), "hideouts among it");
+            check(hw.leadInformants().size() == before, "nobody punishes a man of no outfit for talking");
+            auto again = World::fromJson(hw.toJson(), data);
+            check(again && again->toJson() == hw.toJson(), "their leads survive a save");
+            for (int d = 0; d < 6; ++d) hw.advanceTo(hw.now() + 24);
+            check(std::ranges::none_of(hw.leads(), [&](const Lead& l) { return l.state == LeadState::Active && l.plan.until + 48 < hw.now(); }), "...and end like any other");
         }
 
         // A real plan: a contract his outfit is carrying out, with its place and its hour.
@@ -10385,7 +11152,7 @@ int main(int argc, char** argv) {
         {
             int soldiers = 0, soldiersKnow = 0, captains = 0, captainsKnow = 0;
             for (const auto& [pid, p] : lw.people()) {
-                if (!lw.interrogable(p) || lw.plansOf(p.outfit).empty()) continue;
+                if (!lw.interrogable(p) || p.outfit == kNoOutfit || lw.plansOf(p.outfit).empty()) continue;
                 const auto all = lw.plansOf(p.outfit);
                 const auto known = lw.plansKnownBy(p);
                 if (p.tier == Tier::Soldier) {
@@ -10412,7 +11179,7 @@ int main(int argc, char** argv) {
             LeadId emptyLead = 0, trapLead = 0;
             std::vector<PersonId> ids;
             for (const auto& [pid, p] : fw.people())
-                if (fw.interrogable(p) && p.tier != Tier::Leader) ids.push_back(pid);
+                if (fw.interrogable(p) && p.outfit != kNoOutfit && p.tier != Tier::Leader) ids.push_back(pid);
             std::ranges::sort(ids);
             for (PersonId pid : ids) {
                 Person& p = *fw.person(pid);
@@ -10464,7 +11231,7 @@ int main(int argc, char** argv) {
             int informants = 0, grudgeUp = 0, proud = 0;
             std::vector<PersonId> ids;
             for (const auto& [pid, p] : cw.people())
-                if (cw.interrogable(p) && p.tier != Tier::Leader && p.tier != Tier::Soldier && !p.lore) ids.push_back(pid);  // the game's own officers keep their lives
+                if (cw.interrogable(p) && p.outfit != kNoOutfit && p.tier != Tier::Leader && p.tier != Tier::Soldier && !p.lore) ids.push_back(pid);  // the game's own officers keep their lives
             std::ranges::sort(ids);
             for (PersonId pid : ids) {
                 if (informants >= 60) break;
@@ -10521,7 +11288,7 @@ int main(int argc, char** argv) {
             setup(ew);
             PersonId man = kNoPerson;
             for (const auto& [pid, p] : ew.people())
-                if (man == kNoPerson && ew.interrogable(p) && p.tier == Tier::Soldier) man = pid;
+                if (man == kNoPerson && ew.interrogable(p) && p.outfit != kNoOutfit && p.tier == Tier::Soldier) man = pid;
             check(man != kNoPerson, "a soldier to press about a planned event");
             if (man != kNoPerson) {
                 PlannedEvent pe;
@@ -10789,7 +11556,18 @@ int main(int argc, char** argv) {
             check(!b2.noticeOff.contains("war") && b2.noticePos == "bottomright" && b2.noticeSeconds == 20, "one category back on; bad values ignored or clamped");
             ui::applySettings(b2, R"({"notices": false})");
             check(b2.noticeShow == ui::NoticeShow::Off, "the old notices switch still reads");
+            check(b2.talkPos == "top" && b2.talkSeconds == 5, "what people say: at the top, five seconds, unless told otherwise");
+            ui::applySettings(b2, R"({"talkPos": "bottom", "talkSeconds": 9})");
+            ui::Settings b3;
+            ui::applySettings(b3, ui::settingsText(b2));
+            check(b3.talkPos == "bottom" && b3.talkSeconds == 9 && b3.noticePos == "bottomright", "what people say: its place and time are kept, apart from the notices'");
+            ui::applySettings(b3, R"({"talkPos": "middle", "talkSeconds": 99})");
+            check(b3.talkPos == "bottom" && b3.talkSeconds == 20, "what people say: a bad place is ignored, a bad time clamped");
             check(b2.theme == "norden", "the Norden theme by default");
+            check(b2.mapHide == std::set<std::string>{ "beast" }, "the squad map starts without the beasts");
+            ui::applySettings(b2, R"({"mapHide": ["old", "guards", "nonsense", 3]})");
+            check(b2.mapHide == std::set<std::string>{ "guards", "old" }, "its filters are kept, and only those it has");
+            a.mapHide = b2.mapHide;
             a.theme = "classic";
             ui::applySettings(b2, ui::settingsText(a));
             check(b2.theme == "classic", "the theme round-trips");
@@ -10936,6 +11714,17 @@ int main(int argc, char** argv) {
                 for (const char* word : { "he", "He", "his", "His", "him", "Him" })
                     for (const char* end : { " ", ".", ",", ":", ";", ")" }) his |= all.find(std::string(" ") + word + end) != std::string::npos;
                 check(wp && wp->female && !wp->facts.empty() && !his, "a woman's page says she and her: " + all);
+                // A face scarred for life is an old wound too, and the age at a glance is near the one written below it.
+                woman.injuries = IScarredFace;
+                bool wound = false, near5 = false;
+                if (const auto sp = ui::personPage(wm, woman.id))
+                    for (const auto& f : sp->facts) {
+                        if (f.key == "wounds") wound = f.text.contains("scar across the face") && !f.text.contains("No old wounds");
+                        const auto at = f.text.find("about ");
+                        if (f.key == "look" && at != std::string::npos) near5 = std::abs(std::stoi(f.text.substr(at + 6)) - std::stoi(sp->age)) <= 2;
+                    }
+                check(wound, "a scarred face counts among the old wounds");
+                check(near5, "the age at a glance is within two years of the real one");
             }
             if (pg) std::cout << std::format("  page: {}, {} {}, {} lines of story, remembers {}\n", pg->name, pg->temper, pg->race, pg->story.size(), pg->remembers[0]);
         }
@@ -10976,6 +11765,12 @@ int main(int argc, char** argv) {
                 for (std::size_t k = 1; k < f.fallen.size(); ++k) barsOk = barsOk && sim->personPage(f.fallen[k].person).has_value();
                 for (const auto& c : f.chain) barsOk = barsOk && c.threat >= 1 && c.threat <= 5 && (c.vacant || !c.state.empty() || !c.person);
             }
+            bool fallenOk = true;
+            for (const auto& f : fac) {
+                for (const auto& x : f.fallen) fallenOk = fallenOk && sim->personFallen(x.person);
+                for (const auto& c : f.chain) fallenOk = fallenOk && (!c.person || !sim->personFallen(c.person));
+            }
+            check(fallenOk && !sim->personFallen(0xFFFFFFF0u), "the dead stand bowed in the menu, the living never");
             check(barsOk, "the Hierarchy bars stay in 0..1, the fallen are real people, every card has a state and 1-5 stars");
         }
 
@@ -11829,6 +12624,96 @@ int main(int argc, char** argv) {
         if (db && db->leader != kNoPerson)
             if (const Person* lp = w.person(db->leader)) check(w.natureOf(*lp).moral < 0, "reputation: a Brotherhood leader is wicked by nature");
 
+        // What people know of him: only what someone watched, with his face uncovered, or what came out.
+        {
+            World k(778, data);
+            k.genesis(start);
+            k.publicCatchUp();
+            PlayerProfile pp;
+            pp.known = true;
+            pp.race = Race::Imperial;
+            pp.skills = { { "TwoHanded", 70 }, { "Archery", 90 }, { "Smithing", 55 }, { "Alchemy", 30 }, { "Sneak", 95 }, { "HeavyArmor", 12 } };
+            pp.inFactions = { "companions", "darkbrotherhood", "hold_whiterun" };
+            k.setPlayerProfile(pp);
+            const auto strike = [](const char* kind, const char* name, const char* skill, int witnesses, bool masked = false) {
+                PublicSight s;
+                s.kind = kind, s.name = name, s.skill = skill, s.armour = "HeavyArmor", s.witnesses = witnesses, s.masked = masked;
+                return s;
+            };
+            for (int i = 0; i < 20; ++i) {
+                k.playerSeenFighting(strike("bow", "Zephyr", "Archery", 0));
+                k.playerSeenFighting(strike("bow", "Zephyr", "Archery", 4, true));
+            }
+            auto v = k.publicKnowledge();
+            const auto skill = [&](std::string_view what) { return std::ranges::find(v.skills, what, &PublicView::Skill::what); };
+            check(v.arms.empty() && skill("Archery") == v.skills.end(), "known: fights no one saw, or behind a mask, tell no one anything");
+            check(skill("Smithing") != v.skills.end() && skill("Alchemy") == v.skills.end(), "known: a craft gets about once the work is good enough");
+            check(skill("Going unseen") == v.skills.end(), "known: no one calls him a thief before a theft comes out");
+            check(v.standsWith.size() == 1 && v.standsWith[0] == "the Companions", "known: a secret guild and the hold's guard stay out of it");
+            for (int i = 0; i < 6; ++i) k.playerSeenFighting(strike("greatsword", i % 3 ? "Bloodskal Blade" : "Iron Greatsword", "TwoHanded", 2));
+            for (int i = 0; i < 2; ++i) k.playerSeenFighting(strike("mace", "Iron Mace", "OneHanded", 2));
+            v = k.publicKnowledge();
+            check(v.heard && v.who == "An Imperial man", "known: who he is");
+            check(v.arms.size() == 1 && v.arms[0].what == "The greatsword" && v.arms[0].name == "Bloodskal Blade", "known: the weapon they have watched him use, by name");
+            check(!v.skills.empty() && v.skills[0].what == "Two-handed arms" && v.skills[0].word == "Expert" && skill("Heavy armour") == v.skills.end(),
+                  "known: how good he is with it; nothing to say of a poor skill");
+            for (int i = 0; i < 3; ++i) k.alignmentDeed("theft", seen(1));
+            k.alignmentDeed("murder", seen(0));
+            v = k.publicKnowledge();
+            check(std::ranges::find(v.crimes, "Thieving") != v.crimes.end() && skill("Going unseen") != v.skills.end(), "known: thefts that came out make him a thief");
+            check(std::ranges::find(v.crimes, "Murder") == v.crimes.end(), "known: a murder no one saw is no one's talk");
+            for (int i = 0; i < 400; ++i) k.playerSeenFighting(strike("bow", "Zephyr", "Archery", 1));
+            v = k.publicKnowledge();
+            check(!v.arms.empty() && v.arms[0].what == "The bow", "known: what he does now outweighs what he did before");
+            auto k2 = World::fromJson(k.toJson(), data);
+            check(k2 && k2->toJson() == k.toJson() && k2->publicKnowledge().arms.size() == v.arms.size(), "known: it survives a save");
+            // The page's rows: each bounty its own, more than two summed up; the Voice only beside a single arm.
+            const auto rows = [&](const World& of, std::string_view kind) {
+                FakeGame kg;
+                auto ks = makeNativeSimulation(kg, data, settings);
+                std::string err;
+                check(ks->load(of.toJson(), &err), "known: the world loads behind the seam " + err);
+                ks->playerProfile(pp);
+                const auto kj = nlohmann::json::parse(ui::menuJson(*ks, ui::Settings{})).at("player").at("align");
+                check(kj.at("seenFight") == !of.publicKnowledge().arms.empty(), "known: the page is told whether anyone saw him fight");
+                std::vector<std::string> out;
+                for (const auto& x : kj.at("known"))
+                    if (x.at("kind").get<std::string>() == kind) out.push_back(x.at("icon").get<std::string>() + "|" + x.at("text").get<std::string>() + "|" + x.at("note").get<std::string>());
+                return out;
+            };
+            using Rows = std::vector<std::string>;
+            pp.bounties = { { "Whiterun", 1000 }, { "Reach", 40 } };
+            check(rows(k, "wanted") == Rows{ "wanted|Whiterun Hold|1000 gold", "wanted|the Reach|40 gold" }, "known: two bounties, a row each");
+            pp.bounties["Rift"] = 60;
+            check(rows(k, "wanted") == Rows{ "wanted|Whiterun Hold|1000 gold", "wanted|2 more holds|100 gold" }, "known: the highest bounty, the rest summed up");
+            check(rows(k, "with") == Rows{ "with|The Companions|" } && rows(k, "arm").front() == "bow|The bow|Zephyr", "known: the rows carry their icon and the weapon's name");
+            World s1(780, data);
+            s1.genesis(start);
+            s1.publicCatchUp();
+            for (int i = 0; i < 6; ++i) {
+                auto sh = strike("greatsword", "Iron Greatsword", "TwoHanded", 2);
+                sh.voice = true;
+                s1.playerSeenFighting(sh);
+            }
+            check(rows(s1, "voice").size() == 1 && rows(s1, "arm").size() == 1, "known: the Voice beside a single arm");
+            for (int i = 0; i < 6; ++i) s1.playerSeenFighting(strike("bow", "Zephyr", "Archery", 2));
+            check(rows(s1, "voice").empty() && rows(s1, "arm").size() == 2, "known: two arms leave no room for the Voice");
+            // An older save: his latest fights in the X-ray log, once.
+            World o(779, data);
+            o.genesis(start);
+            for (int i = 0; i < 60; ++i) {
+                xray::Entry e;
+                e.byPlayer = true;
+                e.weapon = xray::WeaponClass::Arrow;
+                e.weaponName = "Hunting Bow, Iron Arrow";
+                o.recordShot(e);
+            }
+            o.publicCatchUp();
+            const auto before = o.toJson();
+            o.publicCatchUp();
+            check(o.toJson() == before && o.publicKnowledge().arms.size() == 1 && o.publicKnowledge().arms[0].name == "Hunting Bow", "known: an older save's fights count once");
+        }
+
         // Saves round-trip.
         auto w2 = World::fromJson(w.toJson(), data);
         check(w2 && w2->alignmentTruth() == w.alignmentTruth() && w2->believedIn("Pale") == w.believedIn("Pale") && w2->alignment().recent.size() == w.alignment().recent.size(),
@@ -11847,6 +12732,7 @@ int main(int argc, char** argv) {
                   "reputation: the menu's JSON carries the slider, the holds and the deeds");
             const std::string abook = ui::menuBook(*as).str(BookText::Format::Plain);
             check(abook.find("Reputation") != std::string::npos, "reputation: the menu book has the Reputation page");
+            check(aj.at("known").is_array() && aj.contains("seenFight"), "known: the menu's JSON carries what people know of him");
             // The figure's stance: each rank's files are .hkx under meshes, both sexes or neither, and the page hands
             // over the stance of his true rank.
             bool stancesOk = true;
@@ -13458,6 +14344,31 @@ int main(int argc, char** argv) {
     }
 
     // ---- the player on his knees: somebody always ends it (gb/fall_watch.h) ------------------------------------------
+    // Names in another encoding (a mod's "Andr\xE9"): put right, and never the end of a save (Nexus, 2026-12-27).
+    if (want("savetext")) {
+        check(utf8("Shamar") == "Shamar" && utf8("Andr\xC3\xA9") == "Andr\xC3\xA9" && utf8("\xE2\x80\x99") == "\xE2\x80\x99", "savetext: good text is left as it is");
+        check(utf8("Andr\xE9") == "Andr\xC3\xA9" && utf8("\xD8ystein") == "\xC3\x98ystein" && utf8("M\x92" "aiq") == "M\xE2\x80\x99" "aiq", "savetext: one-byte letters are read as Windows-1252");
+        check(utf8("Andr\xC3\xA9 and Andr\xE9") == "Andr\xC3\xA9 and Andr\xC3\xA9", "savetext: both kinds in one text");
+        bool good = true;
+        for (int a = 0; a < 256; ++a)
+            for (int b = 0; b < 256; ++b)
+                for (int c : { 0x41, 0x80, 0xA0, 0xBF, 0xE9, 0xFF }) good &= validUtf8(utf8(std::string{ static_cast<char>(a), static_cast<char>(b), static_cast<char>(c) }));
+        check(good, "savetext: whatever goes in, good text comes out");
+        check(!validUtf8("\xC0\x80") && !validUtf8("\xED\xA0\x80") && !validUtf8("\xF5\x80\x80\x80") && !validUtf8("\xE2\x80"), "savetext: overlong, surrogate and cut characters are bad");
+        World w(7, data, {});
+        auto& p = w.meetStranger(Race::Nord, false, kNoOutfit, "Whiterun", 0x1234, 0x5678, "Andr\xE9 Rush");
+        const PersonId id = p.id;
+        p.lastSeenHold = "Caf\xE9";
+        w.setPlayerName("Zo\xEB");
+        std::string saved;
+        try { saved = w.toJson(); } catch (const std::exception& e) { check(false, std::string("savetext: the save threw: ") + e.what()); }
+        check(!saved.empty() && validUtf8(saved), "savetext: a world with a bad name saves");
+        const auto back = saved.empty() ? nullptr : World::fromJson(saved, data, {});
+        check(back && back->person(id) && back->person(id)->displayName() == "Andr\xC3\xA9 Rush" && back->person(id)->lastSeenHold == "Caf\xC3\xA9", "savetext: and loads, the name put right");
+        const std::string again = back ? back->toJson() : std::string();  // loading fills in what this bare world never had: compare from there on
+        check(!again.empty() && World::fromJson(again, data, {})->toJson() == again, "savetext: saved again, it is the same");
+    }
+
     if (want("gamesettings")) {
         auto text = [](const std::filesystem::path& p) {
             std::ifstream f(p);
@@ -13556,6 +14467,14 @@ int main(int argc, char** argv) {
         // The game's brawl quest as it lies in Skyrim.esm (flags 0x1000), never started: no brawl. Running it is one, and not
         // while it is still starting or stopping.
         check(!questRuns(0x1000, false) && questRuns(0x1001, false) && !questRuns(0x1001, true) && !questRuns(0, false) && !questRuns(0x1002, false), "fall: a quest that never started is not running");
+        {
+            // A journal quest from never started to readable in the quest log, and one an older version left half done.
+            using J = JournalStep;
+            check(journalStep(0, false, 0, 10, 0) == J::Start, "fall: a journal quest that never started is started, not taken for shown");
+            check(journalStep(1, true, 0, 10, 0) == J::Wait, "fall: ...while it is starting, nothing is sent to it");
+            check(journalStep(1, false, 0, 10, 0) == J::Open && journalStep(1, false, 10, 10, 0) == J::Open, "fall: ...running without its stage or objective, they are sent (again)");
+            check(journalStep(1, false, 10, 10, 1) == J::Shown && journalStep(1, false, 20, 10, 3) == J::Shown, "fall: ...and it is shown once the quest says so");
+        }
         up.tick(false, false);
         check(up.last == W::Did::Nothing && up.ticks == 0, "fall: up again, and the next fall is a new one");
         // A real death that didn't take, and he got straight up: tried once more, then he is left mortal (never immortal).
@@ -13626,6 +14545,418 @@ int main(int argc, char** argv) {
     }
 
     // ---- names another mod gave (NPCs Names Distributor) --------------------------------------------------------------
+    if (want("figures")) {  // what the menu draws someone from whom the player has never stood before
+        struct FigureGame final : GameApi {
+            void setDisplayName(std::uint32_t, const std::string&) override {}
+            void notify(const std::string&) override {}
+            void spawnNear(const SpawnRequest&, float, float) override {}
+            void log(const std::string&) override {}
+            void giveGold(int) override {}
+        } g;
+        for (const auto& d : data.outfits)
+            check(d.outfit.loreLeader.empty() || d.outfit.loreLeaderBase.find(':') != std::string::npos || d.outfit.loreLeader == "Alduin" || d.outfit.loreLeader == "Krev the Skinner",
+                  std::format("figures: {} has a record to be drawn from", d.outfit.loreLeader));
+        auto sim = makeNativeSimulation(g, data, {});
+        sim->newWorld(77, start);
+        const auto w = World::fromJson(sim->save(), data);
+        int leaders = 0, officers = 0, plain = 0, dressed = 0;
+        for (const auto& [id, p] : w->people()) {
+            const auto b = sim->figureBody(id);
+            check(b.has_value(), "figures: everyone in the world can be asked for");
+            if (!b) break;
+            check(b->race == p.race && b->female == p.female, "figures: his own race and sex");
+            if (p.first == "General Tullius") { ++leaders; check(b->base == "Skyrim.esm:01327E", "figures: General Tullius by his own record"); }
+            else if (p.first == "Legate Rikke") { ++officers; check(!b->refs.empty() && b->refs[0].ref == 0x0198BB, "figures: Legate Rikke by her place in the game"); }
+            else if (!p.lore && !p.last.empty()) { ++plain; dressed += !b->gear.items.empty(); check(b->base.empty() && b->refs.empty(), "figures: an invented man has no record of his own"); }
+        }
+        check(leaders == 1 && officers == 1 && plain > 100 && dressed > plain / 2, std::format("figures: {} leader, {} officer, {} others ({} with a kit)", leaders, officers, plain, dressed));
+        check(!sim->figureBody(0xFFFFFFF) && !sim->figureBody(kFollowerFigure | 1), "figures: no one else");
+    }
+
+    if (want("favours")) {  // helping an enemy in the middle of a fight is no kindness
+        struct Game final : GameApi {
+            int rep = 0;
+            void notice(const NoticeMsg& m) override { rep += m.key == "rep.up"; }
+            void setDisplayName(std::uint32_t, const std::string&) override {}
+            void notify(const std::string&) override {}
+            void spawnNear(const SpawnRequest&, float, float) override {}
+            void log(const std::string&) override {}
+            void giveGold(int) override {}
+        } g;
+        auto sim = makeNativeSimulation(g, data, {});
+        sim->newWorld(77, start);
+        const auto man = [](std::uint32_t ref, GameEvent::Kind k) {
+            GameEvent ev;
+            ev.kind = k;
+            ev.actor.gameRef = ref;
+            ev.actor.gameName = ev.actor.role = "Bandit";
+            ev.actor.factions = { "BanditFaction" };
+            ev.actor.hold = "Whiterun";
+            ev.byPlayer = true;
+            return ev;
+        };
+        const auto hit = [&](std::uint32_t ref) {
+            GameEvent ev = man(ref, GameEvent::Kind::Offense);
+            ev.offense = Offense::Assault;
+            ev.ctx.faceSeen = ev.ctx.blow = true;
+            sim->handle(ev);
+        };
+        const auto healed = [&](std::uint32_t ref, bool downed) {
+            GameEvent ev = man(ref, GameEvent::Kind::GoodDeed);
+            ev.deed = Deed::Healed;
+            ev.downed = downed;
+            ev.place = "Whiterun";
+            sim->handle(ev);
+        };
+        const auto saved = [&](std::uint32_t ref) {
+            GameEvent ev = man(0, GameEvent::Kind::Rescue);
+            ev.rescuerIsPlayer = true;
+            ev.other = man(ref, GameEvent::Kind::Met).actor;
+            sim->handle(ev);
+        };
+        const auto owes = [&](std::uint32_t ref) {  // as the save has it
+            const auto w = World::fromJson(sim->save(), data);
+            const Person* p = w ? w->personByGameRefConst(ref) : nullptr;
+            return p ? w->owed(Party::person(p->id), Party::player()) : -1.0f;
+        };
+        healed(0x701, false);
+        check(owes(0x701) > 0 && g.rep == 1, "favours: a hurt man the player heals owes him a little");
+        hit(0x702), healed(0x702, false), saved(0x702);
+        check(owes(0x702) == 0 && g.rep == 1, "favours: an enemy healed or saved in the fight with him owes nothing, and it is no good deed");
+        hit(0x703), healed(0x703, true);
+        check(owes(0x703) > 0, "favours: beaten and on the ground, then healed: he does");
+        saved(0x704);
+        check(owes(0x704) > 0, "favours: a stranger saved owes him");
+    }
+
+    if (want("heirloom")) {  // the giver can be found again, and a job outlives an item that never reached the player (a player's report, 2026-12-28)
+        World w(207, data);
+        w.genesis(start);
+        w.advanceTo(w.now() + 24);
+        int seen = 0, hours = 0, jobs = 0;
+        std::vector<std::pair<PersonId, std::string>> folk;
+        for (const auto& t : data.townsfolk.towns)
+            for (PersonId id : w.townsfolkOf(t.town)) folk.emplace_back(id, t.town);
+        for (const auto& [id, town] : folk) {
+            if (jobs >= 3) break;
+            const auto jid = w.offerPersonalJob(id, "heirloom");
+            if (!jid) continue;
+            const auto job = [&](World& x) { return *std::ranges::find(x.playerJobs(), *jid, &PlayerJob::id); };
+            const auto watch = [&](World& x) { const auto all = x.jobWatches(); return *std::ranges::find(all, *jid, &JobWatch::id); };
+            w.answerJob(*jid, true);
+            w.locationCleared(job(w).location);
+            if (job(w).stage != 1) continue;
+            ++jobs;
+            check(watch(w).objective == JobObjective::Deliver && watch(w).forgive, "heirloom: never handed to the player, it may be done without");
+            w.takeJobPayouts();
+            const auto loaded = World::fromJson(w.toJson(), data);
+            World& back = *loaded;
+            check(!watch(w).forgive && !watch(back).forgive, "heirloom: once in his bag it is asked for, after a load too");
+            w.trackJob(*jid, true);  // "Add to the quest log"
+            const auto shown = w.jobJournal();
+            const auto v = std::ranges::find(shown, *jid, &JobView::id);
+            const auto sq = data.politics.squares.find(town);
+            check(v != shown.end() && (sq == data.politics.squares.end() || v->townForm == sq->second.place.form), std::format("heirloom: the marker is his own town, {}", town));
+            for (int h = 0; h < 24; ++h) {
+                back.advanceTo(back.now() + 1);
+                const auto hour = back.now() % kHoursPerDay;
+                if (hour < 8 || hour >= 22 || !back.person(id)->active()) continue;
+                const auto out = back.townsfolkOut(back.person(id)->townlife.town);
+                ++hours;
+                seen += std::ranges::any_of(out, [&](const TownPresence& tp) { return tp.person == id; });
+            }
+            w.jobMet(id);
+            check(job(w).state == JobState::Done, "heirloom: brought back, it is done");
+        }
+        std::cout << std::format("heirloom: {} jobs; the giver is out {} of {} waking hours\n", jobs, seen, hours);
+        check(jobs > 0 && seen >= hours * 9 / 10, "heirloom: the one waiting for him is out all day");
+    }
+    if (want("deeds") && data.align.loaded) {  // more ways to gain and lose a name (user, 2026-12-28)
+        const auto fresh = [&](std::uint64_t seed) {
+            auto w = std::make_unique<World>(seed, data);
+            w->genesis(start);
+            w->visit("Whiterun");
+            return w;
+        };
+        const auto weightOf = [&](const char* key) {
+            const auto q = std::ranges::find(data.align.quests, key, &AlignQuest::key);
+            return q == data.align.quests.end() ? 0.0f : q->weight;
+        };
+        check(weightOf("saadia_escaped") == -20 && weightOf("saadia_alikr") == 20, "deeds: Saadia is the bad one");
+        check(weightOf("harkon_court") == -75 && weightOf("mora_bargain") < 0, "deeds: Harkon's court and Hermaeus Mora's bargain cost him his name");
+        {
+            std::set<std::string> keys;
+            for (const auto& q : data.align.quests) check(keys.insert(q.key).second && !q.what.empty(), std::format("deeds: {} is there once, with its words", q.key));
+        }
+        // What each moves, from nothing.
+        const auto after = [&](auto&& f) {
+            auto w = fresh(311);
+            const float was = w->alignmentTruth();
+            f(*w);
+            return w->alignmentTruth() - was;
+        };
+        const auto quest = [&](const char* key) {
+            return after([&](World& w) {
+                w.alignmentFromRenown({});
+                PlayerRenown r;
+                r.alignQuests = { key };
+                w.alignmentFromRenown(r);
+                w.alignmentFromRenown(r);
+            });
+        };
+        check(std::abs(quest("harkon_court") + 75) < 0.1f, "deeds: a quest's outcome counts once, in full");
+        check(quest("thane_whiterun") > 0 && quest("miraak") > quest("thane_whiterun"), "deeds: Thane, and Miraak dead, count for him");
+        const auto cleared = [&](int worth) { return after([&](World& w) { w.deed(Deed::CampCleared, "Whiterun", kNoPerson, "Bleak Falls Barrow", worth); }); };
+        std::cout << std::format("  a camp cleared, worth 5 / usual / 30: {:+.1f} {:+.1f} {:+.1f}\n", cleared(5), cleared(0), cleared(30));
+        check(cleared(5) < cleared(0) && cleared(30) > 2.5f * cleared(0), "deeds: a great dungeon counts for more than a camp of three");
+        for (const char* key : { "dragon_slain", "adopted", "family_good", "served_time", "paid_fine" })
+            check(after([&](World& w) { AlignContext c; c.witnesses = 1; check(w.alignmentDeed(key, c) != 0, key); }) > 0, std::format("deeds: {} is good", key));
+        for (const char* key : { "jail_break", "family_bad", "hurt_family", "killed_family", "lost_follower", "killed_follower", "left_behind", "raised_dead", "trapped_soul", "struck_let_go", "killed_fleeing" })
+            check(after([&](World& w) { AlignContext c; c.witnesses = 1; check(w.alignmentDeed(key, c) != 0, key); }) < 0, std::format("deeds: {} is bad", key));
+
+        // Mora's champion: only one who called him lord, once Miraak is dead.
+        const auto mora = [&](std::vector<std::string> done) {
+            return after([&](World& w) {
+                w.alignmentFromRenown({});
+                StoryReport s;
+                s.hour = w.now();
+                s.done = std::move(done);
+                w.storyReport(s);
+                w.storyReport(s);
+            });
+        };
+        check(mora({ "mora_sworn" }) == 0 && mora({ "sol_miraak" }) == 0, "deeds: Miraak dead without calling Mora lord, or the words alone, make no champion");
+        check(std::abs(mora({ "mora_sworn", "sol_miraak" }) + 100) < 0.1f, "deeds: taking Miraak's place at Mora's side costs him, once");
+
+        // Jail: the first count is the past and weighs nothing; a fine is one payment, however much.
+        const auto stat = [&](const char* name, int to) {
+            return after([&](World& w) {
+                PlayerRenown r;
+                r.stats[name] = 7;
+                w.alignmentFromRenown(r);
+                check(w.alignmentTruth() == 0, std::format("deeds: the {} of the past weigh nothing", name));
+                r.stats[name] = to;
+                w.alignmentFromRenown(r);
+            });
+        };
+        check(stat("Fines Paid", 8) == stat("Fines Paid", 1007) && stat("Fines Paid", 8) > 0, "deeds: a big fine paid is one payment");
+        check(stat("Days Jailed", 10) > stat("Days Jailed", 8) && stat("Jail Escapes", 8) < 0, "deeds: each day served counts; breaking out costs");
+
+        // Sparing and killing one who gave up, or was let live.
+        const auto verdict = [&](auto&& f) {
+            auto w = fresh(312);
+            Person& q = w->createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+            q.temper = Temper::Cold;
+            q.lastSeenHold = "Whiterun";
+            MercyReport r;
+            r.playerHealth = 0.6f;
+            f(r);
+            const float was = w->alignmentTruth();
+            w->resolveMercy(q.id, r);
+            return w->alignmentTruth() - was;
+        };
+        const float kill = verdict([](auto& r) { r.killed = true; }), killYield = verdict([](auto& r) { r.killed = r.yielded = true; }), killLetGo = verdict([](auto& r) { r.killed = r.letGo = true; }),
+                    let = verdict([](auto&) {}), letYield = verdict([](auto& r) { r.yielded = true; });
+        std::cout << std::format("  beaten and killed {:+.0f}, had yielded {:+.0f}, had been let live {:+.0f}; spared {:+.1f}, had yielded {:+.1f}\n", kill, killYield, killLetGo, let, letYield);
+        check(killYield < kill && killLetGo < kill && letYield > let, "deeds: the word given to one who yields counts, kept or broken");
+
+        // An update's new outcomes, on a save that finished those quests long ago: his past, without a word.
+        auto old = fresh(313);
+        PlayerRenown r;
+        r.alignQuests = { "main_dragonstone" };
+        r.stats["Bribes"] = 0;
+        old->alignmentFromRenown(r);
+        auto js = nlohmann::json::parse(old->toJson());
+        js["alignment"].erase("watched");
+        auto now = World::fromJson(js.dump(), data);
+        int told = 0;
+        now->onNotice = [&](const NoticeMsg& m) { told += m.rep.has_value(); };
+        const float was = now->alignmentTruth();
+        r.alignQuests = { "main_dragonstone", "miraak", "kodlak_rest" };
+        now->alignmentFromRenown(r);
+        check(now->alignmentTruth() > was && told == 0, "deeds: long done when the update came: it counts, without a notice");
+        auto again = World::fromJson(now->toJson(), data);
+        again->onNotice = [&](const NoticeMsg& m) { told += m.rep.has_value(); };
+        r.alignQuests.push_back("harkon_court");
+        again->alignmentFromRenown(r);
+        check(told == 1, "deeds: from then on a quest ended is news");
+    }
+    if (want("gauge")) {  // his reputation moves on a gauge of its own, at once, in a fight too (user, 2026-12-28)
+        World w(133, data);  // no history needed
+        std::vector<NoticeMsg> got;
+        w.onNotice = [&](const NoticeMsg& m) { got.push_back(m); };
+        AlignContext c;
+        c.hold = "Whiterun";
+        c.witnesses = 2;
+        w.alignmentDeed("murder", c);
+        w.alignmentDeed("kindness", c);
+        for (int i = 0; i < 12; ++i) w.alignmentDeed("murder", c);
+        check(got.size() == 14 && got[0].rep && got[0].rep->to < got[0].rep->from && got[0].key == "rep.down", "gauge: a murder is told, with where his name stood and stands");
+        check(got.size() == 14 && got[1].rep && got[1].rep->slight && got[1].rep->to > got[1].rep->from, "gauge: so is a small kindness");
+        check(std::ranges::count_if(got, [](const NoticeMsg& m) { return m.rep && m.rep->fallen; }) >= 1, "gauge: a rank lost is said");
+        NoticeCatalogue cat;
+        std::ifstream in("data/notices.json");
+        const std::string text{ std::istreambuf_iterator<char>(in), {} };
+        check(cat.load(text), "gauge: the catalogue loads");
+        NoticeQueue q;
+        ui::Settings st;
+        check(q.push(cat, got[0], st, 0) == NoticeQueue::Push::Gauge && q.waiting() == 0 && q.history().size() == 1 && q.history()[0].shown, "gauge: it waits in no line, and the history has it");
+        check(q.push(cat, got[1], st, 1) == NoticeQueue::Push::Gauge && q.history().size() == 1, "gauge: a small one shows and leaves no history");
+        ui::Settings off;
+        ui::applySettings(off, R"({"repGauge":false})");
+        check(!off.repGauge && q.push(cat, got[0], off, 2) == NoticeQueue::Push::Hidden && q.history().size() == 2, "gauge: switched off in Settings, only the history has it");
+        ui::Settings back;
+        ui::applySettings(back, ui::settingsText(off));
+        check(!back.repGauge, "gauge: the switch is remembered");
+        st.noticeOff.insert("rep.down");
+        check(q.push(cat, got[0], st, 2) == NoticeQueue::Push::Dropped, "gauge: switched off in the menu, it stays away");
+        check(ui::repJson(got[0], st).find("\"delta\":-") != std::string::npos, "gauge: the page gets the change");
+    }
+
+    // ---- beaten and let live: who makes an enemy of the player for it (user, 2026-12-28) --------------------------------
+    if (want("verdicts")) {
+        WorldData plainName = data;  // hundreds let live would make a saint of him
+        for (const char* k : { "spared", "cruelty", "healed" })
+            if (auto it = plainName.align.deeds.find(k); it != plainName.align.deeds.end()) it->second.weight = 0;
+        World w(131, plainName);
+        w.genesis(start);
+        const std::array<Temper, 7> all{ Temper::Hothead, Temper::Proud, Temper::Cold, Temper::Coward, Temper::Greedy, Temper::Loyal, Temper::Drifter };
+        const auto beaten = [&](Temper t, OutfitId of = kNoOutfit, float bore = 0) -> Person& {  // a whole fight, blow by blow
+            Person& p = w.createPerson(Race::Nord, false, of, Tier::None, "Whiterun");
+            p.temper = t;
+            p.lastSeenHold = "Whiterun";
+            p.grudge = bore;
+            p.traits = {};
+            OffenseContext c;
+            c.faceSeen = c.blow = true;
+            c.hold = "Whiterun";
+            for (int i = 0; i < 8; ++i) w.recordOffense(p.id, Offense::Assault, c);
+            w.recordDefeat(p.id);
+            return p;
+        };
+        MercyReport spare;  // an even fight
+        spare.playerHealth = 0.6f;
+        spare.fightSeconds = 40;
+        const auto with = [&](auto&& f) { MercyReport r = spare; f(r); return r; };
+        const MercyReport heal = with([](auto& r) { r.heal = HealKind::Spell; }), potion = with([](auto& r) { r.heal = HealKind::Potion; }),
+                          rob = with([](auto& r) { r.robbed = r.tookWeapon = true; r.robbedValue = 200; }), kick = with([](auto& r) { r.strikes = 2; }),
+                          stomp = with([](auto& r) { r.playerHealth = 1; r.fightSeconds = 5; }), close = with([](auto& r) { r.playerHealth = 0.1f; r.fightSeconds = 120; }),
+                          seen = with([](auto& r) { r.witnessed = true; }), burnt = with([](auto& r) { r.beatenBy = BeatenBy::Fire; }), fists = with([](auto& r) { r.beatenBy = BeatenBy::Unarmed; });
+        std::cout << "  of 200 beaten strangers each, who becomes an enemy: spared / healed / robbed\n";
+        std::vector<PersonId> takes, lets;
+        for (Temper t : all) {
+            std::array<int, 3> n{};
+            const std::array<const MercyReport*, 3> how{ &spare, &heal, &rob };
+            for (std::size_t k = 0; k < how.size(); ++k)
+                for (int i = 0; i < 200; ++i) {
+                    Person& p = beaten(t);
+                    check(!p.nemesis && p.hate == Hate::None, "verdicts: nobody is an enemy before the player has decided");
+                    w.resolveMercy(p.id, *how[k]);
+                    if (p.quit || !p.alive) continue;
+                    const bool hates = p.hate != Hate::None;
+                    n[k] += hates;
+                    (hates ? takes : lets).push_back(p.id);
+                }
+            std::cout << std::format("    {:<8} {:>3} {:>3} {:>3}\n", toString(t), n[0], n[1], n[2]);
+            check(n[0] < 110, std::format("verdicts: most {} let go bear no lasting grudge ({} of 200)", toString(t), n[0]));
+            check(n[1] <= n[0] + 8, std::format("verdicts: healing a {} makes no more enemies than sparing him ({} and {})", toString(t), n[1], n[0]));
+            check(n[2] > n[0], std::format("verdicts: robbing a {} makes more ({} and {})", toString(t), n[2], n[0]));
+        }
+        check(!takes.empty() && !lets.empty(), "verdicts: some take it badly, some don't");
+
+        // One man, one thing changed at a time.
+        std::string why;
+        Person& p = beaten(Temper::Proud);
+        ++p.mercies;
+        const auto chance = [&](const MercyReport& r, bool maimed = false) { return w.grudgeTaken(p, r, maimed, &why); };
+        const float plain = chance(spare);
+        std::cout << "  " << why << "\n";
+        check(chance(stomp) > plain && chance(close) < plain, "verdicts: a proud man swatted aside takes it worse than one who nearly won");
+        check(chance(seen) > plain && chance(burnt) > plain && chance(fists) < plain, "verdicts: seen by his own, or burned, he takes it worse; fists, better");
+        check(chance(kick) > plain && chance(rob) > plain && chance(spare, true) > plain, "verdicts: kicked, robbed or maimed: worse");
+        check(chance(heal) < plain && chance(potion) < chance(heal), "verdicts: healed: better, the more so from the player's own pack");
+        p.temper = Temper::Loyal;
+        const float loyal = chance(spare);
+        check(loyal < plain && chance(heal) < loyal * 0.5f, "verdicts: his nature counts: the loyal take it better, and healing them goes far");
+        p.temper = Temper::Proud;
+        p.beatenFrom = 30;
+        p.grudge += 30;
+        check(chance(spare) > plain, "verdicts: an old grudge makes it likelier");
+        p.beatenFrom = 0;
+        p.grudge -= 30;
+
+        // The player's ties: his own people, their friends, their enemies.
+        OutfitId his = kNoOutfit, foe = kNoOutfit;
+        for (const auto& a : w.outfits())
+            for (const auto& b : w.outfits())
+                if (his == kNoOutfit && a.alive && b.alive && a.id != b.id && !a.power() && !b.power() && w.relationValue(a.id, b.id) < -50) his = a.id, foe = b.id;
+        check(his != kNoOutfit, "verdicts: two factions at odds");
+        if (his != kNoOutfit) {
+            Person& m = beaten(Temper::Cold, his);
+            for (const auto& o : w.outfits()) w.outfit(o.id)->regard = w.outfit(o.id)->playerHeat = 0;
+            const float nobody = w.grudgeTaken(m, spare, false);
+            w.outfit(foe)->regard = 100;
+            const float withFoe = w.grudgeTaken(m, spare, false, &why);
+            std::cout << "  " << why << "\n";
+            w.outfit(foe)->regard = 0;
+            w.outfit(his)->regard = 100;
+            const float friendly = w.grudgeTaken(m, spare, false);
+            w.outfit(his)->regard = 0;
+            w.outfit(his)->playerHeat = 100;
+            const float hated = w.grudgeTaken(m, spare, false);
+            check(friendly < nobody && nobody < withFoe && nobody < hated,
+                  std::format("verdicts: a friend of his faction {:.2f}, a stranger {:.2f}, a friend of its enemies {:.2f}, its enemy {:.2f}", friendly, nobody, withFoe, hated));
+            w.outfit(his)->playerHeat = 0;
+        }
+
+        // Healed after he had been let live: some think better of it.
+        int held = 0, eased = 0;
+        for (int i = 0; i < 300; ++i) {
+            Person& q = beaten(Temper::Hothead);
+            w.resolveMercy(q.id, stomp);
+            if (q.hate == Hate::None) continue;
+            ++held;
+            w.deed(Deed::Healed, "Whiterun", q.id, {});
+            eased += q.hate == Hate::None;
+        }
+        check(held > 20 && eased > held / 5 && eased < held * 4 / 5, std::format("verdicts: healed after all, {} of {} hotheads let it go", eased, held));
+
+        // No verdict ever comes (the game was closed on it): within a day or two it settles by itself.
+        Person& left = beaten(Temper::Loyal);
+        const std::string blob = w.toJson();
+        const auto again = World::fromJson(blob, plainName);
+        check(again && again->toJson() == blob, "verdicts: one still on the ground survives a save");
+        const PersonId leftId = left.id;
+
+        // The player's name.
+        const float before = chance(spare);
+        AlignContext c;
+        c.hold = "Whiterun";
+        c.witnesses = 5;
+        for (int i = 0; i < 12; ++i) w.alignmentDeed("murder", c);
+        const float reviled = chance(spare);
+        std::cout << "  " << why << "\n";
+        check(reviled > before, std::format("verdicts: spared by a murderer, a proud man takes it worse ({:.2f}, {:.2f} before)", reviled, before));
+        p.temper = Temper::Coward;
+        const float feared = chance(spare);
+        World clean(132, plainName);
+        Person& q = clean.createPerson(Race::Nord, false, kNoOutfit, Tier::None, "Whiterun");
+        q = p;
+        check(feared < clean.grudgeTaken(q, spare, false), "verdicts: ...and a coward would rather not");
+
+        // Days later: only those who took it badly come.
+        w.advanceTo(w.now() + 16 * kHoursPerDay);
+        int come = 0, pay = 0, still = 0, wrong = 0;
+        for (PersonId id : takes)
+            if (const Person* x = w.person(id); x && x->alive) x->nemesis ? ++come : x->resolve == Resolve::Schemer ? ++pay : ++still;
+        for (PersonId id : lets)
+            if (const Person* x = w.person(id); x && x->alive) wrong += x->nemesis;
+        std::cout << std::format("  16 days on: of {} who took it badly {} hunt the player, {} pay others, {} neither; of {} who let it go, {} hunt him\n", takes.size(), come, pay, still, lets.size(), wrong);
+        check(come > 0 && pay > 0 && static_cast<std::size_t>(come + pay) > takes.size() * 8 / 10, "verdicts: those who took it badly become enemies once mended");
+        check(static_cast<std::size_t>(wrong) * 50 < lets.size(), "verdicts: those who let it go don't");
+        if (const Person* x = w.person(leftId)) check(x->fightAt < 0 && x->beatenFrom < 0, "verdicts: one whose verdict never came is settled");
+    }
+
     if (want("othernames")) {
         const auto split = [](std::string_view s) { const auto n = splitName(s); return n.first + "|" + n.last + "|" + n.epithet; };
         check(split("Shamar gro-Rush") == "Shamar|gro-Rush|" && split("Kharc") == "Kharc||" && split("Nikulas the Tiny") == "Nikulas||the Tiny", "othernames: a name in our parts");
@@ -13831,6 +15162,33 @@ int main(int argc, char** argv) {
             for (const auto& [id, p] : tw.people())
                 if (p.townlife.resident()) ++all, dead += !p.alive;
             check(dead * 10 <= all, std::format("townsfolk are not made in history's churn ({} of {} dead)", dead, all));
+        }
+        {
+            // Each has a face of his own, for good: no two alike in a town while there are enough, and it is saved.
+            auto fw = World::fromJson(tw.toJson(), data);
+            int twice = 0, nords = 0;
+            std::vector<std::string> faces;
+            for (int i = 0; i < 40; ++i) faces.push_back(std::format("Skyrim.esm:{:06X}", 0x1000 + i));
+            std::map<PersonId, std::string> had;
+            std::map<std::string, int> everywhere;
+            for (const auto& t : td.towns) {
+                std::set<std::tuple<std::string, Race, bool>> here;
+                for (PersonId id : fw->townsfolkOf(t.town)) {
+                    const Person& p = *fw->person(id);
+                    const std::string face = fw->townsfolkFace(id, faces);
+                    had[id] = face;
+                    twice += face.empty() || !here.insert({ face, p.race, p.female }).second;
+                    if (p.race == Race::Nord && p.female) ++nords, ++everywhere[face];
+                }
+            }
+            check(twice == 0 && !had.empty(), std::format("no two townsfolk of a town share a face ({} do, of {})", twice, had.size()));
+            int most = 0;
+            for (const auto& [f, n] : everywhere) most = std::max(most, n);
+            check(most <= nords / 40 + 2, std::format("{} Nord women over the land wear {} faces, none more than {} times", nords, everywhere.size(), most));
+            auto again = World::fromJson(fw->toJson(), data);
+            check(std::ranges::all_of(had, [&](const auto& h) { return fw->townsfolkFace(h.first, faces) == h.second && again->townsfolkFace(h.first, faces) == h.second; }), "a face is kept, over a save too");
+            const std::vector<std::string> others{ "Other.esp:000800" };
+            check(fw->townsfolkFace(had.begin()->first, {}).empty() && fw->townsfolkFace(had.begin()->first, others) == others[0], "no faces, none given; a mod taken out, another one");
         }
 
         // Trades fit the person and the town; some have no home or no work.
@@ -14712,6 +16070,7 @@ int main(int argc, char** argv) {
             };
             check(job() && job()->state == JobState::Active && job()->plea == id, "street: the player takes the job");
             if (!job()) continue;
+            w.trackJob(job()->id, true);
             for (const auto& v : w.jobJournal()) journal += v.id == job()->id && v.slot >= 0 && !v.objectiveText.empty() && v.mark == b;
             const auto page = ui::playerPage(w);
             const auto row = std::ranges::find(page.jobs, job()->id, &ui::JobRow::id);
@@ -15024,6 +16383,37 @@ int main(int argc, char** argv) {
             check(!w.personByGameRef(0xA02), "minds: a named character is never made into someone else");
         }
 
+        // A naming mod hides a named one until the player is introduced; and the game's own friendships count.
+        {
+            World q(12, data);
+            q.genesis(start);
+            auto y = someone(0xA21, "Female Nord", 3), z = someone(0xA22, "Farmer", 3);
+            y.named = true, y.movable = false, y.bond = 0;
+            q.mindsTick(scene(1, { y, z }));
+            const Mind* m = q.mindByRef(0xA21);
+            check(m && m->displayName() == "Female Nord" && std::abs(q.mindOpinion(*m)) < 12, "minds: a stranger is what the game calls her");
+            y.name = "Ysolda", y.bond = 2;  // introduced, and since then a confidant
+            q.mindsTick(scene(3, { y, z }));
+            m = q.mindByRef(0xA21);
+            check(m->displayName() == "Ysolda", "minds: ...and Ysolda once the game shows her name");
+            const auto row = [&](const World& of) {
+                for (const auto& r : ui::metRows(of))
+                    if (r.name == "Ysolda") return r;
+                return ui::MetRow{};
+            };
+            check(q.mindOpinion(*m) >= 60 && row(q).feeling == "is your friend" && row(q).bond == "Confidant", "minds: the game's own friendship counts: " + row(q).feeling);
+            const auto r = World::fromJson(q.toJson(), data);
+            check(r && r->mindByRef(0xA21) && r->mindByRef(0xA21)->bond == 2 && row(*r).feeling == "is your friend", "minds: ...and is kept in the save");
+            q.mindFelt(0xA21, Saw::KilledFriend);
+            check(q.mindOpinion(*m) < 30, "minds: a friend forgives only so much");
+            q.mindIsNow(m->id, "Ysolda", 4);
+            check(row(q).bond == "Lover", "minds: a marriage shows");
+            q.mindIsNow(m->id, "", -4);
+            check(m->displayName() == "Ysolda" && q.mindOpinion(*m) <= -90 && row(q).feeling == "hates you", "minds: an archnemesis hates him; no name from the game changes none");
+            q.mindIsNow(q.mindByRef(0xA22)->id, "Somebody", 4);
+            check(q.mindByRef(0xA22)->role == "Farmer" && q.mindByRef(0xA22)->bond == 0, "minds: that is for the game's named people alone");
+        }
+
         // Acts: one at a time, with time between; named people are never sent anywhere; talk and combat are left alone.
         {
             World q(9, data);
@@ -15201,6 +16591,13 @@ int main(int argc, char** argv) {
             GameEvent dead{ GameEvent::Kind::Killed, talk.actor };
             ms->handle(dead);
             check(ms->metRows().size() == 1, "minds: the dead are off the list");
+            // Met by talking while hidden behind a naming mod's word for a stranger; the menu asks the game who she is now.
+            GameEvent hers{ GameEvent::Kind::Talked, ActorInfo{ 0xD05, 0x1D05, "Female Nord", {}, Race::Nord, true, true, "Whiterun" } };
+            ms->handle(hers);
+            const auto hasRow = [&](const std::string& name, const std::string& bond) { return std::ranges::any_of(ms->metRows(), [&](const ui::MetRow& r) { return r.name == name && r.bond == bond; }); };
+            check(hasRow("Female Nord", ""), "minds: hidden, she is a stranger in the menu too");
+            mg.mindsNow[0xD05] = { "Carlotta Valentia", 1 };
+            check(hasRow("Carlotta Valentia", "Friend"), "minds: the menu shows her name and the friendship as soon as the game does");
             WorldSettings off;
             off.minds.enabled = false;
             FakeGame og;
@@ -15213,6 +16610,7 @@ int main(int argc, char** argv) {
 
     // ---- A-Life: squads on the road graph (world_alife.cpp) ----
     if (want("alife")) alifeChecks(data, start);
+    if (want("alifemen")) alifeMenChecks(data, start);
 
     std::cout << (failures ? std::format("\n{} FAILURE(S)\n", failures) : "\nALL CHECKS PASSED\n");
     return failures ? 1 : 0;

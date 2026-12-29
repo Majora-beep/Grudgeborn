@@ -1,6 +1,7 @@
 // NativeSimulation: the Simulation interface over this repo's World.
 // The plugin talks only to Simulation, so another backend can replace this file.
 #include "gb/backend.h"
+#include "gb/text.h"
 #include "gb/calendar.h"
 #include "gb/news.h"
 #include "gb/world.h"
@@ -100,6 +101,7 @@ public:
                 if (const Outfit* o = world_->outfit(iv->power)) api_.intervene({ o->key, iv->action, iv->text });
             return;
         }
+        if (helpsFoe(ev)) return;
         if (ev.kind == GameEvent::Kind::Rescue) return rescue(ev);
         if (ev.kind == GameEvent::Kind::MainQuest) {
             world_->mainQuestProgress(ev.quest, ev.stage, ev.with);
@@ -129,13 +131,26 @@ public:
             if (!p) p = loreLeaderOf(ev.actor);
             const OutfitId o = p && p->outfit != kNoOutfit ? p->outfit : outfitFor(ev.actor);
             world_->talkedTo(o, p ? p->id : kNoPerson);
-            if (const auto name = world_->mindTalked(mindSeen(ev.actor)); !name.empty() && !world_->personByGameRef(ev.actor.gameRef)) api_.setDisplayName(ev.actor.gameRef, name);
+            if (const auto roads = world_->squadTalkedTo(ev.actor.gameRef, o, ev.actor.hold); !roads.empty()) api_.notify(roads);  // guards and travellers (world_squadmap.cpp)
+            MindSeen seen = mindSeen(ev.actor);
+            if (seen.named)
+                if (const auto now = api_.mindNow(seen.ref, seen.base)) {
+                    seen.bond = now->bond;
+                    if (!now->name.empty()) seen.name = now->name;
+                }
+            if (const auto name = world_->mindTalked(seen); !name.empty() && !world_->personByGameRef(ev.actor.gameRef)) api_.setDisplayName(ev.actor.gameRef, name);
             else if (const Person* made = world_->personByGameRef(ev.actor.gameRef); made && !name.empty()) api_.setDisplayName(ev.actor.gameRef, made->displayName());
             return;
         }
         if (ev.kind == GameEvent::Kind::LocationCleared) {
             world_->locationCleared(ev.location);
             return;
+        }
+        if (ev.kind == GameEvent::Kind::Killed && ev.byPlayer && ev.actor.race == Race::Dragon && !ev.questKill) {  // nobody misses a dragon coming down
+            AlignContext ac;
+            ac.hold = ev.actor.hold;
+            ac.witnesses = 1;
+            world_->alignmentDeed("dragon_slain", ac);
         }
         if (ev.kind == GameEvent::Kind::Killed) world_->witnessDied(ev.actor.gameRef);  // a dead witness tells no one
         if (ev.kind >= GameEvent::Kind::CorpseLooted && ev.kind <= GameEvent::Kind::CorpseGone) {
@@ -213,6 +228,7 @@ public:
             if (auto m = crushingDefeat(*p, oldName, wasNemesis, ev.mercy, out)) api_.notice(*m);  // a one-sided beating (notices.cpp)
             if (p->alive && p->displayName() != oldName) api_.setDisplayName(p->gameRef, p->displayName());  // a new epithet: "One-Eye"
             api_.log(std::format("mercy: {} -> {}", p->displayName(), toString(out)));
+            if (!world_->lastWeigh().empty()) api_.log("mercy: " + world_->lastWeigh());
             break;
         }
         case GameEvent::Kind::LocationCleared: break;
@@ -231,7 +247,7 @@ public:
         MindSeen s;
         s.ref = a.gameRef;
         s.base = a.gameBase;
-        s.name = a.gameName;
+        s.name = a.unique || a.role.empty() ? a.gameName : a.role;  // a nameless one: what he is, not "Male Nord", a naming mod's word for a stranger
         s.hold = a.hold;
         s.factions = a.ways;
         s.race = a.race;
@@ -353,7 +369,16 @@ public:
         if (world_) world_->townFightEnded(id, winnerRef, killed);
     }
     std::vector<ui::TalkRow> townTalk() const override { return world_ ? ui::talkRows(*world_) : std::vector<ui::TalkRow>{}; }
-    std::vector<ui::MetRow> metRows() const override { return world_ ? ui::metRows(*world_) : std::vector<ui::MetRow>{}; }
+    std::vector<ui::MetRow> metRows() const override {
+        if (!world_) return {};
+        // How the game has them now: a name since learned, a friendship since made, wherever they are.
+        std::vector<std::tuple<MindId, std::uint32_t, std::uint32_t>> named;
+        for (const auto& [id, m] : world_->minds())
+            if (m.named && m.meetings) named.emplace_back(id, m.ref, m.base);
+        for (const auto& [id, ref, base] : named)
+            if (const auto now = api_.mindNow(ref, base)) world_->mindIsNow(id, now->name, now->bond);
+        return ui::metRows(*world_);
+    }
 
     // Witnesses, intimidation, bribes, good deeds and kindness (world_reputation.cpp). True if handled.
     bool handleReputation(const GameEvent& ev) {
@@ -383,7 +408,7 @@ public:
         }
         case K::Intimidated: world_->intimidated(w, place); break;
         case K::Bribed: world_->bribed(w); break;
-        case K::GoodDeed: world_->deed(ev.deed, place, p ? p->id : kNoPerson, ev.campName); break;
+        case K::GoodDeed: world_->deed(ev.deed, place, p ? p->id : kNoPerson, ev.campName, ev.worth); break;
         case K::Kindness: world_->kindness(p ? p->id : kNoPerson, ev.offense, place); break;
         default: break;
         }
@@ -418,14 +443,15 @@ public:
         const bool collecting = req.has_value();
         if (!req) {
             req = world_->pollEncounter(ctx, dtHours);
-            if (req) world_->shapeEncounter(*req);  // a great man sends others, or brings his best
+            // A great man sends others, or brings his best; but a job is about the man himself.
+            if (req && req->kind != EncounterKind::JobMark) world_->shapeEncounter(*req);
             if (req) world_->bringSworn(*req);      // his bodyguards ride with him; a shield-brother or a rival may follow
         }
         if (!req) req = world_->pollWipeout(ctx, dtHours);  // last stands, hit squads from abroad
         if (!req) return;
         api_.log(std::format("encounter: {}", req->reason));
         // Someone who owes the player may hear of it and come to warn him off it, or to fight at his side.
-        std::optional<RepayAction> help = collecting ? std::nullopt : world_->ambushFavour(*req, st.hold);
+        std::optional<RepayAction> help = collecting || req->kind == EncounterKind::JobMark ? std::nullopt : world_->ambushFavour(*req, st.hold);
         if (help) api_.log(std::format("favour: {} ({})", help->text, toString(help->kind)));
         if (help && help->cancelAmbush) {
             world_->setOutAlly(help->debtor, ctx);  // he comes to tell you in person (he knows where: he heard them plan it)
@@ -863,6 +889,22 @@ public:
         const auto it = people.find(person);
         return it != people.end() && it->second.alive ? it->second.gameBase : 0;
     }
+    std::optional<FigureBody> figureBody(std::uint32_t person) const override {
+        if (!world_ || (person & (kFollowerFigure | kMindFigure))) return std::nullopt;
+        const auto it = world_->people().find(person);
+        if (it == world_->people().end()) return std::nullopt;
+        const Person& p = it->second;
+        const Outfit* o = world_->outfit(p.outfit);
+        FigureBody b{ .outfitKey = o ? o->key : std::string{}, .race = p.race, .female = p.female, .gear = world_->loadout(p) };
+        for (const auto& d : data_.outfits) {  // by name, as the game's own are known (World::isLore); from the data, not the save
+            if (p.last.empty() && !d.outfit.loreLeader.empty() && p.first == d.outfit.loreLeader && b.base.empty()) b.base = d.outfit.loreLeaderBase;
+            if (p.lore)
+                for (const auto& r : d.outfit.loreRanks)
+                    if (r.name == p.first)
+                        for (const auto& [plugin, ref] : r.refs) b.refs.push_back({ person, plugin, ref });
+        }
+        return b;
+    }
     std::uint32_t gameRefOf(std::uint32_t person) const override {
         if (!world_) return 0;
         if (person & kFollowerFigure) {
@@ -876,6 +918,16 @@ public:
         const auto& people = world_->people();
         const auto it = people.find(person);
         return it != people.end() && it->second.alive ? it->second.gameRef : 0;
+    }
+    bool personFallen(std::uint32_t person) const override {
+        if (!world_ || (person & (kFollowerFigure | kMindFigure))) return false;
+        const auto it = world_->people().find(person);
+        return it != world_->people().end() && !it->second.alive;
+    }
+    std::uint32_t injuriesOf(std::uint32_t person) const override {
+        if (!world_ || (person & (kFollowerFigure | kMindFigure))) return 0;
+        const auto it = world_->people().find(person);
+        return it != world_->people().end() ? it->second.injuries : 0;
     }
     bool personAlive(std::uint32_t person) const override {
         if (!world_) return true;
@@ -974,8 +1026,8 @@ public:
     }
 
     void setPlayerName(const std::string& name) override {
-        playerName_ = name;
-        if (world_ && !name.empty()) world_->setPlayerName(name);
+        playerName_ = utf8(name);
+        if (world_ && !name.empty()) world_->setPlayerName(playerName_);
     }
     // ---- the UI's views (ui_views.cpp) ----
     std::optional<ui::NameCard> nameCard(std::uint32_t gameRef) const override { return world_ ? ui::nameCard(*world_, gameRef) : std::nullopt; }
@@ -1062,6 +1114,11 @@ public:
             if (auto e = world_->eventRumour(hold)) {
                 api_.log(std::format("rumour in {} (planned event): {}", hold, *e));
                 return *e;
+            }
+        if (eventRumourTurn_ % 3 == 1)  // or of who is out on the roads: the squad map has it then (world_squadmap.cpp)
+            if (const auto roads = world_->squadRumour(hold); !roads.empty()) {
+                api_.log(std::format("rumour in {} (the roads): {}", hold, roads));
+                return roads;
             }
         auto r = tellRumour(*world_, hold);
         if (!r) {
@@ -1416,6 +1473,17 @@ private:
         return k;
     }
 
+    // Healed or "saved" in the middle of a fight with the player (a healing aura that reaches everyone, his enemy's enemy
+    // cut down): no kindness, and nobody owes for it. A beaten man on the ground is another matter.
+    bool helpsFoe(const GameEvent& ev) const {
+        std::uint32_t ref = 0;
+        if (ev.kind == GameEvent::Kind::GoodDeed && (ev.deed == Deed::Healed || ev.deed == Deed::Rescue) && !ev.downed) ref = ev.actor.gameRef;
+        else if (ev.kind == GameEvent::Kind::Rescue && ev.rescuerIsPlayer) ref = ev.other.gameRef;
+        else if (ev.kind == GameEvent::Kind::Rescue && ev.rescuedIsPlayer) ref = ev.actor.gameRef;
+        const Person* p = ref ? world_->personByGameRefConst(ref) : nullptr;
+        return p && world_->inFight(*p);
+    }
+
     // Who saved whom from whom. Strangers become people (they can hold a debt); the attacker, if he is nobody the world
     // knows, stands for his outfit.
     void rescue(const GameEvent& ev) {
@@ -1613,6 +1681,33 @@ private:
     std::vector<JobWatch> jobWatches() const override { return world_ ? world_->jobWatches() : std::vector<JobWatch>{}; }
     std::vector<JobView> jobJournal() override { return world_ ? world_->jobJournal() : std::vector<JobView>{}; }
     std::vector<JobPayout> collectJobPayouts() override { return world_ ? world_->takeJobPayouts() : std::vector<JobPayout>{}; }
+    PostedAnswer takeNotice(std::uint32_t job) override {
+        if (!world_) return {};
+        PostedAnswer a = world_->takePostedJob(job);
+        api_.log(std::format("notice {}: {} ({})", job, a.ok ? "taken" : "not taken", a.text));
+        return a;
+    }
+    bool trackJob(std::uint32_t job, bool on) override { return world_ && world_->trackJob(job, on); }
+    std::vector<HuntPack> huntPacks() const override { return world_ ? world_->huntPacks() : std::vector<HuntPack>{}; }
+    std::vector<std::string> beastsInPrint() const override { return world_ ? world_->beastsInPrint() : std::vector<std::string>{}; }
+    void packCounted(std::uint32_t job, int left) override { if (world_) world_->packCounted(job, left); }
+    void jobGoods(std::uint32_t job, bool ready) override { if (world_) world_->jobGoods(job, ready); }
+    std::vector<CaptiveSpawn> jobCaptives(const std::string& location) override {
+        std::vector<CaptiveSpawn> out;
+        if (!world_) return out;
+        for (const auto& c : world_->jobCaptives(location))
+            if (const Person* p = world_->person(c.person)) out.push_back({ c.id, c.agent, c.holder, p->gameRef, request(*p, "captive", false) });
+        for (auto& c : out) c.who.hostile = false;
+        return out;
+    }
+    std::string escortStruck(std::uint32_t gameRef) override {
+        const Person* p = world_ ? world_->personByGameRef(gameRef) : nullptr;
+        return p ? world_->escortStruck(p->id) : std::string{};
+    }
+    std::string creatureForm(const std::string& key) const override {
+        const CreatureKind* c = data_.jobs.creature(key);
+        return c ? c->form : std::string{};
+    }
     std::vector<QuestGate> jobGates() const override {
         auto gates = data_.jobs.gates();
         for (const auto& q : data_.politics.peaceQuests)   // the civil war's end shuts the wartime behaviours
@@ -1720,6 +1815,7 @@ private:
         return world_->huntView(person);
     }
     std::vector<TownPresence> townsfolkOut(const std::string& town) override { return world_ ? world_->townsfolkOut(town) : std::vector<TownPresence>{}; }
+    std::string townsfolkFace(PersonId person, const std::vector<std::string>& faces) override { return world_ ? world_->townsfolkFace(person, faces) : std::string{}; }
     void townsfolkPlaced(PersonId person, std::uint32_t gameRef) override {
         if (world_) world_->townsfolkPlaced(person, gameRef);
     }
@@ -1745,7 +1841,12 @@ private:
 
     // ---- the player's memberships ----
     void playerProfile(const PlayerProfile& p) override {
-        if (world_) world_->setPlayerProfile(p);
+        if (!world_) return;
+        world_->setPlayerProfile(p);
+        world_->publicCatchUp();
+    }
+    void playerSeenFighting(const PublicSight& s) override {
+        if (world_) world_->playerSeenFighting(s);
     }
     std::optional<MembershipPrompt> membershipPrompt(std::uint32_t gameRef, const std::string& gameName) override {
         if (!world_) return std::nullopt;
@@ -1795,6 +1896,7 @@ private:
     std::vector<StoryLine> playerStory() const override { return world_ ? world_->storyLines() : std::vector<StoryLine>{}; }
 
     bool alifeOn() const override { return world_ && world_->alifeOn(); }
+    AlifeRules alifeRules() const override { return settings_.alife; }
     std::vector<SquadOrder> alifePoll(const AlifeContext& ctx) override { return world_ ? world_->alifePoll(ctx) : std::vector<SquadOrder>{}; }
     void alifeReport(const SquadReport& r) override {
         if (world_) world_->alifeReport(r);
@@ -1810,6 +1912,18 @@ private:
         if (world_) world_->alifeCampSettled(location);
     }
     std::vector<SquadView> alifeSquads() const override { return world_ ? world_->alifeSquads() : std::vector<SquadView>{}; }
+    std::string squadManName(SquadId squad, int member) const override { return world_ ? world_->squadManName(squad, member) : std::string{}; }
+    bool squadManAlive(std::uint32_t man) const override { return world_ && world_->squadManAlive(man); }
+    std::vector<SquadGround> squadGround() const override { return world_ ? world_->squadGround() : std::vector<SquadGround>{}; }
+    std::vector<SquadMap> squadMaps() const override { return world_ ? world_->squadMaps() : std::vector<SquadMap>{}; }
+    Rankings rankings() const override {
+        Rankings r = world_ ? world_->rankings() : Rankings{};
+        for (auto& f : r.factions)
+            if (f.known) f.news = ui::newsOf(*world_, f.id, kNoPerson, {}, 3);
+        for (auto& f : r.fighters)
+            if (f.known && !f.player) f.news = ui::newsOf(*world_, kNoOutfit, f.person, f.name, 3);
+        return r;
+    }
     // ---- kidnappings (world_kidnap.cpp) ----
     std::vector<std::uint32_t> kidnapWatch() const override { return world_ ? world_->kidnapWatch() : std::vector<std::uint32_t>{}; }
     std::optional<KidnapOrder> pollKidnap(const KidnapContext& ctx) override {
@@ -2072,7 +2186,11 @@ private:
             if (!quiet_) api_.log("travel: " + line);
         };
         world_->onNotice = [this](const NoticeMsg& m) { api_.notice(m); };
-        world_->nameGiven = [this](std::uint32_t gameRef) { return api_.nameGiven(gameRef); };
+        world_->jobHooks().cleared = [this](const std::string& form) { return api_.locationCleared(form); };
+        world_->nameGiven = [this](std::uint32_t gameRef) {
+            const std::string his = world_->squadManOfRef(gameRef);  // one of a squad's men: the name he has always had
+            return his.empty() ? api_.nameGiven(gameRef) : his;
+        };
         world_->onAreaEntered = [this](const std::string& text) { api_.notice(text, Notice::Major); };  // asked for on entering: not dropped with the small news
         world_->onGameGlobal = [this](const std::string& global, float value) { api_.setGlobal(global, value); };
         world_->onChronicle = [this](const ChronicleEntry& e) {
@@ -2099,7 +2217,7 @@ private:
 
     // A stranger becomes someone: under the name he already goes by, if another mod gave him one.
     Person& meet(const ActorInfo& a, OutfitId outfit) {
-        Person& p = world_->meetStranger(a.race, a.female, outfit, a.hold, a.gameRef, a.gameBase, api_.nameGiven(a.gameRef));
+        Person& p = world_->meetStranger(a.race, a.female, outfit, a.hold, a.gameRef, a.gameBase, world_->nameGiven(a.gameRef));
         api_.setDisplayName(p.gameRef, p.displayName());
         return p;
     }
@@ -2119,7 +2237,11 @@ private:
     // Several outfits can share a game faction (bandit gangs): a name hint wins ("Reaver"), then the outfit holding
     // the actor's hold, then the first member outfit. Remnants of a wiped outfit belong to none.
     // The game's own leader or officer this actor is, by name: never a mod's NPC who only shares it.
-    Person* loreLeaderOf(const ActorInfo& a) { return a.unique && !a.modAdded ? world_->loreLeaderNamed(a.gameName) : nullptr; }
+    Person* loreLeaderOf(const ActorInfo& a) {
+        if (!a.unique || a.modAdded) return nullptr;
+        if (Person* p = world_->loreLeaderNamed(a.gameName)) return p;
+        return world_->loreLeaderNamed(a.role);  // a naming mod hides him behind "Male Nord": the name on his record
+    }
 
     OutfitId outfitFor(const ActorInfo& a) const {
         if (remnantOf(a) != kNoOutfit) return kNoOutfit;

@@ -336,11 +336,11 @@ void Process(const Pending& p) {
     gb::xray::Entry e = gb::xray::makeEntry(snap.skel, shot, t, d);
     e.animal = animal;
     e.gameRef = target->GetFormID();
-    if (const char* n = target->GetDisplayFullName()) e.target = n;
+    if (const char* n = people::Shown(target)) e.target = n;
     if (const auto* race = target->GetRace(); race && race->GetFullName()) e.kind = race->GetFullName();
     e.byPlayer = cause == player;
     // The player: the sim names him (World::xrayPlayerName: his name until his first dragon soul, then the Dragonborn).
-    e.attacker = e.byPlayer ? std::string(player->GetName() ? player->GetName() : "the player") : std::string(cause->GetDisplayFullName() ? cause->GetDisplayFullName() : "a companion");
+    e.attacker = e.byPlayer ? std::string(player->GetName() ? player->GetName() : "the player") : std::string(people::Shown(cause) ? people::Shown(cause) : "a companion");
     e.weaponName = src && src->GetName() ? src->GetName() : "";
     if (!m.ammo.empty()) e.weaponName += (e.weaponName.empty() ? "" : ", ") + m.ammo;
     e.healthBefore = before;

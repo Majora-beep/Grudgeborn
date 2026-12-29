@@ -17,6 +17,8 @@
 
 #include "plugin_forms.h"
 
+#include <span>
+#include <cctype>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -84,6 +86,163 @@ RE::TESNPC* BaseFor(gb::Race race, bool female) {
     return r < std::size(kBases) ? Own<RE::TESNPC>(kBases[r][female ? 1 : 0]) : nullptr;
 }
 
+// ---- whose face he has ---------------------------------------------------------------------------------------------
+// The people of the player's own load order, so that they look like everyone else in it: any nameless person in the game
+// with a face of his own can lend it, wherever he comes from. Nobody with a name does, nor anyone who looks just like one
+// of them, and no two of those chosen pass for each other. Each townsperson keeps his (World::townsfolkFace).
+
+RE::TESLevCharacter* FaceList(gb::Race race, bool female) {
+    auto* base = BaseFor(race, female);
+    return base && base->baseTemplateForm ? base->baseTemplateForm->As<RE::TESLevCharacter>() : nullptr;
+}
+
+bool OfTheGame(const RE::TESForm* f) {
+    static constexpr std::string_view kOwn[] = { "skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm" };
+    const auto* file = f ? f->GetFile(0) : nullptr;
+    if (!file) return true;
+    std::string name(file->GetFilename());
+    std::ranges::transform(name, name.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return std::ranges::find(kOwn, name) != std::end(kOwn);
+}
+
+// How unlike two people look: the shape of the face, its kinds of nose, eyes and mouth, hair, beard and brows, the hair's colour.
+float Unlike(const RE::TESNPC* a, const RE::TESNPC* b) {
+    float d = 0;
+    if (a->faceData && b->faceData) {
+        for (int i = 0; i < RE::TESNPC::FaceData::Morphs::kUnk; ++i) d += std::min(2.0f, std::abs(a->faceData->morphs[i] - b->faceData->morphs[i]));
+        for (int i = 0; i < RE::TESNPC::FaceData::Parts::kTotal; ++i) d += a->faceData->parts[i] != b->faceData->parts[i] ? 1.0f : 0.0f;
+    } else if (a->faceData || b->faceData) {
+        d += 3.0f;
+    }
+    const auto lacks = [](const RE::TESNPC* x, const RE::TESNPC* y) {
+        const std::span<RE::BGSHeadPart* const> of(x->headParts, static_cast<std::size_t>(std::max<int>(0, x->numHeadParts)));
+        const std::span<RE::BGSHeadPart* const> in(y->headParts, static_cast<std::size_t>(std::max<int>(0, y->numHeadParts)));
+        return static_cast<float>(std::ranges::count_if(of, [&](auto* p) { return std::ranges::find(in, p) == in.end(); }));
+    };
+    d += lacks(a, b) + lacks(b, a);
+    const auto hair = [](const RE::TESNPC* n) { return n->headRelatedData ? n->headRelatedData->hairColor : nullptr; };
+    return d + (hair(a) != hair(b) ? 0.5f : 0.0f);
+}
+constexpr float kSameFace = 3.0f;  // nearer than this, two pass for one
+
+bool WarPaint(const RE::TESNPC* n, const RE::TESRace* race, bool female) {
+    const auto* face = race->faceRelatedData[female ? 1 : 0];
+    if (!n->tintLayers || !face || !face->tintMasks) return false;
+    for (const auto* l : *n->tintLayers) {
+        if (!l || l->interpolationValue <= 10) continue;
+        for (const auto* m : *face->tintMasks)
+            if (m && m->texture.index == l->tintIndex && m->texture.skinTone == RE::TESRace::FaceRelatedData::TintAsset::TintLayer::SkinTone::kPaint) return true;
+    }
+    return false;
+}
+
+// The voices a townsperson may have: those Grudgeborn knows, less the watch's and the camps' (they talk of nothing else).
+const std::unordered_set<const RE::BGSVoiceType*>& TownVoices() {
+    static const auto voices = [] {
+        static constexpr std::string_view kNot[] = { "MaleGuard", "MaleNordCommander", "MaleSoldier", "FemaleSoldier", "MaleBandit" };
+        std::unordered_set<const RE::BGSVoiceType*> out;
+        for (const auto& [name, ref] : voice::Types())
+            if (std::ranges::find(kNot, name) == std::end(kNot))
+                if (auto* f = LookupFormString(ref)) out.insert(f->As<RE::BGSVoiceType>());
+        out.erase(nullptr);
+        return out;
+    }();
+    return voices;
+}
+
+using Faces = std::vector<std::string>;  // "Plugin.esp:00ABCD"
+
+const RE::TESForm* RaceOf(RE::TESLevCharacter* list) {
+    for (const auto& e : list->entries)
+        if (auto* n = e.form ? e.form->As<RE::TESNPC>() : nullptr) return n->GetRace();
+    return nullptr;
+}
+
+Faces FindFaces(RE::TESLevCharacter* list, bool female) {
+    auto* dh = RE::TESDataHandler::GetSingleton();
+    const auto* race = RaceOf(list) ? RaceOf(list)->As<RE::TESRace>() : nullptr;
+    if (!dh || !race) return {};
+    static const auto names = [&] {  // full name -> how many have it; a unique person's counts as his alone
+        std::unordered_map<std::string, int> out;
+        for (auto* n : dh->GetFormArray<RE::TESNPC>())
+            if (n && n->GetFormID() < 0xFF000000 && n->GetFullNameLength()) {
+                int& c = out[n->GetFullName()];
+                c = n->IsUnique() ? -1 : c < 0 ? c : c + 1;
+            }
+        return out;
+    }();
+    std::vector<const RE::TESNPC*> named, plain, fromMods, painted;
+    for (const auto* n : dh->GetFormArray<RE::TESNPC>()) {
+        if (!n || n->GetFormID() >= 0xFF000000 || n->race != race || (n->GetSex() == RE::SEX::kFemale) != female || n->IsPlayer()) continue;
+        if (n->actorData.templateUseFlags.any(RE::ACTOR_BASE_DATA::TEMPLATE_USE_FLAG::kTraits) || !n->headParts || n->numHeadParts <= 0) continue;  // not his own face
+        const auto it = n->GetFullNameLength() ? names.find(n->GetFullName()) : names.end();
+        if (n->IsUnique() || (it != names.end() && it->second < 3)) {
+            named.push_back(n);
+            continue;
+        }
+        if (n->IsPreset() || n->IsGhost() || !TownVoices().contains(n->voiceType)) continue;
+        const bool looksOfMods = std::ranges::any_of(std::span(n->headParts, static_cast<std::size_t>(n->numHeadParts)), [](auto* p) { return p && !OfTheGame(p); });
+        if (WarPaint(n, race, female)) painted.push_back(n);
+        else if (looksOfMods || OfTheGame(n)) plain.push_back(n);  // someone the player's face mods have been at, or could
+        else fromMods.push_back(n);  // a mod's own person with the plain game's features: only if there are few others
+    }
+    std::vector<const RE::TESNPC*> chosen;
+    constexpr std::size_t kEnough = 12;
+    for (const auto* from : { &plain, &fromMods, &painted }) {
+        if (chosen.size() >= kEnough) break;
+        for (const auto* n : *from) {
+            const auto alike = [&](const RE::TESNPC* o) { return Unlike(n, o) < kSameFace; };
+            if (std::ranges::none_of(named, alike) && std::ranges::none_of(chosen, alike)) chosen.push_back(n);
+        }
+    }
+    Faces out;
+    for (const auto* n : chosen)
+        if (const auto* file = n->GetFile(0))
+            out.push_back(std::format("{}:{:06X}", file->GetFilename(), n->GetFormID() & (file->IsLight() ? 0xFFFu : 0xFFFFFFu)));
+    spdlog::info("townsfolk: {} faces for {} {} ({} nameless, {} more from mods, {} painted; {} with a name left alone)", out.size(),
+                 race->GetFullName(), female ? "women" : "men", plain.size(), fromMods.size(), painted.size(), named.size());
+    return out;
+}
+
+// His head was made for him (without it the game draws a dark, wrong face).
+bool HasHead(const std::string& face) {
+    const auto colon = face.rfind(':');
+    RE::BSResourceNiBinaryStream head(std::format("meshes\\actors\\character\\facegendata\\facegeom\\{}\\00{}.nif", face.substr(0, colon), face.substr(colon + 1)));
+    return head.good();
+}
+
+// Whoever is placed next from this race and sex's citizen gets this person's face: every entry of the list its looks are
+// drawn from becomes that one. With no face for him, the list as Grudgeborn.esp has it.
+RE::TESNPC* SetFace(const gb::TownPresence& tp) {
+    auto* list = FaceList(tp.race, tp.female);
+    if (!list || list->entries.empty()) return nullptr;
+    struct Pool {
+        std::vector<RE::TESForm*> own;  // the list's entries as the plugin has them
+        Faces faces;
+    };
+    static std::unordered_map<RE::FormID, Pool> pools;
+    auto [it, fresh] = pools.try_emplace(list->GetFormID());
+    auto& pool = it->second;
+    if (fresh) {
+        for (const auto& e : list->entries) pool.own.push_back(e.form);
+        pool.faces = FindFaces(list, tp.female);
+    }
+    RE::TESNPC* donor = nullptr;
+    while (!donor && !pool.faces.empty()) {
+        const std::string face = S().sim->townsfolkFace(tp.person, pool.faces);
+        if (face.empty()) break;
+        auto* form = LookupFormString(face);
+        donor = form && HasHead(face) ? form->As<RE::TESNPC>() : nullptr;
+        if (!donor) std::erase(pool.faces, face);
+    }
+    std::size_t i = 0;
+    for (auto& e : list->entries) {
+        e.form = donor ? donor : pool.own[i];
+        ++i;
+    }
+    return donor;
+}
+
 RE::TESFaction* CrimeFaction(const std::string& hold) {
     const auto& crime = S().data.checkpoints.crime;
     auto it = crime.find(hold);
@@ -112,8 +271,7 @@ bool GoesIn(const gb::TownPresence& tp, const std::string& town) {
 }
 
 RE::TESBoundObject* XMarker() {
-    auto* dh = RE::TESDataHandler::GetSingleton();
-    return dh ? dh->LookupForm<RE::TESBoundObject>(0x00003B, "Skyrim.esm") : nullptr;  // XMarker (as alife.cpp)
+    return look::Up<RE::TESBoundObject>(0x00003B, "Skyrim.esm");  // XMarker (as alife.cpp)
 }
 
 // Where the people of a door's stop stand: out in the street in front of it, on the line from the door to where the game
@@ -309,6 +467,7 @@ RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
             g_warnedBase = true;
             return nullptr;
         }
+        const auto* donor = SetFace(tp);
         auto placed = at->PlaceObjectAtMe(base, false);
         actor = placed ? placed->As<RE::Actor>() : nullptr;
         if (!actor) return nullptr;
@@ -322,7 +481,10 @@ RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
             if (auto* fc = actor->extraList.GetByType<RE::ExtraFactionChanges>()) fc->crimeFaction = crime;
         }
         S().sim->townsfolkPlaced(tp.person, actor->GetFormID());
-        spdlog::info("townsfolk: {} out at {} as {:08X}", tp.name, tp.door, actor->GetFormID());
+        auto* made = actor->GetActorBase();
+        const auto* face = made ? made->GetRootFaceNPC() : nullptr;
+        spdlog::info("townsfolk: {} out at {} as {:08X}, face {:08X}{}", tp.name, tp.door, actor->GetFormID(), face ? face->GetFormID() : 0,
+                     donor && face != donor ? std::format(" (meant {:08X})", donor->GetFormID()) : "");
     }
     return actor;
 }
@@ -441,7 +603,7 @@ void Sweep(RE::PlayerCharacter* player) {
     int n = 0;
     for (auto& handle : lists->highActorHandles) {
         auto a = handle.get();
-        if (!a || a.get() == player || a->IsDead() || removal::Going(a.get()) || a->IsPlayerTeammate() || !a->IsInFaction(f) || ours.contains(a->GetFormID())) continue;
+        if (!a || a.get() == player || a->IsDead() || removal::Going(a.get()) || a->IsPlayerTeammate() || !a->IsInFaction(f) || ours.contains(a->GetFormID()) || standins::Is(a->GetFormID())) continue;
         if (!S().sim->townsfolkGoneRef(a->GetFormID())) continue;  // someone's now (an outfit took him): he stays
         removal::Take(a);
         ++n;
@@ -453,17 +615,16 @@ void Sweep(RE::PlayerCharacter* player) {
         if (auto m = h.get()) spots.insert(m->GetFormID());
     auto* base = XMarker();
     auto* kw = LinkKeyword();
-    int m = 0;
+    std::vector<RE::ObjectRefHandle> stray;  // taken away after the search, which holds the cells
     if (auto* tes = RE::TES::GetSingleton(); tes && base && kw)
         tes->ForEachReferenceInRange(player, 12000.0f, [&](RE::TESObjectREFR* r) {
             if (r && r->GetFormID() >= 0xFF000000 && r->GetBaseObject() == base && !removal::Going(r) && !spots.contains(r->GetFormID()) && !r->IsDeleted() &&
-                r->GetLinkedRef(kw)) {
-                removal::Take(r);
-                ++m;
-            }
+                r->GetLinkedRef(kw))
+                stray.push_back(r->GetHandle());
             return RE::BSContainer::ForEachResult::kContinue;
         });
-    if (m) spdlog::info("townsfolk: {} street spot(s) left over from the save taken away", m);
+    for (auto& h : stray) removal::Take(h.get());
+    if (!stray.empty()) spdlog::info("townsfolk: {} street spot(s) left over from the save taken away", stray.size());
 }
 
 // ---- inside an inn ----
@@ -601,6 +762,11 @@ void Tick() {
         Sweep(player);
         g_sweep = false;
     }
+}
+
+RE::TESNPC* Citizen(gb::Race race, bool female) {
+    auto* base = BaseFor(race, female);
+    return base ? base : BaseFor(race, !female);  // no Khajiit or Argonian women of that kind
 }
 
 RE::Actor* Settle(const gb::TownPresence& who, RE::TESObjectREFR* at) {

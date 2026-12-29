@@ -114,8 +114,8 @@ std::string_view toString(LeadState s) {
 
 bool World::interrogable(const Person& p) const {
     if (!settings_.intel.enabled || !p.alive || p.quit || p.captive || !p.civilized() || untouchable(p)) return false;
-    const Outfit* o = outfit(p.outfit);
-    if (!o || !o->alive || o->power()) return false;
+    // Most of the land's bandits are in no outfit (data/outfits.json has only the gangs with a name): they can be asked too.
+    if (const Outfit* o = outfit(p.outfit); o && (!o->alive || o->power())) return false;
     auto it = pressed_.find(p.id);
     return it == pressed_.end() || it->second.defeats != p.defeats || (!it->second.done && it->second.presses < R::kMaxPresses);
 }
@@ -141,6 +141,8 @@ float World::talkChance(const Person& p, const InterrogationContext& ctx, int pr
             else if (p.friendOf(o->leader)) c += R::kLeaderFriend;
         }
         if (o->lastStand()) c += R::kLastStand;
+    } else {
+        c += R::kNobodysMan;
     }
     c += R::kStress * std::clamp(p.stress, 0.0f, 1.0f);
     {
@@ -365,15 +367,58 @@ bool World::planPending(const Plan& pl) const {
     }
 }
 
+bool World::planTold(const Plan& pl) const {
+    if (pl.until <= now_ + R::kMinHoursLeft || pl.from > now_ + std::int64_t{ R::kPlanHorizonDays } * kHoursPerDay) return true;
+    return std::ranges::any_of(leads_, [&](const Lead& l) {  // the player knows that one already
+        return l.state == LeadState::Active && l.real && l.plan.kind == pl.kind && l.plan.source == pl.source && l.plan.provider == pl.provider;
+    });
+}
+
+namespace {
+// The best lead first.
+int planRank(PlanKind k) {
+    switch (k) {
+    case PlanKind::Contract:
+    case PlanKind::Event: return 0;
+    case PlanKind::CaravanAmbush: return 1;
+    case PlanKind::Caravan: return 2;
+    case PlanKind::Leader: return 3;
+    case PlanKind::Treasury: return 4;
+    default: return 5;
+    }
+}
+void bestFirst(std::vector<Plan>& v) {
+    std::ranges::stable_sort(v, [](const Plan& a, const Plan& b) { return planRank(a.kind) != planRank(b.kind) ? planRank(a.kind) < planRank(b.kind) : a.until < b.until; });
+}
+}  // namespace
+
+std::vector<Plan> World::plansHeardBy(const Person& p, const std::string& hold) const {
+    std::vector<Plan> out, hideouts;
+    if (hold.empty()) return out;
+    for (const Outfit& o : outfits_) {
+        if (!o.present()) continue;
+        for (Plan& pl : plansOf(o.id)) {
+            if (pl.hold != hold || pl.target == p.id || planTold(pl)) continue;
+            const bool hideout = pl.kind == PlanKind::Treasury || pl.kind == PlanKind::Supplies || pl.kind == PlanKind::Leader;
+            const float roll = static_cast<float>(mix(p.id, pl.source * 31u + static_cast<std::uint32_t>(pl.kind) + o.id * 977u) % 10000) / 10000.0f;
+            float c = hideout ? R::kHeardHideout : pl.kind == PlanKind::Caravan || pl.kind == PlanKind::CaravanAmbush ? R::kHeardCaravan : R::kHeardScheme;
+            if (o.kind == OutfitKind::Covert) c *= R::kHeardCovert;
+            if (roll < c) out.push_back(std::move(pl));
+            else if (hideout && outlaw(o.id)) hideouts.push_back(std::move(pl));
+        }
+    }
+    bestFirst(out);
+    if (out.empty() && !hideouts.empty() && static_cast<float>(mix(p.id, 7919u) % 10000) / 10000.0f < R::kHeardAnyHideout)
+        out.push_back(std::move(hideouts[mix(p.id, 104729u) % hideouts.size()]));
+    return out;
+}
+
 std::vector<Plan> World::plansKnownBy(const Person& p) const {
     std::vector<Plan> out;
     if (p.outfit == kNoOutfit) return out;
     const std::size_t tier = p.tier == Tier::None ? 3 : std::min<std::size_t>(static_cast<std::size_t>(p.tier), 3);
-    const Outfit* o = outfit(p.outfit);
     for (Plan& pl : plansOf(p.outfit)) {
-        if (pl.until <= now_ + R::kMinHoursLeft || pl.from > now_ + std::int64_t{ R::kPlanHorizonDays } * kHoursPerDay) continue;
-        if (std::ranges::any_of(leads_, [&](const Lead& l) { return l.state == LeadState::Active && l.real && l.plan.kind == pl.kind && l.plan.source == pl.source && l.plan.provider == pl.provider; }))
-            continue;  // the player knows that one already
+        if (planTold(pl)) continue;
         const bool inIt = std::ranges::find(pl.party, p.id) != pl.party.end();
         bool knows = inIt;
         if (!knows) {
@@ -393,19 +438,7 @@ std::vector<Plan> World::plansKnownBy(const Person& p) const {
         }
         if (knows) out.push_back(std::move(pl));
     }
-    auto rank = [](PlanKind k) {
-        switch (k) {
-        case PlanKind::Contract:
-        case PlanKind::Event: return 0;
-        case PlanKind::CaravanAmbush: return 1;
-        case PlanKind::Caravan: return 2;
-        case PlanKind::Leader: return 3;
-        case PlanKind::Treasury: return 4;
-        default: return 5;
-        }
-    };
-    std::ranges::stable_sort(out, [&](const Plan& a, const Plan& b) { return rank(a.kind) != rank(b.kind) ? rank(a.kind) < rank(b.kind) : a.until < b.until; });
-    (void)o;
+    bestFirst(out);
     return out;
 }
 
@@ -491,25 +524,38 @@ InterrogationResult World::interrogate(PersonId who, const InterrogationContext&
     pr.done = true;
     res.line = std::string(kTalkLines[t][h % 2]);
     res.lieChance = lieChance(*p, ctx);
-    const Outfit& o = outfits_[p->outfit];
-    if (rng_.chance(res.lieChance)) {
-        const Person* leader = person(o.leader);
+    // Of no outfit: he tells what he heard around here, or makes up something about one of the outlaws of these parts.
+    const bool nobodys = p->outfit == kNoOutfit;
+    OutfitId about = p->outfit;
+    std::vector<Plan> plans;
+    if (nobodys) {
+        const std::string near = !ctx.hold.empty() ? ctx.hold : !trail_.empty() ? trail_.back().hold : p->lastSeenHold;  // under the earth the game names no hold
+        plans = plansHeardBy(*p, near);
+        std::vector<OutfitId> here, any;
+        for (const Outfit& x : outfits_)
+            if (x.present() && outlaw(x.id) && !dweller(x.id)) (std::ranges::find(x.holds, near) != x.holds.end() ? here : any).push_back(x.id);
+        const auto& from = here.empty() ? any : here;
+        if (!from.empty()) about = from[h % from.size()];
+    } else {
+        plans = plansKnownBy(*p);
+    }
+    if (about != kNoOutfit && rng_.chance(res.lieChance)) {
+        const Outfit& o = outfits_[about];
         float ambush = R::kAmbushBase + (p->temper == Temper::Cold || p->temper == Temper::Proud ? R::kAmbushHard : 0.0f) +
                        (jobsOf(o.id).spies || o.kind == OutfitKind::Covert ? R::kAmbushTrained : 0.0f) + (p->hate >= Hate::Vengeful ? R::kAmbushHate : 0.0f);
-        if (!armed(o) || o.men + static_cast<int>(roster(o.id).size()) < R::kAmbushMinMen) ambush = 0;
-        (void)leader;
-        Lead& l = newLead(falsePlan(*p), p->id, false, rng_.chance(ambush));
+        if (nobodys || !armed(o) || o.men + static_cast<int>(roster(o.id).size()) < R::kAmbushMinMen) ambush = 0;  // nobody's man has no friends waiting
+        Lead& l = newLead(falsePlan(*p, about), p->id, false, rng_.chance(ambush));
         res.outcome = TalkOutcome::Lied;
         res.lead = l.id;
-        res.text = std::format("{} talked. {}", p->displayName(), planText(l.plan));
-    } else if (auto plans = plansKnownBy(*p); !plans.empty()) {
+        res.text = std::format("{} talked. {}", p->displayName(), planText(l.plan)) + squadsBetrayed(p->outfit, p->displayName(), true);
+    } else if (!plans.empty()) {
         Lead& l = newLead(std::move(plans.front()), p->id, true, false);
         res.outcome = TalkOutcome::Talked;
         res.lead = l.id;
-        res.text = std::format("{} talked. {}", p->displayName(), planText(l.plan));
+        res.text = std::format("{} talked. {}", p->displayName(), planText(l.plan)) + squadsBetrayed(p->outfit, p->displayName(), false);
         if (intelHooks_.learned) {
             const char* fact = l.plan.kind == PlanKind::Treasury ? "treasury" : l.plan.kind == PlanKind::Supplies ? "supplies" : l.plan.kind == PlanKind::Leader ? "haunt" : "plan";
-            intelHooks_.learned(p->id, l.plan.kind == PlanKind::Leader ? l.plan.target : outfits_[p->outfit].leader, fact);
+            intelHooks_.learned(p->id, l.plan.kind == PlanKind::Leader ? l.plan.target : outfits_[l.plan.outfit].leader, fact);
         }
     } else {
         res.outcome = TalkOutcome::Nothing;
@@ -519,7 +565,7 @@ InterrogationResult World::interrogate(PersonId who, const InterrogationContext&
     talkCost(*p, ctx, res.outcome);
     if (res.lead) {
         ++talked_[p->id];
-        leadInformants_.push_back({ p->id, p->outfit, res.lead, now_, ctx.witnessed, 0, false });
+        if (!nobodys) leadInformants_.push_back({ p->id, p->outfit, res.lead, now_, ctx.witnessed, 0, false });  // else: nobody to make him pay for it
         const std::string deed = ctx.how == Pressure::Hurt  ? std::format("beat {} until {} talked", p->displayName(), he(*p))
                                : ctx.how == Pressure::Kin   ? std::format("threatened the family of {} until {} talked", p->displayName(), he(*p))
                                : ctx.how == Pressure::Spare ? std::format("traded {} life for what {} knew", p->displayName(), he(*p))
@@ -540,13 +586,13 @@ void World::talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out
         p.grudge = std::clamp(p.grudge + R::kTalkGrudge[t] * scale, 0.0f, 200.0f);
         p.stress = std::min(1.0f, p.stress + R::kTalkStress[t]);
         p.memories.push_back({ now_, ctx.how == Pressure::Kin ? "made to talk by the player, who threatened his family" : "made to talk by the player", 2.0f });
-        if (out == TalkOutcome::Talked) p.story.push_back({ year, "Made to give up his own people's secrets by the player." });
+        if (out == TalkOutcome::Talked) p.story.push_back({ year, p.outfit == kNoOutfit ? "Made to tell the player what he had heard." : "Made to give up his own people's secrets by the player." });
         const bool brittle = p.temper == Temper::Coward || p.temper == Temper::Drifter;
         if (brittle && rng_.chance(R::kBrokenMight)) {
             p.might = std::max(-3, p.might - 1);
             p.story.push_back({ year, "Has never been the same since he talked." });
         }
-        if (p.temper == Temper::Coward && out == TalkOutcome::Talked && !keptByQuestline(p) && rng_.chance(R::kBrokenQuit)) {
+        if (p.temper == Temper::Coward && out == TalkOutcome::Talked && p.outfit != kNoOutfit && !keptByQuestline(p) && rng_.chance(R::kBrokenQuit)) {
             p.quit = true;  // can't face his own again (his outfit may still learn of it)
             p.nemesis = false;
             p.story.push_back({ year, "Couldn't face his own after he talked, and left the life." });
@@ -561,7 +607,7 @@ void World::talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out
     case TalkOutcome::Spat:
         if (ctx.how == Pressure::Hurt || ctx.how == Pressure::Kin)
             if (p.temper == Temper::Proud || p.temper == Temper::Hothead || p.temper == Temper::Loyal) p.grudge = std::clamp(p.grudge + R::kRefuseGrudge * scale, 0.0f, 200.0f);
-        if (out == TalkOutcome::Spat) p.story.push_back({ year, "Would not betray his own, whatever the player did to him." });
+        if (out == TalkOutcome::Spat) p.story.push_back({ year, p.outfit == kNoOutfit ? "Would tell the player nothing, whatever was done to him." : "Would not betray his own, whatever the player did to him." });
         break;
     default: break;
     }
@@ -579,12 +625,12 @@ void World::talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out
 }
 
 // A lie: somewhere his outfit could plausibly be, soon. Sometimes his friends will be waiting.
-Plan World::falsePlan(const Person& p) {
+Plan World::falsePlan(const Person& p, OutfitId of) {
     Plan pl;
     pl.kind = PlanKind::Contract;
     pl.source = 0;
-    pl.outfit = p.outfit;
-    const Outfit& o = outfits_[p.outfit];
+    pl.outfit = of;
+    const Outfit& o = outfits_[of];
     std::vector<int> camps;
     for (std::size_t k = 0; k < camps_.size(); ++k)
         if (!camps_[k].hold.empty() && camps_[k].dark != "hive" && std::ranges::find(o.holds, camps_[k].hold) != o.holds.end()) camps.push_back(static_cast<int>(k));

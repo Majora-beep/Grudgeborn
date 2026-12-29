@@ -153,7 +153,7 @@ void ShowPrompt(const gb::MembershipPrompt& p, RE::FormID ref) {
     q.title = p.challenge ? "A challenge" : "A place among them";
     q.text = p.text;
     q.person = ui::PersonOf(a);
-    if (a) q.name = a->GetDisplayFullName();
+    if (a) q.name = people::Shown(a);
     q.buttons = { p.challenge ? (p.text.starts_with("Challenge") ? "Challenge" : "Take it") : "Ask to join", "Not now" };
     q.cancel = 1;
     q.then = [key = p.key, ref, challenge = p.challenge](int button) {
@@ -223,7 +223,7 @@ void Tick() {
     auto* spoke = RE::TESForm::LookupByID<RE::Actor>(ref);
     if (!spoke) return;
     const auto* base = spoke->GetActorBase();
-    const char* name = base && base->IsUnique() && !people::ModAdded(spoke) ? spoke->GetDisplayFullName() : nullptr;
+    const char* name = base && base->IsUnique() && !people::ModAdded(spoke) ? people::Shown(spoke) : nullptr;
     auto prompt = s.sim->membershipPrompt(ref, name ? std::string(name) : std::string{});
     if (!prompt) return;
     const auto now = std::chrono::steady_clock::now();

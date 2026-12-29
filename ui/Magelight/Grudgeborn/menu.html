@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
-     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json), gbBeast(json), gbTakeJob(json), gbTrackJob(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
      gbNotices(json), gbPortrait, gbSketch(json), gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
+     gbData(json): as gbOpen, the page staying where it is, gbTaken(json), gbTracked(json),
      gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
@@ -16,6 +17,7 @@
 <link rel="stylesheet" href="paper.css">
 <link rel="stylesheet" href="cards.css">
 <link id="gbThemeCss" rel="stylesheet" data-page="menu" data-on="norden" href="themes/norden/menu.css">
+<link rel="stylesheet" href="scenes/scenes.css">
 <style>
 /* The selection for a pad or the keys: a thick frame in the theme's own accent (--pick, themes/<id>/menu.css) with a dark
    edge on both sides (it reads on any card) and a wash of the same colour over what is picked. It jumps: a glide lags
@@ -25,8 +27,8 @@
 #cursor .wash, #cursor .edge { position:absolute; left:0; top:0; right:0; bottom:0; }
 #cursor .wash { background:var(--pick, var(--gold)); opacity:.16; }
 #cursor .edge { border:.36vh solid var(--pick, var(--gold)); box-shadow:0 0 0 .22vh rgba(0,0,0,.85), inset 0 0 0 .16vh rgba(0,0,0,.7), 0 0 2.2vh .3vh rgba(0,0,0,.6); }
-/* Black behind every figure and face, whatever the theme (user, 2026-12-23: not brown, until there is something better).
-   Someone not seen yet is a black cut-out in his stored pictures: dark grey here, or he would be lost on it. */
+/* Black behind every face, whatever the theme (user, 2026-12-23: not brown, until there is something better). The figures
+   got something better on 2026-12-28: scenes/scenes.css, which stands them in front of a picture. Someone not seen yet is a black cut-out in his stored pictures: dark grey here, or he would be lost on it. */
 .slot, .face { background:#000; }
 #astage .slot { background-color:#000; }
 img.unseen { filter:brightness(0) invert(.13); }
@@ -34,11 +36,73 @@ img.unseen { filter:brightness(0) invert(.13); }
 .slot .fig .round img { position:absolute; left:0; top:0; width:100%; height:100%; visibility:hidden; }
 .slot .fig .round img.on { visibility:visible; }
 .slot.defeated .fig img.unseen { filter:brightness(0) invert(.08); }
+/* World > Squads: the map of what you know of the squads, and World > Rankings. Green friend, yellow neutral, red foe
+   (with the word beside it wherever one is named). The colours fall back for the themes that lack one. */
+.friend { --side:var(--green, #7fbf7a); } .neutral { --side:var(--gold, #d9b75a); } .foe { --side:var(--bright, var(--red, #d8503c)); }
+.sq { display:flex; gap:1.6vw; height:100%; align-items:flex-start; }
+.sqmap { position:relative; flex:none; overflow:hidden; border:1px solid var(--line); background:rgba(0,0,0,.42); }
+.sqmap svg { position:absolute; left:0; top:0; width:100%; height:100%; }
+.sqmap .rd { fill:none; stroke:var(--dim); stroke-width:7; opacity:.75; stroke-linejoin:round; }
+.sqmap .ld { fill:none; stroke-linecap:round; stroke-width:120; stroke:var(--dim); }
+.sqmap .ar { fill:var(--side); fill-opacity:.1; stroke:var(--side); stroke-width:6; stroke-dasharray:26 20; }
+.sqmap .pl { position:absolute; white-space:nowrap; font-size:1.2vh; color:var(--text, var(--ink)); pointer-events:none; text-shadow:0 0 .4vh #000, 0 0 .4vh #000, 0 0 .8vh #000; }
+.sqmap .pl.left { transform:translate(-100%, 0); }
+.sqmap .dot { position:absolute; width:.7vh; height:.7vh; margin:-.35vh 0 0 -.35vh; background:var(--ink); border:1px solid #000; transform:rotate(45deg); pointer-events:none; }
+.sqmap .dot.town, .sqmap .dot.settlement { width:.45vh; height:.45vh; margin:-.22vh 0 0 -.22vh; background:var(--dim); }
+.sqmap .hn { position:absolute; transform:translate(-50%, -50%); font-size:1.5vh; letter-spacing:.28em; text-transform:uppercase; color:var(--ink); opacity:.2; white-space:nowrap; pointer-events:none; }
+.sqmap .you { position:absolute; width:1.5vh; height:1.5vh; margin:-.75vh 0 0 -.75vh; border-radius:50%; border:.25vh solid var(--ink); background:#000; box-shadow:0 0 0 .2vh #000; pointer-events:none; }
+.sqm { position:absolute; width:2.5vh; height:2.5vh; margin:-1.25vh 0 0 -1.25vh; border-radius:50%; background:#0b0b0b; border:.22vh solid var(--side); box-shadow:0 0 0 .15vh rgba(0,0,0,.8); cursor:pointer; }
+.sqm svg { position:absolute; left:.35vh; top:.35vh; width:1.8vh; height:1.8vh; fill:none; stroke:var(--side); stroke-width:2.2; }
+.sqm.pick { background:var(--side); z-index:5; opacity:1 !important; } .sqm.pick svg { stroke:#0b0b0b; }
+.sqm.now { box-shadow:0 0 0 .15vh rgba(0,0,0,.8), 0 0 1.4vh .3vh var(--side); }
+.sqside { flex:1; min-width:0; }
+.sqcard { border:1px solid var(--line); border-left:.35vh solid var(--side, var(--line)); padding:1.2vh 1vw; margin-bottom:1.4vh; min-height:15vh; box-sizing:border-box; }
+.sqcard .n { font-size:2.1vh; color:var(--ink); } .sqcard .s { color:var(--side); font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; margin:.2vh 0 .8vh; }
+.sqcard .r { display:grid; grid-template-columns:6vw 1fr; font-size:1.5vh; line-height:1.5; } .sqcard .r span:first-child { color:var(--dim); }
+.sqrow { display:grid; grid-template-columns:2.2vh minmax(0,1fr) max-content; column-gap:.7vw; align-items:center; padding:.6vh .6vw; font-size:1.5vh; cursor:pointer; border-bottom:1px solid var(--line); }
+.sqrow svg { width:1.9vh; height:1.9vh; display:block; fill:none; stroke:var(--side); stroke-width:1.8; }
+.sqrow .t { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .sqrow .t i { font-style:normal; color:var(--dim); } .sqrow .w { color:var(--dim); font-size:1.3vh; }
+.sqrow.pick { background:rgba(255,255,255,.07); }
+.sqmap .pl.settlement { font-size:1.05vh; color:var(--dim); }
+.sqside h3 { margin:1.6vh 0 .6vh; }
+.sqf { align-items:center; margin-bottom:1.3vh; } .sqf svg { width:1.5vh; height:1.5vh; fill:none; stroke:currentColor; stroke-width:2; vertical-align:-.25vh; margin-right:.4vw; }
+.sqf b { display:inline-block; width:1vh; height:1vh; border-radius:50%; background:var(--side); margin-right:.45vw; } .sqf em { width:1px; height:2vh; background:var(--line); margin:0 .3vw; }
+.sqmap .you { z-index:6; pointer-events:none; }
+.sqf em:last-child { display:none; }
+.sqf span:not(.on) { opacity:.5; text-decoration:line-through; }
+.sqkey { position:absolute; left:.8vw; bottom:1vh; font-size:1.3vh; color:var(--text, var(--ink)); } 
+.rkp { display:grid; grid-template-columns:minmax(0,1.32fr) minmax(0,1fr); column-gap:1.8vw; align-items:start; }
+.rktop { display:grid; grid-template-columns:1fr 1.16fr 1fr; column-gap:.8vw; align-items:end; margin-bottom:1.5vh; }
+.rkc { position:relative; box-sizing:border-box; height:18.5vh; padding:1.3vh .8vw 1vh; text-align:center; cursor:pointer; border:1px solid var(--line); border-top:.35vh solid var(--side, var(--line)); background:linear-gradient(rgba(255,255,255,.055), rgba(255,255,255,.01)); }
+.rkc.first { height:22vh; } .rkc .no { position:absolute; left:.7vw; top:.7vh; font-size:2.6vh; line-height:1; color:var(--ink); opacity:.28; }
+.rkc .nm { font-size:1.75vh; color:var(--ink); margin-top:.9vh; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .rkc.first .nm { font-size:2.1vh; }
+.rkc .sub { font-size:1.3vh; color:var(--dim); margin:.2vh 0 .9vh; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .rkc .mv { position:absolute; right:.7vw; top:.8vh; font-size:1.3vh; color:var(--dim); }
+.rkc.unk .nm { color:var(--dim); } .rkc.pick, .rkr.pick { background:rgba(255,255,255,.09); }
+.crest { display:inline-block; flex:none; position:relative; width:var(--sz); height:var(--sz); border-radius:50%; background:radial-gradient(circle at 36% 30%, rgba(255,255,255,.26), transparent 46%), var(--wax, #2a2a2a); box-shadow:inset 0 0 0 calc(var(--sz) * .045) rgba(0,0,0,.35), inset 0 0 0 calc(var(--sz) * .075) rgba(255,255,255,.16), 0 .2vh .6vh rgba(0,0,0,.6); }
+.crest svg { position:absolute; left:19%; top:19%; width:62%; height:62%; fill:none; stroke:#f0e8d6; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } .crest.solid svg { fill:#f0e8d6; stroke:none; }
+.crest.blank { background:#191919; } .crest.blank svg { stroke:#5d5d5d; }
+.rkface { position:relative; display:inline-block; flex:none; width:calc(var(--sz) * .82); height:var(--sz); background:#000; border:1px solid var(--line); overflow:hidden; vertical-align:top; }
+.rkface img { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; } .rkface img:not([src]) { visibility:hidden; }
+.rkface > svg { position:absolute; left:8%; bottom:-4%; width:84%; fill:#262626; }
+.rkbar { height:.7vh; background:rgba(255,255,255,.08); } .rkbar b { display:block; height:100%; background:var(--side, var(--ink)); }
+.rkr { display:grid; grid-template-columns:2.8vw 3.4vh minmax(0,1fr) 9vw 2.8vw; column-gap:.7vw; align-items:center; padding:.45vh .5vw; min-height:3.6vh; font-size:1.6vh; border-bottom:1px solid var(--line); cursor:pointer; }
+.rkr.f { grid-template-columns:2.8vw 4vh minmax(0,1fr) 2.6vh max-content; } .rkr.f .e { min-width:6vw; } .rkr .p { color:var(--dim); text-align:right; } .rkr .nm { color:var(--ink); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; } .rkr .nm i { font-style:normal; color:var(--dim); font-size:1.35vh; margin-left:.4vw; }
+.rkr .e { text-align:right; color:var(--dim); font-size:1.3vh; white-space:nowrap; } .rkr.unk { min-height:0; padding:.35vh .5vw; cursor:default; opacity:.55; font-size:1.35vh; } .rkr.unk .nm { color:var(--dim); }
+.rkr.you { background:rgba(255,255,255,.06); border-top:1px solid var(--gold, var(--ink)); }
+.up { color:var(--green, #7fbf7a); } .down { color:var(--bright, var(--red, #d8503c)); }
+.rkp .stars { position:static; display:inline-block; font-size:1.25vh; }
+.rkd { position:sticky; top:0; box-sizing:border-box; border:1px solid var(--line); border-top:.35vh solid var(--side, var(--line)); padding:1.6vh 1.1vw 1.4vh; background:rgba(255,255,255,.025); }
+.rkd .hd { display:flex; gap:1.1vw; align-items:center; } .rkd .hd > div { min-width:0; } .rkd .bn { font-size:2.7vh; line-height:1.15; color:var(--ink); } .rkd .sd { font-size:1.35vh; letter-spacing:.08em; text-transform:uppercase; color:var(--side, var(--dim)); margin-top:.5vh; }
+.rkd .rows { margin-top:1.4vh; } .rkd .r { display:grid; grid-template-columns:6.4vw minmax(0,1fr); font-size:1.5vh; padding:.42vh 0; align-items:center; } .rkd .r > span:first-child { color:var(--dim); } .rkd .r > div { color:var(--text, var(--ink)); }
+.rkd .chip2 { display:inline-flex; align-items:center; gap:.35vw; margin:.15vh .8vw .15vh 0; } .rkd h3 { margin:1.5vh 0 .5vh; }
+.rkd .bars { display:grid; grid-template-columns:repeat(4, 1fr); gap:.9vw; margin-top:1.4vh; } .rkd .bars span { display:block; font-size:1.2vh; color:var(--dim); margin-bottom:.5vh; }
+.rkd .nw { font-size:1.4vh; line-height:1.4; padding:.5vh 0; border-bottom:1px solid var(--line); } .rkd .nw i { font-style:normal; color:var(--dim); margin-right:.5vw; } .rkd .nw:last-child { border:0; }
 </style>
 <script src="icons.js"></script>
 <script src="themes/themes.js"></script>
 </head>
 <body>
+<div id="scene" aria-hidden="true"></div>
 <div id="fx" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 <div id="frame">
   <header><div class="nav" id="navL"></div><div class="title"><h1 id="title">Grudgeborn</h1><div id="subtitle"></div></div><div class="nav right" id="navR"></div></header>
@@ -68,7 +132,7 @@ const stars = (n) => `<span class="stars">${"<b>&#9670;</b>".repeat(n)}${"&#9670
 
 // ---- the frame ---------------------------------------------------------------------------------------------------
 function frame(title, subtitle) {
-  const navItem = (s) => `<span class="sec ${s === sec && !person ? "on" : ""}" data-sec="${s}">${s}</span>`;
+  const navItem = (s) => `<span class="sec ${s === sec ? "on" : ""}" data-sec="${s}">${s}</span>`;
   $("navL").innerHTML = `<span class="chip">${pad ? "LB" : "V"}</span>` + LEFT.map(navItem).join("");
   $("navR").innerHTML = RIGHT.map(navItem).join("") + (pad ? `<span class="chip">RB</span>` : "");
   document.querySelectorAll("[data-sec]").forEach((e) => e.onclick = () => go(e.dataset.sec));
@@ -103,9 +167,27 @@ function footer(hints) {
               view: pad ? `<span class="chip">LB</span><span class="chip">RB</span>` : `<span class="chip">V</span>`,
               y: pad ? `<span class="glyph">Y</span>` : `<span class="chip">T</span>`,
               lt: pad ? `<span class="chip">View</span>` : `<span class="chip">Z</span><span class="chip">C</span>` };
-  $("foot").innerHTML = hints.map(([k, t]) => `<span>${g[k]} ${esc(t)}</span>`).join("");
+  $("foot").innerHTML = hints.map(([k, t]) => `<span class="h-${k}">${g[k]} ${esc(t)}</span>`).join("");
+  const y = $("foot").querySelector(".h-y");  // the other view, by mouse too
+  if (y && /^(Lineup|Tree|List)$/.test(hints.find((h) => h[0] === "y")[1])) { y.style.cursor = "pointer"; y.onclick = toggleView; }
 }
 function go(s) { sec = s; person = null; from = null; capturing = false; paper = null; paperAlone = false; render(); }
+
+// ---- what stands behind the page (scenes/scenes.css); "none": the theme's own page ----------------------------------------------------------------
+function sceneOf() {
+  if (!D || paper) return "none";
+  if (person || (sec === "Followers" && D.followers && D.followers.length) || (sec === "You" && youPart === kMet && (D.met || []).length)) return figuresOn ? "hall" : "none";
+  return inLineup() ? "wall" : "none";
+}
+
+// It fills the page between the line under the bar and the one over the foot; the theme's own backdrop frames it.
+function placeScene() {
+  const at = [...document.querySelectorAll("#frame > .hr")].map((e) => e.getBoundingClientRect()).filter((r) => r.width), css = document.documentElement.style;
+  const line = (r) => r.top + r.height / 2;
+  css.setProperty("--st", (at.length > 1 ? Math.round(line(at[0])) : 0) + "px");
+  css.setProperty("--sb", (at.length > 1 ? Math.round(window.innerHeight - line(at[at.length - 1])) : 0) + "px");
+}
+window.addEventListener("resize", placeScene);
 
 // ---- render ----------------------------------------------------------------------------------------------------
 function render() {
@@ -115,6 +197,7 @@ function render() {
   $("bars").innerHTML = ""; $("strip").innerHTML = ""; stripPick = null;
   closeSlots();
   $("frame").classList.toggle("reading", !!(paper && D));
+  document.documentElement.dataset.scene = sceneOf();
   if (!D) { frame("Grudgeborn", ""); return; }
   if (paper) { paperScreen(paper); return afterLayout(); }
   if (person) { personScreen(person); return afterLayout(); }
@@ -152,7 +235,9 @@ function hierarchy() {
       <span>${Math.round(f.heat)} / 100 &nbsp;-&nbsp; ${esc(flavour[f.standing] || "")}</span>${right ? `<span class="aside lbl">${esc(right)}</span>` : ""}</div>
     <div class="hr"></div>
     <div class="barrow" style="gap:2.6vw"><span class="stat"><span class="lbl">Strength:</span><span class="word" style="font-size:1.4vh">${esc(f.strengthWord)}</span></span>
-      ${small("Ground", f.ground)}${small("Men", f.menShare)}${small("Money", f.money)}${small("Supplies", f.supplyShare)}</div><div class="hr"></div>`;
+      ${small("Ground", f.ground)}${small("Men", f.menShare)}${small("Money", f.money)}${small("Supplies", f.supplyShare)}
+      <span class="vsw" id="vsw"><span class="${view === "tree" ? "on" : ""}">Tree</span><span class="${view === "lineup" ? "on" : ""}">Lineup</span>${pad ? `<span class="glyph">Y</span>` : `<span class="chip">T</span>`}</span></div><div class="hr"></div>`;
+  $("vsw").onclick = toggleView;
   if (view === "lineup") return lineup(f);
   const tierRow = (label, cards, isLead) => {
     if (!cards.length) return "";
@@ -175,8 +260,8 @@ function hierarchy() {
 
 // ---- the lineup: four of the outfit standing on a dark stage, a track of ranks under them ---------------------------
 // ---- the lineups: people standing side by side on a dark stage --------------------------------------------------------
-// Hierarchy: the outfit's four highest-ranking living members, one stage. Nemeses: everyone who hates you, four at a
-// time, the most dangerous first and the dead last, a diamond per page along the bottom. Someone the player hasn't met is "Undiscovered"
+// Hierarchy: everyone in the outfit from its leader down. Nemeses: everyone who hates you, the most dangerous first and the
+// dead last. Four at a time, and along the bottom a diamond for each person, those on the stage held between two posts. Someone the player hasn't met is "Undiscovered"
 // unless everyone knows him by sight (Ulfric, the jarls: `known`).
 const RANKS = ["Leader", "Captain", "Lieutenant", ""];
 function stageSlot(c, i) {
@@ -198,13 +283,29 @@ function wireStage() {
   });
 }
 function lineup(f) {
-  const top = RANKS.flatMap((r) => (f.chain || []).filter((c) => c.rank === r && !c.vacant)).slice(0, 4);
-  if (!top.length) { $("body").innerHTML = `<p class="empty">No one to show.</p>`; return; }
-  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(top[i], i)).join("")}</div>
-    <div class="track"><div class="tier">Those who lead ${esc(f.name)}</div></div>`;
+  const all = RANKS.flatMap((r) => (f.chain || []).filter((c) => c.rank === r && !c.vacant)), led = all.filter((c) => c.rank).length;
+  if (!all.length) { $("body").innerHTML = `<p class="empty">No one to show.</p>`; lineupCount = 0; return; }
+  stagePages("H" + f.name, all, (from, to) => from === 0 ? `Those who lead ${esc(f.name)}` : `${from < led ? "Officers" : "Rank and file"}, ${from + 1} - ${to} of ${all.length}`);
+  footer([["nav", "Navigate"], ["a", "Details"], ...(lineupCount > 1 ? [["lt", pad ? "Next" : "Previous / Next"]] : []), ["lr", "Outfit"], ["y", "Tree"], ["view", "Section"], ["b", "Close"]]);
+}
+// Four of them on the stage, and the track under it: a diamond for each person (filled: you know him; red: dead),
+// a group for each page. A long outfit shows the pages round this one.
+let stageOf = "";
+const kGroups = 7;
+function stagePages(whose, people, title) {
+  if (stageOf !== whose) { stageOf = whose; lpage = 0; }
+  const n = lineupCount = Math.ceil(people.length / 4);
+  lpage = Math.max(0, Math.min(lpage, n - 1));
+  const at = lpage * 4, page = people.slice(at, at + 4), first = Math.max(0, Math.min(lpage - (kGroups >> 1), n - kGroups)), last = Math.min(n, first + kGroups);
+  const groups = [];
+  for (let p = first; p < last; p++) groups.push(`<div class="grp ${p === lpage ? "on" : ""}" data-page="${p}">${people.slice(p * 4, p * 4 + 4).map((c) => `<i class="${c.defeated ? "gone" : c.known || c.met ? "on" : ""}"></i>`).join("")}</div>`);
+  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(page[i], i)).join("")}</div>
+    <div class="track"><div class="tier">${title(at, at + page.length)}</div>
+      ${n > 1 ? `<div class="line pages">${first > 0 ? "<em>&hellip;</em>" : ""}${groups.join("")}${last < n ? "<em>&hellip;</em>" : ""}</div>
+      <div class="pn"><span id="prev">${pad ? "" : `<span class="chip">Z</span>`} Previous</span><span id="next">Next ${pad ? `<span class="chip">View</span>` : `<span class="chip">C</span>`}</span></div>` : ""}</div>`;
+  $("body").querySelectorAll("[data-page]").forEach((e) => e.onclick = () => { if (lpage !== +e.dataset.page) { lpage = +e.dataset.page; render(); } });
+  if (n > 1) { $("prev").onclick = () => flip(-1); $("next").onclick = () => flip(1); }
   wireStage();
-  lineupCount = 0;
-  footer([["nav", "Navigate"], ["a", "Details"], ["lr", "Outfit"], ["y", "Tree"], ["view", "Section"], ["b", "Close"]]);
 }
 function nemesisLineup(rows) {
   const seen = new Set(), people = [];
@@ -214,19 +315,9 @@ function nemesisLineup(rows) {
     people.push({ person: n.person, name: n.name, rank: n.rank, threat: n.threat, nemesis: n.nemesis, known: n.known || n.met, named: n.named || n.met, facts: n.facts, factsTotal: n.factsTotal,
       epithet: n.hate || "Grudge", defeated: !n.alive });
   });
-  const pages = [];
-  for (let i = 0; i < people.length; i += 4) pages.push(people.slice(i, i + 4));
-  if (!pages.length) { $("body").innerHTML = `<p class="empty">No one, yet.</p>`; lineupCount = 0; return; }
-  lpage = Math.max(0, Math.min(lpage, pages.length - 1));
-  $("body").innerHTML = `<div id="stage">${[0, 1, 2, 3].map((i) => stageSlot(pages[lpage][i], i)).join("")}</div>
-    <div class="track"><div class="tier">${lpage === 0 ? "The most dangerous" : `${lpage * 4 + 1} - ${Math.min(people.length, lpage * 4 + 4)} of ${people.length}`}</div>
-      ${pages.length > 1 ? `<div class="line"><div class="grp on">${pages.map((_, i) => `<i class="${i === lpage ? "on" : ""}" data-page="${i}"></i>`).join("")}</div></div>
-      <div class="pn"><span id="prev">${pad ? `<span class="chip">LT</span>` : `<span class="chip">Z</span>`} Previous</span><span id="next">Next ${pad ? `<span class="chip">RT</span>` : `<span class="chip">C</span>`}</span></div>` : ""}</div>`;
-  $("body").querySelectorAll("[data-page]").forEach((e) => e.onclick = () => { lpage = +e.dataset.page; render(); });
-  if (pages.length > 1) { $("prev").onclick = () => flip(-1); $("next").onclick = () => flip(1); }
-  wireStage();
-  lineupCount = pages.length;
-  footer([["nav", "Navigate"], ["a", "Details"], ...(pages.length > 1 ? [["lt", "Previous / Next"]] : []), ["y", "List"], ["view", "Section"], ["b", "Close"]]);
+  if (!people.length) { $("body").innerHTML = `<p class="empty">No one, yet.</p>`; lineupCount = 0; return; }
+  stagePages("N", people, (from, to) => from === 0 ? "The most dangerous" : `${from + 1} - ${to} of ${people.length}`);
+  footer([["nav", "Navigate"], ["a", "Details"], ...(lineupCount > 1 ? [["lt", pad ? "Next" : "Previous / Next"]] : []), ["y", "List"], ["view", "Section"], ["b", "Close"]]);
 }
 let lineupCount = 0;
 const inLineup = () => !person && ((sec === "Hierarchy" && view === "lineup") || (sec === "Nemeses" && nview === "lineup"));
@@ -240,10 +331,14 @@ function toggleView() {
 }
 
 // ---- figures: the plugin gives each slot Phantasm's live view as an image of its own, or his stored still ------------
-// The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its colour.
+// How a figure is lit, on nothing: the page's picture shows round him (liveview.cpp SetStage). "top:1" a lineup, in shadow
+// under a light from above; "top:0.3" a follower, seen clearly and fading out at the foot; "near:0.3" his own page, the same from the hips up; "back:#rrggbb" the player,
+// against his name's glow.
+const lightOf = (el) => el.dataset.fill ? "back:" + el.dataset.fill : el.closest("#stage") ? "top:1" : el.closest(".pp") && !el.classList.contains("defeated") ? "near:0.3" : "top:0.3";  // the dead whole, bowed as they stand
+// The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its light.
 function stageRect(el) {
   const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: el.dataset.fill || "#000000" };
+  return { w: Math.max(1, Math.round(r.width * dpr)), h: Math.max(1, Math.round(r.height * dpr)), radius: 0, fill: lightOf(el) };
 }
 function openSlots() {
   if (!figuresOn) return;
@@ -276,6 +371,7 @@ function closeSlots() {
   slotsOpen.clear(); figs = {}; looks = {};
 }
 function afterLayout() {
+  placeScene();
   const one = figuresOn && ($("pstage") || $("astage"));
   padFigure(one ? one.querySelector(".slot").dataset.slot : "");
   if (!$("stage") && !$("pstage") && !$("astage")) return;
@@ -325,7 +421,7 @@ window.gbFigureState = (s) => {
     if (!fig.firstChild || !live || live.complete) swap();
     else { live.addEventListener("load", swap, { once: true }); setTimeout(swap, 300); }
     if (f.state === "shown:silhouette") markUndiscovered(el);
-    hintOf(el, true);
+    hintOf(el, !f.state.endsWith(":fixed"));
   } else if (f.state === "still") {
     if (f.pending && el.classList.contains("live")) return;  // the live one was quicker
     if (!f.pending) askAgain(el, f);
@@ -338,6 +434,7 @@ window.gbFigureState = (s) => {
     }
     if (f.silhouette) markUndiscovered(el);
     scaleStills();
+    if (el.closest("#stage")) lightStill(el, f);
     const look = looks[f.slot];
     hintOf(el, !!(look && look.sides));
     if (f.turns > 1 && look && !look.sides && !look.asked && el.onwheel) {  // his other sides, once he is really looked at and not only passed in the list
@@ -352,6 +449,47 @@ window.gbFigureState = (s) => {
     hintOf(el, null);
   }
 };
+// A stored picture in a lineup, lit as liveview.cpp's shader lights the live ones ("top:1"): what has nothing of him right
+// above it (his helmet, his shoulders, a shield's rim) catches the light, the rest keeps to the shadow, darker to the feet.
+// Someone unseen is only that rim round a black shape.
+const lit = new Map();  // url -> canvas, the last few
+function lightStill(el, f) {
+  const round = el.querySelector(".round"), img = round && round.querySelector("img");
+  if (!img) return;
+  const put = (c) => { round.classList.add("lit"); round.querySelectorAll("canvas").forEach((x) => x.remove()); round.appendChild(c); };
+  const had = lit.get(f.url);
+  if (had) return put(had);
+  const draw = () => {
+    if (figs[f.slot] !== f || !document.contains(img)) return;
+    try {
+      const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement("canvas"), g = c.getContext("2d");
+      c.width = w; c.height = h;
+      g.drawImage(img, 0, 0);
+      const pic = g.getImageData(0, 0, w, h), p = pic.data, W = w + 1, sum = new Float32Array(W * (h + 1)), lum = new Float32Array(w * h);
+      for (let y = 0, i = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++, i++) {
+        const a = p[i * 4 + 3] / 255;
+        row += a; sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row;
+        lum[i] = a * (p[i * 4] * .3 + p[i * 4 + 1] * .59 + p[i * 4 + 2] * .11) / 255;
+      }
+      const top = f.top || 0, tall = Math.max(1, (f.bottom || h) - top), reach = Math.round(tall * .11), side = Math.max(2, Math.round(tall * .012)), up = Math.max(1, Math.round(tall * .006));
+      for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+        const o = i * 4;
+        if (!p[o + 3]) continue;
+        const x0 = Math.max(0, x - side), x1 = Math.min(w, x + side + 1), y0 = Math.max(0, y - reach), y1 = Math.max(0, y - 1);
+        const over = (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / ((x1 - x0) * reach);
+        const open = Math.pow(Math.max(0, 1 - over), 1.7), depth = Math.min(1, Math.max(0, (y - top) / tall)), fall = 1 - .78 * depth * depth * (3 - 2 * depth);
+        if (f.silhouette) { const rim = open * open * fall, glint = Math.pow(Math.min(1, Math.max(0, Math.sqrt(lum[i]) - .35)), 1.5) * open * fall; p[o] = 3 + 58 * rim + 107 * glint; p[o + 1] = 5 + 78 * rim + 133 * glint; p[o + 2] = 8 + 92 * rim + 153 * glint; continue; }
+        const l = lum[i], edge = Math.min(1, Math.max(0, (l - (y >= up ? lum[i - up * w] : 0)) * 7)), light = (open * 1.75 + edge * .55) * fall, d = l * 255, r = d + (p[o] - d) * .62, v = d + (p[o + 1] - d) * .62, b = d + (p[o + 2] - d) * .62;
+        p[o] = r * (.13 + light * .94); p[o + 1] = v * (.19 + light); p[o + 2] = b * (.28 + light * 1.14);
+      }
+      g.putImageData(pic, 0, 0);
+      lit.set(f.url, c);
+      if (lit.size > 12) lit.delete(lit.keys().next().value);
+      put(c);
+    } catch (e) { img.style.filter = "brightness(.6)"; }
+  };
+  if (img.complete && img.naturalWidth) draw(); else img.addEventListener("load", draw, { once: true });
+}
 // A stored picture is turned and zoomed here on the page: his other sides lie over one another and one is shown.
 let looks = {};  // slot -> { person, yaw, zoom, x, y (how far it is moved, in shares of the slot), sides }
 window.gbFigureSides = (s) => {
@@ -379,8 +517,8 @@ function turnStill(el, { yaw = 0, wheel = 0, u = 0.5, v = 0.25, dy = 0 }) {
   }
   if (dy) look.y += dy / Math.max(1, fig.clientHeight);
   const m = (look.zoom - 1) / 2;  // never past the picture's edge
-  look.x = Math.min(m, Math.max(-m, look.x)); look.y = Math.min(m, Math.max(-m, look.y));
-  fig.style.transform = look.zoom > 1 ? `translate(${(look.x * 100).toFixed(2)}%, ${(look.y * 100).toFixed(2)}%) scale(${look.zoom.toFixed(3)})` : "";
+  look.x = Math.min(m, Math.max(-m, look.x)); look.y = Math.min(m + (look.near && look.zoom > 1 ? .06 : 0), Math.max(-m - (look.low || 0) * look.zoom, look.y));
+  fig.style.transform = look.zoom > 1 || look.y ? `translate(${(look.x * 100).toFixed(2)}%, ${(look.y * 100).toFixed(2)}%) scale(${look.zoom.toFixed(3)})` : "";
 }
 window.gbTurnStill = (s) => {
   let f; try { f = JSON.parse(s); } catch (e) { return; }
@@ -401,21 +539,52 @@ function scaleStills() {
   if (!stills.length) return;
   const one = stills.length === 1 && !!stills[0].fig.closest("#pstage, #astage");
   const k = Math.min(...stills.map((s) => Math.min(s.fig.clientHeight * (one ? 0.91 : 0.96) / s.tall, one ? s.fig.clientWidth * 0.98 / s.wide : Infinity)));
+  if (one && stills[0].fig.closest(".pp")) {  // on his own page he is seen from the hips up, as the live view shows him; the wheel shows him to the knee, dragged up the rest
+    const { f, fig, round, tall, wide } = stills[0], z = Math.min(fig.clientHeight / (tall * .74), fig.clientWidth * .98 / wide), look = looks[f.slot];
+    round.style.height = Math.round(f.height * z) + "px"; round.style.width = Math.round(f.width * z) + "px";
+    round.style.marginTop = Math.round(-(f.top || 0) * z) + "px";
+    if (!look) return;
+    look.low = Math.max(0, tall * z / fig.clientHeight - 1);
+    if (look.zoom === 1 && !look.near) {
+      look.near = true; look.zoom = kCloseUp; look.y = (kCloseUp - 1) / 2 + .06;
+      turnStill(fig.parentElement, {});
+      headOf(round.querySelector("img"), f, (x) => {  // his head in the middle, a leaning man's too
+        if (looks[f.slot] !== look || look.zoom !== kCloseUp || look.x) return;
+        look.x = (.5 - x) * f.width * z / fig.clientWidth * look.zoom;
+        turnStill(fig.parentElement, {});
+      });
+    }
+    return;
+  }
   stills.forEach(({ f, fig, round }) => {
     round.style.height = Math.round(f.height * k) + "px";
     round.style.width = Math.round(f.width * k) + "px";
     round.style.marginBottom = Math.round((one ? fig.clientHeight * 0.05 : 0) - (f.height - 1 - (f.bottom || f.height - 1)) * k) + "px";  // alone: above the hint
   });
 }
+const kCloseUp = 1.5;  // liveview.cpp's
+// Where his head is in a stored picture, 0..1 from the left: the middle of what is drawn of him in its upper seventh.
+function headOf(img, f, then) {
+  const look = () => { try {
+    const top = f.top || 0, h = Math.max(4, Math.round(((f.bottom || f.height) - top) / 7)), c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = img.naturalWidth; c.height = h;
+    g.drawImage(img, 0, -top);
+    const p = g.getImageData(0, 0, c.width, h).data, at = new Float64Array(c.width);
+    let all = 0, n = 0;
+    for (let i = 3, x = 0; i < p.length; i += 4, x = (x + 1) % c.width) { at[x] += p[i]; all += p[i]; }
+    for (let x = 0; x < c.width; x++) if ((n += at[x]) >= all / 2 && all) return then(x / c.width);
+  } catch (e) { /* not readable: as it is */ } };
+  if (img.complete && img.naturalWidth) look(); else img.addEventListener("load", look, { once: true });
+}
 window.gbFigures = (on) => { figuresOn = on === "1" || on === true; };
 
 function card(c, isLead, f) {
   if (c.vacant) return `<div class="card vacant"><div class="cn">Vacant</div></div>`;
-  const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis"].filter(Boolean).join(" ");
+  const mark = c.guardOf ? "Guard" : c.sworn ? "Sworn" : "";
+  const cls = ["card", isLead && "lead", c.hate && "hate", !c.hate && c.owes && "owes", !c.met && "stranger", c.nemesis && "nemesis", mark && "marked"].filter(Boolean).join(" ");
   const said = c.line ? "Remembers " + c.line + "." : !c.met ? (c.known ? "Never met you; you'd know " + pronouns(c)[1] + " on sight." : c.named ? "Never met you; you know " + pronouns(c)[2] + " name." : "Has never met you.") : "";
   const role = c.role ? c.role + "." : "";
   const blurb = isLead ? `Leader of ${f.name}.${said ? " " + said : ""}` : [c.rank ? c.rank + " of " + f.name + "." : "Sworn to " + f.name + ".", role, said].filter(Boolean).join(" ");
-  const mark = c.guardOf ? "Guard" : c.sworn ? "Sworn" : "";
   return `<div class="${cls}" data-nav ${c.person ? `data-p="${c.person}"` : ""} data-under="${c.guardOf || c.under || 0}" data-sworn="${c.sworn || 0}" data-blurb="${esc(blurb)}"><div class="cn">${esc(c.fullName || c.name)}</div>
     <div class="ce">${esc(c.epithet)}</div>${mark ? `<div class="mark">${mark}</div>` : ""}<div class="cs">${esc(c.nemesis ? "Nemesis" : c.state)}</div>${stars(c.threat || 1)}</div>`;
 }
@@ -478,13 +647,16 @@ function nemeses() {
 let chronHold = "*", chronOpen = new Set(), logHold = "*", logHeard = false;  // "*" every hold ("" is news with no one place)
 const chronKey = (r) => r.hour + "|" + r.text;
 function world() {
-  const parts = ["World log", ...((D.talk || []).length ? ["Town talk"] : []), "History", "Camps"];
+  const parts = ["World log", ...((D.squadMaps || []).length ? ["Squads", "Rankings"] : []), ...((D.talk || []).length ? ["Town talk"] : []), "History", "Camps"];
   const sub = { "World log": logHeard ? "The news that has reached you, from the holds you have been to" : "Everything that has happened since you came, everywhere",
+                Squads: "Who is out on the roads, as far as you know", Rankings: "Who is strongest, as far as you know",
                 "Town talk": "Who fell out, who made up, and who sits in the cells", History: "Tamriel's history, as the books tell it", Camps: "Camps and who holds them" };
   if (!parts.includes(worldPart)) worldPart = "World log";
   frame("World", sub[worldPart]);
   strip(parts, parts.indexOf(worldPart), (i) => { worldPart = parts[i]; render(); });
   if (worldPart === "World log") { if (logHeard) chronicle(); else worldLog(); logMode(); }
+  else if (worldPart === "Squads") squadsPage();
+  else if (worldPart === "Rankings") rankingsPage();
   else if (worldPart === "Town talk") townTalk();
   else if (worldPart === "History") historyPage();
   else {
@@ -493,6 +665,152 @@ function world() {
       <span class="d">${esc(c.empty ? "empty" : c.holder)}</span></div>`).join("") : `<p class="empty">No camps known.</p>`;
     footer([["nav", "Navigate"], ["lr", "Log / History / Camps"], ["view", "Section"], ["b", "Close"]]);
   }
+}
+// The squads you know of (world_squadmap.cpp): seen, reported by your own side, or told; older word is fainter, and what
+// was only told lies somewhere in its circle. The marks are HTML over the drawn land, so the pad and the keys reach them.
+const SQICON = { bandits: "dagger", guards: "repup", warband: "flag", travellers: "cart", beast: "fang", dragon: "brand" };
+const SQSIDE = { friend: "Friend", neutral: "Neutral", foe: "Foe" };
+// The filters over the map: kinds, sides, old word. What is off is kept with the menu's settings (mapHide).
+const SQKIND = { bandits: "Bandits", guards: "Guards", warband: "War bands", travellers: "Travellers", beast: "Beasts", dragon: "Dragons" };
+let squadWorld = "", squadAt = 0;
+function squadsPage() {
+  const maps = D.squadMaps, m = maps.find((x) => x.name === squadWorld) || maps.find((x) => x.here) || maps[0];
+  const hide = new Set((D.settings && D.settings.mapHide) || []), old = (k) => k.hours >= 24;
+  const count = (f) => m.marks.filter(f).length;
+  const chip = (key, label, n, mark, cls) => n || hide.has(key) ? `<span class="${hide.has(key) ? "" : "on"} ${cls || ""}" data-nav data-hide="${key}">${mark}${label}<i>${n}</i></span>` : "";
+  const filters = m.marks.length ? `<div class="holds sqf">${Object.keys(SQKIND).map((t) => chip(t, SQKIND[t], count((k) => k.icon === t), gbIcon(SQICON[t]))).join("")}<em></em>
+    ${Object.keys(SQSIDE).map((s) => chip(s, SQSIDE[s], count((k) => k.side === s), "<b></b>", s)).join("")}<em></em>${chip("old", "Older than a day", count(old), "")}</div>` : "";
+  const ks = m.marks.filter((k) => !hide.has(k.icon) && !hide.has(k.side) && !(hide.has("old") && old(k))), H = filters ? 63 : 68, W = H * m.w / m.h, at = (x, y) => `left:${(x / m.w * 100).toFixed(2)}%;top:${(y / m.h * 100).toFixed(2)}%`;
+  const rows = ks.slice().sort((a, b) => a.beast - b.beast || b.now - a.now || b.fresh - a.fresh), fauna = rows.findIndex((k) => k.beast);
+  const chips = maps.length > 1 ? `<div class="holds">${maps.map((x) => `<span class="${x === m ? "on" : ""}" data-nav data-land="${esc(x.name)}">${esc(x.name)}<i>${x.marks.length}</i></span>`).join("")}</div>` : "";
+  const dim = (k) => k.now ? 1 : (.4 + .6 * k.fresh).toFixed(2);
+  $("body").innerHTML = `${filters}<div class="sq" style="height:auto"><div class="sqmap" style="width:${W.toFixed(1)}vh;height:${H}vh">
+      <svg viewBox="0 0 ${m.w} ${m.h}" preserveAspectRatio="none">${m.land.map((d, i) => `<path class="ld" style="opacity:${[.09, .16, .26][i]}" d="${d}"/>`).join("")}<path class="rd" d="${m.roads}"/>
+        ${ks.filter((k) => k.r > 0).map((k) => `<circle class="ar ${k.side}" data-ar="${k.id}" style="opacity:${dim(k)}" cx="${k.x}" cy="${k.y}" r="${k.r}"/>`).join("")}</svg>
+      ${m.holds.map((h) => `<div class="hn" style="${at(h.x, h.y)}">${esc(h.name)}</div>`).join("")}
+      ${m.towns.map((t) => `<div class="dot ${t.kind}" style="${at(t.x, t.y)}"></div>`).join("")}<div id="sqnames"></div>
+      ${m.here ? `<div class="you" style="${at(m.px, m.py)}"></div>` : ""}
+      ${ks.map((k) => `<div class="sqm ${k.side} ${k.now ? "now" : ""}" data-nav data-sq="${k.id}" style="${at(k.x, k.y)};opacity:${dim(k)}">${gbIcon(SQICON[k.icon])}</div>`).join("")}
+      ${m.here ? `<div class="sqkey">&#9675; You</div>` : ""}</div>
+    <div class="sqside">${chips}<div id="sqcard"></div>
+      ${rows.map((k, i) => `${i === fauna && i ? "<h3>Beasts</h3>" : ""}<div class="sqrow ${k.side} ${i ? "" : "lead"}" data-nav data-sq="${k.id}">${gbIcon(SQICON[k.icon])}<span class="t">${esc(k.name)} <i>${esc(k.place)}</i></span><span class="w">${esc(k.now ? "in sight" : k.when)}</span></div>`).join("")}</div></div>`;
+  // Town names where there is room for them, cities first, clear of the marks.
+  const box = $("body").querySelector(".sqmap").getBoundingClientRect(), z = window.innerHeight * .015, taken = ks.map((k) => [k.x / m.w * box.width - z, k.y / m.h * box.height - z, z * 2, z * 2]);
+  if (m.here) taken.push([m.px / m.w * box.width - z * .6, m.py / m.h * box.height - z * .6, z * 1.2, z * 1.2]);
+  taken.push([0, box.height - z * 2.6, z * 6, z * 2.6]);  // the key
+  const hit = (a) => a[0] < 2 || a[1] < 0 || a[0] + a[2] > box.width - 2 || taken.some((b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]);
+  const order = ["city", "town", "settlement"];
+  for (const t of m.towns.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))) {
+    const e = document.createElement("div"); e.className = "pl " + t.kind; e.textContent = t.name; $("sqnames").appendChild(e);
+    const w = e.offsetWidth, h = e.offsetHeight, x = t.x / m.w * box.width, y = t.y / m.h * box.height, g = h * .45;
+    const spot = [[x + g, y - h / 2], [x - g - w, y - h / 2], [x - w / 2, y + g * .7], [x - w / 2, y - h - g * .7], ...(t.kind === "settlement" ? [] : [[x + z * 2, y - h / 2], [x - z * 2 - w, y - h / 2], [x - w / 2, y + z * 1.6], [x - w / 2, y - h - z * 1.6],
+      [x + z * 3.6, y - h / 2], [x - z * 3.6 - w, y - h / 2], [x - w / 2, y - h - z * 3], [x - w / 2, y + z * 3]])].find((p) => !hit([p[0], p[1], w, h]));
+    if (!spot) { e.remove(); continue; }  // a hamlet gives way; a town tries once more, past the mark
+    taken.push([spot[0], spot[1], w, h]);
+    e.style.left = spot[0] + "px"; e.style.top = spot[1] + "px";
+  }
+  const show = (id) => {
+    const k = ks.find((x) => x.id === id) || rows[0];
+    squadAt = k ? k.id : 0;
+    $("body").querySelectorAll("[data-sq]").forEach((e) => e.classList.toggle("pick", +e.dataset.sq === squadAt));
+    $("sqcard").innerHTML = k ? `<div class="sqcard ${k.side}"><div class="n">${esc(k.name)}</div><div class="s">${SQSIDE[k.side]}</div>
+      ${[["Where", (k.r > 0 ? "somewhere " : "") + k.place], ["How many", k.count], ["Doing", k.doing], ["Known", k.now ? "you can see them now" : `${k.source}, ${k.when}`]].filter(([, v]) => v).map(([a, v]) => `<div class="r"><span>${a}</span><span>${esc(cap(v))}</span></div>`).join("")}</div>`
+      : m.marks.length ? `<div class="sqcard"><div class="n">All filtered out</div><p>Everyone you know of here is switched off in the row above.</p></div>`
+      : `<div class="sqcard"><div class="n">You know of no one</div><p>What you see for yourself is marked here. Guards, innkeepers, travellers and prisoners can tell you more, and an outfit you belong to reports to you.</p></div>`;
+  };
+  squadShow = show;
+  show(squadAt);
+  $("body").querySelectorAll("[data-sq]").forEach((e) => { e.onclick = () => show(+e.dataset.sq); e.onmouseenter = () => focusEl(e, true); });
+  $("body").querySelectorAll("[data-hide]").forEach((e) => e.onclick = () => {
+    const key = e.dataset.hide;
+    if (hide.has(key)) hide.delete(key); else hide.add(key);
+    D.settings.mapHide = [...hide];
+    call("gbSetting", JSON.stringify({ mapHide: D.settings.mapHide }));
+    render();
+    const c = document.querySelector(`[data-hide="${key}"]`); if (c) focusEl(c, true);
+  });
+  $("body").querySelectorAll("[data-land]").forEach((e) => e.onclick = () => { squadWorld = e.dataset.land; squadAt = 0; render(); });
+  footer([["nav", "Navigate"], ["a", "Filter"], ["lr", "Page"], ["view", "Section"], ["b", "Close"]]);
+}
+let squadShow = null;
+// The rankings (user, 2026-12-28: not a plain list): the first three on a podium, the rest below, and beside them whoever is
+// picked. A faction is known as in the Hierarchy, whose figures it shows; the rest are "Unknown".
+const CRESTS = { forsworn: ["#5c4420", "bone"], silverhand: ["#6f767e", "sword"], vampires: ["#5a0f14", "fang"], volkihar: ["#3c0a18", "crown"], dragons: ["#7a3410", "brand"], falmer: ["#3b4c55", "ear"],
+  largashbur: ["#46552e", "axe"], dushnikhyal: ["#5e4a22", "axe"], morkhazgur: ["#3d4c4a", "axe"], narzulbur: ["#63402a", "axe"], necromancers: ["#33283f", "skull"], warlocks: ["#5b2f6e", "brand"], namira: ["#4e4632", "glass"],
+  hircine: ["#5a3f26", "paw"], afflicted: ["#4c5a24", "defect"], alikr: ["#9a6a20", "swords"], rieklings: ["#2e5870", "dagger"], thirsk: ["#6b4a24", "glass"], frostmoon: ["#4c5c70", "paw"], thievesguild: ["#3b3b2c", "coin"],
+  darkbrotherhood: ["#1c1214", "hand"], blades: ["#6e2a1c", "sword"], skaal: ["#2f5a56", "star"], miraakcult: ["#4a5a30", "eye"], reavers: ["#6a2a18", "cross"], blackblood: ["#22282e", "anchor"], moragtong: ["#4e1f3c", "dagger"],
+  mythicdawn: ["#7a1c14", "star"], boethiahcult: ["#3a2030", "swords"] };
+function crest(key, size) {
+  const seal = typeof SEALS !== "undefined" && SEALS[key], c = CRESTS[key] || (seal && seal.wax ? [seal.wax, seal.glyph] : key ? ["#3a3a3a", "flag"] : null);
+  if (!c) return `<span class="crest blank" style="--sz:${size}vh">${gbIcon("cross")}</span>`;
+  return `<span class="crest ${SEAL_SOLID.has(c[1]) ? "solid" : ""}" style="--sz:${size}vh;--wax:${c[0]}"><svg viewBox="0 0 24 24"><path d="${SEAL_GLYPHS[c[1]] || GB_ICONS[c[1]] || GB_ICONS.flag}"/></svg></span>`;
+}
+const rkFace = (p, size) => `<span class="rkface" style="--sz:${size}vh"><svg viewBox="0 0 24 26"><circle cx="12" cy="9" r="5.2"/><path d="M1.5 26c0-6.5 4.5-10 10.5-10s10.5 3.5 10.5 10z"/></svg>${p && p.person ? `<img data-face="${p.person}" alt="">` : ""}</span>`;
+let rankTab = "Factions", rankShow = null, rankAt = 0;
+function rankingsPage() {
+  const r = D.rankings, fac = rankTab === "Factions", list = (fac ? r.factions : r.fighters) || [];
+  const moved = (n) => n > 0 ? `<span class="up">&#9650; ${n}</span>` : n < 0 ? `<span class="down">&#9660; ${-n}</span>` : "";
+  const row = (key) => (D.factions || []).findIndex((f) => f.key === key);
+  const sideOf = (key) => ((r.factions || []).find((f) => f.known && f.key === key) || {}).side || "";
+  const who = (p) => p.player ? "You" : [p.title, p.outfit].filter(Boolean).join(" of ");
+  const deeds = (p) => p.kills ? `${p.kills} killed` : "";
+  const three = list.slice(0, 3), rest = list.slice(3), first = list.find((x) => x.known);
+  const pod = (x, i) => !x ? "" : !x.known
+    ? `<div class="rkc unk ${i ? "" : "first"}"><span class="no">${x.place}</span>${fac ? crest("", i ? 6 : 8) : rkFace(null, i ? 7.2 : 9.6)}<div class="nm">Unknown</div><div class="sub">${fac ? "You have yet to hear of them" : "No one has told you who"}</div></div>`
+    : `<div class="rkc ${i ? "" : "first"} ${fac ? x.side : sideOf(x.outfitKey)} ${x === first ? "lead" : ""}" data-nav data-rk="${x.place}"><span class="no">${x.place}</span>${fac ? `<span class="mv">${moved(x.moved)}</span>${crest(x.key, i ? 6 : 8)}` : rkFace(x, i ? 7.2 : 9.6)}
+        <div class="nm">${esc(cap(x.name))}</div><div class="sub">${esc(fac ? x.word + (x.leaderName ? `, under ${x.leaderName}` : "") : cap(who(x)))}</div>${fac ? `<div class="rkbar"><b style="width:${pct(x.share)}"></b></div>` : x.threat ? stars(x.threat) : ""}</div>`;
+  // A run of people he has not heard of is one line: "4 - 7  Unknown".
+  const line = (x, i) => {
+    if (!x.known) {
+      if (i && !rest[i - 1].known) return "";
+      let j = i; while (j + 1 < rest.length && !rest[j + 1].known) j++;
+      return `<div class="rkr unk ${fac ? "" : "f"}"><span class="p">${x.place}${j > i ? ` - ${rest[j].place}` : ""}</span><span></span><span class="nm">Unknown</span></div>`;
+    }
+    return fac
+      ? `<div class="rkr ${x.side} ${x === first ? "lead" : ""}" data-nav data-rk="${x.place}"><span class="p">${x.place}</span>${crest(x.key, 3)}<span class="nm">${esc(cap(x.name))}<i>${esc(x.word)}</i></span><span class="rkbar"><b style="width:${pct(x.share)}"></b></span><span class="e">${moved(x.moved)}</span></div>`
+      : `<div class="rkr f ${x.player ? "you" : sideOf(x.outfitKey)} ${x === first ? "lead" : ""}" data-nav data-rk="${x.place}"><span class="p">${x.place}</span>${rkFace(x, 4.4)}<span class="nm">${esc(cap(x.name))}<i>${esc(x.player ? "you" : who(x))}</i></span>${x.outfitKey ? crest(x.outfitKey, 2.6) : "<span></span>"}<span class="e">${x.threat ? stars(x.threat) : esc(deeds(x))}</span></div>`;
+  };
+  const tabs = [["Factions", r.factions], ["Fighters", r.fighters]].map(([n, l]) => `<span class="${rankTab === n ? "on" : ""}" data-nav data-rt="${n}">${n}<i>${(l || []).filter((x) => x.known).length} known</i></span>`).join("");
+  $("body").innerHTML = `<div class="holds">${tabs}</div><div class="rkp"><div><div class="rktop">${pod(three[1], 1)}${pod(three[0], 0)}${pod(three[2], 2)}</div>${rest.map(line).join("")}</div><div id="rkd"></div></div>`;
+  const facts = (rows) => `<div class="rows">${rows.filter((x) => x && x[1]).map(([l, h]) => `<div class="r"><span>${l}</span><div>${h}</div></div>`).join("")}</div>`;
+  const many = (l) => l && l.length ? l.slice(0, 5).map((x) => `<span class="chip2">${crest(x.key, 2.3)}${esc(cap(x.name))}</span>`).join("") + (l.length > 5 ? `and ${l.length - 5} more` : "") : "";
+  const news = (l) => l && l.length ? `<h3>The last you heard</h3>${l.map((n) => `<div class="nw"><i>${esc(n.day)}</i>${esc(n.text)}</div>`).join("")}` : "";
+  const show = (place) => {
+    const x = list.find((k) => k.place === place && k.known);
+    document.querySelectorAll("[data-rk]").forEach((e) => e.classList.toggle("pick", !!x && +e.dataset.rk === x.place));
+    if (!x) { $("rkd").innerHTML = `<div class="rkd"><div class="bn">No one you know</div>${facts([["", "Talk with people, ask at the inns, or cross someone's path. Whoever you have heard of takes their place here."]])}</div>`; return; }
+    rankAt = place;
+    if (fac) {
+      const f = D.factions[row(x.key)], top = (r.fighters || []).filter((p) => p.known && !p.player && p.outfitKey === x.key).slice(0, 3);
+      const bar = (l, v) => `<div><span>${l}</span><div class="rkbar"><b style="width:${pct(v)}"></b></div></div>`;
+      $("rkd").innerHTML = `<div class="rkd ${x.side}"><div class="hd">${crest(x.key, 9)}<div><div class="bn">${esc(cap(x.name))}</div><div class="sd">${SQSIDE[x.side]} &nbsp;&middot;&nbsp; ${esc(x.word)}</div></div></div>
+        ${f ? `<div class="bars">${bar("Ground", f.ground)}${bar("Men", f.menShare)}${bar("Money", f.money)}${bar("Supplies", f.supplyShare)}</div>` : ""}
+        ${facts([["Rank", `${x.place} of ${list.length}${x.moved ? ` &nbsp;${moved(x.moved)} this week` : ""}`], ["Leader", x.leaderName ? esc(x.leaderName) : "Unknown to you"], ["Holds", f && f.holds ? esc(cap(f.holds)) : ""],
+          ["Strength", `${x.men} fighters, ${x.camps ? `${x.camps} camp${x.camps === 1 ? "" : "s"}` : "no camps"}`], ["At war with", many(x.foes)], ["Allied with", many(x.friends)], ["To them", f ? esc(f.standing === "Unknown" ? "You are no one yet" : f.standing) + (f.favour ? `, ${esc(f.favour)}` : "") : ""],
+          ["Best fighters", top.map((p) => `${esc(p.name)} <span style="color:var(--dim)">(${p.place})</span>`).join(", ")]])}${news(x.news)}</div>`;
+      return;
+    }
+    const above = [...list].reverse().find((k) => k.place < x.place), record = [x.met && `met ${x.met} time${x.met === 1 ? "" : "s"}`, x.beaten && `beaten by you ${x.beaten}`, x.beatYou && `beat you ${x.beatYou}`].filter(Boolean).join(", ");
+    $("rkd").innerHTML = `<div class="rkd ${x.player ? "" : sideOf(x.outfitKey)}"><div class="hd">${rkFace(x, 15)}<div><div class="bn">${esc(x.name)}</div><div class="sd">${esc(x.player ? "You" : x.nemesis ? "Your nemesis" : x.title)}</div>${x.threat ? `<div style="margin-top:1vh">${stars(x.threat)}</div>` : ""}</div></div>
+      ${facts([["Rank", `${x.place}`], ["Runs with", x.outfit ? `<span class="chip2">${crest(x.outfitKey, 2.3)}${esc(cap(x.outfit))}</span>` : ""], ["Last heard of", x.where ? esc(cap(x.where)) : x.player ? "" : "No one can say"], ["Kills", x.kills ? `${x.kills}` : ""],
+        ["Between you", x.player ? "" : record ? esc(cap(record)) : "You have never crossed blades"], x.player && above ? ["Next above", above.known ? esc(above.name) : `Someone you have yet to hear of (${above.place})`] : null])}${news(x.news)}</div>`;
+    if (x.person) askFaces([{ id: x.person, known: x.bySight }]);
+  };
+  rankShow = show;
+  if (!fac) askFaces(list.filter((p) => p.known && p.person).map((p) => ({ id: p.person, known: p.bySight })));
+  show(list.some((x) => x.place === rankAt && x.known) ? rankAt : first ? first.place : 0);
+  $("body").querySelectorAll("[data-rk]").forEach((e) => {
+    e.onmouseenter = () => focusEl(e, true);
+    e.onclick = () => {
+      const x = list.find((k) => k.place === +e.dataset.rk);
+      if (fac && row(x.key) >= 0) { fi = row(x.key); go("Hierarchy"); } else if (x.person) openPerson(x.person);
+    };
+  });
+  $("body").querySelectorAll("[data-rt]").forEach((e) => e.onclick = () => {
+    rankTab = e.dataset.rt; rankAt = 0; render();
+    const c = document.querySelector(`[data-rt="${rankTab}"]`); if (c) focusEl(c, true);
+  });
+  footer([["nav", "Navigate"], ["a", fac ? "Hierarchy" : "Details"], ["lr", "Page"], ["view", "Section"], ["b", "Close"]]);
 }
 const histBanner = (h, lore) => `<div class="hb ${lore ? "lore" : ""}" data-nav>${lore ? `<span class="cd">${esc(h.date)}</span>` : `<span class="hd"></span>`}
   <div><div class="htt">${esc(h.title)}</div><div class="htx">${esc(h.text)}</div></div>${lore ? "" : `<span class="cd">${esc(h.date.replace(/, 4E \d+$/, ""))}</span>`}</div>`;
@@ -591,7 +909,7 @@ function jobs() {
   const left = (j) => j.daysLeft < 0 ? "" : j.daysLeft === 0 ? "Today" : `${j.daysLeft} day${j.daysLeft === 1 ? "" : "s"} left`;
   const cardOf = (j) => {
     const live = j.state === "active", rows = [["Asked by", [j.giver, j.giverRole].filter(Boolean).join(", ") || j.employer], ["Where", j.hold], ["Pay", [j.reward ? j.reward + " septims" : "", j.item ? "something extra" : ""].filter(Boolean).join(", and ")],
-      ["By", j.deadline.replace(/, 4E \d+$/, "")]].filter(([, v]) => v);
+      ["By", j.deadline.replace(/, 4E \d+$/, "")], ["Danger", cap(j.difficulty || "")]].filter(([, v]) => v);
     return `<div class="jcard ${live ? "" : "offer"}">
       <div class="jhead">${face(j.giverPerson, j.giver || j.employer)}
         <div class="jt"><div class="jk">${esc(cap(j.kind))}${left(j) ? `<b class="${j.daysLeft < 2 ? "soon" : ""}">${left(j)}</b>` : live ? "" : "<b>Offered</b>"}</div>
@@ -599,7 +917,9 @@ function jobs() {
           ${j.note ? `<div class="jx">${esc(j.note)}</div>` : ""}</div></div>
       <div class="jbody"><div class="jrows">${rows.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}${j.why ? `<div class="k">Why</div><div>${esc(cap(j.why))}</div>` : ""}</div>
       ${live ? `<div class="jknow"><div><h4>What you know</h4>${(j.notes || []).map((n) => `<p>${esc(n)}</p>`).join("") || `<p>Only what you were told.</p>`}</div>
-        ${j.mark ? `<div class="jmark ${j.markDead ? "dead" : ""}">${face(j.mark, j.markName)}<div class="mn">${esc(j.markName)}</div>${j.markRole ? `<div class="mr">${esc(j.markRole)}</div>` : ""}</div>` : ""}</div>` : ""}</div></div>`;
+        ${j.mark ? `<div class="jmark ${j.markDead ? "dead" : ""}">${face(j.mark, j.markName)}<div class="mn">${esc(j.markName)}</div>${j.markRole ? `<div class="mr">${esc(j.markRole)}</div>` : ""}</div>` : ""}</div>` : ""}</div>
+      ${live ? `<div class="jlog"><span class="btn ${j.tracked ? "on" : ""}" data-nav data-track="${j.id}">${j.tracked ? "Take out of the quest log" : "Add to the quest log"}</span>
+        <span>${j.id === untracked ? "Your quest log holds as many of these as it can. Take one out first." : j.tracked ? "In your quest log, with a marker on the map." : ""}</span></div>` : ""}</div>`;
   };
   const past = (j) => `<div class="box job grey" ${j.giverPerson ? `data-nav data-p="${j.giverPerson}"` : ""}><div><div class="lbl2">${esc(j.title || cap(j.kind))}</div>
         <div style="font-size:1.35vh;margin-top:.5vh">${esc(cap(j.text))}</div></div><div></div>
@@ -613,10 +933,11 @@ function jobs() {
       <h3>Done and failed</h3>${js.filter((j) => !open.includes(j)).map(past).join("") || `<p class="empty">Nothing finished yet.</p>`}
     </div></div>`;
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
+  $("body").querySelectorAll("[data-track]").forEach((e) => e.onclick = () => call("gbTrackJob", JSON.stringify({ job: +e.dataset.track, on: !e.classList.contains("on") })));
   const want = new Map();
   open.forEach((j) => { if (j.giverPerson) want.set(j.giverPerson, true); if (j.mark && !want.has(j.mark)) want.set(j.mark, !!j.markKnown); });
   askFaces([...want].map(([id, known]) => ({ id, known })));
-  footer([["nav", "Navigate"], ["a", "Who it is"], ["view", "Section"], ["b", "Close"]]);
+  footer([["nav", "Navigate"], ["a", "Pick"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // ---- a question put to the player (ui.cpp Ask): the page shows nothing else, over the game ---------------------------
@@ -678,6 +999,7 @@ function letters() {
 // first wanted poster beside it), then three columns balanced by height, in reading order: the other headlines, the
 // sections, the wanted posters and the notices of the dead.
 function paperScreen(p) {
+  slip = null; document.documentElement.classList.remove("slip");
   const para = (t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`;
   const dl = (t) => t ? `<div class="np-dl">${esc(t)}</div>` : "";
   const quote = (q) => q ? `<p class="np-q">${esc(q)}</p>` : "";
@@ -706,6 +1028,9 @@ function paperScreen(p) {
   if ((p.gossip || []).length) blocks.push(`<div class="np-sec">Overheard in the Taverns</div><div class="np-art np-gossip">${p.gossip.map((g) => para(g.body)).join("")}</div>`);
   section("Wanted", posters, wanted);
   section("Notices of the Dead", p.funerals || [], (f) => `<div class="np-dead">${face(f)}<div class="d1">${esc(f.name)}</div>${para(f.text)}${f.rites ? `<div class="w4">${esc(f.rites)}</div>` : ""}</div>`);
+  const work = (n) => `<div class="np-work ${n.state === "open" ? "" : "shut"}" ${n.state === "open" ? "data-nav" : ""} data-job="${n.job}">${workDrawing(n)}<h4>${esc(n.heading)}</h4>${para(n.body)}
+    <div class="w4">${n.reward} septims${n.discreet ? "" : ` &middot; ${esc(cap(n.difficulty))} work`}</div>${stamp(n)}</div>`;
+  section("Work Offered", p.notices || [], work);
   const price = p.price ? `${p.price} septims` : "";
   $("body").innerHTML = `<div class="paper">
     <div class="np-head"><div class="np-ear">Printed in<b>${esc(p.town || "Skyrim")}</b>every third day</div>
@@ -717,12 +1042,76 @@ function paperScreen(p) {
     <div class="np-cols" id="npcols"><div class="np-col"></div><div class="np-col"></div><div class="np-col"></div></div>
     <div class="np-imprint">${esc(p.imprint)}</div></div>`;
   $("npcols").firstElementChild.innerHTML = blocks.map((b) => `<div class="np-blk">${b}</div>`).join("");
+  $("body").querySelectorAll(".np-work[data-nav]").forEach((e) => { e.onclick = () => openSlip(+e.dataset.job); e.onmouseenter = () => focusEl(e, true); });
   askSketches();
   layPaper();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layPaper);
   [250, 1000].forEach((ms) => setTimeout(() => { if (paper === p) layPaper(); }, ms));  // a page without document.fonts: once the faces are in
   $("body").scrollTop = 0;
-  footer([["nav", "Read on"], ["b", paperAlone ? "Close" : "Back"]]);
+  paperFoot();
+}
+function paperFoot() {
+  if (slip) return footer([["nav", "Navigate"], ["a", "Pick"], ["b", "Back to the paper"]]);
+  footer([["nav", "Read on"], ...(paper.notices || []).some((n) => n.state === "open") ? [["a", "Answer a notice"]] : [], ["b", paperAlone ? "Close" : "Back"]]);
+}
+// ---- work in the papers: a notice picked out lies larger over the sheet, to be answered or left --------------------------
+let slip = null, untracked = 0;  // the notice {job...} being answered; the job the quest log had no room for
+function workDrawing(n) { return n.beast ? `<div class="np-face beast" data-beast="${esc(n.beast)}"></div>` : ""; }
+function stamp(n) { return n.state === "open" ? "" : `<div class="np-stamp">${n.state === "taken" ? "Taken" : "Filled"}</div>`; }
+function noticeOf(job) { return paper && (paper.notices || []).find((n) => n.job === job); }
+function openSlip(job) {
+  const n = noticeOf(job);
+  if (!n || n.state !== "open") return;
+  slip = { ...n, said: "" };
+  drawSlip();
+}
+function drawSlip() {
+  const n = slip, old = document.querySelector(".np-slip");
+  if (old) old.remove();
+  document.documentElement.classList.toggle("slip", !!n);
+  paperFoot();
+  if (!n) return;
+  const e = document.createElement("div");
+  e.className = "np-slip";
+  e.innerHTML = `<div class="np-slipin"><div class="np-sec">Work Offered</div>${workDrawing(n)}<h2>${esc(n.heading)}</h2><p>${esc(n.body)}</p>
+      <div class="np-terms"><div>Pay<b>${n.reward} septims</b></div>${n.discreet ? "" : `<div>The work is<b>${esc(cap(n.difficulty))}</b></div>`}</div>
+      ${n.said ? `<div class="np-said ${n.ok ? "ok" : ""}">${esc(n.said)}</div>` : ""}
+      <div class="np-pick">${n.ok ? `<span data-nav data-slip="leave">Back to the paper</span>` : `<span data-nav data-slip="take">Take the job</span><span data-nav data-slip="leave">Leave it</span>`}</div></div>`;
+  document.querySelector(".paper").appendChild(e);
+  e.onclick = (ev) => { if (ev.target === e) closeSlip(); };
+  e.querySelectorAll("[data-slip]").forEach((b) => { b.onmouseenter = () => focusEl(b, true); b.onclick = () => b.dataset.slip === "take" ? call("gbTakeJob", JSON.stringify({ job: n.job })) : closeSlip(); });
+  focusEl(e.querySelector("[data-slip]"), true);
+  askSketches();
+}
+function closeSlip() {
+  const job = slip && slip.job;
+  slip = null; drawSlip();
+  const e = document.querySelector(`.np-work[data-job="${job}"]`);
+  focusEl(e && e.hasAttribute("data-nav") ? e : null, true);
+}
+window.gbTaken = (s) => {
+  let r; try { r = JSON.parse(s); } catch (e) { return; }
+  const n = noticeOf(r.job);
+  if (n && r.ok) {
+    n.state = "taken";
+    const e = document.querySelector(`.np-work[data-job="${r.job}"]`);
+    if (e) { e.classList.add("shut"); e.removeAttribute("data-nav"); e.onclick = null; e.insertAdjacentHTML("beforeend", stamp(n)); }
+  }
+  if (slip && slip.job === r.job) { slip.ok = r.ok; slip.said = r.text; drawSlip(); }
+};
+// The game's side after a change made here: the same page stays up, with the new state in it.
+window.gbData = (s) => {
+  let d; try { d = JSON.parse(s); } catch (e) { return; }
+  D = d; untracked = 0;
+  if (!paper && !person && !ask) stayPut();
+};
+window.gbTracked = (s) => { let r; try { r = JSON.parse(s); } catch (e) { return; } if (r.on && !r.ok) { untracked = r.job; if (sec === "Jobs" && !paper && !person) stayPut(); } };
+function stayPut() {
+  const at = $("body").scrollTop, track = cur && cur.dataset.track;
+  render();
+  $("body").scrollTop = at;
+  const e = track && document.querySelector(`[data-track="${track}"]`);
+  if (e) focusEl(e, true);
 }
 // The faces in the notices: drawn by the plugin from the portraits it keeps, in this sheet's own ink, and set as each one
 // comes in. Without one (never pictured, or nothing to draw from) the notice is words alone.
@@ -732,7 +1121,12 @@ function paperInk() {
 }
 function askSketches() {
   const ink = paperInk(), want = {};
-  document.querySelectorAll(".np-face").forEach((e) => {
+  document.querySelectorAll(".np-face[data-beast]").forEach((e) => {
+    const k = e.dataset.beast + ink;
+    if (sketches[k]) setSketch(e, sketches[k]);
+    else if (!(k in sketches)) { sketches[k] = ""; call("gbBeast", JSON.stringify({ beast: e.dataset.beast, ink })); }
+  });
+  document.querySelectorAll(".np-face[data-sketch]").forEach((e) => {
     const k = e.dataset.sketch + ink;
     if (k in sketches) setSketch(e, sketches[k]);
     else want[e.dataset.sketch] = e.dataset.scaly === "1";
@@ -743,11 +1137,16 @@ function askSketches() {
 function setSketch(e, url) { if (url) { e.innerHTML = `<img src="${url}" alt="">`; e.classList.add("on"); } }
 window.gbSketch = (s) => {
   let f; try { f = JSON.parse(s); } catch (e) { return; }
-  sketches[f.person + f.ink] = f.url;
+  sketches[(f.beast || f.person) + f.ink] = f.url;
   if (!paper || !document.querySelector(".paper")) return;
   if (paperInk() !== f.ink) return askSketches();  // the theme's sheet came in after the asking: again, in its ink
+  if (f.coming) {  // the creature is standing for its picture: ask again
+    const p = paper;
+    setTimeout(() => { if (paper === p) call("gbBeast", JSON.stringify({ beast: f.beast, ink: f.ink })); }, 500);
+    return;
+  }
   if (!f.url) return;
-  document.querySelectorAll(`.np-face[data-sketch="${f.person}"]`).forEach((e) => setSketch(e, f.url));
+  document.querySelectorAll(f.beast ? `.np-face[data-beast="${f.beast}"]` : `.np-face[data-sketch="${f.person}"]`).forEach((e) => setSketch(e, f.url));
   layPaper();  // the columns even out again round the picture
 };
 // A story's text cut in two at the sentence nearest its middle ("" second half when it is too short to split).
@@ -932,27 +1331,30 @@ function metPage() {
   frame("You", `${ms.length} remember you${like ? `, ${like} gladly` : ""}`);
   const day = (d) => String(d || "").replace(/, 4E \d+$/, "");
   const red = (x) => x.tone === "bad" || x.tone === "fear";
-  const kv = [["What " + he + " is", m.role], ["Temper", cap(m.temper)], ["Just now", cap(m.mood)], ["Last seen", [day(m.seen), m.place].filter(Boolean).join(", ")],
-              ["Met", `${m.meetings} time${m.meetings === 1 ? "" : "s"}${m.talks ? `, talked ${m.talks === 1 ? "once" : m.talks + " times"}` : ""}`]].filter(([, v]) => v);
   const at = $("metl") ? $("metl").scrollTop : 0;
-  $("body").innerHTML = `<div class="split"><div class="list" id="metl">${ms.map((x, i) => `<div class="li ${red(x) ? "red" : ""} ${i === metAt ? "lead" : ""}" data-nav data-i="${i}">${esc(x.name)}
-      <div class="s">${esc([x.role, x.feeling].filter(Boolean).join(" - "))}</div></div>`).join("")}</div>
-    <div class="panel">${figuresOn ? `<div class="pwrap">` : ""}<div>
-      <h3>${esc(m.name)}</h3><p><span class="tag ${red(m) ? "red" : m.tone ? "tan" : ""}">${esc(cap(m.feeling))}</span></p>
-      <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
-      <h3>What ${he} knows of you</h3>${m.memories.map((n) => `<div class="story"><span class="tag">${esc(day(n.date).replace(/^\w+, /, ""))}</span><span>${esc(cap(n.text))}.</span><span></span></div>`).join("")
-        || `<p class="empty">Your face, and nothing more.</p>`}
-      ${(m.life || []).length ? `<h3>How ${he} lives</h3>${m.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
-      ${(m.ties || []).length ? `<h3>Whom ${he} knows</h3>${m.ties.map((n) => `<div class="tie ${n.date === "can't stand" ? "foe" : ""}"><span class="tag ${n.date === "can't stand" ? "red" : ""}">${esc(cap(n.date))}</span><span>${esc(n.text)}</span></div>`).join("")}` : ""}
-      ${(m.diary || []).length ? `<h3>Lately</h3>${m.diary.map((n) => `<div class="story"><span class="tag">${esc(day(n.date).replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
-      ${m.person ? `<p><span class="btn" data-nav id="metp">${cap(pronouns(m)[2])} page</span></p>` : ""}
-    </div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="follower" data-p="${m.figure}" data-known="1"><div class="fig"></div>
-      <div class="hint">${figHint()}</div></div></div></div>` : ""}</div></div>`;
+  const his = m.female ? "her" : "his", He = cap(he), tone = red(m) ? "red" : m.tone ? "bone" : "";
+  const when = (d) => day(d).replace(/^\w+, /, ""), dated = (n) => `<div class="pd"><b>${esc(when(n.date))}</b><span>${esc(cap(n.text))}</span></div>`;
+  const more = (n) => n > 1 ? `<i>+${n - 1}</i>` : "", mem = m.memories || [], ties = m.ties || [], life = m.life || [], diary = m.diary || [];
+  const foe = (n) => n.date === "can't stand", kv = [["What " + he + " is", m.role], ["To you", m.bond], ["Temper", cap(m.temper)], ["Just now", cap(m.mood)]].filter(([, v]) => v);
+  const groups = [
+    { label: "Toward you", rows: [
+      [red(m) ? "grudge" : "eye", esc(cap(m.feeling)), "", tone, { title: esc(cap(m.feeling)), sub: `What ${he} makes of you`, html: `<div class="pkv">${kv.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join("")}</div>` }],
+      ["heard", mem.length ? esc(cap(mem[0].text)) : m.bond ? "You two have a history" : "Your face, and nothing more", more(mem.length), "", { title: `What ${he} knows of you`,
+        html: mem.map(dated).join("") || `<p class="dim">${m.bond ? "You two have a history." : "Your face, and nothing more."}</p>` }]] },
+    { label: `About ${him}`, rows: [
+      (m.seen || m.place) && ["days", `Last seen ${esc([when(m.seen), m.place].filter(Boolean).join(", "))}`, "", "", { title: "Last seen", html: `<p class="ptext">${esc([day(m.seen), m.place].filter(Boolean).join(", "))}</p>` }],
+      life.length && ["life", esc(life[0]), more(life.length), "", { title: `How ${he} lives`, html: life.map((x) => `<p>${esc(x)}</p>`).join("") }],
+      ties.length && ["ties", `${esc(cap(ties[0].date))}: ${esc(ties[0].text)}`, more(ties.length), "", { title: `Whom ${he} knows`, html: ties.map((n) => `<div class="pl ${foe(n) ? "red" : ""}">${sign("ties")}<span><i>${esc(cap(n.date))}</i> ${esc(n.text)}</span></div>`).join("") }],
+      diary.length && ["story", esc(cap(diary[0].text)), more(diary.length), "", { title: "Lately", html: diary.map(dated).join("") }]].filter(Boolean) }].filter((g) => g.rows.length);
+  personPage({ cls: "met", person: m.figure, known: true, name: m.name, sub: [m.role, m.bond].filter(Boolean).join(" - "), groups,
+    record: [[m.meetings, "Met", "Meetings"], [m.talks, "Talked", "Talks"], [mem.length, "Knows", `Things ${he} knows of you`]],
+    before: `<div class="plist" id="metl">${ms.map((x, i) => `<div class="li ${red(x) ? "red" : ""} ${i === metAt ? "lead" : ""}" data-nav data-i="${i}">${esc(x.name)}<div class="s">${esc(x.feeling || x.role || "")}</div></div>`).join("")}</div>`,
+    after: m.person ? `<div class="prow" data-nav id="metp" style="margin-top:1.4vh">${sign("who")}<span class="px">${cap(his)} own page</span></div>` : "" });
   $("metl").scrollTop = at;
-  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
   $("body").querySelectorAll(".li[data-i]").forEach((e) => e.onclick = () => { metAt = +e.dataset.i; render(); });
   if ($("metp")) $("metp").onclick = () => openPerson(m.person);
-  footer([["nav", "Navigate"], ["a", "Look closer"], ["view", "Section"], ["b", "Close"]]);
+  showCard($("body").querySelector('[data-row="0"]'));
+  footer([["nav", "Navigate"], ["a", "Look closer"], ["lr", "Page"], ["view", "Section"], ["b", "Close"]]);
 }
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
@@ -1049,16 +1451,49 @@ function followers() {
   footer([["nav", "Navigate"], ["a", "Look closer"], ["view", "Section"], ["b", "Close"]]);
 }
 
-// Reputation: his true alignment on a slider beside his figure, which glows blue, red or grey behind him; what each
+// Reputation: his true alignment on a slider beside his figure, in smoke and light by it; what each
 // hold and outfit believes of him (they only know what got out), and the deeds that moved it.
 const kPlayerFigure = 4294967295;
-function alignColour(t) {
-  const grey = GB_THEME.align.grey, to = t > 0 ? GB_THEME.align.good : GB_THEME.align.bad;  // themes/themes.js
-  const a = Math.abs(t), k = a < 150 ? 0 : 0.3 + 0.7 * Math.min(1, (a - 150) / 850);
-  return grey.map((g, i) => Math.round(g + (to[i] - g) * k));
+// The smoke behind him and the mist before him (scenes/scenes.css), after how far his name has gone: bare smoke up to 150 either way.
+function aura(t) {
+  const far = Math.max(0, Math.min(1, (Math.abs(t) - 150) / 650)), k = Math.abs(t) < 150 ? 0 : .45 + .55 * far;
+  const v = `--bad:${(t < 0 ? k : 0).toFixed(2)};--good:${(t > 0 ? k : 0).toFixed(2)};--plain:1`, smoke = `<i class="s"></i><i class="s b"></i>`;
+  const sparks = Array.from({ length: 14 }, (_, i) => `<b style="left:${8 + (i * 37) % 86}%;top:${30 + (i * 53) % 62}%;animation-delay:-${(i * 1.7) % 7}s;animation-duration:${5 + (i * 3) % 5}s"></b>`).join("");
+  return [`<div class="aura" style="${v}"><div class="plain">${smoke}</div>${t < 0 && k ? `<div class="bad">${smoke}${sparks}</div>` : ""}${t > 0 && k ? `<div class="good">${smoke}<div class="shafts"></div><div class="glare"></div>${sparks}</div>` : ""}</div>`,
+          `<div class="veil" style="${v}">${k < .9 ? `<div class="plain">${smoke}</div>` : ""}${t < 0 && k ? `<div class="bad">${smoke}</div>` : ""}${t > 0 && k ? `<div class="good">${smoke}</div>` : ""}</div>`];
+}
+// The slider: a bow, bent to the left by BOW vh in the middle, blue over violet to red.
+const BOW = 2.2, bow = (pc) => `--bow:${(-BOW * (1 - Math.pow(pc / 50 - 1, 2))).toFixed(2)}vh`;
+function bendTube(tube) {  // in the theme's own colours: its straight tube's gradient, read before it gives way to the bent one
+  const old = tube.querySelector("svg");
+  if (old) old.remove();
+  tube.classList.remove("bent");
+  const own = getComputedStyle(tube).backgroundImage, at = own.lastIndexOf("linear-gradient(");
+  const stops = [...own.slice(at).matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{3,8})\s+([\d.]+)%/gi)].map((m) => `<stop offset="${m[2] / 100}" stop-color="${m[1]}"/>`).join("")
+    || `<stop offset="0" stop-color="#c3d3dd"/><stop offset=".5" stop-color="#444"/><stop offset="1" stop-color="#ee5d5d"/>`;
+  const d = "M34 0 " + Array.from({ length: 20 }, (_, i) => { const y = (i + 1) * 5; return `L${(34 - 10 * BOW * (1 - Math.pow(y / 50 - 1, 2))).toFixed(1)} ${y}`; }).join(" ");
+  tube.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 34 100" preserveAspectRatio="none"><defs><linearGradient id="bowg" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">${stops}</linearGradient></defs>
+    <path d="${d}" fill="none" class="rim" stroke-width="12" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" stroke="url(#bowg)" stroke-width="9" vector-effect="non-scaling-stroke"/></svg>`);
+  tube.classList.add("bent");
 }
 const repCls = (v) => (v >= 150 ? "rgood" : v <= -150 ? "rbad" : "rgrey");
 const signed = (v) => (v > 0 ? "+" : "") + v;
+// What people know of him: a tile a fact, two to a row, his arms, his skills and his name apart.
+function knownFacts(a) {
+  const all = a.known || [], of = (...k) => all.filter((f) => k.includes(f.kind));
+  if (!all.length) return `<p class="empty">No one could say a thing about you.</p>`;
+  let arms = 0;
+  const sub = { who: (f) => f.note || "What they take you for", arm: (f) => f.note || (arms ? "Your second weapon" : "Your weapon of choice"), voice: () => "They have heard you Shout",
+    skill: (f) => f.note, with: () => "You stand with them", deed: () => "Known for", crime: () => "Crimes they know of", wanted: (f) => `Wanted, ${f.note}` };
+  const tile = (f) => {
+    const s = sub[f.kind] ? sub[f.kind](f) : f.note, bad = f.kind === "crime" || f.kind === "wanted";
+    if (f.kind === "arm") arms++;
+    return `<div class="kt"><span class="${bad ? "rbad" : f.kind === "deed" ? "rgood" : ""}">${sign(f.icon)}</span><div><b>${esc(cap(f.text))}</b><i>${esc(s)}</i></div></div>`;
+  };
+  const fights = of("arm", "voice").map(tile).join("");
+  const unseen = a.seenFight ? "" : `<div class="kt wide unseen"><span>${sign("")}</span><div><b>How you fight</b><i>Too few have watched you to say</i></div></div>`;
+  return [of("who", "with").map(tile).join(""), unseen + fights, of("skill").map(tile).join(""), of("deed", "crime", "wanted").map(tile).join("")].filter(Boolean).map((g) => `<div class="kg">${g}</div>`).join("");
+}
 function reputationPage() {
   const a = D.player.align || {};
   if (!a.on) {
@@ -1067,22 +1502,23 @@ function reputationPage() {
     footer([["view", "Section"], ["b", "Close"]]);
     return;
   }
-  // The slider and the glow: his overall reputation (the truth less what no one knows); each hold and faction moves it
+  // The slider and the smoke: his overall reputation (the truth less what no one knows); each hold and faction moves it
   // by what he did there.
-  const t = Math.max(-1000, Math.min(1000, (a.overall ?? a.truth) | 0)), c = alignColour(t);
+  const t = Math.max(-1000, Math.min(1000, (a.overall ?? a.truth) | 0));
   const shiftTxt = (v) => (Math.abs(v) >= 5 ? `<span class="sh ${v > 0 ? "rgood" : "rbad"}">${signed(v)}</span>` : "");
   const hereRow = (a.holds || []).find((h) => h.here) || {};
   // An area never leaves his overall tier: with a bad name the best it thinks is the mildest bad rank, with a good
   // name the worst is the lowest good one (only a Neutral name swings either way).
   const ni = (a.rankMins || []).findIndex((m) => m <= 0), rk = a.ranks || [];
   const topBad = rk[ni + 1] || "", lowGood = ni > 0 ? rk[ni - 1] : "";
-  const hex = "#" + c.map((x) => x.toString(16).padStart(2, "0")).join("");
+  const hex = "#" + (Math.abs(t) < 150 ? [120, 128, 136] : t > 0 ? [170, 214, 255] : [255, 120, 52]).map((x) => x.toString(16).padStart(2, "0")).join("");
+  const [smokeBack, smokeFront] = aura(t);
   const yOf = (v) => (1 - (Math.max(-1000, Math.min(1000, v)) + 1000) / 2000) * 100;  // revered on top
   const worn = D.player.worn || "";
   frame("Reputation", `[${worn || a.rank}]`);
   const ticks = (a.ranks || []).map((r, i) => {
     const lo = a.rankMins[i], hi = i ? a.rankMins[i - 1] : 1000, mid = (Math.max(lo, -1000) + hi) / 2;
-    return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%"></div><div class="tick" style="top:${yOf(mid)}%;width:0"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
+    return `<div class="tick" style="top:${yOf(lo > -1000 ? lo : -1000)}%;${bow(yOf(lo > -1000 ? lo : -1000))}"></div><div class="tick" style="top:${yOf(mid)}%;width:0;${bow(yOf(mid))}"><span class="${r === a.rank ? "on" : ""}">${esc(r)}</span></div>`;
   }).join("");
   const bar = (v) => `<div class="abar"><i class="${v >= 0 ? "good" : "bad"}" style="width:${Math.min(50, Math.abs(v) / 20)}%"></i></div>`;
   const holds = (a.holds || []).map((h) => `<div class="arow ${h.here ? "here" : ""} ${h.heard ? "" : "unheard"}"><span class="n">${esc(h.name)}</span>${bar(h.heard ? h.believed : 0)}
@@ -1106,16 +1542,18 @@ function reputationPage() {
         : `Your name across Skyrim, ${signed(hereRow.shift | 0)} for what you have done here.`}${t < -150 && a.hereRank === topBad && (hereRow.shift | 0) > 0
         ? ` With a name like yours, ${esc(topBad)} is the best they will think of you.` : t >= 150 && a.hereRank === lowGood && (hereRow.shift | 0) < 0
         ? ` With a name like yours, ${esc(lowGood)} is the worst they will think of you.` : ""}</p>` : ""}
+      <h3>What people know of you</h3><div class="akn">${knownFacts(a)}</div>
       <h3>The holds</h3>${holds || `<p class="empty">No one has heard of you.</p>`}
     </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
-        <div class="mark" style="top:${yOf(t)}%" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
-      <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" style="--glow:rgba(${c},.85);--glowd:rgba(${c},.28)">
-        <div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>
+        <div class="mark" style="top:${yOf(t)}%;${bow(yOf(t))}" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%;${bow(yOf(a.here))}" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
+      <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" >
+        ${smokeBack}<div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>${smokeFront}
         ${worn ? `<div class="worn">${esc(worn)}</div>` : ""}${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
       <h3>The factions</h3>${outfits || `<p class="empty">No faction has an opinion of you.</p>`}
     </div></div>`;
+  bendTube($("body").querySelector(".gauge .tube"));
   dragFigure($("astage").querySelector(".slot"));
   footer([["lr", "Part"], ["view", "Section"], ["b", "Close"]]);
 }
@@ -1171,7 +1609,7 @@ function settings() {
     return head + `<div class="opt sm ${c.on ? "on" : ""}" data-nav data-cat="${esc(c.key)}" style="--acc:${esc(gbAccent(c.accent))}"><span class="bx"></span>${nicon(c.icon)}${esc(c.label)}</div>`;
   }).join("");
   $("body").innerHTML = `<div class="cols"><div><h3>On screen</h3>${opt("nameCard", "Name card when you aim at someone who knows you")}
-      ${opt("titleCard", "Title card when a nemesis turns up")}${opt("quiet", "Quiet: only the nemesis title card and what you must answer")}
+      ${opt("titleCard", "Title card when a nemesis turns up")}${opt("repGauge", "Reputation indicator when it goes up or down")}${opt("quiet", "Quiet: only the nemesis title card and what you must answer")}
       <h3>Opening this menu</h3><div class="opt" data-nav id="rebind">Keyboard &nbsp;<span class="keycap ${capturing ? "wait" : ""}">${capturing ? "Press a key" : esc(keyName(s.menuKey))}</span>
       &nbsp;<span style="color:var(--dim)">${capturing ? "Esc cancels" : "select to change"}</span></div>
       ${opt("gamepadHold", `Gamepad: hold Start (${Number(s.holdSeconds).toFixed(1)} s) to open; a tap still opens the Journal`)}
@@ -1181,6 +1619,10 @@ function settings() {
       <div class="lbl" style="color:var(--dim)">Show</div>${seg("noticeShow", [["all", "Everything"], ["important", "Important only"], ["off", "Nothing"]])}
       <div class="lbl" style="color:var(--dim)">Where</div>${seg("noticePos", [["topleft", "Top left"], ["top", "Top"], ["topright", "Top right"], ["bottomleft", "Bottom left"], ["bottomright", "Bottom right"]])}
       <div class="lbl" style="color:var(--dim)">How long</div><div class="seg"><span data-nav data-secs="-1">&minus;</span><span class="on">${Number(s.noticeSeconds).toFixed(0)} s</span><span data-nav data-secs="1">+</span></div>
+      <h3>What people say to you</h3>
+      <div class="lbl" style="color:var(--dim)">Where</div>${seg("talkPos", [["topleft", "Top left"], ["top", "Top"], ["topright", "Top right"], ["bottomleft", "Bottom left"], ["bottom", "Bottom"], ["bottomright", "Bottom right"]])}
+      <div class="lbl" style="color:var(--dim)">How long</div><div class="seg"><span data-nav data-tsecs="-1">&minus;</span><span class="on">${Number(s.talkSeconds).toFixed(0)} s</span><span data-nav data-tsecs="1">+</span></div>
+      <h3>Which notices</h3>
       <div class="ncats">${cats}</div></div></div>`;
   $("body").querySelectorAll("[data-k]").forEach((e) => e.onclick = () => {
     const k = e.dataset.k; s[k] = !s[k]; e.classList.toggle("on", s[k]); call("gbSetting", JSON.stringify({ [k]: s[k] }));
@@ -1191,6 +1633,10 @@ function settings() {
   $("body").querySelectorAll("[data-secs]").forEach((e) => e.onclick = () => {
     s.noticeSeconds = Math.max(2, Math.min(20, Math.round(+s.noticeSeconds + +e.dataset.secs)));
     call("gbSetting", JSON.stringify({ noticeSeconds: s.noticeSeconds })); render();
+  });
+  $("body").querySelectorAll("[data-tsecs]").forEach((e) => e.onclick = () => {
+    s.talkSeconds = Math.max(2, Math.min(20, Math.round(+s.talkSeconds + +e.dataset.tsecs)));
+    call("gbSetting", JSON.stringify({ talkSeconds: s.talkSeconds })); render();
   });
   $("body").querySelectorAll("[data-cat]").forEach((e) => e.onclick = () => {
     const c = N.categories.find((x) => x.key === e.dataset.cat); if (!c) return;
@@ -1252,66 +1698,115 @@ window.gbShowPage = (s) => {
   let p; try { p = JSON.parse(s); } catch (e) { return; }
   if (!p.name) return;
   if (p.portrait) faces[p.person] = { person: p.person, url: p.portrait, seen: p.seen, cutout: p.cutout };
+  if (!person || person.person !== p.person) prow = 0;
   person = p;
   render();
 };
+// After the cultist page of Assassin's Creed Odyssey (user, 2026-12-28): his name and short rows down the left, each with
+// a round sign; the row picked opens a card beside it with all there is to say; he himself, close, fills the rest.
+let prow = 0, pcards = [];  // the row picked, kept when the page is drawn again; each row's card
+const SIGNS = {  // our own, 24 x 24 strokes
+  grudge: "M5 4l14 14M19 4L5 18M3.5 15l5 5M20.5 15l-5 5", eye: "M3 12c4-6 14-6 18 0c-4 6-14 6-18 0zM12 9.4a2.6 2.6 0 1 0 .01 0z",
+  who: "M12 4a4 4 0 1 0 .01 0zM5 20c0-8 14-8 14 0", ties: "M9 7.5a4.5 4.5 0 1 0 .01 0zM15 7.5a4.5 4.5 0 1 0 .01 0z",
+  marks: "M8 4L6 20M13 4l-2 16M18 4l-2 16", story: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h3", took: "M5 9h14l-1.5 11h-11zM9 9c0-6 6-6 6 0",
+  title: "M4 19h16M4 16L3 7l5 4 4-6 4 6 5-4-1 9z", skill: "M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z", life: "M4 11l8-7 8 7M6 10v10h12V10",
+  heard: "M4 5h16v11H11l-5 4v-4H4z", debt: "M12 4a8 8 0 1 0 .01 0zM12 8v8", days: "M5 6h14v14H5zM5 10h14M9 3v5M15 3v5", record: "M5 20V11M10 20V5M15 20v-7M20 20V8",
+  weak: "M12 3l8 3c0 8-3 12-8 15c-5-3-8-7-8-15zM12 3l-2 6 4 4-2 8", strong: "M12 3l8 3c0 8-3 12-8 15c-5-3-8-7-8-15z",
+  // arms and spells
+  sword: "M19.5 3.5v3L10 16l-2-2 9-10.5zM6 11.5l6.5 6.5M8.5 15.5L4 20", greatsword: "M12 2l2 3v11h-4V5zM6 16h12M12 16v6", dagger: "M18.5 5.5l-2 5-5 4-2-2 4-5zM7.5 10.5l6 6M9.5 14.5L5 19",
+  axe: "M9 3v18M9 6c2 0 3.5-1 5-3 5.5 4 5.5 10 0 14-1.5-2-3-3-5-3", battleaxe: "M12 3v18M12 6c2 0 3-1 4-3 5 4 5 10 0 14-1-2-2-3-4-3M12 6c-2 0-3-1-4-3-5 4-5 10 0 14 1-2 2-3 4-3",
+  mace: "M15 4.5a4.5 4.5 0 1 0 .01 0zM11.7 12.3L4 20M15 2v2.500M19.5 9H22M15 13.500V16M10.5 9H8", warhammer: "M5 4h14v6H5zM12 10v11", bow: "M7 3c10 3 10 15 0 18M7 3v18M3 12h17M17 9l3 3-3 3",
+  crossbow: "M12 3v18M4 10c3-5 13-5 16 0M4 10l8 4 8-4M9.5 5.500L12 3l2.5 2.5", staff: "M8 22l4.5-12M14 3a3.5 3.5 0 1 0 .01 0z", fists: "M6 12V8.500h3V7.500h6v1h3V14c0 4-2 6-5 6h-3c-3 0-4-3-4-6zM9 8.500V12M12 7.500V12M15 8.500V12",
+  fire: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z", frost: "M12 3v18M4.2 7.500l15.6 9M19.8 7.500l-15.6 9M9.5 4.500L12 7l2.5-2.500M9.5 19.500L12 17l2.5 2.5",
+  shock: "M13 2L6 13h5l-1 9 8-12h-5z", spells: "M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z", voice: "M4.5 12h1M9 8.5c2 2 2 5 0 7M13 6c4 4 4 8 0 12M17 3.5c6 5 6 12 0 17",
+  // skills (Skyrim's own names for them)
+  OneHanded: "M19.5 3.5v3L10 16l-2-2 9-10.5zM6 11.5l6.5 6.5M8.5 15.5L4 20", TwoHanded: "M5 4l14 14M19 4L5 18M3.5 15l5 5M20.5 15l-5 5", Archery: "M12 4a8 8 0 1 0 .01 0zM12 8a4 4 0 1 0 .01 0zM12 11.500v1",
+  HeavyArmor: "M7 4l3 2h4l3-2 3 4-2 3v9H6v-9L4 8zM12 6v14M7 14h10", LightArmor: "M8 4c1 3 7 3 8 0l4 3-2 4v9H6v-9L4 7z", Destruction: "M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z",
+  Conjuration: "M12 3l9 16H3zM12 10a3 3 0 1 0 .01 0z", Restoration: "M12 3a9 9 0 1 0 .01 0zM12 7.500v9M7.5 12h9", Alteration: "M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12v9M12 12l8-4.500M12 12L4 7.5",
+  Illusion: "M3 12c4-6 14-6 18 0c-4 6-14 6-18 0zM12 9.400a2.6 2.6 0 1 0 .01 0z", Smithing: "M4 7h16c0 3-3 4-6 4v4l3 3H7l3-3v-4c-3 0-6-1-6-4z", Alchemy: "M10 3v6l-5 9c-1 2 0 3 2 3h10c2 0 3-1 2-3l-5-9V3M8.5 3h7M7.5 15h9",
+  Enchanting: "M7 4h10l4 5-9 12L3 9zM3 9h18M9 9l3 12 3-12", Speechcraft: "M4 5h16v11H11l-5 4v-4H4z", Pickpocket: "M5 9h14l-1.5 11h-11zM9 9c0-6 6-6 6 0", Sneak: "M3 10c4 6 14 6 18 0M6 13l-2 3M12 14.500V18M18 13l2 3",
+  Lockpicking: "M6 11h12v9H6zM8.5 11V8c0-5 7-5 7 0v3M12 14v3",
+  // his name
+  with: "M6 3h12v17l-6-4-6 4z", deed: "M12 3l2.7 6 6.3.6-4.8 4.3 1.5 6.600L12 17l-5.7 3.5 1.5-6.600L3 9.6 9.3 9z", crime: "M12 3c-5 0-8 3-8 7 0 3 2 4 3 5v4h10v-4c1-1 3-2 3-5 0-4-3-7-8-7zM9 10v1.500M15 10v1.500M12 14v1.5",
+  wanted: "M6 3h12v18H6zM9 6.500h6M12 9.500a2.5 2.5 0 1 0 .01 0zM9 17.500h6" };
+const sign = (k) => `<span class="sg">${SIGNS[k] ? `<svg viewBox="0 0 24 24"><path d="${SIGNS[k]}"/></svg>` : "?"}</span>`;
+// Someone's page: his name, rows of what there is to say with a card beside the one picked, how often they met, and he
+// himself large at the right. For the outfits' people and nemeses (personScreen) and for whoever he met (metPage).
+function personPage({ cls = "", fallen = false, person: id, known, name, sub, groups, record, before = "", after = "" }) {
+  pcards = groups.flatMap((g) => g.rows.map((x) => ({ tone: x[3], ...x[4] })));
+  const tiles = pcards.push({ tone: "", title: "On record", sub: "Between the two of you", html: `<div class="pkv">${record.map(([v, , t, bad]) => `<span>${t}</span><b class="${bad && v ? "red" : ""}">${v || 0}</b>`).join("")}</div>` }) - 1;
+  let at = 0;
+  $("body").innerHTML = `<div class="pp ${cls}">${figuresOn ? `<div id="pstage"><div class="slot ${fallen ? "defeated" : ""}" data-slot="person" data-p="${id}" data-known="${known ? 1 : 0}"><div class="fig"></div>
+      <div class="hint">${figHint()}</div></div></div>` : ""}${before}
+    <div class="pcol"><h2>${esc(name)}</h2><div class="psub ${fallen ? "red" : ""}">${esc(sub)}</div>
+      ${groups.map((g) => `<h3>${g.label}${g.count ? ` <span class="count">${g.count}</span>` : ""}</h3>${g.rows.map(([k, text, note, t]) =>
+        `<div class="prow ${t}" data-nav data-row="${at++}">${sign(k)}<span class="px">${text}</span>${note || ""}</div>`).join("")}`).join("")}
+      <h3>On record</h3><div class="prec" data-nav data-row="${tiles}">${record.map(([v, t, , bad]) => `<div><b class="${bad && v ? "red" : ""}">${v || 0}</b><span>${t}</span></div>`).join("")}</div>${after}</div>
+    <div class="pcard" id="pcard"></div></div>`;
+  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  $("body").querySelectorAll("[data-row]").forEach((e) => { e.onclick = () => focusEl(e); e.onmousemove = () => { if (cur !== e) focusEl(e, true); }; });
+  return tiles;
+}
 function personScreen(p) {
   const [he, him, his] = pronouns(p), He = cap(he), His = cap(his);
-  frame(p.name, [p.rank && p.outfit ? p.rank + " of " + p.outfit : p.outfit, !p.alive && "dead", !p.met && p.alive && "never met you"].filter(Boolean).join("  -  "));
-  const lvl = p.level ? `${p.level}${p.levelGained > 0 ? `  (+${p.levelGained} since you came)` : ""}` : "";
-  const kv = [["Role", p.rank || (p.outfit ? "sworn" : "")], ["Level", lvl], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade], ["Faith", p.faith],
-              ["Patron", p.patron], ["From", p.home]].filter(([, v]) => v);
-  const ties = (p.kin || []).map((k) => {
-    const m = k.match(/^(\S+)\s+(.*)$/) || [k, "", k];
-    const foe = m[1] === "rival";
-    return `<div class="tie ${foe ? "foe" : ""}"><span class="tag ${foe ? "red" : ""}">${esc(m[1])}</span><span>${esc(m[2])}</span></div>`;
-  }).join("");
-  const story = (p.story || []).slice().reverse().map((l) => {
-    const m = l.match(/^(4E \d+): (.*)$/) || [l, "", l];
-    return `<div class="story"><span class="tag">${esc(m[1] || "-")}</span><span>${esc(m[2])}</span><span></span></div>`;
-  }).join("");
-  const t = p.threat || 1;
-  $("body").innerHTML = `${figuresOn ? `<div class="pwrap">` : ""}<div class="cols"><div>
-      <div class="who"><div class="face"><img data-face="${p.person}" class="${p.cutout ? "unseen" : ""}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div><div style="flex:1">
-        ${p.outfit ? `<span class="tag tan">${esc(p.outfit)}</span>` : ""}<h3 style="margin-top:1.4vh">${p.outfit ? "With the outfit" : "Who " + he + " is"}</h3>
-        <div class="kv">${kv.map(([k, v]) => `<div class="k">${k}</div><div>${esc(v)}</div>`).join("")}</div>
-        ${p.portrait && !p.seen ? `<p style="color:var(--dim)">You have never seen ${his} face.</p>` : ""}</div></div>
-      ${ties ? `<h3>Ties</h3>${ties}` : ""}
-      ${p.marks && p.marks.length ? `<h3>Marks</h3><div class="chips">${p.marks.map((m) => `<span class="tag red">${esc(m)}</span>`).join("")}</div>` : ""}
-      ${(p.skills || []).length ? `<h3>Skills <span class="count">level ${p.level}, ${Math.round((p.levelProgress || 0) * 100)}% to the next</span></h3>
-        <div class="chips">${p.skills.map((s) => `<span class="tag tan">${esc(s.name)} ${s.value}</span>`).join("")}</div>
-        ${p.trains ? `<p style="color:var(--dim)">What ${he} carries trains ${esc(p.trains)}.</p>` : ""}` : ""}
-      <p style="margin-top:3vh"><span class="btn" data-nav id="back">Back</span></p>
-    </div><div>
-      <h3>${p.hate ? "What " + he + " holds against you" : p.debt ? "What " + he + " owes you" : "Toward you"}</h3>
-      <div class="box ${p.hate ? "" : p.debt ? "blue" : "grey"}"><div><div class="lbl2">${esc(p.nemesis ? "Nemesis" : p.hate || (p.debt ? "Owes you" : p.met ? "No grudge" : "Stranger"))}</div>
-        <div style="font-size:1.2vh;margin-top:.4vh">${esc(p.status)}</div></div><div class="big">${p.hate ? Math.round((p.grudge || 0) * 100) : ""}</div>
-        <div><span class="lbl">Threat</span>${stars(t)}</div></div>
-      ${p.debt ? `<p>${esc(cap(p.debt))}.</p>` : ""}
-      ${p.remembers && p.remembers.length ? `<h3>${He} remembers</h3>${p.remembers.map((r) => `<div class="story"><span class="tag ${p.hate ? "red" : ""}">Memory</span><span>${esc(cap(r))}</span><span></span></div>`).join("")}` : ""}
-      <h3>On record</h3><div class="tiles"><div class="tile"><div class="n white">${p.encounters || 0}</div><div class="t">Meetings</div></div>
-        <div class="tile"><div class="n">${p.defeats || 0}</div><div class="t">Beaten by you</div></div><div class="tile"><div class="n">${p.mercies || 0}</div><div class="t">Spared</div></div>
-        <div class="tile"><div class="n red">${p.scars || 0}</div><div class="t">Scars from you</div></div>
-        ${p.beatPlayer ? `<div class="tile"><div class="n red">${p.beatPlayer}</div><div class="t">Beat you</div></div>` : ""}</div>
-      ${p.title ? `<h3>${His} title</h3><div class="box title"><div><div class="lbl2">${esc(p.title)}</div><div class="why">${He} beat the Dragonborn, and Skyrim knows it.</div></div>
-        <div class="big">${p.fame || 0}</div><div><span class="lbl">Fame</span></div></div>` : ""}
-      ${(p.took || []).length ? `<h3>${He} took from you</h3><div class="chips">${p.took.map((t) => `<span class="tag red">${esc(t)}</span>`).join("")}</div>
-        <p style="color:var(--dim)">Kill ${him} and it is yours again.</p>` : ""}
-      ${(p.facts || []).length ? `<h3>What you know of ${him} <span class="count">${p.factsKnown || 0} / ${p.facts.length}</span></h3>
-        <div class="facts">${p.facts.map((f) => `<div class="fact ${f.known ? (f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "") : "unknown"}">
-          <span class="fi"></span><span class="fl">${esc(f.label)}</span><span class="ft">${f.known ? esc(f.text) : "???"}</span></div>`).join("")}</div>` : ""}
-      ${!p.met && (p.leads || []).length ? `<h3>How you know of ${him}</h3>${p.leads.map((l) => `<div class="story"><span>${esc(l[0].toUpperCase() + l.slice(1))}</span></div>`).join("")}` : ""}
-      ${(p.life || []).length ? `<h3>How ${he} lives</h3>${p.life.map((x) => `<p>${esc(x)}</p>`).join("")}` : ""}
-      ${(p.diary || []).length ? `<h3>Lately</h3>${p.diary.map((n) => `<div class="story"><span class="tag">${esc(String(n.date).replace(/, 4E \d+$/, "").replace(/^\w+, /, ""))}</span><span>${esc(n.text)}</span><span></span></div>`).join("")}` : ""}
-      ${story ? `<h3>${His} story</h3>${story}` : ""}
-    </div></div>${figuresOn ? `<div id="pstage"><div class="slot" data-slot="person" data-p="${p.person}" data-known="${p.known || p.met ? 1 : 0}"><div class="fig"></div>
-      <div class="hint">${figHint()}</div></div></div></div>` : ""}`;
-  $("back").onclick = back;
-  if (figuresOn) dragFigure($("pstage").querySelector(".slot"));
+  frame("\u00a0", "\u00a0");  // his name stands at the head of the column instead
+  const lvl = p.level ? `${p.level}${p.levelGained > 0 ? ` (+${p.levelGained} since you came)` : ""}` : "";
+  const kv = [["Outfit", p.outfit], ["Role", p.rank || (p.outfit ? "sworn" : "")], ["Level", lvl], ["Race", p.race], ["Age", p.age], ["Temper", p.temper], ["Trade", p.trade],
+              ["Faith", p.faith], ["Patron", p.patron], ["From", p.home]].filter(([, v]) => v);
+  const line = (k, html, cls) => `<div class="pl ${cls || ""}">${sign(k)}<span>${html}</span></div>`;
+  const dated = (d, t) => `<div class="pd"><b>${esc(d)}</b><span>${esc(t)}</span></div>`;
+  const face = `<div class="face"><img data-face="${p.person}" class="${p.cutout ? "unseen" : ""}" alt="" ${p.portrait ? `src="${p.portrait}"` : ""}></div>`;
+  const kin = (p.kin || []).map((k) => k.match(/^(\S+)\s+(.*)$/) || [k, "", k]);
+  const story = (p.story || []).slice().reverse().map((l) => l.match(/^(4E \d+): (.*)$/) || [l, "", l]);
+  const more = (n) => n > 1 ? `<i>+${n - 1}</i>` : "";
+  const groups = [];
+  const group = (label, rows, count) => { rows = rows.filter(Boolean); if (rows.length) groups.push({ label, rows, count }); };
+  // row: [sign, text, note at the right, tone, card { title, sub, html }]
+  const toward = p.nemesis ? "Nemesis" : p.hate || (p.debt ? "Owes you" : p.met ? "No grudge" : "Stranger"), tone = p.hate ? "red" : p.debt ? "blue" : "";
+  group("Toward you", [
+    [p.hate ? "grudge" : p.debt ? "debt" : "eye", esc(toward), "", tone, { title: esc(toward), sub: p.hate ? `What ${he} holds against you` : p.debt ? `What ${he} owes you` : `What ${he} makes of you`,
+      html: `<div class="pbig">${p.hate ? `<span><b>${Math.round((p.grudge || 0) * 100)}</b> grudge</span>` : ""}<span class="pt">Threat ${stars(p.threat || 1)}</span></div>
+        ${p.status ? `<p>${esc(cap(p.status))}.</p>` : ""}${p.debt ? `<p>${esc(cap(p.debt))}.</p>` : ""}
+        ${(p.remembers || []).length ? `<h4>${He} remembers</h4>${p.remembers.map((x) => line("eye", esc(cap(x)), tone)).join("")}` : ""}` }],
+    p.title && ["title", esc(p.title), "", "red", { title: esc(p.title), sub: `${His} title`, html: `<div class="pbig"><span><b>${p.fame || 0}</b> fame</span></div><p>${He} beat the Dragonborn, and Skyrim knows it.</p>` }],
+    (p.took || []).length && ["took", `Took ${esc(p.took[0])}`, more(p.took.length), "red", { title: `${He} took from you`, html: p.took.map((x) => line("took", esc(x), "red")).join("") + `<p class="dim">Kill ${him} and it is yours again.</p>` }],
+    !p.met && (p.leads || []).length && ["heard", esc(cap(p.leads[0])), more(p.leads.length), "", { title: `How you know of ${him}`, html: p.leads.map((x) => line("heard", esc(cap(x)))).join("") }]]);
+  group(`What you know of ${him}`, (p.facts || []).map((f) => f.known
+    ? [f.tone < 0 ? "weak" : f.tone > 0 ? "strong" : "eye", `${esc(f.label)}: <em>${esc(f.text)}</em>`, "", f.tone < 0 ? "blue" : f.tone > 0 ? "bone" : "", { title: esc(f.label), sub: f.tone < 0 ? "To your advantage" : f.tone > 0 ? "Beware" : "", html: `<p class="ptext">${esc(f.text)}</p>` }]
+    : ["", esc(f.label), "", "unknown", { title: esc(f.label), sub: "Not known", html: `<p class="dim">You have yet to find this out.</p>` }]), (p.facts || []).length ? `${p.factsKnown || 0} / ${p.facts.length}` : "");
+  group(`About ${him}`, [
+    ["who", esc([p.race, p.age, p.trade].filter(Boolean).slice(0, 3).join(", ")) || `Who ${he} is`, "", "", { title: esc(p.name), sub: p.outfit ? "With the outfit" : `Who ${he} is`,
+      html: `<div class="pwho">${face}<div class="pkv">${kv.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join("")}</div></div>${p.portrait && !p.seen ? `<p class="dim">You have never seen ${his} face.</p>` : ""}` }],
+    kin.length && ["ties", `${esc(cap(kin[0][1]))} ${esc(kin[0][2])}`, more(kin.length), "", { title: "Ties", html: kin.map((k) => line("ties", `<i>${esc(cap(k[1]))}</i> ${esc(k[2])}`, k[1] === "rival" ? "red" : "")).join("") }],
+    (p.marks || []).length && ["marks", esc(p.marks[0]), more(p.marks.length), "", { title: "Marks", html: p.marks.map((m) => line("marks", esc(m), "red")).join("") }],
+    (p.skills || []).length && ["skill", `Level ${p.level}, ${esc(p.skills[0].name)} ${p.skills[0].value}`, more(p.skills.length), "", { title: "Skills", sub: `Level ${p.level}, ${Math.round((p.levelProgress || 0) * 100)}% to the next`,
+      html: `<div class="pkv">${p.skills.map((x) => `<span>${esc(x.name)}</span><b>${x.value}</b>`).join("")}</div>${p.trains ? `<p class="dim">What ${he} carries trains ${esc(p.trains)}.</p>` : ""}` }],
+    (p.life || []).length && ["life", esc(p.life[0]), more(p.life.length), "", { title: `How ${he} lives`, html: p.life.map((x) => `<p>${esc(x)}</p>`).join("") }],
+    (p.diary || []).length && ["days", esc(p.diary[0].text), more(p.diary.length), "", { title: "Lately", html: p.diary.map((n) => dated(String(n.date).replace(/, 4E \d+$/, "").replace(/^\w+, /, ""), n.text)).join("") }],
+    story.length && ["story", esc(story[0][2]), more(story.length), "", { title: `${His} story`, html: story.map((m) => dated(m[1] || "-", m[2])).join("") }]]);
+  const n = [[p.encounters, "Met", "Meetings"], [p.defeats, "Beaten", "Beaten by you"], [p.mercies, "Spared", "Spared by you"], [p.scars, "Scars", "Scars from you", 1]].concat(p.beatPlayer ? [[p.beatPlayer, "Beat you", "Times " + he + " beat you", 1]] : []);
+  const tiles = personPage({ person: p.person, known: p.known || p.met, fallen: !p.alive, name: p.name, groups, record: n,
+    sub: [p.rank && p.outfit ? p.rank + " of " + p.outfit : p.outfit, !p.alive && "dead", !p.met && p.alive && "never met you"].filter(Boolean).join(" - ") });
   askFaces([{ id: p.person, known: !!(p.known || p.met) }]);
   footer([["nav", "Navigate"], ["b", "Back"]]);
-  focusEl($("back"), true);
+  const out = $("foot").lastElementChild; out.id = "back"; out.onclick = back;
+  prow = Math.min(prow, tiles);
+  focusEl($("body").querySelector(`[data-row="${prow}"]`), true);
 }
+// The card beside the row picked, level with it and wholly on the page.
+function showCard(row) {
+  const c = $("pcard"), d = pcards[+row.dataset.row];
+  if (!c || !d) return;
+  prow = +row.dataset.row;
+  c.className = "pcard " + (d.tone || "");
+  c.innerHTML = `<div class="pband"><div>${d.title}</div>${d.sub ? `<small>${d.sub}</small>` : ""}</div><div class="pin">${d.html}</div><div class="pmore">${pad ? `<span class="glyph">&#10010;</span>` : `<span class="chip">&#9668;</span><span class="chip">&#9658;</span>`} Read on</div>`;
+  c.querySelectorAll("img[data-face]").forEach(paintFace);
+  const pin = c.querySelector(".pin");
+  c.classList.toggle("long", pin.scrollHeight > pin.clientHeight + 2);
+  const page = c.parentElement.getBoundingClientRect();
+  c.style.top = Math.max(0, Math.min(row.getBoundingClientRect().top - page.top, page.height - c.offsetHeight)) + "px";
+}
+
 // Turning and zooming the figure on a page of his own: the live view, or his stored picture.
 function dragFigure(el) {
   let down = null;
@@ -1331,6 +1826,7 @@ function dragFigure(el) {
   };
 }
 function back() {
+  if (slip) { closeSlip(); return true; }
   if (paper) {  // handed over: the sheet closes with the menu; from the Letters section: back to its list
     if (paperAlone) { call("gbClose"); return true; }
     const at = paperAt; paper = null; paperAt = -1;
@@ -1348,7 +1844,7 @@ function back() {
 }
 
 // ---- focus: arrows / d-pad move between [data-nav], A / Enter picks -----------------------------------------------
-function navItems() { return [...document.querySelectorAll("[data-nav]")].filter((e) => e.offsetParent !== null); }
+function navItems() { return [...document.querySelectorAll(slip ? ".np-slip [data-nav]" : "[data-nav]")].filter((e) => e.offsetParent !== null); }
 function focusEl(e, quiet) {
   if (cur) cur.classList.remove("sel");
   cur = e || null;
@@ -1357,6 +1853,9 @@ function focusEl(e, quiet) {
   if (!quiet) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   placeCursor();
   showBlurb(cur);
+  if (sec === "World" && !ask && !person && cur.dataset.sq && squadShow) squadShow(+cur.dataset.sq);
+  if (sec === "World" && !ask && !person && cur.dataset.rk && rankShow) rankShow(+cur.dataset.rk);
+  if (!ask && cur.dataset.row && $("pcard")) showCard(cur);
   if (sec === "Nemeses" && !ask && !person && cur.classList.contains("li") && nemesisShow) nemesisShow(+cur.dataset.i);
 }
 // The pad's and the keys' cursor over what is picked (#cursor). Placed when something moves, never on a timer that runs on.
@@ -1375,6 +1874,11 @@ function placeCursor(late) {
 }
 document.addEventListener("scroll", () => placeCursor(), true);
 window.addEventListener("resize", () => placeCursor());
+document.getElementById("gbThemeCss").addEventListener("load", () => {  // another theme's sheet has come: its colours for the slider, its line for the scene
+  const tube = document.querySelector(".gauge .tube");
+  if (tube) bendTube(tube);
+  placeScene();
+});
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => placeCursor());  // a font come late moves the rows
 document.addEventListener("mousemove", (e) => {  // a mouse really moved, not the page under it
   if (mouseAt && Math.hypot(e.screenX - mouseAt[0], e.screenY - mouseAt[1]) > 3) setByKeys(false);
@@ -1389,7 +1893,9 @@ function move(dx, dy) {
   setByKeys(true);
   if (ask && dy && !(ask.rows || []).length && $("ask").querySelector(".askr.row")) { $("asktx").scrollTop += dy * $("asktx").clientHeight * .4; return; }  // a long letter
   if (paper && !ask) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // the sheet scrolls
+  if (person && !ask && dx) { const c = document.querySelector("#pcard .pin"); if (c) c.scrollTop += dx * c.clientHeight * .7; return; }  // one column: sideways reads on in the card
   const items = navItems();
+  if (!items.length) { if (dy) $("body").scrollTop += dy * $("body").clientHeight * .3; return; }  // nothing to choose (Reputation): the page scrolls
   if (!cur || !items.includes(cur)) return focusEl(items[0]);
   const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
   let best = null, score = 1e9;
@@ -1402,6 +1908,7 @@ function move(dx, dy) {
     if (d < score) { score = d; best = e; }
   }
   if (best) focusEl(best);
+  else if (dx > 0 && $("pcard") && cur.dataset.row) { const c = $("pcard").querySelector(".pin"); if (c) c.scrollTop += c.clientHeight * .7; }  // among the people he met: reads on in the card
   else if (dx && cur.classList.contains("slot") && inLineup() && lineupCount > 1) { flip(dx); const items2 = navItems(); focusEl(dx > 0 ? items2.find((e) => e.classList.contains("slot")) : items2.filter((e) => e.classList.contains("slot")).pop()); }
 }
 function cycleSection(step) { if (ask) return; const i = SECTIONS.indexOf(sec); go(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]); }
@@ -1519,7 +2026,7 @@ window.gbPortrait = (s) => {
 
 // From the plugin at each opening: {pad: opened from the gamepad}.
 window.gbInput = (s) => { let f; try { f = JSON.parse(s); } catch (e) { return; } pad = byKeys = !!f.pad; mouseAt = null; };
-window.gbOpen = (s) => { if (ask) gbAsk(""); paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; sketches = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
+window.gbOpen = (s) => { if (ask) gbAsk(""); slip = null; untracked = 0; document.documentElement.classList.remove("slip"); paper = null; paperAlone = false; paperAt = -1; padFig = null; try { D = JSON.parse(s); } catch (e) { D = null; } faces = {}; sketches = {}; person = null; from = null; slotsOpen.clear(); figs = {}; render(); };
 // A broadsheet handed over (the plugin opens the menu for it): the sheet alone, and Back closes the menu.
 window.gbPaper = (s) => { let p; try { p = JSON.parse(s); } catch (e) { return; } paper = p; paperAlone = true; paperAt = -1; person = null; render(); };
 window.gbNotices = (s) => { try { N = JSON.parse(s); } catch (e) {} if ((sec === "Notices" || sec === "Settings") && !person && !capturing) render(); };

@@ -1,0 +1,420 @@
+// The player's jobs out in the world (core/src/world_notices.cpp): the pack a hunt is after stands where the notice said,
+// the prisoner sits bound among those who took him, the man in disguise goes about among them, and goods asked for are
+// counted in the player's pack. Main thread only (the ticker); the hit sink only queues.
+#include "state.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+namespace grudge::jobfield {
+namespace {
+
+constexpr std::uint32_t kVersion = 1;
+constexpr RE::FormID kBossContainer = 0x000130F8;  // LocRefType BossContainer, as kidnap.cpp
+constexpr RE::FormID kIdleBound = 0x0A19E4;        // IdleBoundKneesStart
+constexpr RE::FormID kIdleBoundExit = 0x0A19E2;    // IdleBoundKneesExit
+constexpr float kSpread = 220.0f;
+constexpr float kFreeUnits = 180.0f;               // close enough to cut him loose
+constexpr float kGuardUnits = 1800.0f;             // his guards standing this near
+constexpr auto kSameBlow = std::chrono::milliseconds(1500);  // a flame spell strikes many times
+
+struct Beast {
+    RE::FormID ref = 0;
+    bool dead = false;
+};
+struct Held {
+    RE::FormID ref = 0;
+    bool agent = false;
+    float aggression = 0;
+    std::vector<RE::FormID> added;  // factions he was put in
+    bool bound = false;             // session: the idle was sent since his 3D loaded
+};
+std::map<std::uint32_t, std::vector<Beast>> g_packs;  // by job (saved)
+std::map<std::uint32_t, Held> g_held;                 // by job (saved)
+std::map<std::uint32_t, int> g_waited;                // looks spent inside his place without a spot to put him at
+std::map<std::uint32_t, bool> g_goods;                // job -> all of it carried, as last told
+std::map<std::uint32_t, std::chrono::steady_clock::time_point> g_notNow;  // job -> "Not yet": ask again after
+
+std::mutex g_mutex;
+std::set<RE::FormID> g_guarded;      // the ones a blow of the player's matters to
+std::vector<RE::FormID> g_struck;
+std::map<RE::FormID, std::chrono::steady_clock::time_point> g_lastBlow;
+
+struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
+    RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override {
+        if (!e || !e->target || !e->cause || e->cause.get() != RE::PlayerCharacter::GetSingleton()) return RE::BSEventNotifyControl::kContinue;
+        std::lock_guard lock(g_mutex);
+        if (g_guarded.contains(e->target->GetFormID()) && g_struck.size() < 16) g_struck.push_back(e->target->GetFormID());
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+
+RE::Actor* ActorOf(RE::FormID id) {
+    auto* a = id ? RE::TESForm::LookupByID<RE::Actor>(id) : nullptr;
+    return a && !a->IsDeleted() ? a : nullptr;
+}
+
+bool Within(RE::BGSLocation* inner, const RE::BGSLocation* outer) {
+    for (auto* l = inner; l; l = l->parentLoc)
+        if (l == outer) return true;
+    return false;
+}
+
+RE::BGSLocation* LocationOf(const gb::JobWatch& w) {
+    const auto sep = w.placeForm.find_last_of(":|");
+    if (sep != std::string::npos)
+        if (auto* l = look::Up<RE::BGSLocation>(static_cast<RE::FormID>(std::strtoul(w.placeForm.c_str() + sep + 1, nullptr, 16)), w.placeForm.substr(0, sep))) return l;
+    return w.location.empty() ? nullptr : RE::TESForm::LookupByEditorID<RE::BGSLocation>(w.location);
+}
+
+// ---- hunts ---------------------------------------------------------------------------------------------------------------
+
+void PlacePack(const gb::HuntPack& p, std::vector<Beast>& pack, int count, const RE::NiPoint3& at) {
+    auto* pc = RE::PlayerCharacter::GetSingleton();
+    auto* base = alife::BaseOf(p.form);
+    int placed = 0;
+    for (int i = 0; base && i < count; ++i) {
+        const auto r = pc->PlaceObjectAtMe(base, true);
+        auto* a = r ? r->As<RE::Actor>() : nullptr;
+        if (!a) continue;
+        const float ang = static_cast<float>(i) * 2.4f, off = i ? kSpread : 0.0f;
+        a->SetPosition({ at.x + std::sin(ang) * off, at.y + std::cos(ang) * off, at.z }, true);
+        a->MoveToNearestNavmesh();
+        pack.push_back({ a->GetFormID() });
+        ++placed;
+    }
+    if (placed) spdlog::info("jobfield: job {}: {} of {} {} placed at {:.0f}, {:.0f}", p.id, placed, count, p.name, at.x, at.y);
+    else spdlog::warn("jobfield: job {}: no {} from {}", p.id, p.name, p.form);
+}
+
+void TickHunts() {
+    auto& sim = *S().sim;
+    const auto packs = sim.huntPacks();
+    const auto where = alife::Where();
+    for (const auto& p : packs) {
+        const RE::NiPoint3 at{ p.x, p.y, p.z };
+        const bool clear = !where.world.empty() && where.world == p.world && alife::InLoadedArea(at) && !alife::InSight(at);
+        auto it = g_packs.find(p.id);
+        if (it == g_packs.end()) {
+            if (clear) PlacePack(p, g_packs[p.id], p.left, at);
+            continue;
+        }
+        auto& pack = it->second;
+        for (auto& b : pack)
+            if (!b.dead)
+                if (auto* a = ActorOf(b.ref); a && a->IsDead()) b.dead = true;
+        // Beasts the game lost while the player was elsewhere stand there again.
+        const auto lost = std::erase_if(pack, [](const Beast& b) { return !b.dead && !ActorOf(b.ref); });
+        const int living = static_cast<int>(std::ranges::count(pack, false, &Beast::dead));
+        if (lost || living == 0) {
+            if (living < p.left && lost) {
+                if (clear) PlacePack(p, pack, p.left - living, at);
+                continue;  // counted once they are back
+            }
+        }
+        if (living < p.left) {
+            sim.packCounted(p.id, living);
+            spdlog::info("jobfield: job {}: {} {} left", p.id, living, p.name);
+        }
+    }
+    // A hunt that is over: what is left of the pack goes once nobody sees it.
+    std::erase_if(g_packs, [&](auto& kv) {
+        if (std::ranges::any_of(packs, [&](const gb::HuntPack& p) { return p.id == kv.first; })) return false;
+        std::erase_if(kv.second, [](const Beast& b) {
+            auto* a = ActorOf(b.ref);
+            if (!a || a->IsDead()) return true;
+            if (a->Is3DLoaded()) return false;
+            removal::Take(a);
+            return true;
+        });
+        return kv.second.empty();
+    });
+}
+
+// ---- prisoners, and people in disguise -------------------------------------------------------------------------------------
+
+RE::TESObjectREFR* SpotIn(RE::BGSLocation* loc, bool& chest) {
+    chest = false;
+    if (auto* boss = RE::TESForm::LookupByID<RE::BGSLocationRefType>(kBossContainer))
+        for (const auto& sr : loc->specialRefs)
+            if (sr.type == boss) {
+                chest = true;
+                if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(sr.refData.refID); r && r->GetParentCell() && r->GetParentCell()->IsAttached()) return r;
+            }
+    for (auto* l = loc; l; l = l->parentLoc)
+        if (auto m = l->worldLocMarker.get()) return chest ? nullptr : m.get();
+    return nullptr;
+}
+
+const gb::Outfit* OutfitOf(const std::string& key) {
+    for (const auto& d : S().data.outfits)
+        if (d.outfit.key == key) return &d.outfit;
+    return nullptr;
+}
+
+void Quieten(RE::Actor* a, Held& h, const std::string& holder) {
+    auto* av = a->AsActorValueOwner();
+    h.aggression = av->GetBaseActorValue(RE::ActorValue::kAggression);
+    av->SetBaseActorValue(RE::ActorValue::kAggression, 0);
+    if (const auto* o = OutfitOf(holder))
+        for (const auto& key : o->gameFactions)
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key); f && !a->IsInFaction(f)) {
+                a->AddToFaction(f, 0);
+                h.added.push_back(f->GetFormID());
+            }
+    a->StopCombat();
+}
+
+void Restrain(RE::Actor* a, bool on) {
+    auto* state = a->AsActorState();
+    state->actorState1.lifeState = on ? RE::ACTOR_LIFE_STATE::kRestrained : RE::ACTOR_LIFE_STATE::kAlive;
+}
+
+void SendIdle(RE::Actor* a, RE::FormID id, bool& sent) {
+    auto* proc = a->GetActorRuntimeData().currentProcess;
+    if (auto* idle = RE::TESForm::LookupByID<RE::TESIdleForm>(id); idle && proc) sent = proc->PlayIdle(a, idle, nullptr);
+}
+
+// He is his own man again; the captors' factions leave a prisoner, not someone still in disguise.
+void LetGo(Held& h) {
+    auto* a = ActorOf(h.ref);
+    if (!a || a->IsDead()) return;
+    if (!h.agent) {
+        Restrain(a, false);
+        bool sent = false;
+        if (a->Is3DLoaded()) SendIdle(a, kIdleBoundExit, sent);
+    }
+    for (const auto id : h.added)
+        if (auto* f = RE::TESForm::LookupByID<RE::TESFaction>(id)) a->AddToFaction(f, -1);
+    h.added.clear();
+    a->AsActorValueOwner()->SetBaseActorValue(RE::ActorValue::kAggression, h.aggression);
+}
+
+bool GuardsNear(RE::Actor* him, RE::PlayerCharacter* player) {
+    auto* lists = RE::ProcessLists::GetSingleton();
+    if (!lists) return false;
+    for (auto& handle : lists->highActorHandles) {
+        auto a = handle.get();
+        if (a && a.get() != him && !a->IsDead() && !a->IsDisabled() && a->IsHostileToActor(player) && a->GetPosition().GetDistance(him->GetPosition()) < kGuardUnits) return true;
+    }
+    return false;
+}
+
+void AskHim(std::uint32_t job, const Held& h, RE::Actor* a) {
+    const char* shown = people::Shown(a);
+    const std::string name = shown ? shown : "The prisoner";
+    ui::Prompt q;
+    q.title = h.agent ? "The one you came for" : "Taken";
+    q.text = h.agent ? std::format("{} knows you by the word you were given. Leave together, and keep your blade clear of friends.", name)
+                     : std::format("{} is bound here, and the guards are dealt with.", name);
+    q.buttons = { h.agent ? "Time to go" : "Cut the ropes", "Not yet" };
+    q.cancel = 1;
+    q.then = [job, ref = a->GetFormID()](int b) {
+        auto* him = ActorOf(ref);
+        const auto it = g_held.find(job);
+        if (it == g_held.end() || !him || him->IsDead() || !S().sim) return;
+        if (b != 0) {
+            g_notNow[job] = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            return;
+        }
+        if (!it->second.agent) LetGo(it->second);
+        events::Push({ gb::GameEvent::Kind::Met, people::Describe(him) });
+        spdlog::info("jobfield: job {}: {:08X} comes along", job, ref);
+    };
+    ui::Ask(std::move(q));
+}
+
+void TickHeld(const std::vector<gb::JobWatch>& watches) {
+    auto& sim = *S().sim;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    auto* here = player->GetCurrentLocation();
+    for (const auto& w : watches) {
+        if (!w.captive) continue;
+        auto it = g_held.find(w.id);
+        if (it == g_held.end()) {
+            auto* loc = LocationOf(w);
+            if (!loc || !Within(here, loc) || player->IsInCombat()) continue;
+            bool chest = false;
+            RE::TESObjectREFR* spot = SpotIn(loc, chest);
+            const bool behind = !spot && ++g_waited[w.id] > 20;  // no such chest in reach: he is brought in behind the player
+            if (!spot && !behind) continue;
+            for (const auto& c : sim.jobCaptives(w.location)) {
+                if (c.job != w.id) continue;
+                bool inView = false;
+                auto* a = people::Create(c.who, player, &inView);
+                if (!a) break;
+                if (!inView) {
+                    if (spot) {
+                        a->MoveTo(spot);
+                    } else {
+                        auto pos = player->GetPosition();
+                        const float ang = player->GetAngleZ() + RE::NI_PI;
+                        pos.x += std::sin(ang) * 900.0f, pos.y += std::cos(ang) * 900.0f;
+                        a->SetPosition(pos, true);
+                    }
+                    a->MoveToNearestNavmesh();
+                }
+                Held h{ .ref = a->GetFormID(), .agent = c.agent };
+                Quieten(a, h, c.holder);
+                if (!c.agent) Restrain(a, true);
+                g_held[w.id] = h;
+                spdlog::info("jobfield: job {}: {:08X} is {} at {}", w.id, h.ref, c.agent ? "in disguise" : "held", w.location);
+            }
+            continue;
+        }
+        Held& h = it->second;
+        auto* a = ActorOf(h.ref);
+        if (!a) {
+            g_held.erase(it);  // lost with an old save: placed again next time
+            continue;
+        }
+        if (a->IsDead()) continue;  // the simulation hears of his death like any other
+        if (!a->Is3DLoaded()) {
+            h.bound = false;
+            continue;
+        }
+        if (!h.agent) {
+            Restrain(a, true);
+            if (!h.bound) SendIdle(a, kIdleBound, h.bound);
+        }
+        const auto later = g_notNow.find(w.id);
+        if (a->GetPosition().GetDistance(player->GetPosition()) > kFreeUnits || player->IsInCombat() || ui::Asking() || RE::UI::GetSingleton()->GameIsPaused() ||
+            (later != g_notNow.end() && std::chrono::steady_clock::now() < later->second) || (!h.agent && GuardsNear(a, player)))
+            continue;
+        AskHim(w.id, h, a);
+    }
+    // Out of there, or it came to nothing: put back what was changed.
+    std::erase_if(g_held, [&](auto& kv) {
+        const auto w = std::ranges::find(watches, kv.first, &gb::JobWatch::id);
+        if (w != watches.end() && (w->captive || w->objective == gb::JobObjective::Escort)) return false;
+        LetGo(kv.second);
+        return true;
+    });
+}
+
+// ---- goods, blows ----------------------------------------------------------------------------------------------------------
+
+void TickGoods(const std::vector<gb::JobWatch>& watches) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    std::map<std::uint32_t, bool> now;
+    RE::TESObjectREFR::InventoryCountMap counts;
+    bool counted = false;
+    for (const auto& w : watches) {
+        if (w.objective != gb::JobObjective::Fetch || w.item.empty()) continue;
+        if (!counted) counts = player->GetInventoryCounts(), counted = true;
+        auto* item = jobs::ItemOf(w.item);
+        const auto it = item ? counts.find(item) : counts.end();
+        const bool ready = it != counts.end() && it->second >= w.count;
+        now[w.id] = ready;
+        const auto was = g_goods.find(w.id);
+        if (was != g_goods.end() && was->second == ready) continue;
+        S().sim->jobGoods(w.id, ready);
+        if (ready && was != g_goods.end()) RE::SendHUDMessage::ShowHUDMessage(std::format("You have all {} that were asked for.", w.itemName).c_str());
+    }
+    g_goods = std::move(now);
+}
+
+void TickBlows(const std::vector<gb::JobWatch>& watches) {
+    std::vector<RE::FormID> struck;
+    {
+        std::lock_guard lock(g_mutex);
+        g_guarded.clear();
+        for (const auto& w : watches)
+            if (w.targetRef && (w.captive || w.objective == gb::JobObjective::Escort)) g_guarded.insert(w.targetRef);
+        struck.swap(g_struck);
+    }
+    const auto now = std::chrono::steady_clock::now();
+    for (const auto ref : struck) {
+        if (const auto it = g_lastBlow.find(ref); it != g_lastBlow.end() && now - it->second < kSameBlow) continue;
+        g_lastBlow[ref] = now;
+        const std::string said = S().sim->escortStruck(ref);
+        if (said.empty()) continue;
+        RE::SendHUDMessage::ShowHUDMessage(said.c_str());
+        if (auto* a = ActorOf(ref); a && !a->IsDead()) a->StopCombat();
+    }
+}
+
+}  // namespace
+
+void Install() {
+    static HitSink hit;
+    if (auto* events = RE::ScriptEventSourceHolder::GetSingleton()) events->AddEventSink<RE::TESHitEvent>(&hit);
+}
+
+void Tick() {
+    static int pass = 0;
+    if (!S().sim || !S().data.jobs.loaded || !RE::PlayerCharacter::GetSingleton()) return;
+    const auto watches = S().sim->jobWatches();
+    TickBlows(watches);
+    if (++pass % 4) return;  // every 2 s
+    TickHunts();
+    TickHeld(watches);
+    TickGoods(watches);
+}
+
+void Save(SKSE::SerializationInterface* s) {
+    if ((g_packs.empty() && g_held.empty()) || !s->OpenRecord(kRecord, kVersion)) return;
+    const auto put = [&](const auto& v) { s->WriteRecordData(&v, sizeof(v)); };
+    put(static_cast<std::uint32_t>(g_packs.size()));
+    for (const auto& [job, pack] : g_packs) {
+        put(job);
+        put(static_cast<std::uint32_t>(pack.size()));
+        for (const auto& b : pack) put(b.ref), put(static_cast<std::uint8_t>(b.dead));
+    }
+    put(static_cast<std::uint32_t>(g_held.size()));
+    for (const auto& [job, h] : g_held) {
+        put(job), put(h.ref), put(static_cast<std::uint8_t>(h.agent)), put(h.aggression);
+        put(static_cast<std::uint32_t>(h.added.size()));
+        for (const auto id : h.added) put(id);
+    }
+}
+
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
+    if (type != kRecord) return false;
+    if (version != kVersion) return true;
+    const auto get = [&](auto& v) { return s->ReadRecordData(&v, sizeof(v)) == sizeof(v); };
+    // A made-up reference keeps its ID; a plugin's may have moved with the load order.
+    const auto form = [&](RE::FormID id) { RE::FormID now = 0; return s->ResolveFormID(id, now) ? now : 0; };
+    std::uint32_t n = 0, m = 0, job = 0;
+    if (!get(n)) return true;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        if (!get(job) || !get(m) || m > 64) return true;
+        auto& pack = g_packs[job];
+        for (std::uint32_t k = 0; k < m; ++k) {
+            Beast b;
+            std::uint8_t dead = 0;
+            if (!get(b.ref) || !get(dead)) return true;
+            b.ref = form(b.ref), b.dead = dead != 0;
+            pack.push_back(b);
+        }
+    }
+    if (!get(n)) return true;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        Held h;
+        std::uint8_t agent = 0;
+        if (!get(job) || !get(h.ref) || !get(agent) || !get(h.aggression) || !get(m) || m > 64) return true;
+        h.ref = form(h.ref), h.agent = agent != 0;
+        for (std::uint32_t k = 0; k < m; ++k) {
+            RE::FormID f = 0;
+            if (!get(f)) return true;
+            if (f = form(f); f) h.added.push_back(f);
+        }
+        g_held[job] = h;
+    }
+    return true;
+}
+
+void Revert() {
+    g_packs.clear();
+    g_held.clear();
+    g_waited.clear();
+    g_goods.clear();
+    g_notNow.clear();
+    g_lastBlow.clear();
+    std::lock_guard lock(g_mutex);
+    g_guarded.clear();
+    g_struck.clear();
+}
+
+}  // namespace grudge::jobfield

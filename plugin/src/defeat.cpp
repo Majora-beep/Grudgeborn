@@ -1355,7 +1355,7 @@ void AskStats() {
     std::vector<std::string> names;
     for (const auto& [name, weight] : S().data.renown.statWeights) names.push_back(name);
     for (const auto& st : S().data.align.stats)  // reputation: catch-up and live counts
-        if (std::ranges::find(names, st.stat) == names.end()) names.push_back(st.stat);
+        if (st.stat != reputation::kAdopted && std::ranges::find(names, st.stat) == names.end()) names.push_back(st.stat);
     for (const auto& name : names) {
         std::unique_ptr<RE::BSScript::IFunctionArguments> args{ RE::MakeFunctionArguments(RE::BSFixedString(name)) };
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb{ new StatAnswer(name) };
@@ -1402,6 +1402,8 @@ void PollRenown() {
         std::lock_guard lock(g_statsMx);
         r.stats = g_stats;
     }
+    r.stats.erase(reputation::kAdopted);  // the game has no such count: ours
+    if (const int n = reputation::Adopted(); n >= 0) r.stats[reputation::kAdopted] = n;
     for (const auto& q : s.data.align.quests)  // reputation: quest outcomes (exact stages via GetStageDone)
         if (alignment::QuestOutcome(q)) r.alignQuests.push_back(q.key);
     if (auto* player = RE::PlayerCharacter::GetSingleton()) {  // the outfits he has joined in the game (world_discovery.cpp)

@@ -351,7 +351,7 @@ void Speak(Rite& r) {
     }
     for (const auto& m : r.men)
         if (auto* other = m.ref == it->ref ? nullptr : Living(m.ref)) minds::Looks(other, a, 5);
-    minds::Says(a, s.toPlayer ? static_cast<RE::TESObjectREFR*>(Player()) : coffin, a->GetDisplayFullName(), s.line, s.gesture);
+    minds::Says(a, s.toPlayer ? static_cast<RE::TESObjectREFR*>(Player()) : coffin, people::Shown(a), s.line, s.gesture);
 }
 
 void Hold(const std::string& town, RE::TESObjectCELL* cell) {

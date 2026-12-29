@@ -304,6 +304,7 @@ public:
     std::vector<TownPresence> townsfolkOut(const std::string& town) const;
     std::vector<PersonId> townsfolkOf(const std::string& town) const;
     void townsfolkPlaced(PersonId id, std::uint32_t gameRef);
+    std::string townsfolkFace(PersonId id, const std::vector<std::string>& faces);  // which of these is his ("" none): given once, the least worn in his town
     bool townsfolkGone(PersonId id);  // false: he is no longer only one of the townsfolk (an outfit's, dead): leave him be
     struct TownStop { int spot = 0; int from = 0, to = 0; Doing doing = Doing::Stroll; PersonId with = kNoPerson; };  // hours of the day, [from, to)
     std::vector<TownStop> stopsFor(const Person& p, const TownDef& t, std::int64_t day) const;
@@ -383,7 +384,8 @@ public:
     // mending or honour-bound; and (DownedYields) a few men the player met before, by temper.
     bool goesDown(const Person& p, const DownContext& c = {}) const;
     bool mayGoDown(const Person& p, const DownContext& c = {}) const;  // the kind who can: goesDown without its dice
-    bool inFight(const Person& p) const { return p.fightAt >= 0 && now_ - p.fightAt <= 1; }  // blows traded with the player lately
+    // Blows traded with the player lately; or beaten by him, and what becomes of him not yet settled (a day at most).
+    bool inFight(const Person& p) const { return p.fightAt >= 0 && now_ - p.fightAt <= (p.beatenFrom >= 0 ? 24 : 1); }
     void fightsOver();  // hourly: who lived through a fight with the player hates him for it now
     bool goesDown(std::uint32_t gameRef, const DownContext& c) const;
     // The player demands he give up: his chance (0: not one to ask, or not hurt enough), and his answer. One roll for one
@@ -397,6 +399,14 @@ public:
     bool biding(const Person& p) const;  // mending or honour-bound: won't come for the player for now
     // What he says on his knees, by temper and hate (kick = 0: going down; n: the nth kick while he's down).
     std::string downedLine(const Person& p, int kick) const;
+    // Beaten and let live, and no enemy before: does he make one of the player? By his nature, how he was beaten, what was
+    // done to him on the ground, and the player's name. 0..1; why, if given, gets the reasons for the log.
+    float grudgeTaken(const Person& p, const MercyReport& r, bool maimed, std::string* why = nullptr) const;
+    // How the player's ties to the factions look to a man of this one, -1..1: what it thinks of him itself, and whether he
+    // stands with its friends or its enemies. 0 for a man of no faction. why: the names that weighed most.
+    float factionTies(OutfitId his, std::string* why = nullptr) const;
+    const std::string& lastWeigh() const { return lastWeigh_; }  // the last such decision, for the log ("" none in the last verdict)
+    void healedAfter(Person& p);  // let live already, and healed after all: he may think better of it
     // The player was seen in town (m.nearby): a coward who hates him may pay a guard to accuse him.
     std::optional<FalseAccusation> townSighting(const MomentInfo& m);
     // A nemesis of rank or wealth sends his best men instead of coming, or comes with them (call after pollEncounter).
@@ -464,7 +474,7 @@ public:
     bool intimidated(const Witness& w, const std::string& place);  // true if it stopped a report
     bool bribed(const Witness& w);
     // A good deed where it happened; the one helped (if a Grudgeborn person) remembers it. campName for CampCleared.
-    void deed(Deed d, const std::string& place, PersonId helped, const std::string& campName = {});
+    void deed(Deed d, const std::string& place, PersonId helped, const std::string& campName = {}, int worth = 0);
     // A small kindness (Drink, Coin, Gift): softens a grudge, warms a stranger, and the place notices a little.
     void kindness(PersonId who, Offense kind, const std::string& place);
     void mainQuestProgress(const std::string& quest, int stage, bool completed);
@@ -525,6 +535,8 @@ public:
     // A hidden deed came out (a body found, a witness talked, an interrogated man named him): believed in `hold`.
     bool alignmentFoundOut(std::uint32_t deedId, const std::string& hold, float firmness = 1.0f);
     bool alignmentFoundOutVictim(PersonId victim, const std::string& hold, float firmness = 1.0f);
+    void alignmentFromStory();                                 // outcomes told by his story (AlignQuest::story)
+    void alignmentOutcome(const AlignQuest& q, bool rumour);   // once each
     void alignmentFromRenown(const PlayerRenown& r);           // quest outcomes and stat counts from the game's poll
     Nature natureOf(const Person& p) const;
     // How someone of this nature answers what his hold believes. Non-const: the remark is a roll.
@@ -537,6 +549,10 @@ public:
     float alignBountyScale() const;                            // repeat offenders: the guards add more
     bool alignAidRefused(OutfitId id) const;                   // a good outfit won't help a monster (and the wicked a saint)
     const AlignmentState& alignment() const { return align_; }
+    // What people at large know of him (world_public.cpp): his arms, skills, deeds, crimes, company.
+    void playerSeenFighting(const PublicSight& s);
+    void publicCatchUp();                                      // once, for a world from before people kept count
+    PublicView publicKnowledge() const;
     std::vector<AlignView> alignHolds() const;
     std::vector<AlignView> alignOutfits() const;               // outfits with an opinion, strongest first
     const std::string& alignHold() const { return alignHold_; }  // where the player is
@@ -576,6 +592,19 @@ public:
     void alifeRemainsLaid(std::uint32_t id);
     std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const;  // camps the guards cleared, near the player
     void alifeCampSettled(const std::string& location);          // the game laid that camp's own occupants dead
+    std::string squadManName(SquadId squad, int member) const;  // "" = none (a beast, bLastingMembers=0)
+    std::string squadManName(std::uint32_t man) const;          // by his own number, alive in some squad ("" = gone)
+    bool squadManAlive(std::uint32_t man) const;                // the game keeps his body for as long as this
+    // What the player's character knows of the squads (world_squadmap.cpp): seen, told by his own side, by a prisoner,
+    // a guard, a traveller, an innkeeper. Each says when, and how surely.
+    std::vector<SquadMap> squadMaps() const;
+    std::vector<SquadGround> squadGround() const;               // the land under the marks: never changes while the game runs
+    std::string squadManOfRef(std::uint32_t ref) const;         // the name of one of a squad's men in the game now
+    std::string squadTalkedTo(std::uint32_t ref, OutfitId outfit, const std::string& hold);  // the player spoke with him: what he tells of the roads
+    Rankings rankings() const;
+    const std::map<SquadId, SquadSighting>& sightings() const { return sightings_; }
+    std::string squadRumour(const std::string& hold);           // an innkeeper's talk of the roads ("" = nothing to tell)
+    std::string squadsBetrayed(OutfitId outfit, const std::string& by, bool lie);  // a prisoner gives up where his people are
     std::vector<SquadView> alifeSquads() const;                 // every squad (console, log, tests)
     const std::vector<Squad>& squads() const { return squads_; }
     const Squad* squad(SquadId id) const;
@@ -878,6 +907,7 @@ public:
     // Those near the player now: they are met, see what he does, think, and some of them act.
     std::vector<MindAct> mindsTick(const MindScene& scene);
     // Something happened to `ref` (or was done by him) at the player's hand: he, and those near who see it, take it in.
+    void mindIsNow(MindId id, const std::string& name, int bond);  // a named one: the name the game shows for him, his rank with the player
     std::string mindTalked(const MindSeen& who);                   // the player spoke with him: the name he gives, if he just did
     void mindFelt(std::uint32_t ref, Saw what);                    // done to him
     void mindsWitness(const MindSeen& victim, const std::string& name, bool ownName, bool killed, bool faceSeen = true);  // struck or killed in front of whoever is near
@@ -1107,6 +1137,24 @@ public:
     void jobMet(PersonId who);                              // the player spoke with someone
     void locationCleared(const std::string& location);      // the game says a Location was cleared
     std::vector<JobPayout> takeJobPayouts();
+    // Work in the papers, and jobs with a course of their own (world_notices.cpp)
+    void postNotices(Issue& is);                            // news.cpp: an issue comes off the press
+    PostedAnswer takePostedJob(JobId id);                   // the player answers a notice; what to tell him
+    std::string postedState(JobId id) const;                // "open", "taken", "done", "gone"
+    bool trackJob(JobId id, bool on);                       // in his quest log or not (the Jobs page)
+    std::vector<HuntPack> huntPacks() const;
+    std::vector<std::string> beastsInPrint() const;                 // creature keys of notices still standing, to draw them                // beasts to put out in the wilds
+    void packCounted(JobId id, int left);                   // how many of them still live
+    void jobGoods(JobId id, bool ready);                    // he carries what was asked for, or no longer
+    std::vector<JobCaptive> jobCaptives(const std::string& location) const;
+    std::string escortStruck(PersonId who);                 // by the player ("" = nobody's job); what to tell him
+    bool jobKeeps(PersonId id) const;                       // held for a job, or walking with the player
+    bool jobSeeks(PersonId id) const;
+    bool jobReturnsTo(PersonId id) const;   // the player is to come (back) to this giver                       // the player has to find him in his town
+    PersonId jobAwaited(const PlayerJob& j) const;          // whom to put in the player's path for it now
+    const std::string& jobHold(const PlayerJob& j) const;   // the hold it takes him to now
+    bool jobPlaceable(const Person& p) const;
+    std::vector<std::string> plannedNotes(const PlayerJob& j) const;  // what the Jobs page says of its course
     // Agents: who carries out a job, and what came of the player killing one.
     std::optional<JobId> agentJob(PersonId who) const;      // the running job he is an agent of, if any
     bool markAgent(JobId job, PersonId who);                // other systems may put a man on a job
@@ -1114,6 +1162,7 @@ public:
     const std::vector<AgentKill>& agentKills() const { return agentKills_; }
     JobView viewOf(const PlayerJob& j) const;
     void dressJob(const PlayerJob& j, JobView& v) const;            // title, objectiveText, returnText
+    bool markComes(const PlayerJob& j) const;                       // the one it is about turns up near the player in j.hold
     std::vector<PersonId> askedAbout(JobId job) const { const auto it = clues_.find(job); return it == clues_.end() ? std::vector<PersonId>{} : it->second; }
     bool jobsNeedPlaceable = true;  // player kill/meet marks must have a known actor base (until spawns use outfit bases)
 
@@ -1233,12 +1282,14 @@ public:
 
     // ---- interrogation and leads (world_intel.cpp, gb/intel.h) ----
     // A man at the player's mercy made to talk: whether he does, and what he gives up (a real plan, or a lie).
-    bool interrogable(const Person& p) const;               // in an outfit he could betray, and not pressed out yet
+    bool interrogable(const Person& p) const;               // someone who may know something, and not pressed out yet
     InterrogationResult interrogate(PersonId who, const InterrogationContext& ctx);
     float talkChance(const Person& p, const InterrogationContext& ctx, int press = 0) const;
     float lieChance(const Person& p, const InterrogationContext& ctx) const;
     std::vector<Plan> plansOf(OutfitId outfit) const;        // what the outfit has scheduled now (all kinds, planned events too)
     std::vector<Plan> plansKnownBy(const Person& p) const;   // ...of which he knows these, best lead first
+    // Of no outfit (a common bandit): what he has heard of the outfits around `hold`, the outlaws' hideouts above all.
+    std::vector<Plan> plansHeardBy(const Person& p, const std::string& hold) const;
     bool planPending(const Plan& plan) const;               // still to come (not happened, not fallen through)
     std::string planText(const Plan& plan) const;           // "The Dark Brotherhood mean to kill X at Y before dawn on Z"
     const std::vector<Lead>& leads() const { return leads_; }
@@ -1891,7 +1942,8 @@ private:
     void endLead(Lead& l, LeadState state, std::string outcome);
     void foilLead(Lead& l);
     void moveLead(Lead& l, const Person& informant);
-    Plan falsePlan(const Person& p);
+    Plan falsePlan(const Person& p, OutfitId of);
+    bool planTold(const Plan& pl) const;                    // too late, too far off, or known to the player already
     std::string leadTitle(const Lead& l) const;
     std::string deadlineText(std::int64_t until) const;
     void talkCost(Person& p, const InterrogationContext& ctx, TalkOutcome out);
@@ -2020,6 +2072,9 @@ private:
     std::map<PersonId, float> fame_;
     std::vector<HiveCaptive> hiveCaptives_;
     RenownHooks renownHooks_;
+    std::string lastWeigh_;                     // not saved
+    bool takesGrudge(Person& p, const MercyReport& r, bool maimed);  // rolls grudgeTaken and settles his grudge either way
+    void letsGo(Person& p);
     // checkpoints (world_checkpoints.cpp)
     std::vector<CheckpointPost> posts_;
     std::uint32_t nextPostId_ = 1;
@@ -2058,6 +2113,13 @@ private:
     // ---- A-Life (world_alife.cpp) ----
     std::vector<Squad> squads_;
     std::vector<Remains> remains_;
+    std::vector<SquadBattle> battles_;                          // offline fights under way
+    std::uint32_t nextBattle_ = 1, nextMan_ = 1;
+    std::map<SquadId, SquadSighting> sightings_;                // what the player knows (saved)
+    std::map<std::string, int> factionPlace_, factionPlaceWas_; // the ranking now and a week ago (saved)
+    std::int64_t factionPlaceAt_ = 0;
+    std::map<std::uint32_t, std::pair<SquadId, std::uint32_t>> squadRefs_;  // not saved: reference -> squad, his own number
+    std::map<std::uint32_t, std::int64_t> squadAsked_;          // not saved: a guard tells his news once in a while
     std::map<std::pair<std::uint8_t, int>, SiteHold> siteHolds_;  // (graph, site) -> its garrison: bandit camps
     std::set<std::uint32_t> alifeRaidsSent_;                    // planned raids a party already marched for
     std::map<std::string, std::int64_t> alifeGuardFell_;       // a hold guard outfit's key -> when it last lost a named man (saved)
@@ -2079,7 +2141,7 @@ private:
     void alifeDaily();
     void alifePopulate(bool seeding);
     void alifeRaidParties();
-    void alifeEncounters();
+    void alifeEncounters(double hour);
     void alifePrune();
     bool alifeRoleOn(SquadRole r) const;
     Squad* squadMut(SquadId id);
@@ -2092,7 +2154,43 @@ private:
     float alifeSpeed(const Squad& s) const;
     void alifeMove(Squad& s, double toHour);
     bool alifeHostile(const Squad& a, const Squad& b) const;
-    float alifeDamage(Squad& s, float amount, std::vector<std::uint8_t>& dead);
+    float alifeDamage(Squad& s, float amount, std::vector<SquadMember>& dead);
+    SquadBattle alifeBattleBegin(Squad& a, Squad& b);
+    bool alifeBattleRound(SquadBattle& f, Squad& a, Squad& b);  // false: it is decided
+    void alifeBattleLay(SquadBattle& f, Squad& a, Squad& b);    // the dead so far become Remains; losses told to their outfits
+    void alifeBattleEnd(SquadBattle& f, Squad& a, Squad& b);
+    void alifeBattles(double hour);                             // every fight under way, up to this hour
+    void alifeBattleClose(std::uint32_t id);                    // over as it stands
+    // the men (world_squadmen.cpp)
+    void squadMen(Squad& s);                                    // numbers and names for those without
+    void squadNameMan(const Squad& s, SquadMember& m) const;
+    bool alifeCampShown(const Squad& s) const;                  // the new owners of a captured camp, to be placed in it
+    void alifeMoveIn(std::uint8_t world, int site, const Squad& s);  // whose men the camp shows from now on
+    SquadBattle* alifeBattleOf(std::uint32_t id);
+    void alifeNotable(const std::string& text, OutfitId of, const std::string& hold);  // news with its own small daily allowance
+    int alifeNotableToday_ = 0;
+    std::string squadManTitle(const Squad& s) const;            // "a bandit", "a guard of Whiterun"
+    void squadKill(Squad& s, std::size_t man);                  // one more on his tally
+    bool squadPeople(const Squad& s) const;                     // men, not beasts
+    void squadCredit(Squad& winners, const Squad& losers, int kills, std::uint32_t salt);
+    void squadLoot(Squad& winners, const Squad& losers, const std::vector<SquadMember>& dead);
+    std::vector<SquadItem> squadGear(const Squad& s, const SquadMember& m) const;  // what a dead man leaves worth taking
+    void squadSell(Squad& s, const std::string& town, const std::string& hold);
+    void squadWorth(Squad& s) const;                            // Squad::loot from what its men carry
+    std::uint32_t squadFence(const Squad& s) const;             // where outlaws sell: a road outside the nearest town
+    void alifeCampCaptured(int camp, OutfitId to);              // a war won a camp: its new owners move in
+    // the map (world_squadmap.cpp)
+    void squadHeard(const Squad& s, SquadSource source, float radius, bool count, bool doing, const std::string& from, bool old = false);
+    std::string squadDoing(const Squad& s) const;
+    std::string squadSide(const Squad& s) const;
+    void squadSightings(const AlifeContext& ctx);
+    void squadReportsHourly();
+    std::string squadSaid(const SquadSighting& g) const;
+    int playerPlaceIn(OutfitId o) const;                        // his rank among them; -1: none of theirs
+    std::string squadWhen(std::int64_t hour) const;
+    std::vector<std::pair<float, OutfitId>> factionScores() const;  // strongest first
+    void squadMapToJson(nlohmann::json& a) const;
+    void squadMapFromJson(const nlohmann::json& a);
     void alifeDeaths(Squad& s, int n);
     void alifeFight(Squad& a, Squad& b);
     void alifeNews(const std::string& text, OutfitId a, OutfitId b, const std::string& hold, const std::vector<PersonId>& people = {},
@@ -2110,8 +2208,32 @@ private:
     void alifeAim(const Squad& s, const GraphPoint& from, SquadOrder& o) const;
     void alifeToJson(nlohmann::json& root) const;
     void alifeFromJson(const nlohmann::json& root);
-    // jobs (world_jobs.cpp)
+    // jobs (world_jobs.cpp, world_notices.cpp)
+    std::optional<PlayerJob> makeOutfitJob(OutfitId employer, const std::string& type);
+    PersonId jobGiver(OutfitId employer) const;
+    bool planJob(PlayerJob& j, const JobType& t, const std::string& hold, int& extra);
+    bool planHunt(PlayerJob& j, const std::string& hold);
+    int enemyCamp(OutfitId employer, const std::string& nearHold, bool amongMen);
+    PersonId jobPerson(const std::function<bool(const Person&)>& fits);
+    bool jobUses(PersonId id) const;
+    float weighPerson(const Person& p) const;
+    float weighOutfit(OutfitId id) const;
+    float weighJob(const PlayerJob& j, const JobType& t);
+    bool priceJob(PlayerJob& j, const JobType& t, int extra);
+    std::string creatureText(const PlayerJob& j) const;
+    std::string plannedText(const PlayerJob& j, const JobType& t) const;
+    JobNotice noticeFor(const PlayerJob& j, const JobType& t);
+    bool startJob(PlayerJob& j, std::string* why);
+    void noticesDaily();
+    void jobLetter(const PlayerJob& j);
+    bool jobFirstMet(PlayerJob& j, const JobType& t, PersonId who);
+    void jobRaidOver(const Raid& r, const PlannedEvent& e, RaidEnd how, bool byPlayer);
+    void jobLetDown(PlayerJob& j);
+    void plannedToJson(const PlayerJob& j, nlohmann::json& o) const;
+    void plannedFromJson(PlayerJob& j, const nlohmann::json& o, const std::function<OutfitId(OutfitId)>& map) const;
     JobId nextJobId_ = 1;
+    JobId nextNoticeId_ = 0x40000000;  // work printed in the papers counts apart: printing a paper changes nothing else
+    bool printing_ = false;            // postNotices is at it: what is in print already is not printed twice
     std::vector<Contract> contracts_;
     std::vector<PlayerJob> playerJobs_;
     std::vector<JobPayout> payouts_;
@@ -2214,6 +2336,11 @@ private:
     void alignToJson(void* root) const;
     void alignFromJson(const void* root);
     AlignmentState align_;
+    void publicCount(const PublicSight& s, float weight);
+    void publicCrime(const AlignDeed& d, float times);
+    void publicToJson(void* root) const;
+    void publicFromJson(const void* root);
+    PublicState public_;
     std::string alignHold_;                               // the player's hold at the last poll
     std::map<std::string, std::int64_t> areaNoticed_;      // hold -> hour of its last entry notice (not saved)
     Rng alignRng_{ 0x6c69676874ULL };                     // its own rolls (remarks, word getting out), so the world's draws stay as they were

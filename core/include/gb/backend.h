@@ -128,11 +128,13 @@ struct GameEvent {
     FollowerInfo follower;
     bool alsoPlayer = false;
     bool with = false;                // FollowerStatus
-    bool downed = false;              // FollowerHurt
+    bool downed = false;              // FollowerHurt; GoodDeed: he lies beaten at the player's mercy
     Crime crime = Crime::Assault;     // Witnessed
     Deed deed = Deed::Rescue;         // GoodDeed
     std::string place;                // town, or hold outside towns
     std::string campName;             // GoodDeed CampCleared: the location cleared
+    int worth = 0;                    // ...and what it is worth to his name (0: a camp's usual)
+    bool questKill = false;           // Killed: a dragon the main quest counts itself, or one of its own
     xray::Entry shot;                 // Shot: measured and described by the game layer (gb/xray.h)
     std::string outfitKey;            // QuestStage: only this outfit's rule (its condition held in game); empty = every outfit's
     std::string location;             // LocationCleared: Location editor ID
@@ -450,6 +452,9 @@ public:
     virtual void setDisplayName(std::uint32_t gameRef, const std::string& name) = 0;
     // The name another mod already gave him ("" = none): a stranger who becomes someone here keeps it.
     virtual std::string nameGiven(std::uint32_t) { return {}; }
+    // One of the game's named people: the name it shows for him and his relationship with the player (nullopt = not found,
+    // or the reference is somebody else's by now). A naming mod may hide a name until the player has been introduced.
+    virtual std::optional<MindNow> mindNow(std::uint32_t gameRef, std::uint32_t gameBase) { (void)gameRef, (void)gameBase; return std::nullopt; }
     virtual void spawnNear(const SpawnRequest& req, float minDist, float maxDist) = 0;  // async; answer via Simulation::onSpawned
     // Someone coming for (or to) the player: started out of sight and brought in on foot or horseback (async; answer
     // via Simulation::onSpawned). Everyone the sim sends goes through here. A game without travel may fall back to
@@ -462,6 +467,7 @@ public:
     virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
     virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
     // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
+    virtual bool locationCleared(const std::string& form) { (void)form; return false; }  // "Plugin.esp|00ABCD" of a Location: empty now
     virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
     // Put things the player lost into this reference's inventory (a robber who was spawned again, a robber's corpse).
     virtual void giveItems(std::uint32_t gameRef, const std::vector<HeldItem>& items) { (void)gameRef, (void)items; }
@@ -673,6 +679,17 @@ public:
     virtual std::vector<JobWatch> jobWatches() const { return {}; }      // marks and locations to watch for them
     virtual std::vector<JobView> jobJournal() { return {}; }             // the jobs in journal quests, by slot (World::jobJournal)
     virtual std::vector<JobPayout> collectJobPayouts() { return {}; }    // gold and items now owed to the player
+    // Work in the papers, and jobs with a course of their own (core/src/world_notices.cpp).
+    virtual PostedAnswer takeNotice(std::uint32_t job) { (void)job; return {}; }                  // a notice in a paper, answered
+    virtual bool trackJob(std::uint32_t job, bool on) { (void)job, (void)on; return false; }     // in the quest log or not
+    virtual std::vector<HuntPack> huntPacks() const { return {}; }
+    virtual std::vector<std::string> beastsInPrint() const { return {}; }                         // creature keys a paper has a drawing of
+    virtual void packCounted(std::uint32_t job, int left) { (void)job, (void)left; }
+    virtual void jobGoods(std::uint32_t job, bool ready) { (void)job, (void)ready; }             // he carries all that was asked for
+    struct CaptiveSpawn { std::uint32_t job = 0; bool agent = false; std::string holder; std::uint32_t gameRef = 0; SpawnRequest who; };
+    virtual std::vector<CaptiveSpawn> jobCaptives(const std::string& location) { (void)location; return {}; }  // whom to put there now
+    virtual std::string escortStruck(std::uint32_t gameRef) { (void)gameRef; return {}; }        // by the player; what to tell him
+    virtual std::string creatureForm(const std::string& key) const { (void)key; return {}; }     // CreatureKind -> "Plugin.esp|00ABCD", to draw it
     virtual std::vector<QuestGate> jobGates() const { return {}; }       // quest stages that open or shut job offers
 
     // action plans (gb/plan.h): the steps of planned events, played by the action layer. Defaults: nothing to play.
@@ -722,6 +739,20 @@ public:
     virtual std::optional<PortraitKey> mindKey(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual std::uint64_t worldSeed() const { return 0; }
     virtual std::uint32_t gameBaseOf(std::uint32_t person) const { (void)person; return 0; }  // his actor base; 0: never met, dead or unknown
+    // What to draw someone from whom the player has never stood before (the menu's figures): one of the game's own by the base
+    // or the reference the data knows him by; anyone else by his race, sex, outfit and kit. nullopt: not one of the world's people.
+    struct FigureBody {
+        std::string base;             // "Skyrim.esm:01327E"
+        std::vector<LoreRef> refs;    // or placed references of his: whichever the game has
+        std::string outfitKey;        // "" none
+        Race race = Race::Nord;
+        bool female = false;
+        Loadout gear;
+    };
+    virtual std::optional<FigureBody> figureBody(std::uint32_t person) const { (void)person; return std::nullopt; }
+    // One of the world's own people, and dead: the menu shows him with his head bowed. Never a follower or a passing face.
+    virtual bool personFallen(std::uint32_t person) const { (void)person; return false; }
+    virtual std::uint32_t injuriesOf(std::uint32_t person) const { (void)person; return 0; }  // Injury flags: his marks for life
     virtual std::uint32_t gameRefOf(std::uint32_t person) const { (void)person; return 0; }  // 0: not placed, dead or unknown
     virtual bool personAlive(std::uint32_t person) const { (void)person; return true; }      // unknown: taken as alive
     // alliances between outfits (a backend without them returns nothing)
@@ -747,6 +778,7 @@ public:
     // game placing one of them, sending one back indoors (or losing him with the cell), and the sandbox radius.
     virtual std::vector<TownPresence> townsfolkOut(const std::string& town) { (void)town; return {}; }
     virtual void townsfolkPlaced(PersonId person, std::uint32_t gameRef) { (void)person, (void)gameRef; }
+    virtual std::string townsfolkFace(PersonId person, const std::vector<std::string>& faces) { (void)person, (void)faces; return {}; }  // which of these is his, for good
     virtual bool townsfolkGone(PersonId person) { (void)person; return true; }  // false: he is someone's now, leave him be
     virtual bool townsfolkGoneRef(std::uint32_t gameRef) { (void)gameRef; return true; }  // the same, for a citizen a save kept
     virtual float townsfolkRadius() const { return 900; }
@@ -757,6 +789,7 @@ public:
     virtual std::optional<Nature> natureOfRef(std::uint32_t gameRef) const { (void)gameRef; return std::nullopt; }
     virtual void alignmentFoundOut(std::uint32_t victimRef, const std::string& hold) { (void)victimRef; (void)hold; }
     virtual bool alignmentOn() const { return false; }
+    virtual void playerSeenFighting(const PublicSight&) {}               // he fought or cast before others (what people know of him)
     // recruitment (data/recruitment.json): quests whose stage means a battle won, watched for every new entry into it
     virtual std::vector<std::pair<std::string, int>> warQuests() const { return {}; }
     // the player's memberships (data/membership.json): outfits the game never let him join, their ranks and leaders' jobs
@@ -776,6 +809,7 @@ public:
 
     // A-Life (gb/alife.h, world_alife.cpp): squads on the road graph, real actors near the player
     virtual bool alifeOn() const { return false; }
+    virtual AlifeRules alifeRules() const { return {}; }
     virtual std::vector<SquadOrder> alifePoll(const AlifeContext& ctx) { (void)ctx; return {}; }  // where the player is -> what to place, steer, take away
     virtual void alifeReport(const SquadReport& r) { (void)r; }
     virtual std::vector<RemainsView> alifeRemains(const AlifeContext& ctx) const { (void)ctx; return {}; }  // bodies to lay out here
@@ -784,6 +818,12 @@ public:
     virtual std::vector<ClearedCampView> alifeClearedCamps(const AlifeContext& ctx) const { (void)ctx; return {}; }
     virtual void alifeCampSettled(const std::string& location) { (void)location; }
     virtual std::vector<SquadView> alifeSquads() const { return {}; }
+    virtual std::string squadManName(SquadId squad, int member) const { (void)squad, (void)member; return {}; }  // a squad's man, by his place in it
+    virtual bool squadManAlive(std::uint32_t man) const { (void)man; return false; }  // his body is kept for as long as this
+    // The squad map and the rankings (world_squadmap.cpp): only what the player's character knows
+    virtual std::vector<SquadGround> squadGround() const { return {}; }
+    virtual std::vector<SquadMap> squadMaps() const { return {}; }
+    virtual Rankings rankings() const { return {}; }
     // the life of the street (gb/street.h, world_street.cpp, world_standoffs.cpp)
     virtual StreetRules streetRules() const { return {}; }
     virtual TownStreet townStreet(const std::string& town) const { (void)town; return {}; }

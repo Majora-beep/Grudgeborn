@@ -215,6 +215,7 @@ struct Session {
     gb::KidnapId journalFor = 0;
     bool journalShown = false, journalEnded = false, startAsked = false;
     int waits = 0;
+    int asks = 0;  // passes since stage and objective were sent, and the quest still does not show them
     bool there = false;           // the player is inside the captor's place
     bool boxOpen = false;
     bool demandAsked = false;     // the demand box was shown this visit
@@ -423,15 +424,14 @@ void Journal(const gb::KidnapView& v, RE::PlayerCharacter* player) {
         const bool first = g.journalFor == 0;
         g.journalFor = v.id;
         g.waits = 0;
-        if (first && (!v.active || q->IsRunning())) {  // just loaded: the save already holds the quest as it was
-            g.journalShown = q->IsRunning() || q->IsCompleted();
-            g.startAsked = g.journalShown;
+        g.asks = 0;
+        if (first && (!v.active || quests::Running(q))) {  // just loaded: the save already holds the quest as it was
+            g.journalShown = quests::Step(q, ObjectiveOf(q), kStageOpen) == gb::JournalStep::Shown || q->IsCompleted();
+            g.startAsked = quests::Running(q);
             g.journalEnded = !v.active;
         } else {  // a new one: clear the last one out of the journal first
-            if (q->IsRunning() || q->IsCompleted() || q->IsStopped()) {
-                q->Stop();
-                q->Reset();
-            }
+            q->Stop();
+            q->Reset();
             g.journalShown = g.journalEnded = g.startAsked = false;
         }
     }
@@ -442,7 +442,7 @@ void Journal(const gb::KidnapView& v, RE::PlayerCharacter* player) {
     if (auto* o = ObjectiveOf(q); o && o->displayText != text.c_str()) o->displayText = text.c_str();
     if (auto* gl = Local<RE::TESGlobal>(forms::GB_KidnapUntil)) gl->value = v.deadline ? static_cast<float>(DaysPassedAt(v.deadline)) : 0.0f;
     if (v.active) {
-        if (!q->IsRunning()) {
+        if (!quests::Running(q)) {
             if (!g.startAsked || ++g.waits > 20) {
                 g.startAsked = true;
                 g.waits = 0;
@@ -455,17 +455,23 @@ void Journal(const gb::KidnapView& v, RE::PlayerCharacter* player) {
             if (auto* a = ActorOf(v.followerRef); a && a->Is3DLoaded() && a->GetPosition().GetDistance(player->GetPosition()) < kCloseUnits) want = a;
             if (want && al->GetReference() != want) al->ForceRefTo(want);
         }
-        if (!g.journalShown) {
-            SetStage(q, kStageOpen);
-            QuestCall(q, "SetObjectiveDisplayed", RE::MakeFunctionArguments(static_cast<std::int32_t>(kObjective), true, false));
+        if (!g.journalShown) {  // sent until the quest itself says it shows
+            const auto* first = ObjectiveOf(q);
+            if (quests::Step(q, first, kStageOpen) != gb::JournalStep::Shown) {
+                if (q->currentStage < kStageOpen) SetStage(q, kStageOpen);
+                QuestCall(q, "SetObjectiveDisplayed", RE::MakeFunctionArguments(static_cast<std::int32_t>(kObjective), true, false));
+                if (++g.asks == quests::kAskAgain) spdlog::warn("kidnap: {} still not in the journal: {}", name, quests::Told(q, first));
+                return;
+            }
             g.journalShown = true;
+            spdlog::info("kidnap: {} in the journal ({})", name, quests::Told(q, first));
         }
         return;
     }
     if (g.journalEnded) return;
     g.journalEnded = true;
     if (!g.journalShown) return;
-    if (!q->IsRunning()) q->Start();
+    if (!quests::Running(q)) q->Start();
     const bool good = v.state == gb::KidnapState::Freed || v.state == gb::KidnapState::Released || v.state == gb::KidnapState::Escaped;
     if (v.state != gb::KidnapState::Void)
         QuestCall(q, good ? "SetObjectiveCompleted" : "SetObjectiveFailed", RE::MakeFunctionArguments(static_cast<std::int32_t>(kObjective), true));

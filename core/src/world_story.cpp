@@ -48,6 +48,7 @@ void World::storyReport(const StoryReport& r) {
     }
     if (!settings_.playerStory) {
         storySeen_.insert(now.begin(), now.end());
+        alignmentFromStory();
         return;
     }
     if (storySince_ < 0) storySince_ = r.hour;
@@ -59,6 +60,7 @@ void World::storyReport(const StoryReport& r) {
         story_.push_back({ r.hour, !r.catchUp, rule.key, rule.line, rule.text, EventKind::History });
     }
     storySeen_.insert(now.begin(), now.end());
+    alignmentFromStory();
     storyStats(r.stats, r.hour);
 }
 

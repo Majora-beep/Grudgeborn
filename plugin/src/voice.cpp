@@ -150,6 +150,8 @@ void LoadSettings() {
                  g_set.textWithVoice);
 }
 
+const std::unordered_map<std::string, std::string>& Types() { return g_book.voiceTypes; }
+
 void Install() {
     auto* dh = RE::TESDataHandler::GetSingleton();
     if (!dh) return;

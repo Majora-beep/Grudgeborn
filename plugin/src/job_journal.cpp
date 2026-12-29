@@ -49,6 +49,7 @@ struct Slot {
     bool found = false;        // stage 20 and objective 20 sent (the item to bring back is found)
     bool ended = false;        // the outcome sent
     int waits = 0;             // passes spent waiting for the quest to start
+    int asks = 0;              // passes since stage and objective were sent, and the quest still doesn't show them
 };
 std::array<Slot, kQuests.size()> g_slots;
 int g_poll = 0;
@@ -148,7 +149,7 @@ void Dress(std::size_t i, RE::TESQuest* q, const gb::JobView& v) {
     if (auto* o = ObjectiveOf(q, kObjective); o && o->displayText != v.objectiveText.c_str()) o->displayText = v.objectiveText.c_str();
     if (auto* o = ObjectiveOf(q, kReturn); o && !v.returnText.empty() && o->displayText != v.returnText.c_str()) o->displayText = v.returnText.c_str();
     if (auto* g = GlobalOf(i)) g->value = v.deadline ? static_cast<float>(DaysPassedAt(v.deadline)) : 0.0f;
-    if (!q->IsRunning() || v.state != gb::JobState::Active) return;
+    if (!quests::Running(q) || v.state != gb::JobState::Active) return;
     RE::Actor* mark = ActorOf(v.markRef);
     RE::TESObjectREFR* place = MarkerOf(LocationOf(v.placeForm));
     // The town only when there is nothing better to point at: the man himself, or the place the job is at. An escort's
@@ -158,7 +159,9 @@ void Dress(std::size_t i, RE::TESQuest* q, const gb::JobView& v) {
     if (!place && (escort || !mark)) place = MarkerOf(LocationOf(v.townForm));
     Fill(q, kPlace, place);
     Fill(q, kTarget, mark);
-    Fill(q, kGiver, v.stage == 1 ? ActorOf(v.giverRef) : nullptr);
+    RE::TESObjectREFR* giver = v.stage == 1 ? ActorOf(v.giverRef) : nullptr;
+    if (v.stage == 1 && !giver) giver = MarkerOf(LocationOf(v.townForm));  // indoors or far off: his town
+    Fill(q, kGiver, giver);
 }
 
 void Sync(std::size_t i, const gb::JobView* v) {
@@ -166,27 +169,30 @@ void Sync(std::size_t i, const gb::JobView* v) {
     auto* q = QuestOf(i);
     if (!q) return;
     if (!v) {  // the slot is free: whatever it showed stays in the journal until a new job takes it
+        if (sl.job && sl.shown && !sl.ended && quests::Running(q)) {  // taken out of the quest log by the player, the job not over
+            q->Stop();
+            q->Reset();
+            spdlog::info("jobs: job {} is out of the journal", sl.job);
+        }
         sl = Slot{ .adopted = true };
         return;
     }
     const bool active = v->state == gb::JobState::Active;
     if (!sl.adopted) {  // just loaded: the save already holds the quest as it was
         sl = Slot{ .job = v->id, .adopted = true };
-        sl.shown = q->IsRunning() || q->IsCompleted();
-        sl.startAsked = sl.shown;
+        sl.shown = quests::Step(q, ObjectiveOf(q, kObjective), kStageOpen) == gb::JournalStep::Shown || q->IsCompleted();
+        sl.startAsked = quests::Running(q);
         sl.found = sl.shown && q->GetCurrentStageID() >= kStageFound;
-        sl.ended = !active && (q->IsCompleted() || q->data.flags.any(RE::QuestFlag::kFailed) || !q->IsRunning());
+        sl.ended = !active && (q->IsCompleted() || q->data.flags.any(RE::QuestFlag::kFailed) || !quests::Running(q));
     }
     if (sl.job != v->id) {  // a new job takes the slot: clear the old one out of the journal first
-        if (q->IsRunning() || q->IsCompleted() || q->IsStopped()) {
-            q->Stop();
-            q->Reset();
-        }
+        q->Stop();
+        q->Reset();
         sl = Slot{ .job = v->id, .adopted = true };
     }
     Dress(i, q, *v);
     if (active) {
-        if (!q->IsRunning()) {
+        if (!quests::Running(q)) {
             if (!sl.startAsked || ++sl.waits > 20) {  // ~40 s without starting: ask again
                 sl.startAsked = true;
                 sl.waits = 0;
@@ -194,12 +200,16 @@ void Sync(std::size_t i, const gb::JobView* v) {
             }
             return;
         }
-        if (!sl.shown) {
-            Dress(i, q, *v);  // aliases now that it runs
-            SetStage(q, kStageOpen);
-            ShowObjective(q, kObjective);
+        if (!sl.shown) {  // sent until the quest itself says it shows
+            const auto* first = ObjectiveOf(q, kObjective);
+            if (quests::Step(q, first, kStageOpen) != gb::JournalStep::Shown) {
+                if (q->currentStage < kStageOpen) SetStage(q, kStageOpen);
+                ShowObjective(q, kObjective);
+                if (++sl.asks == quests::kAskAgain) spdlog::warn("jobs: job {} still not in the journal ({}): {}", v->id, v->title, quests::Told(q, first));
+                return;
+            }
             sl.shown = true;
-            spdlog::info("jobs: job {} in the journal ({}): {}", v->id, v->title, v->objectiveText);
+            spdlog::info("jobs: job {} in the journal ({}; {}): {}", v->id, v->title, quests::Told(q, first), v->objectiveText);
         }
         if (v->stage == 1 && !sl.found) {
             CompleteObjective(q, kObjective);
@@ -212,7 +222,7 @@ void Sync(std::size_t i, const gb::JobView* v) {
     if (sl.ended) return;
     sl.ended = true;
     if (!sl.shown) return;  // ended before it ever reached the journal
-    if (!q->IsRunning()) q->Start();  // stopped meanwhile: the stage needs it running
+    if (!quests::Running(q)) q->Start();  // stopped meanwhile: the stage needs it running
     const int objective = sl.found ? kReturn : kObjective;
     if (v->state == gb::JobState::Done) CompleteObjective(q, objective);
     else FailObjective(q, objective);

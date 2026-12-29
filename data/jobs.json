@@ -18,6 +18,9 @@
   //   brief placeholders: {target} {item} {dest} {giver} {them} (him or her: the prisoner, the mark)
   //   suits     whose name is paid extra for it: 1 = only a trusted one, -1 = the more feared the better, 0 = whatever the
   //             employer likes (unset: -0.5 for a crime, else 0)
+  //   plan      assassinate | hunt | defend | assault | rescue | extract | bodyguard | fetch | parts | parcel: the world works
+  //             out the rest itself (core/src/world_notices.cpp); objectives hunt, fetch and raid need one. More brief
+  //             placeholders with a plan: {foe} {place}; "first": what is to be done before it ("meet {giver}...")
   //   outlaw    a crime: lawful outfits never hire it openly
   //   days      how long the work takes off-screen; pay: fee range in septims; difficulty 0..1
   //
@@ -102,6 +105,19 @@
     "plant_talos":     { "name": "planted proof",         "brief": "slip {item} into the belongings of {target} and let the Justiciars find it", "target": "person", "targets": [ "enemy", "outfit:graymane", "kind:family" ], "effect": "arrest", "objective": "plant", "carry": "ReligiousTalosMankind", "carryName": "an Amulet of Talos", "outlaw": true, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.3 },
     "intercept_courier": { "suits": -1, "name": "courier ambush",      "brief": "waylay {target}, a courier riding with dispatches", "target": "person", "targets": [ "enemy" ], "effect": "intel", "objective": "kill", "outlaw": false, "days": 2, "pay": [ 250, 600 ], "difficulty": 0.4 },
 
+    // Posted in the papers, or brought by an outfit: work with a course of its own ("plan", core/src/world_notices.cpp).
+    // The pay runs from the first figure (the easiest such job) to the second (the deadliest). "first" is what comes before.
+    "assassination":   { "plan": "assassinate", "suits": -1, "name": "assassination", "brief": "kill {target}, and tell nobody who paid", "first": "meet {giver} about a private matter", "target": "person", "targets": [ "enemy", "rival" ], "effect": "kill", "objective": "kill", "outlaw": true, "days": 4, "pay": [ 600, 2400 ], "difficulty": 0.6 },
+    "creature_hunt":   { "plan": "hunt", "suits": 0.5, "name": "creature hunt", "brief": "hunt down {target}", "target": "none", "effect": "profit", "objective": "hunt", "outlaw": false, "days": 4, "pay": [ 120, 1200 ], "difficulty": 0.4 },
+    "defend_camp":     { "plan": "defend", "suits": 0.5, "name": "defence", "brief": "help hold {target} against {foe}", "target": "none", "effect": "intel", "objective": "raid", "outlaw": false, "days": 3, "pay": [ 350, 1200 ], "difficulty": 0.55 },
+    "assault_camp":    { "plan": "assault", "name": "assault", "brief": "join the attack on {target}, held by {foe}", "target": "none", "effect": "weaken", "objective": "raid", "outlaw": false, "days": 3, "pay": [ 400, 1400 ], "difficulty": 0.6 },
+    "hostage_rescue":  { "plan": "rescue", "suits": 1, "name": "hostage rescue", "brief": "free {target}, held by {foe} at {place}, and bring {them} back to {dest}", "target": "none", "effect": "recover", "objective": "escort", "outlaw": false, "days": 4, "pay": [ 300, 1300 ], "difficulty": 0.6 },
+    "extraction":      { "plan": "extract", "suits": 0.5, "name": "extraction", "brief": "find {target}, who lives in disguise among {foe} at {place}, and bring {them} out to {dest} unharmed", "target": "none", "effect": "intel", "objective": "escort", "outlaw": false, "days": 4, "pay": [ 450, 1600 ], "difficulty": 0.65 },
+    "bodyguard":       { "plan": "bodyguard", "suits": 1, "name": "bodyguard work", "brief": "see {target} safely to {dest}", "target": "none", "effect": "profit", "objective": "escort", "outlaw": false, "days": 3, "pay": [ 200, 900 ], "difficulty": 0.4 },
+    "supply_fetch":    { "plan": "fetch", "suits": 0.5, "name": "supplies", "brief": "bring {target} {item}", "target": "none", "effect": "profit", "objective": "fetch", "outlaw": false, "days": 4, "pay": [ 40, 260 ], "difficulty": 0.25 },
+    "creature_parts":  { "plan": "parts", "suits": 0, "name": "collecting", "brief": "bring {target} {item}", "target": "none", "effect": "profit", "objective": "fetch", "outlaw": false, "days": 4, "pay": [ 50, 420 ], "difficulty": 0.35 },
+    "parcel":          { "plan": "parcel", "suits": 1, "name": "courier work", "brief": "carry {item} to {target}", "first": "collect a parcel from {giver}", "target": "none", "effect": "profit", "objective": "deliver", "outlaw": false, "days": 3, "pay": [ 60, 420 ], "difficulty": 0.25 },
+
     // Small jobs ordinary people ask (see "personal").
     "family_errand":   { "suits": 1, "name": "family errand",         "brief": "take {item} to {target}, who is family", "target": "person", "effect": "profit", "objective": "deliver", "carry": "JewelryRingGold", "carryName": "a gold ring", "outlaw": false, "days": 2, "pay": [ 40, 150 ], "difficulty": 0.1 },
     "safe_passage":    { "suits": 1, "name": "safe passage",          "brief": "see {giver} safely to {dest}", "target": "none", "effect": "profit", "objective": "escort", "dest": "home", "outlaw": false, "days": 2, "pay": [ 60, 200 ], "difficulty": 0.25 },
@@ -137,7 +153,9 @@
         "shakedown": "Delvin and Vex hand out shakedowns on merchants who stopped paying",
         "plant_evidence": "Delvin's sweep jobs: a stolen piece planted on a mark for the guards to find",
         "smuggle_run": "the Ragged Flagon moves skooma through the Khajiit caravans and the bandit camps",
-        "bribe": "the Guild keeps a few guards on its purse"
+        "bribe": "the Guild keeps a few guards on its purse",
+        "extraction": "the Guild has people under false names in half of Skyrim, and sometimes the name wears thin",
+        "parcel": "some parcels are better carried by someone the guard does not know"
       },
       "playerGate": { "quest": "TG02", "stages": [ 20 ] },
       "items": [ "Lockpick", "GemRuby", "GemSapphire" ]
@@ -189,7 +207,9 @@
       "lawful": true,
       "playerOffers": {
         "clear_camp": "Aela and Farkas hand the Whelps the bandit camps that the holds and merchants paid Jorrvaskr to clear",
-        "intimidation": "Vilkas sends the Whelps to rough up people whose neighbours paid for it"
+        "intimidation": "Vilkas sends the Whelps to rough up people whose neighbours paid for it",
+        "creature_hunt": "beasts on a farmer's land are what Jorrvaskr is for",
+        "hostage_rescue": "the Companions bring people home for honest coin"
       },
       "playerGate": { "quest": "C00", "stages": [ 100 ] },
       "items": [ "RestoreHealth03", "FoodMead", "SteelArrow" ]
@@ -205,7 +225,12 @@
       },
       "neverWith": [ "necromancers", "thalmor" ],
       "lawful": true,
-      "playerOffers": [ "artifact" ],
+      "playerOffers": {
+        "artifact": "Urag and Tolfdir want what the Nords buried with their dead",
+        "creature_parts": "the College's work uses up more teeth, saps and eggs than Winterhold can sell it",
+        "parcel": "what the College sends across Skyrim is best not left to an ordinary courier",
+        "bodyguard": "a mage on the road draws stones as often as bandits"
+      },
       "playerGate": { "quest": "MG01", "stages": [ 40 ] },
       "items": [ "SoulGemGreater", "SpellTomeCandlelight" ]
     },
@@ -241,7 +266,13 @@
         "clear_camp": "the Legion clears bandits out of old forts it needs, as at Fort Hraggstad",
         "prisoner_war": "captured Stormcloaks go to Castle Dour, and from there to the block",
         "intercept_courier": "Rikke pays to have Ulfric's couriers waylaid on the roads",
-        "supply_run": "the quartermaster at Castle Dour sends healing draughts out to the officers in the field"
+        "supply_run": "the quartermaster at Castle Dour sends healing draughts out to the officers in the field",
+        "defend_camp": "the Legion's camps in the field are thinly held",
+        "assault_camp": "Tullius wants the camps that threaten his roads broken",
+        "hostage_rescue": "Rikke does not leave soldiers in enemy hands",
+        "extraction": "the Legion has eyes in places it would never admit to",
+        "bodyguard": "officers of the Legion do not ride alone",
+        "supply_fetch": "the war eats supplies faster than Cyrodiil sends them"
       },
       "playerGate": { "quest": "CW01A", "stages": [ 200 ], "exact": true },
       "items": [ "RestoreHealth04", "SteelArrow" ]
@@ -266,7 +297,13 @@
         "clear_camp": "Galmar sends recruits to clear what stands in the Sons' way",
         "prisoner_war": "captured Imperials are marched to the Palace of the Kings",
         "intercept_courier": "Galmar pays well for the Legion's dispatches",
-        "supply_run": "Windhelm sends healing draughts out to the Sons in the field"
+        "supply_run": "Windhelm sends healing draughts out to the Sons in the field",
+        "defend_camp": "the Sons' camps are far apart and often attacked",
+        "assault_camp": "Galmar would sooner strike first",
+        "hostage_rescue": "no Son of Skyrim is left to rot in a cage",
+        "extraction": "Galmar has sworn men and women living under other names",
+        "bodyguard": "Ulfric's officers have enemies on every road",
+        "supply_fetch": "the Sons live on what Skyrim can spare them"
       },
       "playerGate": { "quest": "CW01B", "stages": [ 200 ], "exact": true },
       "items": [ "RestoreHealth04", "FoodMead" ]
@@ -288,7 +325,14 @@
         "hunt_vampire": "a pale body found drained, and a Vigilant told"
       },
       "neverWith": [ "kind:cult", "darkbrotherhood", "thievesguild", "kind:gang" ],
-      "playerOffers": [ "hunt_daedric", "hunt_necro", "hunt_vampire" ],
+      "playerOffers": {
+        "hunt_daedric": "Keeper Carcette sends Vigilants after every Daedric shrine she hears of",
+        "hunt_necro": "the Hall of the Vigilant hunts necromancers",
+        "hunt_vampire": "the Vigilants burn out vampire nests",
+        "defend_camp": "the Vigilants are few, and hated by things that come at night",
+        "hostage_rescue": "a Vigilant taken alive by a cult does not stay alive long",
+        "supply_fetch": "the Vigilants tend the sick wherever they stop"
+      },
       "items": [ "RestoreHealth03" ]
     },
     "silverhand": {
@@ -303,7 +347,12 @@
       "fromPeople": { "hunt_vampire": "a family that lost a daughter to the night, and a letter to Fort Dawnguard" },
       "neverWith": [ "volkihar", "vampires", "darkbrotherhood" ],
       "lawful": true,
-      "playerOffers": [ "hunt_vampire" ],
+      "playerOffers": {
+        "hunt_vampire": "Isran sends the Dawnguard after every vampire nest in Skyrim",
+        "assault_camp": "Isran would burn the nests out before the next night falls",
+        "hostage_rescue": "vampires keep cattle, and the Dawnguard frees them",
+        "supply_fetch": "Fort Dawnguard is being rebuilt with whatever comes up the canyon"
+      },
       "playerGate": { "quest": "DLC1VQ02", "stages": [ 30, 190 ], "exact": true },
       "items": [ "SteelArrow", "RestoreHealth04" ]
     },
@@ -323,7 +372,9 @@
       "seat": "Northwatch Keep",
       "playerOffers": {
         "prisoner_talos": "the Justiciars pay sellswords to march Talos worshippers to Northwatch Keep for questioning",
-        "plant_talos": "where a Justiciar lacks proof of Talos worship, an amulet in a man's chest is proof enough"
+        "plant_talos": "where a Justiciar lacks proof of Talos worship, an amulet in a man's chest is proof enough",
+        "extraction": "an informant who has stayed too long is of no more use where he is",
+        "bodyguard": "a Justiciar is not loved on Skyrim's roads"
       },
       "playerBlock": { "quest": "CW01B", "stages": [ 200 ], "exact": true }  // no Stormcloak works for the Thalmor
     },
@@ -350,7 +401,10 @@
         "persuade": "Maven's men 'persuade' meaderies and merchants that compete with Black-Briar",
         "mead_delivery": "Black-Briar mead goes to every inn in Skyrim, some of it carried by hired hands",
         "bribe": "Maven keeps the Riften guard bought",
-        "plant_evidence": "Maven's rivals have a way of being caught with stolen goods"
+        "plant_evidence": "Maven's rivals have a way of being caught with stolen goods",
+        "assassination": "when Maven's own people are not to be seen near it, a stranger will do",
+        "parcel": "Maven's letters are not for the public couriers",
+        "bodyguard": "a Black-Briar does not travel without a blade alongside"
       },
       "items": [ "FoodMead", "GemEmerald" ]
     },
@@ -384,6 +438,11 @@
     "caravans": {
       "offers": { "escort": "Ri'saad's caravans pay sellswords to keep bandits off the roads" },
       "takes": { "smuggling": "the caravans carry moon sugar and skooma to whoever buys" },
+      "playerOffers": {
+        "parcel": "the caravans are kept outside the walls, and need someone who may walk in",
+        "supply_fetch": "a caravan buys what it can on the road, and is short of the rest",
+        "bodyguard": "a Khajiit with a full purse is a temptation"
+      },
       "neverWith": [ "penitus" ],
       "lawful": false, "outlaw": false
     },
@@ -407,7 +466,11 @@
         "clear_camp": "Raven Rock's Redoran Guard clears Reaver camps on Solstheim",
         "bounty": "Councilor Morvayn posts bounties on Reaver chiefs"
       },
-      "playerOffers": [ "clear_camp" ],
+      "playerOffers": {
+        "clear_camp": "Raven Rock's Redoran Guard clears Reaver camps on Solstheim",
+        "creature_hunt": "what the ash breeds comes up to the Bulwark at night",
+        "supply_fetch": "little reaches Raven Rock by sea, and the Guard goes short"
+      },
       "items": [ "RestoreHealth03" ]
     },
     "largashbur":  { "takes": { "giant_hunt": "Orcs hunt giants and their mammoths for coin", "tribute": "Orc muscle collects debts for the families near Largashbur" }, "fromPeople": { "giant_hunt": "a farmer's coin carried to the stronghold gate" } },
@@ -452,7 +515,12 @@
         "bounty": "the Jarl's steward posts bounties on outlaw chiefs",
         "dragon_bounty": "every Jarl pays for a dragon's death since Helgen",
         "clear_camp": "the Jarl pays to clear the bandit camps on the hold's roads",
-        "prisoner_outlaw": "outlaws taken alive are marched to the Jarl's cells, and whoever brings them is paid"
+        "prisoner_outlaw": "outlaws taken alive are marched to the Jarl's cells, and whoever brings them is paid",
+        "creature_hunt": "the Jarl pays to have beasts cleared off the roads and the grazing land",
+        "defend_camp": "the hold has more to guard than it has guards",
+        "hostage_rescue": "the Jarl answers to the families of the taken",
+        "bodyguard": "the Jarl's officers carry the hold's business to other courts",
+        "supply_fetch": "the guard's stores are never as full as the steward says"
       },
       "items": [ "RestoreHealth03", "GemGarnet" ]
     },
@@ -514,6 +582,42 @@
     { "name": "Mzulft", "hold": "Eastmarch", "location": "MzulftLocation", "form": "Skyrim.esm|019281", "kind": "ruin" },
     { "name": "Dead Crone Rock", "hold": "Reach", "location": "DeadCroneRockLocation", "form": "Skyrim.esm|019160", "kind": "ruin" },
 
+    // Lairs for creature hunts: who dwells there is the boss placed there in the masters (checked 2026-12-28); each is
+    // marked clearable, so the game says when it is done. Lairs that belong to quests are left out.
+    { "name": "Bleakwind Basin", "hold": "Whiterun", "location": "BleakwindBasinLocation", "form": "Skyrim.esm|018EEB", "kind": "lair:giant" },
+    { "name": "Blizzard Rest", "hold": "Pale", "location": "BlizzardRestLocation", "form": "Skyrim.esm|018EEE", "kind": "lair:giant" },
+    { "name": "Broken Limb Camp", "hold": "Eastmarch", "location": "BrokenLimbCampLocation", "form": "Skyrim.esm|0ECF88", "kind": "lair:giant" },
+    { "name": "Cradlecrush Rock", "hold": "Eastmarch", "location": "CradlecrushRockLocation", "form": "Skyrim.esm|019158", "kind": "lair:giant" },
+    { "name": "Guldun Rock", "hold": "Whiterun", "location": "GuldunRockLocation", "form": "Skyrim.esm|01918E", "kind": "lair:giant" },
+    { "name": "Red Road Pass", "hold": "Pale", "location": "RedRoadPassLocation", "form": "Skyrim.esm|019294", "kind": "lair:giant" },
+    { "name": "Secunda's Shelf", "hold": "Falkreath", "location": "SecundasShelfLocation", "form": "Skyrim.esm|01929A", "kind": "lair:giant" },
+    { "name": "Sleeping Tree Camp", "hold": "Whiterun", "location": "SleepingTreeCampLocation", "form": "Skyrim.esm|0192AD", "kind": "lair:giant" },
+    { "name": "Steamcrag Camp", "hold": "Eastmarch", "location": "SteamcragCampLocation", "form": "Skyrim.esm|01916D", "kind": "lair:giant" },
+    { "name": "Stonehill Bluff", "hold": "Hjaalmarch", "location": "StonehillBluffLocation", "form": "Skyrim.esm|0192B7", "kind": "lair:giant" },
+    { "name": "Talking Stone Camp", "hold": "Hjaalmarch", "location": "TalkingStoneCampLocation", "form": "Skyrim.esm|0192BA", "kind": "lair:giant" },
+    { "name": "Tumble Arch Pass", "hold": "Pale", "location": "TumbleArchPassLocation", "form": "Skyrim.esm|0192BE", "kind": "lair:giant" },
+    { "name": "Bleakcoast Cave", "hold": "Winterhold", "location": "BleakcoastCaveLocation", "form": "Skyrim.esm|018EEA", "kind": "lair:frosttroll" },
+    { "name": "Steepfall Burrow", "hold": "Haafingar", "location": "SteepfallBurrowLocation", "form": "Skyrim.esm|0192B5", "kind": "lair:frosttroll" },
+    { "name": "Clearspring Tarn", "hold": "Rift", "location": "ClearspringTarnLocation", "form": "Skyrim.esm|019157", "kind": "lair:troll" },
+    { "name": "Darkshade Copse", "hold": "Falkreath", "location": "DarkshadeCopseLocation", "form": "Skyrim.esm|01915E", "kind": "lair:troll" },
+    { "name": "Graywinter Watch", "hold": "Whiterun", "location": "GraywinterWatchLocation", "form": "Skyrim.esm|01918B", "kind": "lair:troll" },
+    { "name": "Pinepeak Cavern", "hold": "Rift", "location": "PinepeakCavernLocation", "form": "Skyrim.esm|019289", "kind": "lair:bear" },
+    { "name": "Cronvangr Hall", "hold": "Eastmarch", "location": "CronvangrHallLocation", "form": "Skyrim.esm|01915B", "kind": "lair:spider" },
+    { "name": "Bleakwind Bluff", "hold": "Reach", "location": "BleakwindBluffLocation", "form": "Skyrim.esm|018EEC", "kind": "lair:hagraven" },
+    { "name": "Blind Cliff Cave", "hold": "Reach", "location": "BlindCliffCaveLocation", "form": "Skyrim.esm|018EED", "kind": "lair:hagraven" },
+    { "name": "Cradle Stone Tower", "hold": "Reach", "location": "CradleStoneTowerLocation", "form": "Skyrim.esm|0B239F", "kind": "lair:hagraven" },
+    { "name": "Hag's End", "hold": "Reach", "location": "HagsEndLocation", "form": "Skyrim.esm|019191", "kind": "lair:hagraven" },
+    { "name": "Orphan Rock", "hold": "Falkreath", "location": "OrphanRockLocation", "form": "Skyrim.esm|019287", "kind": "lair:hagraven" },
+    { "name": "Ravenscar Hollow", "hold": "Haafingar", "location": "RavenscarHollowLocation", "form": "Skyrim.esm|019291", "kind": "lair:hagraven" },
+    { "name": "Snapleg Cave", "hold": "Eastmarch", "location": "SnaplegCaveLocation", "form": "Skyrim.esm|0192AE", "kind": "lair:hagraven" },
+    { "name": "Autumnshade Clearing", "hold": "Rift", "location": "AutumnshadeClearingLocation", "form": "Skyrim.esm|018EE4", "kind": "lair:spriggan" },
+    { "name": "Evergreen Grove", "hold": "Falkreath", "location": "EvergreenGroveLocation", "form": "Skyrim.esm|019174", "kind": "lair:spriggan" },
+    { "name": "Moss Mother Cavern", "hold": "Falkreath", "location": "MossMotherCavernLocation", "form": "Skyrim.esm|01927E", "kind": "lair:spriggan" },
+    { "name": "Peak's Shade Tower", "hold": "Falkreath", "location": "PeaksShadeTowerLocation", "form": "Skyrim.esm|047886", "kind": "lair:spriggan" },
+    { "name": "Roadside Ruins", "hold": "Falkreath", "location": "RoadsideRuinsLocation", "form": "Skyrim.esm|04787B", "kind": "lair:spriggan" },
+    { "name": "Shadowgreen Cavern", "hold": "Haafingar", "location": "ShadowgreenCavernLocation", "form": "Skyrim.esm|01929C", "kind": "lair:spriggan" },
+    { "name": "Shrouded Grove", "hold": "Pale", "location": "ShroudedGroveLocation", "form": "Skyrim.esm|0192A6", "kind": "lair:spriggan" },
+
     { "name": "Fort Hraggstad", "location": "FortHraggstadLocation", "form": "Skyrim.esm|019181" },
     { "name": "Fort Snowhawk", "location": "FortSnowhawkLocation", "form": "Skyrim.esm|019184" },
     { "name": "Fort Sungard", "location": "FortSungardLocation", "form": "Skyrim.esm|019185" },
@@ -545,6 +649,93 @@
     "heirloom":      { "type": "heirloom",      "need": "robbed",   "reason": "bandits took something that cannot be bought again" }
   },
 
+  // creatures: what a creature hunt may be after. The game adds the load order's own (plugin/src/bestiary.cpp). climes: the
+  // holds' weather they live in (none = anywhere); lair: the places of that kind are theirs. Levels read from the masters.
+  "creatures": [
+    { "key": "wolf", "name": "wolf", "plural": "wolves", "form": "Skyrim.esm|023ABE", "level": 2, "pack": [ 3, 6 ], "climes": ["mild"] },
+    { "key": "icewolf", "name": "ice wolf", "plural": "ice wolves", "form": "Skyrim.esm|023ABF", "level": 6, "pack": [ 3, 6 ], "climes": ["cold"] },
+    { "key": "skeever", "name": "skeever", "plural": "skeevers", "form": "Skyrim.esm|023AB7", "level": 1, "pack": [ 5, 9 ], "climes": ["mild", "cold"] },
+    { "key": "bear", "name": "bear", "plural": "bears", "form": "Skyrim.esm|023A8A", "level": 12, "pack": [ 1, 2 ], "climes": ["mild"], "lair": "lair:bear" },
+    { "key": "cavebear", "name": "cave bear", "plural": "cave bears", "form": "Skyrim.esm|023A8B", "level": 16, "pack": [ 1, 2 ], "climes": ["mild", "cold"] },
+    { "key": "snowbear", "name": "snow bear", "plural": "snow bears", "form": "Skyrim.esm|023A8C", "level": 20, "pack": [ 1, 2 ], "climes": ["cold"] },
+    { "key": "sabrecat", "name": "sabre cat", "plural": "sabre cats", "form": "Skyrim.esm|023AB5", "level": 6, "pack": [ 1, 3 ], "climes": ["mild"] },
+    { "key": "snowsabrecat", "name": "snowy sabre cat", "plural": "snowy sabre cats", "form": "Skyrim.esm|023AB6", "level": 11, "pack": [ 1, 3 ], "climes": ["cold"] },
+    { "key": "spider", "name": "frostbite spider", "plural": "frostbite spiders", "form": "Skyrim.esm|041FB4", "level": 6, "pack": [ 3, 5 ], "climes": ["mild", "cold"] },
+    { "key": "giantspider", "name": "giant frostbite spider", "plural": "giant frostbite spiders", "form": "Skyrim.esm|023AAB", "level": 14, "pack": [ 1, 2 ], "climes": ["mild", "cold"], "lair": "lair:spider" },
+    { "key": "troll", "name": "troll", "plural": "trolls", "form": "Skyrim.esm|023ABA", "level": 14, "pack": [ 1, 3 ], "climes": ["mild"], "lair": "lair:troll" },
+    { "key": "frosttroll", "name": "frost troll", "plural": "frost trolls", "form": "Skyrim.esm|023ABB", "level": 22, "pack": [ 1, 2 ], "climes": ["cold"], "lair": "lair:frosttroll" },
+    { "key": "icewraith", "name": "ice wraith", "plural": "ice wraiths", "form": "Skyrim.esm|023AB3", "level": 9, "pack": [ 2, 4 ], "climes": ["cold"] },
+    { "key": "spriggan", "name": "spriggan", "plural": "spriggans", "form": "Skyrim.esm|023AB9", "level": 8, "pack": [ 1, 3 ], "climes": ["mild"], "lair": "lair:spriggan" },
+    { "key": "sprigganmatron", "name": "spriggan matron", "plural": "spriggan matrons", "form": "Skyrim.esm|0F3905", "level": 18, "pack": [ 1, 2 ], "climes": ["mild"] },
+    { "key": "hagraven", "name": "hagraven", "plural": "hagravens", "form": "Skyrim.esm|023AB0", "level": 20, "pack": [ 1, 1 ], "climes": ["mild", "cold"], "lair": "lair:hagraven" },
+    { "key": "giant", "name": "giant", "plural": "giants", "form": "Skyrim.esm|023AAE", "level": 32, "pack": [ 1, 1 ], "climes": ["mild", "cold"], "lair": "lair:giant" },
+    { "key": "chaurus", "name": "chaurus", "plural": "chauruses", "form": "Skyrim.esm|0A5600", "level": 12, "pack": [ 2, 3 ], "climes": ["mild"] },
+    { "key": "chaurusreaper", "name": "chaurus reaper", "plural": "chaurus reapers", "form": "Skyrim.esm|023A8F", "level": 20, "pack": [ 1, 2 ], "climes": ["cold"] },
+    { "key": "wispmother", "name": "wispmother", "plural": "wispmothers", "form": "Skyrim.esm|023ABD", "level": 28, "pack": [ 1, 1 ], "climes": ["cold"] },
+    { "key": "deathhound", "name": "death hound", "plural": "death hounds", "form": "Dawnguard.esm|00C5EF", "level": 5, "pack": [ 2, 4 ], "climes": ["mild", "cold"] },
+    { "key": "gargoyle", "name": "gargoyle", "plural": "gargoyles", "form": "Dawnguard.esm|00A2CC", "level": 25, "pack": [ 1, 1 ], "climes": ["cold"] },
+    { "key": "boar", "name": "bristleback", "plural": "bristlebacks", "form": "Dragonborn.esm|03284D", "level": 7, "pack": [ 2, 4 ], "climes": ["ash"] },
+    { "key": "ashspawn", "name": "ash spawn", "plural": "ash spawn", "form": "Dragonborn.esm|01B636", "level": 20, "pack": [ 2, 4 ], "climes": ["ash"] },
+    { "key": "lurker", "name": "lurker", "plural": "lurkers", "form": "Dragonborn.esm|01B640", "level": 24, "pack": [ 1, 1 ], "climes": ["ash"] }
+  ],
+  "climes": { "Winterhold": "cold", "Pale": "cold", "Haafingar": "mild", "Hjaalmarch": "mild", "Eastmarch": "mild", "Whiterun": "mild",
+              "Falkreath": "mild", "Rift": "mild", "Reach": "mild", "Solstheim": "ash" },
+
+  // wares: what people send for. who = "outfit" (a quartermaster), or where the asker works: market, inn, smithy, temple,
+  // scholar, hunter. worth = septims apiece on top of the job's own pay; hard = how hard they are to come by.
+  "wares": {
+    "supplies": [
+      { "item": "RestoreHealth03", "one": "healing draught", "many": "healing draughts", "count": [ 4, 10 ], "worth": 20, "hard": 0.25, "who": ["outfit", "market"], "why": "for the wounded" },
+      { "item": "CureDisease", "one": "cure for disease", "many": "cures for disease", "count": [ 2, 5 ], "worth": 40, "hard": 0.35, "who": ["outfit", "temple"], "why": "there is rockjoint about" },
+      { "item": "SteelArrow", "one": "steel arrow", "many": "steel arrows", "count": [ 30, 80 ], "worth": 1, "hard": 0.15, "who": ["outfit", "hunter"], "why": "the quivers are near empty" },
+      { "item": "IronArrow", "one": "iron arrow", "many": "iron arrows", "count": [ 40, 100 ], "worth": 1, "hard": 0.1, "who": ["outfit", "hunter"], "why": "the quivers are near empty" },
+      { "item": "IronSword", "one": "iron sword", "many": "iron swords", "count": [ 3, 8 ], "worth": 14, "hard": 0.2, "who": ["outfit"], "why": "for new recruits" },
+      { "item": "SteelSword", "one": "steel sword", "many": "steel swords", "count": [ 2, 6 ], "worth": 28, "hard": 0.3, "who": ["outfit"], "why": "the old blades are past mending" },
+      { "item": "SteelDagger", "one": "steel dagger", "many": "steel daggers", "count": [ 3, 6 ], "worth": 12, "hard": 0.2, "who": ["outfit"], "why": "for new recruits" },
+      { "item": "HuntingBow", "one": "hunting bow", "many": "hunting bows", "count": [ 2, 5 ], "worth": 28, "hard": 0.3, "who": ["outfit", "hunter"], "why": "for the watch" },
+      { "item": "ArmorIronShield", "one": "iron shield", "many": "iron shields", "count": [ 2, 6 ], "worth": 30, "hard": 0.3, "who": ["outfit"], "why": "for the front rank" },
+      { "item": "ArmorHideCuirass", "one": "set of hide armour", "many": "sets of hide armour", "count": [ 2, 5 ], "worth": 26, "hard": 0.3, "who": ["outfit"], "why": "for new recruits" },
+      { "item": "ArmorLeatherCuirass", "one": "set of leather armour", "many": "sets of leather armour", "count": [ 2, 4 ], "worth": 60, "hard": 0.4, "who": ["outfit"], "why": "for the scouts" },
+      { "item": "IngotIron", "one": "iron ingot", "many": "iron ingots", "count": [ 5, 12 ], "worth": 6, "hard": 0.15, "who": ["outfit", "smithy"], "why": "the forge is cold without it" },
+      { "item": "IngotSteel", "one": "steel ingot", "many": "steel ingots", "count": [ 4, 10 ], "worth": 14, "hard": 0.2, "who": ["outfit", "smithy"], "why": "the forge is cold without it" },
+      { "item": "Leather01", "one": "strip of cured leather", "many": "pieces of leather", "count": [ 5, 12 ], "worth": 8, "hard": 0.15, "who": ["outfit", "smithy"], "why": "for straps and boots" },
+      { "item": "Firewood01", "one": "log of firewood", "many": "logs of firewood", "count": [ 12, 30 ], "worth": 3, "hard": 0.05, "who": ["inn", "market"], "why": "the nights are drawing in" },
+      { "item": "FoodBread01A", "one": "loaf of bread", "many": "loaves of bread", "count": [ 6, 14 ], "worth": 2, "hard": 0.05, "who": ["temple", "inn"], "why": "for those who have none" },
+      { "item": "FoodVenison", "one": "cut of venison", "many": "cuts of venison", "count": [ 4, 10 ], "worth": 5, "hard": 0.15, "who": ["inn"], "why": "the larder is empty" },
+      { "item": "FoodMead", "one": "bottle of mead", "many": "bottles of mead", "count": [ 8, 20 ], "worth": 6, "hard": 0.05, "who": ["inn"], "why": "the cellar has run dry" }
+    ],
+    "parts": [
+      { "item": "WolfPelt", "one": "wolf pelt", "many": "wolf pelts", "count": [ 4, 8 ], "worth": 10, "hard": 0.2, "who": ["market", "hunter"], "why": "there is good trade in furs" },
+      { "item": "BearPelt", "one": "bear pelt", "many": "bear pelts", "count": [ 1, 3 ], "worth": 50, "hard": 0.45, "who": ["market", "hunter"], "why": "for a cloak that must be fine" },
+      { "item": "SabreCatPelt", "one": "sabre cat pelt", "many": "sabre cat pelts", "count": [ 1, 3 ], "worth": 25, "hard": 0.4, "who": ["market", "hunter"], "why": "a buyer is waiting" },
+      { "item": "DeerHide", "one": "deer hide", "many": "deer hides", "count": [ 4, 8 ], "worth": 10, "hard": 0.15, "who": ["market", "hunter"], "why": "there is good trade in hides" },
+      { "item": "MammothTusk", "one": "mammoth tusk", "many": "mammoth tusks", "count": [ 1, 2 ], "worth": 150, "hard": 0.8, "who": ["market"], "why": "a carver in the south pays well for ivory" },
+      { "item": "HorkerTusk", "one": "horker tusk", "many": "horker tusks", "count": [ 3, 6 ], "worth": 15, "hard": 0.25, "who": ["market"], "why": "for carving" },
+      { "item": "FoodHorkerMeat", "one": "cut of horker meat", "many": "cuts of horker meat", "count": [ 4, 8 ], "worth": 4, "hard": 0.2, "who": ["inn"], "why": "the regulars will have nothing else" },
+      { "item": "FoodBeef", "one": "cut of raw beef", "many": "cuts of raw beef", "count": [ 5, 10 ], "worth": 4, "hard": 0.1, "who": ["inn"], "why": "for the pot" },
+      { "item": "TrollFat", "one": "jar of troll fat", "many": "jars of troll fat", "count": [ 2, 5 ], "worth": 15, "hard": 0.45, "who": ["scholar", "temple"], "why": "for a salve" },
+      { "item": "SabrecatTooth", "one": "sabre cat tooth", "many": "sabre cat teeth", "count": [ 2, 5 ], "worth": 4, "hard": 0.35, "who": ["scholar"], "why": "for study" },
+      { "item": "BearClaws", "one": "set of bear claws", "many": "sets of bear claws", "count": [ 2, 4 ], "worth": 4, "hard": 0.4, "who": ["scholar", "hunter"], "why": "for study" },
+      { "item": "SpiderEgg", "one": "spider egg", "many": "spider eggs", "count": [ 5, 12 ], "worth": 5, "hard": 0.25, "who": ["scholar"], "why": "for a tincture" },
+      { "item": "SkeeverTail", "one": "skeever tail", "many": "skeever tails", "count": [ 6, 12 ], "worth": 3, "hard": 0.15, "who": ["scholar", "inn"], "why": "best not to ask why" },
+      { "item": "SprigganSap", "one": "vial of spriggan sap", "many": "vials of spriggan sap", "count": [ 1, 3 ], "worth": 15, "hard": 0.45, "who": ["scholar", "temple"], "why": "for the study of growing things" },
+      { "item": "IceWraithTeeth", "one": "set of ice wraith teeth", "many": "sets of ice wraith teeth", "count": [ 2, 4 ], "worth": 30, "hard": 0.45, "who": ["scholar"], "why": "for study" },
+      { "item": "HagravenClaw", "one": "hagraven claw", "many": "hagraven claws", "count": [ 1, 2 ], "worth": 20, "hard": 0.6, "who": ["scholar"], "why": "for a working that is nobody's concern" },
+      { "item": "ChaurusEggs", "one": "clutch of chaurus eggs", "many": "clutches of chaurus eggs", "count": [ 3, 8 ], "worth": 10, "hard": 0.5, "who": ["scholar"], "why": "for a tincture" },
+      { "item": "GiantToes", "one": "giant's toe", "many": "giant's toes", "count": [ 1, 2 ], "worth": 20, "hard": 0.75, "who": ["scholar"], "why": "for the strongest draught there is" },
+      { "item": "VampireDust", "one": "measure of vampire dust", "many": "measures of vampire dust", "count": [ 1, 3 ], "worth": 25, "hard": 0.6, "who": ["scholar", "temple"], "why": "for study" },
+      { "item": "SlaughterfishScales", "one": "handful of slaughterfish scales", "many": "handfuls of slaughterfish scales", "count": [ 3, 6 ], "worth": 3, "hard": 0.25, "who": ["scholar"], "why": "for study" }
+    ],
+    "parcels": [
+      { "item": "PaperRoll", "one": "a sealed roll of papers", "hard": 0.1 },
+      { "item": "JewelryNecklaceGold", "one": "a gold necklace in a wrapped box", "hard": 0.25 },
+      { "item": "SilverGoblet01", "one": "a silver goblet, wrapped in cloth", "hard": 0.2 },
+      { "item": "RestoreHealth04", "one": "a bottle of strong medicine", "hard": 0.15 },
+      { "item": "GemEmerald", "one": "a cut emerald sewn into a purse", "hard": 0.35 },
+      { "item": "SoulGemGreater", "one": "a soul gem in a lead-lined case", "hard": 0.35 }
+    ]
+  },
+
   // pay: the fees above are what a nobody gets. fame = added at the greatest fame, for any work; liked = added by the
   // name that suits the work best; loathed = taken off by the one that suits it least (see "suits").
   "pay": { "fame": 0.6, "liked": 0.4, "loathed": 0.25 },
@@ -572,6 +763,43 @@
     "ClothesThalmorrobes": "Skyrim.esm|065BBF",
     "ForswornCuirass": "Skyrim.esm|0D8D50",
     "ReligiousStendarrMercy": "Skyrim.esm|0CC844",
-    "ArmorPenitusCuirass": "Skyrim.esm|0D3EA0"
+    "ArmorPenitusCuirass": "Skyrim.esm|0D3EA0",
+    "CureDisease": "Skyrim.esm|0AE723",
+    "IronArrow": "Skyrim.esm|01397D",
+    "IronSword": "Skyrim.esm|012EB7",
+    "SteelSword": "Skyrim.esm|013989",
+    "SteelDagger": "Skyrim.esm|013986",
+    "HuntingBow": "Skyrim.esm|013985",
+    "ArmorIronShield": "Skyrim.esm|012EB6",
+    "ArmorHideCuirass": "Skyrim.esm|013911",
+    "ArmorLeatherCuirass": "Skyrim.esm|03619E",
+    "IngotIron": "Skyrim.esm|05ACE4",
+    "IngotSteel": "Skyrim.esm|05ACE5",
+    "Leather01": "Skyrim.esm|0DB5D2",
+    "Firewood01": "Skyrim.esm|06F993",
+    "FoodBread01A": "Skyrim.esm|065C97",
+    "FoodVenison": "Skyrim.esm|0669A2",
+    "WolfPelt": "Skyrim.esm|03AD74",
+    "BearPelt": "Skyrim.esm|03AD52",
+    "SabreCatPelt": "Skyrim.esm|03AD6D",
+    "DeerHide": "Skyrim.esm|03AD90",
+    "MammothTusk": "Skyrim.esm|03AD6C",
+    "HorkerTusk": "Skyrim.esm|03AD68",
+    "FoodHorkerMeat": "Skyrim.esm|065C9B",
+    "FoodBeef": "Skyrim.esm|065C99",
+    "TrollFat": "Skyrim.esm|03AD72",
+    "SabrecatTooth": "Skyrim.esm|06BC04",
+    "BearClaws": "Skyrim.esm|06BC02",
+    "SpiderEgg": "Skyrim.esm|09151B",
+    "SkeeverTail": "Skyrim.esm|03AD6F",
+    "SprigganSap": "Skyrim.esm|063B5F",
+    "IceWraithTeeth": "Skyrim.esm|03AD6A",
+    "HagravenClaw": "Skyrim.esm|06B689",
+    "ChaurusEggs": "Skyrim.esm|03AD56",
+    "GiantToes": "Skyrim.esm|03AD64",
+    "VampireDust": "Skyrim.esm|03AD76",
+    "SlaughterfishScales": "Skyrim.esm|03AD70",
+    "PaperRoll": "Skyrim.esm|033761",
+    "SilverGoblet01": "Skyrim.esm|098620"
   }
 }

@@ -1138,6 +1138,7 @@ void World::finishRaid(Raid& r, const PlannedEvent& e, RaidEnd how, bool byPlaye
             c->due = now_;
             log(EventKind::JobFailed, std::format("{} never carried out the raid on {}.", outfits_[r.raiders].name, e.spot.name), {}, r.raiders, c->employer, e.spot.hold);
         }
+    jobRaidOver(r, e, how, byPlayer);  // world_notices.cpp: the player was hired for it
 }
 
 // ---- views ---------------------------------------------------------------------------------------------------------------

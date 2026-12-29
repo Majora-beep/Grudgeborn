@@ -190,6 +190,7 @@ struct Outfit {
 
     PersonId leader = kNoPerson;
     std::string loreLeader;             // the game's own leader (Madanach, Tullius...) if any
+    std::string loreLeaderBase;         // his actor base ("Skyrim.esm:01327E"; tools/resolve_leaders.py): his figure in the menu before he is met
     bool loreLeaderFemale = false;      // the game's leader is a woman (the Caller, Eola...)
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool loreLeaderFamous = false;      // known by sight across Skyrim (Ulfric, the jarls): never "Undiscovered" in the menu

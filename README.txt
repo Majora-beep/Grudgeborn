@@ -19,5 +19,7 @@ Licences in detail
   licensed under the GNU GPL version 3 or later: LICENSE.txt.
 - Not covered by the licence: Magelight/Grudgeborn/db_hand.png, the Dark Brotherhood's black handprint from
   The Elder Scrolls V: Skyrim, is Bethesda Softworks' artwork, used as Skyrim mods use the game's own art.
+- Also not covered: Magelight/Grudgeborn/scenes/wall.jpg, a picture rendered from Alduin's Wall of The Elder Scrolls V:
+  Skyrim (Bethesda Softworks), with a texture from Cleaned Skyrim SE Textures (Nexus Mods, Skyrim Special Edition 38775).
 - Fonts in Magelight/Grudgeborn/fonts: SIL Open Font License 1.1, each licence beside its font.
 - Magelight UI and Phantasm API declarations: MIT, by Severause. Combat Scars API header: MIT, by nozarashi001.

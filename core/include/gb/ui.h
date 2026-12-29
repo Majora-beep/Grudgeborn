@@ -218,6 +218,7 @@ struct MetRow {
     std::string name, role, place, seen;   // seen: the day he last saw the player
     std::string feeling, tone;        // "likes you"; "good", "bad", "fear" or ""
     std::string temper, mood;         // "hot-headed"; "wants a drink"
+    std::string bond;                 // the game's own relationship with the player: "Confidant" ("" = none)
     int opinion = 0, fear = 0, meetings = 0, talks = 0;
     bool female = false, named = false;
     struct Note { std::string date, text; };
@@ -264,6 +265,8 @@ struct JobRow {
     std::string text, why, hold, item, deadline, note;  // note: "bring back what you found", "you carry six bottles..."
     int reward = 0;
     bool personal = false;
+    std::string difficulty;           // "easy", "fair", "hard", "deadly"
+    bool tracked = false;             // in the quest log: his to choose (World::trackJob)
     // The card: its title, what is to be done now, and what the player knows so far.
     std::string title, objective;
     std::string giverRole;            // "Steward of the Broken Tusk", "smith in Whiterun"
@@ -304,6 +307,9 @@ struct AlignDeedRow {
     int delta = 0;                    // what it did to the true score
     bool known = false;               // anyone knows (false: only you know, so far)
 };
+// What people know of him, one fact. kind: who, arm, voice, skill, with, deed, crime, wanted; icon: the arm or the skill
+// ("greatsword", "Smithing"); note: the weapon's name, how good he is ("Master"), "the Dragonborn".
+struct KnownRow { std::string kind, icon, text, note; };
 struct AlignPage {
     bool on = false;                  // the system is loaded and switched on
     int truth = 0;                    // what he really is, hidden deeds and all: -1000 reviled .. 1000 revered
@@ -320,6 +326,8 @@ struct AlignPage {
     std::vector<AlignRow> holds, outfits;
     std::vector<AlignDeedRow> deeds;  // newest first
     std::vector<std::string> titles;  // names his deeds earned him
+    std::vector<KnownRow> known;      // what people at large know of him (world_public.cpp); empty = nothing at all
+    bool seenFight = false;           // enough have watched him fight to speak of it
 };
 
 struct PlayerPage {
@@ -347,19 +355,27 @@ struct PlayerPage {
 enum class NoticeShow : std::uint8_t { All, Important, Off };
 struct Settings {
     bool nameCard = true, titleCard = true;
+    bool repGauge = true;             // the gauge that shows his reputation move ([UI] bReputation)
     bool quiet = false;               // only the nemesis title card (and prompts the player must act on)
     NoticeShow noticeShow = NoticeShow::All;  // [Notices] sShow: all | important | off (prompts always show)
     std::string noticePos = "topleft";        // [Notices] sPosition: topleft | topright | top | bottomleft | bottomright
     float noticeSeconds = 5.0f;               // [Notices] fSeconds: how long a line stays (a banner half as long again)
+    std::string talkPos = "top";              // [Notices] sTalkPosition: the balloons people speak in; as noticePos, and bottom
+    float talkSeconds = 5.0f;                 // [Notices] fTalkSeconds
     std::set<std::string> noticeOff;          // categories switched off ([Notices] <key>=0, or the menu)
     float noticeGap = 4.0f;           // seconds between two lines
     std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
     bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
     float holdSeconds = 0.5f;
     std::string theme = "norden";    // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (norden, edge, nordic, oathvein, veldun, dark, classic)
+    // What the squad map leaves out (menu, World > Squads: the row of filters), any of kMapFilters. Beasts are most of what
+    // is out there, so they start hidden.
+    std::set<std::string> mapHide{ "beast" };
+    static constexpr const char* kMapFilters[]{ "bandits", "guards", "warband", "travellers", "beast", "dragon", "friend", "neutral", "foe", "old" };
     bool shows(Notice n) const { return n == Notice::Prompt || (noticeShow != NoticeShow::Off && !quiet && n != Notice::Minor); }
     bool shows(const NoticeCategory& c, Notice n) const;  // notices.cpp: the category on, and loud enough for sShow
     bool showsNameCard() const { return nameCard && !quiet; }
+    bool showsRepGauge() const { return repGauge && !quiet; }  // its own switch: sShow is about the lines
     bool showsTitleCard() const { return titleCard; }  // quiet keeps it
 };
 

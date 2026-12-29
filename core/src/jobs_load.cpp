@@ -130,23 +130,39 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
         else if (obj == "deliver") t.objective = JobObjective::Deliver;
         else if (obj == "escort") t.objective = JobObjective::Escort;
         else if (obj == "plant") t.objective = JobObjective::Plant;
+        else if (obj == "hunt") t.objective = JobObjective::Hunt;
+        else if (obj == "fetch") t.objective = JobObjective::Fetch;
+        else if (obj == "raid") t.objective = JobObjective::Raid;
         else if (obj == "none") t.objective = JobObjective::None;
         else throw std::runtime_error(std::format("jobs.json: {}: unknown objective '{}'", key, obj));
-        if (t.objective == JobObjective::Kill && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a kill objective needs a person", key));
-        if (t.objective == JobObjective::Meet && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a meet objective needs a person", key));
-        if ((t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.target != JobTarget::Person)
+        static constexpr std::pair<std::string_view, JobPlan> plans[]{
+            { "", JobPlan::None }, { "assassinate", JobPlan::Assassinate }, { "hunt", JobPlan::Hunt }, { "defend", JobPlan::Defend },
+            { "assault", JobPlan::Assault }, { "rescue", JobPlan::Rescue }, { "extract", JobPlan::Extract }, { "bodyguard", JobPlan::Bodyguard },
+            { "fetch", JobPlan::Fetch }, { "parts", JobPlan::Parts }, { "parcel", JobPlan::Parcel },
+        };
+        const std::string plan = tj.value("plan", "");
+        found = false;
+        for (auto [n, p] : plans)
+            if (n == plan) { t.plan = p; found = true; }
+        if (!found) throw std::runtime_error(std::format("jobs.json: {}: unknown plan '{}'", key, plan));
+        if (t.plan == JobPlan::None && t.objective == JobObjective::Kill && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a kill objective needs a person", key));
+        if (t.plan == JobPlan::None && t.objective == JobObjective::Meet && t.target != JobTarget::Person) throw std::runtime_error(std::format("jobs.json: {}: a meet objective needs a person", key));
+        if (t.plan == JobPlan::None && (t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.target != JobTarget::Person)
             throw std::runtime_error(std::format("jobs.json: {}: a deliver or plant objective needs a person", key));
-        if (t.objective == JobObjective::Escort && t.target != JobTarget::Person && t.target != JobTarget::None)
+        if (t.plan == JobPlan::None && t.objective == JobObjective::Escort && t.target != JobTarget::Person && t.target != JobTarget::None)
             throw std::runtime_error(std::format("jobs.json: {}: an escort objective needs a person (or none: the one who asks)", key));
+        t.first = tj.value("first", "");
+        if ((t.objective == JobObjective::Hunt || t.objective == JobObjective::Fetch || t.objective == JobObjective::Raid) && t.plan == JobPlan::None)
+            throw std::runtime_error(std::format("jobs.json: {}: objective '{}' needs a plan", key, obj));
         t.carry = tj.value("carry", "");
         t.carryName = tj.value("carryName", t.carry);
         t.carryCount = tj.value("carryCount", 1);
         t.dest = tj.value("dest", "");
         t.bringBack = tj.value("bringBack", "");
         t.bringBackName = tj.value("bringBackName", t.bringBack);
-        if ((t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.carry.empty())
+        if ((t.objective == JobObjective::Deliver || t.objective == JobObjective::Plant) && t.carry.empty() && t.plan == JobPlan::None)
             throw std::runtime_error(std::format("jobs.json: {}: deliver and plant jobs need something to carry", key));
-        if (t.objective == JobObjective::Escort && t.dest != "seat" && t.dest != "home")
+        if (t.objective == JobObjective::Escort && t.dest != "seat" && t.dest != "home" && t.plan == JobPlan::None)
             throw std::runtime_error(std::format("jobs.json: {}: an escort needs dest seat or home", key));
         if (t.objective == JobObjective::Clear && t.target != JobTarget::Camp && t.target != JobTarget::Place)
             throw std::runtime_error(std::format("jobs.json: {}: a clear objective needs a camp or place", key));
@@ -170,8 +186,47 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
     for (const auto& p : root.value("noDeals", json::array())) d.noDeals.push_back({ p.at(0).get<std::string>(), p.at(1).get<std::string>() });
     for (const auto& p : root.value("rivals", json::array())) d.rivals.push_back({ p.at(0).get<std::string>(), p.at(1).get<std::string>() });
     for (const auto& pj : root.value("places", json::array()))
-        d.places.push_back({ pj.at("name").get<std::string>(), pj.value("hold", ""), pj.value("location", ""), pj.value("kind", ""), pj.value("form", "") });
+        d.places.push_back({ pj.at("name").get<std::string>(), pj.value("hold", ""), pj.value("location", ""), pj.value("kind", ""), pj.value("form", ""), pj.value("creature", "") });
     d.itemForms = root.value("itemForms", std::map<std::string, std::string>{});
+    for (const auto& cj : root.value("creatures", json::array())) {
+        CreatureKind c;
+        c.key = cj.at("key").get<std::string>();
+        c.name = cj.value("name", c.key);
+        c.plural = cj.value("plural", c.name + "s");
+        c.form = cj.at("form").get<std::string>();
+        c.level = cj.value("level", 10);
+        if (cj.contains("pack")) {
+            c.packMin = std::max(1, cj["pack"].at(0).get<int>());
+            c.packMax = std::max(c.packMin, cj["pack"].at(1).get<int>());
+        }
+        c.climes = cj.value("climes", std::vector<std::string>{});
+        c.lair = cj.value("lair", "");
+        c.wilds = cj.value("wilds", true);
+        d.creatures.push_back(std::move(c));
+    }
+    d.climes = root.value("climes", std::map<std::string, std::string>{});
+    auto wares = [&](const char* name, std::vector<JobWare>& out) {
+        const json all = root.value("wares", json::object());
+        for (const auto& wj : all.value(name, json::array())) {
+            JobWare w;
+            w.item = wj.at("item").get<std::string>();
+            if (!d.itemForms.contains(w.item)) throw std::runtime_error(std::format("jobs.json: wares: '{}' has no itemForms entry", w.item));
+            w.one = wj.at("one").get<std::string>();
+            w.many = wj.value("many", w.one + "s");
+            if (wj.contains("count")) {
+                w.min = std::max(1, wj["count"].at(0).get<int>());
+                w.max = std::max(w.min, wj["count"].at(1).get<int>());
+            }
+            w.worth = wj.value("worth", 0);
+            w.hard = std::clamp(wj.value("hard", 0.2f), 0.0f, 1.0f);
+            w.who = wj.value("who", std::vector<std::string>{});
+            w.why = wj.value("why", "");
+            out.push_back(std::move(w));
+        }
+    };
+    wares("supplies", d.supplies);
+    wares("parts", d.parts);
+    wares("parcels", d.parcels);
     auto check = [&](const OutfitJobs& o, const std::string& who) {
         for (const auto& item : o.items)
             if (!d.itemForms.contains(item)) throw std::runtime_error(std::format("jobs.json: {}: item '{}' has no itemForms entry", who, item));
@@ -214,8 +269,10 @@ JobsData loadJobsData(const std::filesystem::path& folder) {
 }
 
 std::string_view toString(JobState s) {
-    static constexpr std::string_view names[]{ "offered", "active", "done", "failed", "refused", "expired", "betrayed" };
+    static constexpr std::string_view names[]{ "offered", "active", "done", "failed", "refused", "expired", "betrayed", "posted" };
     return names[static_cast<int>(s)];
 }
+
+const char* difficultyWord(float d) { return d < 0.3f ? "easy" : d < 0.5f ? "fair" : d < 0.75f ? "hard" : "deadly"; }
 
 }  // namespace gb

@@ -65,6 +65,33 @@ constexpr float kReturnMorale = 0.4f;
 constexpr int kHoldHoursMin = 4, kHoldHoursMax = 14;
 constexpr float kTravelMax = 160000.0f;         // travellers go to a town at most this far
 
+// Fights that take a while (bMidFight), loot and its sale (bLooting), captured camps (bCampOwners)
+constexpr double kRoundHours = 0.25;            // a round of an off-screen fight
+constexpr double kRoundHoursNear = 0.75;        // ...this near the player: he can still walk into it
+constexpr float kBattleNear = 25000.0f;
+constexpr int kSellWorth = 120;                 // loot worth this much is taken to a fence
+constexpr float kSell = 1.6f;
+constexpr float kFenceMin = 5000.0f;            // outlaws sell on a road this far outside a town ...
+constexpr float kFenceMax = 14000.0f;           // ...at most this far
+constexpr float kSellShare = 0.5f;              // of what it is worth
+constexpr int kNotablePerDay = 2;                // sales, men of fame and taken camps told a day over the fights' cap
+constexpr int kSellNews = 250;                  // a sale this big gets about
+constexpr int kLootPerMan = 6;                  // pieces one man will carry
+constexpr float kCapture = 0.2f;                // a war band taking a bandit camp for its own
+constexpr int kRespawnDays = 10;                // the game brings a cleared camp's own occupants back after this
+constexpr int kGarrison = 4;                    // men left in a camp won in a war
+constexpr int kFameKills = 5;                   // a man's name gets about at this many kills, and each this many more
+
+// What the player knows of the squads (world_squadmap.cpp)
+constexpr int kWasHours = 8;                    // a rumour says where they were up to this long ago
+constexpr int kSeenHours = 24;                  // what he saw himself fades from the map over this
+constexpr int kToldHours = 48;                  // ...what his own side or a prisoner told him
+constexpr int kRumourHours = 72;                // ...what an innkeeper or a traveller said
+constexpr float kRumourRadius = 14000.0f;       // how vague a rumour is
+constexpr float kGuardRadius = 7000.0f;
+constexpr float kTravellerRange = 45000.0f;     // travellers tell of what is this near their road
+constexpr int kAskAgainHours = 12;              // the same guard has nothing new before this
+
 // Population
 constexpr int kEmptyDaysMin = 3, kEmptyDaysMax = 7;  // a cleared camp stands empty this long
 constexpr float kSeedShare = 0.6f;              // a new world (or an older save) starts with this share of each cap

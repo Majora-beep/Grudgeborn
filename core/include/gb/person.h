@@ -72,6 +72,8 @@ struct Person {
     bool nemesis = false;
     std::int64_t fightAt = -1;          // hour of the last blow in a fight with the player he is still in (-1: none)
     float fightGrudge = 0;              // the grudge this fight gave him
+    float beatenFrom = -1;              // beaten, no enemy till then: the grudge he bore before that fight (-1: none). Kept until he has mended
+    bool beatenHealed = false;          // ...and the player healed him
     int encounters = 0;
     int defeats = 0;                    // times the player beat him and he lived to remember it
     int mercies = 0;                    // times the player spared him

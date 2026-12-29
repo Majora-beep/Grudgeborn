@@ -283,7 +283,7 @@ RE::Actor* Saddle(RE::Actor* rider, const std::string& horseId, RE::TESObjectREF
     horse->SetOwner(rider->GetActorBase());
     rider->SetLastRiddenMount(horse->GetHandle());
     rider->PutActorOnMountQuick();
-    spdlog::info("travel: {} rides {} ({:08X})", rider->GetDisplayFullName() ? rider->GetDisplayFullName() : "?", horseId, horse->GetFormID());
+    spdlog::info("travel: {} rides {} ({:08X})", people::Shown(rider) ? people::Shown(rider) : "?", horseId, horse->GetFormID());
     return horse;
 }
 

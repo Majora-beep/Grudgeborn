@@ -573,7 +573,7 @@ std::optional<JobId> World::offerMemberJob(const std::string& key, const std::st
     const MembershipDef* d = membershipDef(key);
     const JobType* t = data_.jobs.type(type);
     auto mit = memberships_.find(key);
-    if (!d || !t || mit == memberships_.end() || t->objective == JobObjective::None) return std::nullopt;
+    if (!d || !t || mit == memberships_.end() || t->objective == JobObjective::None || t->plan != JobPlan::None) return std::nullopt;
     if (t->objective == JobObjective::Escort && t->target == JobTarget::None) return std::nullopt;
     Membership& m = mit->second;
     const OutfitId oid = membershipOutfit(key);
@@ -609,6 +609,7 @@ std::optional<JobId> World::offerMemberJob(const std::string& key, const std::st
     PlayerJob j;
     j.type = type;
     j.employer = oid;
+    j.difficulty = t->difficulty;
     j.targetPerson = probe.targetPerson;
     j.targetOutfit = probe.targetOutfit;
     j.targetCamp = probe.targetCamp;

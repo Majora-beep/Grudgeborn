@@ -389,6 +389,13 @@ void World::kidnapPlaced(KidnapId id, bool ok) {
     }
     std::vector<PersonId> who;
     if (k.captor != kNoPerson) who.push_back(k.captor);
+    {
+        AlignContext ac;
+        ac.hold = k.hold;
+        ac.witnesses = 1;
+        ac.what = std::format("left {} behind to be taken", k.followerName);
+        alignmentDeed("left_behind", ac);
+    }
     // The world hears of it (rumours, the broadsheet); the player hears of it from the letter.
     log(EventKind::Kidnapped, std::format("{} seized {} near {} and carried {} off.", cap(kidnapCaptorName(k)), k.followerName, k.takenNear, her(k.female)), who,
         k.outfit, kNoOutfit, k.hold, false);

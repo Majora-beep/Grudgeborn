@@ -157,8 +157,15 @@ const Mind* World::mind(MindId id) const {
     return it == minds_.end() ? nullptr : &it->second;
 }
 
+// The game's own friendships and feuds (a favour done, a marriage, a rival made) are part of what a named one makes of the
+// player: an old friend forgives a good deal, but not everything.
+float bondOpinion(int rank) {
+    static constexpr float kBond[]{ -90, -60, -40, -20, 0, 35, 60, 75, 90 };  // archnemesis .. lover
+    return kBond[std::clamp(rank, -4, 4) + 4];
+}
+
 float World::mindOpinion(const Mind& m) const {
-    float v = m.regard;
+    float v = m.regard + bondOpinion(m.bond);
     if (const Person* p = person(m.person)) v += p->regard - (p->nemesis ? 100.0f : p->grudge);
     return std::clamp(v, -100.0f, 100.0f);
 }
@@ -167,7 +174,10 @@ Mind& World::meetMind(const MindSeen& s) {
     if (Mind* m = mindFor(s.ref)) {
         // A reference made while playing is used again for someone else once its owner is gone. A name we gave him is his.
         const bool same = m->base == s.base || s.ref < kMadeWhilePlaying;
-        if (same) return *m;
+        if (same) {
+            if (m->named) mindIsNow(m->id, s.name, s.bond.value_or(m->bond));
+            return *m;
+        }
         mindGone(s.ref);
     }
     Mind m;
@@ -183,6 +193,7 @@ Mind& World::meetMind(const MindSeen& s) {
     m.outfit = s.outfit;
     m.firstMet = m.lastSeen = m.thought = now_;
     m.ties = s.ties;
+    if (m.named) m.bond = std::clamp(s.bond.value_or(0), -4, 4);
     for (const auto& f : s.factions)
         if (const auto job = data_.minds.jobs.find(f); job != data_.minds.jobs.end()) {
             m.work = job->second;
@@ -318,6 +329,19 @@ void World::feel(Mind& m, Saw what, const std::string& who, const std::string& f
     m.fear = std::clamp(m.fear + df, 0.0f, 100.0f);
     if (df > 5) m.stress = std::min(1.0f, m.stress + df * 0.006f);
     if (from.empty()) helpedPoor(m, what);  // world_street.cpp: he will remember it
+}
+
+// A naming mod may have shown "Female Nord" until the player was introduced: once the game shows her name, it is hers.
+void World::mindIsNow(MindId id, const std::string& name, int bond) {
+    const auto it = minds_.find(id);
+    if (it == minds_.end() || !it->second.named) return;
+    Mind& m = it->second;
+    m.bond = std::clamp(bond, -4, 4);
+    if (name.empty() || name == m.role) return;
+    m.role = name;
+    for (auto& [other, o] : minds_)
+        for (auto& t : o.ties)
+            if (t.ref && t.ref == m.ref) t.name = name;
 }
 
 std::string World::mindTalked(const MindSeen& s) {
@@ -995,6 +1019,7 @@ void World::mindsToJson(json& root) const {
                          { "at", { m.firstMet, m.lastSeen, m.thought, m.spoke, m.gaveAt, m.meetings, m.talks } }, { "person", m.person }, { "mem", std::move(mem) } });
         if (!m.work.empty()) list.back()["work"] = m.work;
         if (m.avenged) list.back()["av"] = true;
+        if (m.bond) list.back()["bond"] = m.bond;
         if (!m.ties.empty()) {
             json ties = json::array();
             for (const auto& t : m.ties) ties.push_back({ t.ref, t.base, t.value, t.word, t.name });
@@ -1036,6 +1061,7 @@ void World::mindsFromJson(const json& root) {
         m.person = j.value("person", kNoPerson);
         m.work = j.value("work", "");
         m.avenged = j.value("av", false);
+        m.bond = std::clamp(j.value("bond", 0), -4, 4);
         for (const auto& t : j.value("ties", json::array())) m.ties.push_back({ t[0], t[1], t[2], t[3], t[4] });
         for (const auto& x : j.value("mem", json::array())) {
             const int what = x[0];

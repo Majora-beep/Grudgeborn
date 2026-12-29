@@ -65,6 +65,10 @@ constexpr int kAmbushMinMen = 3;
 // ---- what he knows -----------------------------------------------------------------------------------------------
 // Chance (stable per man and plan) that he knows a plan of his outfit he has no part in, by tier.
 constexpr std::array<float, 4> kKnows{ 1.0f, 0.95f, 0.6f, 0.25f };
+// A man of no outfit has only heard things. Chance (stable per man and plan) that a plan around where he lives came to his
+// ears; covert outfits' plans seldom do. With nothing heard, he likely knows of an outlaw's hideout there all the same.
+constexpr float kHeardScheme = 0.20f, kHeardCaravan = 0.35f, kHeardHideout = 0.35f, kHeardCovert = 0.25f, kHeardAnyHideout = 0.80f;
+constexpr float kNobodysMan = 0.15f;      // no brothers to betray: he talks sooner
 constexpr float kMinHoursLeft = 3;        // a plan whose window ends sooner is no use to anyone
 constexpr int kPlanHorizonDays = 6;       // plans further off than this aren't settled yet
 

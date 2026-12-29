@@ -283,7 +283,7 @@ void TickPyre() {
     if (p.lit > 0 && now >= p.next && d < kAtPyre && !p.standing.empty() && p.turn < p.standing.size() * 2) {
         p.next = now + kWordsEvery;
         const auto ref = p.standing[p.turn++ % p.standing.size()];
-        if (auto* a = Living(ref)) minds::Says(a, p.pyre.get().get(), a->GetDisplayFullName(), S().sim->pyreLine(), p.turn % 2 ? "salute" : "mourn");
+        if (auto* a = Living(ref)) minds::Says(a, p.pyre.get().get(), people::Shown(a), S().sim->pyreLine(), p.turn % 2 ? "salute" : "mourn");
     }
 }
 

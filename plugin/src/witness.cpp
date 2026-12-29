@@ -44,9 +44,7 @@ void KeywordsOf(RE::TESForm* f, std::vector<std::string>& out) {
     });
 }
 
-bool Creature(RE::Actor* a) {
-    return !a->HasKeywordString("ActorTypeDragon") && (a->HasKeywordString("ActorTypeAnimal") || a->HasKeywordString("ActorTypeCreature"));
-}
+using people::Creature;
 bool PlayerSide(RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     return a && (a == player || a->IsPlayerTeammate() || a->IsCommandedActor() || people::IsFollower(a));

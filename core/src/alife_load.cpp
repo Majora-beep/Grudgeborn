@@ -73,6 +73,7 @@ std::string_view toString(SquadGoal g) {
     case SquadGoal::Return: return "return home";
     case SquadGoal::March: return "march to a raid";
     case SquadGoal::Roam: return "roam";
+    case SquadGoal::Sell: return "sell their loot";
     default: return "?";
     }
 }

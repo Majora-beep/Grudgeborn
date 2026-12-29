@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,7 +22,20 @@ enum class JobEffect : std::uint8_t { Kill, Arrest, Steal, Weaken, Clear, Profit
 // Kill: the mark dies by the player's hand. Clear: a Location's cleared flag comes on. Meet: the player talks to the mark.
 // Deliver: the player hands the mark what he was given to carry. Escort: the player brings someone (a prisoner, a
 // traveller) to the destination hold alive. Plant: the player slips the carried item into the mark's pockets.
-enum class JobObjective : std::uint8_t { None, Kill, Clear, Meet, Deliver, Escort, Plant };
+// Hunt: a pack put somewhere in the wilds is killed off. Fetch: the player brings things he found himself. Raid: a camp is
+// held, or taken, in a planned raid (gb/raids.h).
+enum class JobObjective : std::uint8_t { None, Kill, Clear, Meet, Deliver, Escort, Plant, Hunt, Fetch, Raid };
+
+// Work with a course of its own (core/src/world_notices.cpp): posted in the papers, or brought by an outfit.
+//   Assassinate  meet the one who asks, who hands over a letter with the name; then the killing
+//   Hunt         a lair cleared, or a pack in the wilds killed off
+//   Defend       stand with an outfit when its camp is attacked;  Assault  ride with one against an enemy's
+//   Rescue       free a captive held at an enemy's camp and bring him home
+//   Extract      the same for a man living among them in disguise, who must not come to harm at the player's hands
+//   Bodyguard    walk someone of rank to another hold
+//   Fetch        bring supplies;  Parts  bring pieces of beasts, to whoever has a use for them
+//   Parcel       collect a parcel from one person and carry it to another
+enum class JobPlan : std::uint8_t { None, Assassinate, Hunt, Defend, Assault, Rescue, Extract, Bodyguard, Fetch, Parts, Parcel };
 
 struct JobType {
     std::string key;                    // "contract"
@@ -44,6 +58,32 @@ struct JobType {
     std::string dest;                   // escort: "seat" (the employer's first hold) | "home" (the escorted man's kin or home)
     std::string bringBack;              // after the objective, an item found to bring back to the giver (itemForms key)
     std::string bringBackName;
+    JobPlan plan = JobPlan::None;
+    std::string first;                  // stage -1: what is to be done before the work proper ("meet {giver}, who placed the notice")
+};
+
+// A beast worth paying to be rid of: from data/jobs.json, and whatever the player's own load order adds (plugin/src/bestiary.cpp).
+struct CreatureKind {
+    std::string key;                    // "troll", or "Plugin.esp|00ABCD" for a mod's
+    std::string name, plural;           // "troll", "trolls"
+    std::string form;                   // actor base or leveled list, "Skyrim.esm|023ABA"
+    int level = 10;
+    int packMin = 1, packMax = 3;       // how many run together
+    std::vector<std::string> climes;    // cold, mild, volcanic; empty = anywhere
+    std::string lair;                   // JobPlace kind it is found at ("lair:giant"), if any
+    bool wilds = true;                  // may be met out in the wilds as a pack
+    bool modded = false;                // not the game's own
+};
+
+// Things people send for (data/jobs.json "wares"): supplies, pieces of beasts, parcels.
+struct JobWare {
+    std::string item;                   // itemForms key
+    std::string one, many;              // "bear pelt", "bear pelts"; a parcel: "a sealed packet of letters" in `one`
+    int min = 1, max = 1;
+    int worth = 10;                     // septims apiece, on top of the job's own pay
+    float hard = 0.2f;                  // how hard they are to come by, 0..1
+    std::vector<std::string> who;       // trades that ask for it, "outfit" = an outfit's quartermaster; empty = anyone
+    std::string why;                    // "for the winter larder"
 };
 
 // Small jobs ordinary people ask of the player, by what they need.
@@ -84,6 +124,8 @@ struct OutfitJobs {
 struct JobPlace {
     std::string name, hold, location, kind;         // kind "ruin" for artifact jobs; "" = a camp's location by name
     std::string form;                               // "Skyrim.esm|019187": how the game finds the Location
+    std::string creature;                           // kind "lair:...": the CreatureKind that lives there ("" = the first of that lair)
+    bool modded = false;
 };
 
 struct JobsData {
@@ -98,11 +140,20 @@ struct JobsData {
     float payFame = 0.6f;                           // pay: what the greatest fame adds
     float payLiked = 0.4f, payLoathed = 0.25f;      // ...what the best name among those who hire adds, and the worst takes off
     std::string escortPackage;                      // plugin|FormID of a follow-the-player package for escorts
+    std::vector<CreatureKind> creatures;            // the game adds the load order's own before the world is made
+    std::vector<JobWare> supplies, parts, parcels;
+    std::map<std::string, std::string> climes;      // hold -> cold | mild | volcanic
+    std::set<std::string> spawnable;                // outfits the game has actors for, met or not (the plugin fills it)
     bool loaded = false;
 
     const JobType* type(const std::string& key) const {
         auto it = types.find(key);
         return it == types.end() ? nullptr : &it->second;
+    }
+    const CreatureKind* creature(const std::string& key) const {
+        for (const auto& c : creatures)
+            if (c.key == key) return &c;
+        return nullptr;
     }
     // Every quest gate in the table (the plugin polls these).
     std::vector<QuestGate> gates() const;
@@ -113,7 +164,8 @@ JobsData loadJobsData(const std::filesystem::path& folder);
 
 // ---- running jobs (saved) ---------------------------------------------------------
 
-enum class JobState : std::uint8_t { Offered, Active, Done, Failed, Refused, Expired, Betrayed };
+// Posted: printed in a paper, open to anyone; it becomes Active when the player takes it (World::takePostedJob).
+enum class JobState : std::uint8_t { Offered, Active, Done, Failed, Refused, Expired, Betrayed, Posted };
 
 // A job between factions, or commissioned by a person, carried out off-screen.
 struct Contract {
@@ -185,6 +237,24 @@ struct PlayerJob {
     std::uint32_t plea = 0;              // a townsman's own trouble (world_street.cpp): the TownAffair it is about (0 for a peace between two)
     int purse = 0;                       // plea_collect: the coin fetched, not yet handed over
     int slot = -1;                       // the journal quest it shows in (GB_Job00..07), -1 = none (World::jobJournal)
+    bool tracked = false;                // the player wants it in his quest log (the Jobs page)
+    // world_notices.cpp
+    float difficulty = 0;                // 0..1; 0 = never weighed (an old save): the type's own
+    std::string paper;                   // the paper that printed it ("" = brought to him)
+    bool fromPaper = false;
+    std::string meetHold;                // stage -1: where the one to meet first is
+    std::string creature;                // Hunt: CreatureKind key
+    int pack = 0, packLeft = 0;          // Hunt in the wilds: how many there were, and how many are left (0 = a lair)
+    std::string world, nearTown;             // ...the graph it is on, and "near Riverwood"
+    float x = 0, y = 0, z = 0;
+    std::string goods, goodsName;        // Fetch, Parts, Parcel: itemForms key, and what it is called with its number
+    int goodsCount = 0;
+    bool ready = false;                  // Fetch, Parts: the player carries all of it now
+    std::uint32_t raid = 0;              // Defend, Assault: the planned raid (PlannedId)
+    OutfitId foe = kNoOutfit;            // Defend: who comes. Rescue, Extract: who holds the place. Bodyguard: who wishes him harm
+    bool townOnly = false;               // escort: done in the town of the hold, not at its border
+    int hurt = 0;                        // Extract: how often the player struck him
+    bool itemGiven = false;              // what he is to hand over was put in the player's bag (saves from 0.1.8.1: never, a bug)
     JobState state = JobState::Offered;
 };
 
@@ -215,6 +285,10 @@ struct JobView {
     std::uint32_t markRef = 0;          // the person the job is about (a mark, a recipient, the man to escort), if placed
     std::string placeForm;              // the Location it is at (a camp or a place), "Plugin.esm:ID" or "Plugin.esm|ID"
     std::string townForm;               // the hold's town: an escort's destination, or where to look for a mark not yet met
+    float difficulty = 0;
+    std::string difficultyWord;         // "easy", "fair", "hard", "deadly"
+    std::string timeText;               // "Before noon on Loredas, the 29th of Last Seed", or "Four days" while it is only offered
+    bool tracked = false;
 };
 
 // What the plugin must watch for the player's active jobs.
@@ -227,6 +301,42 @@ struct JobWatch {
     std::string item;                    // Deliver/Plant: what must be handed over or planted (itemForms key)
     int count = 0;
     std::string destHold;                // Escort: arriving here with him completes it
+    bool townOnly = false;               // ...in a town there, not at the border
+    bool captive = false;                // Meet: he has to be got at first; not while there is fighting
+    std::string itemName;                // Fetch: "eight bear pelts"
+    std::string placeForm;               // captive: the Location he is kept at, "Plugin.esm:ID" or "Plugin.esm|ID"
+    bool forgive = false;                // Deliver: the player never got the item (PlayerJob::itemGiven): done without it
+};
+
+// A pack the player was sent after, out in the wilds (Simulation::huntPacks): the game puts it there and counts the dead.
+struct HuntPack {
+    JobId id = 0;
+    std::string form, name;              // the beast's base, and its name
+    int size = 0, left = 0;
+    std::string world;                   // graph key
+    float x = 0, y = 0, z = 0;
+};
+
+// Someone held by, or hidden among, the people of a Location the player walks into (Simulation::jobCaptives).
+struct JobCaptive {
+    JobId id = 0;
+    PersonId person = kNoPerson;
+    bool agent = false;                  // in disguise, one of them to look at; else a prisoner
+    std::string holder;                  // outfit key
+};
+
+// A notice in a paper (Issue::notices), as it was printed; whether it still stands is the job's to say (World::postedState).
+struct JobNotice {
+    JobId job = 0;
+    std::string type, heading, body;
+    int reward = 0;
+    float difficulty = 0;
+    std::string creature, creatureName;  // a hunt: CreatureKind key, for the drawing
+    bool discreet = false;
+};
+struct PostedAnswer {
+    bool ok = false;
+    std::string text;
 };
 
 // Gold and items owed to the player for finished jobs.
@@ -240,6 +350,7 @@ struct JobPayout {
 
 // Hooks into systems on other branches. Unset, jobs fall back on playerHeat and in-person offers.
 struct JobHooks {
+    std::function<bool(const std::string&)> cleared;                 // "Plugin|FormID" of a Location: empty now, says the game
     std::function<float(OutfitId)> standing;                    // the favour ledger's standing, -100..100
     std::function<void(OutfitId, float)> standingDelta;         // ...and how jobs change it
     std::function<bool(const PlayerJob&)> sendByLetter;         // courier letters: true = sent, no in-person offer
@@ -247,5 +358,6 @@ struct JobHooks {
 };
 
 std::string_view toString(JobState);
+const char* difficultyWord(float difficulty);
 
 }  // namespace gb

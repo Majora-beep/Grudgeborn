@@ -5,6 +5,7 @@
 
 #include "gb/calendar.h"
 
+#include <unordered_map>
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -127,8 +128,14 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
     std::vector<std::pair<std::uint64_t, TownPresence>> cand;
     for (PersonId id : townsfolkOf(town)) {
         const Person& p = people_.at(id);
-        for (const auto& s : stopsFor(p, *t, day)) {
+        auto stops = stopsFor(p, *t, day);
+        // Someone waiting for the player to come back (an heirloom, word of a job) is out all day, not only in his own hours
+        // (a player looked for his man all over Riverwood, 2026-12-28).
+        if (!stops.empty() && hour >= 8 && hour < 22 && std::ranges::none_of(stops, [&](const TownStop& s) { return hour >= s.from && hour < s.to; }) && jobReturnsTo(id))
+            stops = { { stops.front().spot, hour, hour + 1, Doing::Stroll } };
+        for (const auto& s : stops) {
             if (hour < s.from || hour >= s.to) continue;
+            if (jobKeeps(id)) break;  // held somewhere, or on the road with the player (world_notices.cpp)
             TownPresence tp;
             tp.person = id;
             tp.name = p.displayName();
@@ -153,7 +160,7 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
         }
     }
     // Who already stands in the street stays there; the rest by lot.
-    const auto business = [](const TownPresence& t) { return t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Collect || t.doing == Doing::Mourn || t.doing == Doing::Fight || t.doing == Doing::Report; };
+    const auto business = [this](const TownPresence& t) { return jobSeeks(t.person) || t.doing == Doing::AskWork || t.doing == Doing::Errand || t.doing == Doing::Paid || t.doing == Doing::Meet || t.doing == Doing::Collect || t.doing == Doing::Mourn || t.doing == Doing::Fight || t.doing == Doing::Report; };
     std::ranges::sort(cand, [&](const auto& a, const auto& b) {
         if ((a.second.gameRef != 0) != (b.second.gameRef != 0)) return a.second.gameRef != 0;
         if (business(a.second) != business(b.second)) return business(a.second);  // whoever has something to do with another
@@ -175,6 +182,25 @@ std::vector<TownPresence> World::townsfolkOut(const std::string& town) const {
 
 void World::townsfolkPlaced(PersonId id, std::uint32_t gameRef) {
     if (Person* p = person(id)) p->gameRef = gameRef;
+}
+
+std::string World::townsfolkFace(PersonId id, const std::vector<std::string>& faces) {
+    Person* p = person(id);
+    if (!p || faces.empty()) return {};
+    if (!p->townlife.face.empty() && std::ranges::find(faces, p->townlife.face) != faces.end()) return p->townlife.face;
+    // The one fewest wear: in his own town first, then anywhere. Between equals, by lot.
+    std::unordered_map<std::string, int> worn;
+    for (const auto& [other, q] : people_) {
+        if (other == id || !q.alive || !q.townlife.resident() || q.townlife.face.empty() || q.race != p->race || q.female != p->female) continue;
+        worn[q.townlife.face] += q.townlife.town == p->townlife.town ? 1000 : 1;
+    }
+    const auto wearers = [&](const std::string& f) { auto it = worn.find(f); return it == worn.end() ? 0 : it->second; };
+    int least = wearers(faces.front());
+    for (const auto& f : faces) least = std::min(least, wearers(f));
+    std::vector<const std::string*> open;
+    for (const auto& f : faces)
+        if (wearers(f) == least) open.push_back(&f);
+    return p->townlife.face = *open[mix(seed_ ^ mix(0xfaceULL + id)) % open.size()];
 }
 
 bool World::townsfolkGone(PersonId id) {

@@ -339,6 +339,14 @@ void Apply(RE::Actor* a, const gb::Loadout& l) {
     spdlog::info("gear: {:08X} dressed in {} ({} tier {}): {} added, {} outfit pieces replaced", a->GetFormID(), l.tierName, l.line, l.tier, added, removed);
 }
 
+std::vector<RE::FormID> Pieces(const gb::Loadout& l) {
+    std::vector<RE::FormID> out;
+    if (!g_set.enabled || l.tier < 0) return out;
+    for (std::size_t i = 0; i < l.items.size(); ++i)
+        if (auto* obj = StandIn(Resolve(l.items[i]), l, i); obj && !(l.weaponsOnly && obj->As<RE::TESObjectARMO>())) out.push_back(obj->GetFormID());
+    return out;
+}
+
 void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items) {
     auto* a = RE::TESForm::LookupByID<RE::Actor>(gameRef);
     if (!g_set.enabled || !g_set.trophies || !a || a->IsDead()) return;

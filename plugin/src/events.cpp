@@ -41,9 +41,7 @@ bool PlayerHitRecently(RE::FormID victim) {
     return it != g_playerHits.end() && std::chrono::steady_clock::now() - it->second < 15s;
 }
 
-bool Creature(RE::Actor* a) {
-    return !a->HasKeywordString("ActorTypeDragon") && (a->HasKeywordString("ActorTypeAnimal") || a->HasKeywordString("ActorTypeCreature"));
-}
+using people::Creature;
 
 bool FaceSeen(RE::Actor* victim) {
     // TODO: masks / hoods (a worn helmet covering the face) and detection (did he see who did it?).
@@ -59,6 +57,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (street::Fights(target, cause)) return RE::BSEventNotifyControl::kContinue;  // fists, agreed on
         if (target && cause == player) favors::NoteHit(target);
+        if (target && cause == player) reputation::OnHit(target, *e);
         if (target && cause) witness::NoteHit(target, cause, *e);
         if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
         if (!target || !cause || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
@@ -115,6 +114,7 @@ SureMarks ReadSure(RE::Actor* a) {
 struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override {
         if (e && e->actorDying && !e->dead) mercy::OnDying(e->actorDying->As<RE::Actor>(), e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);
+        if (e && e->actorDying && !e->dead) reputation::OnDying(e->actorDying->As<RE::Actor>(), e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);
         if (e && e->actorDying && !e->dead)  // the dying start
             if (auto* a = e->actorDying->As<RE::Actor>(); a && !IsPlayerSide(a)) {
                 if (const SureMarks m = ReadSure(a); m.soul || m.fire) g_sure[a->GetFormID()] = m;
@@ -124,14 +124,16 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
         auto* dying = e->actorDying->As<RE::Actor>();
         favors::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr);  // whoever dying was fighting was saved
         raids::OnDeath(dying, KillsForPlayer(e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr));  // a raider, defender or courier
+        if (dying) reputation::OnDeath(dying, e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr, KillsForPlayer(e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr));
         if (!dying || IsPlayerSide(dying) || dying->IsSummoned()) return RE::BSEventNotifyControl::kContinue;
         auto* killer = e->actorKiller ? e->actorKiller->As<RE::Actor>() : nullptr;
         const int staged = hunts::OnDeath(dying, killer);  // -1: a body laid out for an event, 1: a man in one
         if (staged < 0) return RE::BSEventNotifyControl::kContinue;
         reputation::CheckRescue(dying, killer);  // wolves and bandits alike
-        if (Creature(dying) && staged == 0) return RE::BSEventNotifyControl::kContinue;  // a werewolf of the sim's is still a man
+        if (Creature(dying) && staged == 0 && !(S().sim && S().sim->nameFor(dying->GetFormID()))) return RE::BSEventNotifyControl::kContinue;  // a werewolf of the sim's is still a man; so is a machine an older version named
         gb::GameEvent ev{ gb::GameEvent::Kind::Killed, people::Describe(dying) };
         ev.byPlayer = KillsForPlayer(killer);
+        ev.questKill = ev.actor.race == gb::Race::Dragon && reputation::QuestDragon(dying);
         if (killer && people::IsFollower(killer)) {  // the follower's kill; shared if the player was in the fight
             ev.follower = people::DescribeFollower(killer);
             ev.alsoPlayer = PlayerHitRecently(dying->GetFormID());
