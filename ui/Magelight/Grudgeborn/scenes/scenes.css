@@ -135,11 +135,13 @@ header, footer { position:relative; z-index:3; }
 .pp.met .pcard { left:37.5vw; width:18vw; }
 :root .pp.met #pstage { width:44vw; }
 /* the figure: from the bar's line to the foot's, his middle at two thirds and a little of its width */
-:root .pp #pstage { position:fixed; z-index:1; top:calc(var(--st, 13vh) + 1px); right:0; bottom:calc(var(--sb, 7vh) + 1px); width:54vw; height:auto; }
-:root .pp #pstage .fig { top:1vh; align-items:flex-start; }
-:root[data-scene="hall"] .pp #pstage .slot::before { inset:auto 0 0; height:22%; z-index:2; background:linear-gradient(transparent, rgba(4,8,12,.7)); }
-:root .pp #pstage .slot { -webkit-mask-image:linear-gradient(90deg, transparent, #000 16%); mask-image:linear-gradient(90deg, transparent, #000 16%); }  /* what he holds goes off into the dark */
-:root .pp #pstage .hint { bottom:1.8vh; }
+:root .pp #pstage, :root .split.fsplit #pstage { position:fixed; z-index:1; top:calc(var(--st, 13vh) + 1px); right:0; bottom:calc(var(--sb, 7vh) + 1px); width:54vw; height:auto; }
+:root .pp #pstage .fig, :root .split.fsplit #pstage .fig { top:1vh; align-items:flex-start; }
+:root[data-scene="hall"] .pp #pstage .slot::before, :root[data-scene="hall"] .split.fsplit #pstage .slot::before { inset:auto 0 0; height:22%; z-index:2; background:linear-gradient(transparent, rgba(4,8,12,.7)); }
+:root .pp #pstage .slot, :root .split.fsplit #pstage .slot { -webkit-mask-image:linear-gradient(90deg, transparent, #000 16%); mask-image:linear-gradient(90deg, transparent, #000 16%); }  /* what he holds goes off into the dark */
+:root .pp #pstage .hint, :root .split.fsplit #pstage .hint { bottom:1.8vh; }
+:root .split.fsplit #pstage { width:40vw; }  /* a follower as large as on a person's page, beside what is told of him */
+.split.fsplit .pwrap > div:first-child { position:relative; z-index:2; }
 
 /* ---- Reputation: smoke and light behind the player by his name (after KOTOR's character sheet): fire and soot for the
    reviled, bare smoke for the neutral, shafts of light for the revered, and mist about his feet.

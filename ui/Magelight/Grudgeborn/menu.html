@@ -332,9 +332,9 @@ function toggleView() {
 
 // ---- figures: the plugin gives each slot Phantasm's live view as an image of its own, or his stored still ------------
 // How a figure is lit, on nothing: the page's picture shows round him (liveview.cpp SetStage). "top:1" a lineup, in shadow
-// under a light from above; "top:0.3" a follower, seen clearly and fading out at the foot; "near:0.3" his own page, the same from the hips up; "back:#rrggbb" the player,
+// under a light from above; "top:0.3" seen clearly and fading out at the foot; "near:0.3" his own page and a follower's, the same from the hips up; "back:#rrggbb" the player,
 // against his name's glow.
-const lightOf = (el) => el.dataset.fill ? "back:" + el.dataset.fill : el.closest("#stage") ? "top:1" : el.closest(".pp") && !el.classList.contains("defeated") ? "near:0.3" : "top:0.3";  // the dead whole, bowed as they stand
+const lightOf = (el) => el.dataset.fill ? "back:" + el.dataset.fill : el.closest("#stage") ? "top:1" : el.closest(".pp, .fsplit") && !el.classList.contains("defeated") ? "near:0.3" : "top:0.3";  // the dead whole, bowed as they stand
 // The slot's size in device pixels (the size the plugin draws its image at), its corner radius and its light.
 function stageRect(el) {
   const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -349,7 +349,7 @@ function openSlots() {
   });
 }
 function askFigure(el) {
-  call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: el.dataset.slot === "person", known: el.dataset.known === "1",
+  call("gbFigure", JSON.stringify({ slot: el.dataset.slot, person: +el.dataset.p, faceOn: ["person", "follower"].includes(el.dataset.slot), known: el.dataset.known === "1",
     ...stageRect(el) }));
 }
 // Not drawn live just now: his picture stands in, and he is asked for again while the page shows him: within a sixth of a
@@ -539,7 +539,7 @@ function scaleStills() {
   if (!stills.length) return;
   const one = stills.length === 1 && !!stills[0].fig.closest("#pstage, #astage");
   const k = Math.min(...stills.map((s) => Math.min(s.fig.clientHeight * (one ? 0.91 : 0.96) / s.tall, one ? s.fig.clientWidth * 0.98 / s.wide : Infinity)));
-  if (one && stills[0].fig.closest(".pp")) {  // on his own page he is seen from the hips up, as the live view shows him; the wheel shows him to the knee, dragged up the rest
+  if (one && stills[0].fig.closest(".pp, .fsplit")) {  // on his own page, and a follower on his, he is seen from the hips up, as the live view shows him; the wheel shows him to the knee, dragged up the rest
     const { f, fig, round, tall, wide } = stills[0], z = Math.min(fig.clientHeight / (tall * .74), fig.clientWidth * .98 / wide), look = looks[f.slot];
     round.style.height = Math.round(f.height * z) + "px"; round.style.width = Math.round(f.width * z) + "px";
     round.style.marginTop = Math.round(-(f.top || 0) * z) + "px";
@@ -1547,7 +1547,7 @@ function reputationPage() {
     </div><div class="acenter"><div class="gauge"><div class="end l">Revered</div><div class="tube">${ticks}
         <div class="mark" style="top:${yOf(t)}%;${bow(yOf(t))}" title="your name across Skyrim"></div>${a.hereHold ? `<div class="mark here" style="top:${yOf(a.here)}%;${bow(yOf(a.here))}" title="your name in ${esc(a.hereHold)}"></div>` : ""}</div><div class="end d">Reviled</div></div>
       <div id="astage"><div class="slot" data-slot="you" data-p="${kPlayerFigure}" data-known="1" data-fill="${hex}" >
-        ${smokeBack}<div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b><i>${esc(a.line)}</i>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>${smokeFront}
+        ${smokeBack}<div class="rk"><s>Across Skyrim</s><b class="${repCls(t)}">${esc(a.rank)}</b>${a.trueRank && a.trueRank !== a.rank ? `<i class="tr">Only you know you are ${esc(a.trueRank)}.</i>` : ""}</div><div class="fig"></div>${smokeFront}
         ${worn ? `<div class="worn">${esc(worn)}</div>` : ""}${figuresOn ? `<div class="hint">${figHint()}</div>` : ""}</div></div>
     </div><div>
       <h3>What moved it</h3>${deeds || `<p class="empty">Nothing yet. Every deed is weighed, seen or not.</p>`}
