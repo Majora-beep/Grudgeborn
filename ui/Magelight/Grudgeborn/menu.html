@@ -1137,12 +1137,18 @@ function askSketches() {
 function setSketch(e, url) { if (url) { e.innerHTML = `<img src="${url}" alt="">`; e.classList.add("on"); } }
 window.gbSketch = (s) => {
   let f; try { f = JSON.parse(s); } catch (e) { return; }
-  sketches[(f.beast || f.person) + f.ink] = f.url;
-  if (!paper || !document.querySelector(".paper")) return;
+  const k = (f.beast || f.person) + f.ink;
+  sketches[k] = f.url;
+  if (f.beast && !f.url && !f.coming) delete sketches[k];  // no picture this time: the next paper asks again
+  if (!paper || !document.querySelector(".paper")) { if (f.coming) delete sketches[k]; return; }
   if (paperInk() !== f.ink) return askSketches();  // the theme's sheet came in after the asking: again, in its ink
   if (f.coming) {  // the creature is standing for its picture: ask again
     const p = paper;
-    setTimeout(() => { if (paper === p) call("gbBeast", JSON.stringify({ beast: f.beast, ink: f.ink })); }, 500);
+    setTimeout(() => {
+      if (paper === p) return call("gbBeast", JSON.stringify({ beast: f.beast, ink: f.ink }));
+      delete sketches[k];  // that paper was closed before it was drawn: the one open now asks for itself
+      if (paper && document.querySelector(".paper")) askSketches();
+    }, 500);
     return;
   }
   if (!f.url) return;

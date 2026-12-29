@@ -1143,7 +1143,6 @@ public:
     std::string postedState(JobId id) const;                // "open", "taken", "done", "gone"
     bool trackJob(JobId id, bool on);                       // in his quest log or not (the Jobs page)
     std::vector<HuntPack> huntPacks() const;
-    std::vector<std::string> beastsInPrint() const;                 // creature keys of notices still standing, to draw them                // beasts to put out in the wilds
     void packCounted(JobId id, int left);                   // how many of them still live
     void jobGoods(JobId id, bool ready);                    // he carries what was asked for, or no longer
     std::vector<JobCaptive> jobCaptives(const std::string& location) const;

@@ -729,7 +729,7 @@ void JsSketches(const std::string& text) {
 // The creature of a hunting notice: {"beast":"troll","ink":"#24201b"}. "coming": it is being drawn, the page asks again.
 void JsBeast(const std::string& text) {
     const auto j = nlohmann::json::parse(text, nullptr, false);
-    if (!g_beasts || !j.is_object()) return;
+    if (!g_beasts || !g_menuOpen || !j.is_object()) return;  // asked as the paper closed: nothing may stand for it now
     const std::string key = j.value("beast", std::string{}), ink = j.value("ink", std::string("#24201b"));
     if (key.empty()) return;
     g_beasts(key, static_cast<std::uint32_t>(std::strtoul(ink.c_str() + (ink.starts_with('#') ? 1 : 0), nullptr, 16)) & 0xFFFFFF,

@@ -683,7 +683,6 @@ public:
     virtual PostedAnswer takeNotice(std::uint32_t job) { (void)job; return {}; }                  // a notice in a paper, answered
     virtual bool trackJob(std::uint32_t job, bool on) { (void)job, (void)on; return false; }     // in the quest log or not
     virtual std::vector<HuntPack> huntPacks() const { return {}; }
-    virtual std::vector<std::string> beastsInPrint() const { return {}; }                         // creature keys a paper has a drawing of
     virtual void packCounted(std::uint32_t job, int left) { (void)job, (void)left; }
     virtual void jobGoods(std::uint32_t job, bool ready) { (void)job, (void)ready; }             // he carries all that was asked for
     struct CaptiveSpawn { std::uint32_t job = 0; bool agent = false; std::string holder; std::uint32_t gameRef = 0; SpawnRequest who; };

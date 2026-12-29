@@ -1914,9 +1914,11 @@ Asked for by the user: jobs printed in the newspaper, picked there, and ten kind
     a carrier's errand between towns.
 - **Beasts of the load order.** `beasts::AddFromLoadOrder` reads the leveled lists for creatures other mods add: hostile, not
   unique, on foot, with a plain name, one for each race, sixty at most. `[Jobs] sSkipCreaturesFrom` leaves plugins out.
-- **Their drawings.** The creature itself is stood out of sight and pictured from in front by Phantasm in its own standing
-  pose, so replacers show as they are in the game, and drawn like the faces. One that stands upright is cut below the chest,
-  one on all fours is shown whole. Kept under "beasts/" beside the portraits and made once for each creature.
+- **Their drawings.** While the paper is open (the game stopped, never in play: a copy under the player shows from the
+  foot of a hill), the creature itself is stood below the player and pictured from in front by Phantasm in its own
+  standing pose, so replacers show as they are in the game, and drawn like the faces. One that stands upright is cut
+  below the chest, one on all fours is shown whole. Kept under "beasts/" beside the portraits and made once for each
+  creature.
 
 ### Jobs in the journal (branch job-quests, 2026-12-21)
 

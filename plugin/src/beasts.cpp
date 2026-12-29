@@ -4,9 +4,11 @@
 // one the player can already meet (some leveled list has it), would attack him, and has a plain name of its own. One of each
 // race, the one with the shortest name ("Goblin", not "Goblin Shaman").
 //
-// The drawing: a live one of them stands out of sight below the player for a moment, as standins.cpp does with people, so it
-// has whatever model and textures the mod list gives it. It is stood in its own idle, pictured from in front, and drawn by
-// gb/sketch.h like the faces in the papers. Taken anew once a session, so a change of mods shows.
+// The drawing: while a paper that shows it is open, a live one of them stands below the player for a moment, as standins.cpp
+// does with people, so it has whatever model and textures the mod list gives it. It is stood in its own idle, pictured from
+// in front, and drawn by gb/sketch.h like the faces in the papers. Taken anew once a session, so a change of mods shows.
+// Never while the game runs: below the player is in plain view from the foot of a hill, as under Dragonsreach (a player's
+// report on 0.1.9: a daedroth stood still in Whiterun through a whole fight).
 #include "state.h"
 
 #include <algorithm>
@@ -245,13 +247,9 @@ void Sketch(const std::string& key, std::uint32_t ink, DoneFn done) {
     portraits::BeastSketch(key, ink, std::move(done));  // one from an earlier session is better than none
 }
 
-// Drawn ahead of time where possible: a notice that can be read soon has its creature ready.
+// Only behind an open paper, with the game stopped, does one stand there. Whatever way the menu went, in a fight too, it goes.
 void Tick() {
-    if (++g_tick % 2 || !S().sim || !S().worldReady || !phantasm::Available()) return;
-    auto* pc = RE::PlayerCharacter::GetSingleton();
-    if (!pc || pc->IsInCombat()) return;
-    for (const auto& key : S().sim->beastsInPrint())
-        if (Step(key)) return;
+    if (!ui::MenuOpen()) Clear();
 }
 
 void Clear() {

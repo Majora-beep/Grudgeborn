@@ -1689,7 +1689,6 @@ private:
     }
     bool trackJob(std::uint32_t job, bool on) override { return world_ && world_->trackJob(job, on); }
     std::vector<HuntPack> huntPacks() const override { return world_ ? world_->huntPacks() : std::vector<HuntPack>{}; }
-    std::vector<std::string> beastsInPrint() const override { return world_ ? world_->beastsInPrint() : std::vector<std::string>{}; }
     void packCounted(std::uint32_t job, int left) override { if (world_) world_->packCounted(job, left); }
     void jobGoods(std::uint32_t job, bool ready) override { if (world_) world_->jobGoods(job, ready); }
     std::vector<CaptiveSpawn> jobCaptives(const std::string& location) override {

@@ -876,13 +876,6 @@ std::vector<HuntPack> World::huntPacks() const {
     return out;
 }
 
-std::vector<std::string> World::beastsInPrint() const {
-    std::vector<std::string> out;
-    for (const auto& j : playerJobs_)
-        if (j.state == JobState::Posted && !j.creature.empty() && std::ranges::find(out, j.creature) == out.end()) out.push_back(j.creature);
-    return out;
-}
-
 void World::packCounted(JobId id, int left) {
     for (auto& j : playerJobs_) {
         if (j.id != id || j.state != JobState::Active || j.pack <= 0 || left >= j.packLeft) continue;
