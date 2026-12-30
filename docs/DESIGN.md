@@ -443,7 +443,13 @@ in `rules.h`, switches in `Data/SKSE/Plugins/Grudgeborn/Grudgeborn.ini` [Downed]
   count, DownedMode doesn't matter, and it neither waits for the cooldown nor starts it. Then he is down like any other.
   One already on his knees gives up for certain (user, 2026-12-26: a bandit at 3% knelt, was told to yield three times, and got up to hit him
   after each): Skyrim has badly hurt people drop, rise for a blow and drop again. `Watch` (mercy.cpp) sees it twice a second by the
-  life state, the bleedout flags or how low his head is; it holds for 20 s, so the blows between don't count as standing. A prompt says so.
+  life state or the bleedout flags; it holds for 20 s, so the blows between don't count as standing. A prompt says so. (A low head
+  counted too until 2026-12-30: someone crouching for cover was announced as on her knees and fought on.)
+  If the player hit him, he stays down (`g_held`) until the player decides, kills him, leaves or 2 minutes pass: the game's own bleedout
+  lasts seconds, and he was back in the fight with the prompt still up (user, 2026-12-30). A blow still kills him as before, and that is
+  no verdict on a beaten man. Left alone, he gets up and runs.
+  One who knelt by himself keeps his health when he gives up (never taken down to 1), and for 3 s after anyone goes down his essential
+  mark and his health are looked at every frame (`TickSteady`): one died 42 ms after giving up, his mark gone (user, 2026-12-30).
 - **DownedMode**: 0 off, 1 nemeses only, 2 nemeses and strong grudges (default), 3 plus the rare yields.
 - Measured (sim_test): men met before with no grudge, mode 3: 62 of 1000 cowards and 13 of 1000 proud men yield; a
   brawl of 50 strangers met before, all hating the player by its end: 2 go down; first meetings: 0 of 200.

@@ -77,7 +77,15 @@ constexpr auto kKneel = 1200ms;            // he gets to his knees before the ch
 
 constexpr auto kKnelt = 20s;               // on his knees this lately: up for a blow and down again still counts
 std::unordered_map<RE::FormID, Clock::time_point> g_knelt;           // seen on his knees, badly hurt: when last
-std::unordered_map<RE::FormID, int> g_low;                           // looks in a row with his head that low
+// Dropped to his knees by himself, and it was the player's doing: he stays there until the player has decided, killed him or
+// gone. The game's own bleedout is over in seconds, and he was back in the fight with the prompt still up (user, 2026-12-30).
+// Not beaten yet (g_down): a blow kills him as it would have, and it is no verdict.
+struct Held { RE::ActorHandle actor; Clock::time_point since; bool marked = false; };  // marked: got up, and put down again our way
+std::unordered_map<RE::FormID, Held> g_held;
+std::unordered_set<RE::FormID> g_own;                                // knelt by himself: his health is never taken down to 1
+struct Steady { RE::ActorHandle actor; Clock::time_point since; int lost = 0; };
+std::unordered_map<RE::FormID, Steady> g_steady;                     // just put down: watched every frame (TickSteady)
+bool g_steadyQueued = false;
 RE::FormID g_prompted = 0;                                           // the prompt on the screen is about him
 std::unordered_map<RE::FormID, Clock::time_point> g_asked;           // "Yield!": when last
 std::optional<std::pair<RE::FormID, Clock::time_point>> g_boxAt;     // he is beaten: his choice box opens by itself then
@@ -147,7 +155,7 @@ void PinHealth(RE::Actor* a) {
     auto* av = a->AsActorValueOwner();
     const float cur = av->GetActorValue(RE::ActorValue::kHealth);
     if (cur < 1.0f) av->RestoreActorValue(RE::ActorValue::kHealth, 1.0f - cur);
-    else if (cur > 1.5f && a->AsActorState()->GetLifeState() != RE::ACTOR_LIFE_STATE::kBleedout) av->DamageActorValue(RE::ActorValue::kHealth, cur - 1.0f);
+    else if (cur > 1.5f && a->AsActorState()->GetLifeState() != RE::ACTOR_LIFE_STATE::kBleedout && !g_own.contains(a->GetFormID())) av->DamageActorValue(RE::ActorValue::kHealth, cur - 1.0f);
 }
 
 // To his knees at 1 health, whatever the blow was. One who is there by himself stays as he is; when his own bleedout runs
@@ -242,6 +250,8 @@ void Release(RE::Actor* a) {
     SetFlag(a, Flags::kNoBleedoutRecovery, false);
     SetFlag(a, Flags::kEssential, false);
     g_flagged.erase(id);
+    g_own.erase(id);
+    g_steady.erase(id);
     g_cooldown[id] = Clock::now() + std::chrono::seconds(static_cast<long long>(g_gate.rules().againSeconds));
 }
 
@@ -353,6 +363,7 @@ void TickFalling() {
 void Kill(Down& d, RE::Actor* a) {
     d.report.killed = true;
     Send(d);
+    g_steady.erase(a->GetFormID());
     g_flagged.erase(a->GetFormID());
     g_falling[a->GetFormID()] = { a->GetHandle(), Clock::now() };
     QueueFalling();
@@ -362,6 +373,44 @@ void Spare(Down& d, RE::Actor* a) {
     Send(d);
     events::FightOver(a->GetFormID());  // what a follower does to him from here on is not the player's wrong
     LieStill(d, a);
+}
+
+// The first moments on the ground, every frame: his mark stays on and his health above nothing. One who had given up was dead
+// 42 ms later, the mark gone and 20 health with it (user's log, 2026-12-30); Tick looks too seldom for that.
+void QueueSteady();
+void TickSteady() {
+    const auto now = Clock::now();
+    for (auto it = g_steady.begin(); it != g_steady.end();) {
+        auto ptr = it->second.actor.get();
+        RE::Actor* a = ptr.get();
+        if (!a || Gone(a) || now - it->second.since > 3s) {
+            it = g_steady.erase(it);
+            continue;
+        }
+        const float hp = Health(a);
+        if (!a->IsEssential() || hp < 1.0f) {
+            if (!it->second.lost++)
+                spdlog::info("mercy: {} kept alive {} ms after going down (essential {}, health {:.1f}, life state {})", NameOf(a),
+                             std::chrono::duration_cast<std::chrono::milliseconds>(now - it->second.since).count(), a->IsEssential(), hp, static_cast<int>(a->AsActorState()->GetLifeState()));
+            SetFlag(a, Flags::kEssential, true);
+            PinHealth(a);
+        }
+        ++it;
+    }
+    if (!g_steady.empty()) QueueSteady();
+}
+void QueueSteady() {
+    auto* tasks = SKSE::GetTaskInterface();
+    if (!tasks || g_steadyQueued) return;
+    g_steadyQueued = true;
+    tasks->AddTask([] {
+        g_steadyQueued = false;
+        TickSteady();
+    });
+}
+void Steadily(RE::Actor* a) {
+    g_steady[a->GetFormID()] = { a->GetHandle(), Clock::now() };
+    QueueSteady();
 }
 
 void QueueRising();
@@ -419,6 +468,8 @@ void Begin(RE::Actor* a, Clock::time_point now, bool gaveUp = false) {
                  d.report.playerHealth * 100, d.report.fightSeconds, d.report.witnessed ? ", witnessed" : "",
                  static_cast<int>(a->AsActorState()->GetLifeState()), Health(a));
     g_down[id] = std::move(d);
+    g_held.erase(id);
+    Steadily(a);
     g_boxAt = { id, now + kKneel };  // the choice comes to the player (2026-12-26: few knew to press Activate)
 }
 
@@ -787,17 +838,13 @@ void TickSpared() {
     }
 }
 
-// How he is on the ground, "" when he isn't: by the game's own word, or by his head being no higher than a kneeling man's
-// (whatever mod laid him low).
+// How he is on the ground, "" when he isn't: by the game's own word. (A low head counted too until 2026-12-30: one crouching
+// for cover was announced as on her knees and fought on.)
 const char* OnHisKnees(RE::Actor* a) {
     if (IsDown(a)) return "bleedout";
     if (a->GetActorRuntimeData().boolFlags.any(Flags::kInBleedoutAnimation)) return "bleedout animation";
     if (bool on = false; a->GetGraphVariableBool("IsBleedingOut", on) && on) return "bleeding out";
-    if (a->IsSneaking() || a->AsActorState()->GetAttackState() != RE::ATTACK_STATE_ENUM::kNone || !a->Is3DLoaded()) return "";
-    auto* root = a->Get3D(false);
-    auto* head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
-    // Standing, a head is some 118 units over the feet, in a fighting stance 105; on his knees 90 at most.
-    return head && head->world.translate.z - a->GetPositionZ() < 90.0f * root->world.scale ? "head low" : "";
+    return "";
 }
 
 bool Knelt(RE::FormID id) {
@@ -826,15 +873,17 @@ void Watch(RE::ProcessLists* lists, Clock::time_point now) {
         if (!a || !MayDemand(a)) continue;
         const auto id = a->GetFormID();
         const std::string_view how = OnHisKnees(a);
-        if (how.empty()) {
-            g_low.erase(id);
-            continue;
-        }
-        if (how == "head low" && ++g_low[id] < 2) continue;  // a lunge or a stagger takes his head down for a moment too
+        if (how.empty()) continue;
         if (!g_knelt.contains(id)) spdlog::info("mercy: {} is on his knees by himself at {:.0f}% health ({})", NameOf(a), HealthShare(a) * 100, how);
         g_knelt[id] = now;
         const auto f = g_fights.find(id);
-        if (g_down.empty() && !g_prompted && f != g_fights.end() && f->second.playerHit && a->GetPosition().GetDistance(Player()->GetPosition()) < kWalkAwayUnits) {
+        // (Held when the game was saved: the mark is still on him, and he must not be left lying for good.)
+        const bool his = (f != g_fights.end() && f->second.playerHit) || a->GetActorRuntimeData().boolFlags.all(Flags::kNoBleedoutRecovery);
+        if (his && !g_held.contains(id)) {
+            g_held[id] = { a->GetHandle(), now };
+            SetFlag(a, Flags::kNoBleedoutRecovery, true);
+        }
+        if (g_down.empty() && !g_prompted && his && a->GetPosition().GetDistance(Player()->GetPosition()) < kWalkAwayUnits) {
             g_prompted = id;
             ui::Notice("mercy", std::format("{} is on {} knees. Activate to decide what becomes of {}.", NameOf(a), Female(a) ? "her" : "his", Female(a) ? "her" : "him"));
         }
@@ -846,6 +895,40 @@ void Watch(RE::ProcessLists* lists, Clock::time_point now) {
             g_prompted = 0;
             grudge::ui::NoticeDone("mercy");
         }
+    }
+}
+
+// Those who dropped to their knees by themselves: still there? One the game let up goes down again, our way.
+void TickHeld(Clock::time_point now) {
+    for (auto it = g_held.begin(); it != g_held.end();) {
+        auto& h = it->second;
+        const auto id = it->first;
+        auto ptr = h.actor.get();
+        RE::Actor* a = ptr.get();
+        if (!a || Gone(a)) {
+            g_flagged.erase(id);
+            g_own.erase(id);
+            it = g_held.erase(it);
+            continue;
+        }
+        if (LeftBehind(a, kWalkAwayUnits) || now - h.since > kWindow) {
+            spdlog::info("mercy: {} gets up and makes off (on his knees by himself, and nobody decided)", NameOf(a));
+            it = g_held.erase(it);
+            Flee(a, false);
+            continue;
+        }
+        g_knelt[id] = now;
+        if (!IsDown(a)) {
+            spdlog::info("mercy: {} was getting up by himself (life state {}, health {:.1f}); held down", NameOf(a), static_cast<int>(a->AsActorState()->GetLifeState()), Health(a));
+            g_own.insert(id);
+            g_flagged.insert(id);
+            SetFlag(a, Flags::kEssential, true);  // first, as in Demand
+            SetFlag(a, Flags::kNoBleedoutRecovery, true);
+            KnockDown(a);
+            h.marked = true;
+            Steadily(a);
+        }
+        ++it;
     }
 }
 
@@ -884,6 +967,7 @@ void Demand(RE::FormID id) {
         return;
     }
     SetFlag(a, Flags::kEssential, true);  // first: he must not die of being put on his knees
+    if (kneeling) g_own.insert(id);
     g_flagged.insert(id);
     KnockDown(a);
     Begin(a, now, true);
@@ -1070,6 +1154,17 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
         return false;
     }
     if (g_falling.contains(target->GetFormID())) return true;  // killed already
+    // On his knees by himself: a blow does what it always did. Our mark, if he has it, comes off first, and one it took to
+    // nothing dies by whoever struck.
+    if (auto h = g_held.find(target->GetFormID()); h != g_held.end() && h->second.marked && PlayerSide(cause)) {
+        const auto* m = RE::TESForm::LookupByID<RE::MagicItem>(e.source);
+        if (!m || Harms(m)) {
+            g_steady.erase(target->GetFormID());
+            g_flagged.erase(target->GetFormID());
+            SetFlag(target, Flags::kEssential, false);
+            if (Health(target) <= 1.5f) target->KillImpl(cause, 0.0f, true, false);
+        }
+    }
     if (const auto* m = RE::TESForm::LookupByID<RE::MagicItem>(e.source); m && !Harms(m) && (g_down.contains(target->GetFormID()) || g_spared.contains(target->GetFormID()) || g_rising.contains(target->GetFormID())))
         return true;  // healing, calming, a mod's marker: the game calls that a hit too
     // One the player let live: the others' blows do him nothing, the player's own kills him.
@@ -1154,7 +1249,7 @@ void Tick() {
         RE::Actor* a = ptr.get();
         if (!a || a->IsDead() || PlayerSide(a) || !Humanoid(a)) continue;
         const auto id = a->GetFormID();
-        if (g_down.contains(id) || g_spared.contains(id) || g_falling.contains(id) || g_rising.contains(id) || g_escaping.contains(id)) continue;
+        if (g_down.contains(id) || g_spared.contains(id) || g_falling.contains(id) || g_rising.contains(id) || g_escaping.contains(id) || g_held.contains(id)) continue;
         auto* base = a->GetActorBase();
         if (!base || people::IsNamed(a)) continue;
         // On the ground by our hand when the game was saved: he lies there still.
@@ -1193,6 +1288,7 @@ void Tick() {
     }
 
     Watch(lists, now);
+    TickHeld(now);
     if (const auto* m = Casting(); AtOthers(m)) MendAimed();  // held on him, or brought round to him
     TickSpared();
     TickEscaping();
@@ -1267,7 +1363,9 @@ void Revert() {  // another save: its actors are its own (who lay on the ground 
     g_flagged.clear();
     g_fights.clear();
     g_knelt.clear();
-    g_low.clear();
+    g_held.clear();
+    g_own.clear();
+    g_steady.clear();
     g_asked.clear();
     g_cooldown.clear();
     g_boxAt.reset();
