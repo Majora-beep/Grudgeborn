@@ -42,6 +42,7 @@ struct Forms {
     bool looked = false, ok = false;
     RE::TESPackage* travel = nullptr;
     RE::TESPackage* sandbox = nullptr;
+    RE::TESPackage* run = nullptr;
     RE::TESPackage* follow = nullptr;
     RE::BGSKeyword* target = nullptr;
     RE::BGSKeyword* leader = nullptr;
@@ -56,6 +57,7 @@ const Forms& F() {
     if (!dh) return g_forms;
     g_forms.travel = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeTravel, forms::kPlugin);
     g_forms.sandbox = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeSandbox, forms::kPlugin);
+    g_forms.run = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeRun, forms::kPlugin);
     g_forms.follow = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeFollow, forms::kPlugin);
     g_forms.target = dh->LookupForm<RE::BGSKeyword>(forms::GB_LinkTarget, forms::kPlugin);
     g_forms.leader = dh->LookupForm<RE::BGSKeyword>(forms::GB_LinkLeader, forms::kPlugin);
@@ -65,17 +67,17 @@ const Forms& F() {
     return g_forms;
 }
 
-// "Skyrim.esm:039CFC" -> the form.
+// "Skyrim.esm:039CFC" -> the form; of a list of people, one of them.
 RE::TESBoundObject* FormBase(const std::string& s) {
     const auto sep = s.find_last_of(":|");
     if (sep == std::string::npos) return nullptr;
-    return look::Up<RE::TESBoundObject>(static_cast<RE::FormID>(std::strtoul(s.c_str() + sep + 1, nullptr, 16)), s.substr(0, sep));
+    return camps::Someone(look::Up<RE::TESBoundObject>(static_cast<RE::FormID>(std::strtoul(s.c_str() + sep + 1, nullptr, 16)), s.substr(0, sep)));
 }
 
 struct Live {
     gb::SquadId squad = 0;
     std::string kindKey;
-    bool ownAi = false, sandbox = false;
+    bool ownAi = false, sandbox = false, run = false;
     RE::ObjectRefHandle marker;
     std::vector<RE::ActorHandle> men;   // in the squad's member order
     std::vector<bool> reported;         // a death already told to the sim
@@ -227,7 +229,7 @@ void Drive(Live& l) {
         RE::TESPackage* want = nullptr;
         if (a == lead) {
             a->extraList.SetLinkedRef(marker.get(), f.target);
-            want = l.sandbox ? f.sandbox : f.travel;
+            want = l.sandbox ? f.sandbox : l.run && f.run ? f.run : f.travel;
         } else {
             a->extraList.SetLinkedRef(lead, f.leader);
             want = f.follow;
@@ -325,12 +327,14 @@ std::map<RE::FormID, int> SetLoot(RE::Actor* a, const std::map<RE::FormID, int>&
         if (auto* b = FormBase(it.form)) want[b->GetFormID()] += it.count;
     std::map<RE::FormID, int> change = want;
     for (const auto& [id, n] : had) change[id] -= n;
-    for (const auto& [id, n] : change) {
-        auto* b = RE::TESForm::LookupByID<RE::TESBoundObject>(id);
-        if (!b || !n) continue;
-        if (n > 0) a->AddObjectToContainer(b, nullptr, n, nullptr);
-        else a->RemoveItem(b, -n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-    }
+    gear::WhenBuilt(a, [change](RE::Actor* x) {
+        for (const auto& [id, n] : change) {
+            auto* b = RE::TESForm::LookupByID<RE::TESBoundObject>(id);
+            if (!b || !n) continue;
+            if (n > 0) x->AddObjectToContainer(b, nullptr, n, nullptr);
+            else x->RemoveItem(b, -n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        }
+    });
     return want;
 }
 
@@ -370,7 +374,7 @@ RE::Actor* Body(const gb::SquadMemberOrder& mo, RE::TESBoundObject* base, std::m
         a->MoveTo(pc);  // to this worldspace; the caller places him
         if (auto* av = a->AsActorValueOwner()) av->RestoreActorValue(RE::ActorValue::kHealth, 100000.0f);  // as hurt as the sim says, from here
         loot = SetLoot(a, k.loot, mo.loot);
-        SetGold(a, mo.gold);
+        gear::WhenBuilt(a, [gold = mo.gold](RE::Actor* x) { SetGold(x, gold); });
         return a;
     }
     auto r = base ? pc->PlaceObjectAtMe(base, mo.man != 0) : RE::NiPointer<RE::TESObjectREFR>{};
@@ -378,7 +382,7 @@ RE::Actor* Body(const gb::SquadMemberOrder& mo, RE::TESBoundObject* base, std::m
     if (!a || !mo.man) return a;
     g_kept[mo.man] = { a->GetFormID(), GameHours(), {} };
     loot = SetLoot(a, {}, mo.loot);
-    SetGold(a, mo.gold);
+    gear::WhenBuilt(a, [gold = mo.gold](RE::Actor* x) { SetGold(x, gold); });
     return a;
 }
 
@@ -399,13 +403,14 @@ void Spawn(const gb::SquadOrder& o) {
     l.kindKey = o.kindKey;
     l.ownAi = o.ownAi;
     l.sandbox = o.sandbox;
+    l.run = o.run;
     l.goal = { o.goal.x, o.goal.y, o.goal.z };
     l.foe = o.foe;
     PutMarker(l);
     int placed = 0;
     for (std::size_t i = 0; i < o.members.size(); ++i) {
         const auto& mo = o.members[i];
-        RE::TESBoundObject* base = mo.base.empty() ? camps::SpawnBaseFor(o.outfitKey) : FormBase(mo.base);
+        RE::TESBoundObject* base = mo.base.empty() ? camps::AnyoneFor(o.outfitKey) : FormBase(mo.base);
         std::map<RE::FormID, int> loot;
         RE::Actor* a = Body(mo, base, loot);
         l.ids.push_back(mo.man);
@@ -731,13 +736,13 @@ void LayRemains(const gb::AlifeContext& ctx) {
                 if (a->IsDisabled()) a->Enable(false);
                 a->MoveTo(pc);
             } else {
-                RE::TESBoundObject* base = b.empty() ? camps::SpawnBaseFor(r.outfitKey) : FormBase(b);
+                RE::TESBoundObject* base = b.empty() ? camps::AnyoneFor(r.outfitKey) : FormBase(b);
                 auto placed = base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
                 a = placed ? placed->As<RE::Actor>() : nullptr;
             }
             g_kept.erase(man);
             if (!a) continue;
-            if (r.stripped) Strip(a);
+            if (r.stripped) gear::WhenBuilt(a, Strip);
             const float ang = static_cast<float>(i++) * 2.1f;
             a->SetPosition({ at.x + std::sin(ang) * around, at.y + std::cos(ang) * around, at.z }, true);
             a->KillImmediate();
@@ -858,6 +863,9 @@ gb::AlifeContext Context() {
     const double h = cal->GetHoursPassed();
     ctx.hours = static_cast<double>(gb::fromSkyrimHours(h)) + (h - std::floor(h));
     ctx.busy = QuestPlaces();
+    auto* ui = RE::UI::GetSingleton();
+    ctx.gold = pc->GetGoldAmount();
+    ctx.calm = !pc->IsInCombat() && ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) && !ui::Asking();
     const float ts = cal->GetTimescale();
     ctx.secondsPerHour = ts > 0 ? 3600.0f / ts : 180.0f;
     for (const auto& l : g_live) {
@@ -935,6 +943,8 @@ void Tick() {
                 break;
             }
             it->sandbox = o.sandbox;
+            it->run = o.run;
+            if (o.foe) it->foe = o.foe;  // come to help in a fight
             Hold(*it, o.truce);
             if (const RE::NiPoint3 g{ o.goal.x, o.goal.y, o.goal.z }; g.GetDistance(it->goal) > kMarkerMove) {
                 it->goal = g;
@@ -980,6 +990,7 @@ void Reset() {
 gb::AlifeContext Where() { return Context(); }
 bool InLoadedArea(const RE::NiPoint3& p) { return Loaded(p); }
 bool InSight(const RE::NiPoint3& p) { return Seen(p); }
+void LeaveBehind(RE::TESObjectREFR* r) { Leave(r); }
 RE::TESBoundObject* BaseOf(const std::string& form) { return FormBase(form); }
 
 bool Marches(RE::Actor* a) {

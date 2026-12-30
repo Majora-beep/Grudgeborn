@@ -757,6 +757,21 @@ std::vector<PersonId> World::raidLeaders(std::uint32_t id) const {
     return out;
 }
 
+std::string World::guardOf(const CheckpointRule& rule, const std::string& hold) const {
+    const Outfit* sons = outfitByKeyConst(*this, "stormcloaks");
+    const Outfit* legion = outfitByKeyConst(*this, "legion");
+    const bool stormcloak = sons && sons->present() && has(sons->holds, hold) && !(legion && legion->present() && has(legion->holds, hold));
+    const auto pick = rule.soldiers.find(stormcloak ? "sons" : "imperial");
+    return pick != rule.soldiers.end() ? pick->second : std::string{};
+}
+
+// The guard of a hold wherever one is needed (a cart's men, a camp's): the same who stands at its checkpoints.
+std::string World::guardBase(const std::string& outfitKey) const {
+    const Outfit* o = outfitKey.starts_with("hold_") ? outfitByKeyConst(*this, outfitKey) : nullptr;
+    const CheckpointRule* rule = o ? checkpointRule(o->id) : nullptr;
+    return rule && !o->holds.empty() ? guardOf(*rule, o->holds.front()) : std::string{};
+}
+
 std::vector<CheckpointView> World::checkpointViews() const {
     std::vector<CheckpointView> out;
     for (const auto& p : posts_) {
@@ -778,11 +793,7 @@ std::vector<CheckpointView> World::checkpointViews() const {
         if (auto it = rule->soldiers.find("any"); it != rule->soldiers.end()) {
             v.soldier = it->second;
         } else {
-            const Outfit* sons = outfitByKeyConst(*this, "stormcloaks");
-            const Outfit* legion = outfitByKeyConst(*this, "legion");
-            const bool stormcloak = sons && sons->present() && has(sons->holds, p.hold) && !(legion && legion->present() && has(legion->holds, p.hold));
-            const auto pick = rule->soldiers.find(stormcloak ? "sons" : "imperial");
-            if (pick != rule->soldiers.end()) v.soldier = pick->second;
+            v.soldier = guardOf(*rule, p.hold);
         }
         v.hostile = o.playerHeat >= R::kHostileHeat;
         if (const PlannedEvent* e = plannedEvent(p.raid); e && (e->state == PlannedState::Planned || e->state == PlannedState::Live)) {

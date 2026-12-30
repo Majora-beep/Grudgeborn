@@ -90,6 +90,17 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bMidFight") a.midFight = on;
                 else if (key == "bCampOwners") a.campOwners = on;
                 else if (key == "bSquadMap") a.map = on;
+                else if (key == "bMarches") a.marches = on;
+                else if (key == "bLandMatters") a.landMatters = on;
+                else if (key == "bReinforcements") a.reinforce = on;
+                else if (key == "bCallsForHelp") a.helpCalls = on;
+                else if (key == "bRivalHunters") a.rivals = on;
+                else if (key == "bFarSigns") a.farSigns = on;
+                else if (key == "bTagAlong") a.tagAlong = on;
+                else if (key == "bSquadWork") a.squadWork = on;
+                else if (key == "bGathering") a.gathering = on;
+                else if (key == "bCampTraders") a.campTraders = on;
+                else if (key == "bOwnSquad") a.ownSquad = on;
                 else if (key == "iMaxSquads") a.maxSquads = std::clamp(std::stoi(value), 0, 16);
                 else if (key == "iMaxActors") a.maxActors = std::clamp(std::stoi(value), 0, 80);
                 else if (key == "iMaxSquadsCrowd") squadsCrowd = std::clamp(std::stoi(value), 0, 16);

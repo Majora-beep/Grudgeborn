@@ -209,6 +209,36 @@ void Wear(RE::Actor* a, RE::TESBoundObject* obj, const gb::Loadout& l, bool repl
     }
 }
 
+// Outfits and gear wait until his body stands. The game builds it on a loader thread, which reads what he wears; changing
+// that in the same moment could crash (a player's log, 2026-12-29: four Legion men on a cart dressed as they were placed).
+struct Later {
+    RE::ActorHandle who;
+    std::function<void(RE::Actor*)> what;
+    std::chrono::steady_clock::time_point since;
+    bool stood = false;  // his body was there a pass ago
+};
+std::vector<Later> g_later;  // main thread only, in the order asked
+
+void DressTheBuilt() {
+    if (g_later.empty()) return;
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<Later> due, wait;
+    for (auto& l : g_later) {
+        auto p = l.who.get();
+        auto* a = p.get();
+        if (!a || a->IsDead() || a->IsDeleted()) continue;
+        const auto* cell = a->GetParentCell();
+        const auto waited = now - l.since;
+        // Out of the loaded world nothing is being built; and nobody is waited for without end.
+        const bool ready = a->IsDisabled() || (a->Is3DLoaded() ? l.stood : waited > ((cell && cell->IsAttached()) ? 60s : 3s));
+        l.stood = a->Is3DLoaded();
+        (ready ? due : wait).push_back(std::move(l));
+    }
+    g_later = std::move(wait);
+    for (auto& l : due)
+        if (auto a = l.who.get()) l.what(a.get());
+}
+
 std::unordered_map<RE::FormID, std::uint32_t> g_applied;  // actor -> loadout revision applied this session
 std::vector<RE::FormID> g_loaded;                         // actors that loaded in, waiting for the main thread
 std::mutex g_loadedMx;                                    // the sink only queues (g_loaded); the rest is main-thread only
@@ -313,7 +343,8 @@ void Install() {
                  S().settings.gearPace);
 }
 
-void Apply(RE::Actor* a, const gb::Loadout& l) {
+namespace {
+void DressNow(RE::Actor* a, const gb::Loadout& l) {
     if (!g_set.enabled || l.tier < 0 || LeaveAlone(a)) return;
     if (auto it = g_applied.find(a->GetFormID()); it != g_applied.end() && it->second == l.revision) return;
     int added = 0, removed = 0;
@@ -338,6 +369,35 @@ void Apply(RE::Actor* a, const gb::Loadout& l) {
     g_applied[a->GetFormID()] = l.revision;
     spdlog::info("gear: {:08X} dressed in {} ({} tier {}): {} added, {} outfit pieces replaced", a->GetFormID(), l.tierName, l.line, l.tier, added, removed);
 }
+}  // namespace
+
+void WhenBuilt(RE::Actor* a, std::function<void(RE::Actor*)> what) {
+    if (!a) return;
+    const auto h = a->GetHandle();
+    const bool queued = std::ranges::any_of(g_later, [&](const Later& l) { return l.who == h; });  // each in its turn
+    if (!queued && (a->IsDisabled() || a->Is3DLoaded())) return what(a);
+    g_later.push_back({ h, std::move(what), std::chrono::steady_clock::now(), a->Is3DLoaded() });
+}
+
+// Actor::SetDefaultOutfit, but by the outfit he was made in: his base is shared with others of his race and sex, and may
+// have been given another by the time he is dressed.
+void Wear(RE::Actor* a, RE::BGSOutfit* outfit) {
+    auto* npc = a ? a->GetActorBase() : nullptr;
+    if (!npc || !outfit) return;
+    WhenBuilt(a, [outfit, made = npc->defaultOutfit](RE::Actor* x) {
+        auto* base = x->GetActorBase();
+        if (!base || (made == outfit && base->defaultOutfit == outfit)) return;
+        if (made && made != outfit) x->RemoveOutfitItems(made);
+        base->SetDefaultOutfit(outfit);
+        x->InitInventoryIfRequired();
+        if (!x->IsDisabled()) x->AddWornOutfit(outfit, true);
+    });
+}
+
+void Apply(RE::Actor* a, const gb::Loadout& l) {
+    if (!g_set.enabled || l.tier < 0 || LeaveAlone(a)) return;
+    WhenBuilt(a, [l](RE::Actor* x) { DressNow(x, l); });
+}
 
 std::vector<RE::FormID> Pieces(const gb::Loadout& l) {
     std::vector<RE::FormID> out;
@@ -360,6 +420,7 @@ void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items
 }
 
 void Tick() {
+    if (S().sim && S().worldReady) DressTheBuilt();
     std::vector<RE::FormID> ids;
     {
         std::lock_guard lock(g_loadedMx);
@@ -382,6 +443,7 @@ void Tick() {
 }
 
 void Reset() {
+    g_later.clear();
     g_applied.clear();
     std::lock_guard lock(g_loadedMx);
     g_loaded.clear();

@@ -49,6 +49,38 @@ bool FaceSeen(RE::Actor* victim) {
     return true;
 }
 
+// Healing, courage, a ward: the game calls that a hit too.
+bool Harmless(const RE::TESHitEvent& e) {
+    const auto* m = RE::TESForm::LookupByID<RE::MagicItem>(e.source);
+    return m && !m->effects.empty() && std::ranges::none_of(m->effects, [](const RE::Effect* fx) { return fx && fx->baseEffect && (fx->baseEffect->IsHostile() || fx->baseEffect->IsDetrimental()); });
+}
+
+bool Open(RE::TESQuest* q, std::initializer_list<std::uint16_t> objectives) {
+    if (!q || !quests::Running(q)) return false;
+    for (const auto* o : q->objectives)
+        if (o && std::ranges::find(objectives, o->index) != objectives.end() && o->state == RE::QUEST_OBJECTIVE_STATE::kDisplayed) return true;
+    return false;
+}
+
+// The player's blow was asked for by the game: no wrong to anyone. (A player's report, 2026-12-29: the Greybeards disliked him
+// for the shout they had told him to use on them.) Skyrim.esm, checked in the records:
+//   MQ105 0242BA objectives 20 and 40 "Demonstrate your 'Unrelenting Force' Shout": the Voice on anyone of GreybeardFaction 02C6C8
+//   C00 04B2D9 objective 20 "Train with Vilkas": Vilkas 01A694
+//   DGIntimidateQuest: the game's own brawls, against the one in its alias
+bool AskedFor(RE::Actor* target, const RE::TESHitEvent& e) {
+    const auto* base = target->GetActorBase();
+    if (base && base->GetFormID() == 0x01A694 && Open(RE::TESForm::LookupByID<RE::TESQuest>(0x04B2D9), { 20 })) return true;
+    if (auto* greybeards = RE::TESForm::LookupByID<RE::TESFaction>(0x02C6C8); greybeards && target->IsInFaction(greybeards)) {
+        const auto* src = RE::TESForm::LookupByID(e.source);
+        if (!(src && src->Is(RE::FormType::Weapon)) && Open(RE::TESForm::LookupByID<RE::TESQuest>(0x0242BA), { 20, 40 })) return true;
+    }
+    auto* brawl = RE::TESForm::LookupByEditorID<RE::TESQuest>("DGIntimidateQuest");
+    if (brawl && quests::Running(brawl))
+        for (auto* al : brawl->aliases)
+            if (auto* ref = al ? skyrim_cast<RE::BGSRefAlias*>(al) : nullptr; ref && ref->GetReference() == target) return true;
+    return false;
+}
+
 struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override {
         if (!e || !e->target || !e->cause) return RE::BSEventNotifyControl::kContinue;
@@ -56,11 +88,12 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         auto* cause = e->cause->As<RE::Actor>();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (street::Fights(target, cause)) return RE::BSEventNotifyControl::kContinue;  // fists, agreed on
-        if (target && cause == player) favors::NoteHit(target);
-        if (target && cause == player) reputation::OnHit(target, *e);
+        const bool noWrong = target && cause && cause != target && (Harmless(*e) || (cause == player && AskedFor(target, *e)));
+        if (target && cause == player && !noWrong) favors::NoteHit(target);
+        if (target && cause == player && !noWrong) reputation::OnHit(target, *e);
         if (target && cause) witness::NoteHit(target, cause, *e);
         if (target && cause && mercy::OnHit(target, cause, *e)) return RE::BSEventNotifyControl::kContinue;  // a blow on a beaten man
-        if (!target || !cause || target->IsDead()) return RE::BSEventNotifyControl::kContinue;
+        if (!target || !cause || target->IsDead() || noWrong) return RE::BSEventNotifyControl::kContinue;
 
         // Someone outside the player's side hurt a follower: the follower remembers him.
         if (people::IsFollower(target) && !IsPlayerSide(cause) && !Creature(cause)) {

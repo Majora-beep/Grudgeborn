@@ -68,6 +68,16 @@ void World::adoptLoreRanks() {
     for (auto& [id, p] : people_)
         for (const auto& [was, is] : kRenamed)
             if (p.first == was && p.last.empty()) p.first = is;
+    // Lore leaders an older version rolled by chance (Elisif a man, Yamarz a woman): as the game has them. One the player has
+    // stood before is as his own game showed him.
+    for (const auto& o : outfits_) {
+        if (o.loreLeader.empty() || o.power()) continue;
+        for (auto& [id, p] : people_)
+            if (p.first == o.loreLeader && p.last.empty() && !p.skills.based) {
+                p.female = o.loreLeaderFemale;
+                p.race = o.loreLeaderRace.value_or(p.race);
+            }
+    }
     for (OutfitId oid = 0; oid < outfits_.size(); ++oid) {
         Outfit& o = outfits_[oid];
         if (!o.alive || o.power()) continue;
@@ -79,7 +89,8 @@ void World::adoptLoreRanks() {
             const bool known = std::ranges::any_of(people_, [&](const auto& kv) { return kv.second.first == o.loreLeader && kv.second.last.empty(); });
             if (!known) {
                 if (Person* old = person(o.leader); old && old->active()) old->tier = Tier::Captain;
-                Person& l = createPerson(rosterRace(o), o.loreLeaderFemale, oid, Tier::Leader, {});
+                const Race race = rosterRace(o);
+                Person& l = createPerson(o.loreLeaderRace.value_or(race), o.loreLeaderFemale, oid, Tier::Leader, {});
                 l.first = o.loreLeader;
                 l.last.clear();
                 l.epithet.clear();

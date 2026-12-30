@@ -15,7 +15,8 @@ Where it comes from:
 * Wilds: every walkable (non-water) triangle, clustered per exterior cell and per island in it (a cliff top is not the
   valley under it). Cells join where their triangles do.
 * Sites: Locations with a map marker or a centre marker in the worldspace (towns, forts, camps, dens...), joined to the
-  nearest wild and road nodes.
+  nearest wild and road nodes. Some of the masters' Locations are copies that still name the original's marker (all three
+  Hearthfire homes name Lakeview Manor's): place_of() sorts those out.
 * Holds: each exterior cell's own Location (XLCN), up its parent chain to the hold (resolve_forms.World.hold).
 """
 import argparse
@@ -45,6 +46,7 @@ ROAD_GAP = 3000.0           # a dead end this close to another road, over walkab
 WILD_MIN_TRIS = 1           # islands with fewer walkable triangles are dropped
 SITE_ROAD = 8000.0          # a site joins the nearest road node this close
 SITE_SNAP = 3000.0          # a site needs walkable ground this close to its marker (else it is not in this worldspace)
+SITE_CELLS = 9000.0         # a marker further than this from every cell of its Location is not its own
 SITE_CITY_SNAP = 9000.0     # ...a walled city's marker is inside its walls, in its own worldspace
 FLAG_PREFERRED = 0x40
 FLAG_WATER = 0x200
@@ -278,6 +280,72 @@ class Graph:
         pts = poly if poly else [self.nodes[a][:3], self.nodes[b][:3]]
         length = sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
         self.edges.append([a, b, length, kind, poly])
+
+
+def place_of(ws, world):
+    """(key) -> where a Location stands, or None. Its own marker comes first, unless that marker is another's: a copied
+    Location record keeps the original's. Whose it is, is told by the map marker's name, or else by whose cells it
+    stands in; the copy then stands at the map marker of its own name. A part of the owner (a farm's house) stays there."""
+    center = {k for k, e in world.lcrt.items() if e == "LocationCenterMarker"}
+    cells = {}
+    for grid, k in ws.cells.items():
+        cells.setdefault(k, []).append(((grid[0] + 0.5) * CELL, (grid[1] + 0.5) * CELL))
+    users = {}
+    for k, loc in world.lctn.items():
+        if loc["marker"] in ws.refs:
+            users.setdefault(loc["marker"], []).append(k)
+
+    def off(k, pos):  # how far from its own cells (None: it has none here)
+        return min((math.dist(pos[:2], c) for c in cells.get(k, [])), default=None)
+
+    def part_of(k, whole):
+        seen = set()
+        while k and k not in seen:
+            if k == whole:
+                return True
+            seen.add(k)
+            k = world.lctn[k]["parent"] if k in world.lctn else None
+        return False
+
+    def named(k):
+        name = world.lctn[k]["name"]
+        return ws.markers.get(name) if name else None
+
+    owner = {}
+    for m, ks in users.items():
+        if len(ks) == 1:
+            continue
+        pos = ws.refs[m]
+        near = [(off(k, pos), world.lctn[k]["edid"], k) for k in ks if off(k, pos) is not None and off(k, pos) <= SITE_CELLS]
+        by_name = [k for k in ks if named(k) and math.dist(named(k)[:2], pos[:2]) < CELL]
+        whole = [k for k in by_name if not any(o != k and part_of(k, o) for o in by_name)]
+        if whole:
+            owner[m] = whole[0]
+        elif near:
+            owner[m] = min(near)[2]
+
+    def place(k):
+        loc = world.lctn[k]
+        m = loc["marker"]
+        pos = ws.refs.get(m) if m else None
+        copied = pos is not None and m in owner and not part_of(k, owner[m])
+        if pos is not None and not copied and (off(k, pos) is None or off(k, pos) <= SITE_CELLS):
+            return pos
+        wrong = pos is not None
+        if wrong and named(k) and (off(k, named(k)) or 0.0) <= SITE_CELLS:
+            return named(k)
+        for typ, ref in loc["special"]:
+            if typ in center and ref in ws.refs and (not wrong or (off(k, ws.refs[ref]) or 0.0) <= SITE_CELLS):
+                return ws.refs[ref]
+        if wrong:  # no marker of its own at all: the middle one of its cells, or nowhere
+            cs = cells.get(k)
+            if not cs:
+                return None
+            mid = (sum(c[0] for c in cs) / len(cs), sum(c[1] for c in cs) / len(cs))
+            return (*min(cs, key=lambda c: math.dist(c, mid)), None)
+        return named(k)  # its marker is in its own worldspace (a walled city): the map marker here
+
+    return place
 
 
 def bake(ws, world, name):
@@ -520,17 +588,10 @@ def bake(ws, world, name):
     walk_idx = np.nonzero(walk)[0]
     tree_w = Points(cen[walk_idx][:, :2], bucket=2048.0)
     road_tree = Points(np.array([g.nodes[r][:2] for r in road_ids])) if road_ids else None
-    center = {k for k, e in world.lcrt.items() if e == "LocationCenterMarker"}
+    place = place_of(ws, world)
     sites = []
     for key, loc in sorted(world.lctn.items(), key=lambda kv: kv[1]["edid"]):
-        pos = ws.refs.get(loc["marker"]) if loc["marker"] else None
-        if pos is None:
-            for typ, ref in loc["special"]:
-                if typ in center and ref in ws.refs:
-                    pos = ws.refs[ref]
-                    break
-        if pos is None and loc["name"] in ws.markers:
-            pos = ws.markers[loc["name"]]  # its marker is in its own worldspace (a walled city): the map marker here
+        pos = place(key)
         if pos is None:
             continue
         kws = world.kw(loc)
@@ -542,6 +603,8 @@ def bake(ws, world, name):
         wn = int(tri_wild[t])
         if wn < 0 or math.dist(pos[:2], cen[t][:2]) > (SITE_CITY_SNAP if kind == "city" else SITE_SNAP):
             continue  # nowhere to stand near it in this worldspace
+        if pos[2] is None:
+            pos = (pos[0], pos[1], float(cen[t][2]))
         s = g.node(*pos, "s")
         g.edge(s, wn, "link")
         if road_tree is not None:

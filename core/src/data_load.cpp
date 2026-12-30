@@ -169,6 +169,10 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.loreLeaderBase = oj.value("loreLeaderBase", "");
         o.loreLeaderFamous = oj.value("loreLeaderFamous", false);
         o.loreLeaderFemale = oj.value("loreLeaderFemale", false);
+        if (const auto rj = oj.find("loreLeaderRace"); rj != oj.end()) {
+            o.loreLeaderRace = raceFromString(rj->get<std::string>());
+            if (!o.loreLeaderRace) throw std::runtime_error(std::format("outfits.json: {}: unknown race of {}", o.key, o.loreLeader));
+        }
         // The game's own officers: { name, rank (captain|lieutenant|soldier), role, race, female, ref "Plugin.esm:XXXXXX" }.
         for (const auto& lj : oj.value("loreRanks", json::array())) {
             LoreRank r;
@@ -220,6 +224,10 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
             else if (effect == "leaderDies") r.effect = QuestRule::Effect::LeaderDies;
             else throw std::runtime_error(std::format("outfits.json: {}: unknown quest effect '{}'", o.key, effect));
             r.leaderDies = rj.value("leaderDies", false);
+            r.byPlayer = rj.value("byPlayer", true);
+            r.successor = rj.value("successor", "");
+            if (!r.successor.empty() && std::ranges::none_of(o.loreRanks, [&](const LoreRank& l) { return l.name == r.successor; }))
+                throw std::runtime_error(std::format("outfits.json: {}: {} is to lead but is no lore rank of theirs", o.key, r.successor));
             if (rj.contains("global")) {
                 r.global = rj["global"].at(0).get<std::string>();
                 r.globalValue = rj["global"].at(1).get<float>();

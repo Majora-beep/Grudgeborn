@@ -23,8 +23,9 @@ using PlannedId = std::uint32_t;  // gb/planned.h
 // Field (crowd-engine-compat): a pitched battle of a running war on its contested ground; both warbands march.
 enum class RaidTarget : std::uint8_t { Camp, Caravan, Home, Mine, Farm, Temple, Stores, Leader, Field, Count };
 // Why: a running war, an old grievance, plunder, an ally at war asked for it, a contract (raid_fort...), or the law
-// purging an outlaw camp (what camps-hideouts' lawful raids became).
-enum class RaidMotive : std::uint8_t { War, Revenge, Loot, Ally, Contract, Purge, Count };
+// purging an outlaw camp (what camps-hideouts' lawful raids became). Ground: a war band marches to take a camp and keep
+// it (world_squadwar.cpp).
+enum class RaidMotive : std::uint8_t { War, Revenge, Loot, Ally, Contract, Purge, Ground, Count };
 // How the player came to know of it.
 enum class RaidSource : std::uint8_t { None, Rumour, Frightened, Scouts, Overheard, Courier, Debtor, Lead, Asked, Menu, Count };
 // Where the player stands in it.

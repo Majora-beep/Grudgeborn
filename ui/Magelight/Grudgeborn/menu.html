@@ -1,14 +1,14 @@
 <!doctype html>
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
-     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json), gbBeast(json), gbTakeJob(json), gbTrackJob(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json), gbBeast(json), gbTakeJob(json), gbTrackJob(json), gbSquadOrder(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
      gbNotices(json), gbPortrait, gbSketch(json), gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
      gbData(json): as gbOpen, the page staying where it is, gbTaken(json), gbTracked(json),
      gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
      gbFigure(json), gbStage, gbFigureClose, gbOrbit.
      Layout: a bar of sections with the title in the middle, a strip of outfits, a chain-of-command tree of cards,
      a full-screen page behind each card. Mouse, keyboard and gamepad (d-pad or stick, A, B, LB/RB tabs, LT/RT strip,
-     View). Its look is a theme (themes/themes.js): Norden by default, Edge, Nordic, Oathvein, Vel'dun, dark fantasy, or classic.
+     View). Its look is a theme (themes/themes.js): Norden by default, Edge, Nordic, Oathvein, Vel'dun, Paper, dark fantasy, or classic.
      Input: keys and the mouse from Magelight (the page captures Escape: back a page, or close). The pad: the plugin
      reads it from XInput and sends gbPad / gbStick (Magelight's own gamepad layer stays off for this page). -->
 <html lang="en">
@@ -57,6 +57,7 @@ img.unseen { filter:brightness(0) invert(.13); }
 .sqm.now { box-shadow:0 0 0 .15vh rgba(0,0,0,.8), 0 0 1.4vh .3vh var(--side); }
 .sqside { flex:1; min-width:0; }
 .sqcard { border:1px solid var(--line); border-left:.35vh solid var(--side, var(--line)); padding:1.2vh 1vw; margin-bottom:1.4vh; min-height:15vh; box-sizing:border-box; }
+.sqcard.cmd { min-height:0; } .sqcard.cmd .holds { margin:1vh 0 0; flex-wrap:wrap; } .sqcard.cmd .holds.at { margin-top:.6vh; } .sqcard .n i { color:var(--dim); font-style:normal; font-size:1.5vh; margin-left:.4vw; }
 .sqcard .n { font-size:2.1vh; color:var(--ink); } .sqcard .s { color:var(--side); font-size:1.3vh; letter-spacing:.08em; text-transform:uppercase; margin:.2vh 0 .8vh; }
 .sqcard .r { display:grid; grid-template-columns:6vw 1fr; font-size:1.5vh; line-height:1.5; } .sqcard .r span:first-child { color:var(--dim); }
 .sqrow { display:grid; grid-template-columns:2.2vh minmax(0,1fr) max-content; column-gap:.7vw; align-items:center; padding:.6vh .6vw; font-size:1.5vh; cursor:pointer; border-bottom:1px solid var(--line); }
@@ -70,6 +71,8 @@ img.unseen { filter:brightness(0) invert(.13); }
 .sqmap .you { z-index:6; pointer-events:none; }
 .sqf em:last-child { display:none; }
 .sqf span:not(.on) { opacity:.5; text-decoration:line-through; }
+.sqfind { position:absolute; width:2.4vh; height:2.4vh; margin:-1.2vh 0 0 -1.2vh; pointer-events:none; z-index:4; filter:drop-shadow(0 0 .3vh #000) drop-shadow(0 0 .8vh var(--gold, #d9b75a)); } .sqfind svg { width:100%; height:100%; fill:var(--gold, #d9b75a); stroke:#0b0b0b; stroke-width:1; }
+.sqrow.find { margin-bottom:1.4vh; } .sqrow.find svg { stroke:var(--gold, #d9b75a); }
 .sqkey { position:absolute; left:.8vw; bottom:1vh; font-size:1.3vh; color:var(--text, var(--ink)); } 
 .rkp { display:grid; grid-template-columns:minmax(0,1.32fr) minmax(0,1fr); column-gap:1.8vw; align-items:start; }
 .rktop { display:grid; grid-template-columns:1fr 1.16fr 1fr; column-gap:.8vw; align-items:end; margin-bottom:1.5vh; }
@@ -138,6 +141,7 @@ function frame(title, subtitle) {
   document.querySelectorAll("[data-sec]").forEach((e) => e.onclick = () => go(e.dataset.sec));
   $("title").textContent = title;
   $("subtitle").textContent = subtitle || "";
+  document.documentElement.classList.toggle("untitled", !String(title).trim());  // a theme that draws a label round it leaves it out
   fitBar();
 }
 // Every tab on screen: shrink the tabs (to 60% at most) until the bar fits the frame, the title keeping 18% of it.
@@ -691,8 +695,9 @@ function squadsPage() {
       ${m.towns.map((t) => `<div class="dot ${t.kind}" style="${at(t.x, t.y)}"></div>`).join("")}<div id="sqnames"></div>
       ${m.here ? `<div class="you" style="${at(m.px, m.py)}"></div>` : ""}
       ${ks.map((k) => `<div class="sqm ${k.side} ${k.now ? "now" : ""}" data-nav data-sq="${k.id}" style="${at(k.x, k.y)};opacity:${dim(k)}">${gbIcon(SQICON[k.icon])}</div>`).join("")}
+      ${m.find ? `<div class="sqfind" style="${at(m.find.x, m.find.y)}">${gbIcon("star")}</div>` : ""}
       ${m.here ? `<div class="sqkey">&#9675; You</div>` : ""}</div>
-    <div class="sqside">${chips}<div id="sqcard"></div>
+    <div class="sqside">${chips}${commandCard()}${m.find ? `<div class="sqrow find">${gbIcon("star")}<span class="t">${esc(cap(m.find.what))} <i>at ${esc(m.find.place)}</i></span><span class="w">for the first there</span></div>` : ""}<div id="sqcard"></div>
       ${rows.map((k, i) => `${i === fauna && i ? "<h3>Beasts</h3>" : ""}<div class="sqrow ${k.side} ${i ? "" : "lead"}" data-nav data-sq="${k.id}">${gbIcon(SQICON[k.icon])}<span class="t">${esc(k.name)} <i>${esc(k.place)}</i></span><span class="w">${esc(k.now ? "in sight" : k.when)}</span></div>`).join("")}</div></div>`;
   // Town names where there is room for them, cities first, clear of the marks.
   const box = $("body").querySelector(".sqmap").getBoundingClientRect(), z = window.innerHeight * .015, taken = ks.map((k) => [k.x / m.w * box.width - z, k.y / m.h * box.height - z, z * 2, z * 2]);
@@ -710,10 +715,10 @@ function squadsPage() {
     e.style.left = spot[0] + "px"; e.style.top = spot[1] + "px";
   }
   const show = (id) => {
-    const k = ks.find((x) => x.id === id) || rows[0];
+    const k = ks.find((x) => x.id === id) || rows.find((x) => !x.own) || rows[0];
     squadAt = k ? k.id : 0;
     $("body").querySelectorAll("[data-sq]").forEach((e) => e.classList.toggle("pick", +e.dataset.sq === squadAt));
-    $("sqcard").innerHTML = k ? `<div class="sqcard ${k.side}"><div class="n">${esc(k.name)}</div><div class="s">${SQSIDE[k.side]}</div>
+    $("sqcard").innerHTML = k && k.own && D.command ? "" : k ? `<div class="sqcard ${k.side}"><div class="n">${esc(k.name)}</div><div class="s">${SQSIDE[k.side]}</div>
       ${[["Where", (k.r > 0 ? "somewhere " : "") + k.place], ["How many", k.count], ["Doing", k.doing], ["Known", k.now ? "you can see them now" : `${k.source}, ${k.when}`]].filter(([, v]) => v).map(([a, v]) => `<div class="r"><span>${a}</span><span>${esc(cap(v))}</span></div>`).join("")}</div>`
       : m.marks.length ? `<div class="sqcard"><div class="n">All filtered out</div><p>Everyone you know of here is switched off in the row above.</p></div>`
       : `<div class="sqcard"><div class="n">You know of no one</div><p>What you see for yourself is marked here. Guards, innkeepers, travellers and prisoners can tell you more, and an outfit you belong to reports to you.</p></div>`;
@@ -729,10 +734,31 @@ function squadsPage() {
     render();
     const c = document.querySelector(`[data-hide="${key}"]`); if (c) focusEl(c, true);
   });
+  $("body").querySelectorAll("[data-order]").forEach((e) => { e.onmouseenter = () => focusEl(e, true); e.onclick = () => {
+    const task = e.dataset.order, at = e.dataset.at || "";
+    if ((task === "hold" || task === "raid") && !at) { orderPick = orderPick === task ? "" : task; render(); const b = document.querySelector(`[data-order="${task}"]`); if (b) focusEl(b, true); return; }
+    orderPick = "";
+    call("gbSquadOrder", JSON.stringify({ task, at }));
+  }; });
   $("body").querySelectorAll("[data-land]").forEach((e) => e.onclick = () => { squadWorld = e.dataset.land; squadAt = 0; render(); });
   footer([["nav", "Navigate"], ["a", "Filter"], ["lr", "Page"], ["view", "Section"], ["b", "Close"]]);
 }
 let squadShow = null;
+// Men of your own (world_squadlife.cpp): what they do, and the orders you can give them from here.
+let orderPick = "";
+function commandCard() {
+  const c = D.command;
+  if (!c) return "";
+  const b = (task, label, on) => `<span class="${on ? "on" : ""}" data-nav data-order="${task}">${label}</span>`;
+  if (!c.mustered) return `<div class="sqcard cmd friend"><div class="n">Men of your own</div><div class="s">${esc(c.outfit)}</div>
+    <p>${c.why ? esc(cap(c.why)) : `Your rank gives you the right to a war band. They gather at the nearest camp and come to you.`}</p>
+    ${c.why ? "" : `<div class="holds">${b("muster", `Call them up<i>${c.cost} septims</i>`)}</div>`}</div>`;
+  const list = orderPick === "hold" ? c.holds : orderPick === "raid" ? c.raids : [];
+  return `<div class="sqcard cmd friend"><div class="n">Your men <i>${c.men}</i></div><div class="s">${esc(c.outfit)}</div>
+    <div class="r"><span>Where</span><span>${esc(cap(c.place))}</span></div><div class="r"><span>Doing</span><span>${esc(cap(c.doing))}</span></div>
+    <div class="holds">${b("follow", "Follow me", c.task === "follow")}${b("patrol", "Patrol", c.task === "patrol")}${c.holds.length ? b("hold", "Hold a camp", c.task === "hold" || orderPick === "hold") : ""}${c.raids.length ? b("raid", "Take a camp", c.task === "raid" || orderPick === "raid") : ""}${b("dismiss", "Send home")}</div>
+    ${list.length ? `<div class="holds at">${list.map((t) => `<span data-nav data-order="${orderPick}" data-at="${esc(t.at)}">${esc(t.name)}<i>${esc(t.holder)}</i></span>`).join("")}</div>` : ""}</div>`;
+}
 // The rankings (user, 2026-12-28: not a plain list): the first three on a podium, the rest below, and beside them whoever is
 // picked. A faction is known as in the Hierarchy, whose figures it shows; the rest are "Unknown".
 const CRESTS = { forsworn: ["#5c4420", "bone"], silverhand: ["#6f767e", "sword"], vampires: ["#5a0f14", "fang"], volkihar: ["#3c0a18", "crown"], dragons: ["#7a3410", "brand"], falmer: ["#3b4c55", "ear"],

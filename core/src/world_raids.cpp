@@ -5,6 +5,7 @@
 #include "gb/calendar.h"
 #include "gb/world.h"
 #include "rules.h"
+#include "rules_alife.h"
 #include "rules_gear.h"
 #include "rules_raids.h"
 
@@ -18,6 +19,11 @@ using json = nlohmann::json;
 namespace R = rules::raids;
 
 namespace {
+
+std::string cap(std::string s) {
+    if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+    return s;
+}
 
 bool pending(const Raid& r) { return r.end == RaidEnd::Pending; }
 
@@ -774,7 +780,7 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
             return st;
         }
         // On the march: the player, who knows, waits on the road into the target's hold.
-        if (r.kind != RaidTarget::Field && known && r.side != RaidSide::Raid && !r.marchMet && now_ >= e->from - R::kMarchHours && now_ < e->from && ctx.outdoors && ctx.town.empty() &&
+        if (r.kind != RaidTarget::Field && !marchSquad(r.event) && known && r.side != RaidSide::Raid && !r.marchMet && now_ >= e->from - R::kMarchHours && now_ < e->from && ctx.outdoors && ctx.town.empty() &&
             ctx.hold == e->spot.hold && !atSpot(e->spot, ctx)) {
             r.marchMet = true;
             st.march = true;
@@ -975,6 +981,7 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
                 Camp& c = camps_[static_cast<std::size_t>(r.camp)];
                 if (c.treasury) loot = std::min(1500, std::max(loot, static_cast<int>(static_cast<float>(t.money) * R::kTreasuryLoot)));
                 evidence(EvidenceKind::Scorch, std::format("Burned tents and fresh graves at {}: {} were here.", c.name, a.name));
+                smokeAt(c.location, rules::alife::kSmokeStackHours);  // seen from afar (world_squadmeet.cpp)
                 if (r.motive == RaidMotive::Purge) {
                     t.money -= std::min(t.money, loot);
                     a.money += loot;
@@ -982,6 +989,14 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
                     log(EventKind::Battle, std::format("{} stormed {} and drove {} out.", a.name, c.name, t.name), fallen, a.id, t.id, c.hold);
                     campCleared(r.camp, false);
                     e.result |= RCaught;
+                } else if (r.motive == RaidMotive::Ground) {  // they came to stay (world_squadwar.cpp)
+                    const Squad* band = marchSquad(e.id);
+                    marchTaking_ = band ? band->id : 0;
+                    campTaken(c, t.id, a.id);
+                    marchTaking_ = 0;
+                    c.holder = a.id;
+                    log(EventKind::CampTaken, std::format("{} marched on {} and took it from {}.", cap(a.name), c.name, t.name), {}, a.id, t.id, c.hold);
+                    ensureCampDuties();
                 } else if (const War* w = warBetween(a.id, t.id); w && (w->goal == WarGoal::TakeCamp || w->goal == WarGoal::WinGround) && canHold(a.id, c) &&
                                                                       raidRng_.chance(R::kTakeCamp)) {
                     campTaken(c, t.id, a.id);
@@ -1086,6 +1101,8 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
         e.outcome = std::format("{} beat {} off.", t.name, a.name);
         if (contract && contract->state == JobState::Failed) contract->due = now_;
     }
+
+    if (r.motive == RaidMotive::Ground) marchOver(r, success, rep && r.reported);
 
     // The bad blood it leaves.
     {

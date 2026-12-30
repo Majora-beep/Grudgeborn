@@ -276,8 +276,11 @@ void World::populateOutfit(OutfitId oid) {
         }
     }
     const bool sharedLeader = outfits_[oid].leader != kNoPerson;
-    const bool femaleLeader = rng_.chance(0.2f) || (!o.loreLeader.empty() && o.loreLeaderFemale);
-    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(rosterRace(o), femaleLeader, oid, Tier::Leader, {});
+    // The game's own leader is who the game says; only an invented one is rolled (a player's Yamarz was a woman).
+    const bool rolled = rng_.chance(0.2f);
+    const bool femaleLeader = o.loreLeader.empty() ? rolled : o.loreLeaderFemale;
+    const Race leaderRace = sharedLeader ? Race::Nord : rosterRace(o);
+    Person& leader = sharedLeader ? people_.at(outfits_[oid].leader) : createPerson(o.loreLeader.empty() ? leaderRace : o.loreLeaderRace.value_or(leaderRace), femaleLeader, oid, Tier::Leader, {});
     if (sharedLeader) {
         leader.story.push_back({ dateOf(now_).year, "Also leads " + o.name + ".", now_ });
     } else if (!o.loreLeader.empty()) {

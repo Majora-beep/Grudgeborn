@@ -200,6 +200,12 @@ bool InOutfit(RE::Actor* a, const std::string& outfitKey) {
 
 // ---- spawning --------------------------------------------------------------------------------------------------------
 
+void JoinFactions(RE::Actor* a, const std::string& outfitKey) {
+    if (const auto* def = OutfitDef(outfitKey))
+        for (const auto& key : def->outfit.gameFactions)
+            if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) a->AddToFaction(f, 0);
+}
+
 void ApplyOutlaw(RE::Actor* a, const std::string& outfitKey) {
     // Outlaws stay outlaws: in their outfit's factions, in no crime faction, so killing them is no crime.
     const auto* def = OutfitDef(outfitKey);
@@ -212,22 +218,42 @@ void ApplyOutlaw(RE::Actor* a, const std::string& outfitKey) {
     }
 }
 
+RE::TESBoundObject* GuardFor(const std::string& outfitKey) {
+    const auto guard = S().sim ? S().sim->guardBase(outfitKey) : std::string{};
+    auto* f = guard.empty() ? nullptr : LookupFormString(guard);
+    return f && f->IsBoundObject() ? static_cast<RE::TESBoundObject*>(f) : nullptr;
+}
+
+// Someone of an outfit forms.json has no list for (the clans, the guilds, the holds): a hold's own guard, else a citizen of
+// his race and sex, whom his gear dresses. Without this nobody came at all (a player's log, 2026-12-29: carts with no men).
+RE::TESBoundObject* StrangerFor(const gb::SpawnRequest& req) {
+    if (auto* guard = GuardFor(req.outfitKey)) return guard;
+    return req.person != gb::kNoPerson ? townsfolk::Citizen(req.race, req.female) : nullptr;
+}
+
 RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos) {
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
     if (!base) base = SpawnBaseFor(req.outfitKey);
+    const bool stranger = !base;
+    if (stranger) base = StrangerFor(req);
     if ((!base && req.person == gb::kNoPerson) || !anchor) {
         spdlog::info("camps: no actor base for {} ({})", req.displayName, req.outfitKey);
         return nullptr;
     }
     const auto body = bodies::Take(req, base, anchor);  // a named man's own body if he has one
     auto* a = body.actor;
-    if (!a) return nullptr;
+    if (!a) {
+        spdlog::warn("camps: no body for {} ({}) from {:08X}", req.displayName, req.outfitKey, base ? base->GetFormID() : 0);
+        return nullptr;
+    }
     if (!body.inView) {
         a->SetPosition(pos, true);
         a->MoveToNearestNavmesh();
     }
     othernames::Give(a, req.displayName);
     if (req.outlaw) ApplyOutlaw(a, req.outfitKey);
+    else if (stranger && body.fresh) JoinFactions(a, req.outfitKey);
+    if (stranger) townsfolk::Leave(a);
     recruit::Dress(a, req);
     gear::Apply(a, req.gear);
     if (S().sim) S().sim->onSpawned(req.requestId, a->GetFormID());
@@ -238,6 +264,24 @@ RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const
 RE::NiPoint3 Around(const RE::NiPoint3& c, float minR, float maxR) {
     const float ang = Rand(0, 2 * RE::NI_PI), r = Rand(minR, maxR);
     return { c.x + std::sin(ang) * r, c.y + std::cos(ang) * r, c.z };
+}
+
+// ---- what kind of container --------------------------------------------------------------------------------------------
+// By its model, which every language shares: by its shown name alone no cache was ever found in an Italian game (a player's
+// report, 2026-12-29). Skyrim's own: Barrel01.nif, MiscSackLarge.nif, UpperChest01.nif, Strongbox01.nif; "DesecratedImperial" is no crate.
+
+bool LooksLike(RE::TESBoundObject* b, std::initializer_list<std::string_view> kinds) {
+    const auto* model = b ? b->As<RE::TESObjectCONT>() : nullptr;
+    std::string file = model && model->GetModel() ? model->GetModel() : "";
+    if (const auto slash = file.find_last_of("\\/"); slash != std::string::npos) file.erase(0, slash + 1);
+    std::ranges::transform(file, file.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (file.starts_with("desecrated")) return false;
+    return std::ranges::any_of(kinds, [&](std::string_view k) { return file.find(k) != file.npos; });
+}
+
+bool Called(RE::TESObjectREFR* r, std::initializer_list<std::string_view> names) {
+    const std::string_view n = people::Shown(r) ? people::Shown(r) : "";
+    return std::ranges::any_of(names, [&](std::string_view k) { return n.find(k) != n.npos; });
 }
 
 // ---- the strongbox ----------------------------------------------------------------------------------------------------
@@ -257,8 +301,7 @@ RE::TESObjectREFR* FindStrongbox(const gb::CampView& v, RE::BGSLocation* loc) {
     cell->ForEachReference([&](RE::TESObjectREFR* r) {
         auto* b = r ? r->GetBaseObject() : nullptr;
         if (!b || !b->Is(RE::FormType::Container) || !InCampLoc(r, loc)) return RE::BSContainer::ForEachResult::kContinue;
-        const std::string_view n = people::Shown(r) ? people::Shown(r) : "";
-        if (n.find("Chest") == n.npos && n.find("Strongbox") == n.npos) return RE::BSContainer::ForEachResult::kContinue;
+        if (!LooksLike(b, { "chest", "strongbox" }) && !Called(r, { "Chest", "Strongbox" })) return RE::BSContainer::ForEachResult::kContinue;
         if (!best || (r->IsLocked() && !best->IsLocked())) best = r;
         return RE::BSContainer::ForEachResult::kContinue;
     });
@@ -328,8 +371,7 @@ Cache g_cache;
 bool IsSupplyContainer(RE::TESObjectREFR* r) {
     auto* b = r ? r->GetBaseObject() : nullptr;
     if (!b || !b->Is(RE::FormType::Container)) return false;
-    const std::string_view n = people::Shown(r) ? people::Shown(r) : "";
-    return n.find("Barrel") != n.npos || n.find("Sack") != n.npos || n.find("Crate") != n.npos;
+    return LooksLike(b, { "barrel", "sack", "crate" }) || Called(r, { "Barrel", "Sack", "Crate" });
 }
 
 void ScanCache(const gb::CampView& v, RE::BGSLocation* loc) {
@@ -541,7 +583,8 @@ void Drain(const std::vector<gb::CampView>& views) {
 // One man out of a leveled list. The game cannot place the list itself: it makes an empty reference, not an actor (user's log,
 // 2026-12-28: a Vigilant's figure in the menu, asked for again and again, and nobody came). As the game picks: any entry up to the player's level, or
 // only the highest of those; below all of them, the lowest.
-static RE::TESBoundObject* OneOf(const RE::TESLevCharacter* list, std::uint16_t level, int depth = 0) {
+namespace {
+RE::TESBoundObject* OneOf(const RE::TESLevCharacter* list, std::uint16_t level, int depth = 0) {
     if (!list || depth > 8) return nullptr;
     std::uint16_t best = 0, least = 0xFFFF;
     for (const auto& e : list->entries)
@@ -560,12 +603,21 @@ static RE::TESBoundObject* OneOf(const RE::TESLevCharacter* list, std::uint16_t 
     }
     return nullptr;
 }
+}  // namespace
 
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey) {
     auto it = g_forms.spawn.find(outfitKey);
     if (it == g_forms.spawn.end() || it->second.empty()) return nullptr;
-    auto* form = it->second[std::uniform_int_distribution<std::size_t>(0, it->second.size() - 1)(Rng())];
-    const auto* list = form->As<RE::TESLevCharacter>();
+    return Someone(it->second[std::uniform_int_distribution<std::size_t>(0, it->second.size() - 1)(Rng())]);
+}
+
+RE::TESBoundObject* AnyoneFor(const std::string& outfitKey) {
+    auto* b = SpawnBaseFor(outfitKey);
+    return b ? b : GuardFor(outfitKey);
+}
+
+RE::TESBoundObject* Someone(RE::TESBoundObject* form) {
+    const auto* list = form ? form->As<RE::TESLevCharacter>() : nullptr;
     if (!list) return form;
     const auto* pc = RE::PlayerCharacter::GetSingleton();
     return OneOf(list, pc && pc->GetActorBase() ? std::max<std::uint16_t>(pc->GetLevel(), 1) : std::uint16_t{ 1 });

@@ -27,6 +27,32 @@
   // Outfits that send war bands out of their camps (their men, their forms.json bases).
   "warbandOutfits": [ "forsworn", "silverhand", "vigilants", "vampires", "necromancers", "warlocks", "thalmor", "dawnguard",
                       "volkihar", "afflicted", "hircine", "reavers", "rieklings", "blackblood", "miraakcult" ],
+  // What squads bring in (world_squadlife.cpp): "wild" pelts and herbs, "mine" ore, "ruin" what lies about in one; "find" is a
+  // thing whole bands race for. Checked with tools/list_records.py MISC/INGR/ARMO/WEAP; worth in septims, about the game's.
+  "goods": [
+    { "form": "Skyrim.esm:03AD74", "one": "a wolf pelt", "many": "wolf pelts", "from": "wild", "value": 10, "count": [ 2, 5 ] },
+    { "form": "Skyrim.esm:0CF89E", "one": "a deer pelt", "many": "deer pelts", "from": "wild", "value": 10, "count": [ 2, 4 ] },
+    { "form": "Skyrim.esm:0D4B35", "one": "a fox pelt", "many": "fox pelts", "from": "wild", "value": 5, "count": [ 2, 4 ] },
+    { "form": "Skyrim.esm:03AD6D", "one": "a sabre cat pelt", "many": "sabre cat pelts", "from": "wild", "value": 25, "count": [ 1, 2 ] },
+    { "form": "Skyrim.esm:03AD53", "one": "a cave bear pelt", "many": "cave bear pelts", "from": "wild", "value": 50, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:077E1D", "one": "a red mountain flower", "many": "red mountain flowers", "from": "wild", "value": 2, "count": [ 4, 9 ] },
+    { "form": "Skyrim.esm:045C28", "one": "a sprig of lavender", "many": "sprigs of lavender", "from": "wild", "value": 1, "count": [ 4, 9 ] },
+    { "form": "Skyrim.esm:02F44C", "one": "a nightshade", "many": "nightshade", "from": "wild", "value": 8, "count": [ 2, 5 ] },
+    { "form": "Skyrim.esm:07EE01", "one": "a glowing mushroom", "many": "glowing mushrooms", "from": "wild", "value": 5, "count": [ 3, 6 ] },
+    { "form": "Skyrim.esm:071CF3", "one": "a lump of iron ore", "many": "lumps of iron ore", "from": "mine", "value": 2, "count": [ 6, 12 ] },
+    { "form": "Skyrim.esm:05ACDB", "one": "a lump of corundum ore", "many": "lumps of corundum ore", "from": "mine", "value": 20, "count": [ 3, 6 ] },
+    { "form": "Skyrim.esm:05ACDF", "one": "a lump of silver ore", "many": "lumps of silver ore", "from": "mine", "value": 25, "count": [ 2, 5 ] },
+    { "form": "Skyrim.esm:05ACDE", "one": "a lump of gold ore", "many": "lumps of gold ore", "from": "mine", "value": 50, "count": [ 1, 3 ] },
+    { "form": "Skyrim.esm:02C66F", "one": "an ancient Nord sword", "many": "ancient Nord swords", "from": "ruin", "value": 13, "count": [ 1, 2 ] },
+    { "form": "Skyrim.esm:0166D6", "one": "a circlet", "many": "circlets", "from": "ruin", "value": 50, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:0877CA", "one": "a gold and emerald ring", "many": "gold and emerald rings", "from": "ruin", "value": 120, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:0877F1", "one": "a gold and diamond necklace", "from": "find", "value": 1200, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:06851F", "one": "a flawless diamond", "from": "find", "value": 1000, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:0139B1", "one": "an ebony sword", "from": "find", "value": 720, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:0139AE", "one": "an ebony dagger", "from": "find", "value": 290, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:0139A6", "one": "a glass dagger", "from": "find", "value": 165, "count": [ 1, 1 ] },
+    { "form": "Skyrim.esm:068523", "one": "a flawless sapphire", "from": "find", "value": 500, "count": [ 1, 1 ] }
+  ],
   "kinds": [
     { "key": "bandits", "role": "bandits", "name": "bandits", "worlds": [ "tamriel" ], "homes": [ "bandit_camp" ],
       "leaderBase": "Skyrim.esm:03DF16", "bases": [ "Skyrim.esm:039CFC", "Skyrim.esm:01E770", "Skyrim.esm:039CFC", "Skyrim.esm:01E771" ],
@@ -65,6 +91,14 @@
     { "key": "dragons_solstheim", "role": "dragons", "name": "a dragon", "outfit": "dragons", "worlds": [ "solstheim" ], "homes": [ "dragon_lair" ],
       "beast": true, "ownAi": true, "remains": false, "gate": "dragonborn",
       "bases": [ "Dragonborn.esm:036135" ], "size": [ 1, 1 ], "power": 9.0, "toughness": 8.0, "speed": 4.0, "perHold": 1, "worldMax": 1, "daily": 0.03 },
+    // Rival hunters after a job of the player's (world_squadmeet.cpp): sent out by the sim, one band at a time.
+    { "key": "hunters", "role": "hunters", "name": "hunters", "worlds": [ "tamriel" ], "homes": [ "city", "town", "settlement" ],
+      "bases": [ "Skyrim.esm:073FC2" ], "size": [ 3, 4 ], "power": 1.0, "perHold": 0, "daily": 0 },
+    { "key": "hunters_solstheim", "role": "hunters", "name": "hunters", "worlds": [ "solstheim" ], "homes": [ "city", "town", "settlement" ],
+      "bases": [ "Dragonborn.esm:01F97D" ], "size": [ 3, 4 ], "power": 1.0, "perHold": 0, "daily": 0 },
+    // A trader who moves into a camp some days after it changed hands: WEMerchantMiscMaleCommoner, WEMerchantMiscFemaleCommoner.
+    { "key": "traders", "role": "traders", "name": "a trader", "worlds": [ "tamriel", "solstheim" ], "homes": [ "city", "town", "settlement" ],
+      "bases": [ "Skyrim.esm:0BBCD2", "Skyrim.esm:0B5D5A" ], "size": [ 1, 1 ], "power": 0.6, "perHold": 0, "daily": 0 },
     { "key": "raidparty", "role": "raidparty", "name": "", "homes": [ "camps" ], "size": [ 2, 10 ], "power": 1.1, "perHold": 0, "daily": 0 }
   ]
 }

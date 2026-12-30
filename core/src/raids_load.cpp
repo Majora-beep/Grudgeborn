@@ -16,7 +16,7 @@ std::string_view toString(RaidTarget k) {
     return n[static_cast<int>(k)];
 }
 std::string_view toString(RaidMotive m) {
-    static constexpr std::string_view n[]{ "war", "revenge", "loot", "an ally's request", "a contract", "the law" };
+    static constexpr std::string_view n[]{ "war", "revenge", "loot", "an ally's request", "a contract", "the law", "for the ground" };
     static_assert(std::size(n) == static_cast<std::size_t>(RaidMotive::Count));
     return n[static_cast<int>(m)];
 }

@@ -48,7 +48,7 @@ void MakeVampire(RE::Actor* a, const std::string& covenKey, gb::Race race) {
     if (!a) return;
     if (!a->HasKeywordString("Vampire")) {
         const auto it = D().vampireRaces.find(std::string(gb::toString(race)));
-        if (auto* vr = it != D().vampireRaces.end() ? Form<RE::TESRace>(it->second) : nullptr) a->SwitchRace(vr, false);
+        if (auto* vr = it != D().vampireRaces.end() ? Form<RE::TESRace>(it->second) : nullptr) gear::WhenBuilt(a, [vr](RE::Actor* x) { x->SwitchRace(vr, false); });
     }
     if (auto* f = Form<RE::TESFaction>(D().vampireFaction)) a->AddToFaction(f, 0);
     if (auto it = D().covenFactions.find(covenKey); it != D().covenFactions.end())

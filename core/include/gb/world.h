@@ -605,6 +605,17 @@ public:
     const std::map<SquadId, SquadSighting>& sightings() const { return sightings_; }
     std::string squadRumour(const std::string& hold);           // an innkeeper's talk of the roads ("" = nothing to tell)
     std::string squadsBetrayed(OutfitId outfit, const std::string& by, bool lie);  // a prisoner gives up where his people are
+    // Met on the road (world_squadmeet.cpp): someone calls for help, rivals after the same work.
+    std::optional<Messenger> messenger();                       // to be placed now (told once)
+    std::optional<RoadAsk> roadAsk();                           // someone wants a word (told once)
+    RoadAnswer roadAnswer(std::uint32_t id, int choice);        // choice -1: he never answered
+    std::optional<FarSign> farSign() const;                     // the nearest fight out of sight, within earshot
+    std::optional<FindView> findView() const;                   // what lies at a ruin's door near him (world_squadlife.cpp)
+    void findTaken(std::uint32_t id);
+    std::string findRumour();                                   // an innkeeper's talk of a find ("" = none, or he knows)
+    SquadCommand squadCommand() const;                          // men of his own: whether he may have any, and what they do
+    RoadAnswer squadOrder(SquadTask task, const std::string& where);
+    std::vector<SmokeView> smokes() const;                      // burnt camps near the player
     std::vector<SquadView> alifeSquads() const;                 // every squad (console, log, tests)
     const std::vector<Squad>& squads() const { return squads_; }
     const Squad* squad(SquadId id) const;
@@ -782,6 +793,7 @@ public:
     float relationValue(OutfitId a, OutfitId b) const;
     const std::vector<War>& wars() const { return wars_; }
     War* warBetween(OutfitId a, OutfitId b);
+    const War* warBetween(OutfitId a, OutfitId b) const { return const_cast<World*>(this)->warBetween(a, b); }
     std::vector<Camp>& camps() { return camps_; }
     const std::vector<Camp>& camps() const { return camps_; }
     std::vector<PersonId> roster(OutfitId id) const;  // living, active members, leader first
@@ -889,6 +901,8 @@ public:
     void campCleared(int camp, bool byPlayer);
     // The game's own respawn filled the location again: whoever claims it now holds it (or nobody: plain bandits).
     void campReset(int camp);
+    std::string guardBase(const std::string& outfitKey) const;  // world_checkpoints.cpp: a hold's guard as the game has them, "" for anyone else
+    bool campEmpty(const Camp& c) const;  // nobody to clear out: emptied in this world, or the game's own flag says so
     void campSeen(int camp, bool gameCleared);  // the plugin's first look at the cleared flag (no event)
     void treasuryStocked(int camp, int coin, std::uint32_t strongboxRef);  // the plugin put coin in the strongbox
     int robTreasury(int camp, int coinTaken);    // the player took coin; returns the outfit money drained
@@ -1000,6 +1014,7 @@ public:
     const std::vector<WarSeverity>& severities() const { return severity_; }     // the last daily round's
     float severity(OutfitId o, const std::string& hold) const;                   // 0..100, 0 = no war there
     const CheckpointRule* checkpointRule(OutfitId o) const;                      // nullptr: never sets one up
+    std::string guardOf(const CheckpointRule& rule, const std::string& hold) const;  // the soldier base of whoever holds that hold
     // Hours a traveller of `traveller` (kNoOutfit: anyone) loses to the roadblocks in `hold` (for journeys and couriers);
     // *stopped: the posts there would seize him (his outfit is at war with theirs).
     float checkpointDelay(OutfitId traveller, const std::string& hold, bool* stopped = nullptr) const;
@@ -1464,6 +1479,7 @@ private:
     void witnessToJson(nlohmann::json& root) const;
     void witnessFromJson(const nlohmann::json& root, const std::vector<OutfitId>& remap);
     Person* questLeader(Outfit& o);
+    void leaderFell(Outfit& o, Person& leader, const QuestRule& r);  // world_quests.cpp: he died in his own quest; its successor takes the seat
     void updateHate(Person& p);
     void wakeBiding();  // world_mercy.cpp: the mended and the debt-free come again
     bool cheatsDeath(Person& p);
@@ -2178,6 +2194,105 @@ private:
     void squadWorth(Squad& s) const;                            // Squad::loot from what its men carry
     std::uint32_t squadFence(const Squad& s) const;             // where outlaws sell: a road outside the nearest town
     void alifeCampCaptured(int camp, OutfitId to);              // a war won a camp: its new owners move in
+    // squads that make war (world_squadwar.cpp)
+    SquadId marchTaking_ = 0;                                   // not saved: the band taking a camp at this moment
+    std::map<std::string, std::int64_t> landTold_;              // outfit key -> when its luck with land was last told (saved)
+    OutfitId campFirst(const std::string& location) const;      // whose the game made it (kNoOutfit: nobody's)
+    int landStart(OutfitId o) const;                            // camps it held when the world began
+    int landNow(OutfitId o) const;                              // camps it holds, bandit camps it took included
+    void marchesDaily();                                        // one band somewhere picks a camp to take
+    bool marchGoal(Squad& s);                                   // a band on a march: what it does now (false: no march any more)
+    void marchHourly(Squad& s);
+    void marchOver(Raid& r, bool won, bool live);               // the fight for the camp is settled
+    bool marchHidden(const Squad& s) const;                     // the raid itself is on the stage: the band is not
+    const Squad* marchSquad(std::uint32_t raid) const;
+    void landDaily();
+    bool alifeFriends(const Squad& a, const Squad& b) const;    // would come to each other's help
+    void alifeCallFriends(SquadBattle& f);
+    void alifeJoinFights();                                     // those who got there are in it
+    void alifeCarrion(std::uint32_t remains);                   // the dead draw wolves and robbers
+    void alifeScavenge(Squad& s);                               // at the dead
+    bool battleForA(const SquadBattle& f, SquadId s) const;
+    float battleStrength(const SquadBattle& f, bool a) const;
+    int battleMen(const SquadBattle& f, bool a) const;
+    // met on the road (world_squadmeet.cpp)
+    enum class RoadTopic : std::uint8_t { Help, Rival, RivalProof, Squad, Trader };
+    enum class RoadAct : std::uint8_t { Nothing, Walk, Escort, Part, Camp, Lost, Buy, News, Follow, Patrol };
+    struct RoadTalk { std::uint32_t id = 0; RoadTopic topic = RoadTopic::Help; SquadId squad = 0; std::uint32_t about = 0; RoadAsk ask; bool given = false; std::int64_t at = 0; std::vector<std::pair<RoadAct, std::string>> acts; };
+    std::optional<RoadTalk> talk_;                              // not saved: asked again after a load
+    std::optional<Messenger> messenger_;                        // not saved
+    std::uint32_t nextTalk_ = 1;
+    std::int64_t lastCall_ = -100000;                           // saved
+    std::vector<std::uint32_t> callLooked_;                     // not saved: fights already weighed for a call
+    struct Rival { JobId job = 0; SquadId squad = 0; std::string name; int state = 0; bool shared = false, known = false, met = false, sawProof = false; std::int64_t due = 0; int town = -1; int pay = 0; };
+    std::vector<Rival> rivals_;                                 // state: 0 asking about in town, 1 on the way, 2 at it, 3 with the proof (saved)
+    struct Smoke { std::uint32_t id = 0; std::uint8_t world = 0; GraphPoint p; std::int64_t until = 0; };
+    std::vector<Smoke> smokes_;                                 // saved
+    void roadsPoll(const AlifeContext& ctx);                    // who has something to say to the player now
+    void roadTalk(RoadTopic topic, SquadId squad, std::uint32_t about, std::string line, std::string text, std::vector<std::string> buttons);
+    void callsPoll(const AlifeContext& ctx);
+    void callOver(const SquadBattle& f, bool lives);            // the fight he was called to is over
+    Rival* rivalOf(SquadId squad);
+    const Rival* rivalFor(JobId job) const;
+    bool rivalSpot(const PlayerJob& j, int& world, std::uint32_t& node, int& site) const;
+    void rivalsDaily();
+    void rivalsHourly();
+    void rivalGoal(Squad& s);
+    void rivalArrive(Squad& s);
+    void rivalFell(const Squad& s, bool byPlayer);
+    void rivalMet(Squad& s);
+    PlayerJob* playerJobMut(JobId id);
+    void smokeAt(const std::string& location, int hours);
+    void squadMeetToJson(nlohmann::json& a) const;
+    void squadMeetFromJson(const nlohmann::json& a);
+    // living among them (world_squadlife.cpp)
+    enum class TagEnd : std::uint8_t { There, Left, Apart, Dead };
+    struct Tag { SquadId squad = 0; std::string name, to; std::int64_t since = 0; double seen = 0; int loot = 0, size = 0, pay = 0; };
+    struct Find { std::uint32_t id = 0; std::uint8_t world = 0; int site = -1; std::string form, name; int value = 0; std::int64_t until = 0; bool known = false; };
+    struct Lost { JobId job = 0; SquadId squad = 0; std::string name; };
+    struct Command { SquadId squad = 0; OutfitId outfit = kNoOutfit; SquadTask task = SquadTask::Follow; std::string where; std::int64_t since = 0; };
+    std::optional<Tag> tag_;                                    // whom he walks with (saved, as the rest here)
+    std::optional<Find> find_;
+    std::uint32_t nextFind_ = 1;
+    std::vector<Lost> lost_;
+    std::optional<Command> command_;
+    std::int64_t musterAt_ = 0;
+    float squadRoad(const Squad& s) const;
+    std::string squadBound(const Squad& s) const;
+    void squadTalk(Squad& s);
+    RoadAnswer squadTalkAnswer(const RoadTalk& t, int choice);
+    void tagPoll(const AlifeContext& ctx);
+    void tagOver(Squad* s, TagEnd end);
+    bool squadHasWork(SquadId id) const;
+    int workCamp(const Squad& s) const;
+    JobId squadClearJob(const Squad& s);
+    bool workLost(const Squad& s) const;
+    JobId squadLostJob(SquadId of);
+    const Lost* lostOf(SquadId id) const;
+    const Lost* lostFor(JobId id) const;
+    void lostFound(PlayerJob& j);
+    void lostHourly();
+    const SquadGood* goodOf(const std::string& form) const;
+    std::string goodsText(const std::string& form, int count) const;
+    std::vector<SquadItem> squadGoods(const Squad& s) const;
+    std::string squadCargo(const Squad& s) const;
+    bool gatherPick(const Squad& s, int& site, std::uint32_t& node);
+    bool findRacing(SquadId but) const;
+    void squadGather(Squad& s);
+    void findsDaily();
+    std::string findPlace() const;
+    bool findNear() const;
+    const Squad* traderHosts(const Squad& s) const;
+    void tradersDaily();
+    void traderGoal(Squad& s);
+    const Outfit* commandOutfit() const;
+    bool marchMay(const Outfit& a, int camp) const;
+    bool marchSend(Squad& s, int camp, int site);               // world_squadwar.cpp
+    void commandGoal(Squad& s);
+    bool commandArrive(Squad& s);
+    void commandHourly();
+    void squadLifeToJson(nlohmann::json& a) const;
+    void squadLifeFromJson(const nlohmann::json& a);
     // the map (world_squadmap.cpp)
     void squadHeard(const Squad& s, SquadSource source, float radius, bool count, bool doing, const std::string& from, bool old = false);
     std::string squadDoing(const Squad& s) const;

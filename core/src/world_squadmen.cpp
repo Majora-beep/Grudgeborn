@@ -92,7 +92,8 @@ std::string World::squadManTitle(const Squad& s) const {
     const SquadKind* k = data_.alife.kind(s.kind);
     if (!k) return "a stranger";
     if (k->role == SquadRole::Bandits) return "a bandit";
-    if (k->role == SquadRole::Travellers) return "a hunter";
+    if (k->role == SquadRole::Travellers || k->role == SquadRole::Hunters) return "a hunter";
+    if (k->role == SquadRole::Traders) return "a trader";
     if (k->role == SquadRole::Patrol) {
         const WorldGraph& g = data_.alife.graphs[s.world];
         const std::string hold = s.home >= 0 ? g.sites[static_cast<std::size_t>(s.home)].hold : g.holdOf(s.at);
@@ -189,6 +190,7 @@ void World::squadSell(Squad& s, const std::string& town, const std::string& hold
     squadWorth(s);
     if (s.loot <= 0 || s.members.empty()) return;
     const int worth = s.loot;
+    const std::string cargo = squadCargo(s);
     int took = 0;
     for (auto& m : s.members) {
         int mine = 0;
@@ -204,7 +206,7 @@ void World::squadSell(Squad& s, const std::string& town, const std::string& hold
     if (worth < A::kSellNews) return;
     const SquadKind* k = data_.alife.kind(s.kind);
     const bool law = k && (k->role == SquadRole::Patrol || k->role == SquadRole::Travellers);
-    alifeNotable(std::format("{} sold arms and armour off the dead {} {}, for {} septims.", cap(squadName(s)), law ? "in" : "on the road outside", town, took), s.outfit, hold);
+    alifeNotable(std::format("{} sold {} {} {}, for {} septims.", cap(squadName(s)), cargo, law ? "in" : "on the road outside", town, took), s.outfit, hold);
 }
 
 // A road node a fair way outside the nearest town: outlaws don't walk in at the gate.
@@ -271,19 +273,31 @@ void World::alifeCampCaptured(int camp, OutfitId to) {
     if (!alifeOn() || historyMode_ || !alifeSeeded_ || !settings_.alife.campOwners || camp < 0 || static_cast<std::size_t>(camp) >= camps_.size()) return;
     const Camp& c = camps_[static_cast<std::size_t>(camp)];
     const Outfit* o = outfit(to);
+    Squad* band = marchTaking_ ? squadMut(marchTaking_) : nullptr;  // they marched here to stay (world_squadwar.cpp)
     if (!o || c.location.empty() || !c.gateQuest.empty() || !c.dark.empty()) return;
     for (std::size_t wi = 0; wi < data_.alife.graphs.size(); ++wi) {
         const WorldGraph& g = data_.alife.graphs[wi];
         const auto it = g.siteOf.find(c.location);
         if (it == g.siteOf.end() || g.sites[static_cast<std::size_t>(it->second)].location != c.location) continue;
         const auto key = std::pair{ static_cast<std::uint8_t>(wi), it->second };
-        const auto first = std::ranges::find_if(data_.camps, [&](const Camp& d) { return d.location == c.location; });
-        if (first != data_.camps.end() && first->holder == to) {
+        if (band && band->world == key.first) {
+            band->home = key.second;
+            band->at = g.sites[static_cast<std::size_t>(key.second)].node;
+            band->edge = kNoNode;
+            band->along = 0;
+        }
+        if (campFirst(c.location) == to) {
+            if (band) alifeSetGoal(*band, SquadGoal::Hold, -1, kNoNode, A::kHoldHoursMax);
             if (auto held = siteHolds_.find(key); held != siteHolds_.end()) held->second.squad = 0, held->second.taken = held->second.byGuards = false;
             return;
         }
         const SquadKind* k = data_.alife.kind("warband");
         if (!k || std::ranges::find(data_.alife.warbandOutfits, o->key) == data_.alife.warbandOutfits.end()) return;  // no bases of their own to show
+        if (band && band->world == key.first) {
+            alifeMoveIn(key.first, key.second, *band);
+            alifeSetGoal(*band, SquadGoal::Hold, -1, kNoNode, A::kHoldHoursMax);
+            return;
+        }
         if (Squad* s = alifeSpawn(*k, key.first, key.second, kNoNode, to, A::kGarrison)) {
             alifeMoveIn(key.first, key.second, *s);
             alifeSetGoal(*s, SquadGoal::Hold, -1, kNoNode, A::kHoldHoursMax);

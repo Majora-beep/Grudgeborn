@@ -287,7 +287,7 @@ bool World::pickTarget(Contract& c, const JobType& t, bool forPlayer) {
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& camp = camps_[i];
             const Outfit* holder = outfit(camp.holder);
-            if (!holder || !matches(*holder) || camp.clearedUntil > now_) continue;
+            if (!holder || !matches(*holder) || camp.clearedUntil > now_ || (forPlayer && campEmpty(camp))) continue;  // the player has been there: nobody left to clear out
             if (eo && !eo->holds.empty() && (camp.hold.empty() || std::ranges::find(eo->holds, camp.hold) == eo->holds.end())) continue;  // its own ground
             if (forPlayer) {
                 std::string loc = camp.location;
@@ -308,7 +308,7 @@ bool World::pickTarget(Contract& c, const JobType& t, bool forPlayer) {
         for (int i = 0; i < static_cast<int>(data_.jobs.places.size()); ++i) {
             const JobPlace& pl = data_.jobs.places[i];
             if (std::ranges::find(t.targets, pl.kind) == t.targets.end()) continue;
-            if (forPlayer && pl.location.empty()) continue;
+            if (forPlayer && (pl.location.empty() || (jobHooks_.cleared && !pl.form.empty() && jobHooks_.cleared(pl.form)))) continue;
             if (taken([&](PersonId, int, int tp) { return tp == i; })) continue;
             pool.push_back(i);
         }
@@ -843,6 +843,7 @@ bool harmful(const JobType& t) { return !helps(t); }
 std::string World::jobBoss(const PlayerJob& j) const {
     if (const Outfit* e = outfit(j.employer)) return e->name;
     if (const Person* c = person(j.client)) return c->displayName();
+    if (!j.from.empty()) return j.from;
     return "someone";
 }
 
@@ -866,7 +867,7 @@ std::string World::jobText(const PlayerJob& j) const {
     probe.targetPlace = j.targetPlace;
     std::string s = t->brief;
     const std::string target = jobTargetName(probe);
-    replaceAll(s, "{target}", target.empty() ? std::string("them") : target);
+    replaceAll(s, "{target}", target.empty() ? (j.place.empty() ? std::string("them") : j.place) : target);
     const Person* who = person(j.escortee != kNoPerson ? j.escortee : j.targetPerson);
     replaceAll(s, "{them}", who ? std::string(who->female ? "her" : "him") : std::string("them"));
     replaceAll(s, "{item}", t->carryName);
@@ -1034,7 +1035,7 @@ std::optional<JobId> World::offerPersonalJob(PersonId who, const std::string& na
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& camp = camps_[i];
             const Outfit* holder = outfit(camp.holder);
-            if (camp.hold != here || !holder || !holder->present() || !outlawOutfit(holder->id) || camp.clearedUntil > now_) continue;
+            if (camp.hold != here || !holder || !holder->present() || !outlawOutfit(holder->id) || campEmpty(camp)) continue;
             std::string loc = camp.location;
             for (const auto& pl : data_.jobs.places)
                 if (loc.empty() && pl.kind.empty() && pl.name == camp.name) loc = pl.location;
@@ -1402,6 +1403,9 @@ std::vector<JobView> World::jobJournal() {
         else if (j.targetCamp >= 0 && j.targetCamp < static_cast<int>(camps_.size())) v.placeForm = camps_[static_cast<std::size_t>(j.targetCamp)].form;
         else if (j.targetPlace >= 0 && j.targetPlace < static_cast<int>(data_.jobs.places.size()))
             v.placeForm = data_.jobs.places[static_cast<std::size_t>(j.targetPlace)].form;
+        else if (!j.from.empty() && !j.location.empty())  // asked on the road: the squads' own map of the place
+            for (const auto& g : data_.alife.graphs)
+                if (const auto it = g.siteOf.find(j.location); it != g.siteOf.end()) v.placeForm = g.sites[static_cast<std::size_t>(it->second)].form;
         v.townForm = holdTownForm(t && t->objective == JobObjective::Escort && j.stage >= 0 ? j.dest : jobHold(j));
         // To come (back) to a townsman: his own town, when he isn't about.
         if (const Person* g = j.stage != 0 ? person(j.giver) : nullptr; g && g->townlife.resident())
@@ -1425,6 +1429,8 @@ void World::playerObjectiveDone(PlayerJob& j) {
 }
 
 void World::completePlayerJob(PlayerJob& j) {
+    const bool found = lostFor(j.id) != nullptr;
+    lostFound(j);  // a man missing out there (world_squadlife.cpp)
     j.state = JobState::Done;
     const JobType& t = *data_.jobs.type(j.type);
     {
@@ -1459,6 +1465,9 @@ void World::completePlayerJob(PlayerJob& j) {
         client->stress = std::max(0.0f, client->stress - 0.15f);
         client->memories.push_back({ now_, std::format("you did me a good turn ({})", t.name), 1.0f });
         updateHate(*client);
+    }
+    else if (!j.from.empty()) {
+        payouts_.push_back({ j.id, j.reward, j.item, std::format("Word finds you with the pay from {}: {} septims for {}.", j.from, j.reward, found ? "looking for their man" : "the " + t.name) });
     }
     Outfit* target = outfit(j.targetOutfit);
     Person* tp = person(j.targetPerson);
@@ -1638,6 +1647,7 @@ void World::jobsOnDeath(PersonId victim, bool byPlayer) {
         const bool giver = j.client == victim || (j.stage != 0 && j.giver == victim);
         if (target && !giver && j.stage == 1 && j.type.starts_with("plea_")) continue;  // he is found out, or has paid: the rest is with the client
         if (!target && !escortee && !giver) continue;
+        if (const Rival* rv = target && !byPlayer ? rivalFor(j.id) : nullptr; rv && rv->state == 3) continue;  // others did it and carry the proof (world_squadmeet.cpp)
         if (j.state == JobState::Offered || j.state == JobState::Posted) { j.state = JobState::Expired; continue; }
         if (j.state != JobState::Active) continue;
         const JobType* t = data_.jobs.type(j.type);
@@ -2058,7 +2068,7 @@ void World::jobsFromJson(const nlohmann::json& root, const std::vector<OutfitId>
         j.purse = pj.value("purse", 0);
         j.state = static_cast<JobState>(pj.value("state", 0));
         plannedFromJson(j, pj, map);
-        if ((j.employer == kNoOutfit && j.client == kNoPerson) || !data_.jobs.type(j.type)) continue;
+        if ((j.employer == kNoOutfit && j.client == kNoPerson && j.from.empty()) || !data_.jobs.type(j.type)) continue;
         playerJobs_.push_back(std::move(j));
     }
     for (const auto& p : jj.value("payouts", nlohmann::json::array()))

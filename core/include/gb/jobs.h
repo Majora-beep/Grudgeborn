@@ -250,6 +250,8 @@ struct PlayerJob {
     std::string goods, goodsName;        // Fetch, Parts, Parcel: itemForms key, and what it is called with its number
     int goodsCount = 0;
     bool ready = false;                  // Fetch, Parts: the player carries all of it now
+    std::string from, place;             // work from a squad on the road: who they were, and what the camp is called (world_squadlife.cpp)
+    std::uint32_t fromSquad = 0;
     std::uint32_t raid = 0;              // Defend, Assault: the planned raid (PlannedId)
     OutfitId foe = kNoOutfit;            // Defend: who comes. Rescue, Extract: who holds the place. Bodyguard: who wishes him harm
     bool townOnly = false;               // escort: done in the town of the hold, not at its border

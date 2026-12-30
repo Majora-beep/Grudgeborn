@@ -473,7 +473,7 @@ RE::Actor* Spawn(const gb::TownPresence& tp, RE::TESObjectREFR* at) {
         if (!actor) return nullptr;
         othernames::Give(actor, tp.name);
         if (!tp.outfit.empty()) {
-            if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(tp.outfit)) actor->SetDefaultOutfit(outfit, true);
+            if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(tp.outfit)) gear::Wear(actor, outfit);
             else spdlog::warn("townsfolk: outfit {} not found", tp.outfit);
         }
         if (auto* crime = CrimeFaction(tp.hold)) {  // the hold's law: guards answer for him, and killing him is murder
@@ -665,8 +665,8 @@ RE::TESObjectREFR* SeatFor(gb::PersonId person, const Inn& inn) {
     std::vector<RE::TESObjectREFR*> seats;
     inn.door->GetParentCell()->ForEachReference([&](RE::TESObjectREFR* r) {
         auto* b = r ? r->GetBaseObject() : nullptr;
-        const std::string_view name = b && b->GetName() ? b->GetName() : "";
-        if (b && b->Is(RE::FormType::Furniture) && name.find("Bed") == name.npos && !r->IsDisabled() && Distance(r, inn.door) < 1600.0f)
+        const auto* seat = b ? b->As<RE::TESFurniture>() : nullptr;
+        if (seat && !seat->furnFlags.any(RE::TESFurniture::ActiveMarker::kCanSleep) && !r->IsDisabled() && Distance(r, inn.door) < 1600.0f)
             seats.push_back(r);  // a bench, a chair, a stool, a bar counter: not a rented bed
         return RE::BSContainer::ForEachResult::kContinue;
     });
@@ -762,6 +762,10 @@ void Tick() {
         Sweep(player);
         g_sweep = false;
     }
+}
+
+void Leave(RE::Actor* a) {
+    if (auto* f = Faction(); a && f) a->RemoveFromFaction(f);
 }
 
 RE::TESNPC* Citizen(gb::Race race, bool female) {

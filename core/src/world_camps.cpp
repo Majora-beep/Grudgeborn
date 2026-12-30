@@ -200,6 +200,8 @@ void World::moveTreasury(Outfit& o, int fromCamp, bool robbed) {
 
 // ---- clearing and moving in ---------------------------------------------------------------------------------------
 
+bool World::campEmpty(const Camp& c) const { return c.clearedUntil > now_ || c.gameCleared == 1 || (jobHooks_.cleared && !c.form.empty() && jobHooks_.cleared(c.form)); }
+
 void World::campSeen(int camp, bool gameCleared) {
     if (camp < 0 || camp >= static_cast<int>(camps_.size())) return;
     camps_[static_cast<std::size_t>(camp)].gameCleared = gameCleared ? 1 : 0;

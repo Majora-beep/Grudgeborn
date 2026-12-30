@@ -31,6 +31,11 @@ window.GB_THEMES = [
     accent: "#c4bcad",
     accents: { "#d4b062": "#dcb95c", "#cdbf9e": "#d6caa9", "#8fa3b0": "#8fb0b6", "#a59e8c": "#a4998a", "#e2cfa8": "#ebe6da",
                "#c4584b": "#df6e52", "#d08a3c": "#e0954c", "#a9cad8": "#a8c6ca", "#e8836b": "#f58566" } },
+  // After uranreactor's Dear Diary (Nexus 23010): a leather-bound journal on a desk, torn paper tabs, ink, Federo. The one light theme.
+  { id: "paper", label: "Paper", icons: false,
+    accent: "#4a3d2c",
+    accents: { "#d4b062": "#84600f", "#cdbf9e": "#4a3d2c", "#8fa3b0": "#2a546c", "#a59e8c": "#64563f", "#e2cfa8": "#211a13",
+               "#c4584b": "#9c281a", "#d08a3c": "#93500f", "#a9cad8": "#2f6480", "#e8836b": "#b0331f" } },
   { id: "dark", label: "Dark fantasy", icons: true,
     accent: "#c9b8a0",
     accents: { "#d4b062": "#e8a596", "#cdbf9e": "#c9b8a0", "#8fa3b0": "#a3b3b6", "#a59e8c": "#a8988a", "#e2cfa8": "#e3d8c4",

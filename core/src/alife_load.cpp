@@ -39,6 +39,8 @@ SquadRole roleFrom(const std::string& s) {
     if (s == "predators") return SquadRole::Predators;
     if (s == "raidparty") return SquadRole::RaidParty;
     if (s == "dragons") return SquadRole::Dragons;
+    if (s == "hunters") return SquadRole::Hunters;
+    if (s == "traders") return SquadRole::Traders;
     throw std::runtime_error("alife.json: unknown role \"" + s + "\"");
 }
 
@@ -57,6 +59,8 @@ std::string_view toString(SquadRole r) {
     case SquadRole::Predators: return "predators";
     case SquadRole::RaidParty: return "raidparty";
     case SquadRole::Dragons: return "dragons";
+    case SquadRole::Hunters: return "hunters";
+    case SquadRole::Traders: return "traders";
     default: return "?";
     }
 }
@@ -74,6 +78,10 @@ std::string_view toString(SquadGoal g) {
     case SquadGoal::March: return "march to a raid";
     case SquadGoal::Roam: return "roam";
     case SquadGoal::Sell: return "sell their loot";
+    case SquadGoal::Help: return "help in a fight";
+    case SquadGoal::Scavenge: return "go to the dead";
+    case SquadGoal::Gather: return "gather";
+    case SquadGoal::Follow: return "follow the player";
     default: return "?";
     }
 }
@@ -156,6 +164,16 @@ AlifeData loadAlifeData(const std::filesystem::path& folder) {
     try {
         d.holdSide = kinds.value("holdSide", std::map<std::string, std::string>{});
         d.warbandOutfits = kinds.value("warbandOutfits", std::vector<std::string>{});
+        for (const auto& gj : kinds.value("goods", json::array())) {
+            SquadGood g;
+            g.form = gj.at("form").get<std::string>();
+            g.one = gj.at("one").get<std::string>();
+            g.many = gj.value("many", g.one);
+            g.from = gj.at("from").get<std::string>();
+            g.value = gj.at("value").get<int>();
+            if (gj.contains("count")) g.min = std::max(1, gj["count"].at(0).get<int>()), g.max = std::max(g.min, gj["count"].at(1).get<int>());
+            d.goods.push_back(std::move(g));
+        }
         for (const auto& kj : kinds.at("kinds")) {
             SquadKind k;
             k.key = kj.at("key").get<std::string>();

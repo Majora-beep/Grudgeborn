@@ -106,6 +106,92 @@ constexpr int kRaidLeadHours = 6;               // set out this many hours more 
 constexpr int kRaidPartyMax = 10;               // men in the party (the raid's own count can be larger)
 constexpr float kRaidBrokenShare = 0.5f;        // cut down to this share on the road: the raid falls through
 
+// Marches: a war band sets out to take a camp and keep it (world_squadwar.cpp, INI bMarches)
+constexpr float kMarchChance = 0.5f;            // a day, across Skyrim (times [Raids] fRate); one at a time in a world
+constexpr float kMarchRange = 130000.0f;        // from the band's camp to the one it goes for
+constexpr float kMarchMin = 12000.0f;
+constexpr float kMarchGather = 5000.0f;         // they gather this far short of it until the hour
+constexpr float kMarchNear = 14000.0f;          // further off than this when the hour is past: they never came
+constexpr int kMarchSpare = 3;                  // hours to spare on the road
+constexpr int kMarchMenMin = 3;
+constexpr float kMarchBroken = 0.5f;            // cut down to this share on the road: they turn back
+constexpr int kLandOver = 3;                    // nobody marches for more than this many camps over what he began with
+constexpr float kLandFloor = 0.5f;              // ...nor takes one from whoever would be left with less than this share of his
+// Land (INI bLandMatters)
+constexpr float kLandRecruit = 0.08f;           // a day per camp won, up to ...
+constexpr float kLandRecruitMax = 0.25f;
+constexpr int kLandMenPer = 2, kLandMenMax = 6; // men over the usual most, per camp won and in all
+constexpr int kLandCost = 100;                  // septims for one more man
+constexpr float kLandLeave = 0.06f;             // a day per camp lost: a man goes
+constexpr float kLandLeaveMax = 0.18f;
+constexpr float kLandKeep = 0.4f;               // ...but never below this share of the usual most
+constexpr int kLandNewsDays = 14;
+// Fights draw others in (INI bReinforcements)
+constexpr float kHelpRange = 9000.0f;           // friends this near hear it
+constexpr float kHelpRangeNear = 20000.0f;      // ...near the player, where a fight takes longer
+constexpr float kHelpChance = 0.7f;
+constexpr int kHelpMost = 2;                    // squads for one side
+constexpr float kHelpJoin = 2600.0f;            // this near they are in it
+constexpr int kHelpRounds = 2;                  // it goes on this much longer
+constexpr float kCarrionRange = 14000.0f;       // wolves and robbers this near the dead come to them
+constexpr float kCarrionChance = 0.6f;
+constexpr int kCarrionHoursMin = 2, kCarrionHoursMax = 5;
+
+// Calls for help (INI bCallsForHelp, world_squadmeet.cpp)
+constexpr float kCallMin = 9500.0f, kCallMax = 48000.0f;  // the fight is this far from the player
+constexpr int kCallQuiet = 40;                  // hours between two calls
+constexpr int kCallOdds = 45;                   // of 100 fights that could, this many send someone
+constexpr double kCallHours = 3.0;              // they hold out this long once he has said he will come
+constexpr double kCallWaits = 0.75;             // ...and this long while he is being asked
+constexpr float kCallFavour = 10.0f, kCallNoShow = 4.0f;
+constexpr int kCallGoldMin = 40, kCallGoldMax = 120;
+// Rival hunters (INI bRivalHunters)
+constexpr float kRivalChance = 0.22f;           // a day, while there is work of his somebody else could do
+constexpr int kRivalAfter = 24;                 // hours after he took it
+constexpr int kRivalLeft = 36;                  // ...and with at least this many left
+constexpr int kRivalAskMin = 10, kRivalAskMax = 26;  // they ask about in town first (talk of them gets round)
+constexpr float kRivalFar = 25000.0f;           // from a town at least this far off, when there is one
+constexpr int kRivalWorkMin = 3, kRivalWorkMax = 7;  // hours at the spot
+constexpr int kRivalWaits = 12;                 // ...for the player, when they agreed to share
+constexpr float kRivalNear = 12000.0f;          // with the player this near nothing is settled off-screen
+constexpr float kRivalWins = 0.65f;
+constexpr float kRivalShare = 0.6f;             // of the pay: the player's, shared
+constexpr float kRivalAlone = 0.4f;             // ...and when they did it without him
+constexpr float kRivalPrice = 0.5f;             // the proof, bought off them
+constexpr float kRivalScare = 0.3f, kRivalScarePerLevel = 0.01f, kRivalScareMax = 0.75f;
+constexpr float kHail = 1100.0f;                // this near they speak to him
+// Signs from afar (INI bFarSigns)
+constexpr float kHeardMin = 6000.0f, kHeardMax = 20000.0f;
+constexpr int kSmokeStackHours = 30;            // a burnt camp smokes this long
+
+// Living among them (world_squadlife.cpp)
+constexpr float kTagRoad = 6000.0f;             // INI bTagAlong: they must have this much road left
+constexpr float kTagNear = 9000.0f;             // the player is still with them
+constexpr double kTagApart = 1.5;               // hours out of their sight, and they go on without him
+constexpr float kTagFavour = 3.0f;
+constexpr float kEscortRoad = 20000.0f;         // travellers pay for company on a road this long
+constexpr int kEscortPay = 30;
+constexpr float kEscortPer = 700.0f;            // a septim more per this many units
+constexpr float kWorkRange = 70000.0f;          // INI bSquadWork
+constexpr int kWorkPay = 180, kWorkPayMan = 60, kWorkDays = 5;
+constexpr float kLostMin = 9000.0f, kLostMax = 24000.0f;
+constexpr int kLostPay = 260, kLostDays = 3;
+constexpr float kLostDead = 0.4f;               // of the pay, for word that he is dead
+constexpr float kGather = 1.6f;                 // INI bGathering: weight against their other business
+constexpr float kGatherRange = 40000.0f;
+constexpr int kGatherHoursMin = 3, kGatherHoursMax = 7;
+constexpr float kGoodsPrice = 1.2f;             // what they ask for it
+constexpr float kRuinDeath = 0.06f;             // one of them does not come out
+constexpr float kFindChance = 0.2f;             // a day, while there is none
+constexpr int kFindDays = 6;
+constexpr float kFindRange = 110000.0f, kFindGo = 0.35f;
+constexpr int kTraderDays = 3;                  // INI bCampTraders: after so long in new hands
+constexpr float kTraderChance = 0.3f;           // a day
+constexpr int kMusterMen = 5, kMusterGold = 250, kMusterDays = 4;  // INI bOwnSquad
+constexpr float kMusterLost = 6.0f;
+constexpr float kFollowSpeed = 1.8f;            // catching up with the player off-screen
+constexpr float kFollowNear = 700.0f, kFollowRun = 1400.0f;
+
 // Wildlife
 constexpr int kHibernateFirstMonth = 11;        // Evening Star (calendar.h: 0 = Morning Star) ...
 constexpr int kHibernateLastMonth = 1;          // ... through Sun's Dawn: bears keep to their dens

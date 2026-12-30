@@ -1,0 +1,18 @@
+/* Grudgeborn's Paper look on the HUD, after Dear Diary: a notice is a torn slip of parchment written on in ink. What stands
+   straight over the game (the nameplate, the title card, spoken lines) stays light, or it could not be read there. Built on
+   the Norden theme's hud.css (imported); the pictures are the menu's (tools/backdrops/paper_theme.py). */
+@import url("../norden/hud.css");
+@font-face { font-family:"Federo"; src:url("../../fonts/Federo-Regular.ttf") format("truetype"); font-weight:300 700; }
+:root { --redc:214,92,70; --steelc:42,84,108; --edgec:226,212,182; --hic:226,212,182; --panelc:222,214,194;
+        --ink:#f0e8d6; --text:#d9cfba; --dim:#b7ab93; --bone:#fbf5e6; --bright:#e8705a; --edge:rgba(62,48,34,.6); --plate:#d8d0bb;
+        --sans:"Federo","Jost","Futura","Century Gothic","Segoe UI",sans-serif; }
+.nt, #banner, #remark, #rep { --ink:#211a13; --text:#3a2f24; --dim:#64563f; --bone:#1a130d; --bright:#9c281a; text-shadow:none; }
+.nt, #notices[data-pos="top"] .nt, #notices[data-pos$="right"] .nt, .nt.prompt, #notices[data-pos$="right"] .nt.prompt {
+  border:0; border-radius:0; padding:1.25vh 1.3vw 1.35vh; background:url("slip.png") center / 100% 100% no-repeat; box-shadow:none; filter:drop-shadow(0 .35vh .5vh rgba(0,0,0,.6)); animation:none; }
+.nt .ic, #banner .ic { background:#ebe4d2; } .nt .tl { letter-spacing:.06em; font-size:1.25vh; } .nt .ln { color:var(--ink); }
+.nt.prompt .ln { color:#7a2015; }
+#banner { width:42vw; padding:1.8vh 3vw 2vh; box-sizing:border-box; background:url("slip.png") center / 100% 100% no-repeat; filter:drop-shadow(0 .5vh .8vh rgba(0,0,0,.65)); }
+#banner .tl { letter-spacing:.08em; font-size:2.7vh; color:var(--bone); } #banner .rule { background:linear-gradient(90deg, transparent, rgba(62,48,34,.75), transparent); } #banner .rule::after { background:#d8d0bb; }
+#title .name { letter-spacing:.08em; } #title .sub { letter-spacing:.12em; }
+#remark { background:linear-gradient(rgba(255,252,240,.2), rgba(255,252,240,.1)), url("paper.jpg") center / 70vh; border-color:rgba(62,48,34,.75); border-radius:.4vh; } #remark::after { border-top-color:#d8d0bb; } #remark .who { letter-spacing:.06em; }
+:root[data-theme="paper"] #rep { background:url("slip.png") center / 100% 100% no-repeat; border:0; padding:1.6vh 1.5vw 1.7vh; filter:drop-shadow(0 .35vh .5vh rgba(0,0,0,.6)); } #rep .lab { letter-spacing:.05em; } :root[data-theme="paper"] #rep .at { background:#1a130d; box-shadow:0 0 3px #f3eddd; }

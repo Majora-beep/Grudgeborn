@@ -246,7 +246,13 @@ class Builder:
             out += sub("RNAM", struct.pack("<I", i))
             if rank:
                 out += sub("MNAM", zstr(rank)) + sub("FNAM", zstr(rank))
-        out += sub("VENV", bytes(12))
+        # vendor values as ServicesSpouseWhiterunMiscVendor (Skyrim.esm 000C645D) carries them
+        v = r.get("vendor")
+        if v:
+            out += sub("VEND", struct.pack("<I", self.ref(v["buys"])))
+            out += sub("VENV", struct.pack("<HHIBBBB", *v.get("hours", [0, 24]), 0, 0, 1, 0, 0))  # 1: the list is what he will not take
+        else:
+            out += sub("VENV", bytes(12))
         return out
 
     def rec_MESG(self, r):

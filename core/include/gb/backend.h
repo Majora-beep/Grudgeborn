@@ -601,6 +601,7 @@ public:
     virtual CheckpointOutcome checkpointChoice(std::uint32_t post, CheckpointOption choice, const CheckpointFacts& f) { (void)post, (void)choice, (void)f; CheckpointOutcome o; o.pass = true; return o; }
     virtual void checkpointEvent(const CheckpointEvent& ev) { (void)ev; }
     virtual std::vector<SpawnRequest> checkpointGuards(std::uint32_t post, int count) { (void)post; (void)count; return {}; }
+    virtual std::string guardBase(const std::string& outfitKey) const { (void)outfitKey; return {}; }  // a hold's guard, "Skyrim.esm:0ABE18", in the colours of whoever holds it; "" for anyone else
     virtual std::vector<SpawnRequest> checkpointRaiders(std::uint32_t post) { (void)post; return {}; }
 
     // Grudgeborn's own UI (gb/ui.h): read-only views. A backend without them shows an empty menu.
@@ -819,6 +820,17 @@ public:
     virtual std::vector<SquadView> alifeSquads() const { return {}; }
     virtual std::string squadManName(SquadId squad, int member) const { (void)squad, (void)member; return {}; }  // a squad's man, by his place in it
     virtual bool squadManAlive(std::uint32_t man) const { (void)man; return false; }  // his body is kept for as long as this
+    // Met on the road (world_squadmeet.cpp): a man who ran for help, a band after the same work, a fight heard from afar
+    virtual std::optional<Messenger> messenger() { return std::nullopt; }
+    virtual std::optional<RoadAsk> roadAsk() { return std::nullopt; }
+    virtual RoadAnswer roadAnswer(std::uint32_t id, int choice) { (void)id, (void)choice; return {}; }
+    virtual std::optional<FarSign> farSign() const { return std::nullopt; }
+    virtual std::vector<SmokeView> smokes() const { return {}; }
+    // Living among them (world_squadlife.cpp): a find at a ruin's door, and men of the player's own
+    virtual std::optional<FindView> findView() const { return std::nullopt; }
+    virtual void findTaken(std::uint32_t id) { (void)id; }
+    virtual SquadCommand squadCommand() const { return {}; }
+    virtual RoadAnswer squadOrder(SquadTask task, const std::string& where) { (void)task, (void)where; return {}; }
     // The squad map and the rankings (world_squadmap.cpp): only what the player's character knows
     virtual std::vector<SquadGround> squadGround() const { return {}; }
     virtual std::vector<SquadMap> squadMaps() const { return {}; }

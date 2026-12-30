@@ -223,7 +223,7 @@ void Drive() {
     if (!horse || !marker) return;
     if (!horse->IsDead()) {
         horse->extraList.SetLinkedRef(marker, P().target);
-        Give(horse, P().travel);
+        Give(horse, g.over ? P().sandbox : P().travel);  // the cart stands: so does he
     }
     for (RE::FormID id : g.riders) {
         auto* a = Ref<RE::Actor>(id);
@@ -323,7 +323,13 @@ bool Place(std::uint32_t id, const gb::CartSpot& spot, double hours) {
         }
         ++i;
     }
-    if (g.riders.empty()) g.over = true;  // nobody to walk it: it stands there
+    if (g.riders.empty()) {  // no cart without its men: it stays a line on the map (its own record goes on)
+        spdlog::warn("carts: none of the {} men of cart {} ({}) could be put on the road; no cart", enc->riders.size(), g.id, enc->outfitKey);
+        for (RE::FormID f : { g.marker, g.wagon, g.chest, g.horse }) Delete(f);
+        S().sim->cartEvent({ .kind = gb::CartEvent::Kind::Gone, .caravan = g.id, .p = spot.p, .heading = spot.heading, .hours = hours });
+        g = {};
+        return false;
+    }
     spdlog::info("carts: {} {} of {} ({}) from {} to {}: {} men, {} things and {} coin in the chest, {:.0f} units from the player", enc->trade ? "trade cart" : "supply cart", g.id,
                  enc->outfitKey, enc->goods, enc->from, enc->to, g.riders.size(), g.items, enc->coin, here.GetDistance(pc->GetPosition()));
     Drive();
@@ -377,7 +383,7 @@ void Attack(RE::TESObjectREFR* wagon) {
     if (!a) return;
     int n = 0;
     for (const auto& form : a->bases) {
-        auto* base = form.empty() ? camps::SpawnBaseFor(a->outfitKey) : alife::BaseOf(form);
+        auto* base = form.empty() ? camps::AnyoneFor(a->outfitKey) : alife::BaseOf(form);
         auto placed = base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
         auto* m = placed ? placed->As<RE::Actor>() : nullptr;
         if (!m) continue;

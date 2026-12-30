@@ -81,9 +81,14 @@ std::string World::squadDoing(const Squad& s) const {
     const std::string to = s.target >= 0 ? g.sites[static_cast<std::size_t>(s.target)].name : std::string{};
     if (s.battle) return "in a fight";
     switch (s.goal) {
-    case SquadGoal::Hold: return s.home >= 0 && alifeAtHome(s) ? "at " + g.sites[static_cast<std::size_t>(s.home)].name : "resting";
+    case SquadGoal::Hold:
+        if (s.raid && !alifeAtHome(s) && !to.empty()) return "camped outside " + to;
+        return s.home >= 0 && alifeAtHome(s) ? "at " + g.sites[static_cast<std::size_t>(s.home)].name : "resting";
     case SquadGoal::Patrol: return to.empty() ? "on patrol" : "on patrol to " + to;
     case SquadGoal::Travel: return to.empty() ? "on the road" : "on the road to " + to;
+    case SquadGoal::Roam:
+        if (command_ && command_->squad == s.id) return "keeping the roads";
+        return "roaming";
     case SquadGoal::Watch: return "watching the road";
     case SquadGoal::Take: return to.empty() ? "looking for a camp" : "moving to " + to;
     case SquadGoal::Clear: return to.empty() ? "out for a fight" : "marching on " + to;
@@ -91,6 +96,12 @@ std::string World::squadDoing(const Squad& s) const {
     case SquadGoal::Return: return to.empty() ? "going home" : "going back to " + to;
     case SquadGoal::March: return to.empty() ? "marching to a raid" : "marching on " + to;
     case SquadGoal::Sell: return "off to sell what they took";
+    case SquadGoal::Help: return "hurrying to a fight";
+    case SquadGoal::Scavenge: return "drawn by the dead";
+    case SquadGoal::Gather:
+        if (s.target < 0) return "out for pelts and herbs";
+        return (g.sites[static_cast<std::size_t>(s.target)].kind == "mine" ? "after ore at " : "after what lies in ") + to;
+    case SquadGoal::Follow: return s.path.empty() ? "with you" : "on their way to you";
     default: return "roaming";
     }
 }
@@ -109,6 +120,7 @@ void World::squadHeard(const Squad& s, SquadSource source, float radius, bool co
     const bool was = old && s.wasAt >= 0;
     n.p = was ? s.was : squadPos(s);
     n.hour = was ? s.wasAt : now_;
+    if (Rival* r = rivalOf(s.id)) r->known = true;  // others after the player's work (world_squadmeet.cpp)
     n.radius = radius;
     if (radius > 0) {  // they are somewhere in the circle, not in its middle
         const std::uint32_t h = mix(s.id, static_cast<std::uint32_t>(n.hour));
@@ -241,6 +253,8 @@ std::string World::squadManOfRef(std::uint32_t ref) const {
 
 // The player spoke with someone who knows the roads: a hold's guard, or one of the travellers. "" = nothing new.
 std::string World::squadTalkedTo(std::uint32_t ref, OutfitId who, const std::string& hold) {
+    if (const auto it = squadRefs_.find(ref); alifeOn() && it != squadRefs_.end())
+        if (Squad* s = squadMut(it->second.first)) squadTalk(*s);  // what he may ask of them (world_squadlife.cpp)
     if (!alifeOn() || !settings_.alife.map) return {};
     const Squad* road = nullptr;
     if (const auto it = squadRefs_.find(ref); it != squadRefs_.end()) {
@@ -318,7 +332,8 @@ std::string World::squadSide(const Squad& s) const {
     const SquadKind* k = data_.alife.kind(s.kind);
     if (!k) return "neutral";
     if (k->beast || k->role == SquadRole::Dragons) return "foe";
-    if (k->role == SquadRole::Travellers) return "neutral";
+    if (command_ && command_->squad == s.id) return "friend";
+    if (k->role == SquadRole::Travellers || k->role == SquadRole::Hunters || k->role == SquadRole::Traders) return "neutral";
     if (k->role == SquadRole::Bandits) {
         const Membership* m = membership("bandits");
         return m && (m->state == MemberState::Member || m->state == MemberState::Leader) ? "friend" : "foe";
@@ -353,11 +368,13 @@ std::vector<SquadMap> World::squadMaps() const {
             as.kind = g.kind;
             as.outfit = g.outfit;
             as.world = g.world;
+            as.id = id;
+            if ((k.own = command_ && command_->squad == id)) k.name = "Your men";
             k.side = squadSide(as);
             const SquadKind* kind = data_.alife.kind(g.kind);
             if (const Outfit* o = outfit(g.outfit)) k.outfit = o->name;
             k.icon = !kind ? "bandits" : kind->role == SquadRole::Dragons ? "dragon" : kind->beast ? "beast" : kind->role == SquadRole::Patrol ? "guards" : kind->role == SquadRole::WarBand ? "warband"
-                     : kind->role == SquadRole::Travellers ? "travellers" : kind->role == SquadRole::RaidParty ? "warband" : "bandits";
+                     : kind->role == SquadRole::Travellers || kind->role == SquadRole::Hunters || kind->role == SquadRole::Traders ? "travellers" : kind->role == SquadRole::RaidParty ? "warband" : "bandits";
             k.place = squadPlace(g.world, g.p);
             const bool beast = k.beast = kind && (kind->beast || kind->role == SquadRole::Dragons);
             k.count = g.count > 0 ? (beast ? std::to_string(g.count) : g.count == 1 ? "one of them" : std::format("{} of them", g.count)) : "no one said how many";
@@ -376,6 +393,14 @@ std::vector<SquadMap> World::squadMaps() const {
             m.marks.push_back(std::move(k));
         }
         std::ranges::stable_sort(m.marks, {}, &SquadMark::fresh);
+        if (find_ && find_->known && find_->world == wi) {
+            const WorldGraph& fg = data_.alife.graphs[wi];
+            const GraphPoint p = fg.nodes[fg.sites[static_cast<std::size_t>(find_->site)].node].p;
+            m.find = find_->name;
+            m.findPlace = findPlace();
+            m.findX = p.x;
+            m.findY = p.y;
+        }
         out.push_back(std::move(m));
     }
     return out;

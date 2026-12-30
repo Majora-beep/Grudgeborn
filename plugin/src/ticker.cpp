@@ -204,6 +204,7 @@ void Tick() {
     townsfolk::Tick();
     checkpoints::Tick(st);
     alife::Tick();
+    roads::Tick();
     carts::Tick(st);
     minds::Tick(st);
     street::Tick();
@@ -221,6 +222,7 @@ void ResetClock() {
     gear::Reset();
     severed::Reset();
     alife::Reset();
+    roads::Reset();
     g_lastHours = -1;
     witness::Reset();
     g_questsSent.clear();

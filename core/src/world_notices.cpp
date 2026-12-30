@@ -247,7 +247,7 @@ int World::enemyCamp(OutfitId employer, const std::string& nearHold, bool amongM
     for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
         const Camp& c = camps_[static_cast<std::size_t>(i)];
         const Outfit* h = outfit(c.holder);
-        if (!h || !h->present() || h->id == employer || c.location.empty() || c.hold.empty() || !c.dark.empty() || !c.gateQuest.empty() || c.clearedUntil > now_) continue;
+        if (!h || !h->present() || h->id == employer || c.location.empty() || c.hold.empty() || !c.dark.empty() || !c.gateQuest.empty() || campEmpty(c)) continue;
         if ((c.hold == "Solstheim") != (nearHold == "Solstheim")) continue;
         if (h->kind == OutfitKind::Brood || h->kind == OutfitKind::Horde || h->power()) continue;
         const bool foe = outlawOutfit(h->id) || (employer != kNoOutfit && jobFeeling(employer, h->id) <= J::kEnemyRelation);
@@ -322,7 +322,7 @@ bool World::planJob(PlayerJob& j, const JobType& t, const std::string& hold, int
         std::vector<float> weight;
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& c = camps_[static_cast<std::size_t>(i)];
-            if (c.hold.empty() || !c.gateQuest.empty() || !c.dark.empty() || c.clearedUntil > now_ || c.location.empty() || !sameLand(c.hold)) continue;
+            if (c.hold.empty() || !c.gateQuest.empty() || !c.dark.empty() || campEmpty(c) || c.location.empty() || !sameLand(c.hold)) continue;
             const Outfit* h = outfit(c.holder);
             if (!h || !h->present() || h->power() || h->kind == OutfitKind::Brood || h->kind == OutfitKind::Horde) continue;
             if (defend != (h->id == e->id)) continue;
@@ -727,6 +727,10 @@ bool World::startJob(PlayerJob& j, std::string* why) {
     j.deadline = now_ + std::int64_t{ J::kJobDeadlineDays } * kHoursPerDay;
     if (t->plan == JobPlan::Hunt && j.pack == 0 && j.targetPlace >= 0 && jobHooks_.cleared && jobHooks_.cleared(data_.jobs.places[static_cast<std::size_t>(j.targetPlace)].form))
         return no("Somebody has been there before you. The place is empty.");
+    if (t->objective == JobObjective::Clear && t->plan == JobPlan::None && jobHooks_.cleared) {
+        const std::string form = j.targetCamp >= 0 ? camps_[static_cast<std::size_t>(j.targetCamp)].form : j.targetPlace >= 0 ? data_.jobs.places[static_cast<std::size_t>(j.targetPlace)].form : std::string{};
+        if (!form.empty() && jobHooks_.cleared(form)) return no("Somebody has been there before you. The place is empty.");
+    }
     if (t->plan == JobPlan::Defend || t->plan == JobPlan::Assault) {
         const bool defend = t->plan == JobPlan::Defend;
         const Outfit* e = outfit(j.employer);
@@ -962,6 +966,10 @@ std::vector<std::string> World::plannedNotes(const PlayerJob& j) const {
     const JobType* t = data_.jobs.type(j.type);
     if (!t || j.state != JobState::Active) return out;
     if (j.fromPaper && !j.paper.empty()) out.push_back(std::format("From a notice in {}.", j.paper));
+    if (!j.from.empty()) out.push_back(std::format("Asked of you on the road by {}.", j.from));
+    if (const Lost* l = lostFor(j.id)) out.push_back(std::format("{} went missing there. Alive, he is worth all of the pay.", l->name));
+    if (const Rival* r = rivalFor(j.id); r && r->known)
+        out.push_back(r->shared ? std::format("You share this work with {}.", r->name) : r->sawProof ? std::format("{} have done it already, and are on their way to be paid.", r->name) : std::format("{} are after this work too.", r->name));
     // Who has to be found, and where he lives: whoever is not the one the card is about.
     const auto where = [&](PersonId id) {
         const Person* p = person(id);
@@ -1006,6 +1014,7 @@ void World::plannedToJson(const PlayerJob& j, nlohmann::json& o) const {
     if (j.tracked) o["trk"] = true;
     if (j.difficulty > 0) o["dif"] = std::round(j.difficulty * 1000.0f) / 1000.0f;
     if (j.fromPaper) o["paper"] = j.paper;
+    if (!j.from.empty()) o["from"] = { j.from, j.place, j.fromSquad };
     if (!j.meetHold.empty()) o["meet"] = j.meetHold;
     if (!j.creature.empty()) o["beast"] = j.creature;
     if (j.pack) o["pack"] = { j.pack, j.packLeft, j.world, j.nearTown, j.x, j.y, j.z };
@@ -1022,6 +1031,7 @@ void World::plannedFromJson(PlayerJob& j, const nlohmann::json& o, const std::fu
     j.difficulty = o.value("dif", 0.0f);
     j.fromPaper = o.contains("paper");
     j.paper = o.value("paper", "");
+    if (const auto it = o.find("from"); it != o.end()) j.from = it->at(0).get<std::string>(), j.place = it->at(1).get<std::string>(), j.fromSquad = it->at(2).get<std::uint32_t>();
     j.meetHold = o.value("meet", "");
     j.creature = o.value("beast", "");
     if (auto it = o.find("pack"); it != o.end() && it->is_array() && it->size() == 7) {

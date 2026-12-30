@@ -79,14 +79,14 @@ void Dress(RE::Actor* a, const gb::SpawnRequest& req) {
     for (const auto& key : req.joinFactions)
         if (auto* f = RE::TESForm::LookupByEditorID<RE::TESFaction>(key)) a->AddToFaction(f, 0);
     if (!req.look.empty()) {
-        if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(req.look)) a->SetDefaultOutfit(outfit, true);
+        if (auto* outfit = RE::TESForm::LookupByEditorID<RE::BGSOutfit>(req.look)) gear::Wear(a, outfit);
         else spdlog::warn("recruit: outfit {} not found for {}", req.look, req.displayName);
     }
     if (!req.joinFactions.empty() || !req.leaveFactions.empty() || !req.look.empty())
         spdlog::info("recruit: {} dressed for a new outfit ({} in, {} out, look {})", req.displayName, req.joinFactions.size(), req.leaveFactions.size(),
                      req.look.empty() ? "his own" : req.look);
     if (req.blood == "vampire") {
-        if (auto* race = VampireRace(req.race); race && a->GetRace() != race) a->SwitchRace(race, false);
+        if (auto* race = VampireRace(req.race); race && a->GetRace() != race) gear::WhenBuilt(a, [race](RE::Actor* x) { x->SwitchRace(race, false); });
     } else if (req.blood == "werewolf" || req.blood == "werebear") {
         g_beasts[a->GetFormID()] = { req.blood == "werebear", nullptr, false, false, std::chrono::steady_clock::now() };
     }

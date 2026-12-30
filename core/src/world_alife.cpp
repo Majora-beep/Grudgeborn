@@ -95,6 +95,8 @@ bool World::alifeRoleOn(SquadRole r) const {
     case SquadRole::Patrol: return a.patrols;
     case SquadRole::WarBand: return a.warBands;
     case SquadRole::Travellers: return a.travellers;
+    case SquadRole::Hunters: return a.rivals;
+    case SquadRole::Traders: return a.campTraders;
     case SquadRole::Predators: return a.wildlife;
     case SquadRole::RaidParty: return a.raidParties && raidsOn();
     case SquadRole::Dragons: return a.dragons;
@@ -258,7 +260,7 @@ bool World::alifeGoTo(Squad& s, std::uint32_t node) {
 
 float World::alifeSpeed(const Squad& s) const {
     const SquadKind* k = data_.alife.kind(s.kind);
-    return A::kWalkUnitsPerSecond * alifeSecPerHour_ * (k ? k->speed : 1.0f);
+    return A::kWalkUnitsPerSecond * alifeSecPerHour_ * (k ? k->speed : 1.0f) * (s.goal == SquadGoal::Follow ? A::kFollowSpeed : 1.0f);
 }
 
 void World::alifeMove(Squad& s, double toHour) {
@@ -312,11 +314,15 @@ bool World::alifeHostile(const Squad& a, const Squad& b) const {
     const SquadKind* kb = data_.alife.kind(b.kind);
     if (!ka || !kb || a.id == b.id) return false;
     const SquadRole ra = ka->role, rb = kb->role;
-    if (ra == SquadRole::Travellers) return false;  // they only defend themselves
+    if (ra == SquadRole::Travellers || ra == SquadRole::Traders) return false;  // they only defend themselves
+    if (rb == SquadRole::Traders && (ra != SquadRole::Bandits || traderHosts(b) == &a)) return ra == SquadRole::Predators;
+    if (lostOf(a.id) || lostOf(b.id)) return false;  // he lies low until he is found (world_squadlife.cpp)
+    if (ra == SquadRole::Hunters) return rb == SquadRole::Predators;
     if (ra == SquadRole::Dragons) return rb != SquadRole::Dragons;  // everything on the ground is prey
     if (rb == SquadRole::Dragons) return ra == SquadRole::Patrol || ra == SquadRole::WarBand;  // the armed shoot back at one they could bring down
     // Predators of different kinds are rivals (a bear drives off wolves, a sabre cat a bear); a kind shares with its own.
     if (ra == SquadRole::Predators) return rb != SquadRole::Predators || a.kind != b.kind;
+    const bool folk = rb == SquadRole::Travellers || rb == SquadRole::Hunters || rb == SquadRole::Traders;
     if (rb == SquadRole::Predators) return ra == SquadRole::Patrol || ra == SquadRole::WarBand;  // the armed clear the roads of beasts
     auto lawfulSquad = [&](const Squad& s, SquadRole r) {
         if (r == SquadRole::Patrol) return true;
@@ -325,9 +331,9 @@ bool World::alifeHostile(const Squad& a, const Squad& b) const {
         return o && lawful(*o) && !outlaw(o->id);
     };
     const bool la = lawfulSquad(a, ra), lb = lawfulSquad(b, rb);
-    if (ra == SquadRole::Bandits) return rb == SquadRole::Travellers || lb;  // bandits rob travellers and fight the law
+    if (ra == SquadRole::Bandits) return folk || lb;  // bandits rob travellers and fight the law
     if (rb == SquadRole::Bandits) return la;
-    if (rb == SquadRole::Travellers) return !la;  // outlaw bands prey on travellers
+    if (folk) return !la;  // outlaw bands prey on travellers
     if (a.outfit != kNoOutfit && b.outfit != kNoOutfit) {
         if (a.outfit == b.outfit) return false;
         // The sides of a story war are left to the game's quests (as raids do): they never fight off-screen here.
@@ -394,21 +400,32 @@ SquadBattle World::alifeBattleBegin(Squad& a, Squad& b) {
 }
 
 bool World::alifeBattleRound(SquadBattle& f, Squad& a, Squad& b) {
-    if (a.members.empty() || b.members.empty() || f.round >= A::kRounds) return false;
+    if (battleMen(f, true) == 0 || battleMen(f, false) == 0 || f.round >= A::kRounds + f.extra) return false;
     ++f.round;
     const std::size_t a0 = a.members.size(), b0 = b.members.size();
-    const float hitB = squadStrength(a) * A::kDamage * alifeRng_.range(0.6f, 1.2f);
-    const float hitA = squadStrength(b) * A::kDamage * alifeRng_.range(0.6f, 1.2f);
-    alifeDamage(b, hitB, f.bFell);
-    alifeDamage(a, hitA, f.aFell);
+    const float hitB = battleStrength(f, true) * A::kDamage * alifeRng_.range(0.6f, 1.2f);
+    const float hitA = battleStrength(f, false) * A::kDamage * alifeRng_.range(0.6f, 1.2f);
+    // Whoever came to help takes his share of the blows.
+    const float menA = static_cast<float>(battleMen(f, true)), menB = static_cast<float>(battleMen(f, false));
+    const float shareA = static_cast<float>(a0) / menA, shareB = static_cast<float>(b0) / menB;
+    for (auto& h : f.helpers) {
+        Squad* s = squadMut(h.squad);
+        if (!s || s->members.empty()) continue;
+        const std::size_t was = s->members.size();
+        alifeDamage(*s, (h.forA ? hitA / menA : hitB / menB) * static_cast<float>(was), h.fell);
+        (h.forA ? f.aDead : f.bDead) += static_cast<int>(was - s->members.size());
+    }
+    alifeDamage(b, hitB * shareB, f.bFell);
+    alifeDamage(a, hitA * shareA, f.aFell);
     const int fellA = static_cast<int>(a0 - a.members.size()), fellB = static_cast<int>(b0 - b.members.size());
     f.aDead += fellA;
     f.bDead += fellB;
     squadCredit(a, b, fellB, f.id * 8u + static_cast<std::uint32_t>(f.round));
     squadCredit(b, a, fellA, f.id * 8u + static_cast<std::uint32_t>(f.round) + 4u);
-    f.aRout = !a.members.empty() && squadStrength(a) < A::kRoutShare * f.aStart;
-    f.bRout = !b.members.empty() && squadStrength(b) < A::kRoutShare * f.bStart;
-    return !f.aRout && !f.bRout && !a.members.empty() && !b.members.empty() && f.round < A::kRounds;
+    const int leftA = battleMen(f, true), leftB = battleMen(f, false);
+    f.aRout = leftA > 0 && battleStrength(f, true) < A::kRoutShare * f.aStart;
+    f.bRout = leftB > 0 && battleStrength(f, false) < A::kRoutShare * f.bStart;
+    return !f.aRout && !f.bRout && leftA > 0 && leftB > 0 && f.round < A::kRounds + f.extra;
 }
 
 SquadBattle* World::alifeBattleOf(std::uint32_t id) {
@@ -426,6 +443,8 @@ void World::alifeBattleClose(std::uint32_t id) {
     Squad* b = squadMut(f.b);
     if (a) a->battle = 0;
     if (b) b->battle = 0;
+    for (const auto& h : f.helpers)
+        if (Squad* s = squadMut(h.squad)) s->battle = 0;
     if (a && b) alifeBattleEnd(f, *a, *b);
 }
 
@@ -433,11 +452,12 @@ void World::alifeBattleClose(std::uint32_t id) {
 // can still walk into them.
 void World::alifeBattles(double hour) {
     std::vector<std::uint32_t> done;
+    alifeJoinFights();
     const int pw = alifeHavePlayer_ ? data_.alife.graphIndex(alifePlayer_.world) : -1;
     for (auto& f : battles_) {
         Squad* a = squadMut(f.a);
         Squad* b = squadMut(f.b);
-        if (!a || !b || a->members.empty() || b->members.empty()) {  // one of them broke up meanwhile (its outfit is gone)
+        if (!a || !b || (!a->online && battleMen(f, true) == 0) || (!b->online && battleMen(f, false) == 0)) {  // one of them broke up meanwhile (its outfit is gone)
             done.push_back(f.id);
             continue;
         }
@@ -458,33 +478,48 @@ void World::alifeBattles(double hour) {
 }
 
 void World::alifeBattleEnd(SquadBattle& f, Squad& a, Squad& b) {
-    const std::vector<Squad*> both{ &a, &b };
+    std::vector<Squad*> both{ &a, &b };
+    for (const auto& h : f.helpers)
+        if (Squad* s = squadMut(h.squad)) both.push_back(s);
     for (Squad* s : both)
         if (!s->online) std::erase_if(s->members, [](const SquadMember& m) { return m.health <= 0; });  // fell in the game
-    a.lastFight = b.lastFight = now_;
+    for (Squad* s : both) s->lastFight = now_;
     const std::size_t nb0 = b.members.size() + static_cast<std::size_t>(f.bDead);
+    const float sideA = battleStrength(f, true), sideB = battleStrength(f, false);
     auto loses = [&](Squad& s, bool rout) {
         if (s.members.empty()) return;
-        if (rout || squadStrength(s) < squadStrength(&s == &a ? b : a)) {
+        if (const bool forA = battleForA(f, s.id); rout || (forA ? sideA < sideB : sideB < sideA)) {
             s.morale = std::max(0.0f, s.morale - A::kMoraleLoss);
             alifeSetGoal(s, SquadGoal::Return);
         }
     };
     loses(a, f.aRout);
     loses(b, f.bRout);
+    for (const auto& h : f.helpers)
+        if (Squad* s = squadMut(h.squad)) loses(*s, h.forA ? f.aRout : f.bRout);
     // Bandits that beat travellers take what they carried.
     const SquadKind* ka = data_.alife.kind(a.kind);
     const SquadKind* kb = data_.alife.kind(b.kind);
     if (ka && kb && ka->role == SquadRole::Bandits && kb->role == SquadRole::Travellers && !a.members.empty() && (b.members.empty() || f.bRout))
         a.members.front().gold += alifeRng_.range(20, 80) * static_cast<int>(nb0);
     // Whoever keeps the field strips the dead, theirs and his own.
-    Squad* field = a.members.empty() || f.aRout ? (b.members.empty() ? nullptr : &b) : b.members.empty() || f.bRout ? &a : nullptr;
+    auto standing = [&](bool forA) -> Squad* {
+        if (Squad& s = forA ? a : b; !s.members.empty()) return &s;
+        for (const auto& h : f.helpers)
+            if (Squad* s = h.forA == forA ? squadMut(h.squad) : nullptr; s && !s->members.empty()) return s;
+        return nullptr;
+    };
+    const int leftA = battleMen(f, true), leftB = battleMen(f, false);
+    Squad* field = leftA == 0 || f.aRout ? standing(false) : leftB == 0 || f.bRout ? standing(true) : nullptr;
     if (field && settings_.alife.looting && settings_.alife.members) {
         squadLoot(*field, a, f.aFell);
         squadLoot(*field, b, f.bFell);
+        for (const auto& h : f.helpers)
+            if (const Squad* s = squad(h.squad)) squadLoot(*field, *s, h.fell);
     }
     f.stripped = field && settings_.alife.looting && settings_.alife.members && squadPeople(*field);
     alifeBattleLay(f, a, b);
+    if (f.promised) callOver(f, f.forA ? leftA > 0 && !f.aRout : leftB > 0 && !f.bRout);  // the player was called to it (world_squadmeet.cpp)
     const int dead = f.aDead + f.bDead;
     if (dead == 0) return;
     const std::string place = squadPlace(a.world, f.p);
@@ -502,9 +537,9 @@ void World::alifeBattleEnd(SquadBattle& f, Squad& a, Squad& b) {
         const std::string& beast = aDragon ? f.aName : f.bName;
         text = lost ? std::format("{} brought down {} {}, and lost {} doing it.", cap(killers), beast, place, lost)
                     : std::format("{} brought down {} {}.", cap(killers), beast, place);
-    } else if (b.members.empty())
+    } else if (leftB == 0)
         text = std::format("{} fell on {} {}. None of them lived.", cap(f.aName), f.bName, place);
-    else if (a.members.empty())
+    else if (leftA == 0)
         text = std::format("{} fell on {} {} and were cut down to the last.", cap(f.aName), f.bName, place);
     else
         text = std::format("{} fell on {} {}: {} dead, {} on their side and {} on the other.", cap(f.aName), f.bName, place, dead, f.aDead, f.bDead);
@@ -514,6 +549,12 @@ void World::alifeBattleEnd(SquadBattle& f, Squad& a, Squad& b) {
             names += (i == 0 ? "" : i + 1 == f.named.size() ? " and " : ", ") + people_.at(f.named[i]).displayName();
         text.pop_back();  // the full stop
         text += std::format(" ({} among the dead).", names);
+    }
+    for (const bool forA : { true, false }) {
+        std::string who;
+        for (const auto& h : f.helpers)
+            if (h.forA == forA && who.find(h.name) == std::string::npos) who += (who.empty() ? "" : " and ") + h.name;
+        if (!who.empty()) text += std::format(" {} came to help {}.", cap(who), forA ? f.aName : f.bName);
     }
     if (f.dragonDown) text += " Its bones lie where it fell.";
     if (f.met) text += " You were there.";
@@ -528,17 +569,32 @@ void World::alifeBattleLay(SquadBattle& f, Squad& a, Squad& b) {
     f.aFell.clear();
     f.bFell.clear();
     const GraphPoint mid = f.p;
+    std::vector<std::uint32_t> laid;
     std::vector<PersonId> namedA, namedB;  // the outfits' named men among the dead
     alifeDeaths(a, alifeNamedDeaths(a, static_cast<int>(deadA.size()), fightHold, namedA));
     alifeDeaths(b, alifeNamedDeaths(b, static_cast<int>(deadB.size()), fightHold, namedB));
     f.named.insert(f.named.end(), namedA.begin(), namedA.end());
     f.named.insert(f.named.end(), namedB.begin(), namedB.end());
+    struct Lost {
+        const std::vector<SquadMember>* dead;
+        const Squad *who, *other;
+        const std::vector<PersonId>* named;
+    };
+    std::vector<Lost> lost{ { &deadA, &a, &b, &namedA }, { &deadB, &b, &a, &namedB } };
+    std::vector<std::vector<PersonId>> namedH(f.helpers.size());
+    for (std::size_t i = 0; i < f.helpers.size(); ++i) {
+        auto& h = f.helpers[i];
+        Squad* s = squadMut(h.squad);
+        if (!s || h.fell.empty()) continue;
+        alifeDeaths(*s, alifeNamedDeaths(*s, static_cast<int>(h.fell.size()), fightHold, namedH[i]));
+        f.named.insert(f.named.end(), namedH[i].begin(), namedH[i].end());
+        lost.push_back({ &h.fell, s, h.forA ? &b : &a, &namedH[i] });
+    }
     if (settings_.alife.remains) {
         const bool after = settings_.alife.aftermath;
-        for (auto* side : { &deadA, &deadB }) {
+        for (const auto& [side, whoP, otherP, namedP] : lost) {
             if (side->empty()) continue;
-            const Squad& who = side == &deadA ? a : b;
-            const Squad& other = side == &deadA ? b : a;
+            const Squad &who = *whoP, &other = *otherP;
             const SquadKind* kw = data_.alife.kind(who.kind);
             const SquadKind* ko = data_.alife.kind(other.kind);
             const bool bones = after && kw && kw->role == SquadRole::Dragons;
@@ -560,7 +616,7 @@ void World::alifeBattleLay(SquadBattle& f, Squad& a, Squad& b) {
                 }
                 if (std::ranges::all_of(rm.men, [](std::uint32_t id) { return id == 0; })) rm.men.clear();
                 rm.stripped = f.stripped && kw && !kw->beast;
-                rm.named = side == &deadA ? namedA : namedB;
+                rm.named = *namedP;
                 rm.scorched = after && ko && ko->role == SquadRole::Dragons;  // burnt where the dragon caught them
                 // The fresh dead of men draw the hold's scavengers.
                 if (after && kw && !kw->beast && alifeRng_.chance(A::kScavengerChance)) {
@@ -573,9 +629,13 @@ void World::alifeBattleLay(SquadBattle& f, Squad& a, Squad& b) {
                         }
                 }
             }
+            laid.push_back(rm.id);
             remains_.push_back(std::move(rm));
         }
     }
+    for (auto& h : f.helpers) h.fell.clear();
+    if (!f.met)
+        for (const auto id : laid) alifeCarrion(id);  // wolves and robbers (world_squadwar.cpp)
 }
 
 // Of a squad's dead, some are its outfit's named men, as in a war battle (world_wars.cpp killMembers): one of its
@@ -704,6 +764,7 @@ void World::alifeEncounters(double hour) {
         f.next = hour;
         att.battle = def.battle = f.id;
         battles_.push_back(std::move(f));
+        alifeCallFriends(battles_.back());
     }
 }
 
@@ -763,6 +824,13 @@ std::uint32_t World::alifePickNode(std::uint8_t world, const GraphPoint& from, f
 void World::alifePickGoal(Squad& s) {
     const SquadKind* k = data_.alife.kind(s.kind);
     if (!k) return;
+    if (s.goal != SquadGoal::Help) s.helps = 0;
+    s.carrion = 0;
+    if (k->role == SquadRole::Hunters) return rivalGoal(s);  // world_squadmeet.cpp
+    if (s.raid && k->role == SquadRole::WarBand && marchGoal(s)) return;  // on a march (world_squadwar.cpp)
+    if (k->role == SquadRole::Traders) return traderGoal(s);  // world_squadlife.cpp
+    if (command_ && command_->squad == s.id) return commandGoal(s);
+    if (lostOf(s.id)) return alifeSetGoal(s, SquadGoal::Hold, -1, kNoNode, 24);
     const WorldGraph& g = data_.alife.graphs[s.world];
     const GraphPoint here = squadPos(s);
     float health = 0;
@@ -795,6 +863,12 @@ void World::alifePickGoal(Squad& s) {
     // What they took off the dead goes to a fence outside the nearest town.
     if ((k->role == SquadRole::Bandits || k->role == SquadRole::WarBand) && s.loot >= A::kSellWorth)
         if (const std::uint32_t fence = squadFence(s); fence != kNoNode && fence != s.at) opts.push_back({ SquadGoal::Sell, A::kSell, -1, fence });
+    // Pelts, ore, a ruin: what the country has to give (world_squadlife.cpp).
+    if (k->role == SquadRole::Bandits || k->role == SquadRole::WarBand || (k->role == SquadRole::Travellers && (s.target < 0 || s.arrived)))
+        if (int site = -1; alifeRng_.chance(0.5f)) {
+            std::uint32_t node = kNoNode;
+            if (gatherPick(s, site, node)) opts.push_back({ SquadGoal::Gather, A::kGather * (find_ && site >= 0 && site == find_->site && s.world == find_->world ? 4.0f : 1.0f), site, node });
+        }
     switch (k->role) {
     case SquadRole::Bandits: {
         hold_(A::kHold);
@@ -924,6 +998,10 @@ void World::alifeArrive(Squad& s) {
     if (!k) return;
     const WorldGraph& g = data_.alife.graphs[s.world];
     s.arrived = false;
+    if (tag_ && tag_->squad == s.id) tagOver(&s, TagEnd::There);
+    if (k->role == SquadRole::Hunters) return rivalArrive(s);
+    if (k->role == SquadRole::Traders) return traderGoal(s);
+    if (command_ && command_->squad == s.id && !s.raid && commandArrive(s)) return;
     switch (s.goal) {
     case SquadGoal::Travel:  // in town: a night or a day there (never brought online inside it), then the next town
         s.home = s.target;
@@ -942,7 +1020,22 @@ void World::alifeArrive(Squad& s) {
         alifeSetGoal(s, SquadGoal::Return);
         return;
     }
+    case SquadGoal::Gather:
+        if (!s.until) s.until = now_ + alifeRng_.range(A::kGatherHoursMin, A::kGatherHoursMax);
+        if (now_ < s.until) {  // at it
+            s.arrived = true;
+            return;
+        }
+        squadGather(s);
+        break;
+    case SquadGoal::Help:
+        if (s.helps) {  // it stands near and will be in it (alifeJoinFights)
+            alifeSetGoal(s, SquadGoal::Help, -1, s.at, 1);
+            return;
+        }
+        break;
     case SquadGoal::March:
+        if (k->role == SquadRole::WarBand) break;  // short of the camp: the hour is not come
         s.members.clear();  // at the raid: the raid settles itself (world_raids.cpp); the party is off the roads
         return;
     case SquadGoal::Take: {
@@ -1202,6 +1295,7 @@ void World::alifeRaidParties() {
         bool marching = false;
         for (const auto& s : squads_) marching |= s.raid == r.event;
         if (marching || alifeRaidsSent_.contains(r.event)) continue;
+        if (r.motive == RaidMotive::Ground) continue;  // a band marches for it, or nobody
         // Where it falls, and the raiders' camp nearest to it on the same graph.
         int world = -1, target = -1;
         for (std::size_t wi = 0; wi < data_.alife.graphs.size() && target < 0; ++wi) {
@@ -1254,6 +1348,10 @@ void World::alifeRaidParties() {
     // A party cut down on the road: the raid falls through (not the player's doing; his own ambush is world_raids.cpp's).
     for (auto& s : squads_) {
         if (!s.raid) continue;
+        if (const SquadKind* sk = data_.alife.kind(s.kind); sk && sk->role == SquadRole::WarBand) {
+            marchHourly(s);
+            continue;
+        }
         Raid* r = nullptr;
         for (auto& rr : raids_)
             if (rr.event == s.raid) r = &rr;
@@ -1288,7 +1386,11 @@ void World::alifeHourly() {
         alifeBattles(t);
         alifeEncounters(t);
     }
+    for (std::size_t i = 0; i < battles_.size(); ++i) alifeCallFriends(battles_[i]);
     alifeRaidParties();
+    rivalsHourly();
+    lostHourly();
+    commandHourly();
     for (std::size_t i = 0; i < squads_.size(); ++i) {
         Squad& s = squads_[i];
         if (s.members.empty()) continue;
@@ -1313,7 +1415,8 @@ void World::alifeHourly() {
                     alifeNews(std::format("A dragon was seen circling over {}.", st.name), s.outfit, kNoOutfit, st.hold);
                 s.target = -1;
             }
-            if (s.goal == SquadGoal::Hold || s.goal == SquadGoal::Watch || s.goal == SquadGoal::Roam) {
+            if (s.goal == SquadGoal::Scavenge && s.carrion) alifeScavenge(s);
+            if (s.goal == SquadGoal::Hold || s.goal == SquadGoal::Watch || s.goal == SquadGoal::Roam || s.goal == SquadGoal::Scavenge) {
                 if (s.until && now_ < s.until) continue;  // staying put a while
                 alifePickGoal(s);
             } else {
@@ -1434,13 +1537,18 @@ void World::alifeDaily() {
         const Camp& c = camps_[i];
         const Outfit* o = outfit(c.holder);
         if (!o || o->men - o->wipe.floorMen < A::kGarrison) continue;
-        const auto first = std::ranges::find_if(data_.camps, [&](const Camp& d) { return d.location == c.location; });
-        if (first == data_.camps.end() || first->holder == c.holder || first->holder == kNoOutfit) continue;
+        if (const OutfitId first = campFirst(c.location); first == c.holder || first == kNoOutfit) continue;
         bool held = false;
         for (const auto& [key, sh] : siteHolds_)
             held |= data_.alife.graphs[key.first].sites[static_cast<std::size_t>(key.second)].location == c.location && (sh.squad != 0 || sh.emptyUntil > now_);
         if (!held) alifeCampCaptured(static_cast<int>(i), c.holder);
     }
+    landDaily();
+    marchesDaily();
+    rivalsDaily();
+    findsDaily();
+    tradersDaily();
+    std::erase_if(smokes_, [&](const Smoke& s) { return s.until <= now_; });
     alifePopulate(false);
     std::erase_if(remains_, [&](const Remains& r) { return r.until <= now_; });
     alifePrune();
@@ -1505,7 +1613,7 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
                 if (s.path.empty()) s.arrived = true;
             }
         }
-        const bool leave = !on || wi != s.world || !ctx.outdoors || (l && !l->valid) || s.members.empty() || dist2d(lp, player) > rOff;
+        const bool leave = !on || marchHidden(s) || wi != s.world || !ctx.outdoors || (l && !l->valid) || s.members.empty() || dist2d(lp, player) > rOff;
         SquadOrder o;
         o.squad = s.id;
         o.kindKey = s.kind;
@@ -1518,11 +1626,13 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         liveActors += static_cast<int>(s.members.size());
         o.kind = SquadOrder::Kind::Move;
         alifeAim(s, lp, o);
+        if (const SquadBattle* f = alifeBattleOf(s.helps); f && f->met && dist2d(lp, f->p) < A::kHelpJoin * 1.5f) o.foe = s.helpsA ? f->b : f->a;
         o.truce = underTruce(s.id);
         if (o.truce && standoff_ && (s.id == standoff_->a || s.id == standoff_->b)) o.sandbox = false;  // they stand where they are
         out.push_back(std::move(o));
     }
     squadSightings(ctx);
+    if (on) roadsPoll(ctx);
     if (!on || wi < 0 || !ctx.outdoors) return out;
     // Who comes online: offline squads inside the radius, nearest first, within the caps.
     std::vector<std::pair<float, std::size_t>> cands;
@@ -1532,7 +1642,7 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         if (f.met || f.world != wi || dist2d(f.p, player) > rOn) continue;
         const Squad* a = squad(f.a);
         const Squad* b = squad(f.b);
-        if (!a || !b || a->online || b->online || a->raid || b->raid || a->members.empty() || b->members.empty() || a->retryAt > now_ || b->retryAt > now_) continue;
+        if (!a || !b || a->online || b->online || marchHidden(*a) || marchHidden(*b) || a->members.empty() || b->members.empty() || a->retryAt > now_ || b->retryAt > now_) continue;
         const SquadKind *ka = data_.alife.kind(a->kind), *kb = data_.alife.kind(b->kind);
         if (!ka || !kb || ka->role == SquadRole::RaidParty || kb->role == SquadRole::RaidParty) continue;
         const int men = static_cast<int>(a->members.size() + b->members.size());
@@ -1540,14 +1650,23 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         fighting.insert(a->id);
         fighting.insert(b->id);
         fightMen += men;
+        for (const auto& h : f.helpers) {  // and those who came to help, while there is room
+            const Squad* s = squad(h.squad);
+            if (!s || s->online || s->members.empty() || s->retryAt > now_ || liveSquads + static_cast<int>(fighting.size()) + 1 > settings_.alife.maxSquads ||
+                liveActors + fightMen + static_cast<int>(s->members.size()) > settings_.alife.maxActors)
+                continue;
+            fighting.insert(s->id);
+            fightMen += static_cast<int>(s->members.size());
+        }
     }
     for (std::size_t i = 0; i < squads_.size(); ++i) {
         const Squad& s = squads_[i];
-        if (s.online || s.members.empty() || s.world != wi || s.retryAt > now_ || s.raid) continue;
+        if (s.online || s.members.empty() || s.world != wi || s.retryAt > now_ || marchHidden(s)) continue;
         const SquadKind* k = data_.alife.kind(s.kind);
         if (!k || k->role == SquadRole::RaidParty) continue;
         if (s.battle && !fighting.contains(s.id)) continue;
-        if (!s.battle && alifeAtHome(s) && !alifeCampShown(s)) continue;  // at its own camp, den or town the game's own people already stand for it
+        const Squad* hosts = k->role == SquadRole::Traders ? traderHosts(s) : nullptr;
+        if (!s.battle && alifeAtHome(s) && !(hosts ? alifeCampShown(*hosts) : alifeCampShown(s))) continue;  // at its own camp, den or town the game's own people already stand for it
         const GraphPoint p = squadPos(s);
         const float d = dist2d(p, player);
         if (d > rOn) continue;
@@ -1561,8 +1680,13 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         if (!busy) cands.emplace_back(s.battle ? d - 1e6f : d, i);
         else if (s.battle)  // not here, then: neither side
             if (const SquadBattle* f = alifeBattleOf(s.battle)) {
-                fighting.erase(f->a);
-                fighting.erase(f->b);
+                if (s.id == f->a || s.id == f->b) {
+                    fighting.erase(f->a);
+                    fighting.erase(f->b);
+                    for (const auto& h : f->helpers) fighting.erase(h.squad);
+                } else {
+                    fighting.erase(s.id);
+                }
             }
     }
     std::erase_if(cands, [&](const auto& c) { return squads_[c.second].battle && !fighting.contains(squads_[c.second].id); });
@@ -1584,6 +1708,9 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
         o.name = squadName(s);
         o.hostileToPlayer = k->role == SquadRole::Bandits || k->role == SquadRole::Predators || k->role == SquadRole::Dragons ||
                             (o.outlaw && k->role == SquadRole::WarBand);
+        if (command_ && command_->squad == s.id) o.hostileToPlayer = false;
+        if (const Squad* with = k->role == SquadRole::Traders && alifeAtHome(s) ? traderHosts(s) : nullptr)  // one of theirs to look at, or they would kill him
+            if (const Outfit* of = outfit(with->outfit)) o.outfitKey = of->key, o.outlaw = outlaw(of->id);
         o.ownAi = k->ownAi;
         const std::vector<std::string> bases = alifeBases(s);
         for (std::size_t m = 0; m < s.members.size(); ++m) {
@@ -1611,7 +1738,7 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
             o.hostileToPlayer = o.sandbox = false;
         }
         if (SquadBattle* f = alifeBattleOf(s.battle)) {  // in the thick of it: the fallen lie there, the rest fight on
-            o.foe = f->a == s.id ? f->b : f->a;
+            o.foe = battleForA(*f, s.id) ? f->b : f->a;
             if (const Squad* them = squad(o.foe)) o.goal = squadPos(*them);
             o.heading = std::atan2(f->p.x - o.at.x, f->p.y - o.at.y);
             o.sandbox = false;
@@ -1620,6 +1747,7 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
                 if (Squad *fa = squadMut(f->a), *fb = squadMut(f->b); fa && fb) alifeBattleLay(*f, *fa, *fb);
             }
         }
+        if (const SquadBattle* f = alifeBattleOf(s.helps); f && f->met) o.foe = s.helpsA ? f->b : f->a;  // comes running into it
         s.online = true;  // until the game says otherwise (Refused)
         ++liveSquads;
         liveActors += static_cast<int>(s.members.size());
@@ -1631,7 +1759,14 @@ std::vector<SquadOrder> World::alifePoll(const AlifeContext& ctx) {
 // Where an online squad's leader should walk now, and whether to loiter there.
 void World::alifeAim(const Squad& s, const GraphPoint& from, SquadOrder& o) const {
     const WorldGraph& g = data_.alife.graphs[s.world];
-    o.sandbox = s.path.empty() && (s.goal == SquadGoal::Hold || s.goal == SquadGoal::Watch || s.goal == SquadGoal::Roam);
+    o.sandbox = s.path.empty() && (s.goal == SquadGoal::Hold || s.goal == SquadGoal::Watch || s.goal == SquadGoal::Roam || s.goal == SquadGoal::Scavenge || s.goal == SquadGoal::Gather);
+    if (s.goal == SquadGoal::Follow && !s.battle && data_.alife.graphIndex(alifePlayer_.world) == s.world) {  // his own men: to him
+        o.goal = { alifePlayer_.x, alifePlayer_.y, alifePlayer_.z };
+        const float d = dist2d(o.goal, from);
+        o.sandbox = d < A::kFollowNear;
+        o.run = d > A::kFollowRun;
+        return;
+    }
     if (s.goal == SquadGoal::Hunt) {
         if (const Squad* p = squad(s.prey); p && !p->members.empty()) {
             o.goal = squadPos(*p);
@@ -1677,14 +1812,16 @@ void World::alifeReport(const SquadReport& r) {
         s->online = false;
         s->retryAt = now_ + A::kRefuseRetryHours;
         s->movedAt = std::max(s->movedAt, static_cast<double>(now_));
-        if (s->battle) alifeBattleClose(s->battle);  // one side has no room there: it is over as it stands
+        if (const SquadBattle* f = alifeBattleOf(s->battle); f && (f->a == s->id || f->b == s->id)) alifeBattleClose(s->battle);  // one side has no room there: it is over as it stands
         break;
     case SquadReport::Kind::Died:
         // Counted for its outfit by the game's own Killed event (world_wipeout.cpp); here only the squad loses him.
         if (r.member >= 0 && static_cast<std::size_t>(r.member) < s->members.size() && s->members[static_cast<std::size_t>(r.member)].health > 0) {
             s->members[static_cast<std::size_t>(r.member)].health = 0;
-            if (SquadBattle* f = alifeBattleOf(s->battle)) ++(f->a == s->id ? f->aDead : f->bDead);
+            if (SquadBattle* f = alifeBattleOf(s->battle)) ++(battleForA(*f, s->id) ? f->aDead : f->bDead);
+            if (Raid* mr = r.byPlayer && s->raid ? raidOf(s->raid) : nullptr) ++mr->playerKills;
             if (Squad* by = r.killer ? squadMut(r.killer) : nullptr; by && by != s && r.killerMember >= 0) squadKill(*by, static_cast<std::size_t>(r.killerMember));
+            if (std::ranges::all_of(s->members, [](const SquadMember& m) { return m.health <= 0; })) rivalFell(*s, r.byPlayer);
         }
         break;
     case SquadReport::Kind::Offline: {
@@ -1711,7 +1848,7 @@ void World::alifeReport(const SquadReport& r) {
                 if (to != kNoNode && !alifeGoTo(*s, to)) s->path.clear();
             }
         }
-        if (const SquadBattle* f = alifeBattleOf(s->battle)) {  // the fight the player walked into is over for him
+        if (const SquadBattle* f = alifeBattleOf(s->battle); f && (f->a == s->id || f->b == s->id)) {  // the fight the player walked into is over for him
             const Squad* them = squad(f->a == s->id ? f->b : f->a);
             if (s->members.empty() || !them || !them->online) alifeBattleClose(s->battle);
         }
@@ -1803,7 +1940,8 @@ std::vector<ClearedCampView> World::alifeClearedCamps(const AlifeContext& ctx) c
         if (st.location.empty() || dist2d(g.nodes[st.node].p, { ctx.x, ctx.y, ctx.z }) > rOn) continue;
         if (std::ranges::find(ctx.busy, st.location) != ctx.busy.end()) continue;
         const bool hisJob = std::ranges::any_of(playerJobs_, [&](const PlayerJob& j) {
-            return j.state == JobState::Active && j.location == st.location;
+            const Rival* others = rivalFor(j.id);  // done by others: their dead lie there
+            return j.state == JobState::Active && j.location == st.location && !(others && others->state == 3);
         });
         if (hisJob) continue;
         out.push_back({ st.location, g.nodes[st.node].p });
@@ -1873,6 +2011,7 @@ void World::alifeToJson(json& root) const {
                 { "until", s.until }, { "born", s.born }, { "fight", s.lastFight }, { "morale", s.morale }, { "loot", s.loot }, { "start", s.startSize },
                 { "moved", s.movedAt } };
         if (s.arrived) j["arr"] = true;
+        if (s.settled) j["set"] = true;
         if (s.retryAt) j["retry"] = s.retryAt;
         if (s.edge != kNoNode) j["edge"] = s.edge;
         if (!s.path.empty()) j["path"] = s.path;
@@ -1881,6 +2020,8 @@ void World::alifeToJson(json& root) const {
         if (s.prey) j["prey"] = s.prey;
         if (s.raid) j["raid"] = s.raid;
         if (s.battle) j["battle"] = s.battle;
+        if (s.helps) j["helps"] = { s.helps, s.helpsA };
+        if (s.carrion) j["carrion"] = s.carrion;
         if (s.wasAt >= 0) j["was"] = { s.was.x, s.was.y, s.was.z, s.wasAt };
         squads.push_back(std::move(j));
     }
@@ -1905,6 +2046,7 @@ void World::alifeToJson(json& root) const {
         if (sh.byGuards) j["guards"] = true;
         if (sh.settled) j["settled"] = sh.settledAt;
         if (sh.taken) j["taken"] = true;
+        if (sh.since) j["since"] = sh.since;
         sites.push_back(std::move(j));
     }
     json nodes = json::object();
@@ -1914,7 +2056,7 @@ void World::alifeToJson(json& root) const {
     root["alife"] = { { "seeded", alifeSeeded_ }, { "next", nextSquad_ }, { "nextRemains", nextRemains_ }, { "rng", { alifeRng_.state(), alifeRng_.inc() } },
                       { "nodes", nodes }, { "squads", squads }, { "remains", remains }, { "sites", sites }, { "raidsSent", sent },
                       { "newsDay", alifeNewsDay_ }, { "newsToday", alifeNewsToday_ }, { "guardFell", alifeGuardFell_ }, { "notableToday", alifeNotableToday_ },
-                      { "nextMan", nextMan_ }, { "nextBattle", nextBattle_ } };
+                      { "nextMan", nextMan_ }, { "nextBattle", nextBattle_ }, { "landTold", landTold_ } };
     json battles = json::array();
     for (const auto& f : battles_) {
         json fa = json::array(), fb = json::array();
@@ -1924,9 +2066,18 @@ void World::alifeToJson(json& root) const {
                             { "an", f.aName }, { "bn", f.bName }, { "as", f.aStart }, { "bs", f.bStart }, { "r", f.round }, { "next", f.next },
                             { "at", f.at }, { "ar", f.aRout }, { "br", f.bRout }, { "ad", f.aDead }, { "bd", f.bDead }, { "af", fa }, { "bf", fb },
                             { "named", f.named }, { "met", f.met }, { "dragon", f.dragonDown } });
+        json& fj = battles.back();
+        for (const auto& h : f.helpers) {
+            json fell = json::array();
+            for (const auto& m : h.fell) fell.push_back(manToJson(m));
+            fj["help"].push_back({ { "s", h.squad }, { "a", h.forA }, { "n", h.name }, { "f", fell } });
+        }
+        if (f.extra) fj["more"] = f.extra;
+        if (f.asked) fj["asked"] = { f.promised, f.forA };
     }
     root["alife"]["battles"] = battles;
     squadMapToJson(root["alife"]);
+    squadMeetToJson(root["alife"]);
 }
 
 void World::alifeFromJson(const json& root) {
@@ -1974,6 +2125,7 @@ void World::alifeFromJson(const json& root) {
             s.path = j.value("path", std::vector<std::uint32_t>{});
             std::erase_if(s.path, [&](std::uint32_t n) { return n >= g.nodes.size(); });
             s.arrived = j.value("arr", false);
+            s.settled = j.value("set", false);
             s.movedAt = j.value("moved", static_cast<double>(now_));
         } else {
             s.at = g.nearest(x, y);
@@ -1998,6 +2150,8 @@ void World::alifeFromJson(const json& root) {
         s.raid = j.value("raid", 0u);
         s.retryAt = j.value("retry", std::int64_t{ 0 });
         s.battle = j.value("battle", 0u);
+        if (const auto hp = j.find("helps"); hp != j.end()) s.helps = hp->at(0).get<std::uint32_t>(), s.helpsA = hp->at(1).get<bool>();
+        s.carrion = j.value("carrion", 0u);
         if (const auto wasAt = j.find("was"); wasAt != j.end() && wasAt->size() == 4) {
             s.was = { wasAt->at(0).get<float>(), wasAt->at(1).get<float>(), wasAt->at(2).get<float>() };
             s.wasAt = wasAt->at(3).get<std::int64_t>();
@@ -2050,10 +2204,12 @@ void World::alifeFromJson(const json& root) {
             sh.settledAt = set->is_number() ? set->get<std::int64_t>() : now_;
         }
         sh.taken = j.value("taken", false);
+        sh.since = j.value("since", std::int64_t{ 0 });
         if (sh.squad && !squad(sh.squad)) sh.squad = 0;
         siteHolds_[{ static_cast<std::uint8_t>(wi), si }] = sh;
     }
     alifeNotableToday_ = a.value("notableToday", 0);
+    landTold_ = a.value("landTold", std::map<std::string, std::int64_t>{});
     nextMan_ = a.value("nextMan", 1u);
     nextBattle_ = a.value("nextBattle", 1u);
     for (const auto& j : a.value("battles", json::array())) {
@@ -2082,11 +2238,20 @@ void World::alifeFromJson(const json& root) {
         f.named = j.value("named", std::vector<PersonId>{});
         f.met = j.value("met", false);
         f.dragonDown = j.value("dragon", false);
+        for (const auto& hj : j.value("help", json::array())) {
+            if (!squad(hj.value("s", 0u))) continue;
+            SquadBattle::Helper h{ hj.value("s", 0u), hj.value("a", false), hj.value("n", ""), {} };
+            for (const auto& m : hj.value("f", json::array())) h.fell.push_back(manFromJson(m));
+            f.helpers.push_back(std::move(h));
+        }
+        f.extra = j.value("more", 0);
+        if (const auto as = j.find("asked"); as != j.end()) f.asked = true, f.promised = as->at(0).get<bool>(), f.forA = as->at(1).get<bool>();
         battles_.push_back(std::move(f));
     }
     for (auto& s : squads_)
         if (s.battle && !alifeBattleOf(s.battle)) s.battle = 0;
     squadMapFromJson(a);
+    squadMeetFromJson(a);
 }
 
 }  // namespace gb

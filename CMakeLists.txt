@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.1.9.1 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -94,6 +94,9 @@ add_library(gb_core STATIC
     core/src/world_alife.cpp
     core/src/world_squadmen.cpp
     core/src/world_squadmap.cpp
+    core/src/world_squadwar.cpp
+    core/src/world_squadmeet.cpp
+    core/src/world_squadlife.cpp
     core/src/hunts_load.cpp
     core/src/world_hunts.cpp
     core/src/townsfolk_load.cpp
@@ -173,6 +176,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/severed.cpp
             plugin/src/othernames.cpp
     plugin/src/favors.cpp
+    plugin/src/roads.cpp
             plugin/src/reputation_events.cpp
             plugin/src/letters.cpp
             plugin/src/news.cpp

@@ -347,6 +347,15 @@ public:
         const auto it = data_.minds.lines.find("pyre");
         return it == data_.minds.lines.end() || it->second.empty() ? std::string{} : it->second[static_cast<std::size_t>(pyreLines_++) % it->second.size()];
     }
+    std::optional<Messenger> messenger() override { return world_ ? world_->messenger() : std::nullopt; }
+    std::optional<RoadAsk> roadAsk() override { return world_ ? world_->roadAsk() : std::nullopt; }
+    RoadAnswer roadAnswer(std::uint32_t id, int choice) override { return world_ ? world_->roadAnswer(id, choice) : RoadAnswer{}; }
+    std::optional<FarSign> farSign() const override { return world_ ? world_->farSign() : std::nullopt; }
+    std::vector<SmokeView> smokes() const override { return world_ ? world_->smokes() : std::vector<SmokeView>{}; }
+    std::optional<FindView> findView() const override { return world_ ? world_->findView() : std::nullopt; }
+    void findTaken(std::uint32_t id) override { if (world_) world_->findTaken(id); }
+    SquadCommand squadCommand() const override { return world_ ? world_->squadCommand() : SquadCommand{}; }
+    RoadAnswer squadOrder(SquadTask task, const std::string& where) override { return world_ ? world_->squadOrder(task, where) : RoadAnswer{}; }
     std::optional<StandoffView> standoff() const override { return world_ ? world_->standoff() : std::nullopt; }
     StandoffStep standoffTick(const StandoffNow& s) override { return world_ ? world_->standoffTick(s) : StandoffStep{}; }
     StandoffStep standoffAnswer(int choice) override { return world_ ? world_->standoffAnswer(choice) : StandoffStep{}; }
@@ -1115,6 +1124,11 @@ public:
                 api_.log(std::format("rumour in {} (planned event): {}", hold, *e));
                 return *e;
             }
+        if (eventRumourTurn_ % 3 == 2)  // or of what lies in some ruin for the first to come (world_squadlife.cpp)
+            if (const auto find = world_->findRumour(); !find.empty()) {
+                api_.log(std::format("rumour in {} (a find): {}", hold, find));
+                return find;
+            }
         if (eventRumourTurn_ % 3 == 1)  // or of who is out on the roads: the squad map has it then (world_squadmap.cpp)
             if (const auto roads = world_->squadRumour(hold); !roads.empty()) {
                 api_.log(std::format("rumour in {} (the roads): {}", hold, roads));
@@ -1424,6 +1438,7 @@ public:
     void checkpointEvent(const CheckpointEvent& ev) override {
         if (world_) world_->checkpointEvent(ev);
     }
+    std::string guardBase(const std::string& outfitKey) const override { return world_ ? world_->guardBase(outfitKey) : std::string{}; }
     std::vector<SpawnRequest> checkpointGuards(std::uint32_t post, int count) override {
         std::vector<SpawnRequest> out;
         if (!world_) return out;

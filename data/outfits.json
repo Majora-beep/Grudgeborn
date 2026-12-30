@@ -14,7 +14,8 @@
   // avengerChance, maxAvengers, campLoss, prince, patrons, grateful, headline, rumours, *Text, aftermath
   // [text | strengthen {outfit, men, supplies} | hitSquads {name, from, outfit, afterDays, everyDays, times, crew} |
   // setGlobal {global, value, restore}], resurgence {enabled (default false), years, text}.
-  // questRules effects besides leave/break: lastStand (leaderDies), wipe, leaderDies; "global": [editorID, value] makes
+  // questRules effects besides leave/break: lastStand (leaderDies), wipe, leaderDies (byPlayer false: not his doing;
+  // successor: the loreRanks officer who leads after him); "global": [editorID, value] makes
   // a rule fire only on that ending (the plugin checks it). Stages checked with tools/list_quest_stages.py.
   "outfits": [
     {
@@ -36,7 +37,7 @@
       "factions": [ "CWImperialFaction" ],
       "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
       "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
-      "loreLeader": "General Tullius", "loreLeaderBase": "Skyrim.esm:01327E", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "General Tullius", "loreLeaderBase": "Skyrim.esm:01327E", "loreLeaderRace": "Imperial", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 60, "money": 3000, "supplies": 80, "officers": 6, "soldiers": 10
     },
     {
@@ -93,7 +94,7 @@
       "factions": [ "ThalmorFaction" ],
       "holds": [ "Haafingar", "Reach", "Whiterun", "Rift" ],
       "races": [ "Altmer", "Altmer", "Altmer", "Altmer", "Bosmer" ],
-      "loreLeader": "Elenwen", "loreLeaderBase": "Skyrim.esm:013269", "loreLeaderFamous": true, "provokedOnly": true, "agenda": "purge",
+      "loreLeader": "Elenwen", "loreLeaderBase": "Skyrim.esm:013269", "loreLeaderRace": "Altmer", "loreLeaderFemale": true, "loreLeaderFamous": true, "provokedOnly": true, "agenda": "purge",
       "men": 25, "money": 4000, "supplies": 80, "officers": 5, "soldiers": 8
     },
     {
@@ -159,7 +160,7 @@
       "factions": [ "VigilantOfStendarrFaction" ],
       "holds": [ "Hjaalmarch", "Pale", "Whiterun", "Rift", "Falkreath" ],
       "races": [ "Breton", "Imperial", "Nord", "Redguard" ],
-      "loreLeader": "Keeper Carcette", "loreLeaderBase": "Skyrim.esm:0BFB55", "provokedOnly": true, "agenda": "purge",
+      "loreLeader": "Keeper Carcette", "loreLeaderBase": "Skyrim.esm:0BFB55", "loreLeaderRace": "Breton", "loreLeaderFemale": true, "provokedOnly": true, "agenda": "purge",
       "men": 18, "money": 900, "supplies": 60, "officers": 4, "soldiers": 8
     },
     {
@@ -215,7 +216,7 @@
       "factions": [ "CrimeFactionHaafingar" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Haafingar" ],
       "races": [ "Imperial", "Nord", "Nord", "Breton" ],
-      "loreLeader": "Elisif the Fair", "loreLeaderBase": "Skyrim.esm:01326A", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Elisif the Fair", "loreLeaderBase": "Skyrim.esm:01326A", "loreLeaderRace": "Nord", "loreLeaderFemale": true, "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -227,7 +228,7 @@
       "factions": [ "CrimeFactionHjaalmarch" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Hjaalmarch" ],
       "races": [ "Nord" ],
-      "loreLeader": "Idgrod Ravencrone", "loreLeaderBase": "Skyrim.esm:0135EB", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Idgrod Ravencrone", "loreLeaderBase": "Skyrim.esm:0135EB", "loreLeaderRace": "Nord", "loreLeaderFemale": true, "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -276,7 +277,7 @@
       "factions": [ "CrimeFactionRift" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Imperial" ],
-      "loreLeader": "Laila Law-Giver", "loreLeaderBase": "Skyrim.esm:013366", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Laila Law-Giver", "loreLeaderBase": "Skyrim.esm:013366", "loreLeaderRace": "Nord", "loreLeaderFemale": true, "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -288,7 +289,7 @@
       "factions": [ "CrimeFactionFalkreath" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Falkreath" ],
       "races": [ "Nord", "Imperial" ],
-      "loreLeader": "Siddgeir", "loreLeaderBase": "Skyrim.esm:013653", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Siddgeir", "loreLeaderBase": "Skyrim.esm:013653", "loreLeaderRace": "Nord", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -301,7 +302,7 @@
       "factions": [ "CrimeFactionWhiterun" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Imperial", "Redguard" ],
-      "loreLeader": "Balgruuf the Greater", "loreLeaderBase": "Skyrim.esm:013BBD", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Balgruuf the Greater", "loreLeaderBase": "Skyrim.esm:013BBD", "loreLeaderRace": "Nord", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
     {
@@ -314,7 +315,7 @@
       "factions": [ "CrimeFactionReach" ], "alsoFactions": [ "IsGuardFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Nord", "Breton", "Imperial" ],
-      "loreLeader": "Igmund", "loreLeaderBase": "Skyrim.esm:01339F", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "loreLeader": "Igmund", "loreLeaderBase": "Skyrim.esm:01339F", "loreLeaderRace": "Nord", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
       "men": 30, "money": 1500, "supplies": 70, "officers": 3, "soldiers": 6
     },
 
@@ -350,7 +351,10 @@
       "factions": [ "TownLargashburFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Orsimer" ],
-      "loreLeader": "Yamarz", "loreLeaderBase": "Skyrim.esm:03BC26", "provokedOnly": true, "agenda": "hold",
+      "questRules": [
+        {"quest": "DA06", "stage": 200, "effect": "leaderDies", "byPlayer": false, "successor": "Gularzob", "text": "Yamarz is dead. Gularzob is chief of Largashbur now."}
+      ],
+      "loreLeader": "Yamarz", "loreLeaderRace": "Orsimer", "loreLeaderBase": "Skyrim.esm:03BC26", "provokedOnly": true, "agenda": "hold",
       "men": 10, "money": 600, "supplies": 60, "officers": 3, "soldiers": 5
     },
     {
@@ -481,7 +485,7 @@
       "factions": [ "RiftenBlackBriarHouseFaction", "RiftenBlackBriarMeaderyFaction" ],
       "holds": [ "Rift" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Dunmer" ],
-      "loreLeader": "Maven Black-Briar", "loreLeaderBase": "Skyrim.esm:01336A", "loreLeaderFamous": true, "provokedOnly": true, "agenda": "riches",
+      "loreLeader": "Maven Black-Briar", "loreLeaderBase": "Skyrim.esm:01336A", "loreLeaderRace": "Nord", "loreLeaderFemale": true, "loreLeaderFamous": true, "provokedOnly": true, "agenda": "riches",
       "men": 10, "money": 6000, "supplies": 60, "officers": 3, "soldiers": 4
     },
     {
@@ -541,7 +545,7 @@
       "factions": [ "WarlockFaction", "MG03CallerFaction" ],
       "holds": [ "Whiterun", "Falkreath", "Hjaalmarch", "Pale", "Reach", "Winterhold", "Rift", "Haafingar", "Eastmarch" ],
       "races": [ "Altmer", "Breton", "Dunmer", "Imperial", "Nord", "Redguard" ],
-      "loreLeader": "The Caller", "loreLeaderBase": "Skyrim.esm:04D246", "loreLeaderFemale": true, "agenda": "expand",
+      "loreLeader": "The Caller", "loreLeaderBase": "Skyrim.esm:04D246", "loreLeaderRace": "Altmer", "loreLeaderFemale": true, "agenda": "expand",
       "men": 24, "money": 900, "supplies": 60, "officers": 3, "soldiers": 6
     },
     {
@@ -562,7 +566,7 @@
       "factions": [ "DA11CannibalFaction" ],
       "holds": [ "Reach" ],
       "races": [ "Breton", "Nord", "Imperial", "Bosmer" ],
-      "loreLeader": "Eola", "loreLeaderBase": "Skyrim.esm:01990F", "agenda": "hold",
+      "loreLeader": "Eola", "loreLeaderBase": "Skyrim.esm:01990F", "loreLeaderRace": "Breton", "loreLeaderFemale": true, "agenda": "hold",
       "men": 6, "money": 500, "supplies": 60, "officers": 2, "soldiers": 4
     },
     {
@@ -590,7 +594,7 @@
       "factions": [ "DA13AfflictedFaction" ],
       "holds": [ "Pale" ],
       "races": [ "Breton", "Nord", "Dunmer", "Imperial" ],
-      "loreLeader": "Orchendor", "loreLeaderBase": "Skyrim.esm:045F78", "agenda": "hold",
+      "loreLeader": "Orchendor", "loreLeaderBase": "Skyrim.esm:045F78", "loreLeaderRace": "Bosmer", "agenda": "hold",
       "men": 8, "money": 200, "supplies": 60, "officers": 2, "soldiers": 4
     },
 
@@ -686,7 +690,7 @@
       "factions": [ "CompanionsFaction" ],
       "holds": [ "Whiterun" ],
       "races": [ "Nord", "Nord", "Nord", "Imperial", "Redguard" ],
-      "loreLeader": "Kodlak Whitemane", "loreLeaderBase": "Skyrim.esm:01A68E", "loreLeaderFamous": true, "provokedOnly": true, "neutral": true, "storyWar": "companions", "agenda": "hold",
+      "loreLeader": "Kodlak Whitemane", "loreLeaderBase": "Skyrim.esm:01A68E", "loreLeaderRace": "Nord", "loreLeaderFamous": true, "provokedOnly": true, "neutral": true, "storyWar": "companions", "agenda": "hold",
       // Athis, Njada, Ria and Torvar (loreRanks) are their rank and file: one invented whelp beside them, or the wages of
       // fourteen named men leave the guild too poor to offer the player work.
       "men": 10, "money": 1500, "supplies": 70, "officers": 4, "soldiers": 1
@@ -712,7 +716,7 @@
       "factions": [ "CollegeofWinterholdFaction" ],
       "holds": [ "Winterhold" ],
       "races": [ "Altmer", "Breton", "Dunmer", "Imperial", "Khajiit", "Argonian", "Nord", "Redguard" ],
-      "loreLeader": "Savos Aren", "loreLeaderBase": "Skyrim.esm:01C19F", "provokedOnly": true, "agenda": "hold",
+      "loreLeader": "Savos Aren", "loreLeaderBase": "Skyrim.esm:01C19F", "loreLeaderRace": "Dunmer", "provokedOnly": true, "agenda": "hold",
       "men": 8, "money": 3000, "supplies": 70, "officers": 3, "soldiers": 5
     },
     {
@@ -735,7 +739,7 @@
       "factions": [ "ThievesGuildFaction" ],
       "holds": [ "Rift", "Whiterun", "Haafingar", "Eastmarch", "Reach" ],
       "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Bosmer", "Khajiit", "Argonian", "Redguard" ],
-      "loreLeader": "Mercer Frey", "loreLeaderBase": "Skyrim.esm:01B07C", "provokedOnly": true, "agenda": "riches",
+      "loreLeader": "Mercer Frey", "loreLeaderBase": "Skyrim.esm:01B07C", "loreLeaderRace": "Breton", "provokedOnly": true, "agenda": "riches",
       "men": 12, "money": 2000, "supplies": 60, "officers": 4, "soldiers": 6
     },
     {
@@ -763,7 +767,7 @@
       "factions": [ "DarkBrotherhoodFaction" ],
       "holds": [ "Falkreath", "Pale" ],
       "races": [ "Nord", "Imperial", "Breton", "Dunmer", "Khajiit", "Argonian", "Redguard", "Altmer" ],
-      "loreLeader": "Astrid", "loreLeaderBase": "Skyrim.esm:01BDB4", "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "riches",
+      "loreLeader": "Astrid", "loreLeaderBase": "Skyrim.esm:01BDB4", "loreLeaderRace": "Nord", "loreLeaderFemale": true, "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "riches",
       "men": 6, "money": 3500, "supplies": 70, "officers": 3, "soldiers": 4
     },
     {
@@ -775,7 +779,7 @@
       "factions": [ "PenitusOculatusFaction", "DBPenitusOculatusFaction" ],
       "holds": [ "Haafingar", "Falkreath", "Pale" ],
       "races": [ "Imperial", "Imperial", "Breton", "Nord", "Redguard" ],
-      "loreLeader": "Commander Maro", "loreLeaderBase": "Skyrim.esm:01D4B5", "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "purge",
+      "loreLeader": "Commander Maro", "loreLeaderBase": "Skyrim.esm:01D4B5", "loreLeaderRace": "Imperial", "provokedOnly": true, "storyWar": "darkbrotherhood", "agenda": "purge",
       "men": 14, "money": 2500, "supplies": 75, "officers": 3, "soldiers": 6
     },
     {
@@ -786,7 +790,7 @@
       "factions": [ "BladesFaction" ],
       "holds": [ "Reach", "Whiterun" ],
       "races": [ "Breton", "Redguard", "Nord", "Imperial" ],
-      "loreLeader": "Delphine", "loreLeaderBase": "Skyrim.esm:013478", "provokedOnly": true, "storyWar": "mainquest", "agenda": "hold",
+      "loreLeader": "Delphine", "loreLeaderBase": "Skyrim.esm:013478", "loreLeaderRace": "Breton", "loreLeaderFemale": true, "provokedOnly": true, "storyWar": "mainquest", "agenda": "hold",
       "men": 2, "money": 600, "supplies": 50, "officers": 1, "soldiers": 2
     },
     {
@@ -803,7 +807,7 @@
       "factions": [ "SolitudeBardsCollegeFaction" ],
       "holds": [ "Haafingar" ],
       "races": [ "Imperial", "Breton", "Nord", "Bosmer", "Redguard" ],
-      "loreLeader": "Viarmo", "loreLeaderBase": "Skyrim.esm:0132AD", "provokedOnly": true, "agenda": "hold",
+      "loreLeader": "Viarmo", "loreLeaderBase": "Skyrim.esm:0132AD", "loreLeaderRace": "Altmer", "provokedOnly": true, "agenda": "hold",
       "men": 4, "money": 1200, "supplies": 60, "officers": 2, "soldiers": 3
     },
 
@@ -833,7 +837,7 @@
       "factions": [ "DLC1DawnguardFaction", "DLC1HunterFaction" ],
       "holds": [ "Rift", "Whiterun", "Pale", "Falkreath" ],
       "races": [ "Nord", "Nord", "Redguard", "Breton", "Imperial", "Orsimer", "Dunmer" ],
-      "loreLeader": "Isran", "loreLeaderBase": "Dawnguard.esm:00336A", "provokedOnly": true, "storyWar": "dawnguard", "agenda": "purge",
+      "loreLeader": "Isran", "loreLeaderBase": "Dawnguard.esm:00336A", "loreLeaderRace": "Redguard", "provokedOnly": true, "storyWar": "dawnguard", "agenda": "purge",
       "men": 24, "money": 900, "supplies": 65, "officers": 5, "soldiers": 8
     },
     {
@@ -868,7 +872,7 @@
       "factions": [ "DLC1VampireFaction" ],
       "holds": [ "Haafingar", "Hjaalmarch", "Pale", "Falkreath", "Rift" ],
       "races": [ "Breton", "Nord", "Imperial", "Altmer", "Dunmer", "Redguard" ],
-      "loreLeader": "Harkon", "loreLeaderBase": "Dawnguard.esm:003BA7", "storyWar": "dawnguard", "agenda": "expand",
+      "loreLeader": "Harkon", "loreLeaderBase": "Dawnguard.esm:003BA7", "loreLeaderRace": "Nord", "storyWar": "dawnguard", "agenda": "expand",
       "men": 22, "money": 5000, "supplies": 75, "officers": 5, "soldiers": 8
     },
 
@@ -921,7 +925,7 @@
       // Skyrim too. Its camps, ground and recruits stay on Solstheim; before the letter it never sets foot in Skyrim.
       "abroad": [ "hunt" ], "abroadAfter": { "quest": "DLC2MQ01", "stage": 10 },
       "races": [ "Nord", "Dunmer", "Imperial", "Breton", "Redguard" ],
-      "loreLeader": "Miraak", "loreLeaderBase": "Dragonborn.esm:017F7D", "agenda": "hunt",
+      "loreLeader": "Miraak", "loreLeaderBase": "Dragonborn.esm:017F7D", "loreLeaderRace": "Nord", "agenda": "hunt",
       "men": 18, "money": 300, "supplies": 50, "officers": 4, "soldiers": 6
     },
     {
@@ -1017,7 +1021,7 @@
         "Imperial",
         "Nord"
       ],
-      "loreLeader": "Quaranir", "loreLeaderBase": "Skyrim.esm:02BA3C",
+      "loreLeader": "Quaranir", "loreLeaderBase": "Skyrim.esm:02BA3C", "loreLeaderRace": "Altmer",
       "provokedOnly": true,
       "agenda": "hold",
       "men": 0,

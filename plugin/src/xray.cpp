@@ -67,9 +67,7 @@ bool IsAnimal(RE::Actor* a) {
 
 bool IsWildAnimal(RE::Actor* a) {
     if (!IsAnimal(a) || PlayerSide(a)) return false;
-    const auto* race = a->GetRace();
-    const char* rn = race ? race->GetFullName() : nullptr;
-    return !(rn && std::string_view(rn).find("Horse") != std::string_view::npos);  // someone's horse is not game
+    return !a->HasKeywordString("ActorTypeHorse");  // someone's horse is not game
 }
 
 float Health(RE::Actor* a) { return a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kHealth); }

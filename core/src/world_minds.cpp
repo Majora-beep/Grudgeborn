@@ -1028,7 +1028,7 @@ void World::mindsToJson(json& root) const {
     }
     json deaths = json::array();
     for (const auto& d : mindDeaths_) deaths.push_back({ d.ref, d.base, d.name, d.place, d.from, d.hour, d.knownAt });
-    root["minds"] = { { "deaths", std::move(deaths) }, { "list", std::move(list) }, { "next", nextMind_ }, { "rng", { mindRng_.state(), mindRng_.inc() } } };
+    root["minds"] = { { "deaths", std::move(deaths) }, { "list", std::move(list) }, { "mended", 1 }, { "next", nextMind_ }, { "rng", { mindRng_.state(), mindRng_.inc() } } };
 }
 
 void World::mindsFromJson(const json& root) {
@@ -1067,6 +1067,13 @@ void World::mindsFromJson(const json& root) {
             const int what = x[0];
             if (what < 0 || what >= static_cast<int>(Saw::Count)) continue;
             m.memories.push_back({ static_cast<Saw>(what), x[1], x[2], x[3], x[4], x[5], x[6] });
+        }
+        // Up to 0.1.9.1 the shout the Greybeards ask for was held against the player: Arngeir, Wulfgar, Einarth, Borri let it go, once.
+        static constexpr std::uint32_t kGreybeards[]{ 0x02C6C7, 0x02C6CA, 0x02C6CC, 0x02C6CE };
+        if (it->value("mended", 0) < 1 && std::ranges::find(kGreybeards, m.base) != std::end(kGreybeards) &&
+            std::erase_if(m.memories, [](const MindMemory& x) { return x.what == Saw::StruckMe || x.what == Saw::Struck; })) {
+            m.regard = std::max(m.regard, 0.0f);
+            m.fear = 0;
         }
         mindRefs_[m.ref] = m.id;
         minds_.emplace(m.id, std::move(m));

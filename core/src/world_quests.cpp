@@ -34,7 +34,10 @@ void World::questStage(const std::string& quest, int stage, std::string_view onl
             case QuestRule::Effect::Leave: leave(o, r); break;
             case QuestRule::Effect::Break: breakUp(o, r); break;
             case QuestRule::Effect::LeaderDies:
-                if (Person* l = questLeader(o)) recordDeath(l->id, true, {});
+                if (Person* l = questLeader(o)) {
+                    if (r.byPlayer) recordDeath(l->id, true, {});
+                    else leaderFell(o, *l, r);
+                }
                 break;
             case QuestRule::Effect::LastStand:
                 if (r.leaderDies)
@@ -52,6 +55,29 @@ void World::questStage(const std::string& quest, int stage, std::string_view onl
     }
     powersQuestStage(quest, stage);
     if (onlyOutfit.empty()) allianceQuestStage(quest, stage);  // world_alliances.cpp: armistices and the like
+}
+
+// He fell in his own quest, and the game says who comes after him (Yamarz at the giants' grove; Gularzob). Nobody's blame.
+void World::leaderFell(Outfit& o, Person& l, const QuestRule& r) {
+    l.alive = false;
+    l.deathHour = now_;
+    l.goal = {};
+    o.leader = kNoPerson;
+    Person* next = nullptr;
+    for (PersonId id : sortedIds(people_))
+        if (Person& q = people_.at(id); !r.successor.empty() && q.first == r.successor && q.last.empty() && q.outfit == o.id && q.active()) next = &q;
+    if (next) {
+        next->tier = Tier::Leader;
+        next->story.push_back({ dateOf(now_).year, std::format("Leads {}, after {}.", o.name, l.displayName()), now_ });
+        o.leader = next->id;
+    }
+    log(EventKind::Death, r.text.empty() ? std::format("{} is dead.", l.displayName()) : r.text, { l.id }, o.id, kNoOutfit, l.lastSeenHold);
+    kinHearOfDeath(l, false);
+    titleHolderDied(l, false);
+    jobsOnDeath(l.id, false);
+    raidsOnDeath(l.id, false);
+    membershipOnDeath(l.id, false);
+    chainOfCommand(o);
 }
 
 // Sided with them: they go home with what they came for, owe the player nothing, and come back in time.

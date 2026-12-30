@@ -70,6 +70,14 @@ RE::TESObjectREFR* Thing(RE::FormID ref) {  // a body, too
 }
 bool AtBody(gb::MindActKind k) { return k == gb::MindActKind::Attend || k == gb::MindActKind::Rob || k == gb::MindActKind::Carry; }
 
+// By the model it lies on the ground with, then by name: the name is in the player's own language.
+bool Robe(const RE::TESObjectARMO* worn) {
+    std::string has = worn->worldModels[RE::SEXES::kMale].GetModel() ? worn->worldModels[RE::SEXES::kMale].GetModel() : "";
+    has += worn->GetName() ? worn->GetName() : "";
+    std::ranges::transform(has, has.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return has.find("robe") != has.npos;
+}
+
 int Purse(RE::Actor* a) {
     auto* gold = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);  // Gold001
     if (!a || !gold) return 0;
@@ -172,7 +180,7 @@ gb::MindScene Look(const gb::PlayerState& st) {
     sc.faceHidden = sc.beast ? false : alignment::FaceHidden(player);
     sc.gold = Purse(player);
     if (auto* worn = player->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody))
-        sc.dress = worn->IsHeavyArmor() ? "heavy" : worn->IsLightArmor() ? "light" : std::string_view(worn->GetName() ? worn->GetName() : "").find("obe") != std::string_view::npos ? "robes" : "light";
+        sc.dress = worn->IsHeavyArmor() ? "heavy" : worn->IsLightArmor() ? "light" : Robe(worn) ? "robes" : "light";
     if (!lists) return sc;
     std::vector<std::pair<float, RE::Actor*>> close;
     for (auto& h : lists->highActorHandles) {

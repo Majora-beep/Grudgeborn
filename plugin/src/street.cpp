@@ -435,7 +435,7 @@ void TickTown() {
     std::string key = def->hold;
     std::ranges::transform(key, key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (key.starts_with("the ")) key.erase(0, 4);
-    auto* base = camps::SpawnBaseFor("hold_" + key);
+    auto* base = camps::AnyoneFor("hold_" + key);
     if (!post || !base || (now - g_town.since > 6 && alife::InSight(post->GetPosition()))) return;
     auto placed = post->PlaceObjectAtMe(base, false);
     auto* a = placed ? placed->As<RE::Actor>() : nullptr;

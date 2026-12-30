@@ -3,6 +3,7 @@
 #include "gb/types.h"
 
 #include <map>
+#include <optional>
 
 namespace gb {
 
@@ -15,6 +16,8 @@ struct QuestRule {
     // destroyed it (DBDestroy). LeaderDies: the quest's own leader died at the player's hand (MS02 250, Madanach).
     enum class Effect : std::uint8_t { Leave, Break, LastStand, Wipe, LeaderDies } effect = Effect::Leave;
     bool leaderDies = false;            // LastStand: the leader fell in the quest that broke them (Harkon)
+    bool byPlayer = true;               // LeaderDies: false = he fell in the quest, but not to the player (Yamarz)
+    std::string successor;              // LeaderDies: the officer (a "loreRanks" name) the game puts in his place (Gularzob)
     std::string global;                 // only when this game global has globalValue (checked by the plugin, which knows
     float globalValue = 0;              // the game; DLC1PlayingVampireLine tells the two Dawnguard endings apart)
     std::string text;                   // chronicle line when it happens
@@ -192,6 +195,7 @@ struct Outfit {
     std::string loreLeader;             // the game's own leader (Madanach, Tullius...) if any
     std::string loreLeaderBase;         // his actor base ("Skyrim.esm:01327E"; tools/resolve_leaders.py): his figure in the menu before he is met
     bool loreLeaderFemale = false;      // the game's leader is a woman (the Caller, Eola...)
+    std::optional<Race> loreLeaderRace;   // the game's own man is this, whatever else the outfit takes in (not given: one of "races")
     bool loreLeaderLocked = true;       // lore leaders are met only in the game's quests
     bool loreLeaderFamous = false;      // known by sight across Skyrim (Ulfric, the jarls): never "Undiscovered" in the menu
     std::vector<LoreRank> loreRanks;    // the game's own officers under the lore leader, seated first (from the data)

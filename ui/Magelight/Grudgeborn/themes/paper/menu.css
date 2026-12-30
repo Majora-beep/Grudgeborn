@@ -1,0 +1,174 @@
+/* Grudgeborn's Paper look, after uranreactor's Dear Diary (Nexus 23010): a journal bound in red leather lies open on a dark
+   desk. The sections are torn paper tabs behind its upper edge, the title a label stitched to the cover, the key hints a
+   torn strip under it; everything on the page is ink. Red ink is hatred, blue what is owed or good, green what is done.
+   The only light theme: ink replaces every light colour of the layout, which is the Norden theme's (imported). Where the
+   page shows a picture (the lineups, a person's own page: scenes/scenes.css) the picture is a plate pasted into the book
+   and what is written on it stays light. Federo is bundled (SIL OFL 1.1). The parchment, leather, desk and torn edges are
+   made by tools/backdrops/paper_theme.py and the ornaments drawn here; none of it is Dear Diary's. */
+@import url("../norden/menu.css");
+@font-face { font-family:"Federo"; src:url("../../fonts/Federo-Regular.ttf") format("truetype"); font-weight:300 700; }
+:root { --pick:#8f2418; --redc:156,40,26; --steelc:42,84,108; --edgec:62,48,34; --hic:92,70,44; --panelc:226,219,201;
+        --bg:#14100c; --panel:rgba(232,226,209,.62); --panel2:rgba(226,218,198,.8); --sep:rgba(62,48,34,.24); --tabon:#e6dfcc;
+        --edge:rgba(62,48,34,.42); --edge2:rgba(62,48,34,.72); --hi:rgba(92,70,44,.1); --act:rgba(92,70,44,.17);
+        --ink:#211a13; --text:#3a2f24; --dim:#64563f; --faint:#8d7f66; --bone:#1a130d; --line:rgba(62,48,34,.4);
+        --bright:#9c281a; --blood:#7a2015; --steel:#2a546c; --blued:#4d6c7e; --gold:#84600f; --green:#33662a; --focus:#8f2418;
+        --red:#9c281a; --redb:#7a2015; --tan:#6a4a1c; --blue:#2a546c;
+        --sans:"Federo","Jost","Futura","Century Gothic","Segoe UI",sans-serif; --r:.25vh; --rs:.2vh;
+        --sheet:url("paper.jpg"); --hide:url("leather.jpg");
+        --arrow:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='16' viewBox='0 0 26 16'><g fill='none' stroke='%23372a1d' stroke-width='1.5' stroke-linejoin='round'><path d='M8 8L15 1.5V14.5Z'/><path d='M1.5 8L8 2V14Z'/><path d='M15 6H26M15 10H26'/></g></svg>");
+        --knot:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='150' height='26' viewBox='0 0 150 26'><g fill='none' stroke='%23372a1d' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M2 13C18 3 34 3 50 13S82 23 98 13S118 4 126 7'/><path d='M2 13C18 23 34 23 50 13S82 3 98 13S118 22 126 19'/><path d='M20 13C30 8 40 8 50 13S70 18 80 13'/><path d='M20 13C30 18 40 18 50 13S70 8 80 13'/><path d='M126 7L138 13L126 19L131 13Z'/><path d='M140 13H149'/></g></svg>"); }
+html, body { font-size:1.62vh; }
+body { background:transparent; }
+body::before { background:url("desk.jpg") center / cover no-repeat, var(--bg); }
+
+/* ---- the book: leather, then the page. --st and --sb are where the layout's two lines stand (menu.html placeScene) ---- */
+#frame::before, #frame::after { content:""; position:fixed; z-index:-2; pointer-events:none; }
+#frame::before { left:5.4vw; right:5.4vw; top:calc(var(--st, 13vh) - 1.3vh); bottom:calc(var(--sb, 8vh) - 1.5vh); border-radius:.9vh;
+  background:linear-gradient(90deg, rgba(0,0,0,.45), transparent 2%, transparent 98%, rgba(0,0,0,.45)), var(--hide) 0 0 / 38vh;
+  box-shadow:0 1.6vh 5vh 1vh rgba(0,0,0,.75), inset 0 0 0 .14vh rgba(0,0,0,.5), inset 0 .3vh .5vh rgba(255,170,140,.16), inset 0 -.4vh .8vh rgba(0,0,0,.5); outline:.16vh dashed rgba(226,176,128,.55); outline-offset:-.62vh; }
+#frame::after { left:6.4vw; right:6.4vw; top:calc(var(--st, 13vh) + .3vh); bottom:calc(var(--sb, 8vh) + .1vh); border-radius:.3vh;
+  background:linear-gradient(90deg, rgba(58,40,22,.42), rgba(58,40,22,.1) 1.6%, transparent 5%, transparent 95%, rgba(58,40,22,.1) 98.4%, rgba(58,40,22,.42)),
+             linear-gradient(rgba(58,40,22,.26), transparent 4%, transparent 95%, rgba(58,40,22,.3)), var(--sheet) 0 0 / 82vh;
+  box-shadow:0 0 .9vh rgba(0,0,0,.75), .35vh .1vh 0 -.05vh #b9b09a, -.35vh .1vh 0 -.05vh #b9b09a, .6vh .15vh 0 0 #8e846e, -.6vh .15vh 0 0 #8e846e; }
+#frame.reading::before, #frame.reading::after { display:none; }  /* a broadsheet lies on the desk itself */
+:root.untitled .title { visibility:hidden; }  /* a person's page: the name is on the page */
+.hr, .hr.orn { background:none; } .hr.orn::after { display:none; }
+
+/* the tabs, torn, behind the book's upper edge; the one you are on stands higher and in full light */
+header { align-items:end; padding-bottom:0; column-gap:.9vw; z-index:auto; }
+.nav { gap:calc(.35vw * var(--fit)); align-items:flex-end; position:relative; top:-1.1vh; }
+.sec { position:relative; z-index:-3; color:#4f4431; letter-spacing:.05em; font-size:calc(1.62vh * var(--fit)); padding:1.25vh calc(.72vw * var(--fit)) 1vh; border:0;
+       background:url("tab_dim.png") center top / 100% 130% no-repeat; }
+.sec:hover { color:#17100a; }
+.sec.on { color:#8a2114; padding:1.75vh calc(.95vw * var(--fit)) 1.35vh; border:0; background:url("tab.png") center top / 100% 125% no-repeat; }
+.nav > .chip, .nav > .glyph { margin-bottom:1.1vh; }
+/* the title: a label stitched on the cover, over the page's edge */
+.title { position:relative; z-index:2; justify-self:center; box-sizing:border-box; max-width:100%; min-width:17vw; margin-bottom:-2vh; padding:.95vh .95vh; border-radius:.5vh;
+  background:var(--sheet) center / 60vh content-box, var(--hide) 0 0 / 38vh border-box; outline:.14vh dashed rgba(226,176,128,.6); outline-offset:-.55vh;
+  box-shadow:0 .5vh 1.4vh rgba(0,0,0,.6), inset 0 .25vh .4vh rgba(255,170,140,.18); }
+.title h1 { font-size:2.75vh; letter-spacing:.1em; padding:.45vh 1.2vw 0; color:var(--ink); }
+.title div { font-size:1.36vh; margin:0; padding:0 .5vw .5vh; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#strip { padding-top:2.9vh; padding-bottom:1vh; border-bottom:0; background:linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent) left bottom / 100% 1px no-repeat; }
+#strip:empty { display:block; padding:2.4vh 0 0; background:none; }
+#strip .items { gap:1.9vw; } #strip .it { font-size:1.55vh; letter-spacing:.05em; color:var(--dim); }
+#strip .it.on { color:var(--bright); border-bottom:.22vh solid var(--bright); }
+/* the key hints, on a torn strip that sticks out under the book */
+footer { align-self:center; min-width:34vw; box-sizing:border-box; margin-top:1.5vh; padding:.85vh 2.4vw 1.15vh; color:var(--ink); background:url("strip.png") center / 100% 100% no-repeat; position:relative; }
+.chip, .keycap, .glyph { background:#efe9d9; border-color:rgba(62,48,34,.6); color:var(--ink); } .chip { box-shadow:0 .12vh 0 rgba(62,48,34,.55); }
+#frame { bottom:2.2vh; }
+
+/* ---- writing on the page ---- */
+h3 { letter-spacing:.06em; font-size:1.62vh; }
+h3::before { width:2.3vh; height:1.4vh; transform:none; border:0; background:var(--arrow) center / contain no-repeat; }
+h3::after { height:.45vh; border-top:1px solid rgba(62,48,34,.62); border-bottom:1px solid rgba(62,48,34,.4); background:none; -webkit-mask-image:linear-gradient(90deg, #000 55%, transparent); mask-image:linear-gradient(90deg, #000 55%, transparent); }
+h3 { gap:.5vw; }
+.since { font-size:1.45vh; letter-spacing:.08em; } .since::before, .since::after { height:1.9vh; background:var(--knot) right center / auto 1.7vh no-repeat; opacity:.8; } .since::after { transform:scaleX(-1); }
+.mdiv { letter-spacing:.07em; font-size:1.3vh; }
+.word { letter-spacing:.03em; } .lbl, .tlabel, .kv .k, .tile .t, .nrow .t, .fact .fl { letter-spacing:.06em; }
+.tlabel, .kv .k, .fact .fl { font-size:1.3vh; } .tile .t { font-size:1.2vh; } .card .cs { letter-spacing:.05em; font-size:1.15vh; } .card .ce { font-size:1.22vh; }
+.stars { color:#b7ac94; } .stars b { color:var(--ink); }
+main, .list, .panel, .askl, .askb .tx { scrollbar-color:#7d6d54 transparent; }
+
+/* slips of cleaner paper on the page */
+.card, .tile, .box, .list, .grid, .jcard, .hb { box-shadow:0 .2vh .55vh rgba(50,34,18,.32); }
+.card { background:linear-gradient(rgba(255,252,240,.28), rgba(255,252,240,0) 60%), #ded7c4; }
+.card.lead { background:linear-gradient(rgba(255,252,240,.4), rgba(255,252,240,0) 60%), #e2dbc8; outline:1px solid rgba(62,48,34,.4); outline-offset:-.55vh; }
+.card.hate { background:linear-gradient(90deg, rgba(156,40,26,.24), transparent 75%), #ded7c4; }
+.card.owes { background:linear-gradient(90deg, rgba(42,84,108,.18), transparent 75%), #ded7c4; }
+.card.nemesis { box-shadow:0 0 0 .16vh var(--bright), 0 .3vh .9vh rgba(120,30,18,.45); }
+.card.vacant { border-color:rgba(62,48,34,.42); background:rgba(92,70,44,.06); box-shadow:none; } .card.vacant .cn { color:#7b6d55; letter-spacing:.06em; }
+.card.dead { border-color:rgba(62,48,34,.3); background:#c4bba5; box-shadow:none; } .card.dead .cn { color:#5d5140; text-decoration:line-through; text-decoration-color:rgba(156,40,26,.7); }
+.card.sel, .card.hate.sel, .card.nemesis.sel { border-color:var(--bright); background:linear-gradient(rgba(255,252,240,.7), rgba(255,252,240,.25)), #e4ddca; }
+.card.boss { outline-color:rgba(33,26,19,.75); }
+.tag.red { color:var(--bright); } .btn { background:#e4ddca; border-color:rgba(62,48,34,.55); letter-spacing:.05em; font-size:1.5vh; box-shadow:0 .15vh 0 rgba(62,48,34,.5); } .btn:hover { background:#efe9d9; }
+.btn.sel { background:#f3eddd; color:var(--bright); border-color:var(--bright); } .tag.tan { color:var(--ink); }
+.box.grey { box-shadow:inset 3px 0 0 0 #7b6d55, 0 .2vh .55vh rgba(50,34,18,.32); }
+.box, .hb { background-color:#dcd5c1; } .box .lbl2 { letter-spacing:.04em; } .hb .htt { letter-spacing:.04em; }
+.li::before { border-color:#7b6d55; } .li.sel, .opt.sel { border-color:rgba(62,48,34,.7); background:rgba(255,252,240,.42); }
+.list { background:rgba(236,230,214,.5); } .bigname { letter-spacing:.05em; background:none; padding-left:0; margin-left:0; color:var(--ink); border-bottom:1px solid rgba(62,48,34,.55); }
+.meter { background:rgba(62,48,34,.16); border-color:rgba(62,48,34,.5); } .meter i { background:linear-gradient(90deg, #7fa0b0, #b9a05a 30%, #b07f2c 55%, #a34524 80%, #861f14); } .meter.small i { background:var(--dim); }
+.abar { background:rgba(62,48,34,.14); border-color:rgba(62,48,34,.4); } .abar i.l, .abar i.good { background:linear-gradient(90deg, #7d9aa8, #2a546c); } .abar i.d, .abar i.bad { background:linear-gradient(270deg, #b9674f, #9c281a); }
+.gauge .tube { background:linear-gradient(180deg, #2a546c 0%, #5f8597 28%, #a89f8a 50%, #b0563f 72%, #861f14 100%); }
+.arow.unheard { opacity:.75; }
+.fact, .aout { border-left-color:#7b6d55; } .fact.unknown { border-left-color:rgba(62,48,34,.25); }
+.cr .ci svg { stroke:#7b6d55; } .ni { background:#e8e1cf; }
+.seg { border-color:rgba(62,48,34,.5); } .seg span, .holds span { letter-spacing:.04em; font-size:1.32vh; background:rgba(232,226,209,.55); }
+.seg span.on, .holds span.on { background:#f1ebda; color:var(--bright); border-color:rgba(156,40,26,.75); box-shadow:none; } .seg span.on { box-shadow:inset 0 -.2vh 0 0 var(--bright); }
+.holds span i { color:#85765c; } .holds span.on i { color:var(--dim); }
+.opt .bx { transform:none; border-radius:.3vh; border-color:var(--ink); width:1.5vh; height:1.5vh; position:relative; } .opt.on .bx { background:none; border-color:var(--ink); }
+.opt.on .bx::after { content:""; position:absolute; left:.42vh; top:-.42vh; width:.55vh; height:1.35vh; border-right:.26vh solid var(--green); border-bottom:.26vh solid var(--green); transform:rotate(38deg); }
+.track .grp i { border-color:#6d5f49; }
+/* photographs and figures are pasted in: a white margin round a dark picture */
+.face, .rkface { border:.28vh solid #ece6d6; box-shadow:0 .15vh .6vh rgba(40,26,12,.6); border-radius:0; box-sizing:border-box; }
+.letter { background:linear-gradient(rgba(255,252,240,.5), rgba(255,252,240,.32)), var(--sheet) center / 70vh; box-shadow:0 .5vh 1.8vh rgba(40,26,12,.5); }
+/* the sheet itself is named here, not through --np-paper: paper.css would look for the picture beside itself */
+:root[data-theme="paper"] .paper, :root[data-theme="paper"] .np-slipin { background:linear-gradient(rgba(255,252,240,.42), rgba(255,252,240,.3)), var(--sheet) center / 80vh; }
+.paper { --np-paper:#e4ddca; --np-shadow:0 .6vh 2vh rgba(40,26,12,.55); --np-ink:#211a13; --np-dim:rgba(33,26,19,.72);
+         --np-accent:#1a130d; --np-red:#9c281a; --np-mast:var(--sans); --np-mast-weight:400; --np-mast-track:.1em; --np-mast-size:7vh; }
+
+/* ---- what the shared sheets draw for a dark page (they load after this one, hence the longer selectors) ---- */
+:root[data-theme="paper"] .sqmap { background:radial-gradient(ellipse 70% 70% at 50% 50%, rgba(255,250,232,.3), rgba(92,64,34,.2)), rgba(214,204,178,.9); border:1px solid rgba(62,48,34,.75); box-shadow:inset 0 0 3.4vh rgba(82,54,26,.45); }
+:root[data-theme="paper"] .sqmap .ld { stroke:#9a8560; } :root[data-theme="paper"] .sqmap .rd { stroke:#4c3a26; opacity:.8; }
+:root[data-theme="paper"] .sqmap .pl { color:#1f170f; text-shadow:0 0 .3vh #e2d9bf, 0 0 .3vh #e2d9bf, 0 0 .7vh #e2d9bf; } :root[data-theme="paper"] .sqmap .pl.settlement { color:#4d4030; }
+:root[data-theme="paper"] .sqmap .hn { opacity:.36; } :root[data-theme="paper"] .sqmap .dot { border-color:#e2d9bf; } :root[data-theme="paper"] .sqmap .ar { fill-opacity:.14; }
+:root[data-theme="paper"] .sqmap .you { background:#f3eddd; box-shadow:0 0 0 .2vh #f3eddd; } :root[data-theme="paper"] .neutral { --side:#8a6410; }
+:root[data-theme="paper"] .sqm { background:#efe8d5; box-shadow:0 0 0 .14vh rgba(239,232,213,.9), 0 .2vh .5vh rgba(40,26,12,.6); } :root[data-theme="paper"] .sqm.pick { background:var(--side); } :root[data-theme="paper"] .sqm.pick svg { stroke:#f6f0e0; }
+:root[data-theme="paper"] .sqfind { filter:drop-shadow(0 0 .25vh #f3eddd) drop-shadow(0 0 .5vh #f3eddd); } :root[data-theme="paper"] .sqfind svg { fill:#b07c12; stroke:#3a2708; }
+:root[data-theme="paper"] .sqcard, :root[data-theme="paper"] .rkd { background:rgba(236,230,214,.6); box-shadow:0 .2vh .55vh rgba(50,34,18,.28); }
+:root[data-theme="paper"] .sqrow.pick, :root[data-theme="paper"] .rkr.pick, :root[data-theme="paper"] .rkr.you { background:rgba(255,252,240,.5); }
+:root[data-theme="paper"] .rkc { background:linear-gradient(rgba(255,252,240,.5), rgba(255,252,240,.15)), #dcd5c1; box-shadow:0 .2vh .6vh rgba(50,34,18,.34); } :root[data-theme="paper"] .rkc.pick { background:#ece6d6; }
+:root[data-theme="paper"] .rkbar { background:rgba(62,48,34,.18); } :root[data-theme="paper"] .crest { box-shadow:inset 0 0 0 calc(var(--sz) * .045) rgba(0,0,0,.3), inset 0 0 0 calc(var(--sz) * .075) rgba(255,255,255,.18), 0 .15vh .45vh rgba(40,26,12,.65); }
+:root[data-theme="paper"] .crest.blank { background:#a89d86; } :root[data-theme="paper"] .crest.blank svg { stroke:#5d5140; }
+:root[data-theme="paper"] .kt .sg { background:#ebe4d2; } :root[data-theme="paper"] .vsw > span.on { background:#f1ebda; color:var(--bright); }
+:root[data-theme="paper"] #cursor .edge { box-shadow:0 0 0 .16vh rgba(244,238,222,.9), inset 0 0 0 .14vh rgba(244,238,222,.75), 0 0 1.4vh .2vh rgba(60,20,10,.4); } :root[data-theme="paper"] #cursor .wash { opacity:.09; }
+
+/* a question over the game: a sheet in its binding */
+:root[data-theme="paper"] .askp { background:linear-gradient(90deg, rgba(58,40,22,.22), transparent 6%, transparent 94%, rgba(58,40,22,.22)) padding-box, var(--sheet) center / 82vh padding-box, var(--hide) 0 0 / 38vh border-box; border:1.5vh solid transparent;
+  border-radius:.8vh; outline:.15vh dashed rgba(226,176,128,.6); outline-offset:-.85vh; box-shadow:0 1.6vh 6vh rgba(0,0,0,.75), inset 0 0 1vh rgba(0,0,0,.55); }
+:root[data-theme="paper"] .askb .rule::after { background:#d8d0bb; } :root[data-theme="paper"] .askb .t { letter-spacing:.04em; }
+
+/* ---- the plates: the lineup and a person's own page. The picture is pasted in; its writing is light ---- */
+:root[data-theme="paper"] #scene { left:7.3vw; right:7.3vw; top:calc(var(--st, 0px) + 1.5vh); bottom:calc(var(--sb, 0px) + 1.2vh); box-shadow:0 0 0 .5vh #ece6d6, 0 .3vh 1.2vh .5vh rgba(40,26,12,.6); overflow:hidden; }
+:root[data-theme="paper"] #scene::before { left:-7.3vw; top:calc(-1.5vh - var(--st, 0px)); filter:sepia(.9) saturate(.75) brightness(1.15); }
+:root[data-theme="paper"] #scene::after { border:0; box-shadow:inset 0 0 5vh rgba(20,10,4,.8); }
+:root[data-theme="paper"][data-scene="wall"] #body, :root[data-theme="paper"][data-scene="hall"] #body,
+:root[data-theme="paper"][data-scene="wall"] #strip, :root[data-theme="paper"][data-scene="hall"] #strip,
+:root[data-theme="paper"][data-scene="wall"] #bars, :root[data-theme="paper"][data-scene="hall"] #bars, :root[data-theme="paper"] #astage {
+  --ink:#f0e8d6; --text:#d9cfba; --dim:#b7ab93; --faint:#7d725e; --bone:#fbf5e6; --bright:#f0806c; --red:#f0806c; --steel:#a9cbdc; --blue:#a9cbdc; --gold:#e6c36a; --tan:#dcc596; --green:#a5cc8e;
+  --line:rgba(236,226,204,.32); --sep:rgba(236,226,204,.2); --edge:rgba(236,226,204,.36); --edge2:rgba(236,226,204,.62); --hi:rgba(236,226,204,.1); --act:rgba(236,226,204,.18); --hic:236,226,204;
+  --panel:rgba(28,20,14,.78); --cp:rgba(28,20,14,.78); --ce:rgba(236,226,204,.36); --ce2:rgba(236,226,204,.6); --cb:#fbf5e6; --cd:#b7ab93; --ci:#f0e8d6; color:var(--text); }
+:root[data-theme="paper"][data-scene="wall"] #strip .it.on, :root[data-theme="paper"][data-scene="hall"] #strip .it.on { color:#fbf5e6; border-bottom-color:#e8b49c; }
+:root[data-theme="paper"][data-scene="wall"] h3::before, :root[data-theme="paper"][data-scene="hall"] h3::before { filter:invert(1) sepia(.3); }
+/* keys and choices on the plate: the keys stay paper, the choice taken is a light line */
+:root[data-theme="paper"] .chip, :root[data-theme="paper"] .keycap, :root[data-theme="paper"] .glyph { color:#211a13; border-color:rgba(62,48,34,.6); }
+:root[data-theme="paper"][data-scene="wall"] .vsw > span.on { background:rgba(236,226,204,.2); color:#fbf5e6; }
+:root[data-theme="paper"][data-scene="hall"] .tag { background:rgba(28,20,14,.7); border-color:rgba(236,226,204,.36); color:#d9cfba; } :root[data-theme="paper"][data-scene="hall"] .tag.red { background:rgba(120,32,20,.4); border-color:rgba(240,128,108,.55); color:#f6b3a4; }
+/* warm light on the ranks, not the North's blue */
+:root[data-theme="paper"][data-scene="wall"] #stage .slot::before { background:radial-gradient(ellipse 27% 2.1vh at 50% calc(100% - 2.7vh), rgba(6,3,0,.95), rgba(6,3,0,.6) 48%, transparent 100%),
+  radial-gradient(ellipse 48% 4.6vh at 50% calc(100% - 3.4vh), rgba(226,184,124,.18), transparent 100%), radial-gradient(ellipse 40% 74% at 50% 4%, rgba(226,190,136,.12), rgba(226,190,136,.04) 55%, transparent 100%); }
+:root[data-theme="paper"][data-scene="wall"] #stage .slot.sel::before { background:radial-gradient(ellipse 27% 2.1vh at 50% calc(100% - 2.7vh), rgba(6,3,0,.95), rgba(6,3,0,.6) 48%, transparent 100%),
+  radial-gradient(ellipse 50% 5vh at 50% calc(100% - 3.4vh), rgba(240,200,140,.34), transparent 100%), radial-gradient(ellipse 42% 80% at 50% 2%, rgba(240,204,150,.22), rgba(240,204,150,.08) 55%, transparent 100%); }
+:root[data-theme="paper"][data-scene="hall"] .prow.sel { background:linear-gradient(90deg, rgba(236,216,180,.24), rgba(236,216,180,.08)); } :root[data-theme="paper"][data-scene="hall"] .prow.sel .sg { background:#ece6d6; color:#211a13; border-color:#ece6d6; }
+:root[data-theme="paper"][data-scene="hall"] .prow .sg { background:rgba(28,20,14,.7); } :root[data-theme="paper"][data-scene="hall"] .prow:not(.red):not(.blue):not(.bone):not(.sel) .sg { color:#d9cfba; border-color:rgba(236,226,204,.45); }
+:root[data-theme="paper"][data-scene="hall"] .prow.unknown { color:#a3967d; } :root[data-theme="paper"][data-scene="hall"] .prow.unknown:not(.sel) .sg { color:#a3967d; border-color:rgba(236,226,204,.25); } :root[data-theme="paper"][data-scene="none"] .prow.unknown { color:#857759; } :root[data-theme="paper"][data-scene="none"] .prow.unknown .sg { color:#857759; border-color:rgba(62,48,34,.35); }
+/* the plate's own small boxes, warm like it */
+:root[data-theme="paper"][data-scene="hall"] .prec > div { background:rgba(28,20,14,.78); border-color:rgba(236,226,204,.32); }
+:root[data-theme="paper"][data-scene="hall"] .li.sel { background:rgba(236,216,180,.2); border-color:rgba(236,226,204,.55); } :root[data-theme="paper"][data-scene="hall"] .list .li.sel { background:rgba(255,252,240,.5); border-color:rgba(62,48,34,.7); }
+/* the list beside a follower is a slip of paper on the plate */
+:root[data-theme="paper"][data-scene="hall"] .list { --cd:#64563f; --ci:#211a13; --ink:#211a13; --text:#3a2f24; --dim:#64563f; --faint:#8d7f66; --bright:#9c281a; --red:#9c281a; --line:rgba(62,48,34,.4); --hic:92,70,44; --edge:rgba(62,48,34,.42); color:#3a2f24;
+  background:linear-gradient(rgba(255,252,240,.2), rgba(255,252,240,.1)), var(--sheet) center / 82vh; }
+/* the slip beside a person: paper again */
+:root[data-theme="paper"] .pcard { --band:92,34,26; --ink:#211a13; --text:#3a2f24; --dim:#64563f; --bright:#9c281a; --red:#9c281a; --steel:#2a546c; --blue:#2a546c; --gold:#84600f; --tan:#6a4a1c; --green:#33662a; --ci:#211a13; --cd:#64563f; --cb:#1a130d;
+  background:linear-gradient(rgba(255,252,240,.2), rgba(255,252,240,.1)), var(--sheet) center / 82vh; border-color:rgba(62,48,34,.7); color:#3a2f24; }
+:root[data-theme="paper"] .pcard.blue { --band:38,76,98; } :root[data-theme="paper"] .pcard.bone { --band:122,88,24; }
+:root[data-theme="paper"] .pin .dim, :root[data-theme="paper"] .pl i, :root[data-theme="paper"] .pd b, :root[data-theme="paper"] .pkv span, :root[data-theme="paper"] .pmore, :root[data-theme="paper"] .pbig { color:#64563f; }
+:root[data-theme="paper"] .pin h4, :root[data-theme="paper"] .pbig b, :root[data-theme="paper"] .pkv b { color:#1a130d; } :root[data-theme="paper"] .pin h4, :root[data-theme="paper"] .pmore { border-top-color:rgba(62,48,34,.35); }
+:root[data-theme="paper"] .pkv b.red, :root[data-theme="paper"] .pbig b.red { color:#9c281a; } :root[data-theme="paper"] .pbig .stars { color:#b7ac94; } :root[data-theme="paper"] .pbig .stars b { color:#1a130d; }
+:root[data-theme="paper"] .pcard .sg { background:#ebe4d2; color:#3a2f24; border-color:rgba(62,48,34,.55); } :root[data-theme="paper"] .pcard .pl.red .sg { color:#9c281a; border-color:rgba(156,40,26,.7); }
+/* the figure keeps to the plate */
+:root[data-theme="paper"] .pp #pstage, :root[data-theme="paper"] .split.fsplit #pstage { top:calc(var(--st, 13vh) + 1.5vh); right:7.3vw; bottom:calc(var(--sb, 7vh) + 1.2vh); width:47vw; }
+:root[data-theme="paper"] .split.fsplit #pstage { width:34vw; } :root[data-theme="paper"] .pp.met #pstage { width:38vw; }
+/* a person's page without its picture (figures off): ink */
+:root[data-theme="paper"][data-scene="none"] .pcol h2, :root[data-theme="paper"][data-scene="none"] .pcol h3, :root[data-theme="paper"][data-scene="none"] .prow em, :root[data-theme="paper"][data-scene="none"] .prow.sel, :root[data-theme="paper"][data-scene="none"] .prec b { color:var(--ink); }
+:root[data-theme="paper"][data-scene="none"] .prow .sg { background:#ebe4d2; color:#3a2f24; border-color:rgba(62,48,34,.55); } :root[data-theme="paper"][data-scene="none"] .prow.red .px { color:var(--bright); } :root[data-theme="paper"][data-scene="none"] .prow.sel { background:rgba(255,252,240,.5); }
+:root[data-theme="paper"][data-scene="none"] .prow.sel .sg { background:var(--ink); color:#efe8d5; } :root[data-theme="paper"][data-scene="none"] .prec > div { background:#dcd5c1; border-color:rgba(62,48,34,.4); } :root[data-theme="paper"][data-scene="none"] .prec span { color:var(--dim); }

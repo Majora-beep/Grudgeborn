@@ -278,6 +278,7 @@ void Truce(gb::SquadId squad, bool on);     // they attack nobody of their own a
 gb::AlifeContext Where();                   // where the player is on the graphs, the hour and the timescale
 bool InLoadedArea(const RE::NiPoint3& p);
 bool InSight(const RE::NiPoint3& p);        // could he see something appear there
+void LeaveBehind(RE::TESObjectREFR* r);     // ours to take away once the player is well off (kept across saves)
 RE::TESBoundObject* BaseOf(const std::string& form);  // "Skyrim.esm:039CFC"
 bool SettledByAlife(RE::BGSLocation* loc);  // the guards cleared this camp off-screen and we laid its dead: not the player's work
 }
@@ -325,6 +326,8 @@ constexpr std::uint32_t kRecord = 'CAMP';  // co-save record: wary men's own agg
 void Install();
 void Tick(const gb::PlayerState& st);
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // someone out of the outfit's lists in forms.json, or null
+RE::TESBoundObject* AnyoneFor(const std::string& outfitKey);     // the same, or a hold's own guard
+RE::TESBoundObject* Someone(RE::TESBoundObject* form);           // one of a leveled list, which the game can't place itself; anything else as it is
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
 RE::Actor* Place(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos);  // his body, name, dress and gear; told to the sim
 // A camp a questline seals (Blackreach before Elder Knowledge, Castle Volkihar before Bloodline...): false until the
@@ -524,7 +527,10 @@ namespace gear {
 void LoadSettings();                    // Grudgeborn.ini [Gear], before the simulation is made
 void PrepareData(gb::GearData& gear);   // kDataLoaded, before the world: cut lines at missing masters, runtime form ids
 void Install();                         // kDataLoaded: the material pools, the actor-loaded sink
-void Apply(RE::Actor* a, const gb::Loadout& l);
+void Apply(RE::Actor* a, const gb::Loadout& l);  // now, or as soon as his body stands
+// What changes an actor's clothes, arms or race: at once if his body stands, else once the game has built it, in the order asked.
+void WhenBuilt(RE::Actor* a, std::function<void(RE::Actor*)> what);
+void Wear(RE::Actor* a, RE::BGSOutfit* outfit);  // his outfit from now on, put on him WhenBuilt
 std::vector<RE::FormID> Pieces(const gb::Loadout& l);      // what Apply would dress him in
 void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);  // after they were put in his pack
 void Tick();                            // actors that loaded in: dress the ones we know
@@ -571,6 +577,7 @@ void Brawls(RE::Actor* a, bool on);  // in the game's own brawl faction: the gua
 void Fists(RE::Actor* a, bool on);   // the same, his weapons away, and he can't die of it
 void Unarm(RE::Actor* a);
 RE::TESNPC* Citizen(gb::Race race, bool female);  // the plain citizen of that race and sex, or null
+void Leave(RE::Actor* a);                         // a citizen made for something else (a cart's man): no longer one of the streets
 RE::Actor* Settle(const gb::TownPresence& who, RE::TESObjectREFR* at);  // one of them put down at `at`, to live around it (a camp in the wilds)
 void Reset();
 }
@@ -598,6 +605,14 @@ bool Idle(RE::Actor* a, const std::string& form);   // one of the game's animati
 }
 
 // minds.cpp: everyone the player meets has a mind (gb/minds.h): who is near him -> the sim -> what they do about it.
+// roads.cpp: whoever wants something of the player on the road (world_squadmeet.cpp): the man who ran for help, the leader
+// of a squad; and a fight heard, a burnt camp's smoke seen from afar.
+namespace roads {
+void Tick();
+void Order(gb::SquadTask task, const std::string& where);  // to the player's own men, from the menu
+void Reset();
+}
+
 namespace street {
 constexpr std::uint32_t kRecord = 'STRT';  // co-save record: what of ours stands in the save, to be undone after a load
 void LoadSettings(gb::StreetRules& r);     // Grudgeborn.ini [Street], before the simulation is made

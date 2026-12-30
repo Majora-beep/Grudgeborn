@@ -1,6 +1,6 @@
 {
  "_comment": "Grudgeborn.esp FormIDs (light range 0x800-0xFFF), kept by tools/build_plugin.py: a record never changes its ID; removed records are retired, not reused.",
- "next": "0xC27",
+ "next": "0xC29",
  "ids": {
   "GB_LinkTarget": "0x800",
   "GB_LinkHome": "0x801",
@@ -588,6 +588,8 @@
   "GB_VL0487": "0xC24",
   "GB_VL0488": "0xC25",
   "GB_VL0489": "0xC26",
+  "GB_AlifeRun": "0xC27",
+  "GB_CampTrader": "0xC28",
   "GB_PeopleQuest": "0xF00"
  },
  "retired": {

@@ -892,7 +892,9 @@ or plain text; meant for the courier letters too). Plugin: `plugin/src/news.cpp`
   `paper.css` lays it out; each theme dresses it through `--np-*` variables (Norden plain paper and Jost capitals,
   dark fantasy stained vellum and blackletter, classic parchment and the Sovngarde capitals;
   the Edge, Nordic, Oathvein and Vel'dun themes, 2026-12-22, build on Norden's sheets by `@import` and give their own
-  paper, ink and capitals). The content is the
+  paper, ink and capitals; so does Paper, 2026-12-29, after Dear Diary: the one light theme, a journal bound in leather, its
+  textures made by `tools/backdrops/paper_theme.py`; the pages with a picture behind them are plates pasted into the book,
+  written on in light). The content is the
   book's: `news.h issueJson` builds the page's JSON from the same issue, and the wanted and funeral lines are worded
   by the same functions. A courier hawks it ("fresh off the press"); once bought, a notice says who handed it over
   and that it is kept with the letters: the menu's Letters section lists the bought issues the desk still keeps
@@ -5373,7 +5375,9 @@ connectivity, across cells too. So the graph is baked from navmesh, not guessed 
   the valley under it). Cells join where their triangles do. Wild edges are slower than roads.
 - **Sites:** Locations with a map marker or a centre marker in the worldspace: towns and cities, forts and military
   camps, the camps of `camps.json`, the bandit camps of `camp_proposals.json`, animal dens and giant camps. Each is a
-  node at its marker, joined to the nearest road and wild nodes.
+  node at its marker, joined to the nearest road and wild nodes. Some Locations are copies in the masters that still
+  name the original's marker (Windstad Manor and Heljarchen Hall name Lakeview Manor's, Shroud Hearth Barrow names Dead
+  Men's Respite's, 17 in all): `place_of()` stands those at the map marker of their own name (2026-12-29).
 - **Holds:** each exterior cell names its Location (XLCN); its parent chain ends at the hold (as `resolve_forms.py`
   does it). Every node gets the hold of the cell it lies in.
 - Tamriel (Skyrim.esm 00003C) first, then Solstheim (Dragonborn.esm DLC2SolstheimWorld). Read from the masters only
@@ -5453,7 +5457,8 @@ connectivity, across cells too. So the graph is baked from navmesh, not guessed 
 
 ### Who owns what (no clash with the camps and wars)
 
-- **Outfit camps** (`camps.json`): `world_camps.cpp` and the wars stay the only owners. A-Life only follows: a squad
+- **Outfit camps** (`camps.json`): `world_camps.cpp`, the wars and the raids own them. A-Life takes one only through a
+  raid of its own making ("for the ground", below), settled by the raids' own rules. A squad
   whose home camp changed hands goes to the nearest camp its outfit still holds, or breaks up. Garrisons are never
   brought online at their own camp: the game's own placed occupants already are them (except the new owners of a
   captured camp, below).
@@ -5596,7 +5601,63 @@ faction's Hierarchy or a man's page. Crests are the letters' wax seals (`SEALS`)
 "Unknown" for the rest: a faction is known as in the Hierarchy, nobody from the start (user, 2026-12-19). Seeing a squad,
 or being told of one, is hearing of its outfit (`discoverOutfit`).
 
-**Unverified in game:** all of the plugin side of both sections: kept bodies shown and hidden, names with NPCs Names
+### Squads that react (2026-12-29)
+
+`core/src/world_squadwar.cpp`, `core/src/world_squadmeet.cpp`; plugin `alife.cpp`, `roads.cpp`. Each has its switch.
+
+- **Marches** (`bMarches`). An outfit with a war band to spare plans a raid "for the ground" (`RaidMotive::Ground`) on an
+  enemy's camp, and the band itself walks there: the raid is as strong as the men who arrive. One march at a time in a
+  worldspace. Who wins is the raids' business; won, the camp is theirs and the band lives in it; lost, what is left goes
+  home. Cut down on the road, by other squads or by the player, the raid never happens.
+- **Land** (`bLandMatters`). An outfit is measured against the camps it began with: more ground, more men; less, some
+  leave. Both have limits, and the last camp is never marched on, so nobody is wiped out and nobody swallows Skyrim.
+- **Reinforcements** (`bReinforcements`). Friends near an off-screen fight hurry to it and fight on their side's behalf
+  (`SquadBattle::helpers`). Wolves and robbers go to where the dead lie; robbers go through what others left.
+- **Calls for help** (`bCallsForHelp`, needs `bMidFight`). From a fight 9500-48000 units off in which the player's own
+  side, or honest folk he has nothing against, are caught, one man may run to him (at most one in 40 hours). The fight
+  waits while he is asked, and holds out three hours if he says he will come; it is marked on his squad map. Come and
+  they live: coin, favour, a kindness. Promise and stay away: they remember. No is no, and costs nothing.
+- **Rival hunters** (`bRivalHunters`). A day after he took a hunt, a camp to clear or a man to kill (never a nemesis, a
+  leader or anyone the game protects), a band of hunters may go after the same. They ask about in a town first, walk
+  there, work some hours (never settled off-screen with him within 12000 units), and carry the proof back. If they get
+  there first the job ends **without blame**. Met on the road they can be asked to share (60% of the pay for him),
+  warned off, or bought out once they have the proof (half the pay); killing them gives him the proof. His job's notes
+  name them only once he has seen or heard of them.
+- **From afar** (`bFarSigns`). A fight 6000-20000 units off is heard now and then from its direction (the game's own
+  distant battle, a wolf's howl, a dragon's roar). A camp burnt in a raid smokes for 30 hours: the game draws the
+  column only where the land is loaded, so it is seen from near, not across a hold.
+- **Asking the player** goes through one place (`World::roadTalk` -> `roadAsk`/`roadAnswer` -> `roads.cpp`), one at a time,
+  only when he is calm. Nothing in a poll rolls A-Life's dice: what must not depend on how often the game asks goes by
+  a hash of the fight.
+
+### Living among them (2026-12-29)
+
+`core/src/world_squadlife.cpp`; plugin `roads.cpp`, `alife.cpp`; menu World > Squads. Each has its switch. Talking to a man
+of a squad that is no enemy opens one box (`squadTalk`, the same way in as the asks above) with whatever applies.
+
+- **Walking along** (`bTagAlong`). With 6000 units of road or more left he may go with them; travellers pay for it on a
+  long road (30 septims and one more per 700 units). More than 1.5 hours out of their sight (9000 units) and they go on
+  without him. At the end: a share of what they took on the way, a little favour, the fee if half of them live.
+- **Work** (`bSquadWork`). By the day a squad may want a bandit camp gone, or a man found who never came back. The camp is
+  an ordinary `clear_camp` job, the man a `creature_hunt` whose beasts lie where he does; he is a squad of one that waits
+  (`lost_`). Alive he is worth the full pay, dead 40%. Such a job has no client or employer that must exist: it keeps who
+  asked (`PlayerJob::from`), and the pay finds the player as a letter's does.
+- **What the land gives** (`bGathering`, `data/alife.json` "goods"). Squads go out for pelts and herbs (wilds), ore
+  (mines) and what a ruin holds; it is in their packs, on their bodies, for sale to the player, and sold in town.
+  Now and then **a find** is said to lie in some ruin (one at a time, six days): innkeepers and squads tell of it, bands
+  go for it, and the first there has it. It lies in a chest at the ruin's *door*, since squads live out of doors; the sim
+  never lets a band take it off-screen with the player near.
+- **Camp traders** (`bCampTraders`). Three days after a camp changed hands a trader sets out for it from the nearest
+  town; he is shown where its new owners are, belongs to them while there, and leaves when it falls. His wares are the
+  game's own caravan chest, through `GB_CampTrader`.
+- **Men of his own** (`bOwnSquad`). The leader of an outfit that fields war bands, or a member at half its ranks or more,
+  may call up five men for 250 septims. They are a war band of that outfit, always on his map, never against him:
+  follow, patrol, hold a camp, take one (a march as above, under the same limits), go home. All lost costs him favour,
+  and it is four days before he gets more.
+
+**Unverified in game:** all of the plugin side of these sections: the box after a talk, the trader's barter menu, the chest at
+a ruin's door, his own men keeping up with him; the runner's way to the player, the distant sounds'
+loudness and direction, the smoke column's place, the asks on the road; kept bodies shown and hidden, names with NPCs Names
 Distributor, loot on the men, both sides placed at each other, the owners of a taken camp, the pages in Magelight.
 
 ## Carts on the roads (2026-12-23)

@@ -367,7 +367,7 @@ struct Settings {
     std::uint32_t menuKey = 0x16;     // DIK_U: bound by no vanilla control and no mod config in LoreRim (K is: two mods)
     bool gamepadHold = true;          // hold Start on a gamepad to open the menu (a tap still opens the Journal)
     float holdSeconds = 0.5f;
-    std::string theme = "norden";    // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (norden, edge, nordic, oathvein, veldun, dark, classic)
+    std::string theme = "norden";    // [UI] sTheme: the pages' look, a folder of Data/Magelight/Grudgeborn/themes (norden, edge, nordic, oathvein, veldun, paper, dark, classic)
     // What the squad map leaves out (menu, World > Squads: the row of filters), any of kMapFilters. Beasts are most of what
     // is out there, so they start hidden.
     std::set<std::string> mapHide{ "beast" };

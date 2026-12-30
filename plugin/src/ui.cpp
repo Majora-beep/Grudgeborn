@@ -875,6 +875,17 @@ void JsGameSetting(const std::string& text) {
     Call(g_menu, "gbGame", config::PageJson());
 }
 
+// Orders to the player's own men, from World > Squads: {"task": "hold", "at": "HalldirsCairnLocation"}.
+void JsSquadOrder(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !S().sim) return;
+    constexpr const char* kTask[]{ "muster", "follow", "patrol", "hold", "raid", "dismiss" };
+    const auto task = std::ranges::find_if(kTask, [&](const char* t) { return j.value("task", "") == t; });
+    if (task == std::end(kTask)) return;
+    roads::Order(static_cast<gb::SquadTask>(task - std::begin(kTask)), j.value("at", ""));
+    Call(g_menu, "gbData", MenuJson());
+}
+
 struct PageCall {
     const char* name;
     void (*fn)(const std::string& arg);
@@ -884,7 +895,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit }, { "gbFigureRound", JsFigureRound },
     { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
-    { "gbGameSetting", JsGameSetting }, { "gbBeast", JsBeast }, { "gbTakeJob", JsTakeJob }, { "gbTrackJob", JsTrackJob },
+    { "gbGameSetting", JsGameSetting }, { "gbBeast", JsBeast }, { "gbTakeJob", JsTakeJob }, { "gbTrackJob", JsTrackJob }, { "gbSquadOrder", JsSquadOrder },
 };
 
 // Magelight's render or page thread: no game state here. Copy the argument, post the call to the game thread.

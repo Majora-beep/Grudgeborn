@@ -63,7 +63,7 @@ struct WorldGraph {
 
 // ---- squad kinds (data/alife.json) --------------------------------------------------------------------------------
 
-enum class SquadRole : std::uint8_t { Bandits, Patrol, WarBand, Travellers, Predators, RaidParty, Dragons, Count };
+enum class SquadRole : std::uint8_t { Bandits, Patrol, WarBand, Travellers, Predators, RaidParty, Dragons, Hunters, Traders, Count };  // Hunters: after a job of the player's. Traders: to a camp that changed hands
 std::string_view toString(SquadRole);
 
 struct SquadKind {
@@ -91,7 +91,16 @@ struct SquadKind {
     std::string gate;                   // "dragonborn": only once Dragon Rising (MQ104) is done
 };
 
+// What squads go out to gather, and what they may find (data/alife.json "goods").
+struct SquadGood {
+    std::string form;                   // "Skyrim.esm:03AD74"
+    std::string one, many;              // "a wolf pelt", "wolf pelts"
+    std::string from;                   // "wild", "mine", "ruin"; "find": a thing worth racing for
+    int value = 0, min = 1, max = 1;
+};
+
 struct AlifeData {
+    std::vector<SquadGood> goods;
     std::vector<WorldGraph> graphs;
     std::vector<SquadKind> kinds;
     std::map<std::string, std::string> holdSide;  // hold -> "imperial" / "sons" (the guards' look by default)
@@ -106,7 +115,9 @@ AlifeData loadAlifeData(const std::filesystem::path& folder);
 
 // ---- squads (saved in the world JSON "alife") ---------------------------------------------------------------------
 
-enum class SquadGoal : std::uint8_t { Hold, Patrol, Travel, Watch, Take, Clear, Hunt, Return, March, Roam, Sell, Count };
+// Help: to a fight under way (Squad::helps). Scavenge: to the dead of one (Squad::carrion). Gather: pelts, ore, what a
+// ruin holds. Follow: the player's own men, to him.
+enum class SquadGoal : std::uint8_t { Hold, Patrol, Travel, Watch, Take, Clear, Hunt, Return, March, Roam, Sell, Help, Scavenge, Gather, Follow, Count };
 std::string_view toString(SquadGoal);
 
 // A thing one of a squad's men wears, or carries off the dead.
@@ -155,12 +166,16 @@ struct Squad {
     float morale = 1;                   // 0..1: low sends it home
     bool online = false;                // real actors in the game now
     std::int64_t retryAt = 0;           // the game could not place it: not before this hour
-    std::uint32_t raid = 0;             // RaidParty: the planned raid it marches to (PlannedId)
+    std::uint32_t raid = 0;             // RaidParty, or a war band on a march (world_squadwar.cpp): the planned raid (PlannedId)
+    std::uint32_t helps = 0;            // Help: the fight it hurries to (SquadBattle::id)
+    bool helpsA = false;                // ...on the side of the one who began it
+    std::uint32_t carrion = 0;          // Scavenge: whose dead it goes to (Remains::id)
     int loot = 0;                       // septims' worth of loot its men carry now (the sum over them)
     std::uint32_t battle = 0;           // the fight it is in (SquadBattle::id; 0: none): it stays where it is
     GraphPoint was;                     // where it stood some hours ago (what a rumour still says)
     std::int64_t wasAt = -1;            // ...the hour of that (-1: not noted yet)
     int startSize = 0;                  // members it set out with (a raid party cut below a share of it is broken)
+    bool settled = false;               // a trader: he has set up at his camp
     bool arrived = false;               // reached the end of its path (goal handled next round)
 };
 
@@ -182,6 +197,17 @@ struct SquadBattle {
     bool met = false;                   // the player came upon it: the game fights it out now
     bool dragonDown = false;
     bool stripped = false;              // not saved: the winners robbed the dead they are laying now
+    struct Helper {                     // a squad that came to one side's help (world_squadwar.cpp)
+        SquadId squad = 0;
+        bool forA = false;
+        std::string name;
+        std::vector<SquadMember> fell;  // its dead not laid out yet
+    };
+    std::vector<Helper> helpers;
+    int extra = 0;                      // rounds more than usual: someone came and it goes on
+    bool asked = false;                 // someone ran for help and found the player
+    bool promised = false;              // ...and the player said he would come
+    bool forA = false;                  // ...to this side's help
 };
 
 // Bodies of an offline fight, for the game to lay out when the spot loads.
@@ -213,6 +239,7 @@ struct SiteHold {
     bool byGuards = false;              // the guards cleared it off-screen: the game's own occupants still stand there
     bool settled = false;               // ... and the game has laid them dead (once per clearing)
     bool taken = false;                 // its new holders are not the game's own occupants: they are placed there themselves
+    std::int64_t since = 0;             // taken: from this hour on (a trader comes after some days)
     std::int64_t settledAt = 0;         // the hour the game laid them dead (its respawn brings them back: laid again)
 };
 
@@ -252,6 +279,17 @@ struct AlifeRules {
     bool looting = true;                // INI bLooting: squads strip the dead and sell it in town
     bool midFight = true;               // INI bMidFight: fights take a while off-screen and can be walked into
     bool campOwners = true;             // INI bCampOwners: a captured camp shows its new owners
+    bool marches = true;                // INI bMarches: war bands march on camps and take them
+    bool landMatters = true;            // INI bLandMatters: more camps, more recruits; fewer, fewer
+    bool reinforce = true;              // INI bReinforcements: fights draw in friends, and beasts and robbers to the dead
+    bool helpCalls = true;              // INI bCallsForHelp: someone runs to the player from a fight under way
+    bool rivals = true;                 // INI bRivalHunters: others go after the player's jobs
+    bool tagAlong = true;               // INI bTagAlong: walk with a squad
+    bool squadWork = true;              // INI bSquadWork: work from any squad
+    bool gathering = true;              // INI bGathering: pelts, ore, ruins, and finds worth racing for
+    bool campTraders = true;            // INI bCampTraders
+    bool ownSquad = true;               // INI bOwnSquad: men of the player's own, with rank enough
+    bool farSigns = true;               // INI bFarSigns: battle heard, smoke seen from afar
     bool map = true;                    // INI bSquadMap: the squad map and the rankings in the menu
     float spawnScale = 1.0f;
     float onlineRadius = 0;             // game units; 0 = rules_alife.h
@@ -265,6 +303,8 @@ struct AlifeContext {
     double hours = 0;                   // game hours (fractional, the sim's clock: fromSkyrimHours)
     float secondsPerHour = 180;         // real seconds per game hour (3600 / timescale)
     std::vector<std::string> busy;      // Location editor IDs a running quest owns now: nothing goes online there
+    int gold = 0;                       // the player's coin
+    bool calm = true;                   // nobody is fighting him, no menu is open: he can be spoken to
     struct Live {                       // where each online squad's leader is now
         SquadId squad = 0;
         float x = 0, y = 0, z = 0;
@@ -297,10 +337,11 @@ struct SquadOrder {
     GraphPoint at;                      // Spawn: where (a navmesh point); Move: unused
     float heading = 0;                  // Spawn: radians, toward its next point
     GraphPoint goal;                    // the point its leader walks to
+    bool run = false;                   // the player's own men, catching up with him
     bool sandbox = false;               // loiter at the goal instead of travelling (Hold, Watch, Roam at the spot)
     bool ownAi = false;                 // no packages: its own AI (dragons); placed high and far, left to fly
     bool truce = false;                 // they attack nobody (world_standoffs.cpp)
-    SquadId foe = 0;                    // Spawn: in the middle of a fight with this squad
+    SquadId foe = 0;                    // in the middle of a fight with this squad (Move: come to help against it)
     bool camp = false;                  // Spawn: the new owners of a captured camp, at home in it
 };
 
@@ -324,6 +365,59 @@ struct StandoffStep {
     std::string line, gesture, notice;
     StreetAsk ask;                      // Ask: World::standoffAnswer
     SquadId with = 0;                   // the player stands with these
+};
+
+// ---- met on the road (world_squadmeet.cpp) ----
+// Someone who ran from a fight to find help: the game places him out of sight and lets him run to the player.
+struct Messenger {
+    std::uint32_t id = 0;               // the fight (SquadBattle::id)
+    std::string base, outfitKey;        // "Skyrim.esm:073FC2" ("" = one of that outfit's)
+    GraphPoint from;                    // where the fight is
+    std::string line;                   // what he calls out
+};
+// One of a squad (or a messenger) wants something of the player: a box with buttons.
+struct RoadAsk {
+    std::uint32_t id = 0;
+    SquadId squad = 0;                  // whose leader speaks (0: the messenger)
+    std::string line, text;
+    std::vector<std::string> buttons;
+};
+struct RoadAnswer {
+    bool trade = false;                 // open his wares
+    std::string line;                   // said by the one who asked
+    std::string notice;
+    int gold = 0;                       // the player gets (or pays: negative)
+    SquadId fights = 0;                 // these go for the player now
+    std::vector<std::pair<std::string, int>> gives, takes;  // form (or item editor ID), count
+};
+// What a fight too far to see is heard as.
+struct FarSign {
+    std::uint32_t id = 0;               // the fight
+    std::string kind;                   // "men", "beasts", "dragon"
+    GraphPoint p;
+    float distance = 0;
+};
+// Something worth having at a ruin's door: the game puts a chest with it there and says when it was taken.
+struct FindView {
+    std::uint32_t id = 0;
+    std::string form, name;
+    GraphPoint p;
+};
+// The player's own men (world_squadlife.cpp), for the menu.
+enum class SquadTask : std::uint8_t { Muster, Follow, Patrol, Hold, Raid, Dismiss };
+struct SquadCommand {
+    struct Target { std::string location, name, hold, holder; };
+    bool can = false, mustered = false;
+    std::string outfit, outfitKey, why; // why: not now
+    int cost = 0, men = 0;
+    SquadTask task = SquadTask::Follow;
+    std::string doing, place;
+    std::vector<std::string> names;
+    std::vector<Target> holds, raids;
+};
+struct SmokeView {
+    std::uint32_t id = 0;
+    GraphPoint p;
 };
 
 // The game tells the sim what came of a squad's actors.
@@ -394,12 +488,15 @@ struct SquadMark {
     float x = 0, y = 0, radius = 0;
     float fresh = 1;                    // 1 now .. 0 forgotten
     bool now = false;                   // in sight at this moment
+    bool own = false;                   // the player's own men
 };
 struct SquadMap {
     std::string world, name;            // graph key, "Skyrim"
     bool here = false;                  // the player is on it
     float x = 0, y = 0;                 // ...there
     std::vector<SquadMark> marks;       // freshest last (drawn on top)
+    std::string find, findPlace;        // what is said to lie in a ruin here ("" = he has heard of nothing), and which
+    float findX = 0, findY = 0;
 };
 // The land the marks lie on: drawn from the road graph.
 struct SquadGround {

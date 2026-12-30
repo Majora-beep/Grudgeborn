@@ -140,8 +140,8 @@ void EquipWeapon(RE::Actor* a, RE::TESBoundObject* obj, bool leftToo, bool named
 
 }  // namespace
 
-void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
-    if (!a || req.style == gb::Style::Unset) return;
+namespace {
+void Arm(RE::Actor* a, const gb::SpawnRequest& req) {
     if (req.style == gb::Style::Mage) {
         // A mage's spells (SPEL, Skyrim.esm): Firebolt, Ice Spike, Lightning Bolt; a conjurer raises the dead and calls flame.
         std::vector<std::uint32_t> spells;
@@ -196,6 +196,12 @@ void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
             if (auto* ammo = Skyrim<RE::TESAmmo>(0x01397D)) Give(a, ammo, 20);
     }
     EquipWeapon(a, weapon, dual && req.heirloomName.empty(), !req.heirloomName.empty());
+}
+}  // namespace
+
+void Equip(RE::Actor* a, const gb::SpawnRequest& req) {
+    if (!a || req.style == gb::Style::Unset) return;
+    gear::WhenBuilt(a, [req](RE::Actor* x) { Arm(x, req); });
 }
 
 }  // namespace grudge::kit

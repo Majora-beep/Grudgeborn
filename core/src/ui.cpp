@@ -229,11 +229,26 @@ json squadMapsJson(const Simulation& sim) {
         for (const auto& k : m->marks)
             marks.push_back({ { "id", k.squad }, { "name", k.name }, { "side", k.side }, { "outfit", k.outfit }, { "icon", k.icon }, { "beast", k.beast }, { "place", k.place }, { "count", k.count },
                               { "doing", k.doing }, { "when", k.when }, { "hours", k.hours }, { "source", k.source }, { "x", x(k.x) }, { "y", y(k.y) }, { "r", std::lround(k.radius / kUnit) },
-                              { "fresh", std::round(k.fresh * 100.0f) / 100.0f }, { "now", k.now } });
-        out.push_back({ { "name", g.name }, { "here", m->here }, { "px", x(m->x) }, { "py", y(m->y) }, { "w", x(g.x1 + kEdge) }, { "h", y(g.y0 - kEdge) },
+                              { "fresh", std::round(k.fresh * 100.0f) / 100.0f }, { "now", k.now }, { "own", k.own } });
+        json find;
+        if (!m->find.empty()) find = { { "what", m->find }, { "place", m->findPlace }, { "x", x(m->findX) }, { "y", y(m->findY) } };
+        out.push_back({ { "find", find }, { "name", g.name }, { "here", m->here }, { "px", x(m->x) }, { "py", y(m->y) }, { "w", x(g.x1 + kEdge) }, { "h", y(g.y0 - kEdge) },
                         { "roads", roads }, { "land", land }, { "towns", places(g.towns) }, { "holds", places(g.holds) }, { "marks", marks } });
     }
     return out;
+}
+
+// Men of the player's own (world_squadlife.cpp): what they do, and where he may send them.
+json commandJson(const SquadCommand& c) {
+    if (!c.can) return nullptr;
+    const auto targets = [](const std::vector<SquadCommand::Target>& v) {
+        json a = json::array();
+        for (const auto& t : v) a.push_back({ { "at", t.location }, { "name", t.name }, { "holder", t.holder } });
+        return a;
+    };
+    constexpr const char* kTask[]{ "muster", "follow", "patrol", "hold", "raid", "dismiss" };
+    return { { "outfit", c.outfit }, { "key", c.outfitKey }, { "mustered", c.mustered }, { "why", c.why }, { "cost", c.cost }, { "men", c.men }, { "task", kTask[static_cast<std::size_t>(c.task)] },
+             { "doing", c.doing }, { "place", c.place }, { "names", c.names }, { "holds", targets(c.holds) }, { "raids", targets(c.raids) } };
 }
 
 json rankingsJson(const Rankings& r) {
@@ -276,6 +291,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "date", date },
         { "settings", settingsJson(s) },
         { "nemeses", list(sim.nemesisList()) },
+        { "command", commandJson(sim.squadCommand()) },
         { "factions", list(sim.factionList()) },
         { "camps", list(sim.camps()) },
         { "chronicle", list(sim.chronicleRows(chronicleMax)) },

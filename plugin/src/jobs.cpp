@@ -200,8 +200,11 @@ void PollWatches(const gb::PlayerState& st) {
             ev.location = w.location;
             s.sim->handle(ev);
             spdlog::info("jobs: {} cleared", w.location);
-        } else if (it == g_locCleared.end() && cleared) {
-            spdlog::info("jobs: {} was already cleared when the job began; it counts once it is held again and cleared", w.location);
+        } else if (it == g_locCleared.end() && cleared) {  // the player had been there before the job was given (an older version's; now such places are passed over)
+            gb::GameEvent ev{ gb::GameEvent::Kind::LocationCleared };
+            ev.location = w.location;
+            s.sim->handle(ev);
+            spdlog::info("jobs: {} was cleared already; the job there is done", w.location);
         } else if (!cleared && FortTaken(w, loc, player)) {
             gb::GameEvent ev{ gb::GameEvent::Kind::LocationCleared };
             ev.location = w.location;

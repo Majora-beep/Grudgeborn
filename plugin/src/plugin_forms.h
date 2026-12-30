@@ -31,6 +31,7 @@ inline constexpr std::uint32_t GB_Job07Until = 0xB3F;  // GLOB
 inline constexpr std::uint32_t GB_ActionFaction = 0x803;  // FACT
 inline constexpr std::uint32_t GB_KidnappedFaction = 0x825;  // FACT
 inline constexpr std::uint32_t GB_TownsfolkFaction = 0xB09;  // FACT
+inline constexpr std::uint32_t GB_CampTrader = 0xC28;  // FACT
 inline constexpr std::uint32_t GB_TownsfolkNordM = 0xB0E;  // NPC_
 inline constexpr std::uint32_t GB_TownsfolkNordF = 0xB10;  // NPC_
 inline constexpr std::uint32_t GB_TownsfolkImperialM = 0xB12;  // NPC_
@@ -110,6 +111,7 @@ inline constexpr std::uint32_t GB_KidnapHeld = 0x826;  // PACK
 inline constexpr std::uint32_t GB_TownWalk = 0xB0A;  // PACK
 inline constexpr std::uint32_t GB_TownSandbox = 0xB0B;  // PACK
 inline constexpr std::uint32_t GB_TownStay = 0xB0C;  // PACK
+inline constexpr std::uint32_t GB_AlifeRun = 0xC27;  // PACK
 inline constexpr std::uint32_t GB_VoiceBranch = 0xA02;  // DLBR
 inline constexpr std::uint32_t GB_NemesisIntroSD = 0xB42;  // SNDR
 
