@@ -19,7 +19,8 @@
   //   level, skills least character level and skills { "Destruction": 40 } ("skillsWhy")
   //   trial         job types the leader sets as the trial; the trial also stands in for a sponsor where one is asked
   //   block         { quest, stages }: the game's own questline takes over from this stage (Harkon's offer)
-  //   says          what the player is told when refused, by reason: race, faith, blood, reputation, standing, kills,
+  //   faithsFine    deities the admission's faithsNot does not hold against him: Meridia hates the undead as they do
+  //   says          what the player is told when refused, by reason: race, faith, devotion (else faith), blood, reputation, standing, kills,
   //                 rival, skills, level, deeds, sponsor, lawful, never, gate, home, block, away
   //   ranks         [ { title, female, jobs, standing, deeds, gift, stipend, perk } ]: jobs done for the leader, least
   //                 standing, enemies of the outfit he has killed; gift is a jobs.json itemForms key given on reaching it
@@ -160,12 +161,14 @@
       "why": "The Vigilants of Stendarr take only the most devout and blameless servants of the Divines, never a Daedra worshipper or a carrier of the beast or the vampire's blood.",
       "band": { "min": "Paragon", "why": "only the most blameless" },
       "trueScore": true,
+      "faithsFine": [ "Meridia" ],
       "standing": 0, "maxKills": 0, "killsWhy": "a Vigilant's blood on your hands",
       "rivals": [ "darkbrotherhood", "volkihar", "vampires", "necromancers", "warlocks", "namira", "hircine", "afflicted", "boethiahcult", "mythicdawn" ], "rivalWhy": "you serve the darkness they hunt",
       "trial": [ "hunt_daedric", "hunt_necro" ], "trialWhy": "cleanse one of the Daedra's dens",
       "says": {
         "reputation": "Stendarr sees what you have done, even if the world does not. Atone first.",
         "faith": "You keep company with Daedra. The Hall of the Vigilant is closed to you.",
+        "devotion": "Stendarr does not know you yet. Strike down necromancers and vampires in his name, then come back to us.",
         "blood": "There is a curse in your blood. We would burn it out of you, not take you in.",
         "rival": "You serve the very darkness we hunt.",
         "lawful": "Clear your name with the guards before you take Stendarr's vows."

@@ -297,6 +297,38 @@ void World::alignmentOutcome(const AlignQuest& q, bool rumour) {
     alignmentDeed(deed, ctx);
 }
 
+// An outcome counted for a quest that had ended another way (AlignQuest::recheck). Its deed is taken out of the truth and
+// out of what people know; one too old to be listed any more is taken out by its rule's own weight.
+void World::alignmentTakeBack(const AlignQuest& q) {
+    if (!std::erase(align_.quests, q.key)) return;
+    const AlignData& a = data_.align;
+    float delta = q.weight * (q.weight <= 0 ? a.badScale : a.goodScale);
+    bool hidden = false;
+    if (const auto d = std::ranges::find(align_.deeds, q.what, &AlignDeed::what); d != align_.deeds.end()) {
+        delta = d->delta;
+        hidden = d->hidden;
+        if (const auto c = public_.crimes.find(d->key); !hidden && c != public_.crimes.end()) {
+            const float base = q.deed.empty() ? 0 : a.deeds.at(q.deed).weight;
+            c->second -= std::max(1, base != 0 ? static_cast<int>(std::lround(q.weight / base)) : 1);
+            if (c->second <= 0) public_.crimes.erase(c);
+        }
+        align_.deeds.erase(d);
+    } else {
+        const auto r = std::ranges::find(align_.recent, q.what, &AlignLog::what);
+        if (r != align_.recent.end()) {
+            delta = r->delta;
+            hidden = !r->known;
+        } else {
+            hidden = !q.deed.empty() && a.deeds.at(q.deed).secret && align_.buried <= delta + 0.5f;
+        }
+        if (hidden) align_.buried -= delta;
+        else if (r != align_.recent.end())  // folded: the hold's own memory of it, as firm as a rumour is
+            if (const auto l = align_.local.find(r->hold); l != align_.local.end()) l->second -= delta * a.rumourReach * alignFame();
+    }
+    std::erase_if(align_.recent, [&](const AlignLog& r) { return r.what == q.what; });
+    align_.truth = clampAlign(align_.truth - delta);
+}
+
 // What only his story knows (words he said, storyReport). One not looked at yet waits for the renown poll, which can tell
 // the past from the news.
 void World::alignmentFromStory() {
@@ -309,6 +341,8 @@ void World::alignmentFromRenown(const PlayerRenown& r) {
     if (!alignmentOn()) return;
     const AlignData& a = data_.align;
     // Quest outcomes, each once. One added by an update that this save finished long ago is his past (rumour, no notice).
+    for (const auto& key : r.alignMisread)
+        if (const auto q = std::ranges::find(a.quests, key, &AlignQuest::key); q != a.quests.end()) alignmentTakeBack(*q);
     const bool before = !align_.stats.empty() || !align_.quests.empty() || !align_.watched.empty();
     for (const auto& key : r.alignQuests)
         if (const auto q = std::ranges::find(a.quests, key, &AlignQuest::key); q != a.quests.end()) alignmentOutcome(*q, before && !has(align_.watched, key));

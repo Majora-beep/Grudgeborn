@@ -291,6 +291,12 @@ void World::warStep(War& w) {
     if (rng_.chance(w.heat / 100.0f * 0.6f) && !planFieldBattle(w)) battle(w);  // planned on its ground, or settled now
     if (!w.running()) return;
 
+    for (const auto& [x, y] : { std::pair{ &a, &d }, std::pair{ &d, &a } })
+        if (bledOut(*x)) {  // it draws back while it still has an army: help from home comes once the war is over
+            noteDefeat(x->id, y->id);
+            endWar(w, std::format("{} had lost too many", x->name));
+            return;
+        }
     if (a.men + static_cast<int>(roster(a.id).size()) < 6) { noteDefeat(a.id, d.id); endWar(w, std::format("{} broke", a.name)); return; }
     if (d.men + static_cast<int>(roster(d.id).size()) < 6) { noteDefeat(d.id, a.id); endWar(w, std::format("{} broke", d.name)); return; }
     if (w.heat < 4) { endWar(w, "it burned out"); return; }

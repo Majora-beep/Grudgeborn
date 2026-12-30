@@ -287,7 +287,7 @@ bool World::pickTarget(Contract& c, const JobType& t, bool forPlayer) {
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& camp = camps_[i];
             const Outfit* holder = outfit(camp.holder);
-            if (!holder || !matches(*holder) || camp.clearedUntil > now_ || (forPlayer && campEmpty(camp))) continue;  // the player has been there: nobody left to clear out
+            if (!holder || !matches(*holder) || camp.clearedUntil > now_ || (forPlayer && (!camp.clears || campEmpty(camp)))) continue;  // the player has been there, or it can never count as cleared
             if (eo && !eo->holds.empty() && (camp.hold.empty() || std::ranges::find(eo->holds, camp.hold) == eo->holds.end())) continue;  // its own ground
             if (forPlayer) {
                 std::string loc = camp.location;
@@ -1035,7 +1035,7 @@ std::optional<JobId> World::offerPersonalJob(PersonId who, const std::string& na
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& camp = camps_[i];
             const Outfit* holder = outfit(camp.holder);
-            if (camp.hold != here || !holder || !holder->present() || !outlawOutfit(holder->id) || campEmpty(camp)) continue;
+            if (camp.hold != here || !holder || !holder->present() || !outlawOutfit(holder->id) || !camp.clears || campEmpty(camp)) continue;
             std::string loc = camp.location;
             for (const auto& pl : data_.jobs.places)
                 if (loc.empty() && pl.kind.empty() && pl.name == camp.name) loc = pl.location;

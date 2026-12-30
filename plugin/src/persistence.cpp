@@ -67,6 +67,7 @@ void OnSave(SKSE::SerializationInterface* s) {
     Part("tendrils", [&] { tendrils::Save(s); });
     Part("kidnappings", [&] { kidnap::Save(s); });
     Part("jobs in the field", [&] { jobfield::Save(s); });
+    Part("rooms", [&] { jobs::Save(s); });
     Part("defeat", [&] { defeat::Save(s); });
 }
 
@@ -88,6 +89,7 @@ void OnLoad(SKSE::SerializationInterface* s) {
         if (tendrils::Load(s, type, version, length)) continue;
         if (kidnap::Load(s, type, version, length)) continue;
         if (jobfield::Load(s, type, version, length)) continue;
+        if (jobs::Load(s, type, version, length)) continue;
         if (defeat::Load(s, type, version, length)) continue;
         if (type != kWorldRecord || version != kWorldVersion) continue;
         std::uint32_t size = 0;
@@ -132,6 +134,7 @@ void OnRevert(SKSE::SerializationInterface*) {
     tendrils::Revert();
     kidnap::Revert();
     jobfield::Revert();
+    jobs::Revert();
     defeat::Revert();
     mercy::Revert();
 }

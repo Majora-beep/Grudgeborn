@@ -92,6 +92,7 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bSquadMap") a.map = on;
                 else if (key == "bMarches") a.marches = on;
                 else if (key == "bLandMatters") a.landMatters = on;
+                else if (key == "bFactionSafeguards") a.safeguards = on;
                 else if (key == "bReinforcements") a.reinforce = on;
                 else if (key == "bCallsForHelp") a.helpCalls = on;
                 else if (key == "bRivalHunters") a.rivals = on;

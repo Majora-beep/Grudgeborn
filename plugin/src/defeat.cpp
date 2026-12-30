@@ -1388,7 +1388,7 @@ void PollRenown() {
             auto* a = dh->LookupForm<RE::Actor>(q.deadRef, q.plugin);
             done = a && a->IsDead();
         } else {
-            done = QuestDone(q.quest, q.stage);
+            done = q.exact ? alignment::StageDone(RE::TESForm::LookupByEditorID<RE::TESQuest>(q.quest), q.stage) : QuestDone(q.quest, q.stage);
         }
         if (done) r.questsDone.push_back(q.key);
     }
@@ -1406,13 +1406,14 @@ void PollRenown() {
     if (const int n = reputation::Adopted(); n >= 0) r.stats[reputation::kAdopted] = n;
     for (const auto& q : s.data.align.quests)  // reputation: quest outcomes (exact stages via GetStageDone)
         if (alignment::QuestOutcome(q)) r.alignQuests.push_back(q.key);
+        else if (alignment::Misread(q)) r.alignMisread.push_back(q.key);
     if (auto* player = RE::PlayerCharacter::GetSingleton()) {  // the outfits he has joined in the game (world_discovery.cpp)
         r.factions = factions::KeysOf(player);
         std::ranges::sort(r.factions);
     }
     const bool same = g_renownSent && g_renownSent->dragonborn == r.dragonborn && g_renownSent->greybeards == r.greybeards &&
                       g_renownSent->questsDone == r.questsDone && g_renownSent->openGates == r.openGates &&
-                      g_renownSent->stats == r.stats && g_renownSent->alignQuests == r.alignQuests && g_renownSent->factions == r.factions;
+                      g_renownSent->stats == r.stats && g_renownSent->alignQuests == r.alignQuests && g_renownSent->alignMisread == r.alignMisread && g_renownSent->factions == r.factions;
     if (!same) {
         s.sim->playerRenown(r);
         spdlog::info("renown: Dragonborn {}, trained {}, {} deeds, {} stats", r.dragonborn, r.greybeards, r.questsDone.size(), r.stats.size());

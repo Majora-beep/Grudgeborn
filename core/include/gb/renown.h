@@ -24,6 +24,7 @@ struct PlayerRenown {
     std::vector<std::string> questsDone;  // keys of RenownData::quests that are done
     std::vector<std::string> openGates;   // camps of DefeatData::campGates whose quest is done (closed until reported)
     std::vector<std::string> alignQuests; // keys of AlignData::quests whose outcome happened (gb/alignment.h)
+    std::vector<std::string> alignMisread;  // ...and of those that did not, though the quest went past their stage: another ending
     std::vector<std::string> factions;    // the player's Skyrim factions that are some outfit's (editor IDs): he joined them
 };
 
@@ -34,6 +35,7 @@ struct RenownQuest {
     std::string quest;                  // quest editor ID ("MQ305"); "" with deadRef
     std::string plugin = "Skyrim.esm";  // the master it comes from (skipped when not loaded)
     int stage = 0;                      // 0 = only the quest's completion counts
+    bool exact = false;                 // the stage itself must have run: completing the quest another way does not count
     std::uint32_t deadRef = 0;          // local FormID of a unique actor reference in `plugin`
     float weight = 0;
     std::string category;               // biggest, large, medium, story (for the docs and the log)

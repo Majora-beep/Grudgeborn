@@ -362,6 +362,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         o.agenda = agendaFrom(oj.value("agenda", "hold"));
         def.startMen = oj.value("men", 20);
         def.startMoney = oj.value("money", 500);
+        def.backing = oj.value("backing", -1.0f);
         def.startSupplies = oj.value("supplies", 60);
         def.officers = oj.value("officers", 6);
         def.soldiers = oj.value("soldiers", 10);
@@ -400,6 +401,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         c.form = cj.value("form", "");
         c.strongbox = cj.value("strongbox", "");
         c.proposed = cj.value("proposed", false);
+        c.clears = cj.value("clears", true);
         c.dark = cj.value("dark", "");
         if (cj.contains("gate")) {
             const auto& g = cj.at("gate");

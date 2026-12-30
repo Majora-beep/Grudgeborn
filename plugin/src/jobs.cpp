@@ -35,6 +35,7 @@ std::unordered_set<RE::FormID> g_escorting;                      // escorted men
 std::set<std::uint32_t> g_arrived;                               // escort jobs already reported done
 std::map<std::string, bool> g_locCleared;                        // watched Location editor ID -> cleared when last looked
 std::map<std::string, gb::FortWatch> g_forts;                    // forts the game never marks cleared, by Location editor ID
+std::map<std::string, gb::RoomsWatch> g_rooms;                   // and the other places it never marks (saved: which rooms are done)
 std::set<std::string> g_gatesSent;                               // "TG02:20" sent this session (the world keeps them anyway)
 std::atomic_bool g_boxOpen{ false };
 int g_poll = 0;
@@ -64,12 +65,18 @@ std::string ItemName(RE::TESBoundObject* item, const std::string& fallback) {
     return n && *n ? std::string(n) : fallback;
 }
 
-// A Location by the editor ID the sim uses: through jobs.json's plugin|FormID (Locations keep no editor IDs at
-// runtime), else by editor ID if a mod restored them.
+// A Location by the editor ID the sim uses: through jobs.json's plugin|FormID, or the camp's own in camps.json (Locations
+// keep no editor IDs at runtime), else by editor ID if a mod restored them.
 RE::BGSLocation* FindLocation(const std::string& editorId) {
     for (const auto& p : S().data.jobs.places)
         if (p.location == editorId && !p.form.empty())
             if (auto* loc = LookupForm<RE::BGSLocation>(p.form)) return loc;
+    for (const auto& c : S().data.camps)
+        if (c.location == editorId && !c.form.empty()) {
+            std::string form = c.form;
+            if (const auto colon = form.find(':'); colon != std::string::npos) form[colon] = '|';
+            if (auto* loc = LookupForm<RE::BGSLocation>(form)) return loc;
+        }
     return RE::TESForm::LookupByEditorID<RE::BGSLocation>(editorId);
 }
 
@@ -114,43 +121,87 @@ void KeepEscort(RE::Actor* a, RE::PlayerCharacter* player) {
     if (!a->IsInCombat() && !player->IsInCombat() && (elsewhere || a->GetPosition().GetDistance(player->GetPosition()) > 4000.0f)) a->MoveTo(player);
 }
 
-// A civil war fort (gb/fort_watch.h): who stands and who lies dead there. Nearly all its men are out of doors, in cells
-// loaded together, so it is only judged from out there; the few in Fort Kastav's and Fort Snowhawk's cellars don't hold it.
-bool FortTaken(const gb::JobWatch& w, RE::BGSLocation* loc, RE::PlayerCharacter* player) {
-    static auto* fort = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000130E7);       // LocTypeMilitaryFort
-    static auto* clearable = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000F5E80);  // LocTypeClearable
-    if (!player || !fort || !clearable || !loc->HasKeyword(fort) || loc->HasKeyword(clearable)) return false;
-    const auto in = [loc](RE::TESObjectREFR* r) {
-        for (auto* l = r->GetCurrentLocation(); l; l = l->parentLoc)
-            if (l == loc) return true;
-        return false;
-    };
+bool InPlace(RE::TESObjectREFR* r, RE::BGSLocation* loc) {
+    for (auto* l = r ? r->GetCurrentLocation() : nullptr; l; l = l->parentLoc)
+        if (l == loc) return true;
+    return false;
+}
+
+// Who stands and who lies dead where the player is: the whole room, or the ground about him.
+gb::FortWatch::Look LookRound(const std::string& holderKey, RE::BGSLocation* loc, RE::PlayerCharacter* player) {
     gb::FortWatch::Look look;
     auto* cell = player->GetParentCell();
-    look.there = cell && !cell->IsInteriorCell() && in(player);
+    look.there = cell && InPlace(player, loc);
     look.fighting = player->IsInCombat();
-    auto* tes = RE::TES::GetSingleton();
-    if (look.there && tes) {
-        const gb::Outfit* holder = nullptr;
-        for (const auto& d : S().data.outfits)
-            if (!w.holder.empty() && d.outfit.key == w.holder) holder = &d.outfit;
-        tes->ForEachReferenceInRange(player, 12000.0f, [&](RE::TESObjectREFR* r) {
-            auto* a = r ? r->As<RE::Actor>() : nullptr;
-            if (!a || a == player || a->IsDisabled() || a->IsDeleted() || a->IsSummoned() || a->IsCommandedActor() || a->IsPlayerTeammate() || people::IsFollower(a) || !in(a))
-                return RE::BSContainer::ForEachResult::kContinue;
-            if (!a->HasKeywordString("ActorTypeNPC") && !a->HasKeywordString("ActorTypeUndead")) return RE::BSContainer::ForEachResult::kContinue;  // a wolf holds nothing
-            if (a->IsDead()) {
-                look.fallen += !(a->GetFormFlags() & RE::Actor::RecordFlags::kStartsDead);  // not the bodies the game lays out
-                return RE::BSContainer::ForEachResult::kContinue;
-            }
-            bool his = a->IsHostileToActor(player);
-            if (!his && holder)
-                for (const auto& k : factions::KeysOf(a)) his = his || std::ranges::find(holder->gameFactions, k) != holder->gameFactions.end();
-            ++(his ? look.standing : look.others);
+    if (!look.there) return look;
+    const gb::Outfit* holder = nullptr;
+    for (const auto& d : S().data.outfits)
+        if (!holderKey.empty() && d.outfit.key == holderKey) holder = &d.outfit;
+    const auto count = [&](RE::TESObjectREFR* r) {
+        auto* a = r ? r->As<RE::Actor>() : nullptr;
+        if (!a || a == player || a->IsDisabled() || a->IsDeleted() || a->IsSummoned() || a->IsCommandedActor() || a->IsPlayerTeammate() || people::IsFollower(a) || !InPlace(a, loc))
             return RE::BSContainer::ForEachResult::kContinue;
-        });
+        if (!a->HasKeywordString("ActorTypeNPC") && !a->HasKeywordString("ActorTypeUndead")) return RE::BSContainer::ForEachResult::kContinue;  // a wolf holds nothing
+        if (a->IsDead()) {
+            look.fallen += !(a->GetFormFlags() & RE::Actor::RecordFlags::kStartsDead);  // not the bodies the game lays out
+            return RE::BSContainer::ForEachResult::kContinue;
+        }
+        bool his = a->IsHostileToActor(player);
+        if (!his && holder)
+            for (const auto& k : factions::KeysOf(a)) his = his || std::ranges::find(holder->gameFactions, k) != holder->gameFactions.end();
+        ++(his ? look.standing : look.others);
+        return RE::BSContainer::ForEachResult::kContinue;
+    };
+    if (cell->IsInteriorCell()) cell->ForEachReference(count);
+    else if (auto* tes = RE::TES::GetSingleton()) tes->ForEachReferenceInRange(player, 12000.0f, count);
+    return look;
+}
+
+// Skyrim marks a place cleared when its boss dies: it needs LocTypeClearable and a boss of its own.
+bool GameMarks(RE::BGSLocation* loc) {
+    static auto* clearable = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000F5E80);  // LocTypeClearable
+    if (!clearable || !loc->HasKeyword(clearable)) return false;
+    return std::ranges::any_of(loc->specialRefs, [](const auto& r) { return r.type && r.type->GetFormID() == 0x000130F7; });  // LCRT Boss
+}
+
+// The rooms of a place, once looked up.
+const std::vector<std::uint32_t>& RoomsOf(RE::BGSLocation* loc) {
+    static std::map<RE::FormID, std::vector<std::uint32_t>> known;
+    const auto [it, first] = known.try_emplace(loc->GetFormID());
+    auto* dh = first ? RE::TESDataHandler::GetSingleton() : nullptr;
+    if (dh)
+        for (auto* c : dh->interiorCells)
+            for (auto* l = c ? c->GetLocation() : nullptr; l; l = l->parentLoc)
+                if (l == loc) {
+                    it->second.push_back(c->GetFormID());
+                    break;
+                }
+    return it->second;
+}
+
+// A place Skyrim never marks cleared (gb/fort_watch.h). A civil war fort: nearly all its men are out of doors, in cells
+// loaded together, so it is only judged from out there; the few in Fort Kastav's and Fort Snowhawk's cellars don't hold it.
+// Any other (Movarth's Lair): room by room, as the player goes through it.
+bool PlaceTaken(const gb::JobWatch& w, RE::BGSLocation* loc, RE::PlayerCharacter* player) {
+    static auto* fort = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000130E7);  // LocTypeMilitaryFort
+    if (!player || GameMarks(loc)) return false;
+    auto look = LookRound(w.holder, loc, player);
+    auto* cell = player->GetParentCell();
+    const bool indoors = cell && cell->IsInteriorCell();
+    if (fort && loc->HasKeyword(fort)) {
+        look.there = look.there && !indoors;
+        if (!g_forts[w.location].look(look)) return false;
+    } else {
+        if (!look.there) return false;
+        const auto& rooms = RoomsOf(loc);
+        auto& watch = g_rooms[w.location];
+        const auto before = watch.done.size();
+        const std::uint32_t room = indoors ? cell->GetFormID() : gb::RoomsWatch::kOutside;
+        if (!watch.look(room, look, rooms)) {
+            if (watch.done.size() > before) spdlog::info("jobs: {}: {:08X} is empty; {} of {} rooms done", w.location, room, watch.done.size(), rooms.size());
+            return false;
+        }
     }
-    if (!g_forts[w.location].look(look)) return false;
     spdlog::info("jobs: {} is taken: {} dead, {} standing, {} others", w.location, look.fallen, look.standing, look.others);
     return true;
 }
@@ -205,7 +256,7 @@ void PollWatches(const gb::PlayerState& st) {
             ev.location = w.location;
             s.sim->handle(ev);
             spdlog::info("jobs: {} was cleared already; the job there is done", w.location);
-        } else if (!cleared && FortTaken(w, loc, player)) {
+        } else if (!cleared && PlaceTaken(w, loc, player)) {
             gb::GameEvent ev{ gb::GameEvent::Kind::LocationCleared };
             ev.location = w.location;
             s.sim->handle(ev);
@@ -214,6 +265,7 @@ void PollWatches(const gb::PlayerState& st) {
     }
     g_locCleared = std::move(seen);
     std::erase_if(g_forts, [](const auto& f) { return !g_locCleared.contains(f.first); });
+    std::erase_if(g_rooms, [](const auto& f) { return !g_locCleared.contains(f.first); });
     // Escorts that ended: back to their own AI.
     for (auto it = g_escorting.begin(); it != g_escorting.end();) {
         auto w = now.find(*it);
@@ -401,6 +453,69 @@ void Reset() {
     g_spoke.clear();
     g_slipped.clear();
 }
+
+// The base of an outfit in its last stand, which the game never marks: nobody left standing about the player, and at
+// least three of them dead.
+bool LastStandTaken(RE::BGSLocation* loc, const std::string& holderKey) {
+    static gb::FortWatch watch;
+    static RE::BGSLocation* at = nullptr;
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!player || !loc || GameMarks(loc)) return false;
+    if (at != loc) watch = {};
+    at = loc;
+    const auto look = LookRound(holderKey, loc, player);
+    if (look.fallen < gb::FortWatch::kFallen) {
+        watch = {};
+        return false;
+    }
+    return watch.look(look);
+}
+
+void Save(SKSE::SerializationInterface* s) {
+    std::vector<std::pair<std::string, std::vector<RE::FormID>>> all;
+    for (const auto& [place, w] : g_rooms) {
+        std::vector<RE::FormID> ids(w.done.begin(), w.done.end());
+        if (w.outside) ids.push_back(0xFFFFFFFF);  // its men were seen outside
+        if (!ids.empty()) all.push_back({ place, std::move(ids) });
+    }
+    if (all.empty() || !s->OpenRecord(kRecord, 1)) return;
+    const auto put = [s](std::uint32_t v) { s->WriteRecordData(&v, sizeof(v)); };
+    put(static_cast<std::uint32_t>(all.size()));
+    for (const auto& [place, ids] : all) {
+        put(static_cast<std::uint32_t>(place.size()));
+        s->WriteRecordData(place.data(), static_cast<std::uint32_t>(place.size()));
+        put(static_cast<std::uint32_t>(ids.size()));
+        for (RE::FormID id : ids) put(id);
+    }
+}
+
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
+    if (type != kRecord) return false;
+    g_rooms.clear();
+    if (version != 1) return true;
+    const auto get = [s] {
+        std::uint32_t v = 0;
+        return s->ReadRecordData(&v, sizeof(v)) == sizeof(v) ? v : 0u;
+    };
+    const std::uint32_t n = get();
+    for (std::uint32_t i = 0; i < n && i < 64; ++i) {
+        const std::uint32_t len = get();
+        if (!len || len > 256) return true;
+        std::string place(len, '\0');
+        s->ReadRecordData(place.data(), len);
+        const std::uint32_t rooms = get();
+        for (std::uint32_t k = 0; k < rooms && k < 256; ++k) {
+            const std::uint32_t id = get();
+            RE::FormID now = 0;
+            if (id == 0xFFFFFFFF) g_rooms[place].outside = true;
+            else if (id == gb::RoomsWatch::kOutside) g_rooms[place].done.insert(id);
+            else if (s->ResolveFormID(id, now)) g_rooms[place].done.insert(now);
+        }
+    }
+    return true;
+}
+
+void Revert() { g_rooms.clear(); }
 
 void Tick(const gb::PlayerState& st) {
     auto& s = S();

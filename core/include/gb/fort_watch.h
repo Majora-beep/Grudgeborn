@@ -4,6 +4,12 @@
 // plays it.
 #pragma once
 
+#include <algorithm>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <vector>
+
 namespace gb {
 
 struct FortWatch {
@@ -33,6 +39,28 @@ struct FortWatch {
         empty = l.standing == 0 && l.others == 0 ? empty + 1 : 0;
         last = l.standing == 1 && l.fallen >= kMany && !l.fighting ? last + 1 : 0;
         if (none < kSure && empty < kEmpty && last < kStraggler) return false;
+        *this = {};
+        return true;
+    }
+};
+
+// A place of several rooms the game never marks cleared (Movarth's Lair has no boss): each room is judged while the
+// player stands in it, and the place is taken once he has been through them all.
+struct RoomsWatch {
+    static constexpr std::uint32_t kOutside = 0;  // the ground in front of it: it counts once some of its men were seen there
+    std::map<std::uint32_t, FortWatch> rooms;
+    std::set<std::uint32_t> done;
+    bool outside = false;
+
+    // room: where the player stands; all: the place's rooms (empty = only this one is known). True once: the place is taken.
+    bool look(std::uint32_t room, const FortWatch::Look& l, const std::vector<std::uint32_t>& all) {
+        for (auto& [id, w] : rooms)
+            if (id != room) w = {};
+        if (l.standing > 0 && l.fallen < FortWatch::kMany) done.erase(room);  // someone came back
+        if (room == kOutside && (l.standing > 0 || l.fallen > 0)) outside = true;
+        if (rooms[room].look(l)) done.insert(room);
+        if (!done.contains(room) || (outside && !done.contains(kOutside))) return false;
+        if (!std::ranges::all_of(all, [&](std::uint32_t r) { return done.contains(r); })) return false;
         *this = {};
         return true;
     }

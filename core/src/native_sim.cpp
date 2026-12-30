@@ -1305,6 +1305,7 @@ public:
             const Outfit* o = world_->outfit(c.holder);
             v.holderKey = o ? o->key : std::string{};
             v.holderName = o ? o->name : std::string{};
+            v.lastStand = o && o->lastStand();
             v.outlaw = o && world_->outlaw(o->id);
             v.dweller = o && world_->dweller(o->id);
             v.dark = c.dark;
@@ -1333,6 +1334,7 @@ public:
             world_->campCleared(ev.camp, ev.byPlayer);
             break;
         case CampEvent::Kind::Reset: world_->campReset(ev.camp); break;
+        case CampEvent::Kind::Taken: world_->campCleared(ev.camp, true); break;
         case CampEvent::Kind::CoinStocked: world_->treasuryStocked(ev.camp, ev.amount, ev.ref); break;
         case CampEvent::Kind::CoinTaken: world_->robTreasury(ev.camp, ev.amount); break;
         case CampEvent::Kind::SuppliesDestroyed: world_->destroySupplies(ev.camp, ev.share); break;

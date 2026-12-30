@@ -11,6 +11,12 @@
 
 namespace gb::rules {
 
+// Faction safeguards (World::safeguardDaily): the share of what it began with an outfit is never long without.
+inline constexpr float kBackingArmy = 0.7f;      // the Empire, the Sons, the holds (the Thalmor's own is in outfits.json)
+inline constexpr float kBackingOther = 0.35f;    // everyone else: enough to go on with
+inline constexpr float kBackingPerDay = 0.1f;    // of what it began with, a day (two men at least)
+inline constexpr float kBackingBare = 0.6f;      // under this much of that share, the help is there the next day
+
 // Island outfits (Solstheim's) abroad: the rare exceptions to keeping to the island.
 inline constexpr float kAbroadContract = 0.15f;  // weight of an off-island contract for an outfit whose "abroad" allows it
 inline constexpr float kAbroadNemesis = 0.15f;   // an island nemesis crossing the sea after the player (weight), alone

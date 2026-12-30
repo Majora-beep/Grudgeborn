@@ -69,6 +69,7 @@ void World::daily() {
         // everyone else regroups. Only the player wipes an outfit out (world_wipeout.cpp), or a quest's outcome.
         if (!o.lastStand() && o.men <= 0 && roster(o.id).empty()) o.men = std::max(o.wipe.floorMen, 3);
     }
+    safeguardDaily();
     gearDaily();  // armouries bought up or worn down, people re-armed (world_gear.cpp)
     levelsDaily();  // drill: practice for the skills of what each man carries (world_levels.cpp)
     wipeDaily();
@@ -103,6 +104,48 @@ void World::daily() {
     leadInformantsDaily();  // world_intel.cpp
     mindsDaily();  // world_minds.cpp: they forget, and talk among themselves (no rolls from the world's stream)
     ensureKits();  // and those who came today (recruits, the taken, farmhands): kitted today, after their trade is set (no shared rolls)
+}
+
+bool World::lostCivilWar(const Outfit& o) const {
+    if ((o.key != "legion" && o.key != "stormcloaks") || wartime()) return false;
+    bool lives = false, dead = false;
+    for (const auto& [id, p] : people_)
+        if (p.first == o.loreLeader && p.last.empty()) (p.alive ? lives : dead) = true;
+    return dead && !lives;
+}
+
+// Nobody stays short of men or coin for long: the Empire, the Dominion and the holds send what an army needs, a small
+// outfit scrapes together a little. Below its share of what it began with, help comes day by day, and what can't wait at
+// once; above it, losses are losses. What the player himself did to an outfit he can wipe out is never made good, and the
+// side that lost the civil war gets nothing more. In a war of its own nobody is made good either, or no war could end:
+// whoever has bled too much gives it up (bledOut, warStep), and the help comes then. No dice: no other roll moves.
+float World::backing(const Outfit& o) const {
+    if (!settings_.alife.safeguards || !o.present() || o.lastStand() || o.kind == OutfitKind::Brood || o.kind == OutfitKind::Horde || o.id >= data_.outfits.size() || lostCivilWar(o)) return 0;
+    const float own = data_.outfits[o.id].backing;
+    return own >= 0 ? own : o.kind == OutfitKind::Army ? rules::kBackingArmy : rules::kBackingOther;
+}
+
+bool World::bledOut(const Outfit& o) const {
+    const float start = o.id < data_.outfits.size() ? static_cast<float>(data_.outfits[o.id].startMen) : 0.0f;
+    return static_cast<float>(o.men) < start * backing(o) * rules::kBackingBare;
+}
+
+void World::safeguardDaily() {
+    if (!settings_.alife.safeguards) return;
+    for (auto& o : outfits_) {
+        const float share = backing(o);
+        if (share <= 0) continue;
+        const OutfitDef& def = data_.outfits[o.id];
+        const bool war = std::ranges::any_of(wars_, [&](const War& w) { return w.running() && (w.attacker == o.id || w.defender == o.id); });
+        const auto help = [share](int now, int start, int lost, int little) {
+            const int least = static_cast<int>(static_cast<float>(start) * share) - lost;
+            if (now >= least) return now;
+            const int bare = static_cast<int>(static_cast<float>(least) * rules::kBackingBare);
+            return std::min(least, std::max(now + std::max(little, static_cast<int>(static_cast<float>(start) * rules::kBackingPerDay)), bare));
+        };
+        if (!war) o.men = help(o.men, def.startMen, o.wipeable ? o.fate.playerLosses : 0, 2);
+        o.money = help(o.money, def.startMoney, 0, 10);
+    }
 }
 
 // Outfits that never declare wars strike at towns instead. Dragons once Alduin is back (Skyrim's own start); the Falmer

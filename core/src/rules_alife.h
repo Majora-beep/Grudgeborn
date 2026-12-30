@@ -114,6 +114,7 @@ constexpr float kMarchGather = 5000.0f;         // they gather this far short of
 constexpr float kMarchNear = 14000.0f;          // further off than this when the hour is past: they never came
 constexpr int kMarchSpare = 3;                  // hours to spare on the road
 constexpr int kMarchMenMin = 3;
+constexpr float kMarchGuard = 0.75f;            // how much of a camp's guard a march finds at its posts: it strikes before dawn
 constexpr float kMarchBroken = 0.5f;            // cut down to this share on the road: they turn back
 constexpr int kLandOver = 3;                    // nobody marches for more than this many camps over what he began with
 constexpr float kLandFloor = 0.5f;              // ...nor takes one from whoever would be left with less than this share of his

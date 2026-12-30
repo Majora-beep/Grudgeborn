@@ -554,6 +554,7 @@ def main():
         "  // \"dark\": the camp is under the earth, a Falmer \"hive\" or a Dwemer \"ruin\" (the location's LocType keyword).\n"
         "  // \"dwellers\": outfits that keep to the dark: they hold only dark camps, and no one else holds a hive.\n"
         "  // \"gate\": a questline seals or scripts the place: closed until that quest is complete (its stage from the masters).\n"
+        "  // \"clears\": false: a home, a guild or a questline's own ground, which Skyrim never marks cleared: no job is to clear it.\n"
     )
     out = {"outlaws": camps_doc.get("outlaws", []), "camps": camps + proposed}
     lines = ["{", header.rstrip("\n"), f'  "outlaws": {json.dumps(out["outlaws"])},', f'  "dwellers": {json.dumps(dwellers)},',

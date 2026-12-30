@@ -39,7 +39,7 @@
     { "key": "dbdestroyed", "quest": "DBDestroy", "weight": 0.6, "category": "large", "what": "destroyed the Dark Brotherhood" },
     { "key": "guildmaster", "quest": "TGLeadership", "stage": 200, "weight": 0.5, "category": "large", "what": "Guild Master of the Thieves Guild" },
     { "key": "nightingale", "quest": "TG08A", "weight": 0.4, "category": "large", "what": "Nightingale (Trinity Restored)" },
-    { "key": "paarthurnax", "quest": "MQPaarthurnax", "stage": 50, "weight": 0.4, "category": "large", "what": "killed Paarthurnax" },
+    { "key": "paarthurnax", "quest": "MQPaarthurnax", "stage": 50, "exact": true, "weight": 0.4, "category": "large", "what": "killed Paarthurnax" },
     // medium: the Daedric quests, by Prince
     { "key": "da_azura", "quest": "DA01", "weight": 0.2, "category": "medium", "what": "The Black Star (Azura)" },
     { "key": "da_boethiah", "quest": "DA02", "weight": 0.25, "category": "medium", "what": "Boethiah's Calling" },

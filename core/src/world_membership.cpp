@@ -180,6 +180,13 @@ bool World::playerAdmissible(const std::string& key, std::string* reasonOut, std
                 }
                 return false;
             };
+            // First what he keeps that they won't have, then whether he keeps what they want: two different refusals.
+            if (!a.faithsNot.empty()) {
+                const float bar = std::max(M::kDevotionBars, a.faithNotDevout * 100.0f);
+                for (const auto& p : outfits_)
+                    if (p.power() && p.awake && deityIn(a.faithsNot, p) && !has(d->faithsFine, p.deity) && p.favour >= bar) return no("faith", a.faithNotWhy.empty() ? "your faith bars you" : a.faithNotWhy);
+                if (pp.talosAmulet && has(a.faithsNot, std::string("Talos"))) return no("faith", a.faithNotWhy.empty() ? "your faith bars you" : a.faithNotWhy);
+            }
             if (!a.faiths.empty()) {
                 bool keeps = false, devoutElsewhere = false;
                 for (const auto& p : outfits_) {
@@ -188,15 +195,9 @@ bool World::playerAdmissible(const std::string& key, std::string* reasonOut, std
                     else if (!deityIn(a.faiths, p) && p.favour >= M::kDevotionBars) devoutElsewhere = true;
                 }
                 if (!keeps) {
-                    if (!(a.converts && !devoutElsewhere && !d->trial.empty())) return no("faith", a.faithWhy.empty() ? "not of its faith" : a.faithWhy);
+                    if (!(a.converts && !devoutElsewhere && !d->trial.empty())) return no("devotion", a.faithWhy.empty() ? "not of its faith" : a.faithWhy);
                     trial = true;
                 }
-            }
-            if (!a.faithsNot.empty()) {
-                const float bar = std::max(M::kDevotionBars, a.faithNotDevout * 100.0f);
-                for (const auto& p : outfits_)
-                    if (p.power() && p.awake && deityIn(a.faithsNot, p) && p.favour >= bar) return no("faith", a.faithNotWhy.empty() ? "your faith bars you" : a.faithNotWhy);
-                if (pp.talosAmulet && has(a.faithsNot, std::string("Talos"))) return no("faith", a.faithNotWhy.empty() ? "your faith bars you" : a.faithNotWhy);
             }
             if (a.deeds) {
                 std::uint32_t mine = 0;
@@ -304,6 +305,8 @@ std::string World::refusalText(const std::string& key, const std::string& reason
     const MembershipDef* d = membershipDef(key);
     if (d)
         if (auto it = d->says.find(reason); it != d->says.end() && !it->second.empty()) return it->second;
+    if (d && reason == "devotion")
+        if (auto it = d->says.find("faith"); it != d->says.end() && !it->second.empty()) return it->second;
     const Outfit* o = outfit(membershipOutfit(key));
     const std::string name = o ? o->name : std::string("the bandits");
     return std::format("{} will not have you: {}.", cap(name), why.empty() ? std::string("they say no") : why);

@@ -92,6 +92,7 @@ struct MembershipDef {
     QuestGate block;                     // the game's own questline takes over from here
     std::string blockWhy;
     std::map<std::string, std::string> says;  // refusal line by reason
+    std::vector<std::string> faithsFine;      // deities its admission's "faithsNot" does not hold against him (Meridia)
     std::string welcome;
     std::vector<MemberRank> ranks;
     std::map<std::string, int> jobs;     // type -> least rank

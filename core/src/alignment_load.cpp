@@ -56,6 +56,7 @@ AlignData loadAlignData(const std::filesystem::path& file) {
         num(q, "plugin", a.plugin);
         num(q, "stage", a.stage);
         num(q, "exact", a.exact);
+        num(q, "recheck", a.recheck);
         num(q, "global", a.global);
         num(q, "globalValue", a.globalValue);
         num(q, "deed", a.deed);

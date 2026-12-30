@@ -48,6 +48,9 @@ struct AlignQuest {
     std::string key, quest, plugin = "Skyrim.esm";
     int stage = 0;
     bool exact = false;
+    // Was read as "current stage >= stage" before 0.2.1: a save may have counted it for another ending (quest mods add
+    // their own, House of Horrors ends at 210 when Tyranus is saved). Such a one is taken back (alignmentTakeBack).
+    bool recheck = false;
     std::string global;
     int globalValue = 0;
     std::string deed;          // AlignDeedType key; weight/what below override it when set

@@ -62,7 +62,7 @@
       "men": 55, "money": 2200, "supplies": 70, "officers": 6, "soldiers": 10
     },
     {
-      "key": "thalmor", "name": "the Thalmor", "kind": "covert",
+      "key": "thalmor", "name": "the Thalmor", "kind": "covert", "backing": 0.7,
       "loreRanks": [
         {"name": "Rulindil", "rank": "captain", "role": "Third Emissary, under Elenwen", "race": "Altmer", "female": false, "ref": "Skyrim.esm:039F25"},
         {"name": "Ondolemar", "rank": "lieutenant", "role": "Commands the Justiciars in Markarth", "race": "Altmer", "female": false, "ref": "Skyrim.esm:01990D"},

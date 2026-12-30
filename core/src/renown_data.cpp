@@ -62,6 +62,7 @@ RenownData loadRenownData(const std::filesystem::path& file) {
         r.quest = q.value("quest", "");
         r.plugin = q.value("plugin", "Skyrim.esm");
         r.stage = q.value("stage", 0);
+        r.exact = q.value("exact", false);
         if (q.contains("deadRef")) r.deadRef = formId(q["deadRef"]);
         r.weight = q.value("weight", 0.0f);
         r.category = q.value("category", "");

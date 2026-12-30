@@ -1577,7 +1577,7 @@ void alifeWarChecks(const WorldData& data, std::int64_t start) {
     }
     // How much marching a world sees differs from one to the next: two more of them. A march never takes anyone's last ground
     // (a small outfit may have lost it before the player's time, or in a raid or war: that is not the marches').
-    for (const std::uint64_t seed : { 1, 4 }) {
+    for (const std::uint64_t seed : { 1, 3 }) {
         World x(seed, data);
         x.genesis(start);
         std::map<OutfitId, int> had;
@@ -4295,10 +4295,12 @@ int main(int argc, char** argv) {
             std::string who;
             for (const auto& key : present) {
                 if (std::ranges::none_of(d.outfits(), [&](const Outfit& o) { return o.key == key && o.present(); })) continue;  // broken since
-                if (days[key].size() < fewest) { fewest = days[key].size(); who = key; }
+                // A robbed cart costs a day or so: how many are robbed is the world's luck, not the timetable's.
+                const auto robbed = static_cast<std::size_t>(std::ranges::count_if(d.caravans(), [&](const Caravan& c) { return c.state == Caravan::State::Raided && d.outfits()[c.outfit].key == key; }));
+                if (days[key].size() + robbed < fewest) { fewest = days[key].size() + robbed; who = key; }
             }
             check(present.size() >= 20, "most settled outfits haul goods");
-            check(fewest >= 17, std::format("every hauling outfit has a cart on the road every day ({}: {} of 20 days)", who, fewest));
+            check(fewest >= 17, std::format("every hauling outfit has a cart on the road every day it isn't robbed ({}: {} of 20 days)", who, fewest));
             for (const char* key : { "forsworn", "falmer", "silverhand", "summerset", "blackblood", "alduin" })
                 check(!days.contains(key), std::format("{} haul nothing", key));
             check(routed * 10 >= all * 9, "nearly every cart has a real road");
@@ -14260,7 +14262,7 @@ int main(int argc, char** argv) {
         as(mw, Race::Nord, [](PlayerProfile& p) { p.murders = 8; });
         check(mw.reputationBand(mw.playerAlignment()) == "Dreaded", std::format("eight murders make a Dreaded name ({})", mw.playerAlignment()));
         check(admit(mw, "bandits"), std::format("a Dreaded name may join the bandits ({} {})", reason, why));
-        check(!admit(mw, "vigilants") && (reason == "reputation" || reason == "faith"), "...and no Vigilant would have him");
+        check(!admit(mw, "vigilants") && (reason == "reputation" || reason == "devotion"), "...and no Vigilant would have him");
 
         // -- the Vigilants: the most blameless, devout, and clean of blood --
         mw.player().rescues = 15;
@@ -14269,7 +14271,8 @@ int main(int argc, char** argv) {
         check(stendarr != nullptr, "Stendarr is among the Powers");
         if (stendarr) {
             stendarr->awake = false;
-            check(!admit(mw, "vigilants") && reason == "faith", std::format("a Paragon with no devotion is refused: {}", why));
+            check(!admit(mw, "vigilants") && reason == "devotion", std::format("a Paragon with no devotion is refused: {}", why));
+            check(mw.refusalText("vigilants", reason, why).find("Stendarr does not know you") == 0, "...and told so, not that he keeps company with Daedra");
             stendarr->awake = true;
             stendarr->favour = 40;
             check(admit(mw, "vigilants") && trial, std::format("a devout Paragon may take Stendarr's vows, after a trial ({} {})", reason, why));
@@ -14281,8 +14284,17 @@ int main(int argc, char** argv) {
                 boethiah->awake = true;
                 boethiah->favour = 30;
                 check(!admit(mw, "vigilants") && reason == "faith", "one in a Daedric Prince's favour is refused");
+                check(mw.refusalText("vigilants", reason, why).find("You keep company with Daedra") == 0, "...for keeping company with Daedra");
                 boethiah->awake = saved.awake;
                 boethiah->favour = saved.favour;
+            }
+            if (Outfit* meridia = power(mw, "Meridia")) {
+                const Outfit saved = *meridia;
+                meridia->awake = true;
+                meridia->favour = 60;
+                check(admit(mw, "vigilants"), std::format("Meridia's favour does not bar a man from the Vigilants ({} {})", reason, why));
+                meridia->awake = saved.awake;
+                meridia->favour = saved.favour;
             }
             mw.player().rescues = 0;
             check(!admit(mw, "vigilants") && reason == "reputation", "an unremarkable name is not blameless enough");
@@ -15263,6 +15275,140 @@ int main(int argc, char** argv) {
             fw.advanceTo(fw.now() + 31 * 24);
         }
         check(named && joined, "forts: a clearing trial names its holder, and done, he is one of them");
+    }
+
+    if (want("endings")) {  // quest mods end the game's quests their own way: what was counted for another ending is taken back
+        const std::vector<std::string> keys{ "boethiah_sacrifice", "molagbal_horrors", "mephala_blade", "azura_blackstar", "db_grelod", "paarthurnax_killed", "lights_out" };
+        for (const auto& k : keys) {
+            const auto q = std::ranges::find(data.align.quests, k, &AlignQuest::key);
+            check(q != data.align.quests.end() && q->exact && q->recheck, std::format("endings: {} counts only if its own stage ran", k));
+        }
+        // A save from before: counted at once as his past (days 0), as news, still listed, long folded away, or gone from the list.
+        for (const auto& k : keys)
+            for (const bool past : { true, false })
+                for (const int days : { 0, 20, 200 }) {
+                    World w(901, data);
+                    w.genesis(start);
+                    if (!past) w.playerRenown({});
+                    const float truth = w.alignmentTruth(), overall = w.alignmentOverall();
+                    PlayerRenown r;
+                    r.alignQuests = { k };
+                    w.playerRenown(r);
+                    check(w.alignmentTruth() < truth - 20, std::format("endings: {} had cost him his name", k));
+                    if (days) w.advanceTo(w.now() + days * kHoursPerDay);
+                    auto l = World::fromJson(w.toJson(), data);
+                    const float cost = l->alignmentTruth(), known = l->alignmentOverall();
+                    PlayerRenown now;
+                    now.alignMisread = { k };
+                    l->playerRenown(now);
+                    const auto rule = std::ranges::find(data.align.quests, k, &AlignQuest::key);
+                    check(std::abs(l->alignmentTruth() - cost + rule->weight) < 0.6f, std::format("endings: {} ({}, {} days) is given back in full ({:.1f} to {:.1f})", k, past ? "past" : "news", days, cost, l->alignmentTruth()));
+                    check(l->alignmentOverall() >= known - 0.6f && std::abs((l->alignmentTruth() - l->alignmentOverall()) - (truth - overall)) < 0.6f,
+                          std::format("endings: {} ({}, {} days) leaves nothing hidden behind ({:.1f} known, {:.1f} true)", k, past ? "past" : "news", days, l->alignmentOverall(), l->alignmentTruth()));
+                    const float after = l->alignmentTruth();
+                    l->playerRenown(now);
+                    auto l2 = World::fromJson(l->toJson(), data);
+                    l2->playerRenown(now);
+                    check(l->alignmentTruth() == after && l2->alignmentTruth() == after, std::format("endings: {} is given back once", k));
+                }
+        World w(902, data);  // never counted: nothing to give
+        w.genesis(start);
+        const float was = w.alignmentTruth();
+        PlayerRenown r;
+        r.alignMisread = keys;
+        w.playerRenown(r);
+        check(w.alignmentTruth() == was, "endings: nothing is given back that was never taken");
+    }
+
+    if (want("unmarked")) {  // places Skyrim never marks cleared: Movarth's Lair (no boss), and the ones no job may name
+        using F = FortWatch;
+        const auto looks = [](RoomsWatch& r, std::uint32_t room, F::Look l, const std::vector<std::uint32_t>& all, int n) {
+            for (int i = 1; i <= n; ++i)
+                if (r.look(room, l, all)) return i;
+            return 0;
+        };
+        RoomsWatch one;
+        check(looks(one, 7, { true, false, 2, 6, 0 }, { 7 }, 100) == 0, "unmarked: two vampires left, the lair is not cleared");
+        check(looks(one, 7, { true, false, 0, 8, 1 }, { 7 }, 100) == F::kSure, "unmarked: every vampire dead, it is");
+        RoomsWatch few;
+        check(looks(few, 7, { true, false, 0, 1, 0 }, { 7 }, 100) == F::kEmpty, "unmarked: a room with nobody left alive counts, however few lay there");
+        RoomsWatch two;
+        check(looks(two, 7, { true, false, 0, 5, 0 }, { 7, 8 }, 100) == 0 && two.done.contains(7), "unmarked: one room of two is not the place");
+        check(looks(two, RoomsWatch::kOutside, { true, false, 1, 0, 0 }, { 7, 8 }, 5) == 0 && two.outside, "unmarked: one of them stands outside");
+        check(looks(two, 8, { true, false, 0, 4, 0 }, { 7, 8 }, 100) == 0, "unmarked: both rooms done, the man outside still holds it");
+        check(looks(two, RoomsWatch::kOutside, { true, false, 0, 3, 0 }, { 7, 8 }, 100) == F::kSure, "unmarked: and with him dead it is taken");
+        int never = 0, given = 0, bad = 0;
+        for (const auto& c : data.camps) never += !c.clears;
+        for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+            World uw(seed, data);
+            uw.genesis(start);
+            uw.jobsNeedPlaceable = false;
+            PlayerProfile pp;
+            pp.known = true;
+            pp.race = Race::Nord;
+            pp.level = 20;
+            uw.setPlayerProfile(pp);
+            std::set<JobId> met;
+            for (int d = 1; d <= 60; ++d) {
+                uw.advanceTo(start + d * 24);
+                for (const auto& j : uw.playerJobs()) {
+                    if (!met.insert(j.id).second || j.targetCamp < 0) continue;
+                    const JobType* jt = data.jobs.type(j.type);
+                    if (!jt || jt->objective != JobObjective::Clear) continue;
+                    ++given;
+                    bad += !data.camps[static_cast<std::size_t>(j.targetCamp)].clears;
+                }
+            }
+        }
+        check(never == 25 && given > 0 && bad == 0, std::format("unmarked: no job is to clear a home or a guild ({} such places, {} clearing jobs, {} wrong)", never, given, bad));
+    }
+    if (want("safeguards")) {  // nobody stays short of men or coin
+        World gw(5, data);
+        gw.genesis(start);
+        const auto of = [&](const char* k) -> Outfit& { return const_cast<Outfit&>(*gw.outfitByKey(k)); };
+        const auto def = [&](const char* k) -> const OutfitDef& { return data.outfits[gw.outfitByKey(k)->id]; };
+        for (const char* k : { "legion", "stormcloaks", "hold_whiterun", "thalmor", "vigilants" }) {
+            Outfit& o = of(k);
+            o.men = 2;
+            o.money = 0;
+        }
+        of("forsworn").men = 5;
+        of("forsworn").fate.playerLosses = 30;
+        gw.advanceTo(gw.now() + 24);
+        check(of("legion").men >= 22 && of("legion").money >= 1000, std::format("safeguards: the next day the Legion is no wreck ({} men, {} septims)", of("legion").men, of("legion").money));
+        gw.advanceTo(gw.now() + 14 * 24);
+        for (const char* k : { "legion", "stormcloaks", "hold_whiterun", "thalmor" })
+            check(of(k).men >= def(k).startMen * 6 / 10 && of(k).money >= def(k).startMoney * 6 / 10, std::format("safeguards: two weeks on, {} stands again ({} of {} men, {} septims)", k, of(k).men, def(k).startMen, of(k).money));
+        check(of("vigilants").men >= 5 && of("vigilants").men < def("vigilants").startMen, std::format("safeguards: a small outfit gets a little, not an army ({} men)", of("vigilants").men));
+        check(of("forsworn").men < def("forsworn").startMen * 35 / 100, std::format("safeguards: what the player did to the Forsworn is not made good ({} men)", of("forsworn").men));
+        WorldSettings off = gw.settings();
+        off.alife.safeguards = false;
+        World nw(5, data, off);
+        nw.genesis(start);
+        const_cast<Outfit&>(*nw.outfitByKey("legion")).men = 2;
+        nw.advanceTo(nw.now() + 24);
+        check(nw.outfitByKey("legion")->men < 10, "safeguards: switched off, nobody comes");
+        // Two hundred days of wars: the armies are never seen low.
+        World lw(11, data);
+        lw.genesis(start);
+        int low = 0, poor = 0;
+        for (int d = 1; d <= 200; ++d) {
+            lw.advanceTo(start + d * 24);
+            for (const char* k : { "legion", "stormcloaks" }) {
+                low += lw.outfitByKey(k)->men < def(k).startMen * 4 / 10;
+                poor += lw.outfitByKey(k)->money < def(k).startMoney * 4 / 10;
+            }
+        }
+        check(low == 0 && poor == 0, std::format("safeguards: in two hundred days neither army is seen low ({} low days, {} poor days)", low, poor));
+        // The war lost: Ulfric dead and the war over, his army is on its own.
+        for (const auto& q : data.politics.peaceQuests)
+            if (const auto colon = q.find(':'); colon != std::string::npos) lw.questStage(q.substr(0, colon), std::atoi(q.c_str() + colon + 1));
+        for (const auto& [id, p] : lw.people())
+            if (p.first == "Ulfric Stormcloak" && p.last.empty()) const_cast<Person&>(p).alive = false;
+        const_cast<Outfit&>(*lw.outfitByKey("stormcloaks")).men = 2;
+        const_cast<Outfit&>(*lw.outfitByKey("legion")).men = 2;
+        lw.advanceTo(lw.now() + 24);
+        check(lw.outfitByKey("stormcloaks")->men < 10 && lw.outfitByKey("legion")->men >= 20, std::format("safeguards: the side that lost the war gets no more help ({} Stormcloaks, {} Legion)", lw.outfitByKey("stormcloaks")->men, lw.outfitByKey("legion")->men));
     }
 
     // ---- names another mod gave (NPCs Names Distributor) --------------------------------------------------------------

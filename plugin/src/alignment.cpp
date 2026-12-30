@@ -258,6 +258,26 @@ void Reset() {
     g_greeted.clear();
 }
 
+bool StageDone(RE::TESQuest* quest, int stage) {
+    auto* player = RE::PlayerCharacter::GetSingleton();
+    if (!quest || !player) return false;
+    RE::TESConditionItem item;
+    item.data.functionData.function = RE::FUNCTION_DATA::FunctionID::kGetStageDone;
+    item.data.functionData.params[0] = quest;
+    item.data.functionData.params[1] = reinterpret_cast<void*>(static_cast<std::uintptr_t>(stage));
+    item.data.flags.opCode = RE::CONDITION_ITEM_DATA::OpCode::kEqualTo;
+    item.data.comparisonValue.f = 1.0f;
+    item.data.object = RE::CONDITIONITEMOBJECT::kSelf;
+    RE::ConditionCheckParams params(player, player);
+    return item(params);
+}
+
+bool Misread(const gb::AlignQuest& q) {
+    if (!q.recheck || q.quest.empty()) return false;
+    auto* quest = RE::TESForm::LookupByEditorID<RE::TESQuest>(q.quest);
+    return quest && quest->GetCurrentStageID() >= q.stage && !StageDone(quest, q.stage);
+}
+
 // A quest outcome (data/alignment.json "quests"): the stage itself ran (exact, GetStageDone), or the quest reached it
 // (current stage), or with stage 0 the quest is completed; and the global, if one is named, has its value.
 bool QuestOutcome(const gb::AlignQuest& q) {
@@ -269,16 +289,7 @@ bool QuestOutcome(const gb::AlignQuest& q) {
     bool done = false;
     if (q.stage <= 0) done = quest->IsCompleted() && !quest->data.flags.any(RE::QuestFlag::kFailed);
     else if (q.exact) {
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        RE::TESConditionItem item;
-        item.data.functionData.function = RE::FUNCTION_DATA::FunctionID::kGetStageDone;
-        item.data.functionData.params[0] = quest;
-        item.data.functionData.params[1] = reinterpret_cast<void*>(static_cast<std::uintptr_t>(q.stage));
-        item.data.flags.opCode = RE::CONDITION_ITEM_DATA::OpCode::kEqualTo;
-        item.data.comparisonValue.f = 1.0f;
-        item.data.object = RE::CONDITIONITEMOBJECT::kSelf;
-        RE::ConditionCheckParams params(player, player);
-        done = item(params);
+        done = StageDone(quest, q.stage);
     } else {
         done = quest->GetCurrentStageID() >= q.stage;
     }

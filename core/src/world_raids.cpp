@@ -888,6 +888,7 @@ float World::raidDefence(const Raid& r) const {
         if (r.place >= 0) g = static_cast<float>(data_.raids.places[static_cast<std::size_t>(r.place)].guards) * R::kNamedWeight + static_cast<float>(t.men) * 0.05f;
         break;
     }
+    if (r.motive == RaidMotive::Ground) g *= rules::alife::kMarchGuard;
     if (r.prepared) g *= R::kPreparedGuard;
     g += static_cast<float>(r.targetAllies.size()) * R::kAllyGuard * (r.prepared ? 1.0f : 0.0f);
     return g * R::kHomeGround * (0.6f + static_cast<float>(t.supplies) / 200.0f);

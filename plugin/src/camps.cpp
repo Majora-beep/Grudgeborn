@@ -670,6 +670,10 @@ void Tick(const gb::PlayerState& st) {
                 s.sim->campEvent({ .kind = gb::CampEvent::Kind::Reset, .camp = v.index });
                 spdlog::info("camps: {} reset by the game", v.name);
             }
+            if (v.lastStand && !cleared && Within(here, loc) && jobs::LastStandTaken(loc, v.holderKey)) {
+                s.sim->campEvent({ .kind = gb::CampEvent::Kind::Taken, .camp = v.index, .byPlayer = true });
+                spdlog::info("camps: {}, the last of {}, is taken", v.name, v.holderKey);
+            }
         }
         views = s.sim->camps();
     }

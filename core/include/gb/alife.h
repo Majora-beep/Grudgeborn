@@ -280,6 +280,7 @@ struct AlifeRules {
     bool midFight = true;               // INI bMidFight: fights take a while off-screen and can be walked into
     bool campOwners = true;             // INI bCampOwners: a captured camp shows its new owners
     bool marches = true;                // INI bMarches: war bands march on camps and take them
+    bool safeguards = true;             // INI bFactionSafeguards: nobody stays short of men or coin for long
     bool landMatters = true;            // INI bLandMatters: more camps, more recruits; fewer, fewer
     bool reinforce = true;              // INI bReinforcements: fights draw in friends, and beasts and robbers to the dead
     bool helpCalls = true;              // INI bCallsForHelp: someone runs to the player from a fight under way

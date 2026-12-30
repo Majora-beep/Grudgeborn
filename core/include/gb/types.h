@@ -366,6 +366,7 @@ struct Camp {
     std::string form;        // "Skyrim.esm:01916F": the Location by plugin + local id (when editor IDs aren't loaded)
     std::string strongbox;   // the location's boss container ref, same notation ("" = the plugin looks for one)
     bool proposed = false;   // added by the resolver from the location's LocType keyword
+    bool clears = true;      // false: a home, a guild or a questline's own ground. Skyrim never marks it cleared: no job is to clear it
     std::string dark;        // under the earth: "hive" (Falmer hive) or "ruin" (Dwemer ruin); "" = the surface
     std::string gateQuest, gateForm;  // a questline seals the place: closed until that quest is done ("" = always open)
     int gateStage = 0;                // the quest's "Complete Quest" stage (from the masters)

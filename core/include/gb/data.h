@@ -36,6 +36,7 @@ struct OutfitDef {
     Outfit outfit;                      // template: key, name, kind, factions, holds, races, flags
     int startMen = 20;
     int startMoney = 500;
+    float backing = -1.0f;              // share of both it is never long without (World::safeguardDaily); < 0 = by its kind
     int startSupplies = 60;
     int officers = 6;                   // named officers (captains + lieutenants) at world start
     int soldiers = 10;                  // named soldiers at world start

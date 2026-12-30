@@ -3984,6 +3984,11 @@ enRAGE's honour and KOTOR's light and dark side, built from scratch (no enRAGE c
     **exact**: the stage was done (`GetStageDone` through a condition item), because the old `current stage >= n`
     matches both branches (DA05 kill 100 / spare 105). DA16 also reads `DA16ErandurDead` (001052EC). Stage 0 means
     completed and not failed.
+    Bad outcomes are exact too since 0.2.1, because quest mods add endings of their own past the old stage (saving Tyranus
+    ends House of Horrors at 210; Paarthurnax spared 75-99; Grelod jailed 201; Boethiah refused 300; the Icerunner saved
+    300-350), and so does the game (Tyranus killed at the door: 500). What a save had counted by the old reading
+    (`recheck`) is taken back: `alignMisread`, `World::alignmentTakeBack`. The Vigilants' refusal tells apart a man who
+    keeps company with Daedra (`faith`) and one no Divine knows (`devotion`); Meridia is not held against him (`faithsFine`).
   - Stats catch-up for old saves (`stats`): Murders, Assaults, Items Stolen, Pockets Picked, Horses Stolen, Necks
     Bitten, Bribes, Intimidations, Vampirism Cures (exact SkyrimSE.exe names). The first sight is a capped rumour
     catch-up; later increments of the `live` ones become deeds; the crime stats are not live because the witness scan
@@ -5611,6 +5616,13 @@ or being told of one, is hearing of its outfit (`discoverOutfit`).
   home. Cut down on the road, by other squads or by the player, the raid never happens.
 - **Land** (`bLandMatters`). An outfit is measured against the camps it began with: more ground, more men; less, some
   leave. Both have limits, and the last camp is never marched on, so nobody is wiped out and nobody swallows Skyrim.
+- **Safeguards** (`bFactionSafeguards`, `World::safeguardDaily`). Nobody stays short of men or coin for long. Each outfit has a
+  share of what it began with: armies and holds 70%, the Thalmor 70% (`backing` in outfits.json), everyone else 35%; beasts none.
+  Below it, 10% of the start comes in a day (two men at least), and under 60% of that share the missing part is there the next day. What the player
+  took from an outfit he can wipe out (`playerLosses`) is never made good, a last stand gets nothing, and neither does the army
+  whose leader is dead once the civil war is over. In a war of its own an outfit gets coin but no men, or no war could end: a side
+  under that 60% gives the war up (`bledOut`), and the men come then. Fuller camps are harder to take, so a march finds only 75% of the guard
+  (`kMarchGuard`): 32 of 76 marches took their camp over nine worlds, 37 of 96 before the safeguards.
 - **Reinforcements** (`bReinforcements`). Friends near an off-screen fight hurry to it and fight on their side's behalf
   (`SquadBattle::helpers`). Wolves and robbers go to where the dead lie; robbers go through what others left.
 - **Calls for help** (`bCallsForHelp`, needs `bMidFight`). From a fight 9500-48000 units off in which the player's own
@@ -5879,3 +5891,13 @@ victim can go to the guard. Core: `gb/feuds.h`, `core/src/world_feuds.cpp`. `[To
 It has its own random numbers (seed, town, day), so with `Feuds = 0` the rest of the world is the same but for what follows
 from them. Not proven without the game: how the fights look, whether the guard keeps out of them (both men are put in the
 game's own brawl faction for it), and how it is to walk in on one.
+
+## Places Skyrim never marks cleared
+
+The game marks a Location cleared when its boss dies, so it needs LocTypeClearable and a ref of type Boss. Movarth's Lair has no
+boss, nor have Bthardamz, Ustengrav, Ruunvald, Karthspire and the civil war's forts. For a job there `PlaceTaken` (plugin
+jobs.cpp) counts who stands and who lies dead: a fort from outside, any other place room by room (`RoomsWatch`,
+gb/fort_watch.h; which rooms are done is saved, record `JRMS`). `"clears": false` in camps.json names the homes, guilds and
+strongholds no job may send the player to clear. The base of an outfit in its last stand is judged the same way where he
+stands (`LastStandTaken`), so an outfit whose home is never marked can still be finished. Locations are looked up by their
+form in camps.json, since the game keeps no editor IDs for them.

@@ -371,6 +371,7 @@ struct CampView {
     std::string name, hold, location, form, strongbox;  // location: editor ID; form/strongbox: "Plugin.esm:01916F"
     std::string holderKey;            // "" = empty
     std::string holderName;           // "the Forsworn" (the menu)
+    bool lastStand = false;           // the holder is in its last stand: this is all it has left
     bool outlaw = false;              // held by an outlaw outfit
     bool dweller = false;             // held by an outfit that keeps to the dark (the Falmer)
     std::string dark;                 // "hive", "ruin" or "" (the surface)
@@ -390,6 +391,7 @@ struct CampEvent {
         Seen,              // first look at the location's cleared flag (cleared)
         Cleared,           // the location's cleared flag went on (byPlayer: the player was there)
         Reset,             // the game's respawn turned it off again
+        Taken,             // the player left nobody standing at the base of an outfit in its last stand, where no flag ever goes on
         CoinStocked,       // amount septims put in the strongbox (ref); 0 = taken out again (treasury moved)
         CoinTaken,         // the player took amount septims from the strongbox
         SuppliesDestroyed, // share (0..1) of the supply cache burned, emptied or its horses killed

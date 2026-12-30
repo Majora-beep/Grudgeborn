@@ -249,6 +249,8 @@ void TempleGift(int gold);                        // gold handed to a priest in 
 void Threat(RE::Actor* who);                      // the player just intimidated him: what he says about it
 gb::Nature NatureOf(RE::Actor* a);
 bool FaceHidden(RE::Actor* a);                    // a closed helmet or a mask
+bool Misread(const gb::AlignQuest& q);            // it did not, but the quest went past its stage: counted wrongly before 0.2.1
+bool StageDone(RE::TESQuest* quest, int stage);  // the stage itself ran (GetStageDone)
 bool QuestOutcome(const gb::AlignQuest& q);       // data/alignment.json "quests": did it happen
 }
 
@@ -661,8 +663,13 @@ void Revert();
 
 // jobs.cpp: job gates, offers in a message box, marks and cleared Locations, paying the player.
 namespace jobs {
+constexpr std::uint32_t kRecord = 'JRMS';  // co-save record: which rooms of a place the player has emptied
 void Install();
 void Reset();
+void Save(SKSE::SerializationInterface* s);
+bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);
+void Revert();
+bool LastStandTaken(RE::BGSLocation* loc, const std::string& holderKey);  // every 2 s while he is there
 void Tick(const gb::PlayerState& st);
 RE::TESBoundObject* ItemOf(const std::string& key);  // jobs.json's itemForms
 }

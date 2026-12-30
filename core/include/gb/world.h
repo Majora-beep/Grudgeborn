@@ -537,6 +537,7 @@ public:
     bool alignmentFoundOutVictim(PersonId victim, const std::string& hold, float firmness = 1.0f);
     void alignmentFromStory();                                 // outcomes told by his story (AlignQuest::story)
     void alignmentOutcome(const AlignQuest& q, bool rumour);   // once each
+    void alignmentTakeBack(const AlignQuest& q);               // counted once, but the quest had ended another way
     void alignmentFromRenown(const PlayerRenown& r);           // quest outcomes and stat counts from the game's poll
     Nature natureOf(const Person& p) const;
     // How someone of this nature answers what his hold believes. Non-const: the remark is a roll.
@@ -2207,6 +2208,10 @@ private:
     bool marchHidden(const Squad& s) const;                     // the raid itself is on the stage: the band is not
     const Squad* marchSquad(std::uint32_t raid) const;
     void landDaily();
+    void safeguardDaily();                                      // men and coin from home for whoever has too little (world_sim.cpp)
+    float backing(const Outfit& o) const;                       // the share of its start it is never long without (0 = no help)
+    bool bledOut(const Outfit& o) const;                        // so few men left that it gives up a war
+    bool lostCivilWar(const Outfit& o) const;                   // the war is over and its side's leader is dead
     bool alifeFriends(const Squad& a, const Squad& b) const;    // would come to each other's help
     void alifeCallFriends(SquadBattle& f);
     void alifeJoinFights();                                     // those who got there are in it

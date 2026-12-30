@@ -110,6 +110,7 @@ MembershipData loadMembershipData(const std::filesystem::path& folder) {
         m.block = gateFrom(j.value("block", json::object()));
         m.blockWhy = j.value("blockWhy", "");
         m.says = j.value("says", std::map<std::string, std::string>{});
+        m.faithsFine = j.value("faithsFine", std::vector<std::string>{});
         m.welcome = j.value("welcome", "");
         for (const auto& rj : j.value("ranks", json::array())) {
             MemberRank r;
