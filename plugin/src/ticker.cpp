@@ -129,6 +129,7 @@ void Tick() {
     removal::Tick();
     mercy::Tick();
     severed::Tick();
+    masks::Tick();
     voice::Tick();
     favors::Tick();
     for (auto& ev : events::Drain()) s.sim->handle(ev);
@@ -221,6 +222,7 @@ void Tick() {
 void ResetClock() {
     gear::Reset();
     severed::Reset();
+    masks::Reset();
     alife::Reset();
     roads::Reset();
     g_lastHours = -1;

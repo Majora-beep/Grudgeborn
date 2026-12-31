@@ -336,7 +336,8 @@ struct FollowerGrudge {
 };
 
 struct OffenseContext {
-    bool faceSeen = true;    // masked/hooded/unseen: no grudge
+    bool faceSeen = true;    // masked/hooded/unseen: no grudge against the player
+    bool masked = false;     // ...because of a mask or a hood: a grudge against the masked stranger (World::maskedWrong)
     bool witnessed = false;  // someone else saw it (word spreads)
     std::string hold;
     bool blow = false;       // a blow in a fight: the whole fight is one wrong, and he hates for it once he has lived through it

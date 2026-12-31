@@ -8,9 +8,29 @@
 #include "gb/vampire.h"
 #include "gb/xray.h"
 
+#include <atomic>
 #include <map>
 
 namespace gb {
+
+// A reference FormID that counts its changes, so that World can keep the people by it (World::personOfRef).
+class GameRef {
+public:
+    GameRef() = default;
+    GameRef(const GameRef&) = default;  // a copy of a person moves nobody; one put into the world changes how many there are
+    GameRef& operator=(const GameRef& o) { return *this = o.ref_; }
+    GameRef& operator=(std::uint32_t ref) {
+        if (ref != ref_) changes_.fetch_add(1, std::memory_order_relaxed);
+        ref_ = ref;
+        return *this;
+    }
+    operator std::uint32_t() const { return ref_; }
+    static std::uint64_t changes() { return changes_.load(std::memory_order_relaxed); }
+
+private:
+    std::uint32_t ref_ = 0;
+    static inline std::atomic<std::uint64_t> changes_{ 1 };
+};
 
 struct Person {
     PersonId id = kNoPerson;
@@ -99,13 +119,18 @@ struct Person {
     std::map<FollowerId, FollowerGrudge> followerGrudges;
 
     // link to the game; 0 = not placed in the world yet
-    std::uint32_t gameRef = 0;          // reference FormID (temporary refs change between loads)
+    GameRef gameRef;                    // reference FormID, 0 = none (temporary refs change between loads)
     std::uint32_t gameBase = 0;         // actor base FormID used to spawn him again
     std::string lastSeenHold;
     // his own horse (world_travel.cpp): editor ID of a vanilla saddled horse, "" = on foot. horseRank: the rank (Tier
     // as int) it was decided at, -1 = not yet; decided again only when he rises (a horse is never taken away).
     std::string horse;
     int horseRank = -1;
+
+    // what a masked stranger did to him (the player, World::maskedWrong): his until he learns who it was
+    float maskGrudge = 0;
+    std::int64_t maskedAt = -1;
+    bool maskTold = false;              // the player has heard that he is looking for him
 
     // the player's defeats (world_defeat.cpp)
     int beatPlayer = 0;                 // times he left the player beaten

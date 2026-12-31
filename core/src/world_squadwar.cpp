@@ -129,7 +129,7 @@ void World::marchesDaily() {
         if (s.raid && marchSquad(s.raid) == &s) busy.insert(s.world);
     for (const auto& s : squads_) {
         const SquadKind* k = data_.alife.kind(s.kind);
-        if (!k || k->role != SquadRole::WarBand || s.online || s.battle || s.raid || busy.contains(s.world) || !alifeAtHome(s)) continue;
+        if (!k || k->role != SquadRole::WarBand || !k->marches || s.online || s.battle || s.raid || busy.contains(s.world) || !alifeAtHome(s)) continue;
         if (static_cast<int>(s.members.size()) < A::kMarchMenMin || s.morale < 0.7f) continue;
         float health = 0;
         for (const auto& m : s.members) health += m.health;

@@ -206,6 +206,10 @@ gb::MindScene Look(const gb::PlayerState& st) {
             continue;
         }
         if (!a || a == player || a->IsDead() || !a->Is3DLoaded() || !a->HasKeywordString("ActorTypeNPC") || a->IsSummoned() || a->IsCommandedActor() || people::IsFollower(a)) continue;
+        if (people::Mannequin(a)) {  // a player home's armour stand talked (a player, 2026-12-30); one met before is forgotten
+            S().sim->mindForget(a->GetFormID());
+            continue;
+        }
         if (news::IsCourier(a)) continue;  // at work: he brings letters and papers, never a quarrel, a favour or gossip of his own
         if (a->GetActorRuntimeData().currentCombatTarget.get().get() == player) sc.foes.push_back(a->GetFormID());
         const float d = a->GetPosition().GetDistance(player->GetPosition());

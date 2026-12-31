@@ -5678,6 +5678,40 @@ a ruin's door, his own men keeping up with him; the runner's way to the player, 
 loudness and direction, the smoke column's place, the asks on the road; kept bodies shown and hidden, names with NPCs Names
 Distributor, loot on the men, both sides placed at each other, the owners of a taken camp, the pages in Magelight.
 
+### Quests, animals, riders, remnants (2026-12-30)
+
+`core/src/world_surges.cpp`, `data/alife.json`; plugin `alife.cpp`, `jobs.cpp` (`PollGates`). Each has its switch.
+
+- **Surges** (`bQuestSurges`, "surges"). Some of the game's quests stir a faction up until another ends it, or for so many
+  days: more bands (cap and daily rate), more raids, more of the vampires' night hunts. Vampires and Volkihar from Awakening to
+  Kindred Judgment, the Dawnguard and the Vigilants with them; the Thalmor 45 days after Diplomatic Immunity; the Forsworn 60
+  days after Madanach goes free; both armies from the player's joining one to the war's end; Miraak's cult from the first Black
+  Book the player reads, whichever it is (user, 2026-12-29), known by his having stood in Apocrypha or by the books' quests.
+  **Never dragons** (user: they attack too often as it is; the loader refuses it). Men still come out of the faction's own, so nobody
+  is made of nothing. A world that first looks when a quest is long over doesn't start a timed one.
+- **Soldiers.** The two armies had no squads at all. They now have small ones out of the forts they hold; these take no camps
+  (`"marches": false`), and never fight each other off-screen (the war is the quests').
+- **Riders** (`bRiders`, "riders"). A share of the patrols of three men or fewer. Each man has his own horse and his own travel
+  package to the leader's marker (`GB_AlifeRide`; following on foot would put him off the horse). They get off to fight, as
+  Skyrim has it, and are helped back on up to three times. The player's own horse is never touched, and one of theirs he
+  has ridden is his to keep.
+- **Animals** (`bPatrolAnimals`, "animals"). Decided once per squad by a hash. No names, no page, not counted as men; a dead one stays
+  dead for that squad. In the game each joins its leader's factions. Armoured trolls only once Bolstering the Ranks is done.
+- **Remnants** (`bWarRemnants`, `World::armyScatters`). The civil war over and the leader dead, the losing army becomes its own
+  remnants: the same outfit under a new name, so its men, its members in the game and what lies between it and the player
+  stay. The loyal, the proud and the hotheads stay (six at most), the timid go home, the rest look for someone who pays; at most two
+  swear revenge if the player fought for the winner. 10 men, 14 at the very most, one fort; the others go to the winner.
+  No help from home, so they never grow back (user, 2026-12-29: "stay small").
+
+## Masks and hoods (2026-12-30)
+
+`plugin/src/masks.cpp`, `World::maskedWrong` and `unmasked` in `core/src/world.cpp`; INI `[Masks] Mode`: 0 never, 1 masks and hoods, 2 closed
+helmets too. Not helmets by default, or anyone in full plate would never make a nemesis. An open hood hides him only from some
+way off, less by night. Whoever is wronged by a masked man hates the masked stranger: a grudge of its own that
+fades, and every day he may find out whose face it was, sooner the more it hurts and the more were wronged. Not fooled: a
+nemesis, one who hates him already, one who has fought him twice, one who saw the mask go on or off, and one he has
+beaten to his knees.
+
 ## Carts on the roads (2026-12-23)
 
 Every outfit that hauls goods has a cart on the road every day (`data/carts.json`: 28 outfits, what each carries and
@@ -5907,3 +5941,15 @@ gb/fort_watch.h; which rooms are done is saved, record `JRMS`). `"clears": false
 strongholds no job may send the player to clear. The base of an outfit in its last stand is judged the same way where he
 stands (`LastStandTaken`), so an outfit whose home is never marked can still be finished. Locations are looked up by their
 form in camps.json, since the game keeps no editor IDs for them.
+
+## Who is really in the civil war's forts (0.2.3)
+
+In this world the armies hold the eight forts from the start; the game keeps bandits and beasts in them until the war comes
+there. Each fort's Location has three persistent markers its people hang on, by LocRefType: CWGarrisonEnableMarkerImperial
+01C4F6, ...Sons 01C4F7 (both start disabled) and ...Monster 0D5F07 (starts enabled). `GameApi::fortHeldBy` reads which is on,
+and `World::fortNotTheirs` compares it with the camp's holder. Then no defence, assault, rescue or extraction is offered there,
+a notice already printed is taken back, and a raid the player has no part in is settled off-screen. A raid he defends in always
+brings some of theirs (`st.withDefenders`, 4 to 8), so a job taken before 0.2.3 is not fought alone either.
+
+A hunt in the wilds has no Location: its journal marker is an XMarker put at the pack's spot (`jobfield::HuntMark`, saved in
+`JFLD`), or one of the beasts once they stand there.

@@ -9,6 +9,7 @@
 // The copy hangs on a texture of ours (textures/Grudgeborn/face*.dds, 4x4, one for each figure on the page): the game makes
 // the object, we put our picture in it. Put and Off: main thread. Paint: inside liveview's draw, where the pipeline is saved.
 #include "state.h"
+#include "shaders_ahead.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -211,17 +212,21 @@ bool IsSrgb(DXGI_FORMAT f) {
            f == DXGI_FORMAT_BC3_UNORM_SRGB || f == DXGI_FORMAT_BC7_UNORM_SRGB;
 }
 
+const std::shared_future<ShaderPair>& Shaders() {
+    static const auto pair = CompileAhead(kShader, "GrudgebornFacePaint");
+    return pair;
+}
+
 bool EnsureGpu(ID3D11Device* device) {
     if (g_gpu.device == device && (g_gpu.ps || g_gpu.failed)) return !g_gpu.failed;
     g_gpu = {};
     g_gpu.device = device;
     g_gpu.failed = true;
-    ComPtr<ID3DBlob> vs, ps, err;
-    for (auto [entry, target, out] : { std::tuple{ "VS", "vs_5_0", std::addressof(vs) }, std::tuple{ "PS", "ps_5_0", std::addressof(ps) } })
-        if (FAILED(D3DCompile(kShader, std::strlen(kShader), "GrudgebornFacePaint", nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, out->GetAddressOf(), &err))) {
-            spdlog::error("facepaint: {}", err ? static_cast<const char*>(err->GetBufferPointer()) : "the shader does not compile");
-            return false;
-        }
+    const auto& [vs, ps, compiled, error] = Shaders().get();
+    if (FAILED(compiled)) {
+        spdlog::error("facepaint: {}", error);
+        return false;
+    }
     D3D11_BUFFER_DESC bd{ sizeof(Params), D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
     D3D11_BLEND_DESC bl{};
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -354,5 +359,7 @@ void Paint(ID3D11Device* device, ID3D11DeviceContext* c) {
         c->GenerateMips(p.copy.Get());
     }
 }
+
+void Prepare() { (void)Shaders(); }
 
 }  // namespace grudge::facepaint

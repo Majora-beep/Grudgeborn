@@ -49,10 +49,11 @@ json personToJson(const Person& p) {
         { "defeats", p.defeats }, { "mercies", p.mercies }, { "debt", static_cast<int>(p.debt) }, { "debtUntil", p.debtUntil }, { "restUntil", p.restUntil }, { "framedAt", p.framedAt }, { "turnedOn", p.turnedOn },
         { "injuries", p.injuries }, { "might", p.might }, { "resolve", static_cast<int>(p.resolve) }, { "schemeAt", p.schemeAt },
         { "presumedDead", p.presumedDead }, { "returns", p.returns }, { "threatened", p.threatenedAt }, { "threatMet", p.threatMet }, { "shame", p.shame }, { "mad", p.mad }, { "returnedAs", p.returnedAs },
-        { "encounters", p.encounters }, { "ref", p.gameRef }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
+        { "encounters", p.encounters }, { "ref", std::uint32_t{ p.gameRef } }, { "base", p.gameBase }, { "seen", p.lastSeenHold },
         { "wounds", xray::woundsToJson(p.wounds) },
     };
     if (p.regard != 0) out["regard"] = p.regard;
+    if (p.maskGrudge > 0) out["mask"] = { p.maskGrudge, p.maskedAt, p.maskTold ? 1 : 0 };
     if (p.fightAt >= 0) out["fight"] = { p.fightAt, p.fightGrudge };
     if (p.beatenFrom >= 0) out["beaten"] = { p.beatenFrom, p.beatenHealed ? 1 : 0 };
     if (p.headless) out["headless"] = true;
@@ -245,6 +246,11 @@ Person personFromJson(const json& j) {
     p.gameBase = j.value("base", 0u);
     p.lastSeenHold = j.value("seen", "");
     p.regard = j.value("regard", 0.0f);
+    if (auto m = j.find("mask"); m != j.end() && m->size() == 3) {
+        p.maskGrudge = (*m)[0].get<float>();
+        p.maskedAt = (*m)[1].get<std::int64_t>();
+        p.maskTold = (*m)[2].get<int>() != 0;
+    }
     if (auto h = j.find("horse"); h != j.end() && h->size() == 2) {
         p.horse = (*h)[0].get<std::string>();
         p.horseRank = (*h)[1].get<int>();
@@ -294,6 +300,7 @@ std::string World::toJson() const {
                             { "shakeup", o.lastShakeup }, { "alive", o.alive }, { "loreLocked", o.loreLeaderLocked },
                             { "questsDone", o.questsDone }, { "awayUntil", o.awayUntil }, { "awayTo", o.awayTo }, { "holds", o.holds },
                             { "awake", o.awake }, { "favour", o.favour }, { "deedCounts", o.deedCounts }, { "lastIntervention", o.lastIntervention }, { "fate", fateToJson(o) }, { "regard", o.regard } });
+        if (o.remnant) outfits.back()["remnant"] = true;
     }
     json wipeouts = json::array();
     for (const auto& r : wipeouts_) {
@@ -481,6 +488,7 @@ std::unique_ptr<World> World::fromJson(const std::string& text, WorldData data, 
         if (oj.contains("holds")) o->holds = oj["holds"].get<std::vector<std::string>>();  // ground can change (a return)
         if (auto f = oj.find("fate"); f != oj.end()) fateFromJson(*f, o->fate);
         o->regard = oj.value("regard", 0.0f);
+        if (oj.value("remnant", false)) w->asRemnant(*o);
     }
     auto map = [&](OutfitId old) { return old < remap.size() ? remap[old] : kNoOutfit; };
     for (auto& [id, p] : w->people_) {

@@ -26,6 +26,7 @@ constexpr int kMenMin = 2, kMenMax = 10;
 constexpr int kAllyMenMin = 2, kAllyMenMax = 5;
 constexpr float kNamedWeight = 2.5f;        // a named man counts as this many
 constexpr float kPreparedGuard = 1.6f;      // a target that knows it is coming
+constexpr int kHiredGuardMin = 4, kHiredGuardMax = 8;  // men of theirs beside the player who stands with them
 constexpr float kAllyGuard = 3.0f;          // per ally that sends men to the defence
 constexpr float kCampGuardBase = 6.0f, kCampGuardShare = 0.6f;  // a camp: base + share of the holder's men split over its camps
 constexpr float kHomeGround = 1.5f;         // defenders on their own ground, behind their own walls (a place's guards count as named men)

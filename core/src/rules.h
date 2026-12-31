@@ -12,6 +12,14 @@
 namespace gb::rules {
 
 // Faction safeguards (World::safeguardDaily): the share of what it began with an outfit is never long without.
+constexpr int kRemnantNamed = 6;            // officers and men with a name left of an army that lost the war (world_surges.cpp)
+
+// Masks (INI [Masks] Mode): who sees through one, and how it comes out.
+constexpr float kMaskKnows = 20;            // grudge against the bare face from which a man knows him under the mask
+constexpr float kMaskAsks = 0.02f;          // a day: a man wronged by the masked stranger finds out who it was
+constexpr float kMaskHunts = 0.04f;         // ...one of a hunting temper
+constexpr float kMaskTalk = 0.005f;         // more for each other man so wronged (up to ten): it gets about
+
 inline constexpr float kBackingArmy = 0.7f;      // the Empire, the Sons, the holds (the Thalmor's own is in outfits.json)
 inline constexpr float kBackingOther = 0.35f;    // everyone else: enough to go on with
 inline constexpr float kBackingPerDay = 0.1f;    // of what it began with, a day (two men at least)

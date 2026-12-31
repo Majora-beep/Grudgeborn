@@ -200,6 +200,9 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         }
         o.provokedOnly = oj.value("provokedOnly", false);
         o.neutral = oj.value("neutral", false);
+        if (const auto rj = oj.find("remnant"); rj != oj.end())
+            o.remnantRule = { rj->at("name").get<std::string>(), rj->at("holds").get<std::vector<std::string>>(), rj->at("winner").get<std::string>(),
+                              rj->value("joined", ""), rj->value("text", "") };
         o.storyWar = oj.value("storyWar", "");
         o.storyLine = oj.value("storyLine", o.storyWar);
         o.nameHints = oj.value("nameHints", std::vector<std::string>{});

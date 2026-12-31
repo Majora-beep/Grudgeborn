@@ -179,6 +179,41 @@ void Equip(RE::Actor* a, RE::TESBoundObject* obj) {
     if (auto* em = RE::ActorEquipManager::GetSingleton()) em->EquipObject(a, obj, nullptr, 1, nullptr, false, true, false, false);
 }
 
+// Pieces he no longer wears, taken off him some seconds later: the game may still have them waiting to be put on, and putting
+// on what is gone crashed it (a player's logs, 2026-12-30: a Legion cart's soldiers, their own bracers).
+struct Shed {
+    RE::ActorHandle who;
+    RE::TESBoundObject* piece = nullptr;
+    std::chrono::steady_clock::time_point since;
+};
+std::vector<Shed> g_shed;  // main thread only
+constexpr auto kSettle = 5s;
+
+std::mutex g_loadedMx;  // the sink only queues (g_loaded, g_stoodAt); the rest is main-thread only
+std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> g_stoodAt;  // when his body last loaded in
+
+// His body stands, and has for this long (true when he has none, and none is being built).
+bool Settled(RE::Actor* a, std::chrono::steady_clock::duration time) {
+    std::lock_guard lock(g_loadedMx);
+    const auto it = g_stoodAt.find(a->GetFormID());
+    return it == g_stoodAt.end() || std::chrono::steady_clock::now() - it->second >= time;
+}
+
+void ShedOld() {
+    const auto now = std::chrono::steady_clock::now();
+    std::erase_if(g_shed, [&](const Shed& s) {
+        auto p = s.who.get();
+        auto* a = p.get();
+        if (!a || a->IsDeleted()) return true;
+        if (now - s.since < kSettle || (!a->IsDisabled() && now - s.since < 60s && (!a->Is3DLoaded() || !Settled(a, kSettle)))) return false;
+        auto* armo = s.piece->As<RE::TESObjectARMO>();
+        const int slot = SlotOf(s.piece);
+        const bool on = armo && slot > 0 && slot < 100 && a->GetWornArmor(static_cast<RE::BGSBipedObjectForm::BipedObjectSlot>(slot)) == armo;
+        if (!on && IsOutfitItem(a, s.piece)) a->RemoveItem(s.piece, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        return true;
+    });
+}
+
 // Wear this piece unless he already wears something better there (kept, as the game or another mod dressed him).
 // replaceAny: spoils and trophies go on whatever is there.
 void Wear(RE::Actor* a, RE::TESBoundObject* obj, const gb::Loadout& l, bool replaceAny, int& added, int& removed) {
@@ -204,7 +239,8 @@ void Wear(RE::Actor* a, RE::TESBoundObject* obj, const gb::Loadout& l, bool repl
     Equip(a, obj);
     // The default-outfit piece he no longer wears goes, so his corpse holds what he wore (and nothing twice).
     if (worn && worn->As<RE::TESObjectARMO>() && IsOutfitItem(a, worn)) {
-        a->RemoveItem(worn, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+        const auto h = a->GetHandle();
+        if (std::ranges::none_of(g_shed, [&](const Shed& s) { return s.who == h && s.piece == worn; })) g_shed.push_back({ h, worn, std::chrono::steady_clock::now() });
         ++removed;
     }
 }
@@ -241,13 +277,15 @@ void DressTheBuilt() {
 
 std::unordered_map<RE::FormID, std::uint32_t> g_applied;  // actor -> loadout revision applied this session
 std::vector<RE::FormID> g_loaded;                         // actors that loaded in, waiting for the main thread
-std::mutex g_loadedMx;                                    // the sink only queues (g_loaded); the rest is main-thread only
 
 struct LoadSink final : RE::BSTEventSink<RE::TESObjectLoadedEvent> {
     RE::BSEventNotifyControl ProcessEvent(const RE::TESObjectLoadedEvent* e, RE::BSTEventSource<RE::TESObjectLoadedEvent>*) override {
-        if (e && e->loaded && g_set.onLoad && g_set.enabled && RE::TESForm::LookupByID<RE::Actor>(e->formID)) {
+        if (e && e->loaded && RE::TESForm::LookupByID<RE::Actor>(e->formID)) {
+            const auto now = std::chrono::steady_clock::now();
             std::lock_guard lock(g_loadedMx);
-            g_loaded.push_back(e->formID);
+            if (g_stoodAt.size() > 400) std::erase_if(g_stoodAt, [&](const auto& kv) { return now - kv.second > 60s; });
+            g_stoodAt[e->formID] = now;
+            if (g_set.onLoad && g_set.enabled) g_loaded.push_back(e->formID);
         }
         return RE::BSEventNotifyControl::kContinue;
     }
@@ -375,7 +413,7 @@ void WhenBuilt(RE::Actor* a, std::function<void(RE::Actor*)> what) {
     if (!a) return;
     const auto h = a->GetHandle();
     const bool queued = std::ranges::any_of(g_later, [&](const Later& l) { return l.who == h; });  // each in its turn
-    if (!queued && (a->IsDisabled() || a->Is3DLoaded())) return what(a);
+    if (!queued && (a->IsDisabled() || (a->Is3DLoaded() && Settled(a, 1s)))) return what(a);  // just loaded in: a pass later
     g_later.push_back({ h, std::move(what), std::chrono::steady_clock::now(), a->Is3DLoaded() });
 }
 
@@ -420,7 +458,10 @@ void EquipTrophies(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items
 }
 
 void Tick() {
-    if (S().sim && S().worldReady) DressTheBuilt();
+    if (S().sim && S().worldReady) {
+        ShedOld();
+        DressTheBuilt();
+    }
     std::vector<RE::FormID> ids;
     {
         std::lock_guard lock(g_loadedMx);
@@ -444,8 +485,10 @@ void Tick() {
 
 void Reset() {
     g_later.clear();
+    g_shed.clear();
     g_applied.clear();
     std::lock_guard lock(g_loadedMx);
+    g_stoodAt.clear();
     g_loaded.clear();
 }
 

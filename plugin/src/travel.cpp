@@ -272,6 +272,8 @@ void LetGo(RE::Actor* a) {
     if (a && !a->IsDead() && a->GetCurrentPackage() == TravelPackage()) a->EvaluatePackage(true, false);  // his own AI again
 }
 
+}  // namespace
+
 // His horse beside him, his, and him in the saddle.
 RE::Actor* Saddle(RE::Actor* rider, const std::string& horseId, RE::TESObjectREFR* at, const RE::NiPoint3& pos) {
     auto* base = HorseBase(horseId);
@@ -286,6 +288,8 @@ RE::Actor* Saddle(RE::Actor* rider, const std::string& horseId, RE::TESObjectREF
     spdlog::info("travel: {} rides {} ({:08X})", people::Shown(rider) ? people::Shown(rider) : "?", horseId, horse->GetFormID());
     return horse;
 }
+
+namespace {
 
 // Try to put one request on the road. False: no way in yet (retry later).
 bool Place(const Queued& q) {

@@ -401,11 +401,12 @@ void World::raidsDaily() {
             if (i == j) continue;
             const Outfit& a = outfits_[i];
             const Outfit& b = outfits_[j];
-            if (!mayRaid(a) || !mayBeRaided(a, b) || b.power() || warBetween(a.id, b.id)) continue;
+            if (!mayBeRaided(a, b) || b.power() || warBetween(a.id, b.id)) continue;
             const Relation* rel = nullptr;
             if (auto it = relations_.find({ std::min(a.id, b.id), std::max(a.id, b.id) }); it != relations_.end()) rel = &it->second;
             if (!rel || rel->value > R::kRevengeRelation || rel->grievance < R::kRevengeGrievance || rel->truceUntil > now_) continue;
-            if (!sharesGround(a, b, nullptr) || !raidRng_.chance(R::kRevengeChance * rate)) continue;
+            // mayRaid counts the whole roster, so it comes last: first, it was most of the day's work.
+            if (!sharesGround(a, b, nullptr) || !mayRaid(a) || !raidRng_.chance(R::kRevengeChance * rate * surgeOf(a.id, &Surge::raids))) continue;
             planRaid(a.id, b.id, RaidMotive::Revenge);
         }
     // Lore preying.
@@ -413,7 +414,7 @@ void World::raidsDaily() {
         if (planned() >= R::kMaxPlanned) break;
         const Outfit* a = outfitByKey(p.raider);
         const Outfit* t = outfitByKey(p.target);
-        if (!a || !t || !mayRaid(*a) || !raidRng_.chance(R::kPreyChance * p.weight * rate)) continue;
+        if (!a || !t || !mayRaid(*a) || !raidRng_.chance(R::kPreyChance * p.weight * rate * surgeOf(a->id, &Surge::raids))) continue;
         const RaidTarget k = p.on[static_cast<std::size_t>(raidRng_.range(0, static_cast<int>(p.on.size()) - 1))];
         planRaid(a->id, t->id, RaidMotive::Loot, k);
     }
@@ -487,6 +488,7 @@ std::optional<RaidSign> World::raidSign(const PlanContext& ctx) {
             if (s != RaidSource::Courier) learnRaid(r.event, s);
             return out;
         };
+        if (r.camp >= 0 && fortNotTheirs(camps_[static_cast<std::size_t>(r.camp)])) continue;
         const bool atPlace = atSpot(e->spot, ctx) || (!e->spot.town.empty() && ctx.town == e->spot.town);
         if (r.kind != RaidTarget::Field && r.prepared && !r.frightened && atPlace) {
             r.frightened = true;
@@ -543,6 +545,7 @@ std::optional<RaidOffer> World::raidOffer() {
         const PlannedEvent* e = plannedEvent(r.event);
         if (!pending(r) || !r.helpOffered || !e || e->state != PlannedState::Planned || now_ >= e->until) continue;
         r.helpOffered = false;
+        if (r.camp >= 0 && fortNotTheirs(camps_[static_cast<std::size_t>(r.camp)])) continue;  // he would find somebody else there
         learnRaid(r.event, RaidSource::Asked);
         const Outfit& t = outfits_[r.target];
         RaidOffer o;
@@ -724,6 +727,7 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
         PlannedEvent* e = plannedEvent(r.event);
         if (!pending(r) || !e || e->state != PlannedState::Planned || e->unstageable) continue;
         if (!e->spot.location.empty() && std::ranges::find(ctx.busy, e->spot.location) != ctx.busy.end()) continue;
+        if (r.side == RaidSide::None && r.camp >= 0 && fortNotTheirs(camps_[static_cast<std::size_t>(r.camp)])) continue;  // out of his sight
         const Outfit& a = outfits_[r.raiders];
         const Outfit& t = outfits_[r.target];
         RaidStage st;
@@ -762,6 +766,10 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
                 st.extraDefenders = 3 + 3 * static_cast<int>(r.targetAllies.size());
                 for (OutfitId al : r.targetAllies) st.defenderAllyKeys.push_back(outfits_[al].key);
             }
+            // Whoever hired him, or asked for his help, stands there with him: about one of theirs to two raiders. (A player's
+            // log, 2026-12-30: 13 raiders, 0 defenders.)
+            st.withDefenders = r.side == RaidSide::Defend;
+            if (st.withDefenders) st.extraDefenders = std::max(st.extraDefenders, std::clamp((st.unnamedRaiders + static_cast<int>(e->actors.size())) / 2, R::kHiredGuardMin, R::kHiredGuardMax));
             st.raidersHostile = r.side == RaidSide::Defend || a.playerHeat >= 40;
             st.defendersHostile = r.side == RaidSide::Raid;
             st.progress = std::clamp(static_cast<float>(now_ - e->from) / static_cast<float>(std::max<std::int64_t>(1, e->until - e->from)), 0.0f, 1.0f);
@@ -770,7 +778,7 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
             if (raiders)
                 for (PersonId id : e->actors)
                     if (const Person* p = person(id); p && p->active()) raiders->push_back(id);
-            if (defenders && r.prepared) {
+            if (defenders && (r.prepared || st.withDefenders)) {
                 std::vector<PersonId> d = r.camp >= 0 ? campGarrison(r.camp, 2) : std::vector<PersonId>{};
                 if (d.empty())
                     for (PersonId id : roster(t.id))

@@ -145,6 +145,7 @@ void Onlookers(RE::Actor* dying, RE::Actor* killer, std::vector<gb::GameEvent::O
         o.metres = d / kUnitsPerMetre;
         o.sawKill = sawKill;
         o.sawFace = !invisible && a->GetPosition().GetDistance(killer->GetPosition()) < faceRange;
+        o.masked = killer == RE::PlayerCharacter::GetSingleton() && masks::HidesFrom(a.get());
         out.push_back(std::move(o));
     }
 }

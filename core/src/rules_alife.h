@@ -95,6 +95,10 @@ constexpr int kAskAgainHours = 12;              // the same guard has nothing ne
 // Population
 constexpr int kEmptyDaysMin = 3, kEmptyDaysMax = 7;  // a cleared camp stands empty this long
 constexpr float kSeedShare = 0.6f;              // a new world (or an older save) starts with this share of each cap
+constexpr int kRidersMost = 3;                  // a patrol of more goes on foot
+constexpr float kRideSpeed = 1.7f;              // times walking, off-screen
+constexpr float kAnimalPower = 0.6f;            // a dog's worth in a fight
+constexpr int kRemnantMen = 10, kRemnantCap = 14, kRemnantMoney = 400;  // what a beaten army shrinks to, for good
 constexpr int kMaxSquads = 400;                 // in all, every world
 constexpr float kHealPerDay = 0.15f;            // members at home heal this much a day
 constexpr int kTravellerDays = 4;               // travellers are on the roads this long, then go home for good (gone)

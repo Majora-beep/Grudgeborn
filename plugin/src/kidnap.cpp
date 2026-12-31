@@ -249,7 +249,7 @@ bool QuestNeeds(RE::Actor* a) {
             if (edid && Lower(edid) == Lower(q)) return true;
         if (!quests::Running(d->quest)) continue;
         const auto type = d->quest->GetType();
-        if (type != RE::QUEST_DATA::Type::kNone && type != RE::QUEST_DATA::Type::kMiscellaneous) return true;
+        if (type != RE::QUEST_DATA::Type::kMiscellaneous && quests::Journal(d->quest)) return true;
         if (d->alias && d->alias->flags.all(RE::BGSBaseAlias::FLAGS::kQuestObject)) return true;
     }
     return false;

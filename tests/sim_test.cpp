@@ -51,6 +51,10 @@ namespace gb {
 // Tests reach a few private steps directly (World declares this friend): the investigation (many trials on copies
 // of one world) and the alliances.
 struct WorldAccess {
+    static std::string horse(const World& w, const Squad& s) { return w.squadHorse(s); }
+    static std::vector<std::string> animals(const World& w, const Squad& s) { return w.squadAnimals(s); }
+    static float surge(const World& w, const char* o, float Surge::* what) { return w.surgeOf(const_cast<World&>(w).outfitByKey(o)->id, what); }
+    static void masks(World& w) { w.masksDaily(); }
     static std::vector<KillCase>& cases(World& w) { return w.cases_; }
     static void investigate(World& w, KillCase& c) { w.investigate(c); }
     static void startWar(World& w, OutfitId a, OutfitId d, const std::string& hold) { w.startWar(a, d, hold); }
@@ -3051,6 +3055,15 @@ static void noticeChecks(const WorldData& base, std::int64_t start) {
                     const auto* ev = gp->plannedEvent(j->raid);
                     const std::int64_t from = ev->from, until = ev->until;
                     gp->advanceTo(from);
+                    if (t.plan == JobPlan::Defend && find(id)->state == JobState::Active) {  // played live, on a copy: he does not stand there alone
+                        auto live = World::fromJson(gp->toJson(), data);
+                        PlanContext at;
+                        at.hold = find(id)->hold;
+                        at.locations = { find(id)->location };
+                        std::optional<RaidStage> st;
+                        for (int k = 0; k < 10 && (!st || st->id != find(id)->raid); ++k) st = live->raidStage(at, nullptr, nullptr);
+                        check(st && st->id == find(id)->raid && st->withDefenders && st->extraDefenders >= 4 && st->extraDefenders <= 9, tag + std::format("some of theirs stand with him ({})", st ? st->extraDefenders : -1));
+                    }
                     RaidReport rep;
                     rep.raidersKilledByPlayer = t.plan == JobPlan::Defend ? 6 : 0;
                     rep.defendersKilledByPlayer = t.plan == JobPlan::Assault ? 6 : 0;
@@ -3160,6 +3173,61 @@ static void noticeChecks(const WorldData& base, std::int64_t start) {
             }
         }
         lap("papers read");
+        // The civil war's forts, still full of the game's own bandits: nobody is hired for one until its army is really there.
+        if (seed == 501) {
+            auto fw = World::fromJson(gp->toJson(), data);
+            std::string who = "others";
+            const auto fort = [&](const Camp& c) { return c.name.starts_with("Fort ") && c.name != "Fort Dawnguard"; };
+            fw->jobHooks().fortHeld = [&](const std::string& form) {
+                for (const auto& c : fw->camps())
+                    if (c.form == form) return fort(c) ? who : std::string{};
+                return std::string{};
+            };
+            int forts = 0, right = 0, works = 0, atFort = 0, refused = 0, open = 0;
+            for (const auto& c : fw->camps()) {
+                if (!fort(c)) continue;
+                const Outfit* h = fw->outfit(c.holder);
+                const bool army = h && (h->key == "legion" || h->key == "stormcloaks");
+                ++forts;
+                who = "others";
+                bool ok = fw->fortNotTheirs(c) == army;
+                who = "legion";
+                ok &= fw->fortNotTheirs(c) == !(h && h->key == "legion");
+                who = "";
+                right += ok && !fw->fortNotTheirs(c);
+            }
+            check(forts == 8 && right == forts, std::format("notices: whose fort it is, the game says ({} of {})", right, forts));
+            const auto raidWork = [&](const PlayerJob& j) { const auto* t = data.jobs.type(j.type); return t && (t->plan == JobPlan::Defend || t->plan == JobPlan::Assault) && j.targetCamp >= 0; };
+            for (const std::string now : { "", "others" }) {  // first as before, so that some of the notices already printed are for a fort
+                who = now;
+                std::set<JobId> had;
+                for (const auto& j : fw->playerJobs()) had.insert(j.id);
+                for (int day = 0; day < 40; ++day) {
+                    fw->advanceTo(fw->now() + 24);
+                    for (const auto& p : papers()) currentIssue(*fw, p.holds[0]);
+                    JobId take = 0;
+                    for (const auto& j : fw->playerJobs()) {
+                        if (!raidWork(j) || !had.insert(j.id).second) continue;
+                        const bool f = fort(fw->camps()[static_cast<std::size_t>(j.targetCamp)]) && fw->outfit(fw->camps()[static_cast<std::size_t>(j.targetCamp)].holder) &&
+                                       (fw->outfit(fw->camps()[static_cast<std::size_t>(j.targetCamp)].holder)->key == "legion" || fw->outfit(fw->camps()[static_cast<std::size_t>(j.targetCamp)].holder)->key == "stormcloaks");
+                        if (now.empty()) {
+                            open += f;
+                            if (f && j.state == JobState::Posted && !refused) take = j.id;
+                        } else {
+                            ++works;
+                            atFort += f;
+                        }
+                    }
+                    if (!take) continue;
+                    who = "others";
+                    const auto back = fw->takePostedJob(take);
+                    who = now;
+                    check(!back.ok && !back.text.empty(), "notices: one printed for a fort that is not theirs is taken back: " + back.text);
+                    ++refused;
+                }
+            }
+            check(open > 0 && refused == 1 && works > 0 && atFort == 0, std::format("notices: no work at a fort somebody else sits in ({} at forts before; {} raids offered, {} at forts)", open, works, atFort));
+        }
         // Too many at once.
         int took = 0;
         std::string full;
@@ -3370,6 +3438,22 @@ int main(int argc, char** argv) {
             std::cout << std::format("A-Life {}: {:.1f} s\n", on ? "on" : "off",
                                      std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
         }
+        return 0;
+    }
+    if (argc > 3 && std::string_view(argv[3]) == "daybench") {  // the daily step, which runs in one go in the game: ms a day
+        World w(301, data, WorldSettings{});
+        w.genesis(start);
+        w.advanceTo(start + 24 * days);
+        std::vector<double> ms;
+        for (int h = 1; h <= 240; ++h) {
+            const auto t0 = std::chrono::steady_clock::now();
+            w.advanceTo(start + 24 * days + h);
+            ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        }
+        std::ranges::sort(ms, std::greater{});
+        std::cout << std::format("{} people; the ten slowest hours of ten days:", w.people().size());
+        for (int i = 0; i < 10; ++i) std::cout << std::format(" {:.1f}", ms[static_cast<std::size_t>(i)]);
+        std::cout << std::format(" ms; the middle hour {:.2f} ms\n", ms[120]);
         return 0;
     }
     if (argc > 3 && std::string_view(argv[3]) == "alife") {
@@ -6643,9 +6727,12 @@ int main(int argc, char** argv) {
                 DefeatContext tc = byPerson(thalmor, pack());
                 tc.hold = "Haafingar";
                 tc.followers = { 0xCC000002 };
+                PlayerRenown invited = pw.renown();  // a war band may have taken Northwatch by now: the Embassy is open too
+                invited.openGates.push_back("Thalmor Embassy");
+                pw.playerRenown(invited);
                 DefeatPlan t = pw.playerDefeated(tc);
                 check(t.outcome == DefeatOutcome::Captured && (t.camp == "Northwatch Keep" || t.camp == "Thalmor Embassy") && t.reason == "interrogation",
-                      "the Thalmor take him for interrogation: " + t.camp);
+                      std::format("the Thalmor take him for interrogation: {} (outcome {}, {})", t.camp, static_cast<int>(t.outcome), t.why));
                 check(pw.captivity().rescueAt > 0, "his follower saw where they took him");
                 advance(pw, 60);
                 check(!pw.captivity().active && bonded == 0xCC000002, "the follower breaks him out, and the bond rises");
@@ -10165,11 +10252,11 @@ int main(int argc, char** argv) {
             int framed = 0, days = 0;
             std::optional<FalseAccusation> first;
             for (; days < 200 && framed < 2; ++days) {
-                if (auto a = m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { c.gameRef }, 0 }); a && a->by == c.id) {
+                if (auto a = m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { +c.gameRef }, 0 }); a && a->by == c.id) {
                     if (!first) first = a;
                     ++framed;
                 }
-                check(!m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { c.gameRef }, 0 }), "he weighs it once a day, not every look");
+                check(!m.townSighting(MomentInfo{ Moment::Town, "Whiterun", { +c.gameRef }, 0 }), "he weighs it once a day, not every look");
                 m.advanceTo(m.now() + 24);
             }
             check(first && first->bounty == rules::kFrameBounty[1], "seeing you in town, a coward who hates you pays a guard to accuse you");
@@ -10235,7 +10322,7 @@ int main(int argc, char** argv) {
                   "an NPC saved by another owes him, not the other way round");
 
             // Repayment by means.
-            gb::MomentInfo inn{ Moment::Inn, holdName, { guard.gameRef }, 0 };
+            gb::MomentInfo inn{ Moment::Inn, holdName, { +guard.gameRef }, 0 };
             auto r = f.repayAt(inn);
             check(r && r->kind == Repayment::Hospitality && r->debtor == guard.id && r->gold > 0, "in the same inn, a debtor pays for room and drink");
             check(!f.repayAt(gb::MomentInfo{ Moment::Inn, holdName, {}, 0 }), "a debtor who isn't at the inn can't pay for your room");
@@ -10245,11 +10332,11 @@ int main(int argc, char** argv) {
             f.owe(Party::person(nobody.id), Party::player(), FavourKind::Rescue, 60, "test");
             auto noBail = f.repayAt(gb::MomentInfo{ Moment::Arrest, "Winterhold", {}, 500 });
             check(!noBail || noBail->debtor != nobody.id, "a drifter with no standing can't talk the guards down");
-            auto saveMe = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { nobody.gameRef }, 0 });
+            auto saveMe = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { +nobody.gameRef }, 0 });
             check(saveMe && saveMe->kind == Repayment::Life && saveMe->debtor == nobody.id, "a debtor at your side pulls you out of a lost fight");
             Person& coward = stranger(Temper::Coward, 0x5003);
             f.owe(Party::person(coward.id), Party::player(), FavourKind::Life, 120, "test");
-            auto runs = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { coward.gameRef }, 0 });
+            auto runs = f.repayAt(gb::MomentInfo{ Moment::NearDeath, holdName, { +coward.gameRef }, 0 });
             check(!runs || runs->debtor != coward.id, "a coward doesn't wade into a fight for you");
             // One of the gang owes you: he knows the plan, and warns you.
             Person& insider = f.createPerson(Race::Nord, false, G, Tier::Soldier, holdName);
@@ -10267,7 +10354,7 @@ int main(int argc, char** argv) {
             int rooms = 0;
             std::string last;
             for (int i = 0; i < 10; ++i) {
-                auto room = f.repayAt(gb::MomentInfo{ Moment::Inn, "Whiterun", { host.gameRef }, 0 });
+                auto room = f.repayAt(gb::MomentInfo{ Moment::Inn, "Whiterun", { +host.gameRef }, 0 });
                 if (!room) break;
                 ++rooms;
                 last = room->text;
@@ -15362,6 +15449,226 @@ int main(int argc, char** argv) {
         }
         check(never == 25 && given > 0 && bad == 0, std::format("unmarked: no job is to clear a home or a guild ({} such places, {} clearing jobs, {} wrong)", never, given, bad));
     }
+    if (want("stirred")) {  // the game's quests stir factions up; animals and riders (user, 2026-12-29 and 30)
+        const auto bands = [&](const World& w, const char* key) {
+            int n = 0;
+            const Outfit* o = const_cast<World&>(w).outfitByKey(key);
+            for (const auto& s : w.squads()) n += o && s.outfit == o->id && !s.members.empty();
+            return n;
+        };
+        const auto days = [&](bool quest, std::vector<std::pair<const char*, int>> stages, const char* key) {
+            double sum = 0;
+            for (std::uint64_t seed : { 21ull, 22ull }) {
+                World w(seed, data);
+                w.genesis(start);
+                w.advanceTo(start + 24);
+                if (quest)
+                    for (const auto& [q, st] : stages) w.questStage(q, st);
+                for (int d = 2; d <= 40; ++d) {
+                    w.advanceTo(start + d * 24);
+                    if (d > 15) sum += bands(w, key);
+                }
+            }
+            return sum / 50.0;
+        };
+        for (const auto& [name, stages, key] : std::vector<std::tuple<const char*, std::vector<std::pair<const char*, int>>, const char*>>{
+                 { "vampires", { { "DLC1VQ01", 10 } }, "vampires" }, { "forsworn", { { "MS02", 100 } }, "forsworn" }, { "legion", { { "CW01A", 200 } }, "legion" } }) {
+            const double calm = days(false, stages, key), stirred = days(true, stages, key);
+            std::cout << std::format("{}: {:.1f} bands about, {:.1f} once the quest is on\n", name, calm, stirred);
+            check(stirred > calm * 1.15 && stirred < calm * 3.5 + 2, std::format("a quest puts more of the {} on the roads ({:.1f}, then {:.1f})", name, calm, stirred));
+        }
+        World w(23, data);
+        w.genesis(start);
+        w.advanceTo(start + 48);
+        check(!w.surging("vampires") && WorldAccess::surge(w, "vampires", &Surge::hunts) == 1.0f, "nothing is stirred up before its quest");
+        w.questStage("DLC1VQ01", 10);
+        check(w.surging("vampires") && WorldAccess::surge(w, "volkihar", &Surge::raids) > 1.0f && WorldAccess::surge(w, "vampires", &Surge::hunts) > 1.0f, "the Dawnguard's story begins: the vampires are out");
+        check(w.surging("dawnguard") && WorldAccess::surge(w, "legion", &Surge::squads) == 1.0f, "...and the Dawnguard after them, and nobody else");
+        const std::string saved = w.toJson();
+        const auto w2 = World::fromJson(saved, data);
+        check(w2->surging("vampires") && w2->toJson() == saved, "a save keeps it");
+        w.questStage("DLC1VQ08", 200);
+        check(!w.surging("vampires") && !w.surging("dawnguard") && WorldAccess::surge(w, "vampires", &Surge::raids) == 1.0f, "Harkon's story over, it is over");
+        w.questStage("DLC1VQ01", 200);
+        check(!w.surging("vampires"), "...and doesn't begin again");
+        w.questStage("MS02", 250);
+        check(!w.surging("forsworn"), "Madanach killed: the Forsworn don't come down");
+        w.questStage("MS02", 100);
+        check(w.surging("forsworn"), "Madanach freed: they do");
+        w.advanceTo(w.now() + 61 * 24);
+        check(!w.surging("forsworn"), "two months on it has died down");
+        check(!w.surging("miraak"), "Miraak's cult is as ever");
+        w.questStage("DLC2BlackBook05Quest", 10);
+        check(w.surging("miraak"), "any Black Book will do");
+        World apo(24, data);
+        apo.genesis(start);
+        apo.questStage("@location:Dragonborn.esm|016E2B", 1);
+        check(apo.surging("miraak"), "...or having stood in Apocrypha");
+        {  // an old save: the quests long done
+            World o(25, data);
+            o.genesis(start);
+            o.questStage("MS02", 100);
+            o.questStage("DLC1VQ01", 200);
+            o.questStage("DLC1VQ08", 200);
+            check(!o.surging("forsworn") && !o.surging("vampires"), "what was long over when this began isn't stirred up again");
+        }
+        for (const auto& s : data.alife.surges) check(std::ranges::find(s.outfits, "dragons") == s.outfits.end(), "no quest brings more dragons");
+        // Riders and animals.
+        int small = 0, riding = 0, big = 0, withDogs = 0, huskies = 0, trolls = 0, bandits = 0, wrong = 0;
+        for (std::uint64_t seed = 31; seed < 35; ++seed) {
+            World r(seed, data);
+            r.genesis(start);
+            for (int d = 1; d <= 20; ++d) {
+                r.advanceTo(start + d * 24);
+                if (d == 10) r.questStage("DLC1HunterBaseIntro", 200);
+                for (const auto& s : r.squads()) {
+                    if (s.members.empty()) continue;
+                    const std::string h = WorldAccess::horse(r, s);
+                    const auto beasts = WorldAccess::animals(r, s);
+                    const auto* k = data.alife.kind(s.kind);
+                    wrong += (!h.empty() && (k->beast || s.members.size() > 3)) || (!h.empty() && !beasts.empty()) || beasts.size() > 2;
+                    if (s.kind == "guards") (s.startSize <= 3 ? small : big) += 1, riding += !h.empty();
+                    if (s.kind == "bandits") ++bandits, withDogs += !beasts.empty();
+                    for (const auto& b : beasts) {
+                        huskies += b == "Dawnguard.esm:018B30";
+                        if (b == "Dawnguard.esm:00D0BC") ++trolls, wrong += d < 10;
+                    }
+                }
+            }
+        }
+        std::cout << std::format("guards: {} small patrols, {} on horseback, {} big ones; bandits: {} of {} with animals; {} huskies, {} trolls\n", small, riding, big, withDogs, bandits, huskies, trolls);
+        check(wrong == 0, std::format("no beasts, crowds or dogs on horseback, and no trolls before Bolstering the Ranks ({})", wrong));
+        check(riding * 100 > small * 10 && riding * 100 < small * 45, std::format("some small patrols ride ({} of {})", riding, small));
+        check(withDogs * 100 > bandits * 12 && withDogs * 100 < bandits * 45, std::format("some bandits have a dog or a wolf ({} of {})", withDogs, bandits));
+        check(huskies > 0, "the Dawnguard take their huskies out");
+    }
+
+    if (want("remnants")) {  // the army that loses the civil war (user, 2026-12-29: "stay small")
+        for (const auto& [lost, winner, leader, quest] : { std::tuple{ "stormcloaks", "legion", "Ulfric Stormcloak", "CW01A" }, std::tuple{ "legion", "stormcloaks", "General Tullius", "CW01B" } }) {
+            World w(41, data);
+            w.genesis(start);
+            w.advanceTo(start + 30 * 24);
+            const OutfitId id = w.outfitByKey(lost)->id;
+            const std::string was = w.outfitByKey(lost)->name;
+            std::map<PersonId, Temper> before;
+            for (PersonId p : w.roster(id)) before[p] = w.person(p)->temper;
+            const auto camps = [&](const char* k) { int n = 0; for (const auto& c : w.camps()) n += c.holder == w.outfitByKey(k)->id; return n; };
+            const int theirs = camps(lost), ours = camps(winner);
+            w.questStage(quest, 200);
+            w.advanceTo(w.now() + 24);
+            check(!w.outfitByKey(lost)->remnant, "the war is on: an army is an army");
+            for (const auto& q : data.politics.peaceQuests)
+                if (const auto colon = q.find(':'); colon != std::string::npos) w.questStage(q.substr(0, colon), std::atoi(q.c_str() + colon + 1));
+            w.advanceTo(w.now() + 24);
+            check(!w.outfitByKey(lost)->remnant, "over, but its leader lives: not beaten yet");
+            for (const auto& [pid, p] : w.people())
+                if (p.first == leader && p.last.empty()) const_cast<Person&>(p).alive = false;
+            w.advanceTo(w.now() + 24);
+            const Outfit& o = *w.outfitByKey(lost);
+            check(o.remnant && o.alive && o.name != was && o.name.find("remnants") != std::string::npos, std::format("{} are now {}", was, o.name));
+            int cowards = 0, home = 0, swore = 0, left = 0;
+            for (const auto& [pid, t] : before) {
+                const Person* p = w.person(pid);
+                if (!p->alive) continue;
+                left += p->outfit != id;
+                home += p->outfit == kNoOutfit;
+                if (t == Temper::Coward && !p->lore) cowards += p->outfit == id && o.leader != pid && !p->nemesis;
+                swore += p->grudge > 45 && p->outfit == id;
+            }
+            std::cout << std::format("{}: {} named before, {} left, {} men, {} septims, camps {} -> {}, {} camps {} -> {}, {} swore\n", o.name, before.size(), left, o.men, o.money, theirs, camps(lost), winner, ours, camps(winner), swore);
+            check(left > 0 && cowards == 0, "the timid went home");
+            check(o.men <= 14 && camps(lost) <= 1 && camps(winner) >= ours, "a handful of men, and one place to hide");
+            check(o.leader != kNoPerson, "somebody leads them");
+            check(swore > 0 && swore <= 2, std::format("one or two want the player's head for it ({})", swore));
+            const auto w2 = World::fromJson(w.toJson(), data);
+            check(w2->outfitByKey(lost)->remnant && w2->outfitByKey(lost)->name == o.name, "a save keeps them so");
+            const std::string one = w.toJson(), two = w2->toJson();
+            const auto at = static_cast<std::size_t>(std::ranges::mismatch(one, two).in1 - one.begin());
+            check(one == two, std::format("...to the letter{}", one == two ? "" : ": \"" + one.substr(at > 200 ? at - 200 : 0, 300) + "\" / \"" + two.substr(at > 60 ? at - 60 : 0, 160) + "\""));
+            int most = 0, named = 0, bands = 0, first = 0, peak = 0;
+            std::set<PersonId> atFirst;
+            for (PersonId p : w.roster(id))
+                if (!w.person(p)->lore) atFirst.insert(p);
+            first = static_cast<int>(atFirst.size());
+            for (int d = 0; d < 300; ++d) {
+                w.advanceTo(w.now() + 24);
+                most = std::max(most, w.outfitByKey(lost)->men);
+                {
+                    int own = 0;
+                    for (PersonId p : w.roster(id)) own += !w.person(p)->lore;
+                    if (own > named) peak = d;
+                    for (PersonId p : w.roster(id))
+                        if (const Person* q = w.person(p); !q->lore && atFirst.insert(p).second && d < 120)
+                            std::cout << std::format("    day {}: {} ({}, {}, {} active, {} alive): {}\n", d, q->displayName(), toString(q->tier), before.contains(p) ? "from the army" : "new", own,
+                                                     std::ranges::count_if(w.people(), [&](const auto& kv) { return kv.second.outfit == id && kv.second.alive && !kv.second.lore; }), q->story.empty() ? "" : q->story.back().text);
+                    named = std::max(named, own);
+
+                }
+                int now = 0;
+                for (const auto& s : w.squads()) now += s.outfit == id && !s.members.empty();
+                bands = std::max(bands, now);
+            }
+            std::cout << std::format("  {} named at first; three hundred days on: at most {} men, {} named (day {}), {} bands\n", first, most, named, peak, bands);
+            for (PersonId p : w.roster(id))
+                if (const Person* q = w.person(p); !q->lore)
+                    std::cout << std::format("    {} {} {}{}{}: {}\n", q->displayName(), toString(q->tier), before.contains(p) ? "from the army" : "new", q->nemesis ? ", nemesis" : "", q->active() ? "" : ", not active", q->story.empty() ? "" : q->story.back().text);
+            check(most <= 16 && named <= std::max(first, 6) + 2 && camps(lost) <= 2 && w.outfitByKey(winner)->men > most, std::format("they never grow back ({} men at most, {} with a name, {} at first)", most, named, first));
+        }
+        WorldSettings off;
+        off.alife.remnants = false;
+        World w(41, data, off);
+        w.genesis(start);
+        for (const auto& q : data.politics.peaceQuests)
+            if (const auto colon = q.find(':'); colon != std::string::npos) w.questStage(q.substr(0, colon), std::atoi(q.c_str() + colon + 1));
+        for (const auto& [pid, p] : w.people())
+            if (p.first == "Ulfric Stormcloak" && p.last.empty()) const_cast<Person&>(p).alive = false;
+        w.advanceTo(w.now() + 48);
+        check(!w.outfitByKey("stormcloaks")->remnant, "switched off, the army stays as it is");
+    }
+
+    if (want("masked")) {  // a mask hides who he is
+        World w(51, data);
+        w.genesis(start);
+        std::vector<Person*> folk;
+        for (PersonId id : w.roster(w.outfitByKey("forsworn")->id))
+            if (Person* p = const_cast<Person*>(w.person(id)); !p->lore && w.outfitByKey("forsworn")->leader != id && folk.size() < 4) folk.push_back(p);
+        check(folk.size() == 4, "four men to wrong");
+        OffenseContext hid;
+        hid.hold = "Reach";
+        hid.faceSeen = false;
+        hid.masked = true;
+        Person &a = *folk[0], &foe = *folk[1], &bare = *folk[2], &back = *folk[3];
+        w.recordOffense(a.id, Offense::Assault, hid);
+        check(a.grudge == 0 && a.maskGrudge > 0 && !a.metPlayer, std::format("wronged by a masked man, he hates the mask ({:.0f})", a.maskGrudge));
+        foe.grudge = 40;
+        foe.metPlayer = true;
+        w.recordOffense(foe.id, Offense::Assault, hid);
+        check(foe.grudge > 40 && foe.maskGrudge == 0, "an old enemy knows him, mask or no mask");
+        OffenseContext seen;
+        seen.hold = "Reach";
+        w.recordOffense(bare.id, Offense::Assault, seen);
+        check(bare.grudge > 0 && bare.maskGrudge == 0, "a bare face is remembered as ever");
+        OffenseContext unseen = hid;
+        unseen.masked = false;
+        w.recordOffense(back.id, Offense::Assault, unseen);
+        check(back.maskGrudge == 0, "an arrow from the dark is no masked stranger");
+        const auto w2 = World::fromJson(w.toJson(), data);
+        check(w2->person(a.id)->maskGrudge == a.maskGrudge && w2->toJson() == w.toJson(), "a save keeps it");
+        const float owed = a.maskGrudge;
+        w.unmasked(a.id, "you took it off in front of him");
+        check(a.maskGrudge == 0 && a.grudge >= owed && a.metPlayer, "the mask comes off before him: he knows now");
+        int out = 0, faded = 0;
+        for (int i = 0; i < 60; ++i) {
+            back.maskGrudge = 60;
+            back.grudge = 0;
+            back.nemesis = false;
+            for (int d = 0; d < 60 && back.maskGrudge > 0; ++d) WorldAccess::masks(w);
+            (back.grudge > 0 ? out : faded) += 1;
+        }
+        std::cout << std::format("wronged by a mask: {} found out who it was within two months, {} let it go or still ask\n", out, faded);
+        check(out > 5 && out < 58, std::format("some find out, some never do ({} of 60)", out));
+    }
+
     if (want("safeguards")) {  // nobody stays short of men or coin
         World gw(5, data);
         gw.genesis(start);

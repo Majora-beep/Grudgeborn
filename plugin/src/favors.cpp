@@ -97,7 +97,7 @@ std::vector<gb::Seen> Nearby() {
     for (auto& h : lists->highActorHandles) {
         auto ptr = h.get();
         RE::Actor* a = ptr.get();
-        if (!a || a->IsDead() || !a->Is3DLoaded()) continue;
+        if (!a || a->IsDead() || !a->Is3DLoaded() || people::Mannequin(a)) continue;
         const float d = a->GetPosition().GetDistance(player->GetPosition());
         if (d > kNearbyUnits) continue;
         out.emplace_back(a->GetFormID(), d / kUnitsPerMetre, interior && a->GetParentCell() == cell);
@@ -280,7 +280,7 @@ std::unordered_map<RE::FormID, Turncoat> g_turncoats;
 std::unordered_set<RE::FormID> g_turnChecked;  // asked once per fight
 Clock::time_point g_aidLook{}, g_patrolLook{}, g_aidPeace{};
 
-bool Creature(RE::Actor* a) { return !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead"); }
+bool Creature(RE::Actor* a) { return people::Mannequin(a) || !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead"); }
 
 std::vector<RE::Actor*> Attackers() {
     std::vector<RE::Actor*> out;
@@ -581,7 +581,7 @@ void OnDeath(RE::Actor* dying, RE::Actor* killer) {
         for (auto& h : lists->highActorHandles) {
             auto ptr = h.get();
             RE::Actor* w = ptr.get();
-            if (!w || w == killer || w == saved || w == dying || w->IsDead() || !w->HasKeywordString("ActorTypeNPC") || w->IsPlayerTeammate()) continue;
+            if (!w || w == killer || w == saved || w == dying || w->IsDead() || !w->HasKeywordString("ActorTypeNPC") || people::Mannequin(w) || w->IsPlayerTeammate()) continue;
             if (w->GetPosition().GetDistance(saved->GetPosition()) <= kWitnessUnits) {
                 ev.witnessed = true;
                 break;

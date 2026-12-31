@@ -258,12 +258,13 @@ bool SetFire(RE::TESObjectREFR* at, const std::string& form) {
 struct Run;
 RE::Actor* ActorOf(const Run& r, int index);
 
+RE::TESObjectREFR* CampMarker(const gb::CampView& c) {
+    auto* loc = !c.form.empty() ? Lookup<RE::BGSLocation>(c.form) : RE::TESForm::LookupByEditorID<RE::BGSLocation>(c.location);
+    return loc ? loc->worldLocMarker.get().get() : nullptr;
+}
 RE::TESObjectREFR* CampMarker(const std::string& campName) {
     for (const auto& c : S().sim->camps())
-        if (c.name == campName) {
-            auto* loc = !c.form.empty() ? Lookup<RE::BGSLocation>(c.form) : RE::TESForm::LookupByEditorID<RE::BGSLocation>(c.location);
-            return loc ? loc->worldLocMarker.get().get() : nullptr;
-        }
+        if (c.name == campName) return CampMarker(c);
     return nullptr;
 }
 
@@ -637,7 +638,7 @@ gb::ActionContext Context(const gb::PlayerState& st) {
         if ((door && door->Is3DLoaded()) || (inside && inside->GetParentCell() == player->GetParentCell())) ctx.placesNear.push_back(p.key);
     }
     for (const auto& c : S().sim->camps())
-        if (auto* m = CampMarker(c.name); m && m->Is3DLoaded()) ctx.campsNear.push_back(c.name);
+        if (auto* m = CampMarker(c); m && m->Is3DLoaded()) ctx.campsNear.push_back(c.name);
     return ctx;
 }
 
@@ -689,6 +690,7 @@ void Free(RE::Actor* a) {  // not if a planned event has since given him somethi
 }
 
 RE::TESObjectREFR* CampSpot(const std::string& campName) { return CampMarker(campName); }
+RE::TESObjectREFR* CampSpot(const gb::CampView& camp) { return CampMarker(camp); }
 
 void Install() {
     ReadIni();

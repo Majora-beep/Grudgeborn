@@ -247,7 +247,7 @@ int World::enemyCamp(OutfitId employer, const std::string& nearHold, bool amongM
     for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
         const Camp& c = camps_[static_cast<std::size_t>(i)];
         const Outfit* h = outfit(c.holder);
-        if (!h || !h->present() || h->id == employer || c.location.empty() || c.hold.empty() || !c.dark.empty() || !c.gateQuest.empty() || campEmpty(c)) continue;
+        if (!h || !h->present() || h->id == employer || c.location.empty() || c.hold.empty() || !c.dark.empty() || !c.gateQuest.empty() || campEmpty(c) || fortNotTheirs(c)) continue;
         if ((c.hold == "Solstheim") != (nearHold == "Solstheim")) continue;
         if (h->kind == OutfitKind::Brood || h->kind == OutfitKind::Horde || h->power()) continue;
         const bool foe = outlawOutfit(h->id) || (employer != kNoOutfit && jobFeeling(employer, h->id) <= J::kEnemyRelation);
@@ -322,7 +322,7 @@ bool World::planJob(PlayerJob& j, const JobType& t, const std::string& hold, int
         std::vector<float> weight;
         for (int i = 0; i < static_cast<int>(camps_.size()); ++i) {
             const Camp& c = camps_[static_cast<std::size_t>(i)];
-            if (c.hold.empty() || !c.gateQuest.empty() || !c.dark.empty() || campEmpty(c) || c.location.empty() || !sameLand(c.hold)) continue;
+            if (c.hold.empty() || !c.gateQuest.empty() || !c.dark.empty() || campEmpty(c) || fortNotTheirs(c) || c.location.empty() || !sameLand(c.hold)) continue;
             const Outfit* h = outfit(c.holder);
             if (!h || !h->present() || h->power() || h->kind == OutfitKind::Brood || h->kind == OutfitKind::Horde) continue;
             if (defend != (h->id == e->id)) continue;
@@ -735,7 +735,7 @@ bool World::startJob(PlayerJob& j, std::string* why) {
         const bool defend = t->plan == JobPlan::Defend;
         const Outfit* e = outfit(j.employer);
         const Camp& c = camps_[static_cast<std::size_t>(std::max(0, j.targetCamp))];
-        if (!e || j.targetCamp < 0 || c.holder != (defend ? e->id : j.foe) || c.clearedUntil > now_) return no("The camp has changed hands since. They no longer need you.");
+        if (!e || j.targetCamp < 0 || c.holder != (defend ? e->id : j.foe) || c.clearedUntil > now_ || fortNotTheirs(c)) return no("The camp has changed hands since. They no longer need you.");
         // The evening of the day after tomorrow, or the one after: time to get there.
         const int hour = static_cast<int>(now_ % kHoursPerDay);
         const std::int64_t lead = std::int64_t{ rng_.range(2, 3) } * kHoursPerDay + (19 - hour);

@@ -143,6 +143,7 @@ struct GameEvent {
         ActorInfo who;
         float metres = 0;
         bool sawKill = true;          // false: saw the player near, not the blow
+        bool masked = false;          // the player wore a mask or a hood: only one who knows him well sees through it
         bool sawFace = true;          // false: a figure (hooded, masked, dark, invisible)
     };
     bool sightScanned = false;
@@ -469,6 +470,7 @@ public:
     virtual void intervene(const Intervention&) {}                           // a Power acts; default: nothing
     virtual void xrayLogged(const std::string& text) { (void)text; }    // a new X-ray log entry, readable
     // A game global by editor ID (wipe-out aftermath: DLC1VQMinLevelVampireAttacks once Volkihar is gone). Optional.
+    virtual std::string fortHeldBy(const std::string& form) { (void)form; return {}; }  // gb/jobs.h JobHooks::fortHeld
     virtual bool locationCleared(const std::string& form) { (void)form; return false; }  // "Plugin.esp|00ABCD" of a Location: empty now
     virtual void setGlobal(const std::string& editorId, float value) { (void)editorId; (void)value; }
     // Put things the player lost into this reference's inventory (a robber who was spawned again, a robber's corpse).
@@ -585,7 +587,9 @@ public:
     virtual std::optional<CartAttack> cartAttack(std::uint32_t caravan) { (void)caravan; return std::nullopt; }
     virtual void cartEvent(const CartEvent& ev) { (void)ev; }
     // Everyone the player meets has a mind (gb/minds.h): who is near him now -> what some of them do about it.
+    virtual void maskOff(std::uint32_t gameRef) { (void)gameRef; }  // he sees the face under the mask
     virtual bool mindsOn() const { return false; }
+    virtual void mindForget(std::uint32_t gameRef) { (void)gameRef; }  // he was no person at all (a mannequin)
     virtual std::vector<MindAct> mindsTick(const MindScene& scene) { (void)scene; return {}; }
     // Two townsfolk who are to fight this hour, both in the street (gb/feuds.h); and how it went in front of the player.
     virtual std::vector<TownFight> townFights(const std::string& town) { (void)town; return {}; }

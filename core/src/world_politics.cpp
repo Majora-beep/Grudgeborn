@@ -1030,7 +1030,7 @@ void World::applyPolitic(PlannedEvent& e, bool happened, const PoliticsReport* l
         break;
     }
     case Politic::Outcast:
-        if (happened && o) {
+        if (happened && o && !remnantFull(*o)) {
             if (Person* p = person(e.target)) {
                 if (politicsHooks_.joined) {
                     politicsHooks_.joined(p->id, o->id);

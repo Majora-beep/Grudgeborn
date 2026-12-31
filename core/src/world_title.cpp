@@ -321,7 +321,7 @@ void World::reactions(Person& h) {
         }
         if (Person* q = pickFrom(pool)) {
             title_.admirers.push_back(q->id);
-            if (q->outfit == kNoOutfit && o) {
+            if (q->outfit == kNoOutfit && o && !remnantFull(*o)) {
                 q->outfit = o->id;
                 q->tier = Tier::Soldier;
             }

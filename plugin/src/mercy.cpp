@@ -80,7 +80,7 @@ std::unordered_map<RE::FormID, Clock::time_point> g_knelt;           // seen on 
 // Dropped to his knees by himself, and it was the player's doing: he stays there until the player has decided, killed him or
 // gone. The game's own bleedout is over in seconds, and he was back in the fight with the prompt still up (user, 2026-12-30).
 // Not beaten yet (g_down): a blow kills him as it would have, and it is no verdict.
-struct Held { RE::ActorHandle actor; Clock::time_point since; bool marked = false; };  // marked: got up, and put down again our way
+struct Held { RE::ActorHandle actor; Clock::time_point since; bool marked = false, visited = false; };  // marked: got up, and put down again our way; visited: the player has been by him
 std::unordered_map<RE::FormID, Held> g_held;
 std::unordered_set<RE::FormID> g_own;                                // knelt by himself: his health is never taken down to 1
 struct Steady { RE::ActorHandle actor; Clock::time_point since; int lost = 0; };
@@ -95,6 +95,8 @@ std::unordered_map<RE::FormID, Down> g_spared;                       // let live
 struct Escape { RE::ActorHandle actor; RE::FormID to = 0; Clock::time_point since = Clock::now(); bool struck = false; };
 std::unordered_map<RE::FormID, Escape> g_escaping;                   // up again, and on their way out (to: the map marker they run for)
 std::unordered_set<RE::FormID> g_flagged;  // essential flag set by us
+struct Nerve { float confidence = 0, aggression = 0; };
+std::unordered_map<RE::FormID, Nerve> g_nerve;                       // what Calm took from him
 std::unordered_map<RE::FormID, Clock::time_point> g_cooldown;
 // Killed at the player's feet: until his body lies there. The kill itself waits until the game runs again: chosen in a menu, it
 // came while the game still stood still, and the dead woman knelt on for seconds (user, 2026-12-28).
@@ -259,12 +261,25 @@ void Release(RE::Actor* a) {
 void Calm(RE::Actor* a) {
     a->StopCombat();
     auto* av = a->AsActorValueOwner();
+    const Nerve had{ av->GetBaseActorValue(RE::ActorValue::kConfidence), av->GetBaseActorValue(RE::ActorValue::kAggression) };
+    if (had.aggression > 0) g_nerve.insert_or_assign(a->GetFormID(), had);
     av->SetActorValue(RE::ActorValue::kConfidence, 0);
     av->SetActorValue(RE::ActorValue::kAggression, 0);
 }
 
-// Back on his feet with some health, and he runs.
-void LetUp(RE::Actor* a, bool healed) {
+// As ready to fight as he was: a quest waits for his death, and one who never fights again can't be found.
+void Embolden(RE::Actor* a) {
+    const auto it = g_nerve.find(a->GetFormID());
+    const Nerve had = it != g_nerve.end() ? it->second : Nerve{ 3, 1 };  // calmed before the save was made: brave, aggressive
+    if (it != g_nerve.end()) g_nerve.erase(it);
+    auto* av = a->AsActorValueOwner();
+    av->SetActorValue(RE::ActorValue::kConfidence, had.confidence);
+    av->SetActorValue(RE::ActorValue::kAggression, had.aggression);
+    a->EvaluatePackage(true, false);
+}
+
+// Back on his feet with some health, and he runs (calm), or fights on.
+void LetUp(RE::Actor* a, bool healed, bool calm = true) {
     auto* av = a->AsActorValueOwner();
     const float max = av->GetPermanentActorValue(RE::ActorValue::kHealth);
     av->RestoreActorValue(RE::ActorValue::kHealth, max * (healed ? 1.0f : 0.3f));  // health first, then the essential flag goes
@@ -273,7 +288,7 @@ void LetUp(RE::Actor* a, bool healed) {
         a->SetLifeState(RE::ACTOR_LIFE_STATE::kAlive);
         a->NotifyAnimationGraph("BleedoutStop");
     }
-    Calm(a);
+    if (calm) Calm(a);
     a->EvaluatePackage(true, false);
 }
 
@@ -697,14 +712,7 @@ bool LeftBehind(RE::Actor* a, float beyond) {
 // He gets up like the others, but stays about.
 bool Needed(RE::Actor* a) {
     if (a->IsGuard() || a->GetCrimeFaction() || a->extraList.HasType(RE::ExtraDataType::kLocationRefType)) return true;
-    auto* inst = a->extraList.GetByType<RE::ExtraAliasInstanceArray>();
-    if (!inst) return false;
-    RE::BSReadLockGuard lock(inst->lock);
-    return std::ranges::any_of(inst->aliases, [](const auto* d) {
-        if (!d || !quests::Running(d->quest) || d->quest->GetType() == RE::QUEST_DATA::Type::kNone) return false;
-        const auto* file = d->quest->GetFile(0);
-        return !file || file->GetFilename() != forms::kPlugin;
-    });
+    return people::QuestMan(a);
 }
 
 // Where he runs: the nearest place on the map that takes him away from the player.
@@ -752,7 +760,7 @@ RE::TESObjectREFR* DoorOut(RE::Actor* a) {
 void Flee(RE::Actor* a, bool healed) {
     LetUp(a, healed);
     Escape e{ a->GetHandle() };
-    if (a->Is3DLoaded())
+    if (a->Is3DLoaded() && !people::QuestMan(a))  // a quest's man stays where the quest looks for him
         if (auto* to = WayOut(a); (to || (to = DoorOut(a))) && actions::Send(a, to, true)) e.to = to->GetFormID();
     g_escaping[a->GetFormID()] = e;
 }
@@ -805,6 +813,7 @@ void TickEscaping() {
         if (it->second.to) actions::Done(a, it->second.to);
         const bool stays = Needed(a);
         spdlog::info("mercy: {} {}", NameOf(a), stays ? "is back on his feet, and stays about (the law's, a quest's or a camp's own)" : "got away");
+        if (people::QuestMan(a)) Embolden(a);  // let live or healed: he fights again when the player comes back
         if (!stays && !bodies::Release(a)) a->Disable();  // never deleted: if the sim sends him again, he comes as himself
         it = g_escaping.erase(it);
     }
@@ -911,7 +920,15 @@ void TickHeld(Clock::time_point now) {
             it = g_held.erase(it);
             continue;
         }
-        if (LeftBehind(a, kWalkAwayUnits) || now - h.since > kWindow) {
+        // Struck down from afar: he waits for the player to come, and isn't let go for the distance alone (a player's report, 2026-12-30).
+        if (!h.visited) h.visited = !LeftBehind(a, kWalkAwayUnits);
+        if (LeftBehind(a, h.visited ? kWalkAwayUnits : kLeftUnits) || now - h.since > kWindow) {
+            if (people::QuestMan(a)) {
+                spdlog::info("mercy: {} gets up and fights on (on his knees by himself, nobody decided, and a quest needs him)", NameOf(a));
+                it = g_held.erase(it);
+                LetUp(a, false, false);
+                continue;
+            }
             spdlog::info("mercy: {} gets up and makes off (on his knees by himself, and nobody decided)", NameOf(a));
             it = g_held.erase(it);
             Flee(a, false);
@@ -1178,7 +1195,11 @@ bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e) {
         Kill(d, target);
         return true;
     }
-    if (auto run = g_escaping.find(target->GetFormID()); run != g_escaping.end() && cause == Player() && !run->second.struck) {
+    // Healing is no blow, whoever it lands on: Healing Hands on a bandit he had let go was "attacked someone you had let go"
+    // (a player's report, 2026-12-30).
+    const auto* magic = RE::TESForm::LookupByID<RE::MagicItem>(e.source);
+    if (magic && Mends(magic) && !Harms(magic)) return false;
+    if (auto run = g_escaping.find(target->GetFormID()); run != g_escaping.end() && cause == Player() && !run->second.struck && (!magic || Harms(magic))) {
         run->second.struck = true;
         reputation::DeedSoon("struck_let_go");
     }
@@ -1361,6 +1382,7 @@ void Revert() {  // another save: its actors are its own (who lay on the ground 
     g_mendCast.reset();
     g_escaping.clear();
     g_flagged.clear();
+    g_nerve.clear();
     g_fights.clear();
     g_knelt.clear();
     g_held.clear();

@@ -353,6 +353,9 @@ struct JobPayout {
 // Hooks into systems on other branches. Unset, jobs fall back on playerHeat and in-person offers.
 struct JobHooks {
     std::function<bool(const std::string&)> cleared;                 // "Plugin|FormID" of a Location: empty now, says the game
+    // "Plugin|FormID" of a civil war fort's Location: who the game keeps in it now, "legion", "stormcloaks" or "others" (the
+    // bandits and beasts there until the war comes to it); "" = no such fort, or not known.
+    std::function<std::string(const std::string&)> fortHeld;
     std::function<float(OutfitId)> standing;                    // the favour ledger's standing, -100..100
     std::function<void(OutfitId, float)> standingDelta;         // ...and how jobs change it
     std::function<bool(const PlayerJob&)> sendByLetter;         // courier letters: true = sent, no in-person offer

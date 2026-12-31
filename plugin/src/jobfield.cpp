@@ -32,6 +32,8 @@ struct Held {
 };
 std::map<std::uint32_t, std::vector<Beast>> g_packs;  // by job (saved)
 std::map<std::uint32_t, Held> g_held;                 // by job (saved)
+struct Mark { RE::FormID ref = 0; int over = 0; };
+std::map<std::uint32_t, Mark> g_marks;                // by job (saved): the marker at a pack's spot, for the journal
 std::map<std::uint32_t, int> g_waited;                // looks spent inside his place without a spot to put him at
 std::map<std::uint32_t, bool> g_goods;                // job -> all of it carried, as last told
 std::map<std::uint32_t, std::chrono::steady_clock::time_point> g_notNow;  // job -> "Not yet": ask again after
@@ -88,10 +90,42 @@ void PlacePack(const gb::HuntPack& p, std::vector<Beast>& pack, int count, const
     else spdlog::warn("jobfield: job {}: no {} from {}", p.id, p.name, p.form);
 }
 
+// A marker at the spot. Made beside the player, taken to that world by way of one of its map markers, then to the spot.
+RE::TESObjectREFR* MarkerAt(const gb::HuntPack& p) {
+    auto* base = look::Up<RE::TESBoundObject>(0x00003B, "Skyrim.esm");  // XMarker, as alife.cpp
+    RE::TESWorldSpace* ws = nullptr;
+    for (const auto& g : S().data.alife.graphs)
+        if (const auto sep = g.form.find_last_of(":|"); g.key == p.world && sep != std::string::npos)
+            ws = look::Up<RE::TESWorldSpace>(static_cast<RE::FormID>(std::strtoul(g.form.c_str() + sep + 1, nullptr, 16)), g.form.substr(0, sep));
+    if (!base || !ws) return nullptr;
+    const RE::NiPoint3 at{ p.x, p.y, p.z };
+    RE::NiPointer<RE::TESObjectREFR> closest;
+    for (const auto& h : travel::MapMarkers(ws))
+        if (auto r = h.get(); r && (!closest || r->GetPosition().GetDistance(at) < closest->GetPosition().GetDistance(at))) closest = r;
+    if (!closest) return nullptr;
+    const auto r = RE::PlayerCharacter::GetSingleton()->PlaceObjectAtMe(base, true);
+    if (!r) return nullptr;
+    r->MoveTo(closest.get());
+    r->SetPosition(at);
+    spdlog::info("jobfield: job {}: marker {:08X} at {:.0f}, {:.0f} in {}", p.id, r->GetFormID(), at.x, at.y, p.world);
+    return r.get();
+}
+
+void TickMarks(const std::vector<gb::HuntPack>& packs) {
+    constexpr int kOver = 10;  // looks (20 s) after the hunt is over: the journal has let go of it by then
+    std::erase_if(g_marks, [&](auto& kv) {
+        if (std::ranges::any_of(packs, [&](const gb::HuntPack& p) { return p.id == kv.first; })) return false;
+        if (++kv.second.over < kOver) return false;
+        removal::Take(RE::TESForm::LookupByID<RE::TESObjectREFR>(kv.second.ref));
+        return true;
+    });
+}
+
 void TickHunts() {
     auto& sim = *S().sim;
     const auto packs = sim.huntPacks();
     const auto where = alife::Where();
+    TickMarks(packs);
     for (const auto& p : packs) {
         const RE::NiPoint3 at{ p.x, p.y, p.z };
         const bool clear = !where.world.empty() && where.world == p.world && alife::InLoadedArea(at) && !alife::InSight(at);
@@ -337,6 +371,23 @@ void TickBlows(const std::vector<gb::JobWatch>& watches) {
 
 }  // namespace
 
+// A hunt in the wilds has no Location, and the journal pointed at the hold's own town: the gate of Whiterun, for skeletons near
+// Riverwood (a player's report, 2026-12-30).
+RE::TESObjectREFR* HuntMark(std::uint32_t job) {
+    if (const auto it = g_packs.find(job); it != g_packs.end())
+        for (const auto& b : it->second)
+            if (auto* a = b.dead ? nullptr : ActorOf(b.ref); a && !a->IsDead() && a->Is3DLoaded()) return a;
+    if (const auto it = g_marks.find(job); it != g_marks.end())
+        if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(it->second.ref); r && !r->IsDeleted()) return r;
+    for (const auto& p : S().sim->huntPacks())
+        if (p.id == job)
+            if (auto* r = MarkerAt(p)) {
+                g_marks[job] = { r->GetFormID() };
+                return r;
+            }
+    return nullptr;
+}
+
 void Install() {
     static HitSink hit;
     if (auto* events = RE::ScriptEventSourceHolder::GetSingleton()) events->AddEventSink<RE::TESHitEvent>(&hit);
@@ -354,7 +405,7 @@ void Tick() {
 }
 
 void Save(SKSE::SerializationInterface* s) {
-    if ((g_packs.empty() && g_held.empty()) || !s->OpenRecord(kRecord, kVersion)) return;
+    if ((g_packs.empty() && g_held.empty() && g_marks.empty()) || !s->OpenRecord(kRecord, kVersion)) return;
     const auto put = [&](const auto& v) { s->WriteRecordData(&v, sizeof(v)); };
     put(static_cast<std::uint32_t>(g_packs.size()));
     for (const auto& [job, pack] : g_packs) {
@@ -368,6 +419,8 @@ void Save(SKSE::SerializationInterface* s) {
         put(static_cast<std::uint32_t>(h.added.size()));
         for (const auto id : h.added) put(id);
     }
+    put(static_cast<std::uint32_t>(g_marks.size()));  // since 0.2.3: older versions stop reading before it
+    for (const auto& [job, m] : g_marks) put(job), put(m.ref);
 }
 
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
@@ -402,12 +455,19 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
         }
         g_held[job] = h;
     }
+    if (!get(n)) return true;  // saved before 0.2.3
+    for (std::uint32_t i = 0; i < n; ++i) {
+        RE::FormID ref = 0;
+        if (!get(job) || !get(ref)) return true;
+        if (ref = form(ref); ref) g_marks[job] = { ref };
+    }
     return true;
 }
 
 void Revert() {
     g_packs.clear();
     g_held.clear();
+    g_marks.clear();
     g_waited.clear();
     g_goods.clear();
     g_notNow.clear();

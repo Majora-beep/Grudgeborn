@@ -241,7 +241,7 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
     if (!st.march) {
         for (int i = 0; i < st.extraDefenders; ++i) {
             const std::string& key = !st.defenderAllyKeys.empty() && i >= 3 ? st.defenderAllyKeys[static_cast<std::size_t>(i - 3) / 3 % st.defenderAllyKeys.size()] : st.targetKey;
-            if (auto* a = Place(camps::SpawnBaseFor(key), player, 8.0f + static_cast<float>(i % 4) * 2.0f, false)) {
+            if (auto* a = Place(camps::AnyoneFor(key), player, 8.0f + static_cast<float>(i % 4) * 2.0f, false)) {
                 if (Outlaw(key)) camps::MakeOutlaw(a, key);
                 g_scene.defenders.push_back(a->GetHandle());
                 g_scene.placed.push_back(a->GetHandle());
@@ -322,7 +322,7 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
         r.playerLeft = true;
         return Finish(r);
     }
-    if (!g_scene.st.march && defendersUp == 0 && !coming && !player->IsInCombat()) {
+    if (!g_scene.st.march && defendersUp == 0 && !coming && !g_scene.st.withDefenders && !player->IsInCombat()) {  // he stands with them: he is left
         r.timeUp = true;  // nobody left to stop them
         return Finish(r);
     }

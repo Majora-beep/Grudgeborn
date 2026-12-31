@@ -1,5 +1,6 @@
 // Skyrim actors <-> the simulation's people, and the GameApi the simulation calls.
 #include "state.h"
+#include "plugin_forms.h"
 
 #include "gb/names.h"
 
@@ -143,7 +144,64 @@ const char* Shown(RE::TESObjectREFR* a) {
     return mended.insert(gb::utf8(n)).first->c_str();
 }
 
+bool Mannequin(RE::Actor* a) {
+    const auto* race = a ? a->GetRace() : nullptr;
+    if (!race) return false;
+    if (race->GetFormID() == 0x10760A) return true;  // ManakinRace, Skyrim.esm (Hearthfire's and Dragonborn's too)
+    std::string e = race->GetFormEditorID() ? race->GetFormEditorID() : "";  // a mod's own copy
+    std::ranges::transform(e, e.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return e.contains("manakin") || e.contains("mannequin");
+}
+
+namespace {
+// A script on him that does something when he dies (defaultSetStageOnDeath and the like).
+bool ScriptWaits(RE::Actor* a) {
+    auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+    auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+    if (!policy) return false;
+    const auto handle = policy->GetHandleForObject(static_cast<RE::VMTypeID>(a->GetFormType()), a);
+    if (handle == policy->EmptyHandle()) return false;
+    const auto named = [](const RE::BSScript::IFunction* f) {
+        const std::string_view n = f ? std::string_view(f->GetName().c_str()) : std::string_view{};
+        return _stricmp(n.data() ? n.data() : "", "OnDeath") == 0 || _stricmp(n.data() ? n.data() : "", "OnDying") == 0;
+    };
+    RE::BSSpinLockGuard lock(vm->attachedScriptsLock);
+    const auto it = vm->attachedScripts.find(handle);
+    if (it == vm->attachedScripts.end()) return false;
+    for (auto& s : it->second) {
+        const auto* object = s.get();
+        for (auto* type = object ? object->GetTypeInfo() : nullptr; type && type->IsLinkedValid(); type = type->GetParent()) {
+            const auto* fns = type->GetMemberFuncIter();
+            for (std::uint32_t i = 0; i < type->GetNumMemberFuncs(); ++i)
+                if (named(fns[i].func.get())) return true;
+            const auto* states = type->GetNamedStateIter();
+            for (std::uint32_t i = 0; i < type->GetNumNamedStates(); ++i)
+                for (std::uint32_t k = 0; k < states[i].GetNumFuncs(); ++k)
+                    if (named(states[i].GetFuncIter()[k].func.get())) return true;
+        }
+    }
+    return false;
+}
+}  // namespace
+
+// A quest with no type counts when it has objectives: some mods leave the type of a journal quest empty (a player's report,
+// 2026-12-30: a raider the player had shouted down far away was taken out of the world, and his quest stood still). Without
+// either it is a framework that holds half the town.
+bool QuestMan(RE::Actor* a) {
+    if (!a) return false;
+    if (auto* inst = a->extraList.GetByType<RE::ExtraAliasInstanceArray>()) {
+        RE::BSReadLockGuard lock(inst->lock);
+        for (const auto* d : inst->aliases) {
+            if (!d || !quests::Running(d->quest) || !quests::Journal(d->quest)) continue;
+            const auto* file = d->quest->GetFile(0);
+            if (!file || file->GetFilename() != forms::kPlugin) return true;
+        }
+    }
+    return a->GetFormID() < 0xFF000000 && ScriptWaits(a);
+}
+
 bool Creature(RE::Actor* a) {
+    if (Mannequin(a)) return true;
     return !a->HasKeywordString("ActorTypeDragon") &&
            (a->HasKeywordString("ActorTypeAnimal") || a->HasKeywordString("ActorTypeCreature") || a->HasKeywordString("ActorTypeDwarven"));
 }
@@ -634,6 +692,24 @@ public:
         const auto sep = form.find_last_of(":|");
         auto* loc = sep == std::string::npos ? nullptr : look::Up<RE::BGSLocation>(static_cast<RE::FormID>(std::strtoul(form.c_str() + sep + 1, nullptr, 16)), form.substr(0, sep));
         return loc && loc->IsCleared();
+    }
+
+    // Skyrim.esm (read from the records, 2026-12-30): each of the eight forts has three persistent markers its people hang on,
+    // told apart by their LocRefType. Monster starts enabled, the armies' two disabled; the civil war's quests switch them.
+    std::string fortHeldBy(const std::string& form) override {
+        const auto sep = form.find_last_of(":|");
+        auto* loc = sep == std::string::npos ? nullptr : look::Up<RE::BGSLocation>(static_cast<RE::FormID>(std::strtoul(form.c_str() + sep + 1, nullptr, 16)), form.substr(0, sep));
+        if (!loc) return {};
+        std::string who;
+        for (const auto& sr : loc->specialRefs) {
+            const RE::FormID type = sr.type ? sr.type->GetFormID() : 0;
+            const char* one = type == 0x01C4F6 ? "legion" : type == 0x01C4F7 ? "stormcloaks" : type == 0x0D5F07 ? "others" : nullptr;
+            if (!one) continue;
+            const auto* marker = RE::TESForm::LookupByID<RE::TESObjectREFR>(sr.refData.refID);
+            if (!marker || marker->IsDisabled()) continue;
+            if (who.empty() || who == "others") who = one;  // an army there counts for more than who was there before
+        }
+        return who;
     }
 
     void giveGold(int amount) override {

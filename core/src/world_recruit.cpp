@@ -135,6 +135,10 @@ bool World::admits(const Person& p, OutfitId o, std::string* why, bool approache
         if (why) *why = "not in Skyrim";
         return false;
     }
+    if (remnantFull(*to)) {  // a beaten army stays small
+        if (why) *why = std::format("{} hide, and take nobody in", to->name);
+        return false;
+    }
     // Solstheim's outfits take only those on the island.
     const std::string& here = p.lastSeenHold.empty() ? p.homeHold : p.lastSeenHold;
     if (!onGround(*to, here)) {
@@ -932,7 +936,7 @@ void World::deserterHuntsDaily() {
         Person& p = people_.at(id);
         if (!p.calling.deserter || !p.active() || shieldedFromSim(p)) continue;
         Outfit* old = outfit(p.calling.formerOutfit);
-        if (!old || !old->present() || !recruitDef(old->id).huntsDeserters) {
+        if (!old || !old->present() || old->remnant || !recruitDef(old->id).huntsDeserters) {
             continue;
         }
         if (!has(old->holds, p.lastSeenHold) && !has(old->holds, p.homeHold)) continue;

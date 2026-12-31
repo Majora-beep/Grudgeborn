@@ -38,6 +38,8 @@
       "holds": [ "Haafingar", "Reach", "Falkreath", "Hjaalmarch", "Whiterun" ],
       "races": [ "Imperial", "Imperial", "Imperial", "Nord", "Nord", "Breton", "Redguard" ],
       "loreLeader": "General Tullius", "loreLeaderBase": "Skyrim.esm:01327E", "loreLeaderRace": "Imperial", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "hold",
+      "remnant": {"name": "the Legion remnants", "holds": ["Falkreath"], "winner": "stormcloaks", "joined": "CW01B",
+                  "text": "The Legion in Skyrim is beaten. A few officers and their men hold on in the woods of Falkreath; the rest took off the red and went home, or to whoever pays."},
       "men": 60, "money": 3000, "supplies": 80, "officers": 6, "soldiers": 10
     },
     {
@@ -59,6 +61,8 @@
       "holds": [ "Eastmarch", "Rift", "Winterhold", "Pale", "Whiterun" ],
       "races": [ "Nord" ],
       "loreLeader": "Ulfric Stormcloak", "loreLeaderBase": "Skyrim.esm:01414D", "loreLeaderFamous": true, "provokedOnly": true, "storyWar": "civilwar", "agenda": "expand",
+      "remnant": {"name": "the Stormcloak remnants", "holds": ["Winterhold"], "winner": "legion", "joined": "CW01A",
+                  "text": "Ulfric's rebellion is over. A few diehards hold on in the snows of Winterhold; the rest took off the blue and went home, or to whoever pays."},
       "men": 55, "money": 2200, "supplies": 70, "officers": 6, "soldiers": 10
     },
     {

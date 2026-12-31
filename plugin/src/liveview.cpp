@@ -22,6 +22,7 @@
 #include "state.h"
 
 #include "magelight.h"
+#include "shaders_ahead.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -214,21 +215,21 @@ bool Fail(const char* what, HRESULT hr) {
     return false;
 }
 
+const std::shared_future<ShaderPair>& Shaders() {
+    static const auto pair = CompileAhead(kShader, "GrudgebornLiveView");
+    return pair;
+}
+
 bool EnsureGpu(ID3D11Device* device) {
     if (g_gpuFailed) return false;
     if (g_gpu.device == device && g_gpu.ps) return true;
     g_gpu = {};
     g_gpu.device = device;
-    ComPtr<ID3DBlob> vsb, psb, err;
-    HRESULT hr = D3DCompile(kShader, std::strlen(kShader), "GrudgebornLiveView", nullptr, nullptr, "VS", "vs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &vsb, &err);
+    const auto& [vsb, psb, compiled, error] = Shaders().get();
+    HRESULT hr = compiled;
     if (FAILED(hr)) {
-        if (err) spdlog::error("liveview: {}", static_cast<const char*>(err->GetBufferPointer()));
-        return Fail("vertex shader compile", hr);
-    }
-    hr = D3DCompile(kShader, std::strlen(kShader), "GrudgebornLiveView", nullptr, nullptr, "PS", "ps_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &psb, &err);
-    if (FAILED(hr)) {
-        if (err) spdlog::error("liveview: {}", static_cast<const char*>(err->GetBufferPointer()));
-        return Fail("pixel shader compile", hr);
+        spdlog::error("liveview: {}", error);
+        return Fail("shader compile", hr);
     }
     if (FAILED(hr = device->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &g_gpu.vs))) return Fail("vertex shader", hr);
     if (FAILED(hr = device->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &g_gpu.ps))) return Fail("pixel shader", hr);
@@ -1129,6 +1130,8 @@ void Orbit(std::string_view slot, float yawDegrees, float pitchPixels) {
     }
     phantasm::Orbit(slot, yawDegrees, pitchPixels);
 }
+
+void Prepare() { (void)Shaders(); }
 
 void Close(std::string_view slot) {
     facepaint::Off(slot);

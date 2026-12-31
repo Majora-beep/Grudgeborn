@@ -28,6 +28,8 @@
         { "id": "Downed.DemandSurrender", "default": "1", "label": "Demand surrender", "hint": "Activate a badly hurt enemy, even a stranger, and they may kneel. How you treat them can make a nemesis of them." },
         { "id": "Downed.DownedMode", "default": "2", "label": "Who kneels unasked", "hint": "Beaten, they may kneel instead of dying.",
           "choices": [["0", "Nobody"], ["1", "Nemeses"], ["2", "+ Old grudges"], ["3", "+ Rarely others"]] },
+        { "id": "Masks.Mode", "default": "1", "label": "Masks hide who you are", "hint": "Those you attack in a mask or hood can't say it was you, until they find out.",
+          "choices": [["0", "Off"], ["1", "Masks and hoods"], ["2", "+ Closed helmets"]] },
         { "id": "SecondWind.bEnabled", "default": "1", "label": "Second wind", "hint": "A nemesis close to death may rally." },
         { "id": "Traits.bEnabled", "default": "1", "label": "Strengths and weaknesses", "hint": "What an enemy fears, resists or is driven mad by." },
         { "id": "Levels.bEnabled", "default": "1", "label": "People gain levels", "hint": "Everyone the world knows trains and grows stronger, as you do." },
@@ -52,6 +54,9 @@
       "name": "The world",
       "settings": [
         { "id": "ALife.bEnabled", "default": "1", "label": "Squads on the roads (A-Life)", "hint": "Patrols, bandits, hunters, wolves and dragons that travel the land." },
+        { "id": "ALife.bQuestSurges", "default": "1", "label": "Quests stir factions up", "hint": "More vampires once the Dawnguard's story begins, and so on. Never more dragons." },
+        { "id": "ALife.bRiders", "default": "1", "label": "Mounted patrols", "hint": "Some small patrols ride. They get off to fight." },
+        { "id": "ALife.bPatrolAnimals", "default": "1", "label": "Animals on patrol", "hint": "Huskies, dogs, death hounds and trolls out with those who keep them." },
         { "id": "Raids.bEnabled", "default": "1", "label": "Raids", "hint": "Outfits plan attacks on each other's places." },
         { "id": "Raids.bBattles", "default": "1", "label": "War battles you can walk into", "hint": "Off: battles are settled out of sight." },
         { "id": "NightCrimes.bEnabled", "default": "1", "label": "Night crimes", "hint": "Burglaries, abductions, grave robbing and murders after dark." },

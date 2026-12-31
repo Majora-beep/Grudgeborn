@@ -206,6 +206,7 @@ struct WorldSettings {
     // Downed state (INI [Downed]): mode, yield scale; the limits use rules.h unless set (> 0, >= 0).
     int downedMode = DownedGrudges;
     float yieldChanceScale = 1.0f;
+    int masks = 1;                      // a mask or a hood hides the player: 0 never, 1 yes, 2 a closed helmet too
     bool demandSurrender = true;        // Activate by a badly hurt enemy: he may give up
     float surrenderHealth = 0.25f;      // ...at this share of his health or less
     float surrenderScale = 1.0f;        // ...times his chance (rules.h kAskedYield)
@@ -386,7 +387,10 @@ public:
     bool mayGoDown(const Person& p, const DownContext& c = {}) const;  // the kind who can: goesDown without its dice
     // Blows traded with the player lately; or beaten by him, and what becomes of him not yet settled (a day at most).
     bool inFight(const Person& p) const { return p.fightAt >= 0 && now_ - p.fightAt <= (p.beatenFrom >= 0 ? 24 : 1); }
-    void fightsOver();  // hourly: who lived through a fight with the player hates him for it now
+    void fightsOver();
+    float blowShare(Person& p, float add) const;                      // of one blow in a fight, that is one wrong
+    void maskedWrong(Person& p, Offense what, const OffenseContext& ctx);
+    void masksDaily();                                                // they ask around; some find out  // hourly: who lived through a fight with the player hates him for it now
     bool goesDown(std::uint32_t gameRef, const DownContext& c) const;
     // The player demands he give up: his chance (0: not one to ask, or not hurt enough), and his answer. One roll for one
     // day and defeat, against a chance that grows as he bleeds: asking again changes nothing, hurting him more may.
@@ -585,6 +589,8 @@ public:
     void playerClearedCamp(std::size_t camp);
 
     // ---- A-Life (world_alife.cpp, gb/alife.h): squads on the road and terrain graph ----
+    std::vector<QuestGate> surgeGates() const;                  // quest stages the game should report for the surges
+    bool surging(const std::string& key) const { auto it = surges_.find(key); return it != surges_.end() && it->second.ended < 0; }
     bool alifeOn() const;                                       // INI [ALife] bEnabled and the data loaded
     // Every poll from the game: where the player is; back come the squads to place, steer or take away.
     std::vector<SquadOrder> alifePoll(const AlifeContext& ctx);
@@ -903,6 +909,7 @@ public:
     // The game's own respawn filled the location again: whoever claims it now holds it (or nobody: plain bandits).
     void campReset(int camp);
     std::string guardBase(const std::string& outfitKey) const;  // world_checkpoints.cpp: a hold's guard as the game has them, "" for anyone else
+    bool fortNotTheirs(const Camp& c) const;  // a civil war fort the game still fills with somebody else than its holder
     bool campEmpty(const Camp& c) const;  // nobody to clear out: emptied in this world, or the game's own flag says so
     void campSeen(int camp, bool gameCleared);  // the plugin's first look at the cleared flag (no event)
     void treasuryStocked(int camp, int coin, std::uint32_t strongboxRef);  // the plugin put coin in the strongbox
@@ -921,6 +928,8 @@ public:
     // ---- everyone the player meets has a mind (world_minds.cpp, gb/minds.h) ----
     // Those near the player now: they are met, see what he does, think, and some of them act.
     std::vector<MindAct> mindsTick(const MindScene& scene);
+    bool knowsUnderMask(const Person& p) const;                       // a mask doesn't fool him
+    void unmasked(PersonId id, const std::string& how);               // he learns who the masked stranger was
     // Something happened to `ref` (or was done by him) at the player's hand: he, and those near who see it, take it in.
     void mindIsNow(MindId id, const std::string& name, int bond);  // a named one: the name the game shows for him, his rank with the player
     std::string mindTalked(const MindSeen& who);                   // the player spoke with him: the name he gives, if he just did
@@ -1980,6 +1989,9 @@ private:
     WorldData data_;
     WorldSettings settings_;
     std::unordered_map<PersonId, Person> people_;
+    const PersonId* personOfRef(std::uint32_t ref) const;
+    struct RefIndex { std::unordered_map<std::uint32_t, PersonId> ids; std::uint64_t seen = 0; std::size_t people = 0; };
+    mutable RefIndex refIndex_;                               // people by gameRef; made again after any of them changed
     std::vector<Outfit> outfits_;
     std::map<std::pair<OutfitId, OutfitId>, Relation> relations_;
     // The deep enmities outfits.json starts pairs at (rules::kOldHatredBelow or worse): relations settle back toward a
@@ -2211,6 +2223,26 @@ private:
     void safeguardDaily();                                      // men and coin from home for whoever has too little (world_sim.cpp)
     float backing(const Outfit& o) const;                       // the share of its start it is never long without (0 = no help)
     bool bledOut(const Outfit& o) const;                        // so few men left that it gives up a war
+    // ---- quests that stir factions up, animals, riders, remnants (world_surges.cpp) ----
+    struct SurgeState {
+        std::int64_t began = 0, ended = -1;                     // -1: on now
+    };
+    std::map<std::string, SurgeState> surges_;                  // by key (saved)
+    std::int64_t surgesSince_ = -1;                             // when this world first looked (saved)
+    bool anyReached(const std::vector<QuestGate>& gates) const;
+    float surgeOf(OutfitId id, float Surge::* what) const;      // the strongest one on now (1: none)
+    void surgesCheck();
+    OutfitId surgeOutfit(const Surge& s);
+    bool squadRides(const Squad& s) const;
+    std::string squadHorse(const Squad& s) const;               // "" = on foot
+    std::vector<std::string> squadAnimals(const Squad& s) const;
+    int squadBodies(const Squad& s) const;
+    void surgesToJson(nlohmann::json& alife) const;
+    void surgesFromJson(const nlohmann::json& alife);
+    void remnantsDaily();
+    void armyScatters(Outfit& o);
+    void asRemnant(Outfit& o);                                  // its name and its few seats (also after a load)
+    bool remnantFull(const Outfit& o) const;  // a beaten army that takes nobody else in
     bool lostCivilWar(const Outfit& o) const;                   // the war is over and its side's leader is dead
     bool alifeFriends(const Squad& a, const Squad& b) const;    // would come to each other's help
     void alifeCallFriends(SquadBattle& f);

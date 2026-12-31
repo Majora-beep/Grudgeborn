@@ -200,6 +200,15 @@ void World::moveTreasury(Outfit& o, int fromCamp, bool robbed) {
 
 // ---- clearing and moving in ---------------------------------------------------------------------------------------
 
+// The armies hold the civil war's forts in this world from the start, but the game keeps bandits in them until the war comes
+// there: nobody is hired to stand with, or to fight, men he would not find (a player's report, 2026-12-30: Fort Neugrad).
+bool World::fortNotTheirs(const Camp& c) const {
+    const std::string who = jobHooks_.fortHeld && !c.form.empty() ? jobHooks_.fortHeld(c.form) : std::string{};
+    if (who.empty()) return false;
+    const Outfit* h = outfit(c.holder);
+    return h && (h->key == "legion" || h->key == "stormcloaks") ? who != h->key : who != "others";
+}
+
 bool World::campEmpty(const Camp& c) const { return c.clearedUntil > now_ || c.gameCleared == 1 || (jobHooks_.cleared && !c.form.empty() && jobHooks_.cleared(c.form)); }
 
 void World::campSeen(int camp, bool gameCleared) {

@@ -93,6 +93,10 @@ void LoadIni(gb::WorldSettings& st) {
                 else if (key == "bMarches") a.marches = on;
                 else if (key == "bLandMatters") a.landMatters = on;
                 else if (key == "bFactionSafeguards") a.safeguards = on;
+                else if (key == "bQuestSurges") a.surges = on;
+                else if (key == "bPatrolAnimals") a.animals = on;
+                else if (key == "bRiders") a.riders = on;
+                else if (key == "bWarRemnants") a.remnants = on;
                 else if (key == "bReinforcements") a.reinforce = on;
                 else if (key == "bCallsForHelp") a.helpCalls = on;
                 else if (key == "bRivalHunters") a.rivals = on;
@@ -168,6 +172,10 @@ void LoadIni(gb::WorldSettings& st) {
                 if (key == "bEnabled") st.recruitEnabled = std::stoi(value) != 0;
                 else if (key == "fScale") st.recruitScale = std::stof(value);
                 else if (key == "iCommonersPerHold") st.commonersPerHold = std::stoi(value);
+                continue;
+            }
+            if (section == "Masks") {
+                if (key == "Mode") st.masks = std::clamp(std::stoi(value), 0, 2);
                 continue;
             }
             if (section == "Membership") {
@@ -375,6 +383,8 @@ void OnMessage(SKSE::MessagingInterface::Message* msg) {
                     return ui::FigureStill{ f->url, f->width, f->height, f->standingPx, f->silhouette, f->top, f->bottom, f->left, f->right, f->turns }; },
                 .coming = liveview::Coming, .turns = portraits::Turns });
             liveview::SetStatusSink(ui::FigureStatus);
+            liveview::Prepare();
+            facepaint::Prepare();
             defeat::Install();
             gear::Install();
             jobs::Install();

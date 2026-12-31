@@ -124,17 +124,27 @@ const Person* World::person(PersonId id) const {
     auto it = people_.find(id);
     return it == people_.end() ? nullptr : &it->second;
 }
-Person* World::personByGameRef(std::uint32_t ref) {
+// Asked for everyone near the player, many times a second: never a walk through all the people.
+const PersonId* World::personOfRef(std::uint32_t ref) const {
     if (!ref) return nullptr;
-    for (auto& [id, p] : people_)
-        if (p.gameRef == ref) return &p;
-    return nullptr;
+    const std::uint64_t changes = GameRef::changes();
+    if (refIndex_.seen != changes || refIndex_.people != people_.size()) {
+        refIndex_.ids.clear();
+        for (const auto& [id, p] : people_)
+            if (p.gameRef) refIndex_.ids.emplace(p.gameRef, id);  // two with one reference: the first found, as ever
+        refIndex_.seen = changes;
+        refIndex_.people = people_.size();
+    }
+    const auto it = refIndex_.ids.find(ref);
+    return it == refIndex_.ids.end() ? nullptr : &it->second;
+}
+Person* World::personByGameRef(std::uint32_t ref) {
+    const PersonId* id = personOfRef(ref);
+    return id ? person(*id) : nullptr;
 }
 const Person* World::personByGameRefConst(std::uint32_t ref) const {
-    if (!ref) return nullptr;
-    for (const auto& [id, p] : people_)
-        if (p.gameRef == ref) return &p;
-    return nullptr;
+    const PersonId* id = personOfRef(ref);
+    return id ? person(*id) : nullptr;
 }
 Outfit* World::outfit(OutfitId id) { return id < outfits_.size() ? &outfits_[id] : nullptr; }
 const Outfit* World::outfit(OutfitId id) const { return id < outfits_.size() ? &outfits_[id] : nullptr; }
@@ -399,24 +409,78 @@ void World::advanceTo(std::int64_t nowHour) {
 
 // ---- the player's deeds -------------------------------------------------------------------
 
+float World::blowShare(Person& p, float add) const {
+    if (!inFight(p)) p.fightGrudge = 0;
+    const float most = add * rules::kFightCap;
+    if (p.fightGrudge > 0) add *= rules::kFightBlowShare;
+    add = std::clamp(add, 0.0f, std::max(0.0f, most - p.fightGrudge));
+    p.fightGrudge += add;
+    p.fightAt = now_;
+    return add;
+}
+
+// ---- behind a mask --------------------------------------------------------------------------
+
+// One who has fought the player before, or hates him, knows his walk and his voice.
+bool World::knowsUnderMask(const Person& p) const { return p.nemesis || p.grudge >= rules::kMaskKnows || p.encounters >= 2; }
+
+void World::maskedWrong(Person& p, Offense what, const OffenseContext& ctx) {
+    if (ctx.lethal) return;
+    float add = rules::offenseWeight(what) * settings_.grudgeScale * rules::temperGrudgeScale(p.temper, what);
+    if (ctx.blow) add = blowShare(p, add);
+    p.maskGrudge = std::clamp(p.maskGrudge + add, 0.0f, 200.0f);
+    p.maskedAt = now_;
+    if (!ctx.hold.empty()) p.lastSeenHold = ctx.hold;
+}
+
+void World::unmasked(PersonId id, const std::string& how) {
+    Person* p = person(id);
+    if (!p || !p->alive || p->maskGrudge <= 0) return;
+    p->grudge = std::clamp(p->grudge + p->maskGrudge, 0.0f, 200.0f);
+    p->maskGrudge = 0;
+    p->maskTold = false;
+    p->metPlayer = true;
+    p->memories.push_back({ now_, std::string(toString(Offense::Assault)), 1.0f });
+    p->story.push_back({ dateOf(now_).year, std::format("Learned who the masked stranger was: {}.", how), now_ });
+    log(EventKind::Grudge, std::format("{} knows it was you behind the mask: {}.", p->displayName(), how), { p->id }, p->outfit, kNoOutfit, p->lastSeenHold, true);
+    updateHate(*p);
+}
+
+void World::masksDaily() {
+    std::vector<PersonId> asking;
+    for (const auto& [id, p] : people_)
+        if (p.maskGrudge > 0) asking.push_back(id);
+    if (asking.empty()) return;  // no roll unless there is someone: other worlds go on as they did
+    std::ranges::sort(asking);
+    const float talk = rules::kMaskTalk * static_cast<float>(std::min<std::size_t>(asking.size(), 10));  // a mask many have seen is talked about
+    for (const PersonId id : asking) {
+        Person& p = people_.at(id);
+        if (!p.active() || inFight(p)) continue;
+        p.maskGrudge -= rules::grudgeFadePerDay(p.temper) * 0.5f;
+        if (p.maskGrudge <= 0) {
+            p.maskGrudge = 0;
+            p.maskTold = false;
+            continue;
+        }
+        const float bent = p.maskGrudge >= rules::breakingPoint(p.temper) ? rules::kMaskHunts : rules::kMaskAsks;  // enough to hunt him down
+        if (rng_.chance(std::min(0.5f, (bent + talk) * std::clamp(1.0f + p.traits.wits, 0.4f, 1.6f)))) unmasked(id, "he asked the right people");
+    }
+}
+
 void World::recordOffense(PersonId victim, Offense what, const OffenseContext& ctx) {
     Person* p = person(victim);
     if (!p || !p->alive) return;
     const float base = rules::offenseWeight(what);
     const bool kindness = base < 0;
-    if (!kindness && !ctx.faceSeen) return;  // masked or unseen: he can't put a face to it
+    if (!kindness && !ctx.faceSeen && !(ctx.masked && knowsUnderMask(*p))) {  // he can't put a face to it
+        if (ctx.masked) maskedWrong(*p, what, ctx);
+        return;
+    }
     p->metPlayer = true;
     if (ctx.lethal) return;  // it killed him: the death is told by recordDeath, and the dead bear no grudge
     const float before = p->grudge;
     float add = base * settings_.grudgeScale * rules::temperGrudgeScale(p->temper, what);
-    if (ctx.blow && !kindness) {
-        if (!inFight(*p)) p->fightGrudge = 0;
-        const float most = add * rules::kFightCap;
-        if (p->fightGrudge > 0) add *= rules::kFightBlowShare;
-        add = std::clamp(add, 0.0f, std::max(0.0f, most - p->fightGrudge));
-        p->fightGrudge += add;
-        p->fightAt = now_;
-    }
+    if (ctx.blow && !kindness) add = blowShare(*p, add);
     p->grudge = std::clamp(p->grudge + add, 0.0f, 200.0f);
     if (!ctx.hold.empty()) p->lastSeenHold = ctx.hold;
     p->memories.push_back({ now_, std::string(toString(what)), std::abs(base) / 40.0f });
@@ -498,6 +562,11 @@ void World::fightsOver() {
         if (p.beatenFrom >= 0 && p.alive && !p.nemesis) takesGrudge(p, MercyReport{}, false), p.beatenFrom = -1;  // the verdict never came: as if let go
         p.fightAt = -1;
         p.fightGrudge = 0;
+        if (p.alive && p.maskGrudge > 0 && !p.maskTold) {
+            p.maskTold = true;
+            p.story.push_back({ dateOf(now_).year, "Was set upon by a masked stranger, and lived.", now_ });
+            log(EventKind::Grudge, std::format("{} lived, and wants to know who the masked stranger was.", p.displayName()), { p.id }, p.outfit, kNoOutfit, p.lastSeenHold, true);
+        }
         if (p.alive && !p.presumedDead) updateHate(p);
     }
 }

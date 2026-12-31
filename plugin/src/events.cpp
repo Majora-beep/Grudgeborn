@@ -43,10 +43,10 @@ bool PlayerHitRecently(RE::FormID victim) {
 
 using people::Creature;
 
-bool FaceSeen(RE::Actor* victim) {
-    // TODO: masks / hoods (a worn helmet covering the face) and detection (did he see who did it?).
-    (void)victim;
-    return true;
+// Did he see who did it? A follower's face is his own (byPlayer false).
+void Face(gb::OffenseContext& ctx, RE::Actor* victim, bool byPlayer) {
+    ctx.masked = byPlayer && masks::HidesFrom(victim);
+    ctx.faceSeen = !ctx.masked;
 }
 
 // Healing, courage, a ward: the game calls that a hit too.
@@ -115,7 +115,7 @@ struct HitSink : RE::BSTEventSink<RE::TESHitEvent> {
         if (!Throttle(target->GetFormID(), cause->GetFormID())) return RE::BSEventNotifyControl::kContinue;
         gb::GameEvent ev{ gb::GameEvent::Kind::Offense, people::Describe(target) };
         ev.offense = e->projectile ? gb::Offense::ShotAt : gb::Offense::Assault;
-        ev.ctx.faceSeen = FaceSeen(target);
+        Face(ev.ctx, target, byPlayer);
         ev.ctx.hold = ev.actor.hold;
         ev.ctx.blow = true;
         if (byFollower) {
@@ -171,7 +171,7 @@ struct DeathSink : RE::BSTEventSink<RE::TESDeathEvent> {
             ev.follower = people::DescribeFollower(killer);
             ev.alsoPlayer = PlayerHitRecently(dying->GetFormID());
         }
-        ev.ctx.faceSeen = FaceSeen(dying);
+        Face(ev.ctx, dying, ev.byPlayer && killer == RE::PlayerCharacter::GetSingleton());
         ev.ctx.hold = ev.actor.hold;
         if (ev.byPlayer) witness::Scan(dying, killer, ev);  // who saw it, and what the body tells
         {

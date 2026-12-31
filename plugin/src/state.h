@@ -84,6 +84,8 @@ inline gb::JournalStep Step(const RE::TESQuest* q, const RE::BGSQuestObjective* 
 inline std::string Told(const RE::TESQuest* q, const RE::BGSQuestObjective* first) {  // for the log
     return std::format("flags {:X}, stage {}, objective {}", q->data.flags.underlying(), q->currentStage, first ? static_cast<int>(first->state.underlying()) : -1);
 }
+// One the player can follow: it has a type, or at least objectives.
+inline bool Journal(RE::TESQuest* q) { return q && (q->GetType() != RE::QUEST_DATA::Type::kNone || !q->objectives.empty()); }
 constexpr int kAskAgain = 5;  // passes (2 s each) an entry may take to show before the log says so
 }
 
@@ -92,6 +94,9 @@ gb::ActorInfo Describe(RE::Actor* a);
 const char* Shown(RE::TESObjectREFR* a);  // the name the game shows for him, as UTF-8 (gb/text.h); null when he has none
 // An animal, a monster or a machine (Dwarven automatons carry neither of the others' keywords): no name, no grudge, no debt.
 bool Creature(RE::Actor* a);
+bool Mannequin(RE::Actor* a);  // a player home's armour stand: to the game it is a person
+// The enemy or helper of a running quest that is not ours, or one whose own script waits for his death: never taken away.
+bool QuestMan(RE::Actor* a);
 std::string RoleOf(RE::Actor* a);  // his base's name ("Bandit"), whatever he goes by
 // One of the game's (or a mod's) named people: the unique flag, or a name of his own that is not a role (names.json
 // "Common" "generic"). Never renamed, adopted, re-dressed or taken down by Grudgeborn.
@@ -168,6 +173,7 @@ void Tick();   // ticker, twice a second
 void Reset();  // a save loaded, reverted, or a new game
 std::string BoundHold();  // the hold of the player's tracked quest target ("" = none or unknown)
 const std::vector<RE::ObjectRefHandle>& MapMarkers(RE::TESWorldSpace* ws);  // its map markers (cached)
+RE::Actor* Saddle(RE::Actor* rider, const std::string& horseId, RE::TESObjectREFR* at, const RE::NiPoint3& pos);  // his horse, and him on it (nullptr: none)
 bool Loaded(const RE::NiPoint3& p);                                       // inside an exterior cell loaded around the player
 }
 
@@ -241,6 +247,13 @@ constexpr const char* kAdopted = "Children Adopted";             // alignment.js
 
 // alignment.cpp: reputation in the game (gb/alignment.h): deeds, a hidden face, and the world's answer in dialogue
 // (barter prices, persuasion and intimidation, remarks). Main thread.
+// masks.cpp: a mask or a hood hides the player's face (INI [Masks]).
+namespace masks {
+bool HidesFrom(RE::Actor* seer);  // he can't tell who the player is now
+void Tick();
+void Reset();
+}
+
 namespace alignment {
 void Install();                                   // kDataLoaded: the dialogue and barter sink
 void Reset();                                     // new game / load: anything still changed is put back
@@ -598,6 +611,7 @@ void Tick(const gb::PlayerState& st, float dtHours);
 bool Patrol(RE::Actor* a, RE::TESObjectREFR* at);  // he walks about near `at` (GB_ActSandbox) until Free: a captive's jailer
 void Free(RE::Actor* a);                            // back to his own AI (only from a Patrol)
 RE::TESObjectREFR* CampSpot(const std::string& campName);  // a camp's map marker
+RE::TESObjectREFR* CampSpot(const gb::CampView& camp);     // ...without going through all the camps for it
 // For a few seconds (minds.cpp): sent to `to`, or standing where he is; then given back. Nobody already doing an action.
 bool Busy(RE::Actor* a);
 bool Send(RE::Actor* a, RE::TESObjectREFR* to, bool run);
@@ -677,6 +691,7 @@ RE::TESBoundObject* ItemOf(const std::string& key);  // jobs.json's itemForms
 // jobfield.cpp: the jobs that need something put into the world: a hunt's pack, a prisoner, someone in disguise.
 namespace jobfield {
 constexpr std::uint32_t kRecord = 'JFLD';  // co-save record: whom we placed for which job
+RE::TESObjectREFR* HuntMark(std::uint32_t job);  // where the pack of a hunt in the wilds is: one of the beasts, else a marker at the spot
 void Install();
 void Tick();   // every ticker pass
 void Save(SKSE::SerializationInterface* s);
@@ -790,6 +805,7 @@ constexpr std::uint32_t kPlayerFigure = 0xFFFFFFFFu;  // OpenPerson's "person" f
 using StatusFn = std::function<void(const std::string& slot, const std::string& state, const std::string& imageUrl)>;
 bool Standing(const RE::Actor* actor);  // on his feet and doing nothing: his body as it is makes a picture
 void Register();  // kDataLoaded, after phantasm::Connect
+void Prepare();   // kDataLoaded: its shaders are compiled on another thread
 bool Ready();     // Phantasm found, the drawing menu registered and Magelight takes GPU texture images
 void SetStatusSink(StatusFn fn);
 void Show(bool on);  // the menu opened / closed (closing ends every view)
@@ -812,6 +828,7 @@ void Close(std::string_view slot);
 
 // facepaint.cpp: the marks a man carries for life, painted on his face while a view of him is open.
 namespace facepaint {
+void Prepare();  // as liveview::Prepare
 void Put(std::string_view slot, RE::Actor* actor, std::uint32_t injuries, std::uint32_t person);  // before the view opens; main thread
 void Off(std::string_view slot);  // his own face again
 void AllOff();

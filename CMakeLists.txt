@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.2.2 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.2.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,6 +92,7 @@ add_library(gb_core STATIC
     core/src/world_battles.cpp
     core/src/alife_load.cpp
     core/src/world_alife.cpp
+    core/src/world_surges.cpp
     core/src/world_squadmen.cpp
     core/src/world_squadmap.cpp
     core/src/world_squadwar.cpp
@@ -206,6 +207,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/standins.cpp
             plugin/src/liveview.cpp
             plugin/src/facepaint.cpp
+            plugin/src/masks.cpp
             plugin/src/nightcrimes.cpp
             plugin/src/vampires.cpp
             plugin/src/planned.cpp

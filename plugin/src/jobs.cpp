@@ -86,9 +86,18 @@ void PushMet(RE::Actor* actor) { events::Push({ gb::GameEvent::Kind::Met, people
 void PollGates() {
     auto& s = S();
     for (const auto& g : s.sim->jobGates()) {
-        auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(g.quest);
-        if (!q || g.stages.empty()) continue;
-        const int cur = q->GetCurrentStageID();
+        int cur = 0;
+        if (constexpr std::string_view kAt = "@location:"; g.quest.starts_with(kAt)) {  // the player stands there, or in a place inside it
+            auto* pc = RE::PlayerCharacter::GetSingleton();
+            const auto* place = LookupForm<RE::BGSLocation>(g.quest.substr(kAt.size()));
+            for (auto* loc = pc ? pc->GetCurrentLocation() : nullptr; loc && place && !cur; loc = loc->parentLoc) cur = loc == place;
+            if (!cur) continue;
+        } else if (auto* q = RE::TESForm::LookupByEditorID<RE::TESQuest>(g.quest)) {
+            cur = q->GetCurrentStageID();
+        } else {
+            continue;
+        }
+        if (g.stages.empty()) continue;
         const bool hit = g.exact ? std::ranges::find(g.stages, cur) != g.stages.end() : cur >= g.stages.front();
         if (!hit) continue;
         const std::string tag = std::format("{}:{}", g.quest, cur);

@@ -180,6 +180,15 @@ struct LoreRank {
     std::vector<std::pair<std::string, std::uint32_t>> refs;
 };
 
+// What is left of an army that lost the civil war (outfits.json "remnant"; World::armyScatters).
+struct RemnantRule {
+    std::string name;                   // "the Stormcloak remnants"
+    std::vector<std::string> holds;     // where they hide
+    std::string winner;                 // outfit key: its camps go to them
+    std::string joined;                 // the game's quest that has the player on the winning side ("CW01A")
+    std::string text;                   // chronicle line
+};
+
 // A faction that runs its own affairs: leader, officers, men, coin, supplies, ground.
 struct Outfit {
     OutfitId id = kNoOutfit;
@@ -226,6 +235,8 @@ struct Outfit {
     bool known = false;                 // the player has heard of them: in the Hierarchy (world_discovery.cpp; saved)
     std::int64_t lastShakeup = 0;
     bool alive = true;
+    RemnantRule remnantRule;            // from the data
+    bool remnant = false;               // only its remnants are left: small, and never more again (saved)
 
     std::vector<QuestRule> questRules;  // from the data
     std::vector<std::string> questsDone;  // "MS08:201" once applied (saved)

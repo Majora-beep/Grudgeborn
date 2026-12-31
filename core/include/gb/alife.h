@@ -4,6 +4,7 @@
 //
 // The graph comes from data/alife_graph.json (tools/bake_graph.py, from the masters' navmesh), the squad kinds from
 // data/alife.json. The core moves squads in game units on that graph; the game layer only places and reads actors.
+#include "gb/jobs.h"
 #include "gb/street.h"
 #include "gb/types.h"
 
@@ -89,6 +90,27 @@ struct SquadKind {
     bool remains = true;                // its dead are laid out where it fell offline (not dragons: no free souls)
     bool scavenges = false;             // feeds on the fresh dead of offline fights (wolves)
     std::string gate;                   // "dragonborn": only once Dragon Rising (MQ104) is done
+    std::vector<std::string> outfits;   // war bands: these outfits' instead of AlifeData::warbandOutfits
+    bool marches = true;                // war bands: may set out to take a camp
+};
+
+// While one of the game's quests stirs them up, some outfits are about more (world_surges.cpp, alife.json "surges").
+struct Surge {
+    std::string key;
+    std::vector<std::string> outfits;
+    std::vector<QuestGate> from, until; // any of them
+    int days = 0;                       // over after so many (0: only by `until`)
+    float squads = 1, raids = 1, hunts = 1;  // times as many bands, raids, vampires' night hunts
+    std::string text, endText;          // told when it begins and ends
+};
+
+// Who goes out with animals (alife.json "animals"): no men of the outfit, no names, no page.
+struct SquadAnimal {
+    std::string base;                   // "Dawnguard.esm:018B30"
+    std::vector<std::string> with;      // squad kinds or outfits
+    QuestGate needs;                    // only once this quest got there
+    float chance = 0;                   // of a squad having them
+    int min = 1, max = 1;
 };
 
 // What squads go out to gather, and what they may find (data/alife.json "goods").
@@ -105,6 +127,9 @@ struct AlifeData {
     std::vector<SquadKind> kinds;
     std::map<std::string, std::string> holdSide;  // hold -> "imperial" / "sons" (the guards' look by default)
     std::vector<std::string> warbandOutfits;      // outfits that send war bands out of their camps
+    std::vector<Surge> surges;
+    std::vector<SquadAnimal> animals;
+    std::map<std::string, float> riders;          // squad kind or outfit -> the share of its small squads on horseback
     bool loaded = false;                // both files read: the layer can run
     const SquadKind* kind(std::string_view key) const;
     int graphIndex(std::string_view key) const;
@@ -177,6 +202,7 @@ struct Squad {
     int startSize = 0;                  // members it set out with (a raid party cut below a share of it is broken)
     bool settled = false;               // a trader: he has set up at his camp
     bool arrived = false;               // reached the end of its path (goal handled next round)
+    int animalsLost = 0;                // of the animals it had with it (world_surges.cpp squadAnimals)
 };
 
 // An offline fight under way: a round every so often, so the player can walk into the middle of it.
@@ -289,6 +315,10 @@ struct AlifeRules {
     bool squadWork = true;              // INI bSquadWork: work from any squad
     bool gathering = true;              // INI bGathering: pelts, ore, ruins, and finds worth racing for
     bool campTraders = true;            // INI bCampTraders
+    bool surges = true;                 // INI bQuestSurges: quests stir factions up (world_surges.cpp)
+    bool animals = true;                // INI bPatrolAnimals: some squads have dogs, wolves, trolls with them
+    bool riders = true;                 // INI bRiders: some small patrols are on horseback
+    bool remnants = true;               // INI bWarRemnants: the army that loses the civil war shrinks to a few diehards
     bool ownSquad = true;               // INI bOwnSquad: men of the player's own, with rank enough
     bool farSigns = true;               // INI bFarSigns: battle heard, smoke seen from afar
     bool map = true;                    // INI bSquadMap: the squad map and the rankings in the menu
@@ -335,6 +365,8 @@ struct SquadOrder {
     bool beast = false, outlaw = false;
     bool hostileToPlayer = false;       // falls on the player on sight
     std::vector<SquadMemberOrder> members;  // Spawn
+    std::string horse;                  // Spawn: each rides one of these ("EncHorseSaddledBlack"; "" = on foot)
+    std::vector<std::string> animals;   // Spawn: with them ("Dawnguard.esm:018B30")
     GraphPoint at;                      // Spawn: where (a navmesh point); Move: unused
     float heading = 0;                  // Spawn: radians, toward its next point
     GraphPoint goal;                    // the point its leader walks to
@@ -424,7 +456,7 @@ struct SmokeView {
 // The game tells the sim what came of a squad's actors.
 struct SquadReport {
     SquadId squad = 0;
-    enum class Kind : std::uint8_t { Spawned, Refused, Died, Offline } kind = Kind::Spawned;
+    enum class Kind : std::uint8_t { Spawned, Refused, Died, Offline, AnimalDied } kind = Kind::Spawned;
     int member = -1;                    // Died
     bool byPlayer = false;              // Died: the player or a follower
     std::vector<float> health;          // Offline: every member placed, in order (0: dead)

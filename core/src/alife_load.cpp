@@ -201,10 +201,44 @@ AlifeData loadAlifeData(const std::filesystem::path& folder) {
             k.remains = kj.value("remains", true);
             k.scavenges = kj.value("scavenges", false);
             k.gate = kj.value("gate", "");
+            k.outfits = kj.value("outfits", std::vector<std::string>{});
+            k.marches = kj.value("marches", true);
             if (!k.gate.empty() && k.gate != "dragonborn") throw std::runtime_error("alife.json: kind \"" + k.key + "\": unknown gate \"" + k.gate + "\"");
             if (d.kind(k.key)) throw std::runtime_error("alife.json: kind \"" + k.key + "\" twice");
             d.kinds.push_back(std::move(k));
         }
+        const auto gate = [](const json& j) {
+            QuestGate g{ j.at("quest").get<std::string>(), j.at("stages").get<std::vector<int>>(), j.value("exact", false) };
+            if (g.empty()) throw std::runtime_error("alife.json: a quest gate without a quest or a stage");
+            return g;
+        };
+        for (const auto& sj : kinds.value("surges", json::array())) {
+            Surge s;
+            s.key = sj.at("key").get<std::string>();
+            s.outfits = sj.at("outfits").get<std::vector<std::string>>();
+            for (const auto& o : s.outfits)
+                if (o == "dragons") throw std::runtime_error("alife.json: no quest brings more dragons");  // the user's rule
+            for (const auto& g : sj.at("from")) s.from.push_back(gate(g));
+            for (const auto& g : sj.value("until", json::array())) s.until.push_back(gate(g));
+            s.days = sj.value("days", 0);
+            s.squads = std::clamp(sj.value("squads", 1.0f), 1.0f, 3.0f);
+            s.raids = std::clamp(sj.value("raids", 1.0f), 1.0f, 3.0f);
+            s.hunts = std::clamp(sj.value("hunts", 1.0f), 1.0f, 2.0f);
+            s.text = sj.value("text", "");
+            s.endText = sj.value("endText", "");
+            if (s.from.empty() || (s.until.empty() && s.days <= 0)) throw std::runtime_error("alife.json: surge \"" + s.key + "\" never begins or never ends");
+            d.surges.push_back(std::move(s));
+        }
+        for (const auto& aj : kinds.value("animals", json::array())) {
+            SquadAnimal a;
+            a.base = aj.at("base").get<std::string>();
+            a.with = aj.at("with").get<std::vector<std::string>>();
+            if (aj.contains("needs")) a.needs = gate(aj["needs"]);
+            a.chance = aj.value("chance", 0.0f);
+            if (aj.contains("count")) a.min = aj["count"].at(0).get<int>(), a.max = std::max(a.min, aj["count"].at(1).get<int>());
+            d.animals.push_back(std::move(a));
+        }
+        d.riders = kinds.value("riders", std::map<std::string, float>{});
     } catch (const nlohmann::json::exception& e) {
         throw std::runtime_error((folder / "alife.json").string() + ": " + e.what());
     }

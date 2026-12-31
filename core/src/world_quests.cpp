@@ -53,6 +53,7 @@ void World::questStage(const std::string& quest, int stage, std::string_view onl
             break;
         }
     }
+    surgesCheck();  // world_surges.cpp
     powersQuestStage(quest, stage);
     if (onlyOutfit.empty()) allianceQuestStage(quest, stage);  // world_alliances.cpp: armistices and the like
 }

@@ -27,6 +27,7 @@ void World::hourly() {
     plannedHourly();  // world_planned.cpp: events whose window passed are settled
     politicsHourly();  // world_politics.cpp: brawlers let out of the cells
     raidsHourly();    // world_raids.cpp
+    surgesCheck();    // world_surges.cpp
     alifeHourly();    // world_alife.cpp: squads walk the roads, meet and fight
     standoffsHourly();  // world_standoffs.cpp: rivals meeting on the road (own dice)
     kidnapHourly();   // world_kidnap.cpp: deadlines (no rolls from the world's stream)
@@ -43,6 +44,7 @@ void World::daily() {
         if (p.active()) needsAndStress(p);
     }
     grudgeDecay();
+    masksDaily();  // who was behind the mask (world.cpp)
     healWounds();
     shameDaily();  // the shamed lose their seats (world_shame.cpp)
     chainDaily();  // who answers to whom, after deaths and departures (world_chain.cpp)
@@ -69,6 +71,7 @@ void World::daily() {
         // everyone else regroups. Only the player wipes an outfit out (world_wipeout.cpp), or a quest's outcome.
         if (!o.lastStand() && o.men <= 0 && roster(o.id).empty()) o.men = std::max(o.wipe.floorMen, 3);
     }
+    remnantsDaily();  // world_surges.cpp: the army that lost the war
     safeguardDaily();
     gearDaily();  // armouries bought up or worn down, people re-armed (world_gear.cpp)
     levelsDaily();  // drill: practice for the skills of what each man carries (world_levels.cpp)
@@ -355,7 +358,7 @@ void World::shakeup(Outfit& o) {
     for (int n = countTier(Tier::Captain); n < o.seatCaptains; ++n) fillSeat(o, Tier::Captain, kNoPerson);
     for (int n = countTier(Tier::Lieutenant); n < o.seatLieutenants; ++n) fillSeat(o, Tier::Lieutenant, kNoPerson);
     // Keep a pool of named soldiers for encounters; new recruits come from the men.
-    for (int n = countTier(Tier::Soldier); n < o.namedSoldiers && o.men > 0; ++n) {
+    for (int n = countTier(Tier::Soldier); n < o.namedSoldiers && o.men > 0 && !o.remnant; ++n) {
         --o.men;
         const Race r = rosterRace(o);  // the roster mix, filtered by who it admits (world_recruit.cpp)
         createPerson(r, rng_.chance(0.2f), o.id, Tier::Soldier, {});
@@ -385,6 +388,8 @@ void World::fillSeat(Outfit& o, Tier tier, PersonId replacing) {
     Person* chosen = nullptr;
     if (!pool.empty()) {
         chosen = &people_.at(pool[rng_.weighted(w)]);
+    } else if (tier != Tier::Leader && remnantFull(o)) {
+        return;  // a beaten army stays small: the seat stays empty
     } else if (tier != Tier::Soldier && !o.lastStand()) {  // in a last stand nobody new steps up
         chosen = &createPerson(rosterRace(o), rng_.chance(0.2f), o.id, from, {});
     }

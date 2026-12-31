@@ -44,6 +44,7 @@ struct Forms {
     RE::TESPackage* sandbox = nullptr;
     RE::TESPackage* run = nullptr;
     RE::TESPackage* follow = nullptr;
+    RE::TESPackage* ride = nullptr;
     RE::BGSKeyword* target = nullptr;
     RE::BGSKeyword* leader = nullptr;
     RE::TESBoundObject* marker = nullptr;
@@ -59,6 +60,7 @@ const Forms& F() {
     g_forms.sandbox = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeSandbox, forms::kPlugin);
     g_forms.run = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeRun, forms::kPlugin);
     g_forms.follow = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeFollow, forms::kPlugin);
+    g_forms.ride = dh->LookupForm<RE::TESPackage>(forms::GB_AlifeRide, forms::kPlugin);  // missing: they walk
     g_forms.target = dh->LookupForm<RE::BGSKeyword>(forms::GB_LinkTarget, forms::kPlugin);
     g_forms.leader = dh->LookupForm<RE::BGSKeyword>(forms::GB_LinkLeader, forms::kPlugin);
     g_forms.marker = look::Up<RE::TESBoundObject>(0x00003B, "Skyrim.esm");  // XMarker (checked: tools/list_records.py STAT)
@@ -81,6 +83,10 @@ struct Live {
     RE::ObjectRefHandle marker;
     std::vector<RE::ActorHandle> men;   // in the squad's member order
     std::vector<bool> reported;         // a death already told to the sim
+    std::vector<RE::ActorHandle> horses;   // each man's (empty: on foot)
+    std::vector<int> mounted;           // how often each was helped back into the saddle
+    std::vector<RE::ActorHandle> beasts;   // the animals out with them
+    std::vector<bool> beastDead;        // ...told to the sim
     std::vector<std::uint32_t> ids;     // each man's own number in the sim (0: nobody in particular)
     std::vector<std::map<RE::FormID, int>> loot;  // what each took off the dead and carries
     gb::SquadId foe = 0;                // placed in the middle of a fight with them
@@ -134,6 +140,8 @@ constexpr Bone kBones[]{
     { 0x031D53, -120, -90, 60, 0.6f },  // DLC2DragonBoneLeg_L
     { 0x031D52, 120, -90, 60, -0.6f },  // DLC2DragonBoneLeg_R
 };
+constexpr int kMountTries = 3, kMountEvery = 8;      // back into the saddle: so often, every so many passes
+constexpr float kMountReach = 1500.0f;
 constexpr RE::FormID kBrokenWagon = 0x07A612;  // Skyrim.esm DBBrokenWagon (STAT)
 constexpr RE::FormID kChest = 0x020673;        // Skyrim.esm TreasBanditChestEMPTY (CONT)
 constexpr RE::FormID kSmoke = 0x0CD4FF;  // Skyrim.esm MPSSmokeBurningVol (STAT, checked: tools/list_records.py)
@@ -217,17 +225,48 @@ void PutMarker(Live& l) {
     }
 }
 
+// Nobody else's: the player is on it, or has made it his.
+bool Spoken(RE::Actor* horse) {
+    auto* pc = Player();
+    RE::NiPointer<RE::Actor> rider;
+    if (!horse || !pc) return false;
+    return (horse->GetMountedBy(rider) && rider.get() == pc) || pc->QLastRiddenMount().get().get() == horse;
+}
+
+RE::Actor* Horse(const Live& l, std::size_t i) {
+    auto h = i < l.horses.size() ? l.horses[i].get() : RE::NiPointer<RE::Actor>{};
+    return h && !h->IsDead() && !Spoken(h.get()) ? h.get() : nullptr;
+}
+
+// Off his horse after a fight: back on it, if it is near. Not for ever: a horse he can't reach is left to stand.
+void Remount(Live& l, std::size_t i, RE::Actor* a) {
+    auto* h = Horse(l, i);
+    if (!h || a->IsOnMount() || !h->Is3DLoaded() || l.mounted[i] >= kMountTries * kMountEvery || a->GetPosition().GetDistance(h->GetPosition()) > kMountReach) return;
+    if (l.mounted[i]++ % kMountEvery == 0) h->ActivateRef(a, 0, nullptr, 0, false);
+}
+
 void Drive(Live& l) {
     if (l.ownAi) return;  // dragons fly their own way
     const Forms& f = F();
     auto* lead = Leader(l);
     auto marker = l.marker.get();
     if (!lead || !marker) return;
+    for (const auto& b : l.beasts)
+        if (auto a = b.get(); a && !a->IsDead() && a->GetActorRuntimeData().currentProcess && !Taken(a.get())) {
+            a->extraList.SetLinkedRef(lead, f.leader);
+            if (a->GetCurrentPackage() != f.follow) a->PutCreatedPackage(f.follow, true, false, true);
+        }
     for (std::size_t i = 0; i < l.men.size(); ++i) {
         auto* a = Man(l, i);
-        if (!a || a->IsDead() || !a->GetActorRuntimeData().currentProcess || Taken(a)) continue;
+        if (!a || a->IsDead() || !a->GetActorRuntimeData().currentProcess) continue;
+        if (a->IsInCombat() && i < l.mounted.size()) l.mounted[i] = 0;
+        if (Taken(a)) continue;
         RE::TESPackage* want = nullptr;
-        if (a == lead) {
+        if (f.ride && !l.sandbox && Horse(l, i)) {
+            Remount(l, i, a);
+            a->extraList.SetLinkedRef(marker.get(), f.target);
+            want = f.ride;
+        } else if (a == lead) {
             a->extraList.SetLinkedRef(marker.get(), f.target);
             want = l.sandbox ? f.sandbox : l.run && f.run ? f.run : f.travel;
         } else {
@@ -435,6 +474,36 @@ void Spawn(const gb::SquadOrder& o) {
         l.reported.push_back(false);
         ++placed;
     }
+    if (placed && f.ride && !o.horse.empty()) {
+        l.mounted.assign(l.men.size(), 0);
+        for (std::size_t i = 0; i < l.men.size(); ++i) {
+            auto* a = Man(l, i);
+            if (a) {  // one behind the other
+                const float back = static_cast<float>(i) * 320.0f;
+                a->SetPosition({ at.x - std::sin(o.heading) * back, at.y - std::cos(o.heading) * back, at.z }, true);
+                a->MoveToNearestNavmesh();
+            }
+            auto* h = a ? travel::Saddle(a, o.horse, a, a->GetPosition()) : nullptr;
+            l.horses.push_back(h ? h->GetHandle() : RE::ActorHandle{});
+        }
+    }
+    if (placed)
+        for (std::size_t i = 0; i < o.animals.size(); ++i) {
+            auto* lead = Leader(l);
+            auto* base = FormBase(o.animals[i]);  // nullptr: its plugin isn't loaded
+            auto r = lead && base ? pc->PlaceObjectAtMe(base, false) : RE::NiPointer<RE::TESObjectREFR>{};
+            auto* a = r ? r->As<RE::Actor>() : nullptr;
+            if (!a) continue;
+            const float ang = o.heading + 1.6f + static_cast<float>(i) * 3.1f;
+            a->SetPosition({ at.x + std::sin(ang) * kSpread, at.y + std::cos(ang) * kSpread, at.z }, true);
+            a->MoveToNearestNavmesh();
+            a->SetAngle({ 0, 0, o.heading });
+            if (auto* npc = lead->GetActorBase())  // of theirs, whatever its record says
+                for (const auto& fr : npc->factions)
+                    if (fr.faction && fr.rank >= 0) a->AddToFaction(fr.faction, 0);
+            l.beasts.push_back(a->GetHandle());
+            l.beastDead.push_back(false);
+        }
     if (!placed) {
         if (auto m = l.marker.get()) Delete(m.get());
         S().sim->alifeReport(rep);
@@ -450,8 +519,8 @@ void Spawn(const gb::SquadOrder& o) {
     for (std::size_t i = 0; i < l.men.size(); ++i)  // his name, now that the sim knows whose body this is
         if (auto* a = l.ids[i] ? Man(l, i) : nullptr)
             if (const auto name = S().sim->squadManName(o.squad, static_cast<int>(i)); !name.empty() && !othernames::Answers(a, name)) othernames::Give(a, name);
-    spdlog::info("alife: squad {} ({}, {}) in the game: {} men at ({:.0f}, {:.0f}), {:.0f} units off", o.squad, o.kindKey, o.name, placed, at.x, at.y,
-                 at.GetDistance(pc->GetPosition()));
+    spdlog::info("alife: squad {} ({}, {}) in the game: {} men at ({:.0f}, {:.0f}), {:.0f} units off{}{}", o.squad, o.kindKey, o.name, placed, at.x, at.y,
+                 at.GetDistance(pc->GetPosition()), l.horses.empty() ? "" : ", mounted", l.beasts.empty() ? std::string{} : std::format(", {} animals", l.beasts.size()));
     g_live.push_back(std::move(l));
     Hold(g_live.back(), o.truce);
     Drive(g_live.back());
@@ -482,6 +551,10 @@ void TakeAway(std::vector<Live>::iterator it, bool report) {
         g_kept.erase(man);
         Delete(a);
     }
+    for (const auto& h : it->horses)
+        if (auto a = h.get(); a && !Spoken(a.get())) Delete(a.get());
+    for (const auto& b : it->beasts)
+        if (auto a = b.get()) Delete(a.get());
     if (auto m = it->marker.get()) Delete(m.get());
     if (report) S().sim->alifeReport(rep);
     spdlog::info("alife: squad {} back to a record", it->squad);
@@ -501,6 +574,15 @@ bool Fighting(const Live& l) {
 // goes with the player now is out of the squad the same way, and ours no longer.
 void Deaths(Live& l) {
     auto* pc = Player();
+    for (std::size_t i = 0; i < l.beasts.size(); ++i) {
+        auto a = l.beasts[i].get();
+        if (l.beastDead[i] || !a || !a->IsDead()) continue;
+        l.beastDead[i] = true;
+        gb::SquadReport rep;
+        rep.squad = l.squad;
+        rep.kind = gb::SquadReport::Kind::AnimalDied;
+        S().sim->alifeReport(rep);
+    }
     for (std::size_t i = 0; i < l.men.size(); ++i) {
         if (l.reported[i]) continue;
         auto* a = Man(l, i);
@@ -1021,6 +1103,10 @@ void Save(SKSE::SerializationInterface* s) {
     auto kept = g_kept;
     for (const auto& l : g_live) {
         if (auto m = l.marker.get()) ids.push_back(m->GetFormID());
+        for (const auto& h : l.horses)
+            if (auto a = h.get(); a && !Spoken(a.get())) ids.push_back(a->GetFormID());
+        for (const auto& b : l.beasts)
+            if (auto a = b.get()) ids.push_back(a->GetFormID());
         for (std::size_t i = 0; i < l.men.size(); ++i) {
             auto* a = Man(l, i);
             if (!a) continue;

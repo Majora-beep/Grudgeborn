@@ -329,7 +329,7 @@ void World::copiesDaily(const TownDef& t, const std::vector<PersonId>& ids, Rng&
         }
         copies_.erase(copies_.begin() + static_cast<std::ptrdiff_t>(i));
         const std::string n = p->displayName();
-        if (theirs && idol->outfit != kNoOutfit && r.chance(0.45f)) {
+        if (theirs && idol->outfit != kNoOutfit && r.chance(0.45f) && !remnantFull(outfits_[idol->outfit])) {
             const Outfit* o = outfit(idol->outfit);
             befell(*p, std::format("Left {} to ride with {}.", t.town, idol->displayName()));
             p->story.push_back({ year, std::format("Ran off from {} to join {}.", t.town, idol->displayName()), now_ });

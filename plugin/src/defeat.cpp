@@ -537,7 +537,7 @@ gb::DefeatContext Describe(RE::Actor* killer) {
         pl->ForEachHighActor([&](RE::Actor* a) {
             if (!a || a->IsDead() || a == killer || a->GetPosition().GetDistance(player->GetPosition()) > 4000.0f) return RE::BSContainer::ForEachResult::kContinue;
             if (a->IsPlayerTeammate()) c.followers.push_back(a->GetFormID());
-            else if (a->HasKeywordString("ActorTypeNPC") && !a->IsHostileToActor(player)) c.nearby.push_back(a->GetFormID());
+            else if (a->HasKeywordString("ActorTypeNPC") && !people::Mannequin(a) && !a->IsHostileToActor(player)) c.nearby.push_back(a->GetFormID());
             return RE::BSContainer::ForEachResult::kContinue;
         });
     }
@@ -879,7 +879,7 @@ void SendOff() {
     if (ws && plan.band != gb::kNoOutfit && plan.band < s.data.outfits.size())
         for (const auto& c : s.sim->camps())
             if (c.holderKey == s.data.outfits[plan.band].outfit.key)
-                if (auto* m = actions::CampSpot(c.name)) consider(m, StandAt(m) ? StandAt(m) : m, c.name);
+                if (auto* m = actions::CampSpot(c)) consider(m, StandAt(m) ? StandAt(m) : m, c.name);
     if (!to) {
         best = kFoesFarthest;
         for (const auto& h : travel::MapMarkers(ws)) {

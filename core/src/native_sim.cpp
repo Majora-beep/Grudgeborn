@@ -201,7 +201,7 @@ public:
         case GameEvent::Kind::Met: world_->jobMet(p->id); break;
         case GameEvent::Kind::Offense:
             world_->recordOffense(p->id, blame, ev.offense, ev.ctx);
-            if (blame.player && !ev.ctx.lethal) world_->mindFelt(ev.actor.gameRef, Saw::StruckMe);
+            if (blame.player && !ev.ctx.lethal && (ev.ctx.faceSeen || world_->knowsUnderMask(*p))) world_->mindFelt(ev.actor.gameRef, Saw::StruckMe);
             break;
         case GameEvent::Kind::Killed: {
             if (ev.byPlayer) {
@@ -272,7 +272,7 @@ public:
                 const MindSeen v = mindSeen(ev.actor);
                 const Mind* m = world_->mindByRef(ref);
                 const bool own = ev.actor.unique || (m && !m->name.empty()) || world_->personByGameRef(ref);
-                if (!killed && !ev.ctx.lethal && ev.actor.unique) world_->mindFelt(ref, Saw::StruckMe);  // anyone else: once he is a Person, below
+                if (!killed && !ev.ctx.lethal && ev.ctx.faceSeen && ev.actor.unique) world_->mindFelt(ref, Saw::StruckMe);  // anyone else: once he is a Person, below
                 const std::string name = own && m ? m->displayName() : v.name;
                 // For the world's own people the case of the kill decides who learns of it (applyKnown).
                 if (killed && !world_->personByGameRef(ref)) world_->mindsKilled(v, name, ev.ctx.witnessed && ev.ctx.faceSeen);
@@ -303,6 +303,10 @@ public:
     }
 
     bool mindsOn() const override { return world_ && settings_.minds.enabled && data_.minds.loaded; }
+    void maskOff(std::uint32_t gameRef) override {
+        if (Person* p = world_ ? world_->personByGameRef(gameRef) : nullptr) world_->unmasked(p->id, p->female ? "she saw your face" : "he saw your face");
+    }
+    void mindForget(std::uint32_t gameRef) override { world_->mindGone(gameRef); }
     std::vector<MindAct> mindsTick(const MindScene& scene) override {
         if (!mindsOn()) return {};
         MindScene s = scene;
@@ -1480,8 +1484,9 @@ private:
             }
             w.metres = o.metres;
             w.sawKill = o.sawKill;
-            w.sawFace = o.sawFace;
-            if (!o.sawFace) {
+            const Person* seer = world_->person(w.person);
+            w.sawFace = o.sawFace && (!o.masked || (seer && world_->knowsUnderMask(*seer)));
+            if (!w.sawFace) {
                 w.wore = ev.killerWore;
                 w.woreKeywords = ev.killerWoreKeywords;
             }
@@ -1733,6 +1738,8 @@ private:
         for (auto& r : data_.membership.gates()) gates.push_back(std::move(r));   // ...and membership's (kin and block stages)
         for (const auto& d : data_.outfits)  // an island outfit's exceptions that wait on a quest (Miraak's cult)
             if (!d.outfit.abroadQuest.empty()) gates.push_back(QuestGate{ d.outfit.abroadQuest, { d.outfit.abroadStage }, false });
+        if (world_)
+            for (auto& r : world_->surgeGates()) gates.push_back(std::move(r));   // what stirs the factions up (world_surges.cpp)
         return gates;
     }
 
@@ -2203,6 +2210,7 @@ private:
         };
         world_->onNotice = [this](const NoticeMsg& m) { api_.notice(m); };
         world_->jobHooks().cleared = [this](const std::string& form) { return api_.locationCleared(form); };
+        world_->jobHooks().fortHeld = [this](const std::string& form) { return api_.fortHeldBy(form); };
         world_->nameGiven = [this](std::uint32_t gameRef) {
             const std::string his = world_->squadManOfRef(gameRef);  // one of a squad's men: the name he has always had
             return his.empty() ? api_.nameGiven(gameRef) : his;

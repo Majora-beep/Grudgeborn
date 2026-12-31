@@ -133,7 +133,7 @@ void World::thirstAndHunts() {
         if (v.temper == Temper::Cold) per *= 0.9f;
         v.blood.thirst = std::min(1.0f, v.blood.thirst + per);
         if (v.blood.thirst < vr::kLieLow) continue;  // well fed: lies low
-        float chance = (v.blood.thirst - vr::kLieLow) * vr::kHuntSlope * R.huntRate;
+        float chance = (v.blood.thirst - vr::kLieLow) * vr::kHuntSlope * R.huntRate * (o ? surgeOf(o->id, &Surge::hunts) : 1.0f);
         if (v.temper == Temper::Coward) chance *= 0.7f;
         if (v.temper == Temper::Hothead) chance *= 1.3f;
         if (v.temper == Temper::Cold) chance *= 0.85f;  // patient

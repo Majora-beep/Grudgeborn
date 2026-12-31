@@ -53,6 +53,48 @@
     { "form": "Skyrim.esm:0139A6", "one": "a glass dagger", "from": "find", "value": 165, "count": [ 1, 1 ] },
     { "form": "Skyrim.esm:068523", "one": "a flawless sapphire", "from": "find", "value": 500, "count": [ 1, 1 ] }
   ],
+  // Quests that stir factions up (world_surges.cpp, INI bQuestSurges). Stages read out of the masters' QUST records with their
+  // journal texts. "from"/"until": any of them, that stage or later ("exact": that stage only); "days": over after so many.
+  // "squads", "raids", "hunts": times as much. Never dragons. "@location:plugin|ID": the player has been in that Location (the
+  // first Black Book he reads, whichever it is, takes him to Apocrypha; the books' own quests tell of older saves).
+  "surges": [
+    { "key": "vampires", "outfits": [ "vampires", "volkihar" ], "squads": 2, "raids": 1.8, "hunts": 1.6,
+      "from": [ { "quest": "DLC1VQ01MiscObjective", "stages": [ 10 ] }, { "quest": "DLC1VQ01", "stages": [ 10 ] } ], "until": [ { "quest": "DLC1VQ08", "stages": [ 200 ] } ],
+      "text": "Vampires walk the roads by night, more of them than anyone alive remembers.",
+      "endText": "Fewer vampires are seen on the roads. The nights belong to honest folk again, or nearly." },
+    { "key": "dawnguard", "outfits": [ "dawnguard", "vigilants" ], "squads": 2, "raids": 1.3,
+      "from": [ { "quest": "DLC1VQ01", "stages": [ 10 ] } ], "until": [ { "quest": "DLC1VQ08", "stages": [ 200 ] } ],
+      "text": "The Dawnguard are out on the roads again, looking for vampires." },
+    { "key": "thalmor", "outfits": [ "thalmor" ], "days": 45, "squads": 2, "raids": 1.5,
+      "from": [ { "quest": "MQ201", "stages": [ 250 ] } ],
+      "text": "Somebody made fools of the Thalmor at their own embassy. Their patrols are out in force." },
+    { "key": "forsworn", "outfits": [ "forsworn" ], "days": 60, "squads": 2, "raids": 1.8,
+      "from": [ { "quest": "MS02", "stages": [ 100 ], "exact": true } ],
+      "text": "The King in Rags is out of Cidhna Mine, and the Forsworn come down from the hills." },
+    { "key": "miraak", "outfits": [ "miraakcult" ], "squads": 2, "raids": 1.5,
+      "from": [ { "quest": "@location:Dragonborn.esm|016E2B", "stages": [ 1 ] }, { "quest": "DLC2MQ02", "stages": [ 60 ] }, { "quest": "DLC2BlackBook03Quest", "stages": [ 10 ] }, { "quest": "DLC2BlackBook04Quest", "stages": [ 10 ] }, { "quest": "DLC2BlackBook05Quest", "stages": [ 10 ] }, { "quest": "DLC2BlackBook06Quest", "stages": [ 10 ] }, { "quest": "DLC2BlackBook07Quest", "stages": [ 10 ] } ],
+      "until": [ { "quest": "DLC2MQ06", "stages": [ 550 ] } ],
+      "text": "The masked ones on Solstheim grow bold. Whoever they pray to has begun to answer.",
+      "endText": "The masked ones on Solstheim have lost their lord, and their nerve with him." },
+    { "key": "civilwar", "outfits": [ "legion", "stormcloaks" ], "squads": 2,
+      "from": [ { "quest": "CW01A", "stages": [ 200 ] }, { "quest": "CW01B", "stages": [ 200 ] } ], "until": [ { "quest": "CWFinale", "stages": [ 500 ] } ],
+      "text": "Both armies are putting more men on the roads." }
+  ],
+  // Animals out with a squad (INI bPatrolAnimals): the first entry that comes up is theirs. NPC_ records of the masters.
+  "animals": [
+    // DLC1LvlTrollArmored, once Bolstering the Ranks brought Gunmar to the fort; DLC1EncHuskyArmored
+    { "base": "Dawnguard.esm:00D0BC", "with": [ "dawnguard" ], "chance": 0.3, "needs": { "quest": "DLC1HunterBaseIntro", "stages": [ 200 ] } },
+    { "base": "Dawnguard.esm:018B30", "with": [ "dawnguard" ], "chance": 0.5, "count": [ 1, 2 ] },
+    // DLC1LvlGargoyle, DLC1LvlDeathHound
+    { "base": "Dawnguard.esm:017705", "with": [ "volkihar" ], "chance": 0.12 },
+    { "base": "Dawnguard.esm:017EC2", "with": [ "volkihar", "vampires" ], "chance": 0.35, "count": [ 1, 2 ] },
+    // EncBanditWolf, EncBanditDog, EncForswornDog
+    { "base": "Skyrim.esm:0DDCD0", "with": [ "bandits" ], "chance": 0.07 },
+    { "base": "Skyrim.esm:054AE3", "with": [ "bandits" ], "chance": 0.22, "count": [ 1, 2 ] },
+    { "base": "Skyrim.esm:09D74E", "with": [ "forsworn" ], "chance": 0.3, "count": [ 1, 2 ] }
+  ],
+  // The share of small squads (three men at most) that ride (INI bRiders), by squad kind or outfit.
+  "riders": { "guards": 0.25, "legion": 0.5, "stormcloaks": 0.4, "thalmor": 0.4, "dawnguard": 0.35 },
   "kinds": [
     { "key": "bandits", "role": "bandits", "name": "bandits", "worlds": [ "tamriel" ], "homes": [ "bandit_camp" ],
       "leaderBase": "Skyrim.esm:03DF16", "bases": [ "Skyrim.esm:039CFC", "Skyrim.esm:01E770", "Skyrim.esm:039CFC", "Skyrim.esm:01E771" ],
@@ -62,6 +104,9 @@
       "basesBySide": { "imperial": [ "Skyrim.esm:0E7B2C" ], "sons": [ "Skyrim.esm:0E7B2D" ] },
       "size": [ 2, 4 ], "power": 1.3, "perHold": 2, "daily": 0.5 },
     { "key": "warband", "role": "warband", "name": "", "homes": [ "camps" ], "size": [ 3, 6 ], "power": 1.1, "perHold": 1, "daily": 0.25 },
+    // The two armies of the civil war, out of the forts they hold. They keep the roads and take no camps.
+    { "key": "soldiers", "role": "warband", "name": "", "outfits": [ "legion", "stormcloaks" ], "marches": false, "worlds": [ "tamriel" ],
+      "homes": [ "camps" ], "size": [ 2, 4 ], "power": 1.3, "perHold": 1, "daily": 0.2 },
     { "key": "travellers", "role": "travellers", "name": "travellers", "worlds": [ "tamriel" ], "homes": [ "city", "town", "settlement" ],
       "bases": [ "Skyrim.esm:073FC2" ], "size": [ 1, 3 ], "power": 0.6, "perHold": 3, "daily": 1.5 },
     { "key": "wolves", "role": "predators", "name": "a wolf pack", "scavenges": true, "worlds": [ "tamriel" ], "homes": [ "den" ], "beast": true,
