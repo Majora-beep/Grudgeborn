@@ -299,6 +299,7 @@ struct CardFollow {
     static void Update(RE::PlayerCharacter* self, float dt) {
         update(self, dt);
         PlaceCard();
+        mercy::Frame();
     }
     static void Install() {
         REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_PlayerCharacter[0] };

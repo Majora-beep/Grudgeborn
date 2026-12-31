@@ -197,6 +197,7 @@ std::vector<gb::GameEvent> Drain();
 namespace mercy {
 void Install();
 void Tick();
+void Frame();  // every frame the world runs (main thread)
 bool OnHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // true: the hit was part of a mercy choice
 void OnDying(RE::Actor* a, RE::Actor* killer);                              // one of ours dies all the same: how, for the log
 bool Lying(RE::Actor* a);  // beaten and on the ground: undecided, or spared and the player still about

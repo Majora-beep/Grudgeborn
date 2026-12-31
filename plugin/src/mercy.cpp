@@ -85,9 +85,9 @@ std::unordered_map<RE::FormID, Held> g_held;
 std::unordered_set<RE::FormID> g_own;                                // knelt by himself: his health is never taken down to 1
 struct Steady { RE::ActorHandle actor; Clock::time_point since; int lost = 0; };
 std::unordered_map<RE::FormID, Steady> g_steady;                     // just put down: watched every frame (TickSteady)
-bool g_steadyQueued = false;
 RE::FormID g_prompted = 0;                                           // the prompt on the screen is about him
 std::unordered_map<RE::FormID, Clock::time_point> g_asked;           // "Yield!": when last
+std::optional<std::pair<RE::FormID, int>> g_search;                  // his things are to be shown, once the box is gone (frames left to wait)
 std::optional<std::pair<RE::FormID, Clock::time_point>> g_boxAt;     // he is beaten: his choice box opens by itself then
 std::unordered_map<RE::FormID, Fight> g_fights;
 std::unordered_map<RE::FormID, Down> g_down;
@@ -104,8 +104,6 @@ struct Falling { RE::ActorHandle actor; Clock::time_point since; bool killed = f
 std::unordered_map<RE::FormID, Falling> g_falling;
 struct Rising { RE::ActorHandle actor; Clock::time_point since; };
 std::unordered_map<RE::FormID, Rising> g_rising;                     // healed: up as soon as no menu holds the game
-bool g_riseQueued = false;
-bool g_fallQueued = false;
 gb::DownGate g_gate;  // one at a time, and a cooldown between downings
 const Clock::time_point g_epoch = Clock::now();
 double Seconds(Clock::time_point t) { return std::chrono::duration<double>(t - g_epoch).count(); }
@@ -310,17 +308,6 @@ bool Fallen(RE::Actor* a) {
     return !head || head->world.translate.z - a->GetPositionZ() < 35.0f * root->world.scale;
 }
 
-void TickFalling();
-void QueueFalling() {
-    auto* tasks = SKSE::GetTaskInterface();
-    if (!tasks || g_fallQueued) return;
-    g_fallQueued = true;
-    tasks->AddTask([] {
-        g_fallQueued = false;
-        TickFalling();
-    });
-}
-
 // Every frame while someone is to fall: the kill as soon as no menu holds the game, then a look whether he fell. One who
 // kneels on, dead, is helped along, the gentlest way first. The log says what it took.
 void TickFalling() {
@@ -372,7 +359,6 @@ void TickFalling() {
         }
         ++it;
     }
-    if (!g_falling.empty()) QueueFalling();
 }
 
 void Kill(Down& d, RE::Actor* a) {
@@ -381,7 +367,6 @@ void Kill(Down& d, RE::Actor* a) {
     g_steady.erase(a->GetFormID());
     g_flagged.erase(a->GetFormID());
     g_falling[a->GetFormID()] = { a->GetHandle(), Clock::now() };
-    QueueFalling();
 }
 
 void Spare(Down& d, RE::Actor* a) {
@@ -392,7 +377,6 @@ void Spare(Down& d, RE::Actor* a) {
 
 // The first moments on the ground, every frame: his mark stays on and his health above nothing. One who had given up was dead
 // 42 ms later, the mark gone and 20 health with it (user's log, 2026-12-30); Tick looks too seldom for that.
-void QueueSteady();
 void TickSteady() {
     const auto now = Clock::now();
     for (auto it = g_steady.begin(); it != g_steady.end();) {
@@ -412,23 +396,9 @@ void TickSteady() {
         }
         ++it;
     }
-    if (!g_steady.empty()) QueueSteady();
 }
-void QueueSteady() {
-    auto* tasks = SKSE::GetTaskInterface();
-    if (!tasks || g_steadyQueued) return;
-    g_steadyQueued = true;
-    tasks->AddTask([] {
-        g_steadyQueued = false;
-        TickSteady();
-    });
-}
-void Steadily(RE::Actor* a) {
-    g_steady[a->GetFormID()] = { a->GetHandle(), Clock::now() };
-    QueueSteady();
-}
+void Steadily(RE::Actor* a) { g_steady[a->GetFormID()] = { a->GetHandle(), Clock::now() }; }
 
-void QueueRising();
 bool Female(RE::Actor* a);
 
 void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
@@ -438,7 +408,6 @@ void Heal(Down& d, RE::Actor* a, gb::HealKind how) {
     g_flagged.erase(a->GetFormID());
     g_rising[a->GetFormID()] = { a->GetHandle(), Clock::now() };  // up and away at once, fight or not (user, 2026-12-28)
     ui::Notice("mercy", std::format("You healed {}. {} gets up and runs.", NameOf(a), Female(a) ? "She" : "He"));
-    QueueRising();
 }
 
 // What he says on his knees (by temper and hate: the sim picks it): in his own voice when it's recorded for his voice
@@ -612,21 +581,14 @@ void ShowTalk(RE::FormID id) {
 
 // "Search": his inventory opens only once the choice box is fully gone. Opened from inside the box's callback, the
 // container menu came up while the box was still closing, and drew nothing (2026-12-20: the menu took input and played
-// its sounds, but nothing showed). A task a frame later, again until the box has closed (at most ~2 s).
-void OpenSearch(RE::FormID id, int tries = 120) {
-    auto* tasks = SKSE::GetTaskInterface();
-    if (!tasks) return;
-    tasks->AddTask([id, tries] {
-        auto it = g_down.find(id);
-        if (it == g_down.end()) return;
-        auto* ui = RE::UI::GetSingleton();
-        if (ui && ui::Asking() && tries > 0) {
-            OpenSearch(id, tries - 1);
-            return;
-        }
-        auto ptr = it->second.actor.get();
-        if (RE::Actor* a = ptr.get(); a && !a->IsDead()) RE::ContainerMenu::OpenMenu(a, RE::ContainerMenu::ContainerMode::kLoot);
-    });
+// its sounds, but nothing showed). Looked at every frame until the box has closed (at most ~2 s).
+void TickSearch() {
+    if (!g_search || (ui::Asking() && --g_search->second > 0)) return;
+    const auto it = g_down.find(g_search->first);
+    g_search.reset();
+    if (it == g_down.end()) return;
+    auto ptr = it->second.actor.get();
+    if (RE::Actor* a = ptr.get(); a && !a->IsDead()) RE::ContainerMenu::OpenMenu(a, RE::ContainerMenu::ContainerMode::kLoot);
 }
 
 void Choose(RE::FormID id, int action) {
@@ -637,7 +599,7 @@ void Choose(RE::FormID id, int action) {
     if (!a) return;
     switch (action) {
     case 0: Kill(it->second, a); g_down.erase(it); break;
-    case 1: OpenSearch(id); break;  // what's taken counts (ContainerSink)
+    case 1: g_search = { id, 120 }; break;  // what's taken counts (ContainerSink)
     case 2:
         if (auto* potion = HealingPotion()) {
             Player()->RemoveItem(potion, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
@@ -778,16 +740,6 @@ void TickRising() {
         }
         it = g_rising.erase(it);
     }
-    if (!g_rising.empty()) QueueRising();
-}
-void QueueRising() {
-    auto* tasks = SKSE::GetTaskInterface();
-    if (!tasks || g_riseQueued) return;
-    g_riseQueued = true;
-    tasks->AddTask([] {
-        g_riseQueued = false;
-        TickRising();
-    });
 }
 
 // The ones getting away: gone as soon as the player can't see them go.
@@ -1238,6 +1190,23 @@ void OnDying(RE::Actor* a, RE::Actor* killer) {
                  static_cast<int>(a->AsActorState()->GetLifeState()), Health(a), a->IsEssential(), killer ? NameOf(killer) : "nobody");
 }
 
+// Once a frame, from the player's own update (ui.cpp): what can't wait for Tick. Not by a task that puts itself back in the
+// queue: SKSE works its queue until it is empty, all in one frame, so such a task held the game until it gave up. Three
+// seconds for everyone put down (0.2.2 and 0.2.3; a player's report, 2026-12-31), and for good if it waited for a menu to close.
+void Frame() {
+    static std::atomic_bool queued{ false };
+    if ((g_steady.empty() && g_falling.empty() && g_rising.empty() && !g_search) || queued.exchange(true)) return;
+    auto* tasks = SKSE::GetTaskInterface();
+    if (!tasks) return;
+    tasks->AddTask([] {
+        queued = false;
+        TickSteady();
+        TickFalling();
+        TickRising();
+        TickSearch();
+    });
+}
+
 void Tick() {
     auto& s = S();
     auto* player = Player();
@@ -1380,6 +1349,7 @@ void Revert() {  // another save: its actors are its own (who lay on the ground 
     g_falling.clear();
     g_rising.clear();
     g_mendCast.reset();
+    g_search.reset();
     g_escaping.clear();
     g_flagged.clear();
     g_nerve.clear();
