@@ -535,7 +535,7 @@ void MakeAlly(RE::Actor* a) {
     auto* player = Player();
     auto* lists = RE::ProcessLists::GetSingleton();
     if (!a || !player || !lists) return;
-    a->GetActorRuntimeData().boolBits.set(Bits::kPlayerTeammate);
+    people::Lend(a, true);
     a->StopCombat();
     // Turn him on whoever is after the player.
     for (auto& h : lists->highActorHandles) {
@@ -661,7 +661,7 @@ void Tick() {
         for (auto& [id, h] : g_allies) {
             auto ptr = h.get();
             if (RE::Actor* a = ptr.get()) {
-                a->GetActorRuntimeData().boolBits.reset(Bits::kPlayerTeammate);
+                people::Lend(a, false);
                 a->EvaluatePackage(true, false);
             }
         }

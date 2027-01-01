@@ -93,7 +93,7 @@ struct RaidReport {
     bool march = false;
     bool playerLeft = false;
     int raidersPlaced = 0, raidersKilled = 0, raidersKilledByPlayer = 0;
-    int defendersPlaced = 0, defendersKilled = 0, defendersKilledByPlayer = 0;
+    int defendersPlaced = 0, defendersKilled = 0, defendersKilledByPlayer = 0;  // killed: or, for whoever the game lets nobody kill, beaten
     bool leaderKilledByPlayer = false;  // the raid's lead fell to the player
     bool timeUp = false;                // its minutes ran out with raiders still standing
 };

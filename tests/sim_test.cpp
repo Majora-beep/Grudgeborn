@@ -3050,6 +3050,7 @@ static void noticeChecks(const WorldData& base, std::int64_t start) {
             } else if (t.plan == JobPlan::Defend || t.plan == JobPlan::Assault) {
                 const Raid* raid = gp->raid(j->raid);
                 check(raid && raid->side == (t.plan == JobPlan::Defend ? RaidSide::Defend : RaidSide::Raid) && gp->plannedEvent(j->raid), tag + "a raid is planned, and he is on the right side of it");
+                if (t.plan == JobPlan::Assault) check(j->targetCamp >= 0 && gp->camps()[static_cast<std::size_t>(j->targetCamp)].clears, tag + "no guild's hall or jarl's keep to storm");
                 check(r.objective.find("Be there") != std::string::npos, tag + "he is told when: " + r.objective);
                 if (raid) {
                     const auto* ev = gp->plannedEvent(j->raid);

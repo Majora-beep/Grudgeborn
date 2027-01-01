@@ -134,6 +134,10 @@ struct Scene {
     RE::FormID space = 0;                             // where the player is: an interior, or 0 for the open world
     int passes = 0, arrivedAt = 0, away = 0;          // passes of the ticker: in all, when the arrivals began, out of it
     std::set<std::uint32_t> dead;                     // handles seen dead (a body may be gone by the end)
+    // Those the game won't let die, once they have been down: beaten, whatever they do after. (Jorrvaskr could not be won while
+    // the Circle got up again and again: a player's report, 2027-01-01.)
+    std::set<std::uint32_t> beaten;
+    int settled = 0;                                  // passes since the last defender was out of it
 };
 Scene g_scene;
 bool g_staging = false;                      // spawnNear for this scene's named men come back through OnSpawned now
@@ -153,12 +157,14 @@ bool g_boxOpen = false;
 std::set<std::uint32_t> g_asked;             // raids the player was already asked about in dialogue this session
 int g_poll = 0;
 
+bool Beaten(const RE::ActorHandle& h) { return g_scene.beaten.contains(h.native_handle()); }
+
 void Engage(RE::Actor* a, const std::vector<RE::ActorHandle>& foes) {
     if (!a || a->IsDead()) return;
     RE::Actor* best = nullptr;
     float bestD = 1e30f;
     for (auto& h : foes)
-        if (auto f = h.get(); f && !f->IsDead()) {
+        if (auto f = h.get(); f && !f->IsDead() && !Beaten(h)) {
             const float d = f->GetPosition().GetDistance(a->GetPosition());
             if (d < bestD) bestD = d, best = f.get();
         }
@@ -168,6 +174,7 @@ void Engage(RE::Actor* a, const std::vector<RE::ActorHandle>& foes) {
 constexpr int kArriveWait = 12;       // passes (6 s) the first of them waits for the player to step away from the door
 constexpr int kAwayHired = 120;       // passes (60 s) out of it before it goes on without him, if he is on a side...
 constexpr int kAwayOther = 20;        // ...and if he only happened by
+constexpr int kSettled = 10;          // passes (5 s) after the last of them is out: over, though a beaten one may still be after the player
 constexpr int kMeetWithin = 60;       // passes (30 s) for somebody to come and meet them before the place counts as empty
 
 bool Field() { return g_scene.st.kind == gb::RaidTarget::Field; }
@@ -176,7 +183,7 @@ bool Field() { return g_scene.st.kind == gb::RaidTarget::Field; }
 void Side(RE::Actor* a, bool raider) {
     if (!a || a->IsDead()) return;
     const bool his = raider ? g_scene.st.defendersHostile : g_scene.st.withDefenders;
-    if (his) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    if (his) people::Lend(a, true);
 }
 
 // The next few of a Field battle's unnamed men onto the field: raiders from his right, defenders from his left, each
@@ -211,7 +218,7 @@ void FieldWave(RE::PlayerCharacter* player) {
 
 bool Fights(const RE::ActorHandle& h) {
     auto a = h.get();
-    return a && !a->IsDead() && !people::GaveUp(a.get());
+    return a && !a->IsDead() && !Beaten(h) && !people::GaveUp(a.get());
 }
 
 bool WithHim(RE::Actor* a, RE::PlayerCharacter* player) { return ground::Space(a) == ground::Space(player); }
@@ -256,7 +263,7 @@ void Arrive(RE::PlayerCharacter* player) {
     }
     auto a = who.get();
     if (!a) return;
-    if (in.raider && st.defendersHostile) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    if (in.raider && st.defendersHostile) people::Lend(a.get(), true);
     Engage(a.get(), in.raider ? g_scene.defenders : g_scene.raiders);
     for (auto& h : in.raider ? g_scene.defenders : g_scene.raiders)  // whoever stood idle for want of a foe
         if (auto f = h.get(); f && !f->IsDead() && !f->IsInCombat() && WithHim(f.get(), player)) f->StartCombat(a.get());
@@ -383,12 +390,35 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
     // He rides with them: the raiders are his side for this fight. He defends: they know him for an enemy.
     for (auto& h : g_scene.raiders)
         if (auto a = h.get(); a && !a->IsDead()) {
-            if (st.defendersHostile) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+            if (st.defendersHostile) people::Lend(a.get(), true);
             else if (st.raidersHostile && st.march) a->StartCombat(player);
         }
     if (!st.text.empty()) RE::SendHUDMessage::ShowHUDMessage(st.text.c_str());
     spdlog::info("raids: staged {} {} at {} ({} raiders, {} defenders, {} to come in at the door, progress {:.2f})", st.raidersKey, st.march ? "march" : "raid",
                  st.place, g_scene.raiders.size(), g_scene.defenders.size(), g_scene.arrivals.size(), st.progress);
+}
+
+// Who can't die and has gone down is out of the fight: he lets it be, and those who were on him turn to somebody else.
+void StandDown() {
+    const auto state = [](RE::Actor* a) { return a->AsActorState()->GetLifeState(); };
+    for (const auto* side : { &g_scene.raiders, &g_scene.defenders })
+        for (const auto& h : *side) {
+            auto a = h.get();
+            if (!a || a->IsDead()) continue;
+            if (!Beaten(h)) {
+                if (!(a->IsEssential() || a->IsProtected()) || people::GaveUp(a.get())) continue;
+                if (!a->AsActorState()->IsBleedingOut() && state(a.get()) != RE::ACTOR_LIFE_STATE::kEssentialDown && state(a.get()) != RE::ACTOR_LIFE_STATE::kBleedout) continue;
+                g_scene.beaten.insert(h.native_handle());
+                spdlog::info("raids: {:08X} can't die and went down: out of the fight", a->GetFormID());
+            }
+            if (a->IsInCombat()) a->StopCombat();
+            const auto& foes = side == &g_scene.raiders ? g_scene.defenders : g_scene.raiders;
+            for (const auto& f : foes)
+                if (auto b = f.get(); b && !b->IsDead() && b->GetActorRuntimeData().currentCombatTarget.get().get() == a.get()) {
+                    b->StopCombat();
+                    if (!Beaten(f)) Engage(b.get(), *side);
+                }
+        }
 }
 
 void Finish(gb::RaidReport r) {
@@ -399,7 +429,7 @@ void Finish(gb::RaidReport r) {
     r.raidersPlaced -= static_cast<int>(std::ranges::count_if(g_scene.raiders, lost));
     r.defendersPlaced -= static_cast<int>(std::ranges::count_if(g_scene.defenders, lost));
     for (std::size_t i = 0; i < g_scene.raiders.size(); ++i)
-        if (auto a = g_scene.raiders[i].get(); a ? a->IsDead() : !lost(g_scene.raiders[i])) {
+        if (auto a = g_scene.raiders[i].get(); a ? a->IsDead() || Beaten(g_scene.raiders[i]) : !lost(g_scene.raiders[i])) {
             ++r.raidersKilled;
             if (a && g_scene.byPlayer.contains(a->GetFormID())) {
                 ++r.raidersKilledByPlayer;
@@ -407,19 +437,16 @@ void Finish(gb::RaidReport r) {
             }
         }
     for (auto& h : g_scene.defenders)
-        if (auto a = h.get(); a ? a->IsDead() : !lost(h)) {
+        if (auto a = h.get(); a ? a->IsDead() || Beaten(h) : !lost(h)) {
             ++r.defendersKilled;
             if (a && g_scene.byPlayer.contains(a->GetFormID())) ++r.defendersKilledByPlayer;
         }
-    for (auto& h : g_scene.raiders)
-        if (auto a = h.get(); a && !a->IsDead()) a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
-    if (Field())
-        for (auto& h : g_scene.defenders)
-            if (auto a = h.get(); a && !a->IsDead()) a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    for (const auto* side : { &g_scene.raiders, &g_scene.defenders })
+        for (const auto& h : *side) people::Lend(h.get().get(), false);
     S().sim->raidEnded(g_scene.st.id, r);
     for (auto& h : g_scene.placed)
         if (auto a = h.get(); a && !a->IsDead()) g_leftovers.push_back(h);
-    spdlog::info("raids: {} ended (raiders {}/{} dead, {} by the player; defenders {}/{} dead, {} by the player; left {}, time up {})", g_scene.st.place,
+    spdlog::info("raids: {} ended (raiders {}/{} dead or beaten, {} by the player; defenders {}/{} dead or beaten, {} by the player; left {}, time up {})", g_scene.st.place,
                  r.raidersKilled, r.raidersPlaced, r.raidersKilledByPlayer, r.defendersKilled, r.defendersPlaced, r.defendersKilledByPlayer, r.playerLeft,
                  r.timeUp);
     g_scene = {};
@@ -436,10 +463,11 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
         for (const auto& h : *side)
             if (auto a = h.get(); a && a->IsDead()) g_scene.dead.insert(h.native_handle());
             else if (a) Rescue(a.get(), player);
+    StandDown();
     int raidersUp = 0, defendersUp = 0;
     bool close = false;
     for (auto& h : g_scene.raiders)
-        if (auto a = h.get(); a && !a->IsDead() && !people::GaveUp(a.get())) {
+        if (auto a = h.get(); Fights(h)) {
             ++raidersUp;
             // Same cell, or both out in the open world (men 35 m off are often in the next exterior cell).
             const auto* cell = a->GetParentCell();
@@ -448,7 +476,8 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
             if (a->GetPosition().GetDistance(player->GetPosition()) < 6000.0f && sameSpace) close = true;
         }
     for (auto& h : g_scene.defenders)
-        if (auto a = h.get(); a && !a->IsDead() && !people::GaveUp(a.get())) ++defendersUp;
+        if (Fights(h)) ++defendersUp;
+    g_scene.settled = defendersUp == 0 && !coming ? g_scene.settled + 1 : 0;
     if (raidersUp == 0 && !coming) return Finish(r);
     if (coming) close = true;
     if (!close || (!g_scene.st.hold.empty() && ctx.hold != g_scene.st.hold)) {
@@ -458,7 +487,7 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
         return Finish(r);
     }
     g_scene.away = 0;
-    if (!g_scene.st.march && defendersUp == 0 && !coming && !g_scene.st.withDefenders && !player->IsInCombat() &&
+    if (!g_scene.st.march && defendersUp == 0 && !coming && !g_scene.st.withDefenders && (!player->IsInCombat() || g_scene.settled > kSettled) &&
         (!g_scene.defenders.empty() || g_scene.passes > kMeetWithin)) {  // he stands with them: he is left
         r.timeUp = true;  // nobody left to stop them
         return Finish(r);

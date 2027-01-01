@@ -43,7 +43,9 @@ def main():
     dump_exe = work / "SSEDump64.exe"
     if not dump_exe.exists():
         shutil.copy2(Path(args.xedit) / "SSEDump64.exe", dump_exe)
-    for m in masters_of(esp):
+    want = masters_of(esp)
+    for m in want:  # grows: a master's own masters are needed too (Dawnguard.esm asks for Update.esm)
+        want += [x for x in masters_of(Path(args.data) / m) if x not in want]
         dst = work / m
         src = Path(args.data) / m
         if not dst.exists() or dst.stat().st_size != src.stat().st_size:
@@ -53,8 +55,14 @@ def main():
     shutil.copy2(esp, target)
     cmd = [str(dump_exe), "-q"] + ([] if args.dump else ["-check"]) + [str(target)]
     res = subprocess.run(cmd, capture_output=True, text=True, errors="replace", cwd=work)
+    # Its log goes to stderr. A check that never began must not pass for a clean one.
+    log = res.stderr.splitlines()
+    if res.returncode or any("Unexpected Error" in l for l in log) or not any("Starting Dump" in l for l in log + res.stdout.splitlines()):
+        print("\n".join((log + res.stdout.splitlines())[-15:]))
+        print(f"SSEDump stopped before it was through: {esp.name} is NOT checked")
+        return 2
     lines = res.stdout.splitlines()
-    start = next((i for i, l in enumerate(lines) if "Starting Dump" in l), 0)
+    start = next((i for i, l in enumerate(lines) if "Starting Dump" in l), -1)
     body = [l for l in lines[start + 1:] if not l.startswith("<")] if args.dump else \
            [l for l in lines[start + 1:] if not l.startswith("<") or "Error" in l]
     print("\n".join(body))

@@ -326,6 +326,7 @@ bool World::planJob(PlayerJob& j, const JobType& t, const std::string& hold, int
             const Outfit* h = outfit(c.holder);
             if (!h || !h->present() || h->power() || h->kind == OutfitKind::Brood || h->kind == OutfitKind::Horde) continue;
             if (defend != (h->id == e->id)) continue;
+            if (!defend && !c.clears) continue;  // a guild's hall, a jarl's keep, a home: its people are the game's own, and its quests need them
             if (std::ranges::any_of(raids_, [&](const Raid& r) { return r.end == RaidEnd::Pending && r.camp == i; })) continue;
             const float near = 1.0f / static_cast<float>(1 + 2 * holdDistance(hold, c.hold));
             if (!defend) {
@@ -735,7 +736,7 @@ bool World::startJob(PlayerJob& j, std::string* why) {
         const bool defend = t->plan == JobPlan::Defend;
         const Outfit* e = outfit(j.employer);
         const Camp& c = camps_[static_cast<std::size_t>(std::max(0, j.targetCamp))];
-        if (!e || j.targetCamp < 0 || c.holder != (defend ? e->id : j.foe) || c.clearedUntil > now_ || fortNotTheirs(c)) return no("The camp has changed hands since. They no longer need you.");
+        if (!e || j.targetCamp < 0 || c.holder != (defend ? e->id : j.foe) || (!defend && !c.clears) || c.clearedUntil > now_ || fortNotTheirs(c)) return no("The camp has changed hands since. They no longer need you.");
         // The evening of the day after tomorrow, or the one after: time to get there.
         const int hour = static_cast<int>(now_ % kHoursPerDay);
         const std::int64_t lead = std::int64_t{ rng_.range(2, 3) } * kHoursPerDay + (19 - hour);

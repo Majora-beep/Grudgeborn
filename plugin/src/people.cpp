@@ -277,10 +277,30 @@ bool GaveUp(RE::Actor* a) {
     return taken(RE::ActorValue::kAggression) && taken(RE::ActorValue::kConfidence);
 }
 
+namespace {
+std::mutex g_lentMx;
+std::unordered_set<RE::FormID> g_lent;
+}
+
+void Lend(RE::Actor* a, bool on) {
+    if (!a) return;
+    std::lock_guard lock(g_lentMx);
+    if (on) {
+        if (a->IsPlayerTeammate()) return;  // a follower of his already: nothing to lend, nothing to take back
+        g_lent.insert(a->GetFormID());
+        a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    } else if (g_lent.erase(a->GetFormID()) && !a->IsDead()) {
+        a->GetActorRuntimeData().boolBits.reset(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    }
+}
+
 bool IsFollower(RE::Actor* a) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!a || a == player || a->IsDead() || a->IsSummoned() || a->IsCommandedActor()) return false;
-    if (a->IsPlayerTeammate()) return true;
+    if (a->IsPlayerTeammate()) {
+        std::lock_guard lock(g_lentMx);
+        if (!g_lent.contains(a->GetFormID())) return true;
+    }
     static auto* current = RE::TESForm::LookupByEditorID<RE::TESFaction>("CurrentFollowerFaction");
     return current && a->IsInFaction(current);
 }
@@ -464,6 +484,10 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
     }
     if (!base && req.corpse) base = vampires::CorpseBase(req.race, req.female);  // a stranger bled white: a commoner's body
     if (!base) base = camps::SpawnBaseFor(req.outfitKey);  // never met: the outfit's own leveled list (forms.json)
+    // An outfit without one (the holds, the clans, the guilds): as in the camps. A hired job's customer never came otherwise
+    // (a player's log, 2027-01-01). Whoever comes to fight is not sent as a timid citizen.
+    const bool stranger = !base && !req.corpse && (base = camps::StrangerFor(req)) != nullptr;
+    if (stranger && req.hostile && base == townsfolk::Citizen(req.race, req.female)) base = nullptr;
     const auto body = bodies::Take(req, base, at);
     auto* actor = body.actor;
     if (!actor) {
@@ -472,6 +496,7 @@ RE::Actor* Create(const gb::SpawnRequest& req, RE::TESObjectREFR* at, bool* inVi
         return nullptr;
     }
     if (inView) *inView = body.inView;
+    if (stranger) camps::Settle(actor, req, body.fresh);
     if (!req.displayName.empty()) othernames::Give(actor, req.displayName);
     if (req.person != gb::kNoPerson && !req.corpse)  // his real level, skills, race and sex, before ours are added
         ReportStats(actor, req.person, req.baseEditorId.empty());  // a beast form's race is not his

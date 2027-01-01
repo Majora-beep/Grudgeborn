@@ -182,16 +182,16 @@
     ],
     [
      1,
-     "Dragonborn.esm:039D11",
+     "Skyrim.esm:039D11",
      1
     ],
     [
      1,
-     "Skyrim.esm:039D11",
+     "Skyrim.esm:03DEA0",
      1
     ]
    ],
-   "_comment": "donors: DLC1WEDB02Farmer, DLC1WEDB03DLVLDawnGuardNordM, DLC2EncHunterNordM1, DLC2EncHunterNordM2, DLC2EncHunterNordM3, DLC2EncHunterNordM4, DLC2WE06Madman, EncBandit01MagicNordM, EncBandit01Melee1HNordM, EncBandit01Melee1HTankNordM, EncBandit01Melee2HNordM, EncBandit01MissileNordM, EncBandit02MagicNordM, EncBandit02Melee1HNordM, EncBandit02Melee1HTankNordM, EncBandit02Melee2HNordM, EncBandit02MissileNordM, EncBandit03MagicNordM, EncBandit03Melee1HNordM, EncBandit03Melee2HNordM, EncBandit03MissileNordM, EncBandit04MagicNordM, EncBandit04Melee1HNordM, EncBandit04Melee1HNordM"
+   "_comment": "donors: DLC1WEDB02Farmer, DLC1WEDB03DLVLDawnGuardNordM, DLC2EncHunterNordM1, DLC2EncHunterNordM2, DLC2EncHunterNordM3, DLC2EncHunterNordM4, DLC2WE06Madman, EncBandit01MagicNordM, EncBandit01Melee1HNordM, EncBandit01Melee1HTankNordM, EncBandit01Melee2HNordM, EncBandit01MissileNordM, EncBandit02MagicNordM, EncBandit02Melee1HNordM, EncBandit02Melee1HTankNordM, EncBandit02Melee2HNordM, EncBandit02MissileNordM, EncBandit03MagicNordM, EncBandit03Melee1HNordM, EncBandit03Melee2HNordM, EncBandit03MissileNordM, EncBandit04MagicNordM, EncBandit04Melee1HNordM, EncBandit04Melee1HTankNordM"
   },
   {
    "type": "NPC_",
@@ -2157,11 +2157,6 @@
     ],
     [
      1,
-     "Dawnguard.esm:0C3CA9",
-     1
-    ],
-    [
-     1,
      "Skyrim.esm:0C3CA9",
      1
     ],
@@ -2186,7 +2181,7 @@
      1
     ]
    ],
-   "_comment": "donors: EncBandit01MagicArgonianM, EncBandit02MagicArgonianM, EncBandit03MagicArgonianM, EncBandit04MagicArgonianM, EncBandit05MagicArgonianM, EncBandit06MagicArgonianM, EncBandit06MagicArgonianM, WEAdventurerBrawlerArgonianM, WEAdventurerDualPoisonerArgonianM, WEAdventurerWarriorDualArgonianM, WEThiefArgonianM"
+   "_comment": "donors: EncBandit01MagicArgonianM, EncBandit02MagicArgonianM, EncBandit03MagicArgonianM, EncBandit04MagicArgonianM, EncBandit05MagicArgonianM, EncBandit06MagicArgonianM, WEAdventurerBrawlerArgonianM, WEAdventurerDualPoisonerArgonianM, WEAdventurerWarriorDualArgonianM, WEThiefArgonianM"
   },
   {
    "type": "NPC_",

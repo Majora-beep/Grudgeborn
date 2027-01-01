@@ -5972,3 +5972,13 @@ A hunt in the wilds has no Location: its journal marker is an XMarker put at the
   again within a minute. In a fight he is taken as he is. What could leave the game's thread did.
 - **Readers.** `plugin/api/GrudgebornReaderAPI.h`: another mod may show the papers and letters, and says when the player reads.
   `patches/crimson-books` is the first one, a plugin and a download of its own.
+- **Face lists (0.2.5).** `resolve_townsfolk.py` named a donor after the file it was read from; Dawnguard's and Dragonborn's own copies of
+  two people of Skyrim.esm so became wrong IDs (a faction, and nothing), which stops Requiem's Reqtificator. The form ID's master counts now.
+  `tools/check_plugin.py` had called it clean because xEdit never got as far as checking (Dawnguard.esm wants Update.esm, which wasn't copied);
+  a check that doesn't run to its end now fails. Run it after every build of the plugin, before it is packed.
+- **Battles with people who can't die (0.2.5).** Whoever is essential or protected and has gone down is beaten: out of the fight, and counted
+  with the dead in the report. A raid the player rides with is won once nobody is left against it. Attack jobs leave out places with
+  `"clears": false` (guild halls, keeps, homes); raids the outfits plan themselves still go there.
+- **Lent, not following.** `people::Lend` sets the game's teammate mark for one fight (raids, helpers); `IsFollower` doesn't count them, so nobody is
+  blamed for "leading them to their death" and none is kidnapped as a follower.
+- **Bodies for the holds, clans and guilds.** `people::Create` uses `camps::StrangerFor` too (a hold's guard, else a citizen), so a job's customer comes.

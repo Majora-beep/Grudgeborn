@@ -117,6 +117,8 @@ bool ModAdded(RE::Actor* a);
 bool GaveUp(RE::Actor* a);   // he yielded for good (Combat Scars): out of the fight, though he stands
 // Followers: player teammates and CurrentFollowerFaction members (Lydia, Serana, Hearthfire housecarls...), not summons.
 bool IsFollower(RE::Actor* a);
+// Fights on the player's side for one fight (a raid he rides with, a helper): the game's teammate mark, but he is no follower.
+void Lend(RE::Actor* a, bool on);
 // On the player's side in a fight: himself, his followers, his summons, and whoever walks with him without the game's
 // follower marks (some mods' companions, someone he escorts). Neither debts nor grudges come of a fight among these.
 bool OnPlayerSide(RE::Actor* a);
@@ -355,6 +357,8 @@ void Install();
 void Tick(const gb::PlayerState& st);
 RE::TESBoundObject* SpawnBaseFor(const std::string& outfitKey);  // someone out of the outfit's lists in forms.json, or null
 RE::TESBoundObject* AnyoneFor(const std::string& outfitKey);     // the same, or a hold's own guard
+RE::TESBoundObject* StrangerFor(const gb::SpawnRequest& req);    // for an outfit with no lists: a hold's own guard, else a citizen of his race and sex
+void Settle(RE::Actor* a, const gb::SpawnRequest& req, bool fresh);  // such a one, placed: his outfit's factions, and no townsman any more
 RE::TESBoundObject* Someone(RE::TESBoundObject* form);           // one of a leveled list, which the game can't place itself; anything else as it is
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey);     // outfit factions in, crime faction out
 RE::Actor* Place(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const RE::NiPoint3& pos);  // his body, name, dress and gear; told to the sim

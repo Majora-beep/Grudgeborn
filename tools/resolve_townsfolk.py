@@ -63,7 +63,9 @@ def records(data, rtype):
 
 def donors(esm, found):
     data = Path(esm).read_bytes()
-    plugin = Path(esm).name
+    # Whose record it is: a DLC also holds its own copies of Skyrim.esm's people, and their form ID says so.
+    header = data[24:24 + struct.unpack_from("<I", data, 4)[0]]
+    masters = [d.rstrip(b"\0").decode("cp1252") for st, d in subrecords(header) if st == b"MAST"] + [Path(esm).name]
     npcs = {}  # local formid -> (race, takes traits from a template)
     parsed = []
     for flags, formid, payload in records(data, b"NPC_"):
@@ -89,7 +91,10 @@ def donors(esm, found):
                 continue
         for name, rid in RACES.items():
             if race == rid:
-                found[(name, bool(aflags & 0x1))].append((edid, f"{plugin}:{formid & 0xFFFFFF:06X}"))
+                donor = (edid, f"{masters[min(formid >> 24, len(masters) - 1)]}:{formid & 0xFFFFFF:06X}")
+                pool = found[(name, bool(aflags & 0x1))]
+                if all(fid != donor[1] for _, fid in pool):  # a DLC's copy of someone already in
+                    pool.append(donor)
 
 
 def outfit_ids(esm):

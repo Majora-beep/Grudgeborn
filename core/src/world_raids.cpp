@@ -940,7 +940,7 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
         playerDefended = lr.raidersKilledByPlayer > 0 && lr.defendersKilledByPlayer == 0;
         playerRaided = lr.defendersKilledByPlayer > 0 && lr.raidersKilledByPlayer == 0;
         if (playerDefended) success = raidersLeft * 2 > lr.raidersPlaced && lr.timeUp;
-        else if (playerRaided) success = raidersLeft > 0;
+        else if (playerRaided || (r.side == RaidSide::Raid && lr.defendersPlaced > 0 && defendersLeft <= 0)) success = raidersLeft > 0;  // he rode with them and nobody is left against them
         else success = raidersLeft * 2 >= std::max(1, lr.raidersPlaced) && (lr.timeUp || defendersLeft <= 0);
     } else {
         // Missed (or the player walked away): the sim weighs it.

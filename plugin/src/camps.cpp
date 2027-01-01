@@ -226,7 +226,7 @@ RE::TESBoundObject* GuardFor(const std::string& outfitKey) {
 
 // Someone of an outfit forms.json has no list for (the clans, the guilds, the holds): a hold's own guard, else a citizen of
 // his race and sex, whom his gear dresses. Without this nobody came at all (a player's log, 2026-12-29: carts with no men).
-RE::TESBoundObject* StrangerFor(const gb::SpawnRequest& req) {
+RE::TESBoundObject* Stranger(const gb::SpawnRequest& req) {
     if (auto* guard = GuardFor(req.outfitKey)) return guard;
     return req.person != gb::kNoPerson ? townsfolk::Citizen(req.race, req.female) : nullptr;
 }
@@ -235,7 +235,7 @@ RE::Actor* PlaceAt(const gb::SpawnRequest& req, RE::TESObjectREFR* anchor, const
     auto* base = req.gameBase ? RE::TESForm::LookupByID<RE::TESBoundObject>(req.gameBase) : nullptr;
     if (!base) base = SpawnBaseFor(req.outfitKey);
     const bool stranger = !base;
-    if (stranger) base = StrangerFor(req);
+    if (stranger) base = Stranger(req);
     if ((!base && req.person == gb::kNoPerson) || !anchor) {
         spdlog::info("camps: no actor base for {} ({})", req.displayName, req.outfitKey);
         return nullptr;
@@ -621,6 +621,13 @@ RE::TESBoundObject* Someone(RE::TESBoundObject* form) {
     if (!list) return form;
     const auto* pc = RE::PlayerCharacter::GetSingleton();
     return OneOf(list, pc && pc->GetActorBase() ? std::max<std::uint16_t>(pc->GetLevel(), 1) : std::uint16_t{ 1 });
+}
+
+RE::TESBoundObject* StrangerFor(const gb::SpawnRequest& req) { return Stranger(req); }
+
+void Settle(RE::Actor* a, const gb::SpawnRequest& req, bool fresh) {
+    if (!req.outlaw && fresh) JoinFactions(a, req.outfitKey);
+    townsfolk::Leave(a);
 }
 
 void MakeOutlaw(RE::Actor* a, const std::string& outfitKey) { ApplyOutlaw(a, outfitKey); }
