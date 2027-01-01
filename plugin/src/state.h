@@ -156,6 +156,7 @@ Taken Take(gb::PersonId person, std::uint32_t knownRef, const std::string& name,
 bool Release(RE::Actor* a);  // a kept body: hidden once out of sight (true); false: not kept here
 void Dismiss(RE::Actor* a);  // where a spawner used to delete a body: a kept one is released, any other deleted
 bool Kept(RE::Actor* a);
+void InUse(RE::Actor* a);    // a kept body put away by Tick is wanted again (the caller enables and moves him)
 bool Has(RE::Actor* a);      // anyone's body here, the game's own NPCs we dress included
 bool Made(RE::Actor* a, RE::ActorValue av, float& value);  // a kept body's stat as it was made (before anything of ours)
 void Protect(std::vector<RE::FormID> men);  // others of ours out in the world (A-Life's squads): slots left over go to them
@@ -726,6 +727,7 @@ RE::TESBoundObject* ItemOf(const std::string& key);  // jobs.json's itemForms
 // jobfield.cpp: the jobs that need something put into the world: a hunt's pack, a prisoner, someone in disguise.
 namespace jobfield {
 constexpr std::uint32_t kRecord = 'JFLD';  // co-save record: whom we placed for which job
+RE::TESObjectREFR* CaptiveMark(std::uint32_t job);  // a prisoner still held, once no one is left to keep the player from him
 RE::TESObjectREFR* HuntMark(std::uint32_t job);  // where the pack of a hunt in the wilds is: one of the beasts, else a marker at the spot
 void Install();
 void Tick();   // every ticker pass

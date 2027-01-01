@@ -158,8 +158,9 @@ void Dress(std::size_t i, RE::TESQuest* q, const gb::JobView& v) {
     if (!place && v.objective == gb::JobObjective::Hunt) place = jobfield::HuntMark(v.id);
     if (!place && !mark && v.mark != gb::kNoPerson) place = street::HideoutOf(v.mark);
     if (!place && (escort || !mark)) place = MarkerOf(LocationOf(v.townForm));
-    Fill(q, kPlace, place);
-    Fill(q, kTarget, mark);
+    auto* captive = jobfield::CaptiveMark(v.id);  // nothing left but to find him: to him, not to the door
+    Fill(q, kPlace, captive ? nullptr : place);
+    Fill(q, kTarget, captive ? captive : mark);
     RE::TESObjectREFR* giver = v.stage == 1 ? ActorOf(v.giverRef) : nullptr;
     if (v.stage == 1 && !giver) giver = MarkerOf(LocationOf(v.townForm));  // indoors or far off: his town
     Fill(q, kGiver, giver);

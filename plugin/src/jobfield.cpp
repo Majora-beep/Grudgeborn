@@ -12,6 +12,7 @@ namespace {
 
 constexpr std::uint32_t kVersion = 1;
 constexpr RE::FormID kBossContainer = 0x000130F8;  // LocRefType BossContainer, as kidnap.cpp
+constexpr RE::FormID kCenterMarker = 0x0001BDF1, kCaptiveMarker = 0x000130FA;  // LocRefTypes LocationCenterMarker, CaptiveMarker
 constexpr RE::FormID kIdleBound = 0x0A19E4;        // IdleBoundKneesStart
 constexpr RE::FormID kIdleBoundExit = 0x0A19E2;    // IdleBoundKneesExit
 constexpr float kSpread = 220.0f;
@@ -34,7 +35,9 @@ std::map<std::uint32_t, std::vector<Beast>> g_packs;  // by job (saved)
 std::map<std::uint32_t, Held> g_held;                 // by job (saved)
 struct Mark { RE::FormID ref = 0; int over = 0; };
 std::map<std::uint32_t, Mark> g_marks;                // by job (saved): the marker at a pack's spot, for the journal
-std::map<std::uint32_t, int> g_waited;                // looks spent inside his place without a spot to put him at
+std::map<std::uint32_t, int> g_waited;                // looks spent where he should be without a spot to put him at
+std::map<std::uint32_t, int> g_quiet;                 // looks in a row without a keeper of his about
+std::set<std::uint32_t> g_found;                      // jobs whose prisoner the journal points at: his keepers are dealt with
 std::map<std::uint32_t, bool> g_goods;                // job -> all of it carried, as last told
 std::map<std::uint32_t, std::chrono::steady_clock::time_point> g_notNow;  // job -> "Not yet": ask again after
 
@@ -168,17 +171,85 @@ void TickHunts() {
 
 // ---- prisoners, and people in disguise -------------------------------------------------------------------------------------
 
-RE::TESObjectREFR* SpotIn(RE::BGSLocation* loc, bool& chest) {
-    chest = false;
-    if (auto* boss = RE::TESForm::LookupByID<RE::BGSLocationRefType>(kBossContainer))
-        for (const auto& sr : loc->specialRefs)
-            if (sr.type == boss) {
-                chest = true;
-                if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(sr.refData.refID); r && r->GetParentCell() && r->GetParentCell()->IsAttached()) return r;
+bool Indoors(const RE::TESObjectREFR* r) {
+    const auto* cell = r ? r->GetParentCell() : nullptr;
+    return cell && cell->IsInteriorCell();
+}
+
+// Whether a place has rooms of its own: the ground round a cave's mouth belongs to the cave as well.
+bool HasInside(const RE::BGSLocation* loc) {
+    static std::map<RE::FormID, bool> known;
+    const auto [it, first] = known.try_emplace(loc->GetFormID(), false);
+    if (auto* dh = first ? RE::TESDataHandler::GetSingleton() : nullptr)
+        it->second = std::ranges::any_of(dh->interiorCells, [&](auto* c) { return c && Within(c->GetLocation(), loc); });
+    return it->second;
+}
+
+// Where in his place he is kept: by the chief's chest, else in the middle of it, else where its prisoners are.
+struct Spot {
+    RE::TESObjectREFR* ref = nullptr;
+    RE::FormID room = 0;  // the interior it is in, when known
+    bool here = false;    // the player is where he should be
+};
+Spot SpotIn(RE::BGSLocation* loc, RE::PlayerCharacter* player) {
+    const bool indoors = Indoors(player);
+    const RE::FormID in = indoors ? player->GetParentCell()->GetFormID() : 0;
+    for (const auto type : { kBossContainer, kCenterMarker, kCaptiveMarker }) {
+        Spot out;
+        bool any = false;
+        for (const auto& sr : loc->specialRefs) {
+            if (!sr.type || sr.type->GetFormID() != type) continue;
+            any = true;
+            auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(sr.refData.refID);
+            if (r && r->IsDeleted()) r = nullptr;
+            const bool attached = r && r->GetParentCell() && r->GetParentCell()->IsAttached();
+            auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(sr.refData.parentSpaceID);
+            Spot s;
+            if (cell && cell->IsInteriorCell()) {
+                s.room = cell->GetFormID();
+                s.here = in == s.room;
+                if (s.here) s.ref = r;
+            } else if (RE::TESForm::LookupByID<RE::TESWorldSpace>(sr.refData.parentSpaceID)) {
+                s.here = !indoors;
+                if (s.here && (attached || type != kBossContainer)) s.ref = r;
+            } else if (attached) {  // neither known: only what stands round the player counts
+                s.here = true;
+                s.ref = r;
+            } else {
+                s.here = indoors || !HasInside(loc);
             }
+            if (s.ref) return s;
+            if (s.here || !out.here) out = s;
+        }
+        if (any) return out;
+    }
+    if (indoors) return { .here = true };
+    if (HasInside(loc)) return {};  // he is in there, not out here
     for (auto* l = loc; l; l = l->parentLoc)
-        if (auto m = l->worldLocMarker.get()) return chest ? nullptr : m.get();
-    return nullptr;
+        if (auto m = l->worldLocMarker.get()) return { .ref = m.get(), .here = true };
+    return { .here = true };
+}
+
+// No such spot in reach after a while: he is brought in behind the player.
+bool Waited(std::uint32_t job, const Spot& spot) {
+    if (!spot.here) {
+        g_waited.erase(job);
+        return false;
+    }
+    return spot.ref || ++g_waited[job] > (spot.room ? 5 : 20);
+}
+
+void Put(RE::Actor* a, const Spot& spot, RE::PlayerCharacter* player) {
+    if (spot.ref) {
+        a->MoveTo(spot.ref);
+    } else {
+        if (a->GetParentCell() != player->GetParentCell()) a->MoveTo(player);
+        auto pos = player->GetPosition();
+        const float ang = player->GetAngleZ() + RE::NI_PI;
+        pos.x += std::sin(ang) * 900.0f, pos.y += std::cos(ang) * 900.0f;
+        a->SetPosition(pos, true);
+    }
+    a->MoveToNearestNavmesh();
 }
 
 const gb::Outfit* OutfitOf(const std::string& key) {
@@ -225,12 +296,12 @@ void LetGo(Held& h) {
     a->AsActorValueOwner()->SetBaseActorValue(RE::ActorValue::kAggression, h.aggression);
 }
 
-bool GuardsNear(RE::Actor* him, RE::PlayerCharacter* player) {
+bool GuardsNear(RE::Actor* him, RE::PlayerCharacter* player, float within = kGuardUnits) {
     auto* lists = RE::ProcessLists::GetSingleton();
     if (!lists) return false;
     for (auto& handle : lists->highActorHandles) {
         auto a = handle.get();
-        if (a && a.get() != him && !a->IsDead() && !a->IsDisabled() && a->IsHostileToActor(player) && a->GetPosition().GetDistance(him->GetPosition()) < kGuardUnits) return true;
+        if (a && a.get() != him && !a->IsDead() && !a->IsDisabled() && a->IsHostileToActor(player) && a->GetPosition().GetDistance(him->GetPosition()) < within) return true;
     }
     return false;
 }
@@ -264,36 +335,28 @@ void TickHeld(const std::vector<gb::JobWatch>& watches) {
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* here = player->GetCurrentLocation();
     for (const auto& w : watches) {
-        if (!w.captive) continue;
+        if (!w.captive) {
+            g_found.erase(w.id);  // free by now: the way is to where he is taken
+            continue;
+        }
         auto it = g_held.find(w.id);
         if (it == g_held.end()) {
             auto* loc = LocationOf(w);
             if (!loc || !Within(here, loc) || player->IsInCombat()) continue;
-            bool chest = false;
-            RE::TESObjectREFR* spot = SpotIn(loc, chest);
-            const bool behind = !spot && ++g_waited[w.id] > 20;  // no such chest in reach: he is brought in behind the player
-            if (!spot && !behind) continue;
+            const Spot spot = SpotIn(loc, player);
+            if (!Waited(w.id, spot)) continue;
             for (const auto& c : sim.jobCaptives(w.location)) {
                 if (c.job != w.id) continue;
                 bool inView = false;
                 auto* a = people::Create(c.who, player, &inView);
                 if (!a) break;
-                if (!inView) {
-                    if (spot) {
-                        a->MoveTo(spot);
-                    } else {
-                        auto pos = player->GetPosition();
-                        const float ang = player->GetAngleZ() + RE::NI_PI;
-                        pos.x += std::sin(ang) * 900.0f, pos.y += std::cos(ang) * 900.0f;
-                        a->SetPosition(pos, true);
-                    }
-                    a->MoveToNearestNavmesh();
-                }
+                if (!inView) Put(a, spot, player);
                 Held h{ .ref = a->GetFormID(), .agent = c.agent };
                 Quieten(a, h, c.holder);
                 if (!c.agent) Restrain(a, true);
                 g_held[w.id] = h;
                 spdlog::info("jobfield: job {}: {:08X} is {} at {}", w.id, h.ref, c.agent ? "in disguise" : "held", w.location);
+                spdlog::info("jobfield: job {}: put {} {:08X}", w.id, inView ? "nowhere new, he was in view;" : spot.ref ? "at" : "behind the player in", spot.ref ? spot.ref->GetFormID() : spot.room);
             }
             continue;
         }
@@ -304,6 +367,28 @@ void TickHeld(const std::vector<gb::JobWatch>& watches) {
             continue;
         }
         if (a->IsDead()) continue;  // the simulation hears of his death like any other
+        // Left outside by an older version, or put away by bodies.cpp while the player was gone for days: back to his spot.
+        auto* loc = LocationOf(w);
+        if (loc && !player->IsInCombat() && Within(here, loc)) {
+            const bool away = a->IsDisabled() && bodies::Kept(a);
+            const Spot spot = SpotIn(loc, player);
+            auto* cell = a->GetParentCell();
+            const bool astray = spot.here && !a->Is3DLoaded() && (spot.room ? !cell || cell->GetFormID() != spot.room : Indoors(player) && !Indoors(a));
+            if ((away || astray) && Waited(w.id, spot)) {
+                bodies::InUse(a);
+                if (away) a->Enable(false);
+                Put(a, spot, player);
+                h.bound = false;
+                spdlog::info("jobfield: job {}: {:08X} was {}, back in {}", w.id, h.ref, away ? "put away" : "astray", w.location);
+                continue;
+            }
+        }
+        const bool quiet = a->Is3DLoaded() && !player->IsInCombat() && ((loc && loc->IsCleared()) || !GuardsNear(a, player, 1.0e9f));
+        if (!quiet) g_quiet.erase(w.id);
+        else if (!g_found.contains(w.id) && ++g_quiet[w.id] >= 3) {  // (a few looks: those in a room just entered may not be up yet)
+            g_found.insert(w.id);  // no one left to fight: the journal says where he is
+            spdlog::info("jobfield: job {}: no keepers left, the journal points at {:08X}", w.id, h.ref);
+        }
         if (!a->Is3DLoaded()) {
             h.bound = false;
             continue;
@@ -323,6 +408,9 @@ void TickHeld(const std::vector<gb::JobWatch>& watches) {
         const auto w = std::ranges::find(watches, kv.first, &gb::JobWatch::id);
         if (w != watches.end() && (w->captive || w->objective == gb::JobObjective::Escort)) return false;
         LetGo(kv.second);
+        g_waited.erase(kv.first);
+        g_found.erase(kv.first);
+        g_quiet.erase(kv.first);
         return true;
     });
 }
@@ -386,6 +474,12 @@ RE::TESObjectREFR* HuntMark(std::uint32_t job) {
                 return r;
             }
     return nullptr;
+}
+
+RE::TESObjectREFR* CaptiveMark(std::uint32_t job) {
+    const auto it = g_found.contains(job) ? g_held.find(job) : g_held.end();
+    auto* a = it != g_held.end() ? ActorOf(it->second.ref) : nullptr;
+    return a && !a->IsDead() && !a->IsDisabled() ? a : nullptr;
 }
 
 void Install() {
@@ -469,6 +563,8 @@ void Revert() {
     g_held.clear();
     g_marks.clear();
     g_waited.clear();
+    g_found.clear();
+    g_quiet.clear();
     g_goods.clear();
     g_notNow.clear();
     g_lastBlow.clear();

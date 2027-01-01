@@ -5951,6 +5951,12 @@ and `World::fortNotTheirs` compares it with the camp's holder. Then no defence, 
 a notice already printed is taken back, and a raid the player has no part in is settled off-screen. A raid he defends in always
 brings some of theirs (`st.withDefenders`, 4 to 8), so a job taken before 0.2.3 is not fought alone either.
 
+Where a captive is put (rescue, extraction; `jobfield::SpotIn`, 0.2.5.1): by the place's boss chest, else its centre marker,
+else its captive marker, and only once the player is in the room that one is in. The ground round a cave's mouth belongs to
+the cave's Location too, so up to 0.2.5 a wait outside put him there, and a place without a boss chest put him at the map
+marker. One found outside his place, or put away by `bodies::Tick` after a day unloaded, is put back when the player goes in.
+The journal points at the place, and at him once none of his keepers is left (`CaptiveMark`).
+
 A hunt in the wilds has no Location: its journal marker is an XMarker put at the pack's spot (`jobfield::HuntMark`, saved in
 `JFLD`), or one of the beasts once they stand there.
 

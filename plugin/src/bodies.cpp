@@ -255,6 +255,13 @@ bool Kept(RE::Actor* a) {
     return it != g_bodies.end() && it->second.own;
 }
 
+void InUse(RE::Actor* a) {
+    const auto it = a ? g_bodies.find(a->GetFormID()) : g_bodies.end();
+    if (it == g_bodies.end()) return;
+    it->second.leaving = false;
+    it->second.takenAt = GameHours();
+}
+
 bool Has(RE::Actor* a) { return a && g_bodies.contains(a->GetFormID()); }
 
 void Tick() {
