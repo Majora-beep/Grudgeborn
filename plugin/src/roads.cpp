@@ -243,8 +243,13 @@ void Smoke() {
         return !r || r->IsDeleted();
     });
     for (const auto& s : S().sim->smokes()) {
-        const RE::NiPoint3 at{ s.p.x, s.p.y, s.p.z };
+        RE::NiPoint3 at{ s.p.x, s.p.y, s.p.z };
         if (g_smoke.contains(s.id) || !alife::InLoadedArea(at)) continue;
+        // On the land: the point is the road's, and may hang well above it (it floated over Ansilvund's door).
+        auto* tes = RE::TES::GetSingleton();
+        float land = at.z;
+        if (!tes || !tes->GetLandHeight({ at.x, at.y, at.z + 2000.0f }, land)) continue;
+        at.z = land;
         auto* base = look::Up<RE::TESBoundObject>(kSmokeStack, "Skyrim.esm");
         if (!base || StandsAlready(base, at)) continue;
         auto placed = Player()->PlaceObjectAtMe(base, false);

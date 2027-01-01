@@ -187,6 +187,7 @@ struct PolCtx {
         t = replaceAll(t, "{hold}", e.spot.hold);
         t = replaceAll(t, "{target}", e.target ? name(e.target) : std::string("someone"));
         t = replaceAll(t, "{who}", e.who);
+        if (e.value == 0) t = replaceAll(t, "{n} took up", "nobody took up");
         t = replaceAll(t, "{n}", std::to_string(e.value));
         t = replaceAll(t, "{subject}", e.subject);
         return capital(std::move(t));

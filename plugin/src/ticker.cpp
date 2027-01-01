@@ -116,6 +116,7 @@ void PollQuests() {
 
 void Tick() {
     g_queued = false;
+    const Doing doing("the tick");
     defeat::Tick();
     gear::Tick();
     auto& s = S();
@@ -257,8 +258,15 @@ void ResetClock() {
 void Start() {
     if (g_started.exchange(true)) return;
     std::thread([] {
+        int waited = 0;  // passes our tick has been waiting for the game to run it: a loading screen, or the game hangs
         for (int pass = 0;; ++pass) {
             std::this_thread::sleep_for(50ms);
+            if (!g_queued) {
+                if (waited >= 100) spdlog::info("ticker: the game went on after {:.0f} s", waited * 0.05);
+                waited = 0;
+            } else if (++waited == 100) {
+                spdlog::warn("ticker: the game has stood still for 5 s (a loading screen, or it hangs); we were at: {}", g_doing.load());
+            }
             if (pass % 10 != 0) {  // between two ticks: only a defeat being told
                 if (!defeat::Hurry() || g_hurried.exchange(true)) continue;
                 if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([] {

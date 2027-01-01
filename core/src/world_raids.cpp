@@ -736,6 +736,7 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
         st.targetKey = t.key;
         st.place = e->spot.name;
         st.hold = e->spot.hold;
+        st.location = e->spot.location;
         st.kind = r.kind;
         for (OutfitId al : r.raiderAllies) st.raiderAllyKeys.push_back(outfits_[al].key);
         const bool known = r.known != RaidSource::None;
@@ -770,6 +771,9 @@ std::optional<RaidStage> World::raidStage(const PlanContext& ctx, std::vector<Pe
             // log, 2026-12-30: 13 raiders, 0 defenders.)
             st.withDefenders = r.side == RaidSide::Defend;
             if (st.withDefenders) st.extraDefenders = std::max(st.extraDefenders, std::clamp((st.unnamedRaiders + static_cast<int>(e->actors.size())) / 2, R::kHiredGuardMin, R::kHiredGuardMax));
+            // Somebody comes out to meet them, wherever the place keeps its people (a player's log, 2026-12-31: the Legion at
+            // Ansilvund, 13 raiders, 0 defenders, all of them down in the ruin, and it was over in half a second).
+            st.minDefenders = std::clamp((st.unnamedRaiders + static_cast<int>(e->actors.size())) * (r.side == RaidSide::Raid ? 2 : 1) / 3, R::kGarrisonMin, R::kGarrisonMax);
             st.raidersHostile = r.side == RaidSide::Defend || a.playerHeat >= 40;
             st.defendersHostile = r.side == RaidSide::Raid;
             st.progress = std::clamp(static_cast<float>(now_ - e->from) / static_cast<float>(std::max<std::int64_t>(1, e->until - e->from)), 0.0f, 1.0f);
@@ -989,8 +993,8 @@ void World::resolveRaid(PlannedEvent& e, const PlannedReport* rep) {
                 t.supplies = std::max(0, t.supplies - raidRng_.range(R::kSupplyLossMin, R::kSupplyLossMax));
                 Camp& c = camps_[static_cast<std::size_t>(r.camp)];
                 if (c.treasury) loot = std::min(1500, std::max(loot, static_cast<int>(static_cast<float>(t.money) * R::kTreasuryLoot)));
-                evidence(EvidenceKind::Scorch, std::format("Burned tents and fresh graves at {}: {} were here.", c.name, a.name));
-                smokeAt(c.location, rules::alife::kSmokeStackHours);  // seen from afar (world_squadmeet.cpp)
+                evidence(EvidenceKind::Scorch, std::format("{} and fresh graves at {}: {} were here.", c.open ? "Burned tents" : "Scorched walls", c.name, a.name));
+                if (c.open) smokeAt(c.location, rules::alife::kSmokeStackHours);  // seen from afar (world_squadmeet.cpp)
                 if (r.motive == RaidMotive::Purge) {
                     t.money -= std::min(t.money, loot);
                     a.money += loot;

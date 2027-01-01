@@ -40,6 +40,16 @@ std::string cap(std::string s) {
     if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 'a' + 'A');
     return s;
 }
+// Every sentence of a printed text starts with a capital, whatever name was put there ("... is over. the Legion ...").
+std::string sentences(std::string s) {
+    s = cap(std::move(s));
+    for (std::size_t i = 2; i < s.size(); ++i) {
+        if (s[i] < 'a' || s[i] > 'z' || s[i - 1] != ' ') continue;
+        const char end = s[i - 2];
+        if ((end == '.' && (i < 3 || s[i - 3] != '.')) || end == '!' || end == '?') s[i] = static_cast<char>(s[i] - 'a' + 'A');
+    }
+    return s;
+}
 std::string upper(std::string s) {
     for (auto& c : s)
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
@@ -201,6 +211,21 @@ std::uint64_t entryKey(const ChronicleEntry& e) {
 // ---- telling ---------------------------------------------------------------------------------------
 
 // Phrases one event. Gossip is how an innkeeper says it; the press reuses it as an article's lead.
+// A piece of honest work the player finished (world_jobs.cpp): what it was and for whom. Crimes, and work for outlaws, are not
+// for the paper.
+std::optional<std::pair<std::string, std::string>> workDone(const World& w, const ChronicleEntry& e) {
+    constexpr std::string_view kDone = "You finished the ";
+    if (e.kind != EventKind::PlayerDeed || !e.text.starts_with(kDone)) return std::nullopt;
+    if (const Outfit* o = w.outfit(e.a); o && std::ranges::find(w.data().outlaws, o->key) != w.data().outlaws.end()) return std::nullopt;
+    const std::string_view rest = std::string_view(e.text).substr(kDone.size());
+    for (const auto& [key, t] : w.data().jobs.types) {
+        if (t.outlaw || !rest.starts_with(t.name + " for ")) continue;
+        const auto boss = rest.substr(t.name.size() + 5);
+        return std::pair{ t.name, std::string(boss.substr(0, boss.find(": "))) };
+    }
+    return std::nullopt;
+}
+
 struct Teller {
     const World& w;
     Rng& rng;
@@ -475,6 +500,7 @@ struct Teller {
                                     : std::format("mind the roads near {}: {} are stopping travellers there", t, A);
         }
         case EventKind::PlayerDeed: {
+            if (const auto job = workDone(w, e)) return std::format("{} finished the {} for {}", player(), job->first, job->second);
             if (!p) return std::nullopt;
             const std::string pl = player();
             if (e.text.find("walk right") != std::string::npos) return std::format("{} will limp the rest of {} days, thanks to {}", name(p), his(p), pl);
@@ -751,10 +777,12 @@ std::string headlineFor(Rng& rng, const World& w, const ChronicleEntry& e, const
     case EventKind::CampTaken: return std::format("{} seize a camp from {}", cap(A), B);
     case EventKind::NewLeader: return std::format("A new chief for {}", p ? t.outfit(p->outfit) : A);
     case EventKind::Truce: return std::format("Truce between {} and {}", A, B);
-    case EventKind::Peace: return e.b == kNoOutfit ? std::format("The end of {}", A) : std::format("The {} war is over", place);
+    case EventKind::Peace: return e.b == kNoOutfit ? std::format("The end of {}", A) : std::format("Peace at last in {}", place);
     case EventKind::Flashpoint: return std::format("Bad blood in {}", place);
     case EventKind::Nemesis: return "A grudge is sworn";
-    case EventKind::PlayerDeed: return "A fight on the road, and a man who will not forget it";
+    case EventKind::PlayerDeed:
+        if (const auto job = workDone(w, e)) return std::format("Work well done for {}", job->second);
+        return "A fight on the road, and a man who will not forget it";
     case EventKind::Grudge: return "An old grudge turns black";
     case EventKind::Forgiven: return "A grudge laid to rest";
     case EventKind::Funeral: return "A stranger among the mourners";
@@ -808,7 +836,9 @@ std::string codaFor(Rng& rng, const World& w, const ChronicleEntry& e, bool name
     case EventKind::Death: return "Rites will be held at the Hall of the Dead.";
     case EventKind::Flashpoint: return "Both sides deny starting it.";
     case EventKind::Nemesis: case EventKind::Grudge: return "Innkeepers are asked to send word to the guard if a hard-faced man asks after a traveller.";
-    case EventKind::PlayerDeed: return named ? "Neither party would speak to this paper." : "The traveller's name is not known to this paper.";
+    case EventKind::PlayerDeed:
+        if (workDone(w, e)) return "The pay was counted out on the spot.";
+        return named ? "Neither party would speak to this paper." : "The traveller's name is not known to this paper.";
     case EventKind::Alliance: return "Their rivals are said to be counting their swords.";
     case EventKind::AllianceBroken: return "Old friends make the worst enemies.";
     case EventKind::Drained: return "The guard ask folk to keep indoors after dark and to report any pale stranger.";
@@ -842,7 +872,7 @@ std::string witnessQuote(Rng& rng, const World& w, const ChronicleEntry& e, cons
     case EventKind::Truce: case EventKind::Peace: line = "I'll believe it when the roads are safe"; break;
     case EventKind::Death: line = "Arkay keep the poor soul"; break;
     case EventKind::Nemesis: case EventKind::Grudge: line = "Eyes like a frozen lake, and asking about a stranger"; break;
-    case EventKind::PlayerDeed: line = "Never seen a man so angry to be alive"; break;
+    case EventKind::PlayerDeed: line = workDone(w, e) ? "Said it would be done, and it was done" : "Never seen a man so angry to be alive"; break;
     case EventKind::Alliance: line = "Saw their captains shake hands in the inn, bold as you like"; break;
     case EventKind::AllianceBroken: line = "Friends last week, knives out this week"; break;
     default: break;
@@ -881,11 +911,11 @@ Article makeArticle(Rng& rng, const World& w, const ChronicleEntry& e, const Pap
     a.hold = placeOf(w, e);
     const std::string town = t.town(a.hold);
     auto clause = t.clause(e);
-    a.body = clause ? cap(*clause) + "." : e.text;
+    a.body = sentences(clause ? *clause + "." : e.text);
     a.aboutPlayer = t.aboutPlayer;
     a.namesPlayer = t.named;
     a.people = e.people;
-    a.headline = headlineFor(rng, w, e, t, town, t.named);
+    a.headline = cap(headlineFor(rng, w, e, t, town, t.named));
     const std::string coda = codaFor(rng, w, e, t.named);
     if (!coda.empty()) a.body += " " + coda;
     a.dateline = std::format("{}, {}", upper(town), dayMonth(e.hour));
@@ -1125,7 +1155,11 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
     }
 
     // The stranger on the roads: the player's doings, wherever they were.
-    for (std::size_t i : take([](const ChronicleEntry& e) { return e.player && isDeedKind(e.kind); }, 2, kAnywhere, 7))
+    for (std::size_t i : take([&](const ChronicleEntry& e) {
+             // Of his own doings only what reads as news: one he left alive, and honest work done.
+             return e.player && isDeedKind(e.kind) &&
+                    (e.kind != EventKind::PlayerDeed || workDone(w, e) || (!e.people.empty() && (e.text.find("walk right") != std::string::npos || e.text.find("survived you") != std::string::npos)));
+         }, 2, kAnywhere, 7))
         is.deeds.push_back(makeArticle(rng, w, ch[i], paper, pub, nameChance, rng.chance(0.5f), phrasings));
 
     // Seen and reported: who did what in the hold, or else next door, by name; those the player has met first (the paper can show their faces).
@@ -1197,8 +1231,10 @@ Issue makeIssue(const World& w, const Paper& paper, int number) {
         a.headline = std::format("{} against {}", cap(A), D);
         a.dateline = std::format("{}, {}", upper(holdTitle(war->hold)), dayMonth(pub));
         const auto days = (pub - war->started) / kHoursPerDay;
-        a.body = std::format("The war over {} is {} days old. {} battles have been fought; {} have buried {} and {} {}.", holdTitle(war->hold), days,
-                             war->battles == 0 ? std::string("No") : std::to_string(war->battles), cap(A), war->deadAttacker, D, war->deadDefender);
+        a.body = std::format("The war over {} {}. {} been fought; {} have buried {} and {} {}.", holdTitle(war->hold),
+                             days < 1 ? std::string("broke out today") : days == 1 ? std::string("is a day old") : std::format("is {} days old", days),
+                             war->battles == 0 ? std::string("No battles have") : war->battles == 1 ? std::string("One battle has") : std::format("{} battles have", war->battles), A,
+                             war->deadAttacker, D, war->deadDefender);
         a.body += war->heat > 60 ? " Neither side shows any sign of tiring." : war->heat < 25 ? " Both sides are said to be weary of it." : "";
         is.war.push_back(std::move(a));
     }

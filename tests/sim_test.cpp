@@ -3064,6 +3064,23 @@ static void noticeChecks(const WorldData& base, std::int64_t start) {
                         for (int k = 0; k < 10 && (!st || st->id != find(id)->raid); ++k) st = live->raidStage(at, nullptr, nullptr);
                         check(st && st->id == find(id)->raid && st->withDefenders && st->extraDefenders >= 4 && st->extraDefenders <= 9, tag + std::format("some of theirs stand with him ({})", st ? st->extraDefenders : -1));
                     }
+                    if (t.plan == JobPlan::Assault && find(id)->state == JobState::Active) {  // on a copy: the camp has men out to meet them, and he was there even if he struck nobody
+                        auto live = World::fromJson(gp->toJson(), data);
+                        const auto his = [&] { return std::ranges::find_if(live->playerJobs(), [&](const PlayerJob& k) { return k.id == id; }); };
+                        PlanContext at;
+                        at.hold = find(id)->hold;
+                        at.locations = { find(id)->location };
+                        std::optional<RaidStage> st;
+                        for (int k = 0; k < 10 && (!st || st->id != find(id)->raid); ++k) st = live->raidStage(at, nullptr, nullptr);
+                        check(st && st->id == find(id)->raid && st->defendersHostile && st->minDefenders >= 4 && st->location == find(id)->location, tag + std::format("somebody comes out to meet them ({})", st ? st->minDefenders : -1));
+                        RaidReport idle;
+                        idle.raidersPlaced = 13;
+                        idle.raidersKilled = 2;
+                        idle.defendersPlaced = idle.defendersKilled = 6;
+                        idle.timeUp = true;
+                        live->raidEnded(find(id)->raid, idle);
+                        check(his() != live->playerJobs().end() && his()->state == JobState::Done, tag + "won with him there, his kill or not, it is done");
+                    }
                     RaidReport rep;
                     rep.raidersKilledByPlayer = t.plan == JobPlan::Defend ? 6 : 0;
                     rep.defendersKilledByPlayer = t.plan == JobPlan::Assault ? 6 : 0;
@@ -10891,6 +10908,46 @@ int main(int argc, char** argv) {
         check(rumourScore(w, entry(EventKind::History, t - 20, "Whiterun"), "Whiterun", t) == 0, "rumours: history is not gossip");
         check(holdDistance("Whiterun", "Falkreath") == 1 && holdDistance("Haafingar", "Rift") == 3, "hold road distances");
 
+        // The wording: no "the the", no "0 took up", "1 days", no sentence that starts small; the player's finished work is told
+        // as work done, and crimes and the jobs he took on are kept out of it.
+        {
+            auto copy = World::fromJson(w.toJson(), data);
+            World& nw = *copy;
+            OutfitId firm = kNoOutfit;
+            for (const auto& o : nw.outfits())
+                if (o.key == "companions") firm = o.id;
+            nw.log(EventKind::PlayerDeed, "You finished the beast hunt for the Companions: the beast is dead.", {}, firm, kNoOutfit, "Whiterun", true);
+            nw.log(EventKind::PlayerDeed, "You finished the burglary for the Companions: the silver is gone.", {}, firm, kNoOutfit, "Whiterun", true);
+            nw.log(EventKind::PlayerDeed, "You took on the escort for the Companions: see them home, for 200 septims.", {}, firm, kNoOutfit, "Whiterun", true);
+            nw.log(EventKind::Peace, "The war over the Pale is over. the two sides went home.", {}, firm, firm, "Pale", false);
+            int bad = 0, arts = 0, work = 0, crime = 0, taken = 0, peace = 0;
+            std::string example;
+            const int last = issueNumber(nw.now()) + 1;
+            for (const auto& paper : papers())
+                for (int n = last - 12; n <= last; ++n) {
+                    const Issue is = makeIssue(nw, paper, n);
+                    for (const auto* list : { &is.headlines, &is.deeds, &is.seen, &is.war, &is.gossip })
+                        for (const auto& a : *list) {
+                            ++arts;
+                            work += a.headline == "Work well done for the Companions" && a.body.find("finished the beast hunt for the Companions.") != std::string::npos;
+                            crime += a.body.find("burglary for") != std::string::npos;
+                            taken += a.body.find("took on the escort") != std::string::npos;
+                            peace += a.headline == "Peace at last in the Pale";
+                            bool wrong = list != &is.gossip && (a.headline.empty() || std::islower(static_cast<unsigned char>(a.headline[0])));
+                            for (const std::string* s : { &a.headline, &a.body }) {
+                                for (const char* x : { "the the ", "The the ", " 0 took", " 1 days", " 1 battles" }) wrong |= s->find(x) != std::string::npos;
+                                if (list != &is.gossip)
+                                    for (std::size_t i = 3; i < s->size(); ++i)
+                                        wrong |= (*s)[i - 1] == ' ' && (*s)[i - 2] == '.' && (*s)[i - 3] != '.' && std::islower(static_cast<unsigned char>((*s)[i]));
+                            }
+                            if (wrong && ++bad <= 4) example += "\n    " + a.headline + " / " + a.body;
+                        }
+                }
+            check(arts > 100 && bad == 0, std::format("the paper: {} articles, {} worded wrong ({})", arts, bad, example));
+            check(work > 0 && crime == 0 && taken == 0, std::format("the paper: honest work is news ({}), a burglary ({}) and a job only taken on ({}) are not", work, crime, taken));
+            check(peace > 0, std::format("the paper: the end of a war is a headline ({})", peace));
+        }
+
         // What innkeepers actually tell, over many askings, leans recent and near against all they could tell.
         const auto cands = rumourCandidates(w, "Whiterun", t);
         double candAge = 0, candNear = 0, freshNear = 0, freshAll = 0;
@@ -14678,6 +14735,17 @@ int main(int argc, char** argv) {
             check(views.size() == 1 && views.front().key == "necromancers" && views.front().rankTitle == "Adept of Bones", "the seam shows the membership");
             check(!msim->membershipFactionNames().empty(), "the seam lists the factions it may change");
             check(msim->leaveMembership("necromancers") && msim->memberships().front().state == "left", "the seam lets him leave");
+            // The menu's debug page: in at once, whatever bars him, and out again.
+            const auto can = msim->joinable();
+            check(can.size() > 5 && std::ranges::any_of(can, [](const auto& c) { return c.first == "thalmor"; }), "debug: the outfits he could be put in are listed");
+            check(msim->debugJoin("thalmor") && !msim->debugJoin("thalmor") && !msim->debugJoin("nobody"), "debug: put in the Thalmor, once");
+            check(msim->joinable().size() + 1 == can.size(), "debug: and they are off the list");
+            const float before = msim->playerPage().align.truth;
+            msim->debugReputation(-50);
+            check(std::abs(msim->playerPage().align.truth - before + 50) < 0.5f, "debug: his reputation moves by what was asked");
+            const auto page = nlohmann::json::parse(ui::menuJson(*msim, ui::Settings{}));
+            check(page["belongs"]["in"].size() == 1 && page["belongs"]["in"][0]["key"] == "thalmor" && !page["belongs"]["in"][0]["trial"], "the menu lists what he belongs to");
+            check(msim->leaveMembership("thalmor") && nlohmann::json::parse(ui::menuJson(*msim, ui::Settings{}))["belongs"]["in"].empty(), "and not what he left");
         }
     }
 
@@ -15277,7 +15345,10 @@ int main(int argc, char** argv) {
         W other;
         other.did(W::Did::LeftToOther);
         check(play(other, false, 400, true).front() == std::pair{ W::kOther, W::Do::Kill }, "fall: another death mod gets half a minute, no more");
-        for (W w : { W{}, staged, other }) {  // never silent for longer than the longest wait
+        W unsure;
+        unsure.did(W::Did::LeftToMaybe);
+        check(play(unsure, false, 400, true).front() == std::pair{ W::kMaybe, W::Do::Kill }, "fall: a mod that may be one gets 8 s");
+        for (W w : { W{}, staged, other, unsure }) {  // never silent for longer than the longest wait
             int last = 0, gap = 0;
             for (const auto& [at, d] : play(w, true, 2000, true)) gap = std::max(gap, at - last), last = at;
             check(gap <= W::kOther && 2000 - last <= W::kOther, "fall: never left kneeling");

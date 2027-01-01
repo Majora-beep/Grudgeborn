@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.26)
-project(Grudgeborn VERSION 0.2.3.1 LANGUAGES CXX)
+project(Grudgeborn VERSION 0.2.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -213,6 +213,7 @@ if (GB_BUILD_PLUGIN)
             plugin/src/planned.cpp
             plugin/src/planned.cpp
             plugin/src/politics.cpp
+            plugin/src/ground.cpp
             plugin/src/raids.cpp
             plugin/src/alife.cpp
             plugin/src/hunts.cpp
@@ -233,5 +234,17 @@ if (GB_BUILD_PLUGIN)
     if (MSVC)
         target_compile_options(Grudgeborn PRIVATE /utf-8 $<$<CONFIG:Release>:/Zi>)
         target_link_options(Grudgeborn PRIVATE $<$<CONFIG:Release>:/DEBUG:FULL /OPT:REF /OPT:ICF>)
+    endif ()
+
+    # Patches for other mods: plugins of their own, packed apart (tools/package_crimson.ps1).
+    add_commonlibsse_plugin(GrudgebornCrimsonBooks
+        NAME "GrudgebornCrimsonBooks"
+        AUTHOR "Grudgeborn"
+        SOURCES patches/crimson-books/main.cpp
+    )
+    target_compile_definitions(GrudgebornCrimsonBooks PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+    target_precompile_headers(GrudgebornCrimsonBooks PRIVATE plugin/src/PCH.h)
+    if (MSVC)
+        target_compile_options(GrudgebornCrimsonBooks PRIVATE /utf-8)
     endif ()
 endif ()

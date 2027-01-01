@@ -64,6 +64,14 @@ std::unordered_map<std::uint32_t, std::chrono::steady_clock::time_point> g_backo
 bool g_inFlight = false;
 std::chrono::steady_clock::time_point g_inFlightAt;
 std::chrono::steady_clock::time_point g_nextMet;  // people met (minds.h) one at a time, with a pause: a town has many
+// Phantasm gathers someone's whole look in one frame, which can be felt (23-70 ms, measured). So nobody is pictured twice
+// where once will do: the first picture waits a little for him to stand still in the player's sight, and two people never
+// come right after each other.
+constexpr auto kBetween = 4s;      // from one person to the next
+constexpr auto kWaitToStand = 12s; // then he is pictured as he is: nobody goes without
+constexpr auto kAgain = 60s;       // the same one, at the soonest
+std::chrono::steady_clock::time_point g_nextAny;
+std::unordered_map<std::uint32_t, std::chrono::steady_clock::time_point> g_waiting;  // no picture yet, and not standing in sight: since when
 std::uint32_t g_generation = 0;  // bumped on revert: results from before a load are dropped
 int g_tick = 0;
 std::unordered_set<std::uint32_t> g_caught;  // pictured on the move or at something, for want of better: again once he stands
@@ -263,13 +271,21 @@ void Prune(const std::filesystem::path& dir) {
         for (std::uint32_t t = 1; t < kTurns; ++t) std::filesystem::remove(dir / fmt::format("{}-t{:02}.png", sets[i].second, t), ec);
 }
 
+void GiveUp(const Capture& c) {
+    g_backoff[c.person] = std::chrono::steady_clock::now() + (c.box.cut ? 60min : 1min);
+    spdlog::info("portrait: {} not taken ({})", c.name, c.failed.empty() ? "empty" : c.failed);
+}
+
 // Off the game thread: encode and write the four PNGs, then hand the result back to the game thread.
 void WriteAsync(std::shared_ptr<Capture> c) {
     std::thread([c] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);  // sixteen pictures to pack, while the game runs
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         bool ok = false;
-        try {
+        c->box = BoxOf(c->figure.rgba, c->figure.width, c->figure.height);
+        if (c->box.empty) c->failed = "no one in the picture";  // he was not drawn yet, or unseen by magic
+        else if (c->box.cut) c->failed = "too big for the picture";
+        if (c->failed.empty()) try {
             const auto base = (Root() / c->next.file).string();
             std::filesystem::create_directories(std::filesystem::path(base).parent_path());
             const auto& h = c->head;
@@ -293,6 +309,7 @@ void WriteAsync(std::shared_ptr<Capture> c) {
         auto done = [c, ok] {
             g_inFlight = false;
             if (c->generation != g_generation) return;
+            if (!c->failed.empty()) return GiveUp(*c);
             if (!ok) {
                 spdlog::warn("portrait: could not write {} ({})", c->next.file, c->name);
                 g_backoff[c->person] = std::chrono::steady_clock::now() + 5min;
@@ -308,7 +325,8 @@ void WriteAsync(std::shared_ptr<Capture> c) {
             g_urls.erase(cur.file + ".png"), g_urls.erase(cur.file + "-figure.png");  // taken twice in one hour: the same names
             g_urls.erase(cur.file + "-s.png"), g_urls.erase(cur.file + "-figure-s.png");
             g_boxes[cur.file + "-figure.png"] = c->box;
-            if (c->turned && !cur.turns) g_backoff[c->person] = std::chrono::steady_clock::now() + 10min;
+            g_waiting.erase(c->person);
+            g_backoff[c->person] = std::chrono::steady_clock::now() + (c->turned && !cur.turns ? std::chrono::seconds(10min) : kAgain);
             spdlog::info("portrait: {} (person {}) -> {}.png and -figure.png{}{}", c->name, c->person, c->next.file, cur.turns ? ", from every side" : "",
                          seen ? "" : ", unseen: silhouette");
         };
@@ -324,13 +342,9 @@ void Landed(const std::shared_ptr<Capture>& c) {
         g_inFlight = false;
         return;
     }
-    c->box = BoxOf(c->figure.rgba, c->figure.width, c->figure.height);
-    if (c->failed.empty() && c->box.empty) c->failed = "no one in the picture";  // he was not drawn yet, or unseen by magic
-    if (c->failed.empty() && c->box.cut) c->failed = "too big for the picture";
     if (!c->failed.empty() || (c->head.rgba.empty() && !c->figureOnly) || c->figure.rgba.empty()) {
         g_inFlight = false;
-        g_backoff[c->person] = std::chrono::steady_clock::now() + (c->box.cut ? 60min : 1min);
-        spdlog::info("portrait: {} not taken ({})", c->name, c->failed.empty() ? "empty" : c->failed);
+        GiveUp(*c);
         return;
     }
     WriteAsync(c);
@@ -412,9 +426,11 @@ void Tick() {
         if (!up && !e.file.empty() && e.tier == key->tier && e.outfit == key->outfit) continue;  // he has a picture: wait till he stands
         const bool stale = e.file.empty() || e.tier != key->tier || e.outfit != key->outfit || e.scars != key->scars ||
                            e.figW == 0 || (up && g_caught.contains(key->person)) || (peace && e.seen && !e.turns) || hour - e.taken > kRetakeHours ||
-                           (!e.clean && peace && (up || Spoiled(e)));
+                           (!e.clean && peace);  // (up, or he had been passed over above)
         if (!stale || (best && met && !bestMet) || (d >= bestDist && !(bestMet && !met))) continue;  // the world's own people first
         if (auto b = g_backoff.find(key->person); b != g_backoff.end() && now < b->second) continue;
+        // In a fight he is taken as he is: he may not live to the end of it.
+        if (peace && e.file.empty() && !(up && e.seen) && now - g_waiting.try_emplace(key->person, now).first->second < kWaitToStand) continue;
         if (e.clean && !e.file.empty() && phantasm::Bloody(a->GetFormID())) continue;  // he has one: wait till he is clean, not wipe him in the player's sight
         best = a.get();
         bestKey = *key;
@@ -422,7 +438,8 @@ void Tick() {
         bestMet = met;
         bestTurned = peace && e.seen;  // someone still black in the menu does not turn
     }
-    if (!best || g_inFlight) return;
+    if (!best || g_inFlight || now < g_nextAny) return;
+    g_nextAny = now + kBetween;
 
     auto c = std::make_shared<Capture>();
     c->person = bestKey.person;
@@ -742,6 +759,7 @@ void Revert() {
     g_inFlight = false;
     ++g_generation;
     g_caught.clear();
+    g_waiting.clear();
 }
 
 }  // namespace grudge::portraits

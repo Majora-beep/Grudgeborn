@@ -180,6 +180,8 @@ struct RaidStage {
     float progress = 0;
     float minutes = 0;
     std::string text;
+    int minDefenders = 0;               // at least this many on their feet to meet it: the plugin makes up what the place lacks outside
+    std::string location;               // the place's Location, for "is he still there" ("" = a road, a field)
     bool withDefenders = false;         // crowd-engine-compat: the player stands with the defenders (they are his side)
 };
 

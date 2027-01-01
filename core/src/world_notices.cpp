@@ -930,6 +930,7 @@ void World::jobRaidOver(const Raid& r, const PlannedEvent& e, RaidEnd how, bool 
         if (!t) continue;
         const bool defend = t->plan == JobPlan::Defend;
         const bool fought = byPlayer || r.playerKills > 0 || r.playerKillsDefenders > 0 ||
+                            (r.reported && !r.lastReport.playerLeft) ||  // he stood there to the end of it, whoever struck the blows
                             (r.reported && (defend ? r.lastReport.raidersKilledByPlayer : r.lastReport.defendersKilledByPlayer) > 0);
         const bool won = defend ? how == RaidEnd::Repelled || (how != RaidEnd::Success && byPlayer) : how == RaidEnd::Success;
         const std::string boss = jobBoss(j);

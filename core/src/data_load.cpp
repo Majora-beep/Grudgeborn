@@ -406,6 +406,7 @@ WorldData loadWorldData(const std::filesystem::path& folder) {
         c.proposed = cj.value("proposed", false);
         c.clears = cj.value("clears", true);
         c.dark = cj.value("dark", "");
+        c.open = cj.value("open", false);
         if (cj.contains("gate")) {
             const auto& g = cj.at("gate");
             c.gateQuest = g.value("quest", "");

@@ -165,9 +165,20 @@ void Off(RE::Actor* killer, std::string why) {
 // ---- other death mods --------------------------------------------------------------------------------------------------
 
 struct Others {
-    bool respawn = false, saveOurSouls = false, trickDeath = false, stayDown = false, knockdown = false;
+    bool respawn = false, saveOurSouls = false, trickDeath = false, stayDown = false, knockdown = false, acheron = false;
     std::vector<std::string> maybe;  // plugins whose name sounds like one
+    bool any() const { return respawn || trickDeath || acheron || !maybe.empty(); }
 } g_others;
+
+// Acheron: takes the killing blow before it lands, the player's and other people's, and puts a keyword of its own on whoever
+// it has down. Only looked up here.
+bool AcheronHas(const RE::Actor* a) {
+    static auto* down = [] {
+        auto* dh = RE::TESDataHandler::GetSingleton();
+        return dh && g_others.acheron ? dh->LookupForm<RE::BGSKeyword>(0x801, "Acheron.esm") : nullptr;
+    }();
+    return down && a && a->HasKeyword(down);
+}
 
 namespace rs {  // Respawn - Soulslike Edition: its _RespawnScript lives on _RespawnQuest's PlayerRef alias
 constexpr const char* kPlugin = "Respawn - Death Overhaul.esp";
@@ -214,8 +225,9 @@ void Keep(int mode) {
 }
 }  // namespace rs
 
-// Trick Death: its Game Over's Continue is Grudgeborn's (every death, auto); Respawn alone: only Grudgeborn's own.
-int ModeOf() { return g_modeIni >= 0 ? g_modeIni : g_others.trickDeath ? 1 : g_others.respawn ? 2 : 1; }
+// Trick Death: its Game Over's Continue is Grudgeborn's (every death, auto); Acheron: his defeat is Acheron's, unless the
+// player says otherwise (then Grudgeborn has whatever Acheron lets through); Respawn alone: only Grudgeborn's own.
+int ModeOf() { return g_modeIni >= 0 ? g_modeIni : g_others.trickDeath ? 1 : g_others.acheron ? 0 : g_others.respawn ? 2 : 1; }
 
 void Detect() {
     auto* dh = RE::TESDataHandler::GetSingleton();
@@ -226,6 +238,7 @@ void Detect() {
     g_others.stayDown = loaded("EssentialStayDown.esp");
     g_others.knockdown = loaded("Requiem_knockdown_patch.esp");
     g_others.trickDeath = REX::W32::GetModuleHandleW(L"TrickDeath.dll") != nullptr;
+    g_others.acheron = loaded("Acheron.esm") && REX::W32::GetModuleHandleW(L"Acheron.dll") != nullptr;
     if (dh)
         for (auto* file : dh->files) {
             if (!file) continue;
@@ -242,9 +255,9 @@ void Detect() {
                          ? "Grudgeborn stays out (DefeatMode 0)"
                          : fmt::format("Grudgeborn's defeat runs on its Continue (options {}, blocked {})", g_tdOptions, g_tdBlock));
     spdlog::info("defeat: other death mods - Respawn - Soulslike Edition {}, Save our Souls (its LoreRim patch) {}, Trick Death {}, Essential Stay Down {}, "
-                 "Requiem knockdown {}",
+                 "Requiem knockdown {}, Acheron {}",
                  g_others.respawn ? "LOADED" : "no", g_others.saveOurSouls ? "LOADED" : "no", g_others.trickDeath ? "LOADED" : "no",
-                 g_others.stayDown ? "LOADED" : "no", g_others.knockdown ? "LOADED" : "no");
+                 g_others.stayDown ? "LOADED" : "no", g_others.knockdown ? "LOADED" : "no", g_others.acheron ? "LOADED" : "no");
     for (const auto& m : g_others.maybe) spdlog::info("defeat:   plugin with a death-ish name: {}", m);
     static constexpr const char* names[]{ "off", "every death", "only deaths to Grudgeborn's outfits and nemeses" };
     spdlog::info("defeat: DefeatMode {} ({}){}", g_mode, names[g_mode], g_modeIni < 0 ? " - auto" : "");
@@ -252,20 +265,24 @@ void Detect() {
 
 // ---- essential: the catch ----------------------------------------------------------------------------------------------
 
-bool g_essential = false;  // ours at the moment
+bool g_essential = false;  // we want it on him at the moment
+bool g_ours = false;       // and it was we who put it there. Another death mod's own is never taken off (its player died in earnest with Grudgeborn's defeats switched off)
+std::optional<bool> g_savedOurs;  // what the save just loaded says of that; an older save says nothing
 bool g_mortal = false;     // a real death didn't take: he stays mortal, so the next one is the game's own (until a load or a defeat)
 
 // Only with a world to take the fall: until then (a save still being adapted, data that didn't load) a death is a death.
 bool CanCatch() { return g_mode != 0 && !g_others.trickDeath && S().worldReady && S().sim; }
 
-void SetEssential(bool on) {
+void SetEssential(bool on, bool whoever = false) {  // whoever: he is to die, so the mark goes, whoever put it there
     auto* player = RE::PlayerCharacter::GetSingleton();
     auto* base = player ? player->GetActorBase() : nullptr;
     if (!base) return;
     g_essential = on;
     if (on) {
+        if (!base->actorData.actorBaseFlags.any(RE::ACTOR_BASE_DATA::Flag::kEssential)) g_ours = true;
         base->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
-    } else {
+    } else if (g_ours || whoever) {
+        g_ours = false;
         base->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
         player->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kEssential);  // his own copy of it, or no death takes
     }
@@ -308,7 +325,7 @@ void RealDeath(RE::Actor* killer, const std::string& why) {
     g_fall.did(gb::FallWatch::Did::Killed);
     Shield(false);
     spdlog::info("defeat: the real death ({})", why);
-    SetEssential(false);
+    SetEssential(false, true);
     if (!CallMethod(player, "Actor", "KillEssential", RE::MakeFunctionArguments(static_cast<RE::Actor*>(killer))) && player) {
         spdlog::warn("defeat: the script call for it failed - killed outright");
         player->KillImmediate();
@@ -1087,6 +1104,10 @@ void OnBleedout() {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!player || g_mode == 0 || g_others.trickDeath) return;
+    if (AcheronHas(player)) {
+        spdlog::info("defeat: Acheron has him down - left to it");
+        return;
+    }
     if (g_stage.step != Step::Idle || !s.worldReady || !s.sim) {
         spdlog::info("defeat: he fell, not taken ({})", g_stage.step != Step::Idle ? "a defeat is still being told" : "no world yet");
         return;
@@ -1116,8 +1137,14 @@ void Begin(RE::Actor* killer, const gb::DefeatContext& ctx) {
     switch (plan.outcome) {
     case gb::DefeatOutcome::PassOn:
         if (g_others.trickDeath) return;  // not Grudgeborn's (DefeatMode 2): Trick Death's continue as it comes
-        if (!g_others.respawn) RealDeath(killer, "not Grudgeborn's and no other death mod");
-        else g_fall.did(gb::FallWatch::Did::LeftToOther);
+        if (g_others.respawn) {
+            g_fall.did(gb::FallWatch::Did::LeftToOther);
+        } else if (!g_ours || g_others.any()) {  // one we don't know by name may be waiting for just this fall
+            g_fall.did(gb::FallWatch::Did::LeftToMaybe);
+            spdlog::info("defeat: not Grudgeborn's - left to another death mod for a moment");
+        } else {
+            RealDeath(killer, "not Grudgeborn's and no other death mod");
+        }
         return;  // Respawn - Soulslike Edition takes it after its delay
     case gb::DefeatOutcome::RealDeath:
         if (g_others.trickDeath) td::Off(killer, plan.why);  // or Trick Death catches this death too: its Game Over again
@@ -1168,6 +1195,10 @@ void WatchFall() {
         return;
     }
     if (g_mode == 0 || g_others.trickDeath || g_stage.step != Step::Idle) return;
+    if (AcheronHas(player)) {  // on his knees, and Acheron's for as long as it likes
+        g_fall = {};
+        return;
+    }
     const bool down = OnHisKnees(player);
     // The world is ready (a save just adapted), or another mod raised him. Never while a real death is still owed: made
     // essential again before it took, he could not die at all.
@@ -1187,12 +1218,12 @@ void WatchFall() {
     case gb::FallWatch::Do::Kill: RealDeath(nullptr, "still down long after it was dealt with"); break;
     case gb::FallWatch::Do::KillOutright:
         spdlog::warn("defeat: the real death didn't take - again");
-        SetEssential(false);
+        SetEssential(false, true);
         player->KillImmediate();
         break;
     case gb::FallWatch::Do::LeaveMortal:
         spdlog::warn("defeat: he outlived the real death twice - left mortal, the next one is the game's own");
-        SetEssential(false);
+        SetEssential(false, true);
         g_mortal = true;
         break;
     case gb::FallWatch::Do::StandUp:
@@ -1304,7 +1335,7 @@ void Owed() {
     }
     spdlog::warn("defeat: the real death didn't take (try {}; ghost {}, invulnerable {}, essential {}) - killed outright", g_kill.tries,
                  player->IsGhost(), flag(RE::ACTOR_BASE_DATA::Flag::kInvulnerable), player->IsEssential());
-    SetEssential(false);
+    SetEssential(false, true);
     player->KillImmediate();
 }
 
@@ -1963,13 +1994,15 @@ void Save(SKSE::SerializationInterface* s) {
         s->WriteRecordData(&id, sizeof(id));
         s->WriteRecordData(&day, sizeof(day));
     }
+    const std::uint8_t ours = g_ours;
+    s->WriteRecordData(&ours, sizeof(ours));
 }
 
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t) {
     if (type != kRecord) return false;
     std::scoped_lock l(g_usedLock);
     g_used.clear();
-    if (version != kRecordVersion) return true;
+    if (version != 1 && version != kRecordVersion) return true;
     std::uint32_t n = 0;
     if (!s->ReadRecordData(&n, sizeof(n))) return true;
     for (std::uint32_t i = 0; i < n; ++i) {
@@ -1978,12 +2011,15 @@ bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t ver
         if (!s->ReadRecordData(&id, sizeof(id)) || !s->ReadRecordData(&day, sizeof(day))) break;
         if (s->ResolveFormID(id, now)) g_used[now] = day;
     }
+    std::uint8_t ours = 0;
+    if (version >= 2 && s->ReadRecordData(&ours, sizeof(ours))) g_savedOurs = ours != 0;
     return true;
 }
 
 void Revert() {
     std::scoped_lock l(g_usedLock);
     g_used.clear();
+    g_savedOurs.reset();
 }
 
 void ModeChanged() {
@@ -1997,6 +2033,8 @@ void ModeChanged() {
 }
 
 bool Staging() { return g_stage.step != Step::Idle; }
+
+bool OtherHas(RE::Actor* a) { return AcheronHas(a); }
 
 void Guard(bool on) {
     g_guarded = on;
@@ -2044,6 +2082,8 @@ void OnGameLoaded() {
     }
     g_heights.clear();
     g_heardIn.clear();
+    // (A save from before 0.2.4 doesn't say. Acheron puts no such mark on the player: one there is an old one of ours.)
+    if (g_savedOurs.value_or(!g_others.respawn && !g_others.trickDeath)) g_ours = true;
     if (CanCatch()) SetEssential(true);  // Trick Death catches the death itself; without a world yet, WatchFall sees to it later
     else if (!g_others.respawn && !g_others.trickDeath) SetEssential(false);  // nobody else wants it: a mortal again
     if (g_others.respawn && !g_others.trickDeath) rs::Keep(g_mode);

@@ -166,6 +166,7 @@ struct MembershipPrompt {
 struct MembershipView {
     std::string key, name, outfitKey, leader, state, rankTitle, nextTitle, nextNeeds, perks, succession;
     int rank = 0, ranks = 0, jobsDone = 0, stipend = 0;
+    bool in = false, trial = false;      // one of them now; on his trial
 };
 
 // The game's factions the player should be in (rank) or out of (rank < 0), reconciled by the plugin.

@@ -1890,6 +1890,9 @@ private:
     }
     bool challengeLeader(const std::string& key) override { return world_ && world_->challengeLeader(key).has_value(); }
     bool leaveMembership(const std::string& key) override { return world_ && world_->leaveMembership(key); }
+    bool debugJoin(const std::string& key) override { return world_ && world_->debugJoin(key); }
+    std::vector<std::pair<std::string, std::string>> joinable() const override { return world_ ? world_->joinable() : std::vector<std::pair<std::string, std::string>>{}; }
+    void debugReputation(float delta) override { if (world_) world_->debugReputation(delta); }
     std::vector<MembershipView> memberships() const override { return world_ ? world_->membershipViews() : std::vector<MembershipView>{}; }
     std::vector<MemberFaction> memberFactions() const override { return world_ ? world_->memberFactions() : std::vector<MemberFaction>{}; }
     std::vector<std::string> membershipFactionNames() const override {

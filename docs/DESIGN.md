@@ -5953,3 +5953,22 @@ brings some of theirs (`st.withDefenders`, 4 to 8), so a job taken before 0.2.3 
 
 A hunt in the wilds has no Location: its journal marker is an XMarker put at the pack's spot (`jobfield::HuntMark`, saved in
 `JFLD`), or one of the beasts once they stand there.
+
+## 0.2.4: battles that end at once, other death mods, mail without couriers
+
+- **Battles.** A raid the player rides with has defenders even when nobody was warned (`RaidStage::minDefenders`, 4 to 9).
+  Indoors men come in one by one through the door he used, on the floor (`plugin/src/ground.cpp`); outdoors they stand on the
+  ground, not at his height. A man who falls out of the world is brought back and is no loss. Nobody "left" before there was
+  time to arrive, and a raid won with him there is work done, whether he struck anybody or not. Smoke and burned tents only at
+  camps under the open sky (`"open"` in data/camps.json), at the ground's height.
+- **Whose essential mark.** Grudgeborn takes the mark off the player only if it put it there (`g_ours`, one byte in the co-save
+  record USED, version 2); a real death takes it off whoever's it is. With Acheron, Automatic leaves the player's defeat to
+  Acheron, and whoever carries its keyword (Acheron.esm 0x801, looked up, nothing of it copied) is left alone.
+- **Mail.** `[Letters] bCourierPosts=0`: no courier stands in the inns; after a talk the innkeeper hands over what came, and has
+  the older papers behind the counter.
+- **Memberships** are on the You page, with Leave (asked twice, 30 days until they have him back). `[Debug] bPage=1` adds a page
+  to the settings: reputation up and down, in and out of any outfit without a trial.
+- **Portraits.** The first picture waits up to 12 s for the person to stand in sight, two people are 4 s apart, nobody is taken
+  again within a minute. In a fight he is taken as he is. What could leave the game's thread did.
+- **Readers.** `plugin/api/GrudgebornReaderAPI.h`: another mod may show the papers and letters, and says when the player reads.
+  `patches/crimson-books` is the first one, a plugin and a download of its own.

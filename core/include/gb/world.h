@@ -1366,6 +1366,9 @@ public:
     std::string refusalText(const std::string& key, const std::string& reason, const std::string& why) const;
     JoinAnswer askToJoin(const std::string& key, PersonId recruiter = kNoPerson);
     bool leaveMembership(const std::string& key);
+    bool debugJoin(const std::string& key);       // the menu's debug page: no trial, no rule
+    std::vector<std::pair<std::string, std::string>> joinable() const;  // (key, name) of every outfit standing that he is not in
+    void debugReputation(float delta);            // world_alignment.cpp
     const Membership* membership(const std::string& key) const;
     const std::map<std::string, Membership>& memberships() const { return memberships_; }
     bool memberOf(OutfitId o) const;                                     // a member of it, or its leader

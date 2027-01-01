@@ -6,6 +6,7 @@
 // The finer steps (torches on the roofs, carrying off the strongbox) belong to the action layer (branch action-layer).
 #include "state.h"
 
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -97,6 +98,8 @@ RE::Actor* PlaceAt(RE::TESBoundObject* base, RE::PlayerCharacter* player, float 
     auto pos = player->GetPosition();
     pos.x += std::sin(angle) * metres * 70.0f;
     pos.y += std::cos(angle) * metres * 70.0f;
+    if (!ground::Indoors(player)) pos = ground::Under(pos);
+    else pos = ground::Inside(player, angle, metres * 70.0f).value_or(player->GetPosition());  // never past the walls
     a->SetPosition(pos, true);
     return a;
 }
@@ -106,6 +109,15 @@ RE::Actor* Place(RE::TESBoundObject* base, RE::PlayerCharacter* player, float me
 }
 
 // ---- a raid in progress ---------------------------------------------------------------------------------------------------
+
+// Somebody still to come in at a door, one at a time: a new man of `key`, a named one (`req`), or one who was left on the
+// other side of it when the player went through (`there`).
+struct Arrival {
+    bool raider = true;
+    std::string key;
+    std::optional<gb::SpawnRequest> req;
+    RE::ActorHandle there;
+};
 
 struct Scene {
     gb::RaidStage st;
@@ -117,6 +129,11 @@ struct Scene {
     // crowd-engine-compat: a Field battle's warbands come onto the field a few at a time, from either side of the player
     int waitRaiders = 0, waitDefenders = 0;           // unnamed men still to come
     int sentRaiders = 0, sentDefenders = 0;           // ...and how many came (their place in the line)
+    std::deque<Arrival> arrivals;                     // through the door they come in by
+    std::optional<ground::Gate> gate;
+    RE::FormID space = 0;                             // where the player is: an interior, or 0 for the open world
+    int passes = 0, arrivedAt = 0, away = 0;          // passes of the ticker: in all, when the arrivals began, out of it
+    std::set<std::uint32_t> dead;                     // handles seen dead (a body may be gone by the end)
 };
 Scene g_scene;
 bool g_staging = false;                      // spawnNear for this scene's named men come back through OnSpawned now
@@ -147,6 +164,11 @@ void Engage(RE::Actor* a, const std::vector<RE::ActorHandle>& foes) {
         }
     if (best) a->StartCombat(best);
 }
+
+constexpr int kArriveWait = 12;       // passes (6 s) the first of them waits for the player to step away from the door
+constexpr int kAwayHired = 120;       // passes (60 s) out of it before it goes on without him, if he is on a side...
+constexpr int kAwayOther = 20;        // ...and if he only happened by
+constexpr int kMeetWithin = 60;       // passes (30 s) for somebody to come and meet them before the place counts as empty
 
 bool Field() { return g_scene.st.kind == gb::RaidTarget::Field; }
 
@@ -187,14 +209,100 @@ void FieldWave(RE::PlayerCharacter* player) {
     for (auto& h : newD) Side(h.get().get(), false), Engage(h.get().get(), g_scene.raiders);
 }
 
+bool Fights(const RE::ActorHandle& h) {
+    auto a = h.get();
+    return a && !a->IsDead() && !people::GaveUp(a.get());
+}
+
+bool WithHim(RE::Actor* a, RE::PlayerCharacter* player) { return ground::Space(a) == ground::Space(player); }
+
+// The next one in at the door, once the player has stepped away from it (or stood there long enough).
+void Arrive(RE::PlayerCharacter* player) {
+    if (g_scene.arrivals.empty()) return;
+    const auto& st = g_scene.st;
+    const auto gate = g_scene.gate;
+    if (gate && gate->at.GetDistance(player->GetPosition()) < 300.0f && g_scene.passes - g_scene.arrivedAt < kArriveWait) return;
+    Arrival in = std::move(g_scene.arrivals.front());
+    g_scene.arrivals.pop_front();
+    RE::NiPoint3 at = gate ? gate->at : player->GetPosition();
+    at.x += static_cast<float>(std::rand() % 80) - 40.0f;
+    at.y += static_cast<float>(std::rand() % 80) - 40.0f;
+    auto door = gate ? gate->door.get() : RE::TESObjectREFRPtr{};
+    RE::ActorHandle who;
+    if (in.there) {
+        auto a = in.there.get();
+        if (!a || a->IsDead() || WithHim(a.get(), player)) return;
+        a->MoveTo(door ? door.get() : player);
+        a->SetPosition(at, true);
+        who = in.there;
+    } else if (in.req) {
+        auto& side = in.raider ? g_scene.raiders : g_scene.defenders;
+        const std::size_t before = side.size();
+        g_staging = true;
+        S().game->spawnNear(*in.req, 2.0f, 4.0f);
+        g_staging = false;
+        if (side.size() == before) return;
+        who = side.back();
+        if (auto a = who.get()) a->SetPosition(at, true);
+    } else {
+        auto placed = player->PlaceObjectAtMe(in.raider ? camps::SpawnBaseFor(in.key) : camps::AnyoneFor(in.key), false);
+        auto* a = placed ? placed->As<RE::Actor>() : nullptr;
+        if (!a) return;
+        a->SetPosition(at, true);
+        if (Outlaw(in.key)) camps::MakeOutlaw(a, in.key);
+        who = a->GetHandle();
+        (in.raider ? g_scene.raiders : g_scene.defenders).push_back(who);
+        g_scene.placed.push_back(who);
+    }
+    auto a = who.get();
+    if (!a) return;
+    if (in.raider && st.defendersHostile) a->GetActorRuntimeData().boolBits.set(RE::Actor::BOOL_BITS::kPlayerTeammate);
+    Engage(a.get(), in.raider ? g_scene.defenders : g_scene.raiders);
+    for (auto& h : in.raider ? g_scene.defenders : g_scene.raiders)  // whoever stood idle for want of a foe
+        if (auto f = h.get(); f && !f->IsDead() && !f->IsInCombat() && WithHim(f.get(), player)) f->StartCombat(a.get());
+    if (g_scene.arrivals.empty()) spdlog::info("raids: everyone is in ({} raiders, {} defenders)", g_scene.raiders.size(), g_scene.defenders.size());
+}
+
+// He went through a door and is still at the place: the fight comes after him.
+void Follow(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
+    const RE::FormID space = ground::Space(player);
+    if (space == g_scene.space) return;
+    g_scene.space = space;
+    if (g_scene.st.march || Field()) return;
+    std::erase_if(g_scene.arrivals, [](const Arrival& a) { return static_cast<bool>(a.there); });
+    g_scene.gate = ground::GateNear(player, 6000.0f);
+    g_scene.arrivedAt = g_scene.passes;
+    if (!g_scene.gate || g_scene.st.location.empty() || std::ranges::find(ctx.locations, g_scene.st.location) == ctx.locations.end()) return;
+    std::size_t n = 0;
+    const auto& r = g_scene.raiders;
+    const auto& d = g_scene.defenders;
+    for (std::size_t i = 0; i < std::max(r.size(), d.size()); ++i) {  // from both sides by turns
+        if (i < r.size() && Fights(r[i]) && !WithHim(r[i].get().get(), player)) g_scene.arrivals.push_back({ true, {}, std::nullopt, r[i] }), ++n;
+        if (i < d.size() && Fights(d[i]) && !WithHim(d[i].get().get(), player)) g_scene.arrivals.push_back({ false, {}, std::nullopt, d[i] }), ++n;
+    }
+    spdlog::info("raids: he went through a door at {}; {} come after him", g_scene.st.place, n);
+}
+
+// One who fell through the world (a hillside, a missing floor): back to where the others are.
+void Rescue(RE::Actor* a, RE::PlayerCharacter* player) {
+    if (!WithHim(a, player) || a->GetPosition().z > player->GetPosition().z - 3500.0f) return;
+    a->SetPosition(g_scene.gate ? g_scene.gate->at : ground::Under(player->GetPosition()), true);
+    spdlog::info("raids: {:08X} had fallen out of the world, put back", a->GetFormID());
+}
+
 void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders, const std::vector<gb::SpawnRequest>& defenders,
            RE::PlayerCharacter* player) {
     g_scene = {};
     g_scene.st = st;
     g_scene.active = true;
     g_scene.endsAt = GameHours() + std::max(0.1f, st.minutes * (1.0f - st.progress * 0.7f)) / 60.0f;
+    g_scene.space = ground::Space(player);
+    // Under a roof they come in by the door, as he did: there is no "35 m behind him" in a hall.
+    const bool byDoor = !Field() && !st.march && ground::Indoors(player) && (g_scene.gate = ground::GateNear(player, 10000.0f)).has_value();
     g_staging = true;
-    for (const auto& req : raiders) S().game->spawnNear(req, 30.0f, 50.0f);
+    for (const auto& req : raiders)
+        if (byDoor) g_scene.arrivals.push_back({ true, {}, req, {} });
+        else S().game->spawnNear(req, 30.0f, 50.0f);
     for (const auto& req : defenders) S().game->spawnNear(req, Field() ? 30.0f : 6.0f, Field() ? 50.0f : 14.0f);
     g_staging = false;
     if (Field()) {  // both warbands, in waves; the named men are already out
@@ -223,13 +331,15 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
     // The rest of the raiders, from their outfit's (and their allies') actor bases.
     for (int i = 0; i < st.unnamedRaiders; ++i) {
         const std::string& key = !st.raiderAllyKeys.empty() && i % 3 == 2 ? st.raiderAllyKeys[static_cast<std::size_t>(i / 3) % st.raiderAllyKeys.size()] : st.raidersKey;
-        if (auto* a = Place(camps::SpawnBaseFor(key), player, 35.0f + 3.0f * static_cast<float>(i % 5), true)) {
+        if (byDoor) {
+            if (camps::SpawnBaseFor(key)) g_scene.arrivals.push_back({ true, key, std::nullopt, {} });
+        } else if (auto* a = Place(camps::SpawnBaseFor(key), player, 35.0f + 3.0f * static_cast<float>(i % 5), true)) {
             if (Outlaw(key)) camps::MakeOutlaw(a, key);
             g_scene.raiders.push_back(a->GetHandle());
             g_scene.placed.push_back(a->GetHandle());
         }
     }
-    if (g_scene.raiders.empty()) {  // no one to place: the sim settles it off-screen
+    if (g_scene.raiders.empty() && g_scene.arrivals.empty()) {  // no one to place: the sim settles it off-screen
         gb::RaidReport r;
         r.staged = false;
         r.march = st.march;
@@ -255,6 +365,18 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
                 if (std::ranges::find(g_scene.defenders, a->GetHandle()) != g_scene.defenders.end()) continue;
                 if (OfOutfit(a.get(), st.targetKey)) g_scene.defenders.push_back(a->GetHandle());
             }
+        // Too few of them about, the rest down in the ruin: some come out at its door to meet them, or stand on the way in.
+        int lacking = st.minDefenders - static_cast<int>(std::ranges::count_if(g_scene.defenders, Fights));
+        if (lacking > 0 && !byDoor) g_scene.gate = ground::GateNear(player, 5000.0f);
+        for (int i = 0; lacking > 0; --lacking, ++i) {
+            if (g_scene.gate && !byDoor) {
+                if (camps::AnyoneFor(st.targetKey)) g_scene.arrivals.push_back({ false, st.targetKey, std::nullopt, {} });
+            } else if (auto* a = PlaceAt(camps::AnyoneFor(st.targetKey), player, byDoor ? 5.0f + static_cast<float>(i % 4) : 22.0f + 2.0f * static_cast<float>(i % 4), 0.0f, byDoor ? 4.0f : 1.4f)) {
+                if (Outlaw(st.targetKey)) camps::MakeOutlaw(a, st.targetKey);
+                g_scene.defenders.push_back(a->GetHandle());
+                g_scene.placed.push_back(a->GetHandle());
+            }
+        }
         for (auto& h : g_scene.raiders) Engage(h.get().get(), g_scene.defenders);
         for (auto& h : g_scene.defenders) Engage(h.get().get(), g_scene.raiders);
     }
@@ -265,16 +387,19 @@ void Stage(const gb::RaidStage& st, const std::vector<gb::SpawnRequest>& raiders
             else if (st.raidersHostile && st.march) a->StartCombat(player);
         }
     if (!st.text.empty()) RE::SendHUDMessage::ShowHUDMessage(st.text.c_str());
-    spdlog::info("raids: staged {} {} at {} ({} raiders, {} defenders, progress {:.2f})", st.raidersKey, st.march ? "march" : "raid", st.place,
-                 g_scene.raiders.size(), g_scene.defenders.size(), st.progress);
+    spdlog::info("raids: staged {} {} at {} ({} raiders, {} defenders, {} to come in at the door, progress {:.2f})", st.raidersKey, st.march ? "march" : "raid",
+                 st.place, g_scene.raiders.size(), g_scene.defenders.size(), g_scene.arrivals.size(), st.progress);
 }
 
 void Finish(gb::RaidReport r) {
     r.march = g_scene.st.march;
     r.raidersPlaced = static_cast<int>(g_scene.raiders.size());
     r.defendersPlaced = static_cast<int>(g_scene.defenders.size());
+    const auto lost = [](const RE::ActorHandle& h) { return !h.get() && !g_scene.dead.contains(h.native_handle()); };  // gone, and nobody saw him die
+    r.raidersPlaced -= static_cast<int>(std::ranges::count_if(g_scene.raiders, lost));
+    r.defendersPlaced -= static_cast<int>(std::ranges::count_if(g_scene.defenders, lost));
     for (std::size_t i = 0; i < g_scene.raiders.size(); ++i)
-        if (auto a = g_scene.raiders[i].get(); !a || a->IsDead()) {
+        if (auto a = g_scene.raiders[i].get(); a ? a->IsDead() : !lost(g_scene.raiders[i])) {
             ++r.raidersKilled;
             if (a && g_scene.byPlayer.contains(a->GetFormID())) {
                 ++r.raidersKilledByPlayer;
@@ -282,7 +407,7 @@ void Finish(gb::RaidReport r) {
             }
         }
     for (auto& h : g_scene.defenders)
-        if (auto a = h.get(); !a || a->IsDead()) {
+        if (auto a = h.get(); a ? a->IsDead() : !lost(h)) {
             ++r.defendersKilled;
             if (a && g_scene.byPlayer.contains(a->GetFormID())) ++r.defendersKilledByPlayer;
         }
@@ -303,7 +428,14 @@ void Finish(gb::RaidReport r) {
 void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
     gb::RaidReport r;
     if (Field() && (g_scene.waitRaiders > 0 || g_scene.waitDefenders > 0)) FieldWave(player);
-    const bool coming = g_scene.waitRaiders > 0 || g_scene.waitDefenders > 0;
+    ++g_scene.passes;
+    Follow(player, ctx);
+    Arrive(player);
+    const bool coming = g_scene.waitRaiders > 0 || g_scene.waitDefenders > 0 || !g_scene.arrivals.empty();
+    for (const auto* side : { &g_scene.raiders, &g_scene.defenders })
+        for (const auto& h : *side)
+            if (auto a = h.get(); a && a->IsDead()) g_scene.dead.insert(h.native_handle());
+            else if (a) Rescue(a.get(), player);
     int raidersUp = 0, defendersUp = 0;
     bool close = false;
     for (auto& h : g_scene.raiders)
@@ -318,11 +450,16 @@ void Watch(RE::PlayerCharacter* player, const gb::PlanContext& ctx) {
     for (auto& h : g_scene.defenders)
         if (auto a = h.get(); a && !a->IsDead() && !people::GaveUp(a.get())) ++defendersUp;
     if (raidersUp == 0 && !coming) return Finish(r);
+    if (coming) close = true;
     if (!close || (!g_scene.st.hold.empty() && ctx.hold != g_scene.st.hold)) {
+        // A step too far, or a door: he has a while to come back before it goes on without him.
+        if (!g_scene.st.march && !Field() && ++g_scene.away < (g_scene.st.withDefenders || g_scene.st.defendersHostile ? kAwayHired : kAwayOther)) return;
         r.playerLeft = true;
         return Finish(r);
     }
-    if (!g_scene.st.march && defendersUp == 0 && !coming && !g_scene.st.withDefenders && !player->IsInCombat()) {  // he stands with them: he is left
+    g_scene.away = 0;
+    if (!g_scene.st.march && defendersUp == 0 && !coming && !g_scene.st.withDefenders && !player->IsInCombat() &&
+        (!g_scene.defenders.empty() || g_scene.passes > kMeetWithin)) {  // he stands with them: he is left
         r.timeUp = true;  // nobody left to stop them
         return Finish(r);
     }

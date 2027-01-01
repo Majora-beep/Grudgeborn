@@ -9,13 +9,14 @@
 namespace gb {
 
 struct FallWatch {
-    enum class Did : std::uint8_t { Nothing, Staged, LeftToOther, Killed };         // what was done about this fall so far
+    enum class Did : std::uint8_t { Nothing, Staged, LeftToOther, LeftToMaybe, Killed };  // what was done about this fall so far
     enum class Do : std::uint8_t { Nothing, TakeIt, Kill, KillOutright, StandUp, LeaveMortal };  // what to do now
 
     static constexpr int kMissed = 4;     // ticks of half a second: down this long and nobody took it
     static constexpr int kBrawl = 24;     // a brawl ends itself, unless its quest is stuck
     static constexpr int kSettle = 6;     // time to get up after a defeat, or to die of a death
     static constexpr int kOther = 60;     // another death mod has it
+    static constexpr int kMaybe = 16;     // one that only looks like it may be: its chance, then it is the death it was
     static constexpr int kTries = 3;
 
     Did last = Did::Nothing;
@@ -40,12 +41,13 @@ struct FallWatch {
             return Do::LeaveMortal;
         }
         ++ticks;
-        const int wait = last == Did::Nothing ? (brawl ? kBrawl : kMissed) : last == Did::LeftToOther ? kOther : kSettle;
+        const int wait = last == Did::Nothing ? (brawl ? kBrawl : kMissed) : last == Did::LeftToOther ? kOther : last == Did::LeftToMaybe ? kMaybe : kSettle;
         if (ticks < wait) return Do::Nothing;
         ticks = 0;
         switch (last) {
         case Did::Nothing: return Do::TakeIt;
-        case Did::LeftToOther: return Do::Kill;
+        case Did::LeftToOther:
+        case Did::LeftToMaybe: return Do::Kill;
         case Did::Staged: return ++tries <= kTries ? Do::StandUp : Do::Kill;  // told and over, yet still on his knees
         default: return ++tries == 1 ? Do::KillOutright : Do::StandUp;        // something keeps him alive: then let him live
         }

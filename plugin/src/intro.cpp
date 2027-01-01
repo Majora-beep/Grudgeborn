@@ -414,7 +414,7 @@ bool CanShoot(RE::Actor* a, const gb::ui::TitleCard& card, bool quick) {
     if (!g_set.cinematic || !FreeCamHook::installed || !player || !cam || !cam->cameraRoot || !ui || !cm || g_shot.on) return false;
     if (player->IsDead() || player->AsActorState()->IsBleedingOut() || player->IsInKillMove() || player->IsOnMount() || player->IsInMidair()) return false;
     if (a->IsDead() || a->IsInKillMove() || !a->Is3DLoaded() || cam->IsInFreeCameraMode()) return false;
-    if (ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) return false;
+    if (ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Reading()) return false;
     std::uint32_t controls = 0, stored = 0;
     cm->GetControlsState(controls, stored);
     if ((controls & kNeeded) != kNeeded) return false;

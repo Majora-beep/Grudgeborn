@@ -358,6 +358,9 @@ void AskAboutOldSave() {
 void OnMessage(SKSE::MessagingInterface::Message* msg) {
     auto& s = S();
     switch (msg->type) {
+    case SKSE::MessagingInterface::kPostLoad:
+        ui::ListenToReaders();
+        break;
     case SKSE::MessagingInterface::kDataLoaded:
         if (s.dataOk) {
             DropMissingContent();
@@ -466,6 +469,7 @@ void ApplySettings() {
     traits::LoadSettings();
     secondwind::LoadSettings();
     checkpoints::LoadSettings();
+    letters::LoadSettings();
     defeat::LoadConfig(s.data.defeat);
     defeat::ModeChanged();
     if (s.sim) s.sim->applySettings(s.settings, s.data.defeat);
@@ -477,7 +481,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse) {
     SKSE::Init(skse);
     grudge::SetupLog();
     auto& s = grudge::S();
-    spdlog::info("Grudgeborn loaded, runtime {}", skse->RuntimeVersion().string());
+    spdlog::info("Grudgeborn {} loaded, runtime {}", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string("."), skse->RuntimeVersion().string());
 
     // Data next to the DLL: Data/SKSE/Plugins/Grudgeborn/*.json
     try {

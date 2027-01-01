@@ -116,7 +116,7 @@ bool Humanoid(RE::Actor* a) {
 
 // Never: creatures, undead, the game's uniques, essentials and protected (quest) actors.
 bool MayGoDown(RE::Actor* a) {
-    if (!Humanoid(a) || !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead") || a->IsProtected()) return false;
+    if (!Humanoid(a) || !a->HasKeywordString("ActorTypeNPC") || a->HasKeywordString("ActorTypeUndead") || a->IsProtected() || defeat::OtherHas(a)) return false;
     auto* base = a->GetActorBase();
     return base && !people::IsNamed(a) && !base->IsEssential() && !base->IsProtected();
 }
@@ -329,7 +329,9 @@ void TickFalling() {
             continue;
         }
         if (!f.killed) {
+            spdlog::info("mercy: {} is finished now (life state {})", NameOf(a), static_cast<int>(a->AsActorState()->GetLifeState()));
             Release(a);
+            const Doing doing("the killing blow (the game's own kill)");
             if (!Gone(a)) a->KillImmediate();
             f.killed = true;
             f.since = now;
@@ -346,6 +348,7 @@ void TickFalling() {
             continue;
         }
         if (f.step < static_cast<int>(std::size(kHelp)) && ms >= kHelp[f.step]) {
+            const Doing doing("helping the dead one fall");
             switch (f.step++) {
             case 0: a->NotifyAnimationGraph("RagdollInstant"); break;
             case 1: a->PotentiallyFixRagdollState(); break;
@@ -592,6 +595,7 @@ void TickSearch() {
 }
 
 void Choose(RE::FormID id, int action) {
+    const Doing doing("the choice");
     auto it = g_down.find(id);
     if (it == g_down.end()) return;
     auto ptr = it->second.actor.get();
@@ -1200,6 +1204,7 @@ void Frame() {
     if (!tasks) return;
     tasks->AddTask([] {
         queued = false;
+        const Doing doing("those on their knees");
         TickSteady();
         TickFalling();
         TickRising();

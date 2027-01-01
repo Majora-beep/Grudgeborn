@@ -270,7 +270,7 @@ bool IsNamed(RE::Actor* a) {
 // by a temporary modifier, for three days, and he puts his weapon away. A townsman is peaceful by his base values, so he
 // never counts; nor does a man who only runs, who may turn and fight again.
 bool GaveUp(RE::Actor* a) {
-    if (mercy::Lying(a)) return true;
+    if (mercy::Lying(a) || defeat::OtherHas(a)) return true;
     auto* av = a && !a->IsDead() && !a->IsInCombat() ? a->AsActorValueOwner() : nullptr;
     if (!av) return false;
     const auto taken = [&](RE::ActorValue v) { return av->GetBaseActorValue(v) >= 1.0f && av->GetActorValue(v) < 0.5f; };
@@ -678,6 +678,8 @@ public:
         auto pos = player->GetPosition();
         pos.x += std::sin(angle) * dist;
         pos.y += std::cos(angle) * dist;
+        if (!ground::Indoors(player)) pos = ground::Under(pos);
+        else pos = ground::Inside(player, angle, dist).value_or(player->GetPosition());  // this side of the walls
         actor->SetPosition(pos, true);
         Engage(actor, req);
     }

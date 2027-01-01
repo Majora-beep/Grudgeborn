@@ -61,8 +61,14 @@ constexpr float kEnough = 0.3f;
 void PlayerFights(bool on) {
     auto* p = Player();
     townsfolk::Brawls(p, on);
-    if (on) p->GetActorRuntimeData().boolFlags.set(RE::Actor::BOOL_FLAGS::kEssential);
-    else p->GetActorRuntimeData().boolFlags.reset(RE::Actor::BOOL_FLAGS::kEssential);
+    static bool ours = false;  // the mark may be the defeat's, or another death mod's: then it stays
+    auto& flags = p->GetActorRuntimeData().boolFlags;
+    if (on && !flags.any(RE::Actor::BOOL_FLAGS::kEssential)) {
+        flags.set(RE::Actor::BOOL_FLAGS::kEssential);
+        ours = true;
+    } else if (!on && std::exchange(ours, false)) {
+        flags.reset(RE::Actor::BOOL_FLAGS::kEssential);
+    }
 }
 
 void AtLeast(RE::Actor* a, float share) {  // nobody goes home dying of it

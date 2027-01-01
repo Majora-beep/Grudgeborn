@@ -28,6 +28,15 @@ struct State {
 };
 State& S();
 
+// What we do on the game's thread, in a word, for the log if the game stops there (ticker.cpp). Literals only.
+inline std::atomic<const char*> g_doing{ "nothing" };
+struct Doing {
+    explicit Doing(const char* what) : before(g_doing.exchange(what)) {}
+    ~Doing() { g_doing = before; }
+    Doing(const Doing&) = delete;
+    const char* before;
+};
+
 // factions.cpp: Skyrim faction FormID -> the faction key outfits.json uses.
 namespace factions {
 void Resolve(const gb::WorldData& data);
@@ -274,6 +283,9 @@ void Install();
 void Reset();
 void Tick();               // main thread, from the ticker (also while a dialogue is open)
 void GiveGold(int amount); // GameApi::courierGold
+void LoadSettings();       // Grudgeborn.ini [Letters], again after a change in the menu
+bool Posts();              // a courier stands in every inn
+bool AtCounter(RE::Actor* innkeeper);  // none does: the innkeeper hands over what came. False: nothing did
 void Open();               // the letters menu, as the L key opens it (the Grudgeborn menu's "Write a letter")
 bool IsPost(const RE::TESObjectREFR* ref);  // the courier standing in this inn: talking to him opens the letters menu
 }
@@ -451,6 +463,10 @@ struct Prompt {
     std::function<void(int)> then;
 };
 void Ask(Prompt p);                               // any thread
+// Another mod that shows papers and letters its own way (plugin/api/GrudgebornReaderAPI.h).
+void ListenToReaders();                           // kPostLoad
+bool OfferToReader(const std::string& bookText, bool letter);  // main thread. True: it has taken it, show nothing
+bool Reading();                                   // the player reads something in that mod: no questions, no scenes
 void Tell(const std::string& text, const std::string& title = {});  // something to read, with one button
 bool Asking();                                    // a question is up or about to be, ours or a message box of the game's
 std::uint32_t PersonOf(RE::Actor* a);             // his PersonId, 0 = nobody the sim knows
@@ -529,10 +545,11 @@ void Tick();                            // every ticker pass
 void TellOn();                          // the telling of a defeat, every 50 ms while Hurry()
 bool Hurry();                           // any thread
 bool Staging();                         // a defeat is being told (black, or the sky): the controls are taken
+bool OtherHas(RE::Actor* a);            // another mod's defeat (Acheron) has him down: hands off
 void Guard(bool on);                    // nothing harms the player while a camera shot has his hands tied (intro.cpp)
 void GiveItems(std::uint32_t gameRef, const std::vector<gb::HeldItem>& items);
-constexpr std::uint32_t kRecord = 'USED';  // co-save record: when the player last wore each thing (a robber may leave those)
-constexpr std::uint32_t kRecordVersion = 1;
+constexpr std::uint32_t kRecord = 'USED';  // co-save record: when the player last wore each thing (a robber may leave those); 2: and whose his essential mark is
+constexpr std::uint32_t kRecordVersion = 2;
 void Save(SKSE::SerializationInterface* s);
 bool Load(SKSE::SerializationInterface* s, std::uint32_t type, std::uint32_t version, std::uint32_t length);  // true: was ours
 void Revert();
@@ -560,6 +577,19 @@ void Tick(const gb::PlayerState& st);
 void Reset();
 void NoteHit(RE::Actor* target, RE::Actor* cause, const RE::TESHitEvent& e);  // the last blow, for the clues at death
 void Scan(RE::Actor* dying, RE::Actor* killer, gb::GameEvent& ev);           // a kill by the player's side: fills the sight
+}
+
+// ground.cpp: where somebody can be put down: on the floor, on this side of the walls, or in at the door.
+namespace ground {
+struct Gate {
+    RE::ObjectRefHandle door;  // a load door
+    RE::NiPoint3 at;           // where it puts whoever comes in by it
+};
+bool Indoors(RE::TESObjectREFR* r);
+RE::FormID Space(RE::TESObjectREFR* r);                                                 // the interior he is in; 0 = the open world
+RE::NiPoint3 Under(const RE::NiPoint3& at);                                             // the floor or the land at that spot
+std::optional<RE::NiPoint3> Inside(RE::TESObjectREFR* from, float heading, float reach);  // up to `reach` that way, short of a wall
+std::optional<Gate> GateNear(RE::TESObjectREFR* from, float reach);                     // the nearest load door (his own, if he just came in)
 }
 
 // raids.cpp: raids between outfits (gb/raids.h): signs, calls for help, warning or joining in dialogue, raids played live.

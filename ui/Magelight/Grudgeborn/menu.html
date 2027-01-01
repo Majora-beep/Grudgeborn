@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Grudgeborn menu (Magelight UI view, Data/Magelight/Grudgeborn/menu.html; it holds UI mode while open). Filled by
      gbOpen(json) from plugin/src/ui.cpp (gb::ui::menuJson). Calls the plugin: gbClose, gbRefresh, gbPage(id),
-     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json), gbBeast(json), gbTakeJob(json), gbTrackJob(json), gbSquadOrder(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
+     gbSetting(json), gbGameSetting(json), gbMarkRead(id), gbWrite, gbPortraits(json), gbSketches(json), gbBeast(json), gbTakeJob(json), gbTrackJob(json), gbSquadOrder(json), gbLeave(key), gbDebug(json). The plugin calls: gbOpen, gbShowPage(json), gbSettings,
      gbNotices(json), gbPortrait, gbSketch(json), gbInput(json), gbPad(button), gbStick(dir), gbFigures, gbFigureState(json),
      gbData(json): as gbOpen, the page staying where it is, gbTaken(json), gbTracked(json),
      gbPaper(json): a broadsheet handed over (news.h issueJson), shown alone, closing the menu with it. Figures:
@@ -1133,10 +1133,10 @@ window.gbData = (s) => {
 };
 window.gbTracked = (s) => { let r; try { r = JSON.parse(s); } catch (e) { return; } if (r.on && !r.ok) { untracked = r.job; if (sec === "Jobs" && !paper && !person) stayPut(); } };
 function stayPut() {
-  const at = $("body").scrollTop, track = cur && cur.dataset.track;
+  const at = $("body").scrollTop, track = cur && cur.dataset.track, rep = cur && cur.dataset.rep;
   render();
   $("body").scrollTop = at;
-  const e = track && document.querySelector(`[data-track="${track}"]`);
+  const e = track ? document.querySelector(`[data-track="${track}"]`) : rep && document.querySelector(`[data-rep="${rep}"]`);
   if (e) focusEl(e, true);
 }
 // The faces in the notices: drawn by the plugin from the portraits it keeps, in this sheet's own ink, and set as each one
@@ -1388,6 +1388,21 @@ function metPage() {
   showCard($("body").querySelector('[data-row="0"]'));
   footer([["nav", "Navigate"], ["a", "Look closer"], ["lr", "Page"], ["view", "Section"], ["b", "Close"]]);
 }
+let leaving = "";  // asked twice
+function leaveOnClick() {
+  $("body").querySelectorAll("[data-leave]").forEach((e) => e.onclick = () => {
+    const k = e.dataset.leave, sure = leaving === k, top = $("body").scrollTop;
+    leaving = sure ? "" : k;
+    if (sure) return call("gbLeave", k);
+    render();
+    $("body").scrollTop = top;
+    const again = document.querySelector(`[data-leave="${k}"]`);
+    if (again) focusEl(again, true);
+  });
+}
+const leaveRow = (m) => `<div class="wear link" data-nav data-leave="${esc(m.key)}"><span class="tag ${leaving === m.key ? "red" : ""}">${leaving === m.key ? "Sure?" : "Leave"}</span>
+      <span>${esc(cap(m.name))}<span style="color:var(--dim)"> &nbsp;-&nbsp; ${leaving === m.key ? "Select again to walk out. They won't take you back soon."
+        : m.trial ? "You are on trial" : esc(m.title) + (m.stipend && !m.leader ? `, ${m.stipend} septims a week` : "") + (m.nextTitle ? `. Next: ${esc(m.nextTitle)}` : "")}</span></span></div>`;
 function you() {
   const p = D.player, c = p.counts || {}, nem = D.nemeses.filter((n) => !n.against);
   const own = p.wearable || [];
@@ -1398,6 +1413,7 @@ function you() {
   $("body").innerHTML = `<div class="cols"><div>
       <h3>Your titles</h3>${own.length ? own.map((t) => wear(t.title, t.how, t.foe)).join("") + wear("", "People see only your face.") : `<p class="empty">None yet. Become a thane, lead a guild, end a band, or make a name for yourself.</p>`}
       ${p.mainQuest ? `<p>${esc(p.mainQuest)}</p>` : ""}
+      ${((D.belongs || {}).in || []).length ? `<h3>You belong to</h3>${D.belongs.in.map(leaveRow).join("")}` : ""}
       <h3>Standing</h3>${D.standings.length ? `<div class="kv">${D.standings.map((s) => `<div class="k">${esc(s.place)}</div><div>${esc(cap(s.word))}${s.fear >= 1 ? " - feared" : ""}</div>`).join("")}</div>` : `<p class="empty">No one knows you.</p>`}
       <h3>The one who beat the Dragonborn</h3>${titleBlock(p.title || {})}
       <h3>Companions</h3>${D.followers.length ? D.followers.map((f, i) => `<div class="tie link ${f.nemesis ? "foe" : ""}" data-nav data-fo="${i}"><span class="tag ${f.with ? "tan" : ""}">${f.with ? "With you" : "Away"}</span>
@@ -1419,6 +1435,7 @@ function you() {
     </div></div>`;
   $("body").querySelectorAll("[data-p]").forEach((e) => e.onclick = () => openPerson(+e.dataset.p));
   $("body").querySelectorAll("[data-fo]").forEach((e) => e.onclick = () => { fo = +e.dataset.fo; go("Followers"); });
+  leaveOnClick();
   $("body").querySelectorAll("[data-wear]").forEach((e) => e.onclick = () => {  // one at a time; picked where he stands, nothing moves
     p.worn = e.dataset.wear;
     call("gbWearTitle", p.worn);
@@ -1626,9 +1643,11 @@ function notices() {
 let setPart = "Gameplay", putBack = false;
 function settings() {
   const parts = D.game && (D.game.groups || []).length ? ["Gameplay", "Display"] : ["Display"];
+  if (parts.length > 1 && D.game.groups.some((g) => g.settings.some((e) => e.id === "Debug.bPage" && e.on))) parts.push("Debug");
   if (!parts.includes(setPart)) setPart = parts[0];
   const chooseParts = () => { if (parts.length > 1) strip(parts, parts.indexOf(setPart), (i) => { setPart = parts[i]; putBack = false; render(); }); };
   if (setPart === "Gameplay") { gameSettings(); chooseParts(); return; }
+  if (setPart === "Debug") { debugPage(); chooseParts(); return; }
   const s = D.settings;
   if (!GB_THEMES.some((x) => x.id === s.theme)) s.theme = GB_THEME.id;  // none saved yet, or a theme since removed
   frame("Settings", "What you see, and how you open it");
@@ -1676,6 +1695,23 @@ function settings() {
   });
   $("rebind").onclick = () => { capturing = !capturing; render(); focusEl($("rebind"), true); };
   footer([["nav", "Navigate"], ["a", "Change"], ...(parts.length > 1 ? [["lr", "Gameplay / Display"]] : []), ["view", "Section"], ["b", "Close"]]);
+}
+
+// For trying things out and for putting right what went wrong. Nothing here has a cost or a rule.
+function debugPage() {
+  frame("Settings", "Debug");
+  const a = D.player.align || {}, b = D.belongs || { in: [], can: [] };
+  const at = Math.round(a.overall ?? a.truth ?? 0);
+  const step = (v) => `<span data-nav data-rep="${v}">${v > 0 ? "+" : "&minus;"}${Math.abs(v)}</span>`;
+  $("body").innerHTML = `<p class="gfoot" style="margin:0 0 2vh">These change your game for good. Make a save first.</p><div class="cols"><div>
+      <h3>Your reputation</h3>${a.on ? `<p>${at > 0 ? "+" : ""}${at} &nbsp;-&nbsp; ${esc(a.rank)}</p><div class="seg">${[-200, -50, -10, 10, 50, 200].map(step).join("")}</div>` : `<p class="empty">Reputation is switched off.</p>`}
+      <h3>You belong to</h3>${b.in.length ? b.in.map(leaveRow).join("") : `<p class="empty">No one.</p>`}
+    </div><div><h3>Join without a trial</h3>${b.can.map((m) => `<div class="wear link" data-nav data-join="${esc(m.key)}"><span class="tag">Join</span><span>${esc(cap(m.name))}</span></div>`).join("") || `<p class="empty">No one left to join.</p>`}
+    </div></div>`;
+  leaveOnClick();
+  $("body").querySelectorAll("[data-rep]").forEach((e) => e.onclick = () => call("gbDebug", JSON.stringify({ rep: +e.dataset.rep })));
+  $("body").querySelectorAll("[data-join]").forEach((e) => e.onclick = () => call("gbDebug", JSON.stringify({ join: e.dataset.join })));
+  footer([["nav", "Navigate"], ["a", "Choose"], ["lr", "Gameplay / Display / Debug"], ["view", "Section"], ["b", "Close"]]);
 }
 
 // How the world plays: the plugin's list (data/settings_page.json over Grudgeborn.ini). A pick takes hold at once; the

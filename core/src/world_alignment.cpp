@@ -206,6 +206,10 @@ void World::alignNotice(const AlignDeed& d, bool rumour) {
     onNotice(m);
 }
 
+void World::debugReputation(float delta) {
+    if (alignmentOn()) align_.truth = clampAlign(align_.truth + delta);
+}
+
 std::uint32_t World::alignmentDeed(const std::string& key, const AlignContext& ctx) {
     if (!alignmentOn()) return 0;
     const auto it = data_.align.deeds.find(key);

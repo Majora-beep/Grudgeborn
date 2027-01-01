@@ -13,17 +13,21 @@
 // proper Grudgeborn menu can call the same Simulation methods.
 #include "state.h"
 
+#include "gb/game_settings.h"
+
 #include <nlohmann/json.hpp>
 
 #include <fstream>
 #include <functional>
+#include <iterator>
 
 namespace grudge::letters {
 namespace {
 
 struct Settings {
     std::uint32_t key = 0x26;         // DIK_L
-    bool posts = true;                // a courier in every inn
+    bool posts = true;                // a courier in every inn (Grudgeborn.ini [Letters]); without them the innkeeper has the mail
+    bool postsJson = true;            // ...and the older way to say so: settings.json "courierPosts"
     float findEveryHours = 2;         // the roaming courier looks for the player at most this often (game hours)
 } g_cfg;
 
@@ -81,6 +85,7 @@ void ShowLetter(const gb::LetterView& v, std::function<void()> back) {
         text = std::format("{} to {}\nSent {}{}\n{}\n\n{}", v.kind, v.correspondent, v.sentOn, v.gold > 0 ? std::format(" with {} septims", v.gold) : "", v.status, v.body);
     else
         text = std::format("{}\n\n{}", v.subject, v.body);
+    if (ui::OfferToReader(text, true)) return;
     Show(text, { "Back", "Close" }, [back](int b) {
         if (b == 0) back();
     });
@@ -230,7 +235,7 @@ void WriteMenu(bool atPost) {
     });
 }
 
-void Collect(bool atPost) {
+void Collect(bool atPost, const std::string& from = "The courier") {
     auto& s = S();
     g_giveDirect = true;  // he's standing right here
     const auto mail = s.sim->collectMail();
@@ -241,7 +246,7 @@ void Collect(bool atPost) {
     }
     int gold = 0;
     for (const auto& v : mail) gold += v.gold;
-    Show(std::format("The courier hands you {} letter{}{}.", mail.size(), mail.size() == 1 ? "" : "s", gold > 0 ? std::format(" and {} septims", gold) : ""),
+    Show(std::format("{} hands you {} letter{}{}.", from, mail.size(), mail.size() == 1 ? "" : "s", gold > 0 ? std::format(" and {} septims", gold) : ""),
          { "Read them", "Close" }, [atPost](int b) {
              if (b == 0) ReadList(0, atPost);
          });
@@ -324,7 +329,7 @@ void UpdatePost(RE::PlayerCharacter* player) {
     if (cell == g_postCell) return;
     RemovePost();
     g_postCell = cell;
-    if (!g_cfg.posts || !cell || !cell->IsInteriorCell() || !AtInn(player)) return;
+    if (!cell || !cell->IsInteriorCell() || !AtInn(player)) return;
     auto* base = PostBase();
     if (!base) return;
     // One left over from a save made in this inn: use it.
@@ -334,10 +339,11 @@ void UpdatePost(RE::PlayerCharacter* player) {
         return f ? f : RE::TESForm::LookupByEditorID<RE::TESFaction>("JobInnkeeperFaction");
     }();
     cell->ForEachReference([&](RE::TESObjectREFR* r) {
-        if (r->GetBaseObject() == base && !r->IsDisabled() && !r->IsDeleted()) g_post = r->GetHandle();
+        if (r->GetBaseObject() == base && !r->IsDisabled() && !r->IsDeleted() && (g_cfg.posts || r->GetFormID() >= 0xFF000000)) g_post = r->GetHandle();
         if (auto* a = r->As<RE::Actor>(); a && !innkeeper && innFaction && a->IsInFaction(innFaction)) innkeeper = a;
         return RE::BSContainer::ForEachResult::kContinue;
     });
+    if (!g_cfg.posts) return RemovePost();  // switched off: nor the one the save still has here
     if (g_post.get() || !innkeeper) return;
     // A fixed spot: beside where the innkeeper was placed in the inn, whatever he is doing now.
     RE::NiPoint3 pos{}, rot{};
@@ -390,17 +396,27 @@ void Install() {
         if (f) {
             const auto j = nlohmann::json::parse(f, nullptr, true, true);
             g_cfg.key = j.value("lettersKey", g_cfg.key);
-            g_cfg.posts = j.value("courierPosts", g_cfg.posts);
+            g_cfg.postsJson = j.value("courierPosts", g_cfg.postsJson);
             g_cfg.findEveryHours = j.value("courierFindsYouEveryHours", g_cfg.findEveryHours);
         }
     } catch (const std::exception& e) {
         spdlog::warn("letters: settings.json: {}", e.what());
     }
+    LoadSettings();
     static InputSink input;
     static ActivateSink activate;
     if (auto* dev = RE::BSInputDeviceManager::GetSingleton()) dev->AddEventSink(&input);
     if (auto* src = RE::ScriptEventSourceHolder::GetSingleton()) src->AddEventSink<RE::TESActivateEvent>(&activate);
     spdlog::info("letters: key {:#x}, courier posts {}", g_cfg.key, g_cfg.posts ? "on" : "off");
+}
+
+void LoadSettings() {
+    auto in = config::Open();
+    const std::string text{ std::istreambuf_iterator<char>(in), {} };
+    const auto v = gb::iniGet(text, "Letters", "bCourierPosts");
+    const bool posts = g_cfg.postsJson && !(v && gb::sameValue(*v, "0"));
+    if (posts != g_cfg.posts) g_postCell = nullptr;  // look at this inn again
+    g_cfg.posts = posts;
 }
 
 void Reset() {
@@ -438,6 +454,7 @@ void Tick() {
     const float hours = cal ? cal->GetHoursPassed() : 0.0f;
     if (hours - g_lastFind < g_cfg.findEveryHours || s.sim->mailWaiting() == 0) return;
     if (ui->GameIsPaused() || player->IsInCombat() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui::Asking()) return;
+    if (!g_cfg.posts && AtInn(player) && !s.sim->urgentMail()) return;  // here the innkeeper has it
     if (!people::InTown(player) && !AtInn(player) && !s.sim->urgentMail()) return;  // a captor's letter finds him anywhere
     g_lastFind = hours;
     const auto mail = s.sim->collectMail();  // gold goes to the vanilla courier (GiveGold)
@@ -476,6 +493,25 @@ void GiveGold(int amount) {
 }  // namespace grudge::letters
 
 namespace grudge::letters {
+bool Posts() { return g_cfg.posts; }
+// Spoken to the innkeeper, with no courier standing in the inn: whatever came for the player. False: nothing did.
+bool AtCounter(RE::Actor* innkeeper) {
+    auto& s = S();
+    if (g_cfg.posts || !innkeeper || !s.worldReady || !s.sim || s.sim->mailWaiting() == 0) return false;
+    const int n = s.sim->mailWaiting();
+    ui::Prompt q;
+    q.title = "Letters";
+    q.name = people::Shown(innkeeper);
+    q.text = n == 1 ? "\"A courier left a letter here for you.\"" : "\"A courier left some letters here for you.\"";
+    q.buttons = { "Take them", "Not now" };
+    if (n == 1) q.buttons[0] = "Take it";
+    q.cancel = 1;
+    q.then = [name = q.name](int b) {
+        if (b == 0) Collect(false, name);
+    };
+    ui::Ask(std::move(q));
+    return true;
+}
 void Open() { OpenMain(false); }  // the menu's Letters tab: "Write a letter"
 bool IsPost(const RE::TESObjectREFR* ref) {
     const auto post = g_post.get();

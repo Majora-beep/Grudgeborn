@@ -478,6 +478,33 @@ bool World::leaveMembership(const std::string& key) {
     return true;
 }
 
+bool World::debugJoin(const std::string& key) {
+    const MembershipDef* d = membershipDef(key);
+    if (!d || d->ranks.empty()) return false;
+    const Outfit* o = outfit(membershipOutfit(key));
+    if (!d->outfit.empty() && (!o || !o->alive || o->away())) return false;
+    if (const Membership* m = membership(key); m && active(m->state)) return false;
+    Membership& m = memberships_[key];
+    const JobId trial = m.state == MemberState::Trial ? m.trialJob : 0;
+    m.key = key;
+    memberJoin(m, *d, "by the debug page");
+    if (trial)  // nothing left to prove
+        for (auto& j : playerJobs_)
+            if (j.id == trial && (j.state == JobState::Active || j.state == JobState::Offered)) j.state = JobState::Expired;
+    return true;
+}
+
+std::vector<std::pair<std::string, std::string>> World::joinable() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& [key, d] : data_.membership.defs) {
+        const Outfit* o = outfit(membershipOutfit(key));
+        if (d.ranks.empty() || (!d.outfit.empty() && (!o || !o->alive || o->away()))) continue;
+        if (const Membership* m = membership(key); m && active(m->state)) continue;
+        out.emplace_back(key, o ? o->name : std::string("the bandits"));
+    }
+    return out;
+}
+
 // ---- standing in the outfit ---------------------------------------------------------------------------------------
 
 const Membership* World::membership(const std::string& key) const {
@@ -976,6 +1003,8 @@ std::vector<MembershipView> World::membershipViews() const {
         v.stipend = r.stipend;
         v.jobsDone = m.jobsDone;
         v.succession = std::string(toString(d->succession));
+        v.in = active(m.state);
+        v.trial = m.state == MemberState::Trial;
         std::string perks;
         for (int i = 0; i <= std::min(m.rank, v.ranks - 1); ++i)
             if (!d->ranks[static_cast<std::size_t>(i)].perk.empty()) perks += (perks.empty() ? "" : "; ") + d->ranks[static_cast<std::size_t>(i)].perk;

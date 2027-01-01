@@ -110,7 +110,7 @@ std::set<std::string> g_declined;  // "bellman:1347": not offered again this ses
 
 // The courier's bundle: every paper of the last weeks, to be bought and read however late (user: a failsafe for a missed
 // one). He stays on the list until he has what he wants.
-void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus) {
+void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus, bool counter = false) {
     auto& s = S();
     auto* player = RE::PlayerCharacter::GetSingleton();
     if (!s.worldReady || !s.sim || !player) return;
@@ -119,7 +119,7 @@ void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus) {
     const int gold = player->GetGoldAmount();
     ui::Prompt q;
     q.title = "Older papers";
-    q.sub = "The courier unties his bundle";
+    q.sub = counter ? "A pile of them, behind the counter" : "The courier unties his bundle";
     q.facts = { { "You carry", std::format("{} septims", gold) } };
     for (const auto& b : all)
         q.rows.push_back({ .group = b.name, .text = std::format("No. {}", b.number), .sub = b.lead.empty() ? b.date : b.date + ". " + b.lead,
@@ -127,7 +127,7 @@ void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus) {
     q.focus = focus;
     q.buttons = { "Done" };
     q.cancel = 0;
-    q.then = [all, sellerHandle, hold](int r) {
+    q.then = [all, sellerHandle, hold, counter](int r) {
         const int i = r - ui::Prompt::kRow;
         auto& st = S();
         auto* pc = RE::PlayerCharacter::GetSingleton();
@@ -145,7 +145,7 @@ void Bundle(RE::ObjectRefHandle sellerHandle, std::string hold, int focus) {
             spdlog::info("news: bought {} No. {} out of the bundle", b.name, b.number);
             ui::Notice(std::format("{}, No. {}, is kept with your letters.", b.name, b.number), gb::Notice::Prompt);
         }
-        Bundle(sellerHandle, hold, i);
+        Bundle(sellerHandle, hold, i, counter);
     };
     ui::Ask(std::move(q));
 }
@@ -162,15 +162,17 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     const std::string sellerName = seller->GetName();
     const bool courier = IsCourier(seller->As<RE::Actor>());
     // A courier on the road always has his bundle to show; everyone else speaks up only for one that is news to him.
-    if ((bs->owned || g_declined.contains(tag)) && (!courier || letters::IsPost(seller.get()))) return;
+    // With no couriers in the inns, the innkeeper has the older ones too.
+    const bool counter = !courier && !letters::Posts(), bundle = courier || counter;
+    if ((bs->owned || g_declined.contains(tag)) && (!bundle || letters::IsPost(seller.get()))) return;
     const std::string hold = HoldFor(seller.get());
     const std::string page = bs->pageJson, text = bs->bookText;
     if (bs->owned) {
         ui::Ask({ .title = std::format("{}, No. {}", bs->name, bs->number), .text = "You already have this one.",
                   .buttons = { "Read it", "Older papers", "Not now" }, .cancel = 2,
-                  .then = [page, text, sellerHandle, hold](int b) {
+                  .then = [page, text, sellerHandle, hold, counter](int b) {
                       if (b == 0) ui::ShowBroadsheet(page, text);
-                      else if (b == 1) Bundle(sellerHandle, hold, 0);
+                      else if (b == 1) Bundle(sellerHandle, hold, 0, counter);
                   } });
         return;
     }
@@ -186,10 +188,10 @@ void Offer(RE::ObjectRefHandle sellerHandle) {
     q.text = courier ? std::format("\"{}! The new one, fresh off the press.\"\n\nIt still smells of ink.", bs->name) : std::string("There is one left behind the counter.");
     q.facts = { { "Price", std::format("{} septims", bs->price) }, { "You carry", std::format("{} septims", player->GetGoldAmount()) } };
     q.buttons = { "Buy", "Buy and read", "Not now" };  // a copy bought is kept under Letters
-    if (courier) q.buttons.insert(q.buttons.begin() + 2, "Older papers");
-    q.cancel = courier ? 3 : 2;
-    q.then = [bs = *bs, tag, sellerHandle, courier, sellerName, hold](int b) {
-        if (courier && b == 2) return Bundle(sellerHandle, hold, 0);
+    if (bundle) q.buttons.insert(q.buttons.begin() + 2, "Older papers");
+    q.cancel = bundle ? 3 : 2;
+    q.then = [bs = *bs, tag, sellerHandle, courier, bundle, counter, sellerName, hold](int b) {
+        if (bundle && b == 2) return Bundle(sellerHandle, hold, 0, counter);
         auto& st = S();
         auto* pc = RE::PlayerCharacter::GetSingleton();
         if ((b != 0 && b != 1) || !pc || !st.sim) {
@@ -247,16 +249,24 @@ struct MenuSink : RE::BSTEventSink<RE::MenuOpenCloseEvent> {
             g_partner = topics ? topics->speaker : RE::ObjectRefHandle{};
             return RE::BSEventNotifyControl::kContinue;
         }
-        RE::ObjectRefHandle seller, partner;
+        RE::ObjectRefHandle seller, partner, keeper;
         {
             std::lock_guard lock(g_mutex);
             seller = std::exchange(g_seller, {});
             partner = std::exchange(g_partner, {});
         }
-        if (!seller)
-            if (auto who = partner.get(); who && IsCourier(who->As<RE::Actor>())) seller = partner;
-        if (seller)
-            if (auto* tasks = SKSE::GetTaskInterface()) tasks->AddTask([seller] { Offer(seller); });
+        if (auto who = partner.get(); who && IsCourier(who->As<RE::Actor>())) {
+            if (!seller) seller = partner;
+        } else if (who && !letters::Posts() && IsInnkeeper(who->As<RE::Actor>())) {
+            keeper = partner;
+        }
+        if (seller || keeper)
+            if (auto* tasks = SKSE::GetTaskInterface())
+                tasks->AddTask([seller, keeper] {
+                    auto who = keeper.get();
+                    if (who && letters::AtCounter(who->As<RE::Actor>())) return;  // the mail first; the paper when he asks again
+                    if (seller) Offer(seller);
+                });
         return RE::BSEventNotifyControl::kContinue;
     }
 };

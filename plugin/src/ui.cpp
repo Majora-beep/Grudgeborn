@@ -18,6 +18,8 @@
 // AddTask there). Magelight's events (UI mode entered / left, a page reloaded) come as SKSE tasks on the game thread.
 #include "state.h"
 
+#include "../api/GrudgebornReaderAPI.h"
+
 #include "magelight.h"
 
 #include "gb/notices.h"
@@ -58,6 +60,7 @@ std::atomic_bool g_hudReady{ false }, g_menuReady{ false };
 bool g_dead = false;       // Magelight turned its overlay off for the session (RenderDead): the fallbacks from then on
 bool g_menuOpen = false;
 bool g_hudShown = true;    // the HUD view is made visible
+Clock::time_point g_closedAt{};  // when our page gave the game back; {} once the game was seen to go on
 int g_ownReleases = 0;     // our ReleaseUIMode calls whose UIModeExited is still to come
 std::atomic<bool> g_padOpen{ false };  // the menu is open: PadPoll reads the controller
 std::mutex g_padFigLock;
@@ -459,6 +462,10 @@ std::string MenuJson() {
     return out;
 }
 
+// ---- a mod that shows papers its own way ------------------------------------------------------------------------------
+
+std::atomic<std::int64_t> g_readingUntil{ 0 };  // GetTickCount64
+
 // ---- questions (Ask) ------------------------------------------------------------------------------------------------
 
 std::mutex g_askLock;
@@ -524,7 +531,7 @@ bool PadInUse() {
 }
 
 void PumpAsks() {
-    if (!g_asksWaiting || g_ask || g_menuOpen) return;
+    if (!g_asksWaiting || g_ask || g_menuOpen || Reading()) return;
     auto* menus = RE::UI::GetSingleton();
     if (!WorldOnScreen() || (menus && (menus->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) || menus->IsItemMenuOpen()))) return;
     Asked a;
@@ -609,6 +616,7 @@ void OpenMenu(bool pad, const std::string& paperJson) {
 void ShowPaper(const std::string& pageJson, const std::string& bookText) {
     auto& s = S();
     if (!s.worldReady || !s.sim) return;
+    if (!g_menuOpen && OfferToReader(bookText, false)) return;  // (from the open menu it stays a page: its notices are answered there)
     if (pageJson.empty() || !Pages() || !g_menu || !g_menuReady) {
         news::OpenBook(bookText);
         return;
@@ -632,6 +640,7 @@ void CloseMenu() {
         if (g_ml->GetUIModeOwner() == g_mod && g_ml->ReleaseUIMode(g_mod) == ML::Result::Ok) ++g_ownReleases;
         g_ml->ShowView(g_menu, false);  // a release doesn't hide
     }
+    g_closedAt = Clock::now();
     SyncHudVisibility();
     if (g_ask) {  // taken from the screen without an answer (another mod's page, Magelight stopped): the game's box asks it
         std::scoped_lock lock(g_askLock);
@@ -639,6 +648,25 @@ void CloseMenu() {
         g_ask.reset();
         g_asksWaiting = static_cast<int>(g_asks.size());
     }
+}
+
+// Our page is gone, and the game still stands still: which menus hold it, for the log, and our hold on it given back again if
+// Magelight still has us down for it. (A player's game stopped for good on "Finish it", 2026-12-31.)
+void CheckPause() {
+    auto* menus = RE::UI::GetSingleton();
+    if (g_closedAt == Clock::time_point{} || !menus) return;
+    if (g_menuOpen || !menus->GameIsPaused()) {
+        g_closedAt = {};
+        return;
+    }
+    if (Clock::now() - g_closedAt < std::chrono::seconds(3)) return;
+    g_closedAt = {};
+    std::string held;
+    for (const auto& [name, entry] : menus->menuMap)
+        if (entry.menu && entry.menu->OnStack() && entry.menu->PausesGame()) held += (held.empty() ? "" : ", ") + std::string(name.c_str());
+    const bool ours = Pages() && g_ml->GetUIModeOwner() == g_mod;
+    spdlog::info("ui: the game still stands still 3 s after our page closed (menus: {}{})", held.empty() ? "none" : held, ours ? "; UI mode is still ours, given back again" : "");
+    if (ours && g_ml->ReleaseUIMode(g_mod) == ML::Result::Ok) ++g_ownReleases;
 }
 
 // Our own entry points (the input sink, the Start hook) post their work as SKSE tasks, as always.
@@ -859,6 +887,26 @@ void JsWearTitle(const std::string& title) {
     spdlog::info("ui: the player wears {}", title.empty() ? "no title" : title);
 }
 
+// Out of an outfit for good, from the You page (asked twice there), or in and out of one from the debug page: its key.
+void JsLeave(const std::string& key) {
+    if (!S().sim) return;
+    spdlog::info("ui: the player leaves {}: {}", key, S().sim->leaveMembership(key) ? "done" : "was not one of them");
+    Call(g_menu, "gbData", MenuJson());
+}
+
+// The debug page: {"join": "thalmor"} or {"rep": -50}.
+void JsDebug(const std::string& text) {
+    const auto j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object() || !S().sim) return;
+    if (const auto key = j.value("join", std::string{}); !key.empty())
+        spdlog::info("debug page: the player put in {}: {}", key, S().sim->debugJoin(key) ? "done" : "refused");
+    if (const float rep = std::clamp(j.value("rep", 0.0f), -1000.0f, 1000.0f); rep != 0) {
+        S().sim->debugReputation(rep);
+        spdlog::info("debug page: reputation {:+.0f}", rep);
+    }
+    Call(g_menu, "gbData", MenuJson());
+}
+
 void JsWrite(const std::string&) {
     CloseMenu();
     letters::Open();  // the courier's own menus decide where a letter can be sent from
@@ -895,7 +943,7 @@ constexpr PageCall kPageCalls[] = {
     { "gbClose", JsClose },       { "gbRefresh", JsRefresh },   { "gbPage", JsPage },   { "gbSetting", JsSetting },
     { "gbMarkRead", JsMarkRead }, { "gbPortraits", JsPortraits }, { "gbSketches", JsSketches }, { "gbWrite", JsWrite }, { "gbFigure", JsFigure },
     { "gbStage", JsStage },       { "gbFigureClose", JsFigureClose }, { "gbOrbit", JsOrbit }, { "gbFigureRound", JsFigureRound },
-    { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle },
+    { "gbPadFigure", JsPadFigure }, { "gbAnswer", JsAnswer }, { "gbWearTitle", JsWearTitle }, { "gbLeave", JsLeave }, { "gbDebug", JsDebug },
     { "gbGameSetting", JsGameSetting }, { "gbBeast", JsBeast }, { "gbTakeJob", JsTakeJob }, { "gbTrackJob", JsTrackJob }, { "gbSquadOrder", JsSquadOrder },
 };
 
@@ -1418,6 +1466,7 @@ void Tick() {
             MakeViews();
         }
     }
+    CheckPause();
     BoxKeys::Sync();
     SyncHudVisibility();
     PumpRep();
@@ -1470,8 +1519,27 @@ void Ask(Prompt p) {
 
 void Tell(const std::string& text, const std::string& title) { Ask({ .title = title, .text = text }); }
 
+void ListenToReaders() {
+    // (from any plugin: whoever shows them)
+    SKSE::GetMessagingInterface()->RegisterListener(static_cast<const char*>(nullptr), [](SKSE::MessagingInterface::Message* m) {
+        if (!m || m->type != GrudgebornReader::kReading || !m->data || m->dataLen < sizeof(GrudgebornReader::Reading)) return;
+        const auto* r = static_cast<const GrudgebornReader::Reading*>(m->data);
+        if (r->version == GrudgebornReader::kVersion) g_readingUntil = r->on ? static_cast<std::int64_t>(GetTickCount64()) + 3000 : 0;
+    });
+}
+
+bool OfferToReader(const std::string& bookText, bool letter) {
+    if (bookText.empty()) return false;
+    GrudgebornReader::Show show{ .kind = letter ? GrudgebornReader::Kind::Letter : GrudgebornReader::Kind::Paper, .text = bookText.c_str() };
+    SKSE::GetMessagingInterface()->Dispatch(GrudgebornReader::kShow, &show, sizeof(show), nullptr);
+    if (show.taken) spdlog::info("ui: another mod shows the {}", letter ? "letter" : "paper");
+    return show.taken;
+}
+
+bool Reading() { return static_cast<std::int64_t>(GetTickCount64()) < g_readingUntil; }
+
 bool Asking() {
-    if (g_asksWaiting || g_ask) return true;
+    if (g_asksWaiting || g_ask || Reading()) return true;
     auto* menus = RE::UI::GetSingleton();
     return menus && menus->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME);
 }

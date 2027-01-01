@@ -6,7 +6,7 @@
     {
       "name": "When you lose",
       "settings": [
-        { "id": "Defeat.DefeatMode", "default": "-1", "label": "Defeat instead of death", "hint": "You are robbed, jailed, taken or left for dead instead. Automatic: every death; with Respawn - Soulslike Edition, only those to outfits and nemeses.",
+        { "id": "Defeat.DefeatMode", "default": "-1", "label": "Defeat instead of death", "hint": "You are robbed, jailed, taken or left for dead instead. Automatic: every death; with Respawn - Soulslike Edition, only those to outfits and nemeses; with Acheron, none.",
           "choices": [["-1", "Automatic"], ["1", "Always"], ["2", "Outfits only"], ["0", "Off"]] },
         { "id": "Defeat.RealDeathChance", "default": "0", "label": "Chance it kills you anyway", "hint": "How often a defeat is simply your death.",
           "choices": [["0", "None"], ["10", "10%"], ["25", "25%"], ["50", "50%"]] },
@@ -46,6 +46,7 @@
         { "id": "Townsfolk.Enabled", "default": "1", "label": "More townsfolk", "hint": "Extra people in the towns, each with a name and a day of their own." },
         { "id": "Townsfolk.Density", "default": "normal", "label": "How many are out", "hint": "About 5, 12 or 25 at once in a city.",
           "choices": [["light", "Few"], ["normal", "Normal"], ["busy", "Many"]] },
+        { "id": "Letters.bCourierPosts", "default": "1", "label": "Couriers in taverns", "hint": "Off: the innkeeper keeps your letters and the older papers." },
         { "id": "Alignment.bEnabled", "default": "1", "label": "Reputation changes how people treat you", "hint": "Prices, persuasion and what they say to you." },
         { "id": "Voices.bEnabled", "default": "1", "label": "Spoken lines", "hint": "Off: text only." }
       ]
@@ -69,6 +70,12 @@
         { "id": "Membership.bEnabled", "default": "1", "label": "Join and lead outfits", "hint": "Trials, ranks and orders from the people you belong to." },
         { "id": "Kidnapping.bEnabled", "default": "1", "label": "Kidnappings", "hint": "Your enemies can take a follower you left behind." },
         { "id": "Kidnapping.bHardcore", "default": "0", "label": "The kidnapped can be killed", "hint": "If you leave every deadline unanswered. Off: they are kept until you come." }
+      ]
+    },
+    {
+      "name": "Debugging",
+      "settings": [
+        { "id": "Debug.bPage", "default": "0", "label": "Debug page", "hint": "Adds a page here to change your reputation and to join or leave any outfit. Make a save first." }
       ]
     }
   ]

@@ -805,6 +805,10 @@ public:
     virtual JoinAnswer askToJoin(const std::string& key, std::uint32_t recruiterRef) { (void)key, (void)recruiterRef; return {}; }
     virtual bool challengeLeader(const std::string& key) { (void)key; return false; }
     virtual bool leaveMembership(const std::string& key) { (void)key; return false; }
+    // The menu's debug page: in without a trial or any rule; every outfit it can put him in (key, name); his reputation moved.
+    virtual bool debugJoin(const std::string& key) { (void)key; return false; }
+    virtual std::vector<std::pair<std::string, std::string>> joinable() const { return {}; }
+    virtual void debugReputation(float delta) { (void)delta; }
     virtual std::vector<MembershipView> memberships() const { return {}; }
     virtual std::vector<MemberFaction> memberFactions() const { return {}; }
     virtual std::vector<std::string> membershipFactionNames() const { return {}; }  // every faction the table can put him in

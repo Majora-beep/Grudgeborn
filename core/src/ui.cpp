@@ -200,6 +200,17 @@ json wearableJson(const std::vector<PlayerPage::Wearable>& rows) {
     return out;
 }
 
+// The outfits he belongs to or is on trial for, and for the debug page those he could be put in.
+json membershipsJson(const Simulation& sim) {
+    json in = json::array(), can = json::array();
+    for (const auto& m : sim.memberships())
+        if (m.in || m.trial)
+            in.push_back({ { "key", m.key }, { "name", m.name }, { "title", m.rankTitle }, { "trial", m.trial }, { "leader", m.state == "leader" }, { "stipend", m.stipend },
+                           { "perks", m.perks }, { "nextTitle", m.nextTitle }, { "nextNeeds", m.nextNeeds } });
+    for (const auto& [key, name] : sim.joinable()) can.push_back({ { "key", key }, { "name", name } });
+    return { { "in", in }, { "can", can } };
+}
+
 // The squad map (world_squadmap.cpp): the land as SVG paths, 100 game units to the pixel, north up, and the marks on it.
 json squadMapsJson(const Simulation& sim) {
     json out = json::array();
@@ -301,6 +312,7 @@ std::string menuJson(const Simulation& sim, const Settings& s, std::size_t chron
         { "correspondents", list(sim.correspondents()) },
         { "papers", papersJson(sim.broadsheetsOwned()) },
         { "mailWaiting", sim.mailWaiting() },
+        { "belongs", membershipsJson(sim) },
         { "standings", list(sim.standings()) },
         { "ledger", list(sim.ledgerRows()) },
         { "followers", list(sim.followerRows()) },
