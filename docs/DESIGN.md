@@ -5957,6 +5957,13 @@ the cave's Location too, so up to 0.2.5 a wait outside put him there, and a plac
 marker. One found outside his place, or put away by `bodies::Tick` after a day unloaded, is put back when the player goes in.
 The journal points at the place, and at him once none of his keepers is left (`CaptiveMark`).
 
+Since 0.2.5.2 he is also in the game's `dunPrisonerFaction` (Skyrim.esm 0AA784) while he is held, which vampires, bandits,
+necromancers, warlocks, the Forsworn and the Falmer are friendly to: the holder's own factions are not always those of whoever
+lives there (Pinemoon Cave's `VampireFaction` has no tie to `DLC1VampireFaction`, and is Very Aggressive). He is Protected as
+well, so only the player can kill him. A fight holds him back only while an enemy is near (`Fighting`), not for as long as the
+game says the player is in combat. If his room is never found, he is brought behind the player after three quiet minutes in one
+room of the place, one minute if it is marked cleared (`Brought`). The log says what each such job waits for (`Say`).
+
 A hunt in the wilds has no Location: its journal marker is an XMarker put at the pack's spot (`jobfield::HuntMark`, saved in
 `JFLD`), or one of the beasts once they stand there.
 
